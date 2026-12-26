@@ -1,28 +1,23 @@
 import { describe, expect, it } from "@effect/vitest";
-import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import * as Layer from "effect/Layer";
-import * as Scope from "effect/Scope";
-import * as SqlClient from "effect/sql/SqlClient";
-import type * as Statement from "effect/sql/Statement";
 import * as Stream from "effect/Stream";
 import * as Tracer from "effect/Tracer";
-import { tempDir } from "@usepico/kernel/testing";
 import { InputId } from "@usepico/loop/api";
-import { SessionId } from "@usepico/transcript/api";
-import { type Draft, type DraftImage, DraftMessageState, Drafts } from "@usepico/ui/client";
-import { DraftsLive, DraftStore, Leaving } from "@usepico/ui-page/front-end";
-import { deviceDbAt } from "@usepico/ui-page/testing";
+import { type Draft, DraftMessageState } from "@usepico/ui/client";
+import {
+  allOf,
+  deviceFile,
+  ids,
+  openDrafts,
+  png,
+  s1,
+  s2,
+  textOf,
+  typed,
+} from "../../../test/drafts.ts";
 
-const s1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1");
-const s2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T2");
 const inputId = InputId.make("01KDVDNAZ9GMVY4WD7SY5WV001");
-
-const png = (name: string, bytes: string) => new File([bytes], name, { type: "image/png" });
-
-const typed = (text: string) => (draft: Draft) => ({ ...draft, text });
 
 // Moves what the field holds into a message on its way, as a composer does when the user sends.
 const submitted = (draft: Draft): Draft => ({
@@ -37,72 +32,6 @@ const submitted = (draft: Draft): Draft => ({
 
 // Fails when the effect waits for anything.
 const inThisTask = <A>(effect: Effect.Effect<A>) => Effect.runSync(effect);
-
-const deviceFile = Effect.map(tempDir, (dir) => `${dir}/device.db`);
-
-// A window's Drafts over the device database in the file, until close. leave gives the statements the
-// window hands the database worker as its page goes.
-const openDrafts = (file: string, pico = "a/") =>
-  Effect.gen(function* () {
-    const scope = yield* Scope.fork(yield* Effect.scope);
-    const database = yield* Layer.buildWithScope(Layer.orDie(deviceDbAt(file)), scope);
-    let leave = (): ReadonlyArray<Statement.Statement<unknown>> => [];
-    const context = yield* Layer.buildWithScope(
-      DraftsLive.pipe(Layer.provide(DraftStore.layer(pico))),
-      scope,
-    ).pipe(
-      Effect.provideContext(
-        Context.add(
-          database,
-          Leaving,
-          Leaving.of({
-            run: (statements) =>
-              Effect.sync(() => {
-                leave = statements;
-              }),
-          }),
-        ),
-      ),
-    );
-    const sql = Context.get(database, SqlClient.SqlClient);
-    const drafts = Context.get(context, Drafts);
-    return {
-      drafts,
-      sql,
-      leave: () => leave(),
-      // Lets the writes of all changes made so far run, one after another.
-      stored: Effect.yieldNow.pipe(Effect.repeat({ times: 1_000 })),
-      close: Scope.close(scope, Exit.void),
-      images: Effect.map(
-        sql<{ readonly image: string }>`SELECT image FROM device_draft_images ORDER BY image`,
-        (rows) => rows.map(({ image }) => image),
-      ),
-      rows: Effect.map(
-        sql<{
-          readonly draft: string;
-        }>`SELECT session || draft AS draft FROM device_drafts`,
-        (rows) => rows.map(({ draft }) => draft),
-      ),
-    };
-  });
-
-type Window = Effect.Success<ReturnType<typeof openDrafts>>;
-
-const textOf = ({ drafts }: Window, session: SessionId, image: DraftImage | undefined) =>
-  Effect.gen(function* () {
-    if (image === undefined) return "no image";
-    const blob = yield* drafts.image(session, image.id);
-    return blob === null ? null : `${blob.type}: ${yield* Effect.promise(() => blob.text())}`;
-  });
-
-const allOf = ({ drafts }: Window) =>
-  drafts.all.pipe(
-    Stream.take(1),
-    Stream.runCollect,
-    Effect.map(([all]) => all),
-  );
-
-const ids = (images: ReadonlyArray<DraftImage>) => images.map(({ id }) => id).toSorted();
 
 describe("the drafts of a window", () => {
   it.effect(

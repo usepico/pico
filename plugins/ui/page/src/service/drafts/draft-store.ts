@@ -58,6 +58,9 @@ export class DraftStore extends Context.Service<
   Context.Service.Shape<typeof Drafts> & {
     // Removes the drafts of sessions pico deleted.
     readonly forget: (sessions: ReadonlyArray<SessionId>) => Effect.Effect<void, SqlError.SqlError>;
+    // Ends once each draft and image was written, those that failed before included. A write that
+    // fails now does not hold it up: a full disk seldom clears while a window closes.
+    readonly written: Effect.Effect<void>;
   }
 >()("pico/ui-page/DraftStore") {
   static readonly layer = (pico: string) =>
@@ -81,51 +84,78 @@ export class DraftStore extends Context.Service<
         const show = Effect.suspend(() => PubSub.publish(shown, [...drafts.values()]));
         yield* show;
 
-        // Every draft whose newest state or images the database does not hold yet, also after a write
-        // that failed.
+        // Every draft whose newest state the database does not hold yet, also after a write that failed.
         const unwritten = new Map<SessionId, Draft>();
         // The images whose bytes the database does not hold yet, each read as soon as it is attached: a
         // page that goes has no time to read one.
         const files = new Map<
           DraftImageId,
-          { readonly file: File; readonly bytes: Fiber.Fiber<Uint8Array> }
+          {
+            readonly session: SessionId;
+            readonly file: File;
+            readonly bytes: Fiber.Fiber<Uint8Array>;
+          }
         >();
+        const texts = () =>
+          [...unwritten.values()].map((draft) => ({
+            key: draft,
+            statement: table.save(draft),
+            stored: () => {
+              if (unwritten.get(draft.session) === draft) unwritten.delete(draft.session);
+            },
+          }));
+        const readImages = () =>
+          [...files].flatMap(([id, { session, file, bytes }]) => {
+            const read = bytes.pollUnsafe();
+            return read !== undefined && Exit.isSuccess(read)
+              ? [
+                  {
+                    key: id,
+                    session,
+                    statement: table.addImage(session, id, file.type, read.value),
+                    stored: () => void files.delete(id),
+                  },
+                ]
+              : [];
+          });
 
         // One write at a time, in the order of the changes.
         const writes = yield* Queue.unbounded<Effect.Effect<unknown>>();
         yield* Queue.take(writes).pipe(Effect.flatten, Effect.forever, Effect.forkScoped);
-        const store = (draft: Draft) =>
+        const queued = <A, E>(write: Effect.Effect<A, E>) =>
           Effect.gen(function* () {
-            yield* table.save(draft);
-            for (const { id } of imagesOf(draft)) {
-              const image = files.get(id);
-              if (image === undefined) continue;
-              const bytes = yield* Fiber.join(image.bytes);
-              yield* table.addImage(draft.session, id, image.file.type, bytes);
-              files.delete(id);
-            }
-            if (unwritten.get(draft.session) === draft) unwritten.delete(draft.session);
+            const done = yield* Deferred.make<A, E>();
+            yield* Queue.offer(writes, Deferred.into(write, done));
+            return yield* Deferred.await(done);
           });
-        // Stores the newest state, so the writes of the changes made meanwhile find nothing to do.
+        // Tries each text and image once, the newest state of a draft, so the writes of the changes made
+        // meanwhile find nothing to do. A text goes ahead of the images, which take the worker longer, and
+        // an image waits for its draft, or the database would keep bytes nothing names. Gives the reads its
+        // last look found under way, of the images that could be stored once read.
         const write = Effect.gen(function* () {
-          for (const draft of unwritten.values())
-            yield* Effect.catchCause(store(draft), (cause) =>
-              Effect.logWarning("a draft could not be stored", cause),
+          const tried = new Set<Draft | DraftImageId>();
+          while (true) {
+            const next =
+              texts().find(({ key }) => !tried.has(key)) ??
+              readImages().find(({ key, session }) => !tried.has(key) && !unwritten.has(session));
+            if (next === undefined)
+              return [...files.values()]
+                .filter(({ session, bytes }) => !bytes.pollUnsafe() && !unwritten.has(session))
+                .map(({ bytes }) => bytes);
+            tried.add(next.key);
+            yield* next.statement.pipe(
+              Effect.andThen(Effect.sync(next.stored)),
+              Effect.catchCause((cause) => Effect.logWarning("a draft could not be stored", cause)),
             );
+          }
         });
-        const addRead = (draft: Draft) =>
-          imagesOf(draft).flatMap(({ id }) => {
-            const image = files.get(id);
-            const read = image?.bytes.pollUnsafe();
-            return image !== undefined && read !== undefined && Exit.isSuccess(read)
-              ? [table.addImage(draft.session, id, image.file.type, read.value)]
-              : [];
-          });
-        // Every text goes ahead of the images, which take the worker longer.
-        yield* leaving.run(() => {
-          const last = [...unwritten.values()];
-          return [...last.map(table.save), ...last.flatMap(addRead)];
+        const written: Effect.Effect<void> = Effect.gen(function* () {
+          const reads = yield* queued(write);
+          if (reads.length === 0) return;
+          yield* Fiber.awaitAll(reads);
+          yield* written;
         });
+        yield* leaving.run(() => [...texts(), ...readImages()].map(({ statement }) => statement));
 
         // Nothing here waits, so a caller that sets what it shows next does both in the task of the key.
         const change = (session: SessionId, to: (draft: Draft) => Draft) =>
@@ -149,9 +179,7 @@ export class DraftStore extends Context.Service<
               unwritten.delete(session);
             }
             yield* show;
-            const done = yield* Deferred.make<void, SqlError.SqlError>();
-            yield* Queue.offer(writes, Deferred.into(Effect.asVoid(table.forget(sessions)), done));
-            yield* Deferred.await(done);
+            yield* queued(table.forget(sessions));
           });
 
         return DraftStore.of({
@@ -165,9 +193,13 @@ export class DraftStore extends Context.Service<
                 const id = DraftImageId.make(SecureRandom.uuidV4Unsafe());
                 const bytes = yield* Effect.promise(() => file.arrayBuffer()).pipe(
                   Effect.map((buffer) => new Uint8Array(buffer)),
+                  Effect.tapCause((cause) =>
+                    Effect.logWarning("an attached image could not be read", cause),
+                  ),
                   Effect.forkDetach({ startImmediately: true }),
                 );
-                files.set(id, { file, bytes });
+                files.set(id, { session, file, bytes });
+                bytes.addObserver(() => Queue.offerUnsafe(writes, write));
                 images.push({ id, name: file.name });
               }
               yield* change(session, (draft) => ({
@@ -191,6 +223,7 @@ export class DraftStore extends Context.Service<
                   );
             }),
           forget,
+          written,
         });
       }),
     );

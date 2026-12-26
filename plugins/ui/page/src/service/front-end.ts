@@ -66,7 +66,7 @@ export const FrontEnd = ({
     connectionStatus,
     Plugins.layer(importBundle, keyPrefix).pipe(
       Layer.provide([DraftsLive, EntriesLive(keyPrefix), LayoutLive(requests)]),
-      Layer.provide(DraftStore.layer(keyPrefix)),
+      Layer.provideMerge(DraftStore.layer(keyPrefix)),
     ),
   ).pipe(
     Layer.provideMerge(Layer.mergeAll(Query.layer(), DaemonLive)),

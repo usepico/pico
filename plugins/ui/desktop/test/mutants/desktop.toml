@@ -322,10 +322,10 @@ replace = ''
 catcher = { test = 'plugins/ui/desktop/src/close.large.test.ts', harness = 'vitest-large', title = 'closes on a quit, without waiting for good, when the last layout write never ends' }
 
 [[mutant]]
-id = 'desktop launch: the main process and the page name the layout write differently'
+id = 'desktop launch: the main process asks the page by another name than it answers to'
 file = 'plugins/ui/desktop/src/launch.ts'
-find = 'export const layoutWritten = "picoLayoutWritten";'
-replace = 'export const layoutWritten = `picoLayoutWritten${Math.random()}`;'
+find = 'export const pageWritten = "picoPageWritten";'
+replace = 'export const pageWritten = `picoPageWritten${Math.random()}`;'
 catcher = { test = 'plugins/ui/desktop/src/close.large.test.ts', harness = 'vitest-large', title = 'keeps a layout change made just before a quit whose write takes half a second' }
 
 [[mutant]]
@@ -333,7 +333,7 @@ id = 'desktop layout: the page answers before its last layout is written'
 file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
 find = 'Stream.takeUntil((ended) => ended >= offered),'
 replace = 'Stream.take(1),'
-catcher = { test = 'plugins/ui/desktop/src/page/service/layout-store.test.ts', title = 'answers the main process once the last layout it was given has been written or has failed to be, and not while its write is pending' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/layout-store.test.ts', title = 'is written once the last layout it was given has been written or has failed to be, and not while its write is pending' }
 
 [[mutant]]
 id = 'desktop layout: a failed layout write never answers'
@@ -342,7 +342,7 @@ find = '''            Effect.catchCause((cause) => Effect.logWarning("the layout
             Effect.andThen(SubscriptionRef.set(lastEnded, version)),'''
 replace = '''            Effect.andThen(SubscriptionRef.set(lastEnded, version)),
             Effect.catchCause((cause) => Effect.logWarning("the layout could not be saved", cause)),'''
-catcher = { test = 'plugins/ui/desktop/src/page/service/layout-store.test.ts', title = 'answers the main process once the last layout it was given has been written or has failed to be, and not while its write is pending' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/layout-store.test.ts', title = 'is written once the last layout it was given has been written or has failed to be, and not while its write is pending' }
 
 [[mutant]]
 id = 'desktop layout: the current Space is not scrolled into view'
@@ -422,7 +422,7 @@ id = 'desktop layout: a close answers once the write it waited on ends, though a
 file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
 find = 'Stream.takeUntil((ended) => ended >= offered),'
 replace = 'Stream.takeUntil((ended) => ended >= 1),'
-catcher = { test = 'plugins/ui/desktop/src/page/service/layout-store.test.ts', title = 'answers a close that waits on one write only once a layout given while it waits is written too' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/layout-store.test.ts', title = 'keeps who waits on one write waiting until a layout given meanwhile is written too' }
 
 [[mutant]]
 id = 'desktop layout: the Space strip drops keyboard focus when it redraws'
@@ -729,3 +729,31 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "is 264 px wide beside the Panels whatever the window's width, drags between 220 and 420 px, gives its room to the Panels while hidden, and comes back after a quit as it was left, shown or hidden" }
+
+[[mutant]]
+id = "desktop closing: the window closes before its drafts are written"
+file = 'plugins/ui/desktop/src/page/service/closing.ts'
+find = '[layout.written, drafts.written]'
+replace = '[layout.written]'
+catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout and its drafts are both written, and has no answer once its services are gone" }
+
+[[mutant]]
+id = "desktop closing: the window closes before its layout is written"
+file = 'plugins/ui/desktop/src/page/service/closing.ts'
+find = '[layout.written, drafts.written]'
+replace = '[drafts.written]'
+catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout and its drafts are both written, and has no answer once its services are gone" }
+
+[[mutant]]
+id = "desktop closing: the page still answers once its services are gone"
+file = 'plugins/ui/desktop/src/page/service/closing.ts'
+find = '() => Effect.sync(() => Reflect.deleteProperty(globalThis, pageWritten)),'
+replace = '() => Effect.void,'
+catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout and its drafts are both written, and has no answer once its services are gone" }
+
+[[mutant]]
+id = "desktop front end: the main process gets no answer from the page"
+file = 'plugins/ui/desktop/src/page/service/front-end.ts'
+find = 'Layer.mergeAll(probe, writeProbe, Closing)'
+replace = 'Layer.mergeAll(probe, writeProbe)'
+catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout and its drafts are both written, and has no answer once its services are gone" }

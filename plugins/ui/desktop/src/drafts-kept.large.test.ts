@@ -52,6 +52,14 @@ const kill = ({ app }: Window) =>
     await ended;
   });
 
+// The user closes the window, which quits the app once it is gone.
+const closeWindow = ({ app }: Window) =>
+  promise(async () => {
+    const ended = new Promise((resolve) => app.process().once("exit", resolve));
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
+    await ended;
+  });
+
 const reload = ({ app, page }: Window) =>
   promise(async () => {
     const loaded = page.waitForEvent("load");
@@ -155,6 +163,50 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
           await field.pressSequentially(" Tell me.", { delay: 20 });
         });
         expect(yield* valueOf(window, a)).toBe(`4 ${typed} Tell me.`);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "is whole when the app quits or its window closes right after the last key, and with an image that could not be stored before, though nothing changed since",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* project();
+        const userData = yield* tempDir;
+        const png = yield* drawn(quarters(640, 400));
+        let window = yield* launch(home.home, userData);
+        yield* showTree(window);
+        yield* open(window, a);
+        const typed = "Why is the shelf in this photo crooked?";
+        for (const end of [quit, closeWindow, quit, closeWindow, quit, closeWindow]) {
+          yield* promise(() => conversation(window, a).field.fill(""));
+          yield* settled(kept(window), ({ drafts }) => drafts.length === 0);
+          yield* promise(() => window.page.keyboard.type(typed));
+          yield* end(window);
+          window = yield* launch(home.home, userData);
+          yield* promise(() => conversation(window, a).field.waitFor());
+          expect(yield* valueOf(window, a)).toBe(typed);
+        }
+
+        for (let count = 1; count <= 3; count++) {
+          yield* run(
+            window,
+            `CREATE TRIGGER full BEFORE INSERT ON device_draft_images
+             BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`,
+          );
+          const refused = window.page.waitForEvent("console", (message) =>
+            message.text().includes("a draft could not be stored"),
+          );
+          yield* attach(window, "shelf.png", png);
+          yield* promise(() => refused);
+          yield* run(window, "DROP TRIGGER full");
+          expect((yield* kept(window)).images).toHaveLength(count - 1);
+          yield* quit(window);
+          window = yield* launch(home.home, userData);
+          yield* settled(widthOf(window, a), (widths) => widths.length === count);
+          yield* settled(widthOf(window, a), (widths) => widths.every((width) => width === 640));
+          expect((yield* kept(window)).images).toStrictEqual(Array(count).fill(png.length));
+        }
       }).pipe(Effect.scoped),
     240_000,
   );

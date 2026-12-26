@@ -10,6 +10,27 @@ describe("a stop of pico", () => {
     () => cutStepRunsAgain("SIGTERM"),
   );
 
+  it.live(
+    "leaves an execution running whose step waits for an action, which the stop ends first",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const first = yield* started(dir);
+        yield* first.hold("head");
+        yield* first.start(nth(1), "acme/ci/check", { repo: "pico" });
+        yield* first.until("head pico for acme/ci");
+        yield* first.stop("SIGTERM");
+        const second = yield* started(dir);
+        const found = yield* second.execution(nth(1));
+        yield* second.release("head");
+        expect(found.status).toBe("running");
+        expect(yield* second.ended(nth(1))).toMatchObject({
+          status: "succeeded",
+          result: { head: "head-of-pico", tests: "green" },
+        });
+      }).pipe(Effect.scoped),
+  );
+
   it.live("waits about a second for running steps, however many automations run them", () =>
     Effect.gen(function* () {
       const pico = yield* started(yield* tempDir);

@@ -28,6 +28,8 @@ export const nth = (n: number) => `01KDVDNA006WS0A7AS7VS1T${String(n).padStart(3
 
 export interface PicoOptions extends CiOptions {
   readonly off?: ReadonlyArray<"tests" | "ci">;
+  // What acme/odd appends to the value of the define hook, past the types.
+  readonly odd?: unknown;
 }
 
 const files = <A, E, R>(use: (fs: FileSystem.FileSystem) => Effect.Effect<A, E, R>) =>
@@ -104,7 +106,7 @@ export const tempDir = files((fs) => fs.makeTempDirectoryScoped({ prefix: "pico-
 
 type Services = Kernel | Uses<typeof KernelApi.name>;
 
-export const booted = (dir: string, { off = [], ...options }: PicoOptions = {}) =>
+export const booted = (dir: string, { off = [], odd, ...options }: PicoOptions = {}) =>
   Effect.gen(function* () {
     const ready = yield* Deferred.make<Context.Context<Services>>();
     const caller = Plugin.define(Plugin.api("acme/caller", {}), {
@@ -116,7 +118,16 @@ export const booted = (dir: string, { off = [], ...options }: PicoOptions = {}) 
           { stage: "extend" },
         ),
     });
-    const all = { automation, tests, ci: ci(options), caller };
+    const strange = Plugin.define(Plugin.api("acme/odd", {}), {
+      requires: [AutomationApi],
+      setup: () =>
+        Hooks.on(
+          AutomationApi.hooks.define,
+          (all) => Effect.succeed(odd === undefined ? all : [...all, odd as never]),
+          { stage: "extend" },
+        ),
+    });
+    const all = { automation, tests, odd: strange, ci: ci(options), caller };
     const plugins = yield* Effect.forEach(
       Object.entries(all).filter(([name]) => !off.some((each) => each === name)),
       ([name, definition]) =>
@@ -163,6 +174,8 @@ export const world = (from = newYear) =>
       // Answers once the engine and the crons run, and runs until its scope closes.
       pico: (options: PicoOptions = {}) =>
         Effect.gen(function* () {
+          // Effect numbers its messages by the millisecond, from 0 in each process.
+          yield* tick;
           const scope = yield* Scope.make();
           yield* Effect.addFinalizer((exit) =>
             Effect.raceFirst(

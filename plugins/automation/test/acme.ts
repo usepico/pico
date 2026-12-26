@@ -169,6 +169,44 @@ const scatterBody = ({ name }: typeof Scatter.payloadSchema.Type) =>
     yield* traced("watch");
   });
 
+// Undoes its step with a child that sleeps, and with a step after it.
+const Unwind = Workflow.make("acme/ci/unwind", named);
+
+const unwindBody = () =>
+  Effect.gen(function* () {
+    yield* trace("the body starts");
+    yield* traced("mount").pipe(
+      Unwind.withCompensation(() =>
+        Effect.andThen(Effect.orDie(Nap.execute({ seconds: 5 })), traced("tidy")),
+      ),
+    );
+    return yield* Effect.die(new Error("no disk"));
+  });
+
+// Runs a child between two steps, and sleeps after it.
+const Relay = Workflow.make("acme/ci/relay", { ...named, success: Schema.String });
+
+const relayBody = ({ name }: typeof Relay.payloadSchema.Type) =>
+  Effect.gen(function* () {
+    yield* traced("pack");
+    const answer = yield* Tests.execute({ sha: name });
+    yield* DurableClock.sleep({ name: "rest", duration: "60 seconds" });
+    yield* traced("ship");
+    return answer;
+  });
+
+const Itself = Workflow.make("acme/ci/itself", named);
+
+const itselfBody = ({
+  name,
+}: typeof Itself.payloadSchema.Type): ReturnType<typeof Itself.execute> => Itself.execute({ name });
+
+const Unlinked = Workflow.make("acme/ci/unlinked", named);
+
+const unlinkedBody = ({ name }: typeof Unlinked.payloadSchema.Type) =>
+  // The types refuse this too.
+  Tests.execute({ sha: name }, { detached: true as unknown as undefined });
+
 export interface CiOptions {
   readonly crons?: ReadonlyArray<Cron<{ readonly repo: string }>>;
   readonly twice?: boolean;
@@ -191,10 +229,17 @@ export const ci = ({ crons = [], twice = false }: CiOptions = {}) =>
         yield* Automation.define(Outer, outerBody);
         yield* Automation.define(Rollback, rollbackBody);
         yield* Automation.define(Scatter, scatterBody);
+        yield* Automation.define(Unwind, unwindBody);
+        yield* Automation.define(Relay, relayBody);
+        yield* Automation.define(Itself, itselfBody);
+        yield* Automation.define(Unlinked, unlinkedBody);
         return {
           head: {
             run: ({ repo }, call) =>
-              Effect.as(Effect.orDie(trace(`head ${repo} for ${call.by}`)), `head-of-${repo}`),
+              trace(`head ${repo} for ${call.by}`).pipe(
+                Effect.andThen(released("head")),
+                Effect.as(`head-of-${repo}`),
+              ),
           },
         };
       }),

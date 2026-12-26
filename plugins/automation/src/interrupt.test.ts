@@ -115,6 +115,61 @@ describe("interrupt", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("a compensation that runs a child in an Activity finishes it", () =>
+    Effect.gen(function* () {
+      const { start, hold, release, until, interrupt, ended, childOf } = yield* pico;
+      yield* hold("watch");
+      yield* start(nth(1), "acme/ci/revert", { name: "1" });
+      yield* start(nth(2), "acme/ci/revert", { name: "2" });
+      yield* until("watch starts");
+      yield* interrupt(nth(1));
+      yield* until("lie-down starts");
+      expect((yield* ended(yield* childOf(nth(1)))).status).toBe("succeeded");
+      expect((yield* ended(nth(1))).status).toBe("interrupted");
+      yield* release("watch");
+      expect(yield* ended(nth(2))).toMatchObject({ status: "failed", error: "no disk" });
+      expect((yield* ended(yield* childOf(nth(2)))).status).toBe("succeeded");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a child that a compensation runs stops when it is interrupted itself", () =>
+    Effect.gen(function* () {
+      const { start, hold, until, interrupt, ended, childOf, did } = yield* pico;
+      yield* hold("lie-down");
+      yield* start(nth(1), "acme/ci/revert", { name: "1" });
+      yield* until("lie-down starts");
+      const child = yield* childOf(nth(1));
+      yield* interrupt(child);
+      expect(yield* ended(child)).toMatchObject({
+        status: "interrupted",
+        steps: [{ name: "lie-down", status: "interrupted" }],
+      });
+      yield* ended(nth(1));
+      expect(yield* did).not.toContain("wake-up starts");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "an execution that waits for a child another one started leaves the child running",
+    () =>
+      Effect.gen(function* () {
+        const { quiet, pico } = yield* world();
+        const { start, hold, release, until, interrupt, ended, childOf } = yield* pico();
+        yield* hold("run-tests");
+        yield* start(nth(1), "acme/ci/beside", { name: "a" });
+        yield* until("run-tests a starts");
+        const child = yield* childOf(nth(1));
+        yield* start(nth(2), "acme/ci/relay", { name: "a" });
+        yield* until("pack ends");
+        yield* quiet;
+        yield* interrupt(nth(2));
+        expect((yield* ended(nth(2))).status).toBe("interrupted");
+        yield* release("run-tests");
+        expect((yield* ended(child)).status).toBe("succeeded");
+        expect((yield* ended(nth(1))).status).toBe("succeeded");
+      }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "a child started without waiting stops with its parent, and a detached one goes on",
     () =>

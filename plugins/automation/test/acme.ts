@@ -195,6 +195,23 @@ const relayBody = ({ name }: typeof Relay.payloadSchema.Type) =>
     return answer;
   });
 
+// Undoes its step in an Activity that runs a child, which sleeps as many seconds as the name says.
+const Revert = Workflow.make("acme/ci/revert", named);
+
+const revertBody = ({ name }: typeof Revert.payloadSchema.Type) =>
+  Effect.gen(function* () {
+    yield* traced("migrate").pipe(
+      Revert.withCompensation(() =>
+        Activity.make({
+          name: "restore",
+          execute: Effect.orDie(Nap.execute({ seconds: Number(name) })),
+        }),
+      ),
+    );
+    yield* traced("watch");
+    return yield* Effect.die(new Error("no disk"));
+  });
+
 const Itself = Workflow.make("acme/ci/itself", named);
 
 const itselfBody = ({
@@ -226,6 +243,7 @@ export const ci = ({ crons = [], twice = false }: CiOptions = {}) =>
         yield* Automation.define(Release, releaseBody);
         yield* Automation.define(Beside, besideBody);
         yield* Automation.define(Undone, undoneBody);
+        yield* Automation.define(Revert, revertBody);
         yield* Automation.define(Outer, outerBody);
         yield* Automation.define(Rollback, rollbackBody);
         yield* Automation.define(Scatter, scatterBody);

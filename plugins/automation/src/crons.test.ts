@@ -113,6 +113,25 @@ describe("a cron", () => {
     ),
   );
 
+  it.effect("counts from when pico started, also when that is saved after a due time", () =>
+    scenario(({ jumpTo, quiet, sql, pico }) =>
+      Effect.gen(function* () {
+        yield* Effect.scoped(Effect.asVoid(pico()));
+        yield* sql(
+          "CREATE TRIGGER full BEFORE INSERT ON crons BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+        );
+        const client = yield* pico({ crons: [nightly] });
+        yield* quiet;
+        yield* jumpTo(6, 3);
+        yield* quiet;
+        yield* sql("DROP TRIGGER full");
+        yield* jumpTo(6, 3, 5);
+        yield* quiet;
+        expect(yield* runs(client)).toEqual([runAt(6, 3)]);
+      }),
+    ),
+  );
+
   it.effect("skips a due time while its run before that has not ended, and runs at the next", () =>
     scenario(({ jumpTo, quiet, pico }) =>
       Effect.gen(function* () {

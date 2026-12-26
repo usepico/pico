@@ -4,7 +4,7 @@ select = ['plugins/automation/**', '!plugins/automation/test/mutants/**']
 id = 'automation: the engine polls for due clocks every 10 seconds'
 file = 'plugins/automation/src/engine.ts'
 find = '''
-          entityMessagePollInterval: Duration.millis(500),
+        entityMessagePollInterval: Duration.millis(500),
 '''
 replace = ''
 catcher = { test = 'plugins/automation/src/crash.test.ts', title = 'a DurableClock wakes at the time it was set for' }
@@ -13,7 +13,7 @@ catcher = { test = 'plugins/automation/src/crash.test.ts', title = 'a DurableClo
 id = 'automation: a stop waits 15 seconds for a running step'
 file = 'plugins/automation/src/engine.ts'
 find = '''
-          entityTerminationTimeout: Duration.seconds(1),
+        entityTerminationTimeout: Duration.seconds(1),
 '''
 replace = ''
 catcher = { test = 'plugins/automation/src/stop.test.ts', title = 'waits about a second for running steps, however many automations run them' }
@@ -246,7 +246,7 @@ catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'skips a due 
 [[mutant]]
 id = 'automation: a new cron runs for a time before it was registered'
 file = 'plugins/automation/src/crons.ts'
-find = 'store.countsFrom(automation, now)'
+find = 'store.countsFrom(automation, opened)'
 replace = 'store.countsFrom(automation, 0)'
 catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'runs its automation once at each due time after it was registered, and not again after a restart in that minute' }
 
@@ -314,7 +314,7 @@ catcher = { test = 'plugins/automation/src/execution.test.ts', title = "runs its
 id = 'automation: the engine runs without an automation'
 file = 'plugins/automation/src/index.ts'
 find = '''
-          if (registrations.size === 0) return undefined;
+        if (registrations.size === 0) return undefined;
 '''
 replace = ''
 catcher = { test = 'plugins/automation/src/registration.test.ts', title = 'waits for no time when no automation is registered' }
@@ -376,12 +376,10 @@ catcher = { test = 'plugins/automation/src/recovery.test.ts', title = 'goes on o
 id = 'automation: a storage failure in a compensation holds up a stop'
 file = 'plugins/automation/src/engine.ts'
 find = '''
-            scope.state._tag === "Closed"
-              ? Effect.interruptible(Effect.never)
+        scope.state._tag === "Closed"
 '''
 replace = '''
-            scope.state._tag === "Empty"
-              ? Effect.interruptible(Effect.never)
+        scope.state._tag === "Empty"
 '''
 catcher = { test = 'plugins/automation/src/recovery.test.ts', title = 'does not hold up a stop of pico, also in a compensation, and goes on after it' }
 
@@ -439,13 +437,78 @@ replace = 'id TEXT'
 catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'starts once for an id, and again for a new id with the same payload' }
 
 [[mutant]]
-id = 'automation: a value without a payload schema counts as a workflow'
+id = 'automation: a value that Workflow.make did not make counts as a workflow'
 file = 'plugins/automation/src/registration.ts'
-find = '''
-  Predicate.isString(value._tag) &&
-  Predicate.hasProperty(value, "payloadSchema");
-'''
-replace = '''
-  Predicate.isString(value._tag);
-'''
+find = 'Predicate.hasProperty(value, brand)'
+replace = 'Predicate.hasProperty(value, "_tag")'
 catcher = { test = 'plugins/automation/src/registration.test.ts', title = 'whose workflow is none is dropped, and the other automations run' }
+
+[[mutant]]
+id = 'automation: a result that Effect could not save leaves its execution running until a restart'
+file = 'plugins/automation/src/engine.ts'
+find = 'retried(Effect.orDie(storage.saveReply(reply)))'
+replace = 'Effect.orDie(storage.saveReply(reply))'
+catcher = { test = 'plugins/automation/src/recovery.test.ts', title = "goes on once it can save a result in Effect's tables, and warns once" }
+
+[[mutant]]
+id = 'automation: the environment decides the settings of the cluster'
+file = 'plugins/automation/src/engine.ts'
+find = 'ShardingConfig.layer({'
+replace = 'ShardingConfig.layerFromEnv({'
+catcher = { test = 'plugins/automation/src/registration.test.ts', title = "starts whatever the environment says of a port" }
+
+[[mutant]]
+id = 'automation: each try to use a database that is out of service is logged'
+file = 'plugins/automation/src/engine.ts'
+find = 'Effect.catchCauseIf(effect, isStorageFailure, () => again)'
+replace = 'retried(effect)'
+catcher = { test = 'plugins/automation/src/recovery.test.ts', title = "goes on once it can save the start of a step, and warns once" }
+
+[[mutant]]
+id = 'automation: a wait for the database is silent'
+file = 'plugins/automation/src/engine.ts'
+find = 'Effect.logWarning("pico/automation cannot use its database, retrying", cause)'
+replace = 'Effect.logDebug("pico/automation cannot use its database, retrying", cause)'
+catcher = { test = 'plugins/automation/src/recovery.test.ts', title = "goes on once it can save the start of a step, and warns once" }
+
+[[mutant]]
+id = 'automation: a wait for the database in a run does not name the execution'
+file = 'plugins/automation/src/engine.ts'
+find = 'Effect.annotateLogs(run(payload, id), "execution", id)'
+replace = 'run(payload, id)'
+catcher = { test = 'plugins/automation/src/recovery.test.ts', title = "goes on once it can read whether it was interrupted; an action fails meanwhile" }
+
+[[mutant]]
+id = 'automation: an Activity that compensates starts no child for an interrupted execution'
+file = 'plugins/automation/src/engine.ts'
+find = 'inActivity || scope'
+replace = 'scope'
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = "a compensation that runs a child in an Activity finishes it" }
+
+[[mutant]]
+id = 'automation: executions stop for good when they could not be read at start'
+file = 'plugins/automation/src/engine.ts'
+find = 'yield* retried(store.running)'
+replace = 'yield* store.running'
+catcher = { test = 'plugins/automation/src/recovery.test.ts', title = "goes on once pico can read it" }
+
+[[mutant]]
+id = 'automation: a cron counts from when its start could be saved'
+file = 'plugins/automation/src/crons.ts'
+find = 'store.countsFrom(automation, opened)'
+replace = 'store.countsFrom(automation, now)'
+catcher = { test = 'plugins/automation/src/crons.test.ts', title = "counts from when pico started, also when that is saved after a due time" }
+
+[[mutant]]
+id = 'automation: handlers that never answer keep the engine from starting'
+file = 'plugins/automation/src/index.ts'
+find = '() => open.pipe(Scope.provide(scope), Deferred.into(running), Effect.forkIn(scope))'
+replace = '() => open.pipe(Scope.provide(scope), Deferred.into(running))'
+catcher = { test = 'plugins/automation/src/registration.test.ts', title = "starts without the handlers that never answer, however long they take together" }
+
+[[mutant]]
+id = 'automation: an execution that waits for a child takes it over'
+file = 'plugins/automation/src/store.ts'
+find = 'ON CONFLICT (id) DO NOTHING'
+replace = 'ON CONFLICT (id) DO UPDATE SET parent = excluded.parent'
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = "an execution that waits for a child another one started leaves the child running" }

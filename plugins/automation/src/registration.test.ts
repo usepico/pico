@@ -1,17 +1,14 @@
-import { describe, expect, it } from "@effect/vitest";
+import { describe, expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Logger from "effect/Logger";
+import { logged } from "../test/logged.ts";
 import { nth, type PicoOptions, world } from "../test/pico.ts";
 
 const withErrors = (options: PicoOptions) =>
   Effect.gen(function* () {
-    const errors: Array<string> = [];
-    const logger = Logger.make<unknown, void>(({ logLevel, message }) => {
-      if (logLevel === "Error") errors.push(String(Array.isArray(message) ? message[0] : message));
-    });
     const { pico } = yield* world();
-    const client = yield* Effect.provide(pico(options), Logger.layer([logger]));
-    return { ...client, errors };
+    const { value, lines } = yield* logged(pico(options));
+    const errors = lines.filter(({ level }) => level === "Error").map(({ text }) => text);
+    return { ...value, errors };
   });
 
 describe("a refused registration", () => {
@@ -36,7 +33,11 @@ describe("a refused registration", () => {
   it.effect("whose workflow is none is dropped, and the other automations run", () =>
     Effect.gen(function* () {
       const { start, ended } = yield* withErrors({
-        odd: { workflow: { _tag: "acme/odd/x" }, run: () => Effect.void, crons: [] },
+        odd: {
+          workflow: { _tag: "acme/odd/x", payloadSchema: null },
+          run: () => Effect.void,
+          crons: [],
+        },
       });
       const refused = yield* start(nth(1), "acme/odd/x", {});
       yield* start(nth(2), "acme/ci/check", { repo: "pico" });
@@ -56,6 +57,28 @@ describe("a refused registration", () => {
 });
 
 describe("pico/automation", () => {
+  it.effect("starts whatever the environment says of a port", () =>
+    Effect.gen(function* () {
+      yield* Effect.acquireRelease(
+        Effect.sync(() => vi.stubEnv("PORT", "tcp://10.0.0.1:80")),
+        () => Effect.sync(() => vi.unstubAllEnvs()),
+      );
+      const { pico } = yield* world();
+      const { start, ended } = yield* pico();
+      yield* start(nth(1), "acme/tests/run", { sha: "a" });
+      expect((yield* ended(nth(1))).status).toBe("succeeded");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("starts without the handlers that never answer, however long they take together", () =>
+    Effect.gen(function* () {
+      const { pico, quiet } = yield* world();
+      const { start, ended } = yield* Effect.raceFirst(pico({ stuck: 2 }), Effect.forever(quiet));
+      yield* start(nth(1), "acme/ci/check", { repo: "pico" });
+      expect((yield* ended(nth(1))).status).toBe("succeeded");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("waits for no time when no automation is registered", () =>
     Effect.gen(function* () {
       const sleepingWith = (options: PicoOptions) =>

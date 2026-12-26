@@ -6,6 +6,9 @@ import { type Call, CallRequest, clientOf } from "./pico.ts";
 
 const answer = Schema.decodeUnknownPromise(Outcome);
 
+// For a test that waits on real processes and a real clock, which a busy machine slows down.
+export const ownProcess = { timeout: 20_000 };
+
 // pico in a process of its own on dir, which a test may kill and start again on the same dir.
 export const started = (dir: string) =>
   Effect.gen(function* () {

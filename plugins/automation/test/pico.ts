@@ -30,6 +30,8 @@ export interface PicoOptions extends CiOptions {
   readonly off?: ReadonlyArray<"tests" | "ci">;
   // What acme/odd appends to the value of the define hook, past the types.
   readonly odd?: unknown;
+  // How many handlers acme/odd adds that never answer.
+  readonly stuck?: number;
 }
 
 const files = <A, E, R>(use: (fs: FileSystem.FileSystem) => Effect.Effect<A, E, R>) =>
@@ -102,11 +104,18 @@ const traceIn = (dir: string, tick: Effect.Effect<void>) => {
   };
 };
 
+export const sqlIn = (dir: string) => (statement: string) =>
+  Effect.sync(() => {
+    const database = new Database(`${dir}/automation/automation.db`);
+    database.run(statement);
+    database.close();
+  });
+
 export const tempDir = files((fs) => fs.makeTempDirectoryScoped({ prefix: "pico-automation-" }));
 
 type Services = Kernel | Uses<typeof KernelApi.name>;
 
-export const booted = (dir: string, { off = [], odd, ...options }: PicoOptions = {}) =>
+export const booted = (dir: string, { off = [], odd, stuck = 0, ...options }: PicoOptions = {}) =>
   Effect.gen(function* () {
     const ready = yield* Deferred.make<Context.Context<Services>>();
     const caller = Plugin.define(Plugin.api("acme/caller", {}), {
@@ -121,11 +130,17 @@ export const booted = (dir: string, { off = [], odd, ...options }: PicoOptions =
     const strange = Plugin.define(Plugin.api("acme/odd", {}), {
       requires: [AutomationApi],
       setup: () =>
-        Hooks.on(
-          AutomationApi.hooks.define,
-          (all) => Effect.succeed(odd === undefined ? all : [...all, odd as never]),
-          { stage: "extend" },
-        ),
+        Effect.gen(function* () {
+          const add = (more: Effect.Effect<ReadonlyArray<unknown>>) =>
+            Hooks.on(
+              AutomationApi.hooks.define,
+              (all) => Effect.map(more, (own) => [...all, ...(own as typeof all)]),
+              { stage: "extend" },
+            );
+          yield* add(Effect.succeed(odd === undefined ? [] : [odd]));
+          // The kernel ends each after 10 s.
+          for (let n = 0; n < stuck; n++) yield* add(Effect.never);
+        }),
     });
     const all = { automation, tests, odd: strange, ci: ci(options), caller };
     const plugins = yield* Effect.forEach(
@@ -165,12 +180,7 @@ export const world = (from = newYear) =>
       sleeping,
       // Time for what should not happen to happen.
       quiet: Effect.repeat(tick, { times: 30 }),
-      sql: (statement: string) =>
-        Effect.sync(() => {
-          const database = new Database(`${dir}/automation/automation.db`);
-          database.run(statement);
-          database.close();
-        }),
+      sql: sqlIn(dir),
       // Answers once the engine and the crons run, and runs until its scope closes.
       pico: (options: PicoOptions = {}) =>
         Effect.gen(function* () {
@@ -188,7 +198,10 @@ export const world = (from = newYear) =>
             Effect.provideService(Clock.Clock, clock),
           );
           const client = clientOf(dir, call, tick);
-          yield* client.start(nth(0), "acme/ci/none", {});
+          yield* Effect.repeat(
+            call(start.name, { id: nth(0), automation: "acme/ci/none", payload: {} }),
+            { until: ({ _tag }) => _tag === "Success" },
+          );
           return client;
         }),
     };

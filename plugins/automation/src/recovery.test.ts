@@ -1,6 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { nth, world } from "../test/pico.ts";
+import * as Fiber from "effect/Fiber";
+import { logged } from "../test/logged.ts";
+import { ownProcess, started } from "../test/own-process.ts";
+import { nth, sqlIn, tempDir, world } from "../test/pico.ts";
 
 // Refuses each message Effect saves, so an execution gets no further than pico/automation's record.
 const refuse =
@@ -44,8 +47,9 @@ describe("an execution that Effect could not save", () => {
   );
 });
 
-// Each refuses one kind of write or read of pico/automation's own record.
+// Each refuses one kind of write.
 const outages = {
+  "a result in Effect's tables": "INSERT ON cluster_replies",
   "the start of a step": "INSERT ON steps",
   "the end of a step": "UPDATE ON steps",
   "a child": "INSERT ON executions",
@@ -55,12 +59,13 @@ const outages = {
 const refuseTo = (writes: string) =>
   `CREATE TRIGGER full BEFORE ${writes} BEGIN SELECT RAISE(ABORT, 'disk full'); END`;
 
-describe("an execution that pico/automation could not record for a moment", () => {
+describe("an execution that could not be saved for a moment", () => {
   for (const [what, writes] of Object.entries(outages))
-    it.effect(`goes on once it can save ${what}`, () =>
+    it.effect(`goes on once it can save ${what}, and warns once`, () =>
       Effect.gen(function* () {
         const { pico, sql, quiet, now, moveTo } = yield* world();
-        const { start, hold, release, until, execution, ended } = yield* pico();
+        const { value, lines } = yield* logged(pico());
+        const { start, hold, release, until, execution, ended } = value;
         yield* hold("pack");
         yield* start(nth(1), "acme/ci/relay", { name: "a" });
         yield* until("pack starts");
@@ -71,8 +76,14 @@ describe("an execution that pico/automation could not record for a moment", () =
         yield* quiet;
         const before = yield* execution(nth(1));
         yield* sql(accept);
+        yield* moveTo(now() + 1000);
+        yield* quiet;
+        yield* moveTo(now() + 60_000);
         const after = yield* ended(nth(1));
         expect(before.status).toBe("running");
+        const waiting = lines.filter(({ text }) => text.includes("database"));
+        expect(waiting.map(({ level }) => level)).toContain("Warn");
+        expect(new Set(waiting.map(({ execution }) => execution)).size).toBe(waiting.length);
         expect(after).toMatchObject({ status: "succeeded", result: "green", error: null });
         expect(after.steps.map(({ name, status }) => [name, status])).toEqual([
           ["pack", "succeeded"],
@@ -84,7 +95,8 @@ describe("an execution that pico/automation could not record for a moment", () =
   it.effect("goes on once it can read whether it was interrupted; an action fails meanwhile", () =>
     Effect.gen(function* () {
       const { pico, sql, quiet } = yield* world();
-      const { start, hold, release, until, call, ended } = yield* pico();
+      const { value, lines } = yield* logged(pico());
+      const { start, hold, release, until, call, ended } = value;
       yield* hold("tag");
       yield* start(nth(1), "acme/ci/release", { name: "a" });
       yield* until("tag starts");
@@ -94,35 +106,90 @@ describe("an execution that pico/automation could not record for a moment", () =
       const asked = yield* call("pico/automation/interrupt", { execution: nth(1) });
       yield* sql("ALTER TABLE executions RENAME COLUMN gone TO interrupting");
       expect(asked._tag).toBe("Failure");
+      expect(lines.filter(({ level }) => level === "Warn").map((line) => line.execution)).toEqual([
+        nth(1),
+      ]);
       expect((yield* ended(nth(1))).status).toBe("succeeded");
     }).pipe(Effect.scoped),
   );
 
-  it.effect("does not hold up a stop of pico, also in a compensation, and goes on after it", () =>
-    Effect.gen(function* () {
-      const { pico, sql, quiet } = yield* world();
-      yield* Effect.gen(function* () {
-        const { start, hold, release, until } = yield* pico();
-        yield* hold("run-tests");
-        yield* hold("unmount");
-        yield* start(nth(1), "acme/ci/check", { repo: "a" });
-        yield* start(nth(2), "acme/ci/rollback", { name: "a" });
-        yield* until("run-tests head-of-a starts");
-        yield* until("unmount starts");
-        yield* sql(refuseTo("INSERT ON steps"));
-        yield* release("run-tests");
-        yield* release("unmount");
-        yield* quiet;
-      }).pipe(Effect.scoped);
-      yield* sql(accept);
-      const { ended } = yield* pico();
-      expect((yield* ended(nth(1))).status).toBe("succeeded");
-      expect(yield* ended(nth(2))).toMatchObject({ status: "failed", error: "no disk" });
-    }).pipe(Effect.scoped),
+  it.effect.each(["INSERT ON steps", "INSERT ON cluster_replies"])(
+    "does not hold up a stop of pico, also in a compensation, and goes on after it: %s",
+    (writes) =>
+      Effect.gen(function* () {
+        const { pico, sql, quiet } = yield* world();
+        yield* Effect.gen(function* () {
+          const { start, hold, release, until } = yield* pico();
+          yield* hold("run-tests");
+          yield* hold("unmount");
+          yield* start(nth(1), "acme/ci/check", { repo: "a" });
+          yield* start(nth(2), "acme/ci/rollback", { name: "a" });
+          yield* until("run-tests head-of-a starts");
+          yield* until("unmount starts");
+          yield* sql(refuseTo(writes));
+          yield* release("run-tests");
+          yield* release("unmount");
+          yield* quiet;
+        }).pipe(Effect.scoped);
+        yield* sql(accept);
+        const { ended } = yield* pico();
+        expect((yield* ended(nth(1))).status).toBe("succeeded");
+        expect(yield* ended(nth(2))).toMatchObject({ status: "failed", error: "no disk" });
+      }).pipe(Effect.scoped),
   );
+
+  for (const signal of ["SIGTERM", "SIGKILL"] as const)
+    it.live(
+      `goes on after a ${signal} that comes meanwhile`,
+      () =>
+        Effect.gen(function* () {
+          const dir = yield* tempDir;
+          const sql = sqlIn(dir);
+          const first = yield* started(dir);
+          yield* first.hold("run-tests");
+          yield* first.start(nth(1), "acme/ci/check", { repo: "pico" });
+          yield* first.until("run-tests head-of-pico starts");
+          yield* sql(refuseTo("INSERT ON cluster_replies"));
+          yield* first.release("run-tests");
+          yield* first.until("run-tests head-of-pico ends");
+          yield* Effect.sleep("1500 millis");
+          const found = yield* first.execution(nth(1));
+          expect(yield* first.stop(signal)).toBeLessThan(3500);
+          yield* sql(accept);
+          const second = yield* started(dir);
+          expect(found.status).toBe("running");
+          expect(yield* second.ended(nth(1))).toMatchObject({
+            status: "succeeded",
+            result: { head: "head-of-pico", tests: "green" },
+          });
+        }).pipe(Effect.scoped),
+      ownProcess,
+    );
 });
 
 describe("an execution found running when pico starts", () => {
+  it.effect("goes on once pico can read it", () =>
+    Effect.gen(function* () {
+      const { pico, sql, quiet } = yield* world();
+      yield* Effect.gen(function* () {
+        const { start, hold, until } = yield* pico();
+        yield* hold("run-tests");
+        yield* start(nth(1), "acme/ci/check", { repo: "pico" });
+        yield* until("run-tests head-of-pico starts");
+      }).pipe(Effect.scoped);
+      yield* sql("ALTER TABLE executions RENAME COLUMN payload TO gone");
+      const starting = yield* Effect.forkScoped(pico());
+      yield* quiet;
+      yield* sql("ALTER TABLE executions RENAME COLUMN gone TO payload");
+      const { release, ended } = yield* Effect.raceFirst(
+        Fiber.join(starting),
+        Effect.forever(quiet),
+      );
+      yield* release("run-tests");
+      expect((yield* ended(nth(1))).status).toBe("succeeded");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("fails when its payload no longer matches the automation", () =>
     Effect.gen(function* () {
       const { pico, sql } = yield* world();

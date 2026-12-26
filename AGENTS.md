@@ -102,7 +102,7 @@ Use these names in code, UI text, and PRs.
 - **Plugin**: a package that defines actions and hooks and handles other plugins' hooks.
 - **User plugin**: a folder in a home's `user/plugins/`, run from source on the release's effect after
   a type check.
-- **Action**: a named query, command, or stream a plugin defines. Plugins reach each other only
+- **Action**: a named call or stream a plugin defines. Plugins reach each other only
   through actions.
 - **Hook**: a value its plugin passes through the handlers other plugins register.
 - **Tool**: what a model sees and calls. A tool is not an action; a plugin maps one to the other.

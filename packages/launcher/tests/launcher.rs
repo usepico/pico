@@ -1395,7 +1395,7 @@ fn a_version_on_trial_that_exits_79_is_tried_three_times_without_restricted_and_
     sandbox.set_current("v1");
     sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
     sandbox.plan("v3", &["exit=79"]);
-    let _launcher = sandbox.launch(&["--backoff-ms", "50"]);
+    let _launcher = sandbox.launch(&["--backoff-ms", "300"]);
 
     let log = sandbox.wait_log("the v1 spawn", |log| log.len() == 8);
     assert_eq!(
@@ -1403,6 +1403,8 @@ fn a_version_on_trial_that_exits_79_is_tried_three_times_without_restricted_and_
         [("v3", "rolled-back", Some(3)), ("v1", "spawn", None)]
     );
     assert!(!launch_log_text(&sandbox).contains("restricted"));
+    let delays = restart_delays(&log);
+    assert!(delays[0] >= 298 && delays[1] >= 298, "{delays:?}");
 }
 
 #[test]

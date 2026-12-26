@@ -27,9 +27,6 @@ interface Call {
   readonly call: string;
 }
 
-// Only reads: the keeper's recovery alone turns a command into a job and finishes it. It writes a
-// command's job file before it removes the command's live entry, and may do both between two reads,
-// so the job file is read after the live entry.
 export const resumed = (commands: Store, { command, session, call }: Call) =>
   Effect.gen(function* () {
     const found = yield* commands.newest(
@@ -37,33 +34,30 @@ export const resumed = (commands: Store, { command, session, call }: Call) =>
       (meta) => meta.call === call && meta.command === command,
     );
     if (found === undefined) {
-      const unrecorded = yield* commands.newest(
-        session,
-        (meta) => meta.call === undefined && meta.command === command,
+      const maybe = yield* commands.newest(session, (meta) =>
+        meta.call === undefined ? meta.command === command : meta.call === call,
       );
       return yield* ActionFailed.failed(
-        unrecorded === undefined ? resumeText.unstarted : resumeText.unrecorded,
+        maybe === undefined ? resumeText.unstarted : resumeText.unrecorded,
       );
     }
     const { id, dir } = found;
     const settled = Effect.gen(function* () {
       for (;;) {
+        // Recovery writes the job file before it removes the live entry, so read them in this order.
         const live = yield* commands.isLive(id);
         if (yield* commands.isJob(dir)) {
-          const tail = yield* commands.tail(dir);
-          const log = outPath(dir);
           return {
             _tag: "Running",
             job: id,
-            output: tail.text,
-            log,
-            text: resumeText.running(id, log),
+            output: "",
+            log: outPath(dir),
+            text: resumeText.running(id, outPath(dir)),
           } as const;
         }
         if (!live) {
-          const exit =
-            (yield* commands.endedAs(dir)) ??
-            ((yield* commands.pid(dir)) === undefined ? undefined : lost);
+          const began = (yield* commands.pid(dir)) !== undefined || (yield* commands.hasOut(dir));
+          const exit = (yield* commands.endedAs(dir)) ?? (began ? lost : undefined);
           if (exit === undefined) return yield* ActionFailed.failed(resumeText.unstarted);
           return yield* doneOf(commands, dir, exit);
         }

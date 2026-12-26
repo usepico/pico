@@ -3,6 +3,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { type ActionName, Kernel } from "@usepico/kernel-api";
 import type { LoopApi } from "@usepico/loop/api";
+import type { SessionId } from "@usepico/transcript/api";
 import { closest } from "./closest.ts";
 import {
   failedText,
@@ -37,7 +38,7 @@ const failed = (text: string): Answer => ({ failed: true, text });
 
 interface ContextValues {
   readonly cwd: string;
-  readonly session: string;
+  readonly session: SessionId;
   readonly call?: string;
 }
 

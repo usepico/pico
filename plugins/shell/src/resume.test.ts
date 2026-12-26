@@ -8,6 +8,8 @@ import type { Script } from "@usepico/kernel/testing";
 import { Actions, Kernel } from "@usepico/kernel-api";
 import { JobsApi } from "@usepico/jobs/api";
 import { ShellApi } from "@usepico/shell/api";
+import { store } from "./commands.ts";
+import { resumed } from "./resume.ts";
 import { asUi, S1, scriptedModels, tempDir } from "../test/shell.ts";
 
 const toJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
@@ -86,7 +88,7 @@ describe("pico/shell/resume", () => {
         const { result, before, after } = yield* resumedWith(
           [
             { id: 1, command: "echo a; exit 3", call: "call_1", exit: "exited 3\n", out: "a\n" },
-            { id: 2, command: "sleep 9", call: "call_2", pid: 999_999, out: "begun\n" },
+            { id: 2, command: "sleep 9", call: "call_2", pid: 999_999 },
           ],
           (cwd) =>
             Effect.all([resume(cwd, "echo a; exit 3", "call_1"), resume(cwd, "sleep 9", "call_2")]),
@@ -102,13 +104,59 @@ describe("pico/shell/resume", () => {
           {
             _tag: "Done",
             exit: { _tag: "Lost" },
-            output: "begun\n",
+            output: "",
             cut: false,
-            text: "begun\n[ended without recording how: its processes were killed from outside]",
+            text: "[ended without recording how: its processes were killed from outside]",
           },
         ]);
         expect(after).toStrictEqual(before);
       }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "answers Done with the Lost ending when only the output file of the command is there",
+    () =>
+      Effect.gen(function* () {
+        const { result } = yield* resumedWith(
+          [{ id: 1, command: "echo a", call: "call_1", out: "partial\n" }],
+          (cwd) => resume(cwd, "echo a", "call_1"),
+        );
+        expect(result).toStrictEqual({
+          _tag: "Done",
+          exit: { _tag: "Lost" },
+          output: "partial\n",
+          cut: false,
+          text: "partial\n[ended without recording how: its processes were killed from outside]",
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "answers Running when recovery makes the command a job and drops its live entry right after the first read",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = yield* tempDir;
+        yield* plant(dir, cwd, [
+          { id: 1, command: "sleep 99", call: "call_1", live: true, pid: 999_999 },
+        ]);
+        const real = store(`${dir}/shell`);
+        const recovered = Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          yield* fs.writeFileString(`${dir}/shell/${S1}/${id(1)}/job`, "");
+          yield* fs.remove(`${dir}/shell/live/${id(1)}`);
+        }).pipe(Effect.orDie);
+        let reads = 0;
+        const afterFirst = <A, E, R>(read: Effect.Effect<A, E, R>) =>
+          Effect.tap(read, () => (reads++ === 0 ? recovered : Effect.void));
+        const raced = {
+          ...real,
+          isLive: (command: Parameters<typeof real.isLive>[0]) => afterFirst(real.isLive(command)),
+          isJob: (path: string) => afterFirst(real.isJob(path)),
+        };
+        const answer = yield* resumed(raced, { command: "sleep 99", session: S1, call: "call_1" });
+        expect(answer).toMatchObject({ _tag: "Running", job: id(1) });
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );
 
   it.live(
@@ -134,14 +182,14 @@ describe("pico/shell/resume", () => {
         const text = (n: number) =>
           `[now job ${id(n)}, whose report arrives as a notice when the command ends; its output goes to ${log(n)}]`;
         expect(result).toStrictEqual([
-          { _tag: "Running", job: id(1), output: "x\n", log: log(1), text: text(1) },
-          { _tag: "Running", job: id(2), output: "b\n", log: log(2), text: text(2) },
+          { _tag: "Running", job: id(1), output: "", log: log(1), text: text(1) },
+          { _tag: "Running", job: id(2), output: "", log: log(2), text: text(2) },
         ]);
       }).pipe(Effect.scoped),
   );
 
   it.live(
-    "fails with 'the command did not start' for a record without a pid, live entry or exit file, and for a call without a record, also when the session has records of other commands and of the same call id",
+    "fails with 'the command did not start' for a record without a pid, output, live entry or exit file, and for a call without a record, also when the session has records of other calls and commands",
     () =>
       Effect.gen(function* () {
         const { result } = yield* resumedWith(
@@ -154,11 +202,10 @@ describe("pico/shell/resume", () => {
             Effect.all([
               resume(cwd, "echo never", "call_1"),
               resume(cwd, "echo missing", "call_9"),
-              resume(cwd, "echo other", "call_1"),
-              resume(cwd, "echo never", "call_2"),
+              resume(cwd, "echo other", "call_3"),
             ]),
         );
-        expect(result).toStrictEqual(Array(4).fill({ failed: "the command did not start" }));
+        expect(result).toStrictEqual(Array(3).fill({ failed: "the command did not start" }));
       }).pipe(Effect.scoped),
   );
 
@@ -184,7 +231,7 @@ describe("pico/shell/resume", () => {
   );
 
   it.live(
-    "fails saying that no record tells whether the command started when the call has no record but the session has one of the same command that carries no call id",
+    "fails saying that no record tells whether the command started when the call has no record but the session has one of the same command without a call id, or one of the same call with another command",
     () =>
       Effect.gen(function* () {
         const { result } = yield* resumedWith(
@@ -197,15 +244,26 @@ describe("pico/shell/resume", () => {
               resume(cwd, "echo a", "call_1"),
               resume(cwd, "echo b", "call_1"),
               resume(cwd, "echo c", "call_1"),
+              resume(cwd, "echo changed", "call_2"),
+              resume(cwd, "echo b", "call_2"),
             ]),
         );
+        const unrecorded = {
+          failed:
+            "no record tells whether this command started: the session has a record of this command without a call id, or of this call with another command. Check before running it again.",
+        };
         expect(result).toStrictEqual([
+          unrecorded,
+          { failed: "the command did not start" },
+          { failed: "the command did not start" },
+          unrecorded,
           {
-            failed:
-              "no record tells whether this command started: an earlier record of it carries no call id. Check before running it again.",
+            _tag: "Done",
+            exit: { _tag: "Exited", code: 0 },
+            output: "",
+            cut: false,
+            text: "[exit code 0]",
           },
-          { failed: "the command did not start" },
-          { failed: "the command did not start" },
         ]);
       }).pipe(Effect.scoped),
   );

@@ -146,6 +146,7 @@ export const store = (root: string) => {
       Effect.map(textOf(`${dir}/exit`), (text) =>
         text === undefined ? undefined : endingOf(text),
       ).pipe(Effect.orDie),
+    hasOut: (dir: string) => Effect.map(missing(`${dir}/out`), (gone) => !gone).pipe(Effect.orDie),
     ended: (dir: string) => Effect.map(missing(`${dir}/exit`), (gone) => !gone).pipe(Effect.orDie),
     stopLine: (dir: string, line: string) =>
       Effect.flatMap(FileSystem.FileSystem, (fs) =>

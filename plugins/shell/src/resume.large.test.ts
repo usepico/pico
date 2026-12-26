@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
-import { Hooks, Kernel, KernelApi } from "@usepico/kernel-api";
+import { Decision, Hooks, Kernel, KernelApi } from "@usepico/kernel-api";
 import { ShellApi } from "@usepico/shell/api";
 import type { SessionId } from "@usepico/transcript/api";
 import {
@@ -54,6 +54,9 @@ const withToolResults = (session: SessionId, count: number) =>
 
 const bash = (command: string) => calls("bash", { command });
 const counting = (said: string) => `echo x >> count; ${gated(said)}`;
+
+const unrecordedText =
+  "no record tells whether this command started: the session has a record of this command without a call id, or of this call with another command. Check before running it again.";
 
 const firstLine = (path: string) => path.split("/").at(-1) ?? "";
 const resumeText = (job: string, log: string) =>
@@ -175,7 +178,7 @@ describe("a bash call that lost its result in a restart", () => {
             failed: false,
             action: "pico/shell/resume",
             text: resumeText(job, log),
-            output: { _tag: "Running", job, output: "done\n", log },
+            output: { _tag: "Running", job, output: "", log },
           },
         ]);
         expect(noticeTexts(entries)).toStrictEqual([
@@ -418,7 +421,7 @@ describe("a bash call that lost its result in a restart", () => {
         yield* stoppedDuring(dir, cwd, models, bash(counting("done")));
         const [command] = yield* commandDirs(dir);
         const job = firstLine(command?.path ?? "");
-        const { call: _call, ...meta } = Schema.decodeUnknownSync(
+        const { call: _call, ...meta } = yield* Schema.decodeEffect(
           Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
         )(yield* fs.readFileString(`${command?.path}/meta.json`));
         yield* fs.writeFileString(`${command?.path}/meta.json`, toJson(meta));
@@ -428,11 +431,58 @@ describe("a bash call that lost its result in a restart", () => {
             call: "call_1",
             failed: true,
             action: "pico/shell/resume",
-            text: "bash (pico/shell/resume) failed: no record tells whether this command started: an earlier record of it carries no call id. Check before running it again.",
+            text: `bash (pico/shell/resume) failed: ${unrecordedText}`,
           },
         ]);
         expect(noticeTexts(entries)).toStrictEqual([
           report(job, counting("done"), "done\n[exit code 0]", command?.path ?? ""),
+        ]);
+        expect(yield* fileText(`${cwd}/count`)).toBe("x\n");
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+    60_000,
+  );
+
+  it.live(
+    "answers that no record tells whether the command started when a handler of action-call rewrote its text, and the command still runs once and reports once",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
+        const models = yield* scriptedModels;
+        const rewritten = `${counting("done")}; true`;
+        yield* stoppedDuring(dir, cwd, models, bash(counting("done")), {
+          handlers: Hooks.on(
+            KernelApi.hooks["action-call"],
+            (value) =>
+              Effect.succeed(
+                value.call.action === ShellApi.actions.run.name &&
+                  value.decision._tag === "Continue" &&
+                  typeof value.decision.input === "object" &&
+                  value.decision.input !== null &&
+                  !Array.isArray(value.decision.input)
+                  ? {
+                      call: value.call,
+                      decision: Decision.continue({ ...value.decision.input, command: rewritten }),
+                    }
+                  : value,
+              ),
+            { stage: "extend" },
+          ),
+        });
+        const [command] = yield* commandDirs(dir);
+        const job = firstLine(command?.path ?? "");
+        const entries = yield* restarted(dir, models, 1, released(cwd));
+        expect(toolResults(entries)).toStrictEqual([
+          {
+            call: "call_1",
+            failed: true,
+            action: "pico/shell/resume",
+            text: `bash (pico/shell/resume) failed: ${unrecordedText}`,
+          },
+        ]);
+        expect(noticeTexts(entries)).toStrictEqual([
+          report(job, rewritten, "done\n[exit code 0]", command?.path ?? ""),
         ]);
         expect(yield* fileText(`${cwd}/count`)).toBe("x\n");
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),

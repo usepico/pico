@@ -7,15 +7,15 @@ import { maxTimeout } from "./limits.ts";
 import { absolutePath } from "./platform.ts";
 import { resumeText, runText, stopText } from "./model-text.ts";
 
-const runInput = {
+const commandInput = (timeout: string) => ({
   command: Schema.String,
   timeout: Schema.optionalKey(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxTimeout })).annotate({
-      description: runText.timeout,
+      description: timeout,
     }),
   ),
   cwd: Schema.String.check(Schema.isPattern(absolutePath, { expected: "an absolute path" })),
-};
+});
 
 const runOutput = Schema.Union([
   Schema.TaggedStruct("Done", {
@@ -38,7 +38,7 @@ export const ShellApi = Plugin.api("pico/shell", {
     run: Action.define({
       description: runText.description,
       input: Schema.Struct({
-        ...runInput,
+        ...commandInput(runText.timeout),
         session: Schema.optionalKey(SessionId.annotate({ description: runText.session })),
         call: Schema.optionalKey(Schema.String.annotate({ description: runText.call })),
       }),
@@ -47,9 +47,9 @@ export const ShellApi = Plugin.api("pico/shell", {
     resume: Action.define({
       description: resumeText.description,
       input: Schema.Struct({
-        ...runInput,
-        session: SessionId.annotate({ description: runText.session }),
-        call: Schema.String.annotate({ description: runText.call }),
+        ...commandInput(resumeText.timeout),
+        session: SessionId.annotate({ description: resumeText.session }),
+        call: Schema.String.annotate({ description: resumeText.call }),
       }),
       output: runOutput,
     }),

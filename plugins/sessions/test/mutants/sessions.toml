@@ -992,3 +992,17 @@ find = '''    case "WaitingForUser":
 replace = '''    case "WaitingForUser":
       return "cancelled";'''
 catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "is a child whose job ends done with a report that it waits and has not finished, and does not keep its parent unsettled" }
+
+[[mutant]]
+id = 'sessions: a report does not say that a run asked the user'
+file = 'plugins/sessions/src/model-text.ts'
+find = '''Run ${n} asked the user and stopped.'''
+replace = '''Run ${n} stopped.'''
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "reports a run that a job of the waiting child started as waiting too, until the user answers, and as finished after" }
+
+[[mutant]]
+id = 'sessions: a report of a waiting child does not say it has not finished'
+file = 'plugins/sessions/src/model-text.ts'
+find = ''' It has not finished.'''
+replace = ''''''
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "reports a run that a job of the waiting child started as waiting too, until the user answers, and as finished after" }

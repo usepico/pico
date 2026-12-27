@@ -90,7 +90,7 @@ const phone = Effect.gen(function* () {
       if (name === "pico/workspaces/watch") return Stream.make([demo]);
       if (name === "pico/sessions/children") return Stream.make([]);
       const all = SubscriptionRef.changes(sessions);
-      return name === "pico/loop/titles"
+      return name === "pico/titles/list"
         ? all
         : Stream.map(all, (each) => each.map(({ session }) => session));
     },

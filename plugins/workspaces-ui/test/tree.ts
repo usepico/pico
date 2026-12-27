@@ -14,6 +14,7 @@ import { NewWorkspace, NewWorkspaceEvent } from "@usepico/conversation-ui/api";
 import { SessionId } from "@usepico/transcript/api";
 import {
   Daemon,
+  type DaemonFailed,
   Drafts,
   Entries,
   EntriesFailed,
@@ -39,7 +40,7 @@ const decodeProps = Schema.decodeUnknownSync(Schema.Struct({ session: SessionId 
 // The session of an opened conversation, by its props.
 export const sessionIn = (props: unknown) => decodeProps(props).session;
 
-// A session as pico/loop/titles lists it, named by the last character of its id.
+// A session as pico/titles/list lists it, named by the last character of its id.
 export const titled = (session: SessionId) => ({ session, title: `Title ${session.at(-1)}` });
 
 export const workspace = (n: number, name: string, archived = false) =>
@@ -68,6 +69,8 @@ export const daemonDouble = Effect.gen(function* () {
   const members = new Map<string, SubscriptionRef.SubscriptionRef<ReadonlyArray<SessionId>>>();
   const children = yield* SubscriptionRef.make<ReadonlyArray<Pair>>([]);
   const titles = yield* SubscriptionRef.make<ReadonlyArray<Listed>>([]);
+  const titlesFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
+  const sessions = yield* SubscriptionRef.make<ReadonlyArray<SessionId>>([]);
   const opened: Array<Opened> = [];
   const shown = yield* SubscriptionRef.make<ShownTabs>({ near: [], others: [] });
   const drafts = yield* Layer.build(memoryDrafts());
@@ -91,7 +94,10 @@ export const daemonDouble = Effect.gen(function* () {
     members.set(id, made);
     return made;
   };
-  const changes = (name: string, input: Record<string, unknown>): Stream.Stream<unknown> => {
+  const changes = (
+    name: string,
+    input: Record<string, unknown>,
+  ): Stream.Stream<unknown, DaemonFailed> => {
     switch (name) {
       case "pico/workspaces/watch":
         return SubscriptionRef.changes(input["archived"] === true ? archived : open);
@@ -99,8 +105,16 @@ export const daemonDouble = Effect.gen(function* () {
         return SubscriptionRef.changes(membersOf(String(input["workspace"])));
       case "pico/sessions/children":
         return SubscriptionRef.changes(children);
-      case "pico/loop/titles":
-        return SubscriptionRef.changes(titles);
+      case "pico/titles/list":
+        return SubscriptionRef.changes(titlesFailure).pipe(
+          Stream.switchMap((failure) =>
+            failure === null ? SubscriptionRef.changes(titles) : Stream.fail(failure),
+          ),
+        );
+      case "pico/transcript/sessions":
+        return SubscriptionRef.changes(sessions).pipe(
+          Stream.map((ids) => ids.map((id) => ({ id, cwd: "/work" }))),
+        );
       default:
         return Stream.die(`the double answers no ${name}`);
     }
@@ -140,6 +154,13 @@ export const daemonDouble = Effect.gen(function* () {
         SubscriptionRef.set(membersOf(id), ids),
       children: (pairs: ReadonlyArray<Pair>) => SubscriptionRef.set(children, pairs),
       titles: (list: ReadonlyArray<Listed>) => SubscriptionRef.set(titles, list),
+      // What the subscription to pico/titles/list fails with, or null while it does not.
+      titlesFailure: (failure: DaemonFailed | null) => SubscriptionRef.set(titlesFailure, failure),
+      // The sessions pico/transcript/sessions lists, which the tree falls back on while titlesFailure is set.
+      sessions: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(sessions, ids),
+      // A new connection to a daemon whose titles are now present or missing: pico/transcript/sessions lists
+      // anew, as it does at each connection.
+      reconnect: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(sessions, ids),
       tabs: (near: ReadonlyArray<ShownTab>, others: ReadonlyArray<ShownTab> = []) =>
         SubscriptionRef.set(shown, { near, others }),
       deleted: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(deleted, new Set(ids)),

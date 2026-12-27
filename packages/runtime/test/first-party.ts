@@ -40,6 +40,7 @@ const plugins = [
   "sessions",
   "shell",
   "skills",
+  "titles",
   "tools",
   "transcript",
   "tree-ui",

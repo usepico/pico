@@ -3,9 +3,9 @@ import * as Layer from "effect/Layer";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Stream from "effect/Stream";
 import type * as Query from "effect/ui/Query";
-import { LoopApi } from "@usepico/loop/api";
 import { SessionsApi } from "@usepico/sessions/api";
-import type { SessionId } from "@usepico/transcript/api";
+import { TitlesApi } from "@usepico/titles/api";
+import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed, UiPlugin } from "@usepico/ui/client";
 import { type Workspace, WorkspacesApi } from "@usepico/workspaces/api";
 import { SessionTree, WorkspacesUi } from "./api.ts";
@@ -16,6 +16,15 @@ import { commands, discarded, Tree } from "./ui/tree.ts";
 
 const failedText = (failed: DaemonFailed) =>
   failed._tag === "Failed" ? failed.message : failed.reason;
+
+const orWhenMissing =
+  <B, E extends DaemonFailed>(fallback: () => Stream.Stream<B, DaemonFailed>) =>
+  <A>(stream: Stream.Stream<A, E>): Stream.Stream<A | B, DaemonFailed> =>
+    stream.pipe(
+      Stream.catch((failed: DaemonFailed) =>
+        failed._tag === "Failed" && failed.invalid === true ? fallback() : Stream.fail(failed),
+      ),
+    );
 
 type InWorkspace = SessionLists["workspaces"][number];
 type Pair = SessionLists["children"][number];
@@ -46,11 +55,24 @@ const lists = Lists.toLayer(
         },
       ),
     );
-    return Stream.zipLatestAll(
-      workspaces,
-      children,
-      daemon.subscribe(LoopApi.actions.titles, {}),
-    ).pipe(
+    // Without a plugin that gives titles, the sessions pico has are the list, each as "Session". The
+    // sessions list anew at each connection, and each list asks for the titles again, so the tree
+    // returns to them when the plugin is back without waiting for the query to be built again.
+    const named = daemon.subscribe(TitlesApi.actions.list, {});
+    const asSession = (sessions: ReadonlyArray<{ readonly id: SessionId }>) =>
+      sessions.map(({ id }) => ({ session: id, title: "Session" }));
+    const titles = named.pipe(
+      orWhenMissing(() =>
+        daemon
+          .subscribe(TranscriptApi.actions.sessions, {})
+          .pipe(
+            Stream.switchMap((sessions) =>
+              named.pipe(orWhenMissing(() => Stream.succeed(asSession(sessions)))),
+            ),
+          ),
+      ),
+    );
+    return Stream.zipLatestAll(workspaces, children, titles).pipe(
       Stream.map(([workspaces, children, titles]) => ({ workspaces, children, titles })),
       Stream.mapError(failedText),
     );

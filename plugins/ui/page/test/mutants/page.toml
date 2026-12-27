@@ -149,9 +149,18 @@ catcher = { test = 'plugins/ui/page/src/service/daemon.test.ts', title = "fails 
 [[mutant]]
 id = "page Daemon: a failure pico/server answers ends a subscription quietly"
 file = 'plugins/ui/page/src/service/daemon.ts'
-find = 'ActionFailed: (error) => Stream.fail(failed(error.message)),'
+find = '''
+            ActionFailed: (error) =>
+              Stream.fail(failed(error.message, error.reason._tag === "Invalid")),'''
 replace = 'ActionFailed: () => Stream.empty,'
 catcher = { test = 'plugins/ui/page/src/service/daemon.test.ts', title = "fails a subscription with Failed when pico/server answers it with a failure" }
+
+[[mutant]]
+id = "page Daemon: a subscription that pico shut down is marked as refused"
+file = 'plugins/ui/page/src/service/daemon.ts'
+find = 'error.reason._tag === "Invalid"'
+replace = 'true'
+catcher = { test = 'plugins/ui/page/src/service/daemon.test.ts', title = "marks only a subscription that pico refused as invalid, not one that pico shut down" }
 
 [[mutant]]
 id = "page plugins: a bundle is imported without checking its sha256"

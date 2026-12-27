@@ -140,3 +140,17 @@ file = 'plugins/titles/src/list.ts'
 find = 'const tail = yield* Actions.subscribe(TranscriptApi.actions.tail, {});'
 replace = 'const tail = Stream.drop(yield* Actions.subscribe(TranscriptApi.actions.tail, {}), 1);'
 catcher = { test = 'plugins/titles/src/list.test.ts', title = 'shows an input written after the sessions were read and before the read answered' }
+
+[[mutant]]
+id = 'titles: a session without a title has no row'
+file = 'plugins/titles/src/api.ts'
+find = 'title: Schema.NullOr(Schema.String)'
+replace = 'title: Schema.String'
+catcher = { test = 'plugins/titles/src/list.test.ts', title = 'streams every session with the first line of its first input that is not a notice, which later inputs leave, again after each session made or deleted, and from the stored inputs after a restart' }
+
+[[mutant]]
+id = 'titles: nobody starts the titles'
+file = 'plugins/titles/src/index.ts'
+find = 'yield* Deferred.succeed(lists, yield* Scope.provide(sharedLists, scope));'
+replace = ''
+catcher = { test = 'plugins/titles/src/list.test.ts', title = 'streams every session with the first line of its first input that is not a notice, which later inputs leave, again after each session made or deleted, and from the stored inputs after a restart' }

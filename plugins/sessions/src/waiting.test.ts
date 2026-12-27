@@ -185,7 +185,7 @@ describe("a session that waits for the user", () => {
           yield* Actions.call(LoopApi.actions.notify, { session: R1, id: I2, text: "job done" });
           yield* reply(held, asking("Which printer?"));
           yield* models.next(R1);
-          return yield* settled(after);
+          return yield* settledInASecond(after);
         }),
         { more: [asker] },
       );

@@ -225,10 +225,11 @@ describe("switching plugins in pico.toml", () => {
 
   it.effect("writes only the enabled lines of each pico.toml here", () =>
     Effect.gen(function* () {
+      const home = yield* tempHome;
+      const switching = yield* switchingFor(home);
       for (const { case: name, before, changes, after } of writes) {
-        const home = yield* tempHome;
         yield* writeToml(home, before);
-        yield* (yield* switchingFor(home)).switch(changes);
+        yield* switching.switch(changes);
         expect({ name, text: yield* readText(tomlFile(home)) }).toStrictEqual({
           name,
           text: after,
@@ -316,9 +317,9 @@ describe("switching plugins in pico.toml", () => {
 
   it.effect("refuses each pico.toml here with its reason, and leaves the file as it was", () =>
     Effect.gen(function* () {
+      const home = yield* tempHome;
+      const switching = yield* switchingFor(home);
       for (const { case: name, before, changes, message } of refusals) {
-        const home = yield* tempHome;
-        const switching = yield* switchingFor(home);
         yield* writeToml(home, before);
         const answer = yield* refusal(switching.switch(changes));
         expect({ name, answer: answer.includes(message) }).toStrictEqual({ name, answer: true });

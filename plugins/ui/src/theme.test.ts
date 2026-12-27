@@ -137,8 +137,8 @@ describe("the theme hook", () => {
         const frozen = Object.freeze(structuredClone(Theme.defaults));
         const { tokens, warnings } = yield* themedFrom(frozen, [recoloring]);
         expect([tokens?.card, frozen.card]).toStrictEqual([
-          { light: "#f4f4f5", dark: "#18181b" },
-          { light: "#f4f4f5", dark: "#18181b" },
+          { light: "#f7f7f9", dark: "#1b1b1f" },
+          { light: "#f7f7f9", dark: "#1b1b1f" },
         ]);
         expect({ tokens, warnings }).toStrictEqual({
           tokens: frozen,
@@ -154,9 +154,23 @@ describe("the theme hook", () => {
   );
 });
 
+const channels = (color: string): ReadonlyArray<number> =>
+  color.startsWith("#")
+    ? [1, 3, 5].map((at) => Number.parseInt(color.slice(at, at + 2), 16))
+    : (color.match(/[\d.]+/gu) ?? []).map(Number);
+
+// A #rrggbb or rgb(r g b / a) color as #rrggbb, laid over a #rrggbb surface.
+const over = (color: string, surface: string) => {
+  const [r = 0, g = 0, b = 0, alpha = 1] = channels(color);
+  const [sr = 0, sg = 0, sb = 0] = channels(surface);
+  return [r, g, b]
+    .map((channel, at) => Math.round(channel * alpha + [sr, sg, sb][at]! * (1 - alpha)))
+    .reduce((hex, channel) => hex + channel.toString(16).padStart(2, "0"), "#");
+};
+
 const luminance = (hex: string) => {
-  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((at) => {
-    const channel = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+  const [r = 0, g = 0, b = 0] = channels(hex).map((value) => {
+    const channel = value / 255;
     return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
   });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -177,6 +191,8 @@ const textOn: ReadonlyArray<readonly [string, string]> = [
   ["muted-foreground", "background"],
   ["muted-foreground", "card"],
   ["muted-foreground", "muted"],
+  ["muted-foreground", "sidebar"],
+  ["foreground", "sidebar"],
   ["primary", "background"],
   ["primary-foreground", "primary"],
   ["secondary-foreground", "secondary"],
@@ -195,6 +211,10 @@ describe("pico/ui's default theme", () => {
     ),
   )("keeps --%s on --%s at a contrast of 4.5:1 or more in %s", (text, surface, appearance) => {
     const color = (name: string) => Theme.defaults[name]?.[appearance] ?? "";
-    expect(contrast(color(text), color(surface))).toBeGreaterThanOrEqual(4.5);
+    const surfaces = ["accent", "secondary"].includes(surface)
+      ? [color("background"), color("sidebar")].map((below) => over(color(surface), below))
+      : [color(surface)];
+    for (const each of surfaces)
+      expect(contrast(color(text), each)).toBeGreaterThanOrEqual(4.5);
   });
 });

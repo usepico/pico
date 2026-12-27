@@ -243,8 +243,8 @@ catcher = { test = 'plugins/ui/src/theme.test.ts', title = 'skips a handler that
 [[mutant]]
 id = 'ui theme: muted text on a card falls under 4.5:1 in light'
 file = 'plugins/ui/src/theme.ts'
-find = '"muted-foreground": { light: "#6b6b74"'
-replace = '"muted-foreground": { light: "#71717a"'
+find = '"muted-foreground": { light: "#5e5e68"'
+replace = '"muted-foreground": { light: "#7a7a84"'
 catcher = { test = 'plugins/ui/src/theme.test.ts', title = 'keeps --muted-foreground on --card at a contrast of 4.5:1 or more in light' }
 
 [[mutant]]

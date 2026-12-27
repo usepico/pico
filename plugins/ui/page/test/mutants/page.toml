@@ -1439,7 +1439,7 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 
 
 [[mutant]]
 id = "page drafts: an image is read only once the database is free"
-file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+file = 'plugins/ui/page/src/service/drafts/left-behind.ts'
 find = 'Effect.promise(() => file.arrayBuffer())'
 replace = 'Effect.andThen(Effect.ignore(table.all), Effect.promise(() => file.arrayBuffer()))'
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "that waits for a busy database is handed to the page that goes, the texts of all sessions ahead of any image, and does no harm once it was stored" }
@@ -2280,7 +2280,7 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "i
 
 [[mutant]]
 id = "page drafts: an image not read yet is stored under the old id of a moved draft"
-file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+file = 'plugins/ui/page/src/service/drafts/draft-move.ts'
 find = 'files.set(id, { ...image, session: to })'
 replace = 'files.set(id, image)'
 catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "stores an image attached while the move waits for the database under the new id" }
@@ -2300,21 +2300,21 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = 
 
 [[mutant]]
 id = "page drafts: a second move of a draft gives it another id"
-file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+file = 'plugins/ui/page/src/service/drafts/draft-move.ts'
 find = 'held.get(from)?.discarded !== false'
 replace = 'false'
 catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "is held by the new id alone with its text, start and images, stored in the device database, and answers to the old id" }
 
 [[mutant]]
 id = "page drafts: a move the device could not store changes the draft in memory"
-file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+file = 'plugins/ui/page/src/service/drafts/draft-move.ts'
 find = 'if (!stored) return from;'
 replace = ''
 catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "stays where it was, in memory and on the device, when the device cannot store the move" }
 
 [[mutant]]
 id = "page drafts: a draft that moved twice knows only its last old id"
-file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+file = 'plugins/ui/page/src/service/drafts/draft-move.ts'
 find = 'const earlier = [...(before.draft.earlier ?? []), from];'
 replace = 'const earlier = [from];'
 catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "keeps every id it had, so each of them reaches the draft after two moves and a restart" }
@@ -2356,7 +2356,7 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "t
 
 [[mutant]]
 id = "page drafts: the old id a page stored again beside the new one stays a draft"
-file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+file = 'plugins/ui/page/src/service/drafts/left-behind.ts'
 find = '.filter(({ draft }) => !superseded.has(draft.session))'
 replace = ''
 catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "leaves one draft after a restart when the page that goes stored the old id again beside the new one" }

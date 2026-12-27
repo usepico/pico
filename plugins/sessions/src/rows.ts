@@ -47,5 +47,3 @@ export const childRows = (store: Store, children: Set<SessionId>) => {
             ),
   };
 };
-
-export type ChildRows = ReturnType<typeof childRows>;

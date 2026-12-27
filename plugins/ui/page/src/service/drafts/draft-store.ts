@@ -6,7 +6,6 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
-import * as Semaphore from "effect/Semaphore";
 import * as Queue from "effect/Queue";
 import type * as SqlError from "effect/sql/SqlError";
 import * as Stream from "effect/Stream";
@@ -25,7 +24,8 @@ import {
 } from "@usepico/ui/client";
 import { Leaving } from "../leaving.ts";
 import { deviceDrafts, type Held, isEmpty } from "./device-drafts.ts";
-import { emptyOf, imagesOf, leftBehind } from "./left-behind.ts";
+import { makeMove } from "./draft-move.ts";
+import { bytesOf, emptyOf, found, imagesOf, type Unread } from "./left-behind.ts";
 
 // The drafts over the device database, in the rows of pico, the shell's key prefix. Everyone reads the
 // memory, which the rows follow, so a database that cannot be written costs only the next restart.
@@ -53,21 +53,13 @@ export class DraftStore extends Context.Service<
         const stored = yield* Effect.catch(table.all, (error) =>
           Effect.as(Effect.logWarning("the stored drafts could not be read", error), []),
         );
-        // A page that went while a move was under way may have stored the old id again beside the new one.
-        const superseded = new Set(stored.flatMap(({ draft }) => draft.earlier ?? []));
-        const strays = stored.flatMap(({ draft }) =>
-          superseded.has(draft.session) ? [draft.session] : [],
-        );
-        if (strays.length > 0)
-          yield* Effect.catch(table.forget(strays), (error) =>
+        const restored = found(stored, isEmpty);
+        if (restored.strays.length > 0)
+          yield* Effect.catch(table.forget(restored.strays), (error) =>
             Effect.logWarning("a draft that was moved could not be removed", error),
           );
         const held = new Map<SessionId, Held>(
-          stored
-            .filter(({ draft }) => !superseded.has(draft.session))
-            .map(leftBehind)
-            .filter((draft) => !isEmpty(draft))
-            .map((draft) => [draft.session, { draft, discarded: false }]),
+          restored.drafts.map((draft) => [draft.session, { draft, discarded: false }]),
         );
         let lastModel = yield* Effect.catch(table.lastModel, (error) =>
           Effect.as(Effect.logWarning("the last chosen model could not be read", error), null),
@@ -95,14 +87,7 @@ export class DraftStore extends Context.Service<
         let unwrittenModel: { readonly model: ModelRef } | undefined;
         // The images whose bytes the database does not hold yet, each read as soon as it is attached: a
         // page that goes has no time to read one.
-        const files = new Map<
-          DraftImageId,
-          {
-            readonly session: SessionId;
-            readonly file: File;
-            readonly bytes: Fiber.Fiber<Uint8Array>;
-          }
-        >();
+        const files = new Map<DraftImageId, Unread>();
         const texts = () => {
           const chosen = unwrittenModel;
           return [
@@ -226,13 +211,7 @@ export class DraftStore extends Context.Service<
               if (isDiscarded(session)) return images;
               for (const file of given) {
                 const id = DraftImageId.make(SecureRandom.uuidV4Unsafe());
-                const bytes = yield* Effect.promise(() => file.arrayBuffer()).pipe(
-                  Effect.map((buffer) => new Uint8Array(buffer)),
-                  Effect.tapCause((cause) =>
-                    Effect.logWarning("an attached image could not be read", cause),
-                  ),
-                  Effect.forkDetach({ startImmediately: true }),
-                );
+                const bytes = yield* bytesOf(file);
                 files.set(id, { session, file, bytes });
                 bytes.addObserver(() => Queue.offerUnsafe(writes, write));
                 images.push({ id, name: file.name });
@@ -290,44 +269,18 @@ export class DraftStore extends Context.Service<
         for (const { draft } of held.values())
           for (const from of draft.earlier ?? [])
             PubSub.publishUnsafe(moves, { from, to: draft.session });
-        const mover = yield* Semaphore.make(1);
-        // The database changes first, in one statement that also moves the images, and the draft in memory
-        // in the same task of the write queue, so that no write of the old id runs between the two. A move the
-        // device could not store leaves the draft where it was.
-        const move = (from: SessionId, to: SessionId) =>
-          mover.withPermits(1)(
-            Effect.gen(function* () {
-              if (held.get(from)?.discarded !== false) return resolve(from);
-              yield* written;
-              const before = held.get(from);
-              if (before === undefined) return from;
-              const earlier = [...(before.draft.earlier ?? []), from];
-              const switchTo = () => {
-                const latest = held.get(from)?.draft ?? before.draft;
-                const moved = { draft: { ...latest, session: to, earlier }, discarded: false };
-                held.delete(from);
-                held.set(to, moved);
-                unwritten.delete(from);
-                unwritten.set(to, moved);
-                for (const [id, image] of files)
-                  if (image.session === from) files.set(id, { ...image, session: to });
-                Queue.offerUnsafe(writes, write);
-                PubSub.publishUnsafe(moves, { from, to });
-              };
-              const stored = yield* queued(
-                table.move(from, { ...before.draft, session: to, earlier }).pipe(
-                  Effect.map((rows) => rows.length === 1),
-                  Effect.catchCause((cause) =>
-                    Effect.as(Effect.logWarning("a draft could not be moved", cause), false),
-                  ),
-                  Effect.tap((done) => (done ? Effect.sync(switchTo) : Effect.void)),
-                ),
-              );
-              if (!stored) return from;
-              yield* show;
-              return to;
-            }),
-          );
+        const move = yield* makeMove({
+          table,
+          held,
+          unwritten,
+          files,
+          moves,
+          resolve,
+          written,
+          queued,
+          show,
+          wake: () => Queue.offerUnsafe(writes, write),
+        });
 
         return DraftStore.of({
           ...atHead(resolve, { ...core, move, moves: Stream.fromPubSub(moves) }),

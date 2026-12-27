@@ -6,17 +6,7 @@ import { LoopApi } from "@usepico/loop/api";
 import { FoldApi } from "@usepico/fold/api";
 import { Sqlite } from "@usepico/sqlite";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
-import {
-  create,
-  noticeIn,
-  read,
-  render,
-  S1,
-  S2,
-  search,
-  withLedger,
-  write,
-} from "../test/ledger.ts";
+import { create, read, render, S1, S2, search, withLedger, write } from "../test/ledger.ts";
 
 const S3 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TV");
 
@@ -141,11 +131,11 @@ describe("a deleted session", () => {
               yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
               const deleted = yield* Actions.call(LoopApi.actions.delete, { session: S1 });
               const read1 = yield* Effect.result(Actions.call(read, { session: S1, ...gone }));
-              yield* create(S1);
-              yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
-              const again = yield* Actions.call(LoopApi.actions.delete, { session: S1 });
+              yield* create(S3);
+              yield* Actions.call(LoopApi.actions.archive, { session: S3, archived: true });
+              const empty = yield* Actions.call(LoopApi.actions.delete, { session: S3 });
               return {
-                deleted: [deleted._tag, again._tag],
+                deleted: [deleted._tag, empty._tag],
                 gone: read1._tag === "Failure" ? read1.failure.message : "read",
                 kept: yield* Actions.call(read, { session: S2, ...kept }),
               };
@@ -294,8 +284,8 @@ const writesBeforeList = Plugin.define(Plugin.api("acme/before-list", {}), {
     }),
 });
 
-// Writes a version of S1 that a request of S1 shows, then deletes S1 while pico/fold is off, and creates it again when recreate.
-const deletedWhileOff = (dir: string, recreate = false) =>
+// Writes a version of S1 that a request of S1 shows, then deletes S1 while pico/fold is off.
+const deletedWhileOff = (dir: string) =>
   Effect.gen(function* () {
     const written = yield* withLedger(
       () =>
@@ -316,7 +306,6 @@ const deletedWhileOff = (dir: string, recreate = false) =>
         Effect.gen(function* () {
           yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
           yield* Actions.call(LoopApi.actions.delete, { session: S1 });
-          if (recreate) yield* create(S1);
         }),
       { dir, fold: false },
     );
@@ -343,29 +332,6 @@ describe("a version of a session deleted while pico/fold was off", () => {
       });
     }).pipe(Effect.scoped),
   );
-
-  it.effect(
-    "reads as not found in a session created since under the same id, which shows no notice of it",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const written = yield* deletedWhileOff(dir, true);
-        const value = yield* withLedger(
-          () =>
-            Effect.gen(function* () {
-              return {
-                read: yield* failureOf(Actions.call(read, { session: S1, ...written })),
-                notice: noticeIn((yield* render(S1)).messages),
-              };
-            }),
-          { dir },
-        );
-        expect(value).toStrictEqual({
-          read: "no ledger version 1",
-          notice: undefined,
-        });
-      }).pipe(Effect.scoped),
-  );
 });
 
 describe("ledger_search, for a session deleted while pico/fold was off", () => {
@@ -382,34 +348,6 @@ describe("ledger_search, for a session deleted while pico/fold was off", () => {
         indexed: [],
       });
     }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "finds only the versions of a session created since under the same id, and counts only those",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        yield* deletedWhileOff(dir, true);
-        const value = yield* withLedger(
-          () =>
-            Effect.gen(function* () {
-              const before = yield* found(S1, "abc");
-              yield* Actions.call(write, {
-                session: S1,
-                key: "status/daemon",
-                summary: "daemon on abc again",
-              });
-              yield* render(S1);
-              return { before, after: yield* found(S1, "abc") };
-            }),
-          { dir, plugins: [["no-list", listBlocked]] },
-        );
-        expect({ ...value, indexed: yield* indexedIn(dir) }).toStrictEqual({
-          before: { total: 0, hits: [] },
-          after: { total: 1, hits: [{ version: 2, session: S1 }] },
-          indexed: [2],
-        });
-      }).pipe(Effect.scoped),
   );
 });
 

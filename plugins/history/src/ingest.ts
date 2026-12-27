@@ -5,7 +5,7 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import { Actions } from "@usepico/kernel-api";
 import { type Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { forgetDeleted, forgetReplaced } from "./forget.ts";
+import { forgetDeleted } from "./forget.ts";
 import { messageKinds, messagesOf } from "./messages.ts";
 import type { Store } from "./store.ts";
 
@@ -36,10 +36,7 @@ const ingestOnce = (store: Store, caughtUp: Ref.Ref<boolean>) =>
     const tail = yield* Actions.subscribe(TranscriptApi.actions.tail, {});
     const sessions = yield* forgetDeleted(store);
     const through = yield* store.through;
-    for (const { id } of sessions) {
-      yield* forgetReplaced(store, id);
-      yield* catchUp(store, id, through);
-    }
+    for (const { id } of sessions) yield* catchUp(store, id, through);
     yield* Ref.set(caughtUp, true);
     yield* Stream.runForEachArray(tail, (entries) => {
       const last = entries.at(-1);

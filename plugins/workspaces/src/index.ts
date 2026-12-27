@@ -2,10 +2,11 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
-import { ActionFailed, Hooks, Paths, Plugin } from "@usepico/kernel-api";
+import { Actions, ActionFailed, Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { SessionsApi } from "@usepico/sessions/api";
 import { type ToolDefinition, type ToolGroup, ToolsApi } from "@usepico/tools/api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import { newUlid } from "@usepico/ulid";
 import { WorkspaceId, WorkspacesApi } from "./api.ts";
 import { groupDescription, workspacePart } from "./model-text.ts";
@@ -38,6 +39,7 @@ const workspacesGroup: ToolGroup = {
 
 export const workspaces = Plugin.define(WorkspacesApi, {
   settings: Settings,
+  requires: [TranscriptApi],
   setup: (settings) =>
     Effect.gen(function* () {
       const data = yield* Paths.data;
@@ -101,9 +103,15 @@ export const workspaces = Plugin.define(WorkspacesApi, {
             Effect.gen(function* () {
               if ((yield* store.find(workspace)) === undefined)
                 return { _tag: "WorkspaceNotFound" } as const;
+              const deleted = Actions.call(TranscriptApi.actions["was-deleted"], { session });
+              if (yield* deleted) return { _tag: "SessionDeleted" } as const;
               const cwd = `${data}/${workspace}/${session}`;
               const recorded = yield* store.join(session, workspace, made(cwd));
               if (recorded === undefined) return { _tag: "WorkspaceArchived" } as const;
+              if (yield* deleted) {
+                yield* store.leave(session);
+                return { _tag: "SessionDeleted" } as const;
+              }
               if (recorded !== workspace)
                 return { _tag: "SessionInOtherWorkspace", workspace: recorded } as const;
               return { _tag: "Opened", cwd } as const;

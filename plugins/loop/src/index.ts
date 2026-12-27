@@ -132,6 +132,7 @@ export const loop = Plugin.define(LoopApi, {
             Effect.gen(function* () {
               yield* Actions.call(ModelsApi.actions.check, { model });
               const created = yield* Actions.call(TranscriptApi.actions.create, { id, cwd });
+              if (created._tag === "Deleted") return created;
               yield* Actions.call(TranscriptApi.actions.write, {
                 session: id,
                 entries: [newEntry.model(model)],

@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { matchQuery, termsOf } from "@usepico/fts/words";
 import { localTime } from "@usepico/time-text";
 import { type FoldApi, type Hit, searchLimit } from "./api.ts";
-import { forgetReplaced } from "./forget.ts";
+import { forgetGone } from "./forget.ts";
 import { lineOf } from "./notice.ts";
 import type { Found, Store } from "./store.ts";
 
@@ -40,7 +40,7 @@ export const search =
       const terms = termsOf(query);
       const match = matchQuery(terms);
       if (terms.length > 0)
-        yield* Effect.forEach(yield* store.matched(match), (each) => forgetReplaced(store, each), {
+        yield* Effect.forEach(yield* store.matched(match), (each) => forgetGone(store, each), {
           discard: true,
         });
       const { rows, total } =

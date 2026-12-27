@@ -89,7 +89,7 @@ describe("a child session that was deleted", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("forgets its parent, so a new session with its id is no child of that parent", () =>
+  it.effect("forgets its parent, so a message to it is refused and its parent archives", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;
       const models = yield* scriptedModels;
@@ -99,10 +99,7 @@ describe("a child session that was deleted", () => {
         Effect.gen(function* () {
           const { child } = yield* deletedChild(dir, models);
           const other = (yield* deletedChild(dir, models)).child;
-          const created = yield* create(child, dir);
-          yield* create(other, dir);
           return {
-            created,
             sent: (yield* sendDirectly({ child, prompt: "Now say done", session: R1 }))._tag,
             requests: (yield* readAll(child)).filter(({ kind }) => kind === "input").length,
             archived: (yield* Actions.call(LoopApi.actions.archive, {
@@ -114,7 +111,6 @@ describe("a child session that was deleted", () => {
         }),
       );
       expect(seen).toStrictEqual({
-        created: { _tag: "Created" },
         sent: "NotYourChild",
         requests: 0,
         archived: "Archived",

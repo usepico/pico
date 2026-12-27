@@ -3,6 +3,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import { compaction } from "@usepico/compaction";
+import { completion } from "@usepico/completion";
 import { Actions, Hooks, Plugin, PluginName } from "@usepico/kernel-api";
 import { InputId, LoopApi, type LoopEntry } from "@usepico/loop/api";
 import { calls } from "@usepico/models/testing";
@@ -378,14 +379,18 @@ describe("the ledger notice beside pico/compaction", () => {
                   data: {
                     upTo: ended.at(-1)?.seq ?? 0,
                     summary: "The user said U1.",
-                    usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
                   },
                 },
               ],
             });
             return yield* render();
           }),
-        { plugins: [["compaction", compaction]] },
+        {
+          plugins: [
+            ["completion", completion],
+            ["compaction", compaction],
+          ],
+        },
       );
       expect(value.messages).toHaveLength(2);
       expect(value.messages[0]).toStrictEqual({

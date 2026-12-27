@@ -14,6 +14,7 @@ import {
   Plugin,
   type Uses,
 } from "@usepico/kernel-api";
+import { CompletionApi } from "@usepico/completion/api";
 import { LoopApi } from "@usepico/loop/api";
 import { type ModelRef, ModelsApi } from "@usepico/models/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
@@ -28,12 +29,13 @@ type Request = typeof LoopApi.hooks.request.value.Type;
 
 type JobServices =
   | HandlerServices
+  | Uses<typeof CompletionApi.name>
   | Uses<typeof LoopApi.name>
   | Uses<typeof ModelsApi.name>
   | Uses<typeof TranscriptApi.name>;
 
 export const compaction = Plugin.define(CompactionApi, {
-  requires: [LoopApi, ModelsApi, TranscriptApi],
+  requires: [CompletionApi, LoopApi, ModelsApi, TranscriptApi],
   setup: () =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;

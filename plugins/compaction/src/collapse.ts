@@ -8,8 +8,6 @@ type InputEntry = Extract<LoopEntry, { readonly kind: "input" }>;
 const isInput = (entry: LoopEntry): entry is InputEntry =>
   !isForeign(entry) && entry.kind === "input";
 
-// Run-start, run-end and resume entries stay: messagesOf answers a call the run left without a
-// result only while it holds the run's start.
 const said = (entry: LoopEntry) =>
   !isForeign(entry) &&
   (entry.kind === "input" || entry.kind === "model-result" || entry.kind === "tool-result");

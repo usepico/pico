@@ -11,7 +11,10 @@ import {
   calling,
   compact,
   compactions,
+  completions,
   create,
+  filled,
+  fable,
   failure,
   failureOf,
   isSummaryRequest,
@@ -155,19 +158,29 @@ describe("pico/compaction/compact", () => {
       ),
   );
 
-  it.effect("fails and writes nothing when the model call fails or its reply holds no text", () =>
-    withKernel((kit) =>
-      Effect.gen(function* () {
-        yield* twoRuns(kit);
-        const failing = yield* Effect.forkChild(failureOf(compact()));
-        yield* kit.answer(failure("overloaded"));
-        expect((yield* Fiber.join(failing)).message).toContain("overloaded");
-        const empty = yield* Effect.forkChild(failureOf(compact()));
-        yield* kit.answer(text(" "));
-        expect((yield* Fiber.join(empty)).message).toContain("no summary");
-        expect(compactions(yield* readAll())).toEqual([]);
-      }),
-    ),
+  it.effect(
+    "fails and writes no compaction when the model call fails or its reply holds no text, and the completion entries hold the error and the tokens the blank summary used",
+    () =>
+      withKernel((kit) =>
+        Effect.gen(function* () {
+          yield* twoRuns(kit);
+          const failing = yield* Effect.forkChild(failureOf(compact()));
+          yield* kit.answer(failure("overloaded"));
+          expect((yield* Fiber.join(failing)).message).toContain("overloaded");
+          const empty = yield* Effect.forkChild(failureOf(compact()));
+          yield* kit.answer(text(" "));
+          expect((yield* Fiber.join(empty)).message).toContain("no summary");
+          expect(compactions(yield* readAll())).toEqual([]);
+          expect(completions(yield* readAll())).toStrictEqual([
+            {
+              purpose: "compaction",
+              model: fable,
+              error: { _tag: "Rejected", message: "overloaded" },
+            },
+            { purpose: "compaction", model: fable, usage: filled(0.1) },
+          ]);
+        }),
+      ),
   );
 });
 
@@ -231,7 +244,6 @@ describe("a compaction that another is written before", () => {
         const other = {
           upTo: rendered.through,
           summary: "OTHER",
-          usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
         };
         yield* Actions.call(TranscriptApi.actions.write, {
           session: S1,

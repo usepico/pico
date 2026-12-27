@@ -34,8 +34,9 @@ const at = (
 const phone = (status: PageStatus, held: ReadonlyArray<string> = [], finishes = 0) => {
   const calls: Array<string> = [];
   let waited = 0;
+  let now = status;
   const pages: Pages = {
-    status: Effect.succeed(status),
+    status: Effect.sync(() => now),
     begin: (page) =>
       Effect.sync(() => {
         calls.push(`begin ${page.id}`);
@@ -55,6 +56,7 @@ const phone = (status: PageStatus, held: ReadonlyArray<string> = [], finishes = 
     offered: (id) =>
       Effect.sync(() => {
         calls.push(`offered ${id}`);
+        if (now.ready !== null && now.ready !== id) now = { ...now, ready: null };
       }),
     use: (id) =>
       Effect.sync(() => {
@@ -95,7 +97,7 @@ const run = (
   app: ReturnType<typeof phone>,
   tell: Array<Progress>,
   bytes?: (path: string) => string,
-  ready: Array<string> = [],
+  ready: Array<string | null> = [],
 ) =>
   update({
     pages: app.pages,
@@ -125,7 +127,7 @@ describe("the update of the page the phone shows", () => {
       Effect.gen(function* () {
         const app = phone(at("aaaaaaaaaaaa"), ["index.html"]);
         const tell: Array<Progress> = [];
-        const ready: Array<string> = [];
+        const ready: Array<string | null> = [];
         yield* run(app, tell, undefined, ready);
         expect(app.calls.filter((call) => call.startsWith("put")).toSorted()).toStrictEqual([
           "put bbbbbbbbbbbb chunk-1.js",
@@ -134,7 +136,7 @@ describe("the update of the page the phone shows", () => {
         expect(app.calls.slice(0, 2)).toStrictEqual(["offered bbbbbbbbbbbb", "begin bbbbbbbbbbbb"]);
         expect(app.calls.at(-1)).toBe("finish bbbbbbbbbbbb");
         expect(app.calls).not.toContain("use bbbbbbbbbbbb");
-        expect(ready).toStrictEqual(["bbbbbbbbbbbb"]);
+        expect(ready.filter((id) => id !== null)).toStrictEqual(["bbbbbbbbbbbb"]);
         expect(tell[0]).toStrictEqual({ _tag: "Fetching", done: 0, total: 900 });
         expect(tell.at(-2)).toStrictEqual({ _tag: "Fetching", done: 900, total: 900 });
       }),
@@ -166,21 +168,38 @@ describe("the update of the page the phone shows", () => {
     () =>
       Effect.gen(function* () {
         const app = phone(at("bbbbbbbbbbbb"));
-        const ready: Array<string> = [];
+        const ready: Array<string | null> = [];
         yield* run(app, [], undefined, ready);
         expect(app.calls).toStrictEqual(["offered bbbbbbbbbbbb"]);
-        expect(ready).toStrictEqual([]);
+        expect(ready).toStrictEqual([null]);
       }),
   );
 
   it.effect("fetches nothing again for the page that is ready, and says that it waits", () =>
     Effect.gen(function* () {
       const app = phone(at("aaaaaaaaaaaa", null, "bbbbbbbbbbbb"));
-      const ready: Array<string> = [];
+      const ready: Array<string | null> = [];
       yield* run(app, [], undefined, ready);
       expect(app.calls).toStrictEqual(["offered bbbbbbbbbbbb"]);
-      expect(ready).toStrictEqual(["bbbbbbbbbbbb"]);
+      expect(ready.filter((id) => id !== null)).toStrictEqual(["bbbbbbbbbbbb"]);
     }),
+  );
+
+  it.effect(
+    "drops the wait for the page that is ready when pico runs with the page that is shown again, and with another one",
+    () =>
+      Effect.gen(function* () {
+        const back = phone(at("bbbbbbbbbbbb", null, "cccccccccccc"));
+        const tell: Array<Progress> = [];
+        const ready: Array<string | null> = [];
+        yield* run(back, tell, undefined, ready);
+        expect(ready).toStrictEqual([null]);
+        expect(tell).toStrictEqual([{ _tag: "Idle" }]);
+        const other = phone(at("aaaaaaaaaaaa", null, "cccccccccccc"));
+        const fetched: Array<string | null> = [];
+        yield* run(other, [], undefined, fetched);
+        expect(fetched).toStrictEqual([null, "bbbbbbbbbbbb"]);
+      }),
   );
 
   it.effect("does not try a page again that the phone refused, until pico has another one", () =>
@@ -194,13 +213,13 @@ describe("the update of the page the phone shows", () => {
   it.effect("does not make a page ready when a file does not arrive whole, and says why", () =>
     Effect.gen(function* () {
       const app = phone(at("aaaaaaaaaaaa"));
-      const ready: Array<string> = [];
+      const ready: Array<string | null> = [];
       const failure = yield* Effect.flip(
         run(app, [], (path) => (path === "page.js" ? "tampered" : "fine"), ready),
       );
       expect(failure).toBe("page.js did not arrive whole");
       expect(app.calls.some((call) => call.startsWith("finish"))).toBe(false);
-      expect(ready).toStrictEqual([]);
+      expect(ready).toStrictEqual([null]);
     }),
   );
 
@@ -209,7 +228,7 @@ describe("the update of the page the phone shows", () => {
     () =>
       Effect.gen(function* () {
         const app = phone(at("aaaaaaaaaaaa"), [], 2);
-        const ready: Array<string> = [];
+        const ready: Array<string | null> = [];
         const fiber = yield* Effect.forkChild(run(app, [], undefined, ready));
         yield* settle;
         expect(app.calls.filter((call) => call.startsWith("finish"))).toHaveLength(1);
@@ -217,7 +236,7 @@ describe("the update of the page the phone shows", () => {
         yield* TestClock.adjust("1 second");
         yield* Fiber.join(fiber);
         expect(app.calls.filter((call) => call.startsWith("finish"))).toHaveLength(3);
-        expect(ready).toStrictEqual(["bbbbbbbbbbbb"]);
+        expect(ready.filter((id) => id !== null)).toStrictEqual(["bbbbbbbbbbbb"]);
       }),
   );
 });
@@ -232,7 +251,7 @@ describe("the follow of pico's page", () => {
       Effect.gen(function* () {
         const app = phone(at("aaaaaaaaaaaa"));
         const tell: Array<Progress> = [];
-        const ready: Array<string> = [];
+        const ready: Array<string | null> = [];
         const failures = { left: 3 };
         const links = yield* SubscriptionRef.make<{ readonly _tag: "Connected" | "Disconnected" }>({
           _tag: "Connected",
@@ -265,7 +284,7 @@ describe("the follow of pico's page", () => {
         expect(tell).toHaveLength(3);
         yield* TestClock.adjust("15 seconds");
         yield* settle;
-        expect(ready).toStrictEqual(["bbbbbbbbbbbb"]);
+        expect(ready.filter((id) => id !== null)).toStrictEqual(["bbbbbbbbbbbb"]);
         yield* Fiber.interrupt(fiber);
       }),
   );
@@ -273,7 +292,7 @@ describe("the follow of pico's page", () => {
   it.effect("starts again on the next connection after it was cut", () =>
     Effect.gen(function* () {
       const app = phone(at("aaaaaaaaaaaa"));
-      const ready: Array<string> = [];
+      const ready: Array<string | null> = [];
       const links = yield* SubscriptionRef.make<{ readonly _tag: "Connected" | "Disconnected" }>({
         _tag: "Disconnected",
       });
@@ -288,7 +307,7 @@ describe("the follow of pico's page", () => {
       expect(ready).toStrictEqual([]);
       yield* SubscriptionRef.set(links, { _tag: "Connected" } as const);
       yield* settle;
-      expect(ready).toStrictEqual(["bbbbbbbbbbbb"]);
+      expect(ready.filter((id) => id !== null)).toStrictEqual(["bbbbbbbbbbbb"]);
       yield* Fiber.interrupt(fiber);
     }),
   );

@@ -227,6 +227,47 @@ describe("the plugins the window runs", () => {
   );
 
   it.effect(
+    "opened while pico/server is up, runs only the plugins its source lists now, never one it ran last",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        const store = yield* deviceStore;
+        const served = bundles([textA]);
+        const source = listing(served.importBundle);
+        source.set([todo(textA), notes]);
+        yield* Effect.gen(function* () {
+          yield* startServer(home, serverDir, []);
+          const { until } = yield* pluginsWith(serverDir, store, source.layer);
+          yield* until((plugins) => plugins.length === 2);
+        }).pipe(Effect.scoped);
+        served.imported.length = 0;
+
+        source.set([todo(textA)]);
+        yield* startServer(home, serverDir, []);
+        const { until } = yield* pluginsWith(serverDir, store, source.layer);
+        yield* until((list) => list.length === 1 && loaded("acme/todo", sha256Of(textA))(list));
+        expect(served.imported).not.toContain(notesText);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.effect("loads a plugin its source lists twice once, as the page holds one module for it", () =>
+    Effect.gen(function* () {
+      const { home, serverDir } = yield* picoHome;
+      const served = bundles([textA]);
+      const source = listing(served.importBundle);
+      source.set([todo(textA), todo(textA)]);
+      yield* startServer(home, serverDir, []);
+      const { until } = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
+      const list = yield* until(
+        (plugins) => plugins.length > 0 && plugins.every((p) => p._tag === "Loaded"),
+      );
+      expect(list.map((p) => p._tag === "Loaded" && p.plugin)).toStrictEqual(["acme/todo"]);
+      expect(served.imported).toStrictEqual([textA]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "imports each module once per window: across three reconnects it imports again neither a module whose import failed, nor a ui module that is not valid, nor one whose layer failed to build, and builds that layer again until it builds",
     () =>
       Effect.gen(function* () {

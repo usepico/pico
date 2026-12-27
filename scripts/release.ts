@@ -66,8 +66,7 @@ export const writeRelease = async (checkout: string, to: string) => {
   const manifests = files.filter((file) => file.endsWith("/package.json"));
   const packageDirs = new Set(manifests.map((file) => dirname(file)));
   for (const { dir, own } of packages) {
-    // Without an await the whole write runs before release.test.ts edits the checkout, which the version check
-    // after the write has to see.
+    // The copy is long and synchronous: this lets the event loop handle a signal between packages.
     await Bun.sleep(0);
     stopWithoutParent();
     if (own)

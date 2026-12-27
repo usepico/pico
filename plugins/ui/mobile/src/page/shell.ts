@@ -28,6 +28,7 @@ const Native = registerPlugin<{
     readonly base64: string;
   }) => Promise<void>;
   readonly finishPage: (value: { readonly id: string }) => Promise<{ readonly whole: boolean }>;
+  readonly pendingLink: () => Promise<{ readonly url?: string } | undefined>;
   readonly pageOffered: (value: { readonly id: string }) => Promise<void>;
   readonly usePage: (value: { readonly id: string }) => Promise<void>;
   readonly pageStarted: () => Promise<void>;
@@ -88,18 +89,26 @@ export const nativeShell: Shell = {
   scan: Effect.tryPromise({ try: () => Native.scan(), catch: scanProblem }).pipe(
     Effect.map((answer) => answer?.text),
   ),
-  links: Stream.callback<string>((links) =>
-    Effect.promise(() => Native.addListener("link", ({ url }) => Queue.offerUnsafe(links, url))),
+  // The link that opened the app while a page of pico's was in front waits in the app for this page.
+  links: Stream.merge(
+    Stream.fromEffect(
+      Effect.tryPromise(() => Native.pendingLink()).pipe(Effect.orElseSucceed(() => undefined)),
+    ).pipe(
+      Stream.flatMap((answer) =>
+        answer?.url === undefined ? Stream.empty : Stream.make(answer.url),
+      ),
+    ),
+    Stream.callback<string>((links) =>
+      Effect.promise(() => Native.addListener("link", ({ url }) => Queue.offerUnsafe(links, url))),
+    ),
   ),
   leaving: Stream.callback<void>((leaving) =>
     Effect.promise(() =>
       Native.addListener("leaving", () => Queue.offerUnsafe(leaving, undefined)),
     ),
   ),
-  // After a pairing from a page the app replaced, back to that page, which the app shows again when it is still
-  // the pico's. Otherwise the app's own page starts again.
-  reload: Effect.flatMap(pages.status, ({ detour }) =>
-    detour ? pages.showStored : Effect.sync(() => location.reload()),
-  ).pipe(Effect.catch(() => Effect.sync(() => location.reload()))),
+  // After a pairing, or a read of the pairing that failed before, the app shows the page of the pico it is for: the
+  // stored one while it has one, else its own page again.
+  reload: pages.showStored.pipe(Effect.catch(() => Effect.sync(() => location.reload()))),
   pages,
 };

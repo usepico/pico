@@ -33,8 +33,10 @@ const filesAtOnce = 6;
 interface UpdateOptions {
   readonly pages: Pages;
   readonly progress: (progress: Progress) => Effect.Effect<void>;
-  // Tells that the page id is whole on the phone and waits for its moment.
-  readonly ready: (id: string) => Effect.Effect<void>;
+  // Tells that the page id is whole on the phone and waits for its moment, or with null that none waits.
+  readonly ready: (id: string | null) => Effect.Effect<void>;
+  // Runs when follow has the first state of the connection, also a disconnected one.
+  readonly linked?: Effect.Effect<void>;
 }
 
 // Fetches the page pico runs with, file by file into the app, and makes it ready once it is whole. A file the
@@ -46,7 +48,10 @@ export const update = ({ pages, progress, ready }: UpdateOptions) =>
     const page = yield* Effect.mapError(daemon.call(DaemonApi.actions.page, {}), message);
     yield* pages.offered(page.id);
     const status = yield* pages.status;
-    if (page.id === status.shown || page.id === status.refused?.id) return;
+    // A page that is ready for another pico page than this one has gone, and with it the wait for its moment.
+    if (status.ready === null) yield* ready(null);
+    if (page.id === status.shown || page.id === status.refused?.id)
+      return yield* progress({ _tag: "Idle" });
     if (page.id === status.ready) return yield* ready(page.id);
     const missing = yield* pages.begin(page);
     const sizes = new Map(page.files.map(({ path, size }) => [path, size]));
@@ -99,8 +104,9 @@ export const follow = (options: UpdateOptions) =>
         ),
       );
     yield* Stream.runDrain(
-      Stream.switchMap(links, (link) =>
-        link._tag !== "Connected" ? Stream.empty : Stream.fromEffect(attempt(0)),
+      Stream.switchMap(
+        Stream.tap(links, () => options.linked ?? Effect.void),
+        (link) => (link._tag !== "Connected" ? Stream.empty : Stream.fromEffect(attempt(0))),
       ),
     );
   });
@@ -109,28 +115,32 @@ interface SwapOptions {
   readonly pages: Pages;
   readonly handover: Handover;
   readonly ready: Stream.Stream<string | null>;
+  // Runs when swap has the first state of what is ready.
+  readonly listening?: Effect.Effect<void>;
 }
 
 // Uses each page that is ready once the moment has come and what the page keeps is written. It needs no
 // connection: a page that is ready waits for the moment also while pico is out of reach. A touch while the
 // page writes what it keeps starts the wait again, and so does a write that took too long.
-export const swap = ({ pages, handover, ready }: SwapOptions) =>
+export const swap = ({ pages, handover, ready, listening }: SwapOptions) =>
   Stream.runDrain(
-    Stream.switchMap(ready, (id) =>
-      id === null
-        ? Stream.empty
-        : Stream.fromEffect(
-            Effect.gen(function* () {
-              while (true) {
-                yield* handover.moment;
-                if (!(yield* handover.kept)) {
-                  yield* handover.change;
-                  continue;
+    Stream.switchMap(
+      Stream.tap(ready, () => listening ?? Effect.void),
+      (id) =>
+        id === null
+          ? Stream.empty
+          : Stream.fromEffect(
+              Effect.gen(function* () {
+                while (true) {
+                  yield* handover.moment;
+                  if (!(yield* handover.kept)) {
+                    yield* handover.change;
+                    continue;
+                  }
+                  if (yield* handover.mayGo) break;
                 }
-                if (yield* handover.mayGo) break;
-              }
-              yield* pages.use(id);
-            }).pipe(Effect.ignore),
-          ),
+                yield* pages.use(id);
+              }).pipe(Effect.ignore),
+            ),
     ),
   );

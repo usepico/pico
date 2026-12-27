@@ -24,10 +24,15 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(#selector(pageStarted)),
         CAPPluginMethod(#selector(pageFailed)),
         CAPPluginMethod(#selector(showInstalledPage)),
-        CAPPluginMethod(#selector(showStoredPage))
+        CAPPluginMethod(#selector(showStoredPage)),
+        CAPPluginMethod(#selector(pendingLink))
     ]
 
     private static let leaveLimit = 4.0
+    // The link that opened the app while a stored page was in front, kept for the app's own page.
+    private var heldLink: String?
+    // The fallback that leaves a page that does not ask for the app's own page after a link.
+    private var leaveTimer: DispatchWorkItem?
     private static let external: Set = ["http", "https", "mailto"]
 
     override func load() {
@@ -143,12 +148,15 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func showInstalledPage(_ call: CAPPluginCall) {
+        leaveTimer?.cancel()
         if PageStore.shared.state.shown != nil { PageStore.shared.setDetour(true) }
         PageView.show()
         call.resolve()
     }
 
     @objc func showStoredPage(_ call: CAPPluginCall) {
+        leaveTimer?.cancel()
+        heldLink = nil
         PageStore.shared.setDetour(false)
         PageStore.shared.belong(to: PicoIdentity.current())
         PageView.show()
@@ -180,20 +188,34 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    // The link that opened the app, which the app's own page takes once it has loaded. A link carries the pairing
+    // secret, so a stored page, which is pico's own and the user's plugins, is told no more than that it is about to go.
+    @objc func pendingLink(_ call: CAPPluginCall) {
+        let url = heldLink
+        heldLink = nil
+        if let url { call.resolve(["url": url]) } else { call.resolve() }
+    }
+
     // A link that opens the app arrives before the page listens, so it is kept until the page does.
     @objc private func opened(_ notification: Notification) {
         guard let url = (notification.object as? [String: Any])?["url"] as? URL else { return }
         // Only the app's own page pairs, so a page that was stored gives way to it.
-        notifyListeners("link", data: ["url": url.absoluteString], retainUntilConsumed: true)
-        guard PageStore.shared.state.shown != nil && !PageStore.shared.detour else { return }
+        guard PageStore.shared.state.shown != nil && !PageStore.shared.detour else {
+            notifyListeners("link", data: ["url": url.absoluteString], retainUntilConsumed: true)
+            return
+        }
+        heldLink = url.absoluteString
         // The page that is shown first writes what it keeps, and then asks for the app's own page. One that
-        // does not ask in time is left all the same.
+        // does not ask in time is left all the same, unless the user already went on.
         notifyListeners("leaving", data: [:])
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.leaveLimit) {
+        leaveTimer?.cancel()
+        let timer = DispatchWorkItem {
             guard !PageStore.shared.detour else { return }
             PageStore.shared.setDetour(true)
             PageView.show()
         }
+        leaveTimer = timer
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.leaveLimit, execute: timer)
     }
 
     // A link opened in a new window has no target frame.

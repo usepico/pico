@@ -96,6 +96,24 @@ final class PageStore: @unchecked Sendable {
 
     func path(of id: String) -> String { dir(id).path }
 
+    // The page the web view loads: the shown one while it has its files, unless the app shows its own page.
+    func pageToShow() -> String? {
+        lock.withLock {
+            guard !detour, let shown = state.shown,
+                  FileManager.default.fileExists(atPath: dir(shown).appending(path: "index.html").path) else { return nil }
+            return shown
+        }
+    }
+
+    // Moves the whole files of the page id in .fetch into its directory. False when they are not whole.
+    private func complete(_ id: String) -> Bool {
+        guard whole(fetching(id)) != nil else { return false }
+        remove(dir(id))
+        guard (try? FileManager.default.moveItem(at: fetching(id), to: dir(id))) != nil else { return false }
+        remove(root.appending(path: ".fetch"))
+        return true
+    }
+
     // MARK: Disk
 
     private static func sha256(_ data: Data) -> String {
@@ -135,14 +153,6 @@ final class PageStore: @unchecked Sendable {
             if name == "state.json" || name == ".fetch" || keep.contains(name) { continue }
             remove(root.appending(path: name))
         }
-    }
-
-    private func wipe() {
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [] {
-            remove(root.appending(path: name))
-        }
-        state = State(pico: state.pico)
-        save()
     }
 
     // MARK: Which pico
@@ -188,8 +198,9 @@ final class PageStore: @unchecked Sendable {
             while let shown = state.shown, whole(dir(shown)) == nil {
                 drop(shown)
             }
-            if state.trying == nil { state.before = nil }
-            if let ready = state.ready, whole(dir(ready)) == nil { state.ready = nil }
+            if state.trying == nil, let before = state.before, whole(dir(before)) == nil { state.before = nil }
+            // A kill between naming the ready page and moving its files in leaves the files in .fetch.
+            if let ready = state.ready, whole(dir(ready)) == nil, !complete(ready) { state.ready = nil }
             if let ready = state.ready { trial(ready) }
             save()
             prune()
@@ -242,7 +253,10 @@ final class PageStore: @unchecked Sendable {
             var missing: [String] = []
             for file in manifest.files {
                 let target = into.appending(path: file.path)
-                if holds(file, in: into) { continue }
+                if holds(file, in: into) {
+                    held["\(file.sha256):\(file.size)"] = target
+                    continue
+                }
                 remove(target)
                 if let from = held["\(file.sha256):\(file.size)"] {
                     try? fm.copyItem(at: from, to: target)
@@ -286,18 +300,18 @@ final class PageStore: @unchecked Sendable {
             try known(identity)
             guard Self.isId(id) else { throw PageProblem("the page id is not one pico gives") }
             if id == state.shown { return true }
-            if whole(dir(id)) == nil {
+            let kept = whole(dir(id)) != nil
+            if !kept {
                 guard whole(fetching(id)) != nil else { throw PageProblem("the page \(id) is missing files") }
-                if state.trying != nil { return false }
-                remove(dir(id))
-                try FileManager.default.moveItem(at: fetching(id), to: dir(id))
-                remove(root.appending(path: ".fetch"))
-            } else if state.trying != nil, state.ready != id {
-                return false
             }
+            if state.trying != nil, !(kept && state.ready == id) { return false }
+            // The state names the page before its files move in, and the page before the shown one goes first, so that
+            // a kill anywhere leaves at most two whole pages and a start that finishes the move.
+            if state.before == id || !kept { state.before = nil }
             state.ready = id
             save()
             prune()
+            if !kept, !complete(id) { throw PageProblem("the page \(id) could not be kept") }
             return true
         }
     }
@@ -328,7 +342,6 @@ final class PageStore: @unchecked Sendable {
         lock.withLock {
             guard let trying = state.trying, trying.id == state.shown else { return }
             state.trying = nil
-            state.before = nil
             // Another page that works ends the refusal of the one before it.
             state.refused = nil
             save()
@@ -353,12 +366,21 @@ final class PageStore: @unchecked Sendable {
         }
     }
 
-    // A page that is ready for a pico that offers another page than the refused one ends the refusal.
+    // What pico runs with now. A refusal of another page ends, and so does a ready page that is not this one.
     func offered(_ id: String) {
         lock.withLock {
-            guard let refused = state.refused, refused.id != id else { return }
-            state.refused = nil
+            var changed = false
+            if let refused = state.refused, refused.id != id {
+                state.refused = nil
+                changed = true
+            }
+            if let ready = state.ready, ready != id {
+                state.ready = nil
+                changed = true
+            }
+            guard changed else { return }
             save()
+            prune()
         }
     }
 
@@ -371,7 +393,7 @@ final class PageStore: @unchecked Sendable {
     }
 
     // Stops showing the page id, and shows the one before it, or the app's own page. The page stays refused
-    // until another page has started.
+    // until pico offers another page.
     @discardableResult
     func refuse(_ id: String, _ reason: String) -> Bool {
         lock.withLock {
@@ -394,10 +416,11 @@ final class PageStore: @unchecked Sendable {
         }
     }
 
+    // The shown page cannot run: the one on trial, or after it started, one whose updater or swap died.
     func failed(_ reason: String) -> Bool {
         lock.withLock {
-            guard let trying = state.trying else { return false }
-            return refuse(trying.id, reason)
+            guard let shown = state.shown else { return false }
+            return refuse(shown, reason)
         }
     }
 

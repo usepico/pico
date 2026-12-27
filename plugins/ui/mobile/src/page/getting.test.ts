@@ -58,6 +58,10 @@ it.effect("says which file failed, that it tries again, and that a newest page d
       })
       .expect(Locator.text("plugin.@me+clock.js did not arrive whole. Trying again."))
       .toExist()
+      .loaded("connection", { _tag: "Disconnected", reason: "lost the connection to pico/server" })
+      .expect(Locator.text("plugin.@me+clock.js did not arrive whole. Trying again."))
+      .toBeAbsent()
+      .loaded("connection", { _tag: "Connected", port: 1 })
       .loaded("update", {
         ...first,
         refused: { id: "bbbbbbbbbbbb", reason: "it did not say that it started within 10 seconds" },

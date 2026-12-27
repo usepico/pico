@@ -7,6 +7,7 @@ const mobile = join(import.meta.dirname, "..");
 
 const getting = `
   #getting { flex: 1; min-height: 0; display: flex; }
+  #pages:empty { display: none; }
   .pico-getting { box-sizing: border-box; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); text-align: center; }
   .pico-getting h1 { margin: 0; font-size: 22px; font-weight: 600; }
   .pico-getting p { margin: 0; color: var(--muted-foreground); font-size: 15px; overflow-wrap: anywhere; }

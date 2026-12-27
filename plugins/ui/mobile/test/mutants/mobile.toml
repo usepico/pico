@@ -796,15 +796,15 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title
 [[mutant]]
 id = "phone update: a page that is shown is fetched again"
 file = 'plugins/ui/mobile/src/page/service/updater.ts'
-find = 'if (page.id === status.shown || page.id === status.refused?.id) return;'
-replace = 'if (page.id === status.refused?.id) return;'
+find = 'page.id === status.shown || page.id === status.refused?.id'
+replace = 'page.id === status.refused?.id'
 catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "fetches nothing and says nothing is ready when pico runs with the page that is shown" }
 
 [[mutant]]
 id = "phone update: a refused page is tried again"
 file = 'plugins/ui/mobile/src/page/service/updater.ts'
-find = 'if (page.id === status.shown || page.id === status.refused?.id) return;'
-replace = 'if (page.id === status.shown) return;'
+find = 'page.id === status.shown || page.id === status.refused?.id'
+replace = 'page.id === status.shown'
 catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "does not try a page again that the phone refused, until pico has another one" }
 
 [[mutant]]
@@ -936,8 +936,8 @@ catcher = { test = 'plugins/ui/mobile/src/page/getting.test.ts', title = "tells 
 [[mutant]]
 id = "phone getting: a failed file is not named"
 file = 'plugins/ui/mobile/src/page/view/getting.ts'
-find = 'progress._tag === "Failed" ? h.p('
-replace = 'false ? h.p('
+find = 'progress._tag === "Failed" && connection?._tag !== "Disconnected"'
+replace = 'false'
 catcher = { test = 'plugins/ui/mobile/src/page/getting.test.ts', title = "says which file failed, that it tries again, and that a newest page did not start" }
 
 [[mutant]]
@@ -1030,3 +1030,52 @@ file = 'plugins/ui/mobile/src/page/phone.ts'
 find = 'Effect.forkScoped(Stream.runForEach(shell.leaving, () => leave))'
 replace = 'Effect.void'
 catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "asks the app for its own page when the app says that a link is about to replace it, once what it keeps is written" }
+
+[[mutant]]
+id = "phone update: the wait for a ready page that pico left goes on"
+file = 'plugins/ui/mobile/src/page/service/updater.ts'
+find = 'if (status.ready === null) yield* ready(null);'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "drops the wait for the page that is ready when pico runs with the page that is shown again, and with another one" }
+
+[[mutant]]
+id = "phone update: a fetch that ends early leaves the old progress"
+file = 'plugins/ui/mobile/src/page/service/updater.ts'
+find = 'return yield* progress({ _tag: "Idle" });'
+replace = 'return;'
+catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "drops the wait for the page that is ready when pico runs with the page that is shown again, and with another one" }
+
+[[mutant]]
+id = "phone page: the page says it started before its updater runs"
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = 'Effect.all([Deferred.await(linked), Deferred.await(listening)]),'
+replace = 'Effect.void,'
+catcher = { test = 'plugins/ui/mobile/src/page/update-of.test.ts', title = "fails the page, which the app refuses, when the part that takes later pages dies at its start" }
+
+[[mutant]]
+id = "phone page: a defect in the updater before the page started is ignored"
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = 'Deferred.failCause(dead, cause)'
+replace = 'Effect.void'
+catcher = { test = 'plugins/ui/mobile/src/page/update-of.test.ts', title = "fails the page, which the app refuses, when the part that takes later pages dies at its start" }
+
+[[mutant]]
+id = "phone page: a defect in the updater after the page started is ignored"
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = '? Effect.ignore(pages.failed(reasonOf(cause)))'
+replace = '? Effect.void'
+catcher = { test = 'plugins/ui/mobile/src/page/update-of.test.ts', title = "has the app refuse the page, and so show another, when that part dies after the page started" }
+
+[[mutant]]
+id = "phone page: the refusal stays on the strip after pico has the shown page"
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = 'refused: refused === undefined ? now.refused : refused,'
+replace = 'refused: now.refused,'
+catcher = { test = 'plugins/ui/mobile/src/page/update-of.test.ts', title = "stops saying that pico's newest page did not start once pico runs with the shown page again" }
+
+[[mutant]]
+id = "phone page: the last plugins of every pico share a key"
+file = 'plugins/ui/mobile/src/page/service/plugin-source.ts'
+find = 'KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, keyPrefix)'
+replace = 'yield* KeyValueStore.KeyValueStore'
+catcher = { test = 'plugins/ui/mobile/src/page/service/plugin-source.test.ts', title = "keeps each pico's last plugins apart in one device store: a start with no pico runs those kept under its own key prefix and none of another's" }

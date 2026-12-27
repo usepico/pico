@@ -2128,3 +2128,10 @@ file = 'plugins/ui/page/src/menu.ts'
 find = 'if (row.checked === true) item.append(icon("check"));'
 replace = 'if (row.checked === false) item.append(icon("check"));'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 'draws the check of the sidebar shown as an icon after its name, and no check on the others' }
+
+[[mutant]]
+id = "page plugins: a window that starts online runs the plugins its source ran last first"
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'Effect.flatMap((offline) => (offline ? fromLast : Effect.void)),'
+replace = 'Effect.flatMap(() => fromLast),'
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "opened while pico/server is up, runs only the plugins its source lists now, never one it ran last" }

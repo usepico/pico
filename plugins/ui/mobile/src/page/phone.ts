@@ -1,4 +1,5 @@
 import * as Cause from "effect/Cause";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
@@ -66,28 +67,70 @@ export const updateOf = ({
     const ready = yield* SubscriptionRef.make<string | null>(status.ready);
     // A page that is shown says nothing of a fetch that goes well, only of one that fails.
     const progress = (next: Progress) =>
-      report || next._tag !== "Fetching"
-        ? SubscriptionRef.update(state, (now) => ({
+      Effect.gen(function* () {
+        // pico has the shown page again, or another one: what the app refused of it may be over.
+        const refused =
+          next._tag === "Idle"
+            ? (yield* Effect.orElseSucceed(pages.status, () => status)).refused
+            : undefined;
+        if (report || next._tag !== "Fetching")
+          yield* SubscriptionRef.update(state, (now) => ({
             ...now,
             progress: next,
+            refused: refused === undefined ? now.refused : refused,
             bar:
               next._tag === "Fetching"
                 ? { done: next.done, total: next.total }
                 : next._tag === "Idle"
                   ? null
                   : now.bar,
-          }))
-        : Effect.void;
+          }));
+      });
     return {
+      changes: SubscriptionRef.changes(state),
       status: UpdateStatus.toLayer(() => SubscriptionRef.changes(state)),
+      // The page says that it started only once the part that takes later pages and the part that uses them run:
+      // a defect in either before that fails the page, which the app refuses. After it the page is refused all the
+      // same, so that the app shows the page before it or its own, which has an updater.
       run: Layer.effectDiscard(
         Effect.gen(function* () {
+          const linked = yield* Deferred.make<void>();
+          const listening = yield* Deferred.make<void>();
+          const dead = yield* Deferred.make<void, unknown>();
+          let begun = false;
+          const watched = <R>(part: Effect.Effect<unknown, unknown, R>) =>
+            part.pipe(
+              Effect.catchCause((cause) =>
+                begun
+                  ? Effect.ignore(pages.failed(reasonOf(cause)))
+                  : Deferred.failCause(dead, cause),
+              ),
+            );
           yield* Effect.forkScoped(
-            follow({ pages, progress, ready: (id) => SubscriptionRef.set(ready, id) }),
+            watched(
+              follow({
+                pages,
+                progress,
+                ready: (id) => SubscriptionRef.set(ready, id),
+                linked: Deferred.succeed(linked, undefined),
+              }),
+            ),
           );
           yield* Effect.forkScoped(
-            swap({ pages, handover, ready: SubscriptionRef.changes(ready) }),
+            watched(
+              swap({
+                pages,
+                handover,
+                ready: SubscriptionRef.changes(ready),
+                listening: Deferred.succeed(listening, undefined),
+              }),
+            ),
           );
+          yield* Effect.raceFirst(
+            Effect.all([Deferred.await(linked), Deferred.await(listening)]),
+            Deferred.await(dead),
+          );
+          begun = true;
           yield* started;
         }),
       ),

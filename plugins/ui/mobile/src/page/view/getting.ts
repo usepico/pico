@@ -52,7 +52,9 @@ export const Getting = Html.component({
             h.p(connection.reason),
           )
         : undefined,
-      progress._tag === "Failed" ? h.p(`${progress.reason}. Trying again.`) : undefined,
+      progress._tag === "Failed" && connection?._tag !== "Disconnected"
+        ? h.p(`${progress.reason}. Trying again.`)
+        : undefined,
       refused === null
         ? undefined
         : h.div.children(

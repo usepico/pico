@@ -48,11 +48,7 @@ enum PageView {
 
     private static func path() -> String {
         let store = PageStore.shared
-        if !store.detour, let id = store.state.shown,
-           FileManager.default.fileExists(atPath: store.path(of: id) + "/index.html") {
-            return store.path(of: id)
-        }
-        return installed
+        return store.pageToShow().map(store.path(of:)) ?? installed
     }
 
     // Loads the page that should show now. Every page serves its files under the same names, and the web view

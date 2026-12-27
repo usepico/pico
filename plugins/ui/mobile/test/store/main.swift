@@ -10,7 +10,8 @@
 //   put <id> <path> <file>      keeps the bytes of file as the page's file path
 //   finish <id>                 answers whether the page is ready
 //   use <id> <front 0|1>
-//   started | failed <reason> | stopped <reason> | front <0|1> | detour <0|1>
+//   started | failed <reason> | stopped <reason> | front <0|1> | detour <0|1> (answers the page to show then)
+//   show                        pageToShow
 //   status
 //   resolve <home> <pairing>    PicoIdentity.resolve, each as absent, failed or the text
 import Foundation
@@ -66,7 +67,10 @@ do {
     case "failed": answer = store.failed(arguments[3])
     case "stopped": answer = store.shownStopped(arguments[3])
     case "front": store.front(arguments[3] == "1")
-    case "detour": store.setDetour(arguments[3] == "1")
+    case "detour":
+        store.setDetour(arguments[3] == "1")
+        answer = store.pageToShow() ?? NSNull()
+    case "show": answer = store.pageToShow() ?? NSNull()
     case "belong": answer = store.belong(to: who)
     case "status": break
     default: exit(2)

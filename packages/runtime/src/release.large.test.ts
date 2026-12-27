@@ -279,10 +279,12 @@ describe("a release", () => {
                 ),
               },
               {
-                text: [
-                  "Skills: when a task matches one below, read its SKILL.md first and follow it.",
-                  `- greet: Greets the user. (${skill})`,
-                ].join("\n"),
+                text: expect.stringMatching(
+                  new RegExp(
+                    `^Skills: when a task matches one below, read its SKILL\\.md first and follow it\\.\n- greet: Greets the user\\. \\(${RegExp.escape(skill)}\\)\n- write-plugin: .+ \\(${RegExp.escape(`${shared()}/plugins/guide/skills/write-plugin/SKILL.md`)}\\)$`,
+                    "u",
+                  ),
+                ),
               },
               {
                 text: [

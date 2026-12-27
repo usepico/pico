@@ -1,6 +1,6 @@
 // Runs pico/skills on a real kernel with the real pico/transcript, pico/models and pico/pi, whose
 // requests a fetch double of Anthropic's endpoint answers, pico/loop and pico/tools, beside a test
-// plugin that exposes one deferred tool, and a test plugin that calls the loop's actions.
+// plugin that registers one deferred tool, and a test plugin that calls the loop's actions.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -39,24 +39,21 @@ const TodoApi = Plugin.api("acme/todo", {
   actions: { list: Action.define({ description: "List the open todos.", output: Schema.String }) },
 });
 
-// acme/todo exposes todo_list as a deferred tool, so pico/tools adds its deferred-tools part.
+// acme/todo registers todo_list as a deferred tool, so pico/tools adds its deferred-tools part.
 export const todoPlugin = Plugin.define(TodoApi, {
   setup: () =>
     Effect.andThen(
       Hooks.on(
-        ToolsApi.hooks.expose,
-        (exposed) =>
-          Effect.succeed({
-            ...exposed,
-            groups: [
-              ...exposed.groups,
-              {
-                group: "todo",
-                description: "Tracks the user's todos.",
-                tools: [{ tool: "todo_list", action: TodoApi.actions.list.name, mode: "deferred" }],
-              } as const,
-            ],
-          }),
+        ToolsApi.hooks.register,
+        (registered) =>
+          Effect.succeed([
+            ...registered,
+            {
+              group: "todo",
+              description: "Tracks the user's todos.",
+              tools: [{ tool: "todo_list", action: TodoApi.actions.list.name, mode: "deferred" }],
+            } as const,
+          ]),
         { stage: "extend" },
       ),
       Effect.succeed({ list: { run: () => Effect.succeed("") } }),

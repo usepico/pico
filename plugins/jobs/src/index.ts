@@ -14,7 +14,7 @@ import {
   Plugin,
 } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { type ExposedTool, type ToolGroup, ToolsApi } from "@usepico/tools/api";
+import { type ToolDefinition, type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { type Job, JobsApi } from "./api.ts";
 import { archiveWait, cancelWait, endedShown, idleWait, maxWait } from "./limits.ts";
 import {
@@ -28,7 +28,7 @@ import {
 } from "./model-text.ts";
 import { type Ended, openStore } from "./store.ts";
 
-const tool = (name: string, action: "list" | "wait" | "cancel"): ExposedTool => ({
+const tool = (name: string, action: "list" | "wait" | "cancel"): ToolDefinition => ({
   tool: name,
   action: JobsApi.actions[action].name,
   mode: "eager",
@@ -36,7 +36,7 @@ const tool = (name: string, action: "list" | "wait" | "cancel"): ExposedTool => 
   outputField: "text",
 });
 
-const rerunnable = (name: string, action: "list" | "wait"): ExposedTool => ({
+const rerunnable = (name: string, action: "list" | "wait"): ToolDefinition => ({
   ...tool(name, action),
   resume: JobsApi.actions[action].name,
 });
@@ -119,13 +119,9 @@ export const jobs = Plugin.define(JobsApi, {
           ),
         { stage: "extend" },
       );
-      yield* Hooks.on(
-        ToolsApi.hooks.expose,
-        (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, jobsGroup] }),
-        {
-          stage: "extend",
-        },
-      );
+      yield* Hooks.on(ToolsApi.hooks.register, (groups) => Effect.succeed([...groups, jobsGroup]), {
+        stage: "extend",
+      });
       return {
         start: {
           run: ({ id, session, title, cancel }, call) =>

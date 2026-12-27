@@ -157,7 +157,7 @@ id = 'profiles: a filter that fails shows every tool'
 file = 'plugins/profiles/src/index.ts'
 find = '''
             Effect.catchCause(() => {
-              const { session, cwd, plugins } = exposed;
+              const { session, cwd, plugins } = value;
               return Effect.succeed({ session, cwd, plugins, groups: [] });
             }),'''
 replace = ''
@@ -169,7 +169,7 @@ file = 'plugins/profiles/src/index.ts'
 find = '''
               return Effect.succeed({ session, cwd, plugins, groups: [] });'''
 replace = '''
-              return Effect.succeed({ session, cwd, plugins, groups: exposed.groups.map((group) => ({ ...group, tools: [] })) });'''
+              return Effect.succeed({ session, cwd, plugins, groups: value.groups.map((group) => ({ ...group, tools: [] })) });'''
 catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'shows a session with a profile no tools when the groups it filters cannot be read, and leaves a session with no profile every tool' }
 
 # archive: mutants of archiving and deleting sessions
@@ -219,7 +219,7 @@ replace = 'requires: [LoopApi],'
 catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'is off while pico/loop and pico/tools are off' }
 
 [[mutant]]
-id = "profiles: final handlers of expose see the tools a profile leaves out"
+id = "profiles: final handlers of session-tools see the tools a profile leaves out"
 file = 'plugins/profiles/src/index.ts'
 find = '''
         { stage: "filter" },
@@ -231,7 +231,7 @@ replace = '''
       );
       yield* Hooks.on(
         LoopApi.hooks.request,'''
-catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'hands the final handlers of expose only the tools the profile keeps' }
+catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'hands the final handlers of session-tools only the tools the profile keeps' }
 
 [[mutant]]
 id = "profiles: pico.toml profiles arrive after the filter handlers of define"
@@ -289,7 +289,7 @@ id = "profiles: off hides the tools of a plugin whose name starts with the name 
 file = 'plugins/profiles/src/rules.ts'
 find = 'action.startsWith(`${plugin}/`)'
 replace = 'action.startsWith(plugin)'
-catcher = { test = 'plugins/profiles/src/off.test.ts', title = "has no action the session's model may call through a tool another plugin exposes, which keeps its own tools though its name starts with the name of the plugin that is off" }
+catcher = { test = 'plugins/profiles/src/off.test.ts', title = "has no action the session's model may call through a tool another plugin registers, which keeps its own tools though its name starts with the name of the plugin that is off" }
 
 # once: mutants of collecting the profiles once
 

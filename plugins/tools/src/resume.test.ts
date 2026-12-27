@@ -34,35 +34,30 @@ interface Kernel {
   readonly hangs: boolean;
   readonly group: ToolGroup["tools"][number];
   readonly dyingHangs?: boolean;
-  readonly alongside?: ToolGroup["tools"][number];
 }
 
 // acme/ledger records what its actions did in lines, which outlive a kernel; slow hangs only
 // while hangs is set, and dying hangs while dyingHangs is.
-const ledger = (lines: Array<string>, { hangs, group, dyingHangs, alongside }: Kernel) =>
+const ledger = (lines: Array<string>, { hangs, group, dyingHangs }: Kernel) =>
   Effect.gen(function* () {
     const hung = yield* Deferred.make<void>();
     const definition = Plugin.define(LedgerApi, {
       setup: () =>
         Effect.gen(function* () {
           yield* Hooks.on(
-            ToolsApi.hooks.expose,
-            (exposed) =>
-              Effect.succeed({
-                ...exposed,
-                groups: [
-                  ...exposed.groups,
-                  {
-                    group: "ledger",
-                    description: "Odd jobs.",
-                    tools: [
-                      group,
-                      ...(alongside === undefined ? [] : [alongside]),
-                      { tool: "next", action: LedgerApi.actions.next.name, mode: "eager" },
-                    ],
-                  },
-                ],
-              }),
+            ToolsApi.hooks.register,
+            (registered) =>
+              Effect.succeed([
+                ...registered,
+                {
+                  group: "ledger",
+                  description: "Odd jobs.",
+                  tools: [
+                    group,
+                    { tool: "next", action: LedgerApi.actions.next.name, mode: "eager" },
+                  ],
+                },
+              ]),
             { stage: "extend" },
           );
           return {
@@ -348,8 +343,16 @@ describe("a restart during a tool call", () => {
 
   describe("when the tool is gone from the registry after the restart", () => {
     const cases = [
-      ["leaves a call to a renamed tool to the loop's text, directly", "renamed", false],
-      ["leaves a call to a renamed tool to the loop's text, through tool_run", "renamed", true],
+      [
+        "leaves a call to a tool now on an action without resume to the loop's text, directly",
+        "moved",
+        false,
+      ],
+      [
+        "leaves a call to a tool now on an action without resume to the loop's text, through tool_run",
+        "moved",
+        true,
+      ],
       ["leaves a call to a missing tool to the loop's text, directly", "missing", false],
       ["leaves a call to a missing tool to the loop's text, through tool_run", "missing", true],
     ] as const;
@@ -358,15 +361,10 @@ describe("a restart during a tool call", () => {
         Effect.gen(function* () {
           const lines: Array<string> = [];
           const mode = wrapped ? "deferred" : "eager";
-          const other: ToolGroup["tools"][number] = {
-            tool: "slow",
-            action: LedgerApi.actions.still.name,
-            mode,
-          };
           const after: Kernel =
             gone === "missing"
               ? { hangs: false, group: { ...slow(), tool: "slower", mode } }
-              : { hangs: false, group: { ...slow(), mode }, alongside: other };
+              : { hangs: false, group: { ...slow(), action: LedgerApi.actions.still.name, mode } };
           const { results } = yield* restarted(
             lines,
             [...(wrapped ? viaRun : replies)],

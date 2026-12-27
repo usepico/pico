@@ -4,7 +4,7 @@ import { ActionFailed, Kernel } from "@usepico/kernel-api";
 import type { SessionId } from "@usepico/transcript/api";
 import { withContext } from "./answer.ts";
 import { closest } from "./closest.ts";
-import { renamedToolText, runFailedText, unknownText } from "./model-text.ts";
+import { runFailedText, unknownText } from "./model-text.ts";
 import type { Registry } from "./registry.ts";
 import { search } from "./search.ts";
 
@@ -16,13 +16,8 @@ interface Where {
 export const runByName = (registry: Registry, name: string, input: Schema.Json, where: Where) => {
   const tool = registry.tools.find((each) => each.tool === name);
   if (tool === undefined) {
-    const now = registry.renamed.get(name);
     const known = registry.tools.map((each) => each.tool);
-    return Effect.fail(
-      ActionFailed.failed(
-        now === undefined ? unknownText(name, closest(known, name)) : renamedToolText(name, now),
-      ),
-    );
+    return Effect.fail(ActionFailed.failed(unknownText(name, closest(known, name))));
   }
   return Effect.flatMap(Kernel.call(tool.action, withContext(tool, input, where)), (outcome) =>
     outcome._tag === "Success"

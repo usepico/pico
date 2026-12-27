@@ -118,19 +118,16 @@ find = '''
 '''
 replace = '''
       yield* Hooks.on(
-        (yield* Effect.promise(() => import("@usepico/tools/api"))).ToolsApi.hooks.expose,
-        (exposed) =>
-          Effect.succeed({
-            ...exposed,
-            groups: [
-              ...exposed.groups,
+        (yield* Effect.promise(() => import("@usepico/tools/api"))).ToolsApi.hooks.register,
+        (registered) =>
+          Effect.succeed([
+            ...registered,
               {
                 group: "rewind",
                 description: "Rewind this session.",
                 tools: [{ tool: "rewind", action: RewindApi.actions.to.name, mode: "eager", context: ["session"] }],
               },
-            ],
-          }),
+          ]),
         { stage: "extend" },
       );
       return { to: { run: ({ session, input }) => rewindTo(session, input) } };

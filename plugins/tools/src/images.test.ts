@@ -5,7 +5,7 @@ import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { ImagesApi } from "@usepico/images/api";
 import { colours, drawn, plain } from "@usepico/images/testing";
 import { called, imagesIn, resultsIn, said } from "@usepico/pi/testing";
-import { type ExposedTool, ToolsApi } from "@usepico/tools/api";
+import { type ToolDefinition, ToolsApi } from "@usepico/tools/api";
 import { SessionId } from "@usepico/transcript/api";
 import { ask, runEnds, S1, toolResults, until, warningsInto, withKernel } from "../test/tools.ts";
 
@@ -22,7 +22,7 @@ const CameraApi = Plugin.api("acme/camera", {
   },
 });
 
-const cameraTool = (tool: string, more: Partial<ExposedTool>): ExposedTool => ({
+const cameraTool = (tool: string, more: Partial<ToolDefinition>): ToolDefinition => ({
   tool,
   action: CameraApi.actions.shoot.name,
   mode: "eager",
@@ -38,23 +38,20 @@ const camera = Plugin.define(CameraApi, {
   setup: () =>
     Effect.gen(function* () {
       yield* Hooks.on(
-        ToolsApi.hooks.expose,
-        (exposed) =>
-          Effect.succeed({
-            ...exposed,
-            groups: [
-              ...exposed.groups,
-              {
-                group: "camera",
-                description: "Takes photos.",
-                tools: [
-                  cameraTool("shoot", { outputField: "text" }),
-                  cameraTool("shoot_json", {}),
-                  cameraTool("shoot_later", { outputField: "text", mode: "deferred" }),
-                ],
-              },
-            ],
-          }),
+        ToolsApi.hooks.register,
+        (registered) =>
+          Effect.succeed([
+            ...registered,
+            {
+              group: "camera",
+              description: "Takes photos.",
+              tools: [
+                cameraTool("shoot", { outputField: "text" }),
+                cameraTool("shoot_json", {}),
+                cameraTool("shoot_later", { outputField: "text", mode: "deferred" }),
+              ],
+            },
+          ]),
         { stage: "extend" },
       );
       return {

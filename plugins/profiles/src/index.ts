@@ -23,7 +23,7 @@ const defineWithin = Duration.seconds(3);
 
 const noticePriority = 160;
 
-type Exposed = typeof ToolsApi.hooks.expose.value.Type;
+type SessionTools = (typeof ToolsApi.hooks)["session-tools"]["value"]["Type"];
 
 export const profiles = Plugin.define(ProfilesApi, {
   requires: [LoopApi, ToolsApi],
@@ -84,11 +84,11 @@ export const profiles = Plugin.define(ProfilesApi, {
         { stage: "filter" },
       );
       yield* Hooks.on(
-        ToolsApi.hooks.expose,
-        (exposed) =>
-          withProfile<Exposed>(exposed.session, exposed, (_name, profile) => ({
-            ...exposed,
-            groups: exposed.groups.map((group) => ({
+        ToolsApi.hooks["session-tools"],
+        (value) =>
+          withProfile<SessionTools>(value.session, value, (_name, profile) => ({
+            ...value,
+            groups: value.groups.map((group) => ({
               ...group,
               tools: group.tools.filter(
                 ({ action }) => profile !== undefined && visible(profile, action),
@@ -96,7 +96,7 @@ export const profiles = Plugin.define(ProfilesApi, {
             })),
           })).pipe(
             Effect.catchCause(() => {
-              const { session, cwd, plugins } = exposed;
+              const { session, cwd, plugins } = value;
               return Effect.succeed({ session, cwd, plugins, groups: [] });
             }),
           ),

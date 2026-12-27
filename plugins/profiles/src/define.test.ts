@@ -32,7 +32,7 @@ const notice = (profile: string) => ({
 const withTools = [notesPlugin, shellPlugin().definition];
 
 // Assigns S1 a profile that hides the tools of acme/shell, starts pico again and runs call, while the
-// define hook and acme/kit's handler of the expose hook take 2.9 seconds each.
+// define hook and acme/kit's handler of the session-tools hook take 2.9 seconds each.
 const waitingFor = <A>(call: Script<A>) =>
   Effect.gen(function* () {
     const dir = yield* tempDir;
@@ -50,7 +50,7 @@ const waitingFor = <A>(call: Script<A>) =>
       setup: () =>
         Effect.andThen(
           Hooks.on(ProfilesApi.hooks.define, slowly, { stage: "extend" }),
-          Hooks.on(ToolsApi.hooks.expose, slowly, { stage: "extend" }),
+          Hooks.on(ToolsApi.hooks["session-tools"], slowly, { stage: "extend" }),
         ),
     });
     const passing = Effect.andThen(untilSleeping(2900), TestClock.adjust(2900));

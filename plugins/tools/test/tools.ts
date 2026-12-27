@@ -48,15 +48,15 @@ const todoGroup: ToolGroup = {
   ],
 };
 
-// acme/todo keeps its todos in memory and exposes the groups it is given.
+// acme/todo keeps its todos in memory and registers the groups it is given.
 export const todoPlugin = (groups: ReadonlyArray<ToolGroup> = [todoGroup]) => {
   const titles: Array<string> = [];
   const definition = Plugin.define(TodoApi, {
     setup: () =>
       Effect.gen(function* () {
         yield* Hooks.on(
-          ToolsApi.hooks.expose,
-          (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, ...groups] }),
+          ToolsApi.hooks.register,
+          (registered) => Effect.succeed([...registered, ...groups]),
           { stage: "extend" },
         );
         return {
@@ -72,7 +72,7 @@ export const todoPlugin = (groups: ReadonlyArray<ToolGroup> = [todoGroup]) => {
   return { definition, titles };
 };
 
-export const MailApi = Plugin.api("acme/mail", {
+const MailApi = Plugin.api("acme/mail", {
   actions: {
     list: Action.define({ description: "List mail threads.", output: Schema.String }),
     archive: Action.define({
@@ -103,8 +103,8 @@ export const mailPlugin = (groups: ReadonlyArray<ToolGroup> = [mailGroup]) =>
     setup: () =>
       Effect.gen(function* () {
         yield* Hooks.on(
-          ToolsApi.hooks.expose,
-          (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, ...groups] }),
+          ToolsApi.hooks.register,
+          (registered) => Effect.succeed([...registered, ...groups]),
           { stage: "extend" },
         );
         return {
@@ -139,7 +139,7 @@ export const KitApi = Plugin.api("acme/kit", {
   },
 });
 
-// acme/kit exposes the groups it is given; hang signals when it starts and when it is stopped.
+// acme/kit registers the groups it is given; hang signals when it starts and when it is stopped.
 export const kitPlugin = (groups: ReadonlyArray<ToolGroup>) =>
   Effect.gen(function* () {
     const hanging = yield* Deferred.make<void>();
@@ -148,8 +148,8 @@ export const kitPlugin = (groups: ReadonlyArray<ToolGroup>) =>
       setup: () =>
         Effect.gen(function* () {
           yield* Hooks.on(
-            ToolsApi.hooks.expose,
-            (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, ...groups] }),
+            ToolsApi.hooks.register,
+            (registered) => Effect.succeed([...registered, ...groups]),
             { stage: "extend" },
           );
           return {
@@ -206,8 +206,8 @@ export const echoPlugin = (groups: ReadonlyArray<ToolGroup>) => {
     setup: () =>
       Effect.gen(function* () {
         yield* Hooks.on(
-          ToolsApi.hooks.expose,
-          (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, ...groups] }),
+          ToolsApi.hooks.register,
+          (registered) => Effect.succeed([...registered, ...groups]),
           { stage: "extend" },
         );
         return {

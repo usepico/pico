@@ -48,8 +48,8 @@ export const fold = Plugin.define(FoldApi, {
           return { version: yield* store.add(session, last, at, version) };
         });
       yield* Hooks.on(
-        ToolsApi.hooks.expose,
-        (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, ledgerGroup] }),
+        ToolsApi.hooks.register,
+        (groups) => Effect.succeed([...groups, ledgerGroup]),
         { stage: "extend" },
       );
       yield* Hooks.on(

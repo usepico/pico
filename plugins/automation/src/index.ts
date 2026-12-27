@@ -46,6 +46,8 @@ const retentionDaysSetting = {
 const groupsOf = (groups: Readonly<Record<string, number>>): ReadonlyMap<string, number> =>
   new Map(Object.entries(groups));
 
+const sizesText = (groups: ReadonlyMap<string, number>) => JSON.stringify([...groups]);
+
 const jsonSchema = (payload: Schema.Constraint) => {
   const { schema, definitions } = Schema.toJsonSchemaDocument(payload);
   const whole = Object.keys(definitions).length === 0 ? schema : { ...schema, $defs: definitions };
@@ -72,9 +74,14 @@ export const automation = Plugin.define(AutomationApi, {
         const groups = yield* Ref.make(groupsOf(yield* Setting.get(groupsSetting)));
         const days = yield* Ref.make(yield* Setting.get(retentionDaysSetting));
         const engine = yield* openEngine(sql, store, registrations, Ref.get(groups));
-        // The first item may be newer than the value read above, when a save landed between the two.
+        // The first item may be newer than the value read above, when a save landed between the two, so
+        // every item that differs from the value held wakes the line.
         yield* Stream.runForEach(yield* Setting.changes(groupsSetting), (changed) =>
-          Ref.set(groups, groupsOf(changed)).pipe(Effect.andThen(engine.slotsChanged)),
+          Ref.getAndSet(groups, groupsOf(changed)).pipe(
+            Effect.flatMap((held) =>
+              sizesText(held) === sizesText(groupsOf(changed)) ? Effect.void : engine.slotsChanged,
+            ),
+          ),
         ).pipe(Effect.forkIn(scope));
         yield* Stream.runForEach(yield* Setting.changes(retentionDaysSetting), (changed) =>
           Ref.set(days, changed),

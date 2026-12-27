@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import { ActionFailed, Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { SessionsApi } from "@usepico/sessions/api";
-import { type ExposedTool, type ToolGroup, ToolsApi } from "@usepico/tools/api";
+import { type ToolDefinition, type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { newUlid } from "@usepico/ulid";
 import { WorkspaceId, WorkspacesApi } from "./api.ts";
 import { groupDescription, workspacePart } from "./model-text.ts";
@@ -13,7 +13,7 @@ import { openStore } from "./store.ts";
 
 const Settings = Schema.Struct({ tools: Schema.optionalKey(Schema.Boolean) });
 
-const tool = (name: string, action: "create" | "list" | "patch"): ExposedTool => ({
+const tool = (name: string, action: "create" | "list" | "patch"): ToolDefinition => ({
   tool: name,
   action: WorkspacesApi.actions[action].name,
   ...(action === "list" ? { resume: WorkspacesApi.actions.list.name } : {}),
@@ -75,8 +75,8 @@ export const workspaces = Plugin.define(WorkspacesApi, {
       );
       if (settings.tools === true)
         yield* Hooks.on(
-          ToolsApi.hooks.expose,
-          (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, workspacesGroup] }),
+          ToolsApi.hooks.register,
+          (groups) => Effect.succeed([...groups, workspacesGroup]),
           { stage: "extend" },
         );
       return {

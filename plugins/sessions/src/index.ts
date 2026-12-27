@@ -196,8 +196,8 @@ export const sessions = Plugin.define(SessionsApi, {
         stage: "extend",
       });
       yield* Hooks.on(
-        ToolsApi.hooks.expose,
-        (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, sessionsGroup] }),
+        ToolsApi.hooks.register,
+        (groups) => Effect.succeed([...groups, sessionsGroup]),
         { stage: "extend" },
       );
       yield* Hooks.on(

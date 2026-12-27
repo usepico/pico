@@ -1,6 +1,6 @@
 // Runs pico/profiles on a real kernel with the real pico/transcript, pico/models and pico/pi, whose
 // requests a fetch double of Anthropic's endpoint answers, pico/loop and pico/tools, beside test
-// plugins that expose tools or define profiles, and a test plugin that calls the loop's and
+// plugins that register tools or define profiles, and a test plugin that calls the loop's and
 // profiles' actions. As the host does, it leaves pico/profiles out when its table in pico.toml does
 // not decode with the plugin's settings.
 import * as Effect from "effect/Effect";
@@ -71,11 +71,9 @@ const shellGroup: ToolGroup = {
 };
 
 export const exposing = (group: ToolGroup) =>
-  Hooks.on(
-    ToolsApi.hooks.expose,
-    (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, group] }),
-    { stage: "extend" },
-  );
+  Hooks.on(ToolsApi.hooks.register, (registered) => Effect.succeed([...registered, group]), {
+    stage: "extend",
+  });
 
 export const notesPlugin = Plugin.define(NotesApi, {
   requires: [ToolsApi],

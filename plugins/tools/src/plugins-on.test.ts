@@ -216,7 +216,7 @@ describe("the tools of a plugin that is off for a session", () => {
   );
 
   it.effect(
-    "come from a plugin that is missing from plugins of the expose hook, which holds every other plugin that is on, for a request, a tool call, run and search",
+    "come from a plugin that is missing from plugins of the session-tools hook, which holds every other plugin that is on, for a request, a tool call, run and search",
     () =>
       Effect.gen(function* () {
         const seen: Array<ReadonlyArray<PluginName>> = [];
@@ -244,8 +244,8 @@ describe("the tools of a plugin that is off for a session", () => {
                 { stage: "filter" },
               ),
               Hooks.on(
-                ToolsApi.hooks.expose,
-                (exposed) => Effect.sync(() => (seen.push(exposed.plugins), exposed)),
+                ToolsApi.hooks["session-tools"],
+                (value) => Effect.sync(() => (seen.push(value.plugins), value)),
                 { stage: "filter" },
               ),
             ),

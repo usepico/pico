@@ -74,12 +74,6 @@ export const imagesBy = (field: string, output: Schema.Json): Pictured | undefin
 export const failedText = ({ tool, action }: RegisteredTool, code: string, message: string) =>
   `${tool} (${action}) ${code}: ${message}`;
 
-export const renamedText = (name: string, tools: ReadonlyArray<RegisteredTool>) =>
-  `${name} was renamed: ${tools.map(({ tool, action }) => `${tool} (${action})`).join(", ")}`;
-
-export const renamedToolText = (name: string, tools: ReadonlyArray<RegisteredTool>) =>
-  `${name} was renamed: ${tools.map(({ tool }) => tool).join(", ")}`;
-
 export const runFailedText = ({ tool, action }: RegisteredTool, code: string, message: string) =>
   `${tool} ${code}: ${message.replaceAll(action, tool)}`;
 

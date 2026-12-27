@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import { Action, ActionName, Hook, Plugin, PluginName } from "@usepico/kernel-api";
 import { SessionId } from "@usepico/transcript/api";
 
-export const ExposedTool = Schema.Struct({
+export const ToolDefinition = Schema.Struct({
   tool: Schema.String,
   action: ActionName,
   resume: Schema.optionalKey(
@@ -19,7 +19,7 @@ export const ExposedTool = Schema.Struct({
   description: Schema.optionalKey(
     Schema.String.annotate({
       description:
-        "What the model reads as the tool's description, in place of the action's. Give it when the text depends on more than the action, such as which plugins are on; build it again on each run of the hook.",
+        "What the model reads as the tool's description, in place of the action's. Give it when the text differs from the action's. A text that depends on the session, such as which plugins are on, is set in pico/tools/session-tools.",
     }),
   ),
   context: Schema.optionalKey(
@@ -41,7 +41,7 @@ export const ExposedTool = Schema.Struct({
     }),
   ),
 });
-export type ExposedTool = typeof ExposedTool.Type;
+export type ToolDefinition = typeof ToolDefinition.Type;
 
 export const ToolGroup = Schema.Struct({
   group: Schema.String,
@@ -49,7 +49,7 @@ export const ToolGroup = Schema.Struct({
     description:
       "What the group's tools do, in one line. The model reads it in the system prompt beside the names of the group's deferred tools; it does not see it for eager tools.",
   }),
-  tools: Schema.Array(ExposedTool),
+  tools: Schema.Array(ToolDefinition),
 });
 export type ToolGroup = typeof ToolGroup.Type;
 
@@ -70,7 +70,7 @@ export const ToolsApi = Plugin.api("pico/tools", {
   actions: {
     run: Action.define({
       description:
-        "Run one of a session's tools by name, as its model would call it, with the tool's context fields filled from session and cwd, and answer the action's output whole. The tools are those the expose hook gives the session, less those its profile hides; tool_search and tool_run are not among them. Fails when no tool has the name, listing the closest names or a renamed tool's new names, when the action fails, with the tool, the code and the action's message, and when pico/loop/plugins-on fails.",
+        "Run one of a session's tools by name, as its model would call it, with the tool's context fields filled from session and cwd, and answer the action's output whole. The tools are those registered by the plugins that are on for the session, as pico/tools/session-tools leaves them; tool_search and tool_run are not among them. Fails when no tool has the name, listing the closest names, when the action fails, with the tool, the code and the action's message, and when pico/loop/plugins-on fails.",
       timeout: Duration.hours(1),
       input: Schema.Struct({
         ...Where,
@@ -91,9 +91,15 @@ export const ToolsApi = Plugin.api("pico/tools", {
     }),
   },
   hooks: {
-    expose: Hook.define({
+    register: Hook.define({
       description:
-        "Runs for each model request and tool call of a session, and each run, search and pico/loop/render, to collect the tools the session's model may call, as groups; groups starts empty. plugins holds the plugins that are on for the session, taken from the request or tool-call hook's value, or from pico/loop/plugins-on for run and search; no other plugin's handlers of this hook run. A handler that runs a hook of its own passes plugins on to Hooks.run, and every handler returns plugins unchanged. A tool takes its input schema from its action, and its description too unless it gives its own, so describe the action for the model that calls it. Extend handlers append groups of their own tools; filter handlers may drop groups, or tools from a group. A tool name that another tool has, that is not valid, or that is tool_search or tool_run is renamed after its action, and a repeated group name gets a number.",
+        "Runs once per start for each plugin that is on, in pico/kernel/start-check, to collect the tools the plugin provides. The value starts empty; a handler returns it with its own groups added after the ones it received. Only that plugin's handlers run, which makes the plugin the owner of the tools it registers. Register a tool whenever the plugin is on, for every session: a handler runs again only after pico restarts, and pico/tools/session-tools decides what a session's model sees. For tools whose names are known only while pico runs, register one tool whose action takes the name as input. A tool keeps the name it is registered with. A name registered twice, also by one plugin, refuses the start and names the plugins; tool_search and tool_run belong to pico/tools. A tool with an invalid name, a missing action or a stream action is left out with a warning. A tool takes its input schema from its action, and its description too unless it gives its own, so describe the action for the model that calls it. When a handler fails or does not return within its timeout, the plugin has no tools until pico restarts, also none that an earlier handler returned. pico/tools stops waiting for a plugin after 12 seconds, whatever timeout its handler sets.",
+      value: Schema.Array(ToolGroup),
+      onFailure: "fail",
+    }),
+    "session-tools": Hook.define({
+      description:
+        "Runs for each model request and tool call of a session, and each run, search and pico/loop/render, to decide which of the registered tools the session's model may call. groups starts with the registered tools of the plugins that are on for the session, each with description filled in, its own or its action's. plugins holds those plugins, taken from the request or tool-call hook's value, or from pico/loop/plugins-on for run and search; no other plugin's handlers of this hook run. A handler that runs a hook of its own passes plugins on to Hooks.run, and every handler returns session, cwd and plugins unchanged. A handler can drop tools or change a tool's description, which it may build on the one it received; pico/tools takes nothing else back, and ignores with a warning a tool that was not registered. A handler leaves every other field of every tool as it came, because handlers after it, such as pico/profiles', decide by them. A handler does not bring back a tool that an earlier handler dropped. A tool a handler returns without a description keeps the registered one. Extend handlers change descriptions; filter handlers drop tools or groups.",
       value: Schema.Struct({
         session: SessionId,
         cwd: Schema.String,

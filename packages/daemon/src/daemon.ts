@@ -53,7 +53,6 @@ const startedByLauncher = (launcher: string | undefined) =>
       : Effect.map(zombie(launcher), (gone) => gone || !alive(Number(launcher)));
 
 const launcherGone = Effect.gen(function* () {
-  if (!(yield* startedByLauncher(Bun.env[launcherPidVariable]))) return yield* Effect.never;
   const stdio = yield* Stdio.Stdio;
   yield* Stream.runDrain(stdio.stdin).pipe(Effect.ignore({ log: true }));
 });
@@ -69,7 +68,12 @@ export const daemon = (
     const homedir = yield* userHome;
     const fs = yield* FileSystem.FileSystem;
     const stop = yield* Deferred.make<Stop>();
-    yield* Effect.forkScoped(Effect.andThen(launcherGone, Deferred.succeed(stop, "launcher gone")));
+    const launcher = Bun.env[launcherPidVariable];
+    const startedBy = (yield* startedByLauncher(launcher)) ? launcher : undefined;
+    if (startedBy !== undefined)
+      yield* Effect.forkScoped(
+        Effect.andThen(launcherGone, Deferred.succeed(stop, "launcher gone")),
+      );
     const scope = yield* Effect.scope;
     // The kernel interrupts the calls still running when it shuts down, so the restart call ends first.
     const restart = Effect.flatMap(Effect.fiber, (handler) =>
@@ -84,6 +88,7 @@ export const daemon = (
           homedir,
           release,
           version,
+          launcher: startedBy,
           plugins: builtins(Effect.asVoid(restart), Deferred.await(started)),
           refuseStart: refuseStart(home, fs),
           ...(userPluginsOff === undefined ? {} : { userPluginsOff }),

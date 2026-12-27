@@ -103,7 +103,7 @@ describe("assign and of", () => {
       Effect.gen(function* () {
         const waiting = yield* Deferred.make<void>();
         const go = yield* Deferred.make<void>();
-        // Once a request has its tools, acme/gate holds the expose hook of the tool call.
+        // Once a request has its tools, acme/gate holds the session-tools hook of the tool call.
         let requested = false;
         const gate = Plugin.define(Plugin.api("acme/gate", {}), {
           requires: [LoopApi, ToolsApi],
@@ -115,14 +115,14 @@ describe("assign and of", () => {
                 { stage: "final" },
               );
               yield* Hooks.on(
-                ToolsApi.hooks.expose,
-                (exposed) =>
+                ToolsApi.hooks["session-tools"],
+                (value) =>
                   requested
                     ? Effect.as(
                         Effect.andThen(Deferred.succeed(waiting, undefined), Deferred.await(go)),
-                        exposed,
+                        value,
                       )
-                    : Effect.succeed(exposed),
+                    : Effect.succeed(value),
                 { stage: "extend" },
               );
             }),

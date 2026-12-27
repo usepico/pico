@@ -273,8 +273,8 @@ catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/lo
 [[mutant]]
 id = 'jobs: no tool reaches the model'
 file = 'plugins/jobs/src/index.ts'
-find = 'Effect.succeed({ ...exposed, groups: [...exposed.groups, jobsGroup] })'
-replace = 'Effect.succeed(exposed)'
+find = '(groups) => Effect.succeed([...groups, jobsGroup])'
+replace = '(groups) => Effect.succeed(groups)'
 catcher = { test = 'plugins/jobs/src/list.test.ts', title = "the model sees jobs, wait and cancel with no session field, and jobs lists this session's jobs only, running first" }
 
 # archive: mutants of archiving and deleting sessions

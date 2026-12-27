@@ -1,0 +1,439 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
+import { Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
+import {
+  exists,
+  fixture,
+  off,
+  on,
+  readFile,
+  statuses,
+  tempHome,
+  writeFile,
+} from "../../test/host.ts";
+import {
+  alone,
+  exitedWith,
+  gatedModule,
+  gatedSetup,
+  gates,
+  loadingOf,
+  recordFile,
+  start,
+  startedInBackground,
+  threw,
+  thrownAt,
+  Written,
+  written,
+} from "../../test/faults.ts";
+import { manifest, named, plugin } from "../../test/user-plugins.ts";
+
+const jsonOf = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
+
+const record = (launcher: string, loading: unknown, off: unknown = []) =>
+  JSON.stringify({ launcher, loading, off });
+
+const earlier = (home: string, text: string) => writeFile(recordFile(home), text);
+
+// A plugin that writes the record as it finds it when its module loads and again in its setup.
+const probe = (home: string, name: string) =>
+  `import quiet from "${fixture("plugin-quiet")}/src/index.ts";
+import { readFileSync, writeFileSync } from "node:fs";
+const seen = (when: string) => writeFileSync("${home}/seen-${name}-" + when, readFileSync("${recordFile(home)}", "utf8"));
+seen("module");
+export default { ...quiet, api: { ...quiet.api, name: "me/${name}" }, setup: (settings: never) => { seen("setup"); return quiet.setup(settings); } };
+`;
+
+describe("the plugins of an earlier daemon of the same launcher", () => {
+  it.effect(
+    "that ended while one user plugin loaded: that plugin is off with the reason and none of its code runs, and the others start",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        yield* plugin(home, "good");
+        yield* plugin(home, "bad");
+        yield* earlier(home, record("77", { package: "@me/bad", phase: "module" }));
+        const { report, scope } = yield* start(home, "77");
+        expect(statuses(report)).toStrictEqual({
+          "@me/bad": off(
+            "pico was killed or got stuck while this plugin's module was loading; if the plugin did that, fix it, then run pico restart",
+          ),
+          "@me/good": on,
+        });
+        expect(yield* exists(`${home}/user/plugins/bad/imported`)).toBe(false);
+        expect(yield* exists(`${home}/user/plugins/good/imported`)).toBe(true);
+        yield* Scope.close(scope, Exit.fail("the daemon failed"));
+        expect(jsonOf(yield* readFile(recordFile(home)))).toStrictEqual({
+          launcher: "77",
+          loading: null,
+          off: [
+            {
+              package: "@me/bad",
+              reason: expect.stringContaining("while this plugin's module was loading"),
+            },
+          ],
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("that ended while a setup ran says so, and a plugin turned off earlier stays off", () =>
+    Effect.gen(function* () {
+      const home = yield* tempHome;
+      yield* plugin(home, "a");
+      yield* plugin(home, "b");
+      yield* earlier(
+        home,
+        record("77", { package: "@me/a", phase: "setup" }, [
+          { package: "@me/b", reason: "it threw earlier" },
+        ]),
+      );
+      const { report } = yield* start(home, "77");
+      expect(statuses(report)).toStrictEqual({
+        "@me/a": off(
+          "pico was killed or got stuck while this plugin's setup ran; if the plugin did that, fix it, then run pico restart",
+        ),
+        "@me/b": off("it threw earlier"),
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "that another launcher started, or none, hold nothing: every plugin loads, as after a start the user asked for",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        yield* plugin(home, "bad");
+        for (const launcher of ["78", undefined]) {
+          yield* earlier(home, record("77", { package: "@me/bad", phase: "module" }));
+          const { report } = yield* start(home, launcher);
+          expect(statuses(report)).toStrictEqual({ "@me/bad": on });
+        }
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "that left a record pico cannot read: pico starts with every plugin on, and says so",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        yield* plugin(home, "good");
+        for (const text of ["", '{"launcher":', '{"version":2}']) {
+          yield* earlier(home, text);
+          const { report } = yield* start(home, "77");
+          expect(statuses(report)).toStrictEqual({ "@me/good": on });
+        }
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("the record of a daemon", () => {
+  it.effect(
+    "names the plugin whose module is loading before its code runs, and the plugin whose setup runs, one plugin at a time, and names none once every setup has ended",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        for (const name of ["one", "two"])
+          yield* plugin(home, name, {
+            "package.json": manifest(`@me/${name}`),
+            "index.ts": probe(home, name),
+          });
+        const { report, scope } = yield* start(home, "77");
+        expect(statuses(report)).toStrictEqual({ "@me/one": on, "@me/two": on });
+        for (const name of ["one", "two"])
+          for (const phase of ["module", "setup"])
+            expect(jsonOf(yield* readFile(`${home}/seen-${name}-${phase}`))).toStrictEqual({
+              launcher: "77",
+              loading: { package: `@me/${name}`, phase },
+              off: [],
+            });
+        expect(jsonOf(yield* readFile(recordFile(home)))).toStrictEqual({
+          launcher: "77",
+          loading: null,
+          off: [],
+        });
+        yield* Scope.close(scope, Exit.void);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is removed when the daemon ends by itself, as on a stop or a restart, and none is written without a launcher",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        yield* plugin(home, "good");
+        const { scope } = yield* start(home, "77");
+        expect(yield* exists(recordFile(home))).toBe(true);
+        yield* Scope.close(scope, Exit.void);
+        expect(yield* exists(recordFile(home))).toBe(false);
+        const { scope: alone } = yield* start(home, undefined);
+        expect(yield* exists(recordFile(home))).toBe(false);
+        yield* Scope.close(alone, Exit.void);
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("an exit while a plugin loads", () => {
+  for (const phase of ["module", "setup"] as const)
+    for (const code of [0, 1, 64])
+      it.live(
+        `with code ${code} in its ${phase} and nothing in the stack that names a plugin is that plugin's: it is off, named, and the daemon asks to start again`,
+        () =>
+          Effect.gen(function* () {
+            const home = yield* tempHome;
+            const open = yield* gates("slow");
+            yield* plugin(
+              home,
+              "slow",
+              phase === "module" ? gatedModule("slow") : gatedSetup("slow"),
+            );
+            yield* plugin(home, "good");
+            const fiber = yield* startedInBackground(home);
+            yield* loadingOf(home, "@me/slow", phase);
+            expect(exitedWith(code)).toBe(3);
+            expect((yield* written(home)).off).toStrictEqual([
+              {
+                package: "@me/slow",
+                reason: `process.exit(${code}) was called while ${phase === "module" ? "its module was loading" : "its setup ran"}, and nothing in its stack says by what; if the plugin did, fix it, then run pico restart`,
+              },
+            ]);
+            open("slow");
+            yield* Fiber.join(fiber);
+          }).pipe(Effect.scoped),
+        30_000,
+      );
+
+  it.live(
+    "whose stack shows the plugin's own frame names that frame as well",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        yield* plugin(home, "loud", {
+          "package.json": manifest("@me/loud"),
+          "index.ts": `import quiet from "${fixture("plugin-quiet")}/src/index.ts";
+export default { ...quiet, api: { ...quiet.api, name: "me/loud" }, setup: (s: never) => { process.emit("exit", 0); return quiet.setup(s); } };
+`,
+        });
+        process.exitCode = 0;
+        yield* start(home, "77");
+        const code = process.exitCode;
+        process.exitCode = 0;
+        expect(code).toBe(3);
+        expect((yield* written(home)).off).toStrictEqual([
+          {
+            package: "@me/loud",
+            reason: expect.stringMatching(
+              /^its code called process\.exit\(0\) while its setup ran, at loud\/index\.ts:\d+; fix it, then run pico restart$/u,
+            ),
+          },
+        ]);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+});
+
+describe("the plugin named as loading", () => {
+  for (const kind of ["orphan", "good"] as const)
+    it.live(
+      `is none once its own module and setup have ended, whatever a started handler does later, for a plugin that ${kind === "orphan" ? "never sets up" : "sets up"}`,
+      () =>
+        Effect.gen(function* () {
+          const home = yield* tempHome;
+          if (kind === "good") yield* plugin(home, "good");
+          else
+            yield* plugin(home, "orphan", {
+              "package.json": manifest("@me/orphan"),
+              "index.ts": `import quiet from "${fixture("plugin-quiet")}/src/index.ts";
+export default { ...quiet, api: { ...quiet.api, name: "me/orphan" }, requires: [{ name: "me/nothing" }] };
+`,
+            });
+          let atStarted: typeof Written.Type | undefined;
+          const killer = Plugin.define(Plugin.api("test/killer", {}), {
+            requires: [KernelApi],
+            setup: () =>
+              Hooks.on(
+                KernelApi.hooks.started,
+                () =>
+                  Effect.gen(function* () {
+                    atStarted = yield* written(home);
+                    exitedWith(0);
+                  }),
+                { stage: "extend" },
+              ),
+          });
+          process.exitCode = 0;
+          yield* start(home, "77", [{ package: "@acme/killer", definition: killer }]);
+          expect(process.exitCode).toBe(0);
+          expect(atStarted).toStrictEqual({ loading: null, off: [] });
+          expect(yield* written(home)).toStrictEqual({ loading: null, off: [] });
+        }).pipe(Effect.scoped),
+      30_000,
+    );
+
+  it.live(
+    "stays the plugin that is loading when the setup of one that timed out ends late",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        const open = yield* gates("first", "second");
+        yield* plugin(home, "first", gatedSetup("first", true));
+        yield* plugin(home, "second", gatedSetup("second"));
+        const fiber = yield* startedInBackground(home);
+        yield* loadingOf(home, "@me/second", "setup");
+        open("first");
+        yield* Effect.sleep("100 millis");
+        expect((yield* written(home)).loading).toStrictEqual({
+          package: "@me/second",
+          phase: "setup",
+        });
+        open("second");
+        yield* Fiber.join(fiber);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.live(
+    "is none after an error with a frame of pico's own and none of a plugin, and stays after one with no stack or only frames of node and dependencies",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        yield* alone("uncaughtException");
+        const open = yield* gates("slow");
+        yield* plugin(home, "slow", gatedSetup("slow"));
+        let release = "";
+        const fiber = yield* startedInBackground(home, [], (dir) => (release = dir));
+        yield* loadingOf(home, "@me/slow", "setup");
+        threw("a string");
+        expect((yield* written(home)).loading?.package).toBe("@me/slow");
+        expect(exitedWith(1)).toBe(0);
+        expect((yield* written(home)).off).toStrictEqual([]);
+        threw(thrownAt("from node", ["    at connect (node:net:1:1)"]));
+        threw(
+          thrownAt("a dependency", [
+            `    at run (${release}/packages/host/node_modules/dep/index.js:5:3)`,
+          ]),
+        );
+        expect((yield* written(home)).loading?.package).toBe("@me/slow");
+        threw(thrownAt("pico's own", [`    at run (${release}/packages/host/src/layer.ts:5:3)`]));
+        expect(yield* written(home)).toStrictEqual({ loading: null, off: [] });
+        open("slow");
+        yield* Fiber.join(fiber);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+});
+
+describe("an exit that no plugin is recorded for", () => {
+  it.live(
+    "does not ask the launcher to start again at once, and the daemon's own restart still does",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        yield* plugin(home, "good");
+        const { scope } = yield* start(home, "77");
+        expect(exitedWith(3)).toBe(1);
+        expect(exitedWith(0)).toBe(0);
+        yield* Scope.close(scope, Exit.void);
+        expect(exitedWith(3)).toBe(0);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.live(
+    "names the plugin that is loading when the frame it shows is in a plugin that is off already",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        yield* plugin(home, "a", {
+          "package.json": manifest("@me/a"),
+          "index.ts": `process.emit("exit", 0);\n${named("me/a")}`,
+        });
+        yield* plugin(home, "b", {
+          "package.json": manifest("@me/b"),
+          "index.ts": `import "../a/index.ts";\n${named("me/b")}`,
+        });
+        yield* earlier(
+          home,
+          record("77", null, [{ package: "@me/a", reason: "it ended pico earlier" }]),
+        );
+        process.exitCode = 0;
+        yield* start(home, "77");
+        process.exitCode = 0;
+        expect((yield* written(home)).off.map((one) => one.package)).toStrictEqual([
+          "@me/a",
+          "@me/b",
+        ]);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+});
+
+describe("a restricted start", () => {
+  it.effect(
+    "gives every user plugin the refusal's reason, also one the record has off, runs none of their code, and a clean end removes the record while a failed one keeps the off plugins",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        yield* plugin(home, "a");
+        yield* plugin(home, "b");
+        yield* earlier(
+          home,
+          record("77", null, [{ package: "@me/a", reason: "it ended pico earlier" }]),
+        );
+        const reason = "pico started without user plugins";
+        const failed = yield* start(home, "77", [], undefined, reason);
+        expect(statuses(failed.report)).toStrictEqual({
+          "@me/a": off(reason),
+          "@me/b": off(reason),
+        });
+        expect(yield* exists(`${home}/user/plugins/a/imported`)).toBe(false);
+        expect(yield* exists(`${home}/user/plugins/b/imported`)).toBe(false);
+        yield* Scope.close(failed.scope, Exit.fail("the start was refused"));
+        expect((yield* written(home)).off.map((one) => one.package)).toStrictEqual(["@me/a"]);
+        const clean = yield* start(home, "77", [], undefined, reason);
+        yield* Scope.close(clean.scope, Exit.void);
+        expect(yield* exists(recordFile(home))).toBe(false);
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "keeps the exit code of pico's own exit, which the daemon calls from a timer, and names nobody",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        yield* plugin(home, "good");
+        yield* earlier(
+          home,
+          record("77", null, [{ package: "@me/a", reason: "it ended pico earlier" }]),
+        );
+        const { scope } = yield* start(home, "77");
+        yield* Effect.sleep("1 millis");
+        const code = exitedWith(79);
+        expect(code).toBe(0);
+        expect((yield* written(home)).off.map((one) => one.package)).toStrictEqual(["@me/a"]);
+        yield* Scope.close(scope, Exit.void);
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("a record that cannot be removed when the daemon stops", () => {
+  it.live("is logged and the stop goes on", () =>
+    Effect.gen(function* () {
+      const home = yield* tempHome;
+      yield* plugin(home, "good");
+      const { scope } = yield* start(home, "77");
+      yield* Effect.promise(async () => {
+        const fs = await import("node:fs");
+        fs.rmSync(recordFile(home));
+        fs.mkdirSync(recordFile(home));
+      });
+      process.exitCode = 0;
+      yield* Scope.close(scope, Exit.void);
+      expect(process.exitCode).toBe(0);
+      expect(exitedWith(0)).toBe(0);
+    }).pipe(Effect.scoped),
+  );
+});

@@ -1,50 +1,18 @@
 select = ['plugins/tools/**', '!plugins/tools/test/mutants/**']
 
 [[mutant]]
-id = 'tools: a name two tools share stays with both'
+id = 'tools: a name more than one tool registers does not refuse the start'
 file = 'plugins/tools/src/registry.ts'
-find = 'isToolName(tool) && !reserved.has(tool) && used.get(tool) === 1;'
-replace = 'isToolName(tool) && !reserved.has(tool);'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'keeps a valid name one tool has, and renames after its action every tool of a clash, a tool with an invalid name and one named tool_search or tool_run, with a warning each' }
-
-[[mutant]]
-id = 'tools: a renamed tool may take back the name it clashed on'
-file = 'plugins/tools/src/registry.ts'
-find = 'const taken = new Set([...reserved, ...used.keys()]);'
-replace = 'const taken = new Set([...reserved, ...tools.filter(keeps).map(({ tool }) => tool)]);'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'numbers a new name that is still taken, or that a clash took from every tool, in action-name order, starts one that would start with a digit with t_, and cuts one over 64 characters so its number fits' }
-
-[[mutant]]
-id = 'tools: renamed tools are numbered in the order the groups come in'
-file = 'plugins/tools/src/registry.ts'
-find = 'for (const each of tools.filter((one) => !keeps(one)).toSorted(byAction)) {'
-replace = 'for (const each of tools.filter((one) => !keeps(one))) {'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume' }
-
-[[mutant]]
-id = 'tools: a number makes a cut name longer than 64 characters'
-file = 'plugins/tools/src/registry.ts'
-find = 'return `${base.slice(0, maxName - suffix.length)}${suffix}`;'
-replace = 'return `${base.slice(0, maxName)}${suffix}`;'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'numbers a new name that is still taken, or that a clash took from every tool, in action-name order, starts one that would start with a digit with t_, and cuts one over 64 characters so its number fits' }
-
-[[mutant]]
-id = 'tools: same-name groups are numbered in the order they come in'
-file = 'plugins/tools/src/registry.ts'
-find = '''
-  const ordered = [...shown].toSorted(
-    ([, a], [, b]) => byText(a.action, b.action) || byText(groupKey(a.group), groupKey(b.group)),
-  );'''
-replace = '''
-  const ordered = [...shown];'''
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = "numbers groups that share a name, in the order of each one's smallest action name, counting a tool that is left out, skipping a number another group's name has, and each time the same group comes in, with a warning each" }
+find = '.filter(([, plugins]) => plugins.length > 1)'
+replace = '.filter(([, plugins]) => plugins.length > 5)'
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "refuses the start with one problem per name, naming the plugins and the tool, also for tool_search, for one plugin that registers a name twice and for three plugins" }
 
 [[mutant]]
 id = 'tools: a stream action becomes a tool'
 file = 'plugins/tools/src/registry.ts'
 find = 'else if (entry.stream)'
 replace = 'else if (false)'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'leaves out a tool whose action no plugin defines or is a stream, with a warning each, and keeps the rest of its group' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "counts only a tool that is registered: not one left out for a missing action, a stream action or an invalid name" }
 
 [[mutant]]
 id = 'tools: BM25 drops idf and counts terms'
@@ -80,13 +48,6 @@ file = 'plugins/tools/src/answer.ts'
 find = 'registry.tools.filter(({ mode }) => mode === "deferred"),'
 replace = 'registry.tools,'
 catcher = { test = 'plugins/tools/src/search.test.ts', title = "ranks deferred tools by BM25, at most 5 with each one's schema, the tool named by the query first and ties by name, and answers No match. when no term matches" }
-
-[[mutant]]
-id = 'tools: a call to a renamed tool is left to the loop'
-file = 'plugins/tools/src/answer.ts'
-find = 'Effect.succeed((how === "resume" ? undefined : renamed(name)) ?? null)'
-replace = 'Effect.succeed(null)'
-catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'renames clashing tools and groups after their actions, leaves out a tool with no action or a stream action, logs each warning once, and answers a call to an old name with the new names' }
 
 [[mutant]]
 id = 'tools: an unknown tool_run name gets 4 closest names'
@@ -142,7 +103,7 @@ id = 'tools: a warning is logged on every request'
 file = 'plugins/tools/src/index.ts'
 find = '          if (warned.has(warning)) return Effect.void;'
 replace = ''
-catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'renames clashing tools and groups after their actions, leaves out a tool with no action or a stream action, logs each warning once, and answers a call to an old name with the new names' }
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "takes back only a tool's presence and its description: a handler that adds an unregistered name or points read at another action, changes its mode, context or resume leaves read as registered, with a warning for the name nobody registered" }
 
 [[mutant]]
 id = 'tools: a group may hold only eager tools'
@@ -157,89 +118,6 @@ file = 'plugins/tools/src/model-text.ts'
 find = 'export const invalidText = (tool: string, message: string) => `${tool} invalid: ${message}`;'
 replace = 'export const invalidText = (tool: string, message: string) => `${tool} invalid: ${message.replaceAll("\n", " ")}`;'
 catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'tool_run runs an eager or a deferred tool, a string output is answered as it is and any other as JSON, and an unknown name gets the 3 closest names' }
-
-[[mutant]]
-id = 'tools: same-name groups that share their smallest action are numbered in the order they come in'
-file = 'plugins/tools/src/registry.ts'
-find = '''
-  byText(settings(a), settings(b)) ||
-  byText(groupKey(a.group), groupKey(b.group));'''
-replace = '''
-  byText(settings(a), settings(b));'''
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume' }
-
-[[mutant]]
-id = 'tools: same-name groups that tie on their smallest action are numbered in the order they come in'
-file = 'plugins/tools/src/registry.ts'
-find = '([, a], [, b]) => byText(a.action, b.action) || byText(groupKey(a.group), groupKey(b.group)),'
-replace = '([, a], [, b]) => byText(a.action, b.action),'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume' }
-
-[[mutant]]
-id = 'tools: a group that comes in twice is one group'
-file = 'plugins/tools/src/registry.ts'
-find = '          at,'
-replace = '          at: groups.indexOf(group),'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = "numbers groups that share a name, in the order of each one's smallest action name, counting a tool that is left out, skipping a number another group's name has, and each time the same group comes in, with a warning each" }
-
-[[mutant]]
-id = 'tools: the tie key of a group joins its parts with newlines'
-file = 'plugins/tools/src/registry.ts'
-find = '''
-  JSON.stringify([
-    group,
-    description,
-    tools
-      .map(
-        ({
-          tool,
-          action,
-          resume = null,
-          mode,
-          description: text = null,
-          context = [],
-          outputField = null,
-          imagesField = null,
-        }) => JSON.stringify([action, resume, tool, mode, context, outputField, imagesField, text]),
-      )
-      .toSorted(byText),
-  ]);'''
-replace = '''
-  [
-    group,
-    description,
-    ...tools
-      .map(({ tool, action, resume = null, mode, context = [], outputField = null, imagesField = null }) =>
-        JSON.stringify([action, resume, tool, mode, context, outputField, imagesField]),
-      )
-      .toSorted(byText),
-  ].join("\n");'''
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume' }
-
-[[mutant]]
-id = 'tools: same-name groups are numbered by the smallest action of their tools that stay'
-file = 'plugins/tools/src/registry.ts'
-find = '(smallest, each) => (each.action < smallest ? each.action : smallest),'
-replace = '(smallest) => smallest,'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = "numbers groups that share a name, in the order of each one's smallest action name, counting a tool that is left out, skipping a number another group's name has, and each time the same group comes in, with a warning each" }
-
-[[mutant]]
-id = 'tools: a warning two groups share is logged twice'
-file = 'plugins/tools/src/index.ts'
-find = '''
-        yield* Effect.forEach(warnings, warn, { discard: true });'''
-replace = '''
-        const fresh = warnings.filter((each) => !warned.has(each));
-        for (const each of fresh) warned.add(each);
-        yield* Effect.forEach(fresh, (each) => Effect.logWarning(each), { discard: true });'''
-catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'renames clashing tools and groups after their actions, leaves out a tool with no action or a stream action, logs each warning once, and answers a call to an old name with the new names' }
-
-[[mutant]]
-id = 'tools: a same-name group takes a number another group already has as its name'
-file = 'plugins/tools/src/registry.ts'
-find = '    while (taken.has(`${group.group}_${n}`)) n++;'
-replace = ''
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = "numbers groups that share a name, in the order of each one's smallest action name, counting a tool that is left out, skipping a number another group's name has, and each time the same group comes in, with a warning each" }
 
 [[mutant]]
 id = "tools: context fields are not filled into the action's input"
@@ -361,14 +239,14 @@ replace = 'typeof value === "object" && !Array.isArray(value);'
 catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks, and an outputField that its output lacks or holds as a non-string, or a string output, with a warning each, logged once" }
 
 [[mutant]]
-id = "tools: expose takes no context field session"
+id = "tools: register takes no context field session"
 file = 'plugins/tools/src/api.ts'
 find = 'Schema.Array(Schema.Literals(["cwd", "session", "call"]))'
 replace = 'Schema.Array(Schema.Literals(["cwd", "call"]))'
 catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the outputField" }
 
 [[mutant]]
-id = "tools: expose takes no outputField"
+id = "tools: register takes no outputField"
 file = 'plugins/tools/src/api.ts'
 find = '''
   outputField: Schema.optionalKey(
@@ -379,21 +257,6 @@ replace = '''
 catcher = { test = 'plugins/tools/src/run.test.ts', harness = 'typecheck', lines = [
   '      outputField: "text",',
 ] }
-
-[[mutant]]
-id = 'tools: renamed tools that differ only in context or outputField are numbered in the order they come in'
-file = 'plugins/tools/src/registry.ts'
-find = '''
-  byText(settings(a), settings(b)) ||'''
-replace = ''
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume' }
-
-[[mutant]]
-id = 'tools: same-name groups that differ only in their tools context or outputField are numbered in the order they come in'
-file = 'plugins/tools/src/registry.ts'
-find = 'JSON.stringify([action, resume, tool, mode, context, outputField, imagesField, text]),'
-replace = 'JSON.stringify([action, resume, tool, mode, imagesField, text]),'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume' }
 
 [[mutant]]
 id = 'tools: a declared outputField that holds a non-string is the text the model reads'
@@ -417,38 +280,24 @@ replace = '{ priority: 150, text: deferredPart(deferred) }'
 catcher = { test = 'plugins/base/src/order.test.ts', title = "go in priority order: pico/base's 100" }
 
 [[mutant]]
-id = 'tools: expose on a request gets no cwd'
+id = 'tools: session-tools on a request gets no cwd'
 file = 'plugins/tools/src/index.ts'
 find = 'registryFor(request)'
 replace = 'registryFor({ ...request, cwd: "" })'
-catcher = { test = 'plugins/tools/src/request.test.ts', title = 'runs expose with the session and cwd of each model request and each tool call' }
+catcher = { test = 'plugins/tools/src/request.test.ts', title = 'runs session-tools with the session and cwd of each model request and each tool call' }
 
 [[mutant]]
-id = 'tools: expose on a tool call gets no cwd'
+id = 'tools: session-tools on a tool call gets no cwd'
 file = 'plugins/tools/src/index.ts'
 find = 'registryFor(value)'
 replace = 'registryFor({ ...value, cwd: "" })'
-catcher = { test = 'plugins/tools/src/request.test.ts', title = 'runs expose with the session and cwd of each model request and each tool call' }
+catcher = { test = 'plugins/tools/src/request.test.ts', title = 'runs session-tools with the session and cwd of each model request and each tool call' }
 
 [[mutant]]
 id = 'tools: run fills no context fields'
 file = 'plugins/tools/src/run.ts'
 find = 'Kernel.call(tool.action, withContext(tool, input, where))'
 replace = 'Kernel.call(tool.action, input)'
-catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, outputField included, with the tool's context fields filled from session and cwd" }
-
-[[mutant]]
-id = 'tools: run answers a renamed tool as unknown'
-file = 'plugins/tools/src/run.ts'
-find = 'now === undefined ? unknownText(name, closest(known, name)) : renamedToolText(name, now),'
-replace = 'unknownText(name, closest(known, name)),'
-catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, outputField included, with the tool's context fields filled from session and cwd" }
-
-[[mutant]]
-id = 'tools: run names the new tools of a renamed one with their actions'
-file = 'plugins/tools/src/model-text.ts'
-find = '`${name} was renamed: ${tools.map(({ tool }) => tool).join(", ")}`;'
-replace = '`${name} was renamed: ${tools.map(({ tool, action }) => `${tool} (${action})`).join(", ")}`;'
 catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, outputField included, with the tool's context fields filled from session and cwd" }
 
 [[mutant]]
@@ -463,14 +312,14 @@ id = "tools: search answers only tool_search's first 5"
 file = 'plugins/tools/src/run.ts'
 find = 'search(registry.tools, query).map('
 replace = 'search(registry.tools, query).slice(0, 5).map('
-catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers every eager and deferred tool that matches, past tool_search's 5, the named one first, each as its name, description and input schema without context fields, and none the expose hook hides" }
+catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers every eager and deferred tool that matches, past tool_search's 5, the named one first, each as its name, description and input schema without context fields, and none the session-tools hook hides" }
 
 [[mutant]]
 id = 'tools: search finds only deferred tools'
 file = 'plugins/tools/src/run.ts'
 find = 'search(registry.tools, query).map('
 replace = 'search(registry.tools.filter(({ mode }) => mode === "deferred"), query).map('
-catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers every eager and deferred tool that matches, past tool_search's 5, the named one first, each as its name, description and input schema without context fields, and none the expose hook hides" }
+catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers every eager and deferred tool that matches, past tool_search's 5, the named one first, each as its name, description and input schema without context fields, and none the session-tools hook hides" }
 
 [[mutant]]
 id = "tools: run fills an empty cwd"
@@ -494,18 +343,11 @@ replace = '''
 catcher = { test = 'plugins/tools/src/run.test.ts', title = "waits for a tool that runs past an action's default 5 seconds" }
 
 [[mutant]]
-id = 'tools: a tool named tool_search keeps its name'
+id = 'tools: a tool named tool_search is no conflict with pico/tools'
 file = 'plugins/tools/src/registry.ts'
-find = 'new Set(["tool_search", "tool_run"])'
-replace = 'new Set(["tool_run"])'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'keeps a valid name one tool has, and renames after its action every tool of a clash, a tool with an invalid name and one named tool_search or tool_run, with a warning each' }
-
-[[mutant]]
-id = 'tools: a renamed tool whose action has a digit anywhere starts with t_'
-file = 'plugins/tools/src/registry.ts'
-find = '/^[0-9]/u.test(flat)'
-replace = '/[0-9]/u.test(flat)'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'numbers a new name that is still taken, or that a clash took from every tool, in action-name order, starts one that would start with a digit with t_, and cuts one over 64 characters so its number fits' }
+find = 'const ownTools: ReadonlyArray<string> = [toolSearch.name, toolRun.name];'
+replace = 'const ownTools: ReadonlyArray<string> = [toolRun.name];'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "takes tool_search and tool_run as pico/tools' own names, a conflict with the plugin that registers one" }
 
 [[mutant]]
 id = "tools: search does not match a tool's input field names"
@@ -613,21 +455,7 @@ replace = '''
 catcher = { test = 'plugins/tools/src/images.test.ts', title = 'answers a call whose field holds no references without images, and logs one warning' }
 
 [[mutant]]
-id = 'tools: renamed tools that differ only in imagesField are numbered in the order they come in'
-file = 'plugins/tools/src/registry.ts'
-find = 'JSON.stringify([resume ?? null, context, outputField ?? null, imagesField ?? null, description]);'
-replace = 'JSON.stringify([resume ?? null, context, outputField ?? null, imagesField === undefined ? null : "", description]);'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume' }
-
-[[mutant]]
-id = 'tools: same-name groups that differ only in imagesField are numbered in the order they come in'
-file = 'plugins/tools/src/registry.ts'
-find = 'JSON.stringify([action, resume, tool, mode, context, outputField, imagesField, text]),'
-replace = 'JSON.stringify([action, resume, tool, mode, context, outputField, text]),'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume' }
-
-[[mutant]]
-id = "tools: expose takes no imagesField"
+id = "tools: register takes no imagesField"
 file = 'plugins/tools/src/api.ts'
 find = '''
   imagesField: Schema.optionalKey(
@@ -642,33 +470,19 @@ catcher = { test = 'plugins/tools/src/images.test.ts', harness = 'typecheck', li
 [[mutant]]
 id = "tools: a tool shows its action's description over its own"
 file = 'plugins/tools/src/registry.ts'
-find = 'description: each.description ?? entry.description,'
-replace = 'description: entry.description,'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = "gives a tool the description it is exposed with, else its action's, and the same registry whatever order tools and groups that differ only in it come in" }
+find = 'const description = each.description ?? entry.description;'
+replace = 'const description = entry.description;'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "gives a tool the description it registers with, else its action's, to a session-tools handler and in the registry" }
 
 [[mutant]]
 id = 'tools: a tool without a description shows none'
 file = 'plugins/tools/src/registry.ts'
-find = 'description: each.description ?? entry.description,'
-replace = 'description: each.description ?? "",'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = "gives a tool the description it is exposed with, else its action's, and the same registry whatever order tools and groups that differ only in it come in" }
+find = 'const description = each.description ?? entry.description;'
+replace = 'const description = each.description ?? "";'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "gives a tool the description it registers with, else its action's, to a session-tools handler and in the registry" }
 
 [[mutant]]
-id = 'tools: renamed tools that differ only in description are numbered in the order they come in'
-file = 'plugins/tools/src/registry.ts'
-find = 'imagesField ?? null, description]);'
-replace = 'imagesField ?? null]);'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = "gives a tool the description it is exposed with, else its action's, and the same registry whatever order tools and groups that differ only in it come in" }
-
-[[mutant]]
-id = "tools: same-name groups that differ only in a tool's description are numbered in the order they come in"
-file = 'plugins/tools/src/registry.ts'
-find = 'outputField, imagesField, text]),'
-replace = 'outputField, imagesField]),'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = "gives a tool the description it is exposed with, else its action's, and the same registry whatever order tools and groups that differ only in it come in" }
-
-[[mutant]]
-id = "tools: expose takes no description of a tool"
+id = "tools: register takes no description of a tool"
 file = 'plugins/tools/src/api.ts'
 find = '''
   description: Schema.optionalKey(
@@ -685,7 +499,7 @@ catcher = { test = 'plugins/files/src/readers.test.ts', title = "ends with what 
 # plugins: mutants of the plugins that are on for a session
 
 [[mutant]]
-id = "tools: expose runs the handlers of plugins that are off"
+id = "tools: session-tools runs the handlers of plugins that are off"
 file = 'plugins/tools/src/index.ts'
 find = """
             { plugins },
@@ -693,24 +507,24 @@ find = """
 replace = """
             { plugins: "all" },
 """
-catcher = { test = 'plugins/tools/src/plugins-on.test.ts', title = "are not in its requests, do not run when its model calls them, and are unknown to run and search, while another plugin's tools stay" }
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "runs for the plugins that are on, and cannot bring back the tools of one that is off" }
 
 [[mutant]]
-id = "tools: the expose hook's value holds a plugin that is off"
+id = "tools: the session-tools hook's value holds a plugin that is off"
 file = 'plugins/tools/src/index.ts'
-find = '{ session, cwd, plugins, groups: [] }'
-replace = '{ session, cwd, plugins: [...plugins, "acme/todo"], groups: [] }'
-catcher = { test = 'plugins/tools/src/plugins-on.test.ts', title = "come from a plugin that is missing from plugins of the expose hook, which holds every other plugin that is on, for a request, a tool call, run and search" }
+find = '{ session, cwd, plugins, groups: offered(registrations, plugins) }'
+replace = '{ session, cwd, plugins: [...plugins, "acme/todo"], groups: offered(registrations, plugins) }'
+catcher = { test = 'plugins/tools/src/plugins-on.test.ts', title = "come from a plugin that is missing from plugins of the session-tools hook, which holds every other plugin that is on, for a request, a tool call, run and search" }
 
 [[mutant]]
-id = "tools: the expose hook's value has no plugins"
+id = "tools: the session-tools hook's value has no plugins"
 file = 'plugins/tools/src/api.ts'
 find = """
         plugins: Schema.Array(PluginName),
 """
 replace = ""
 catcher = { test = 'plugins/tools/src/plugins-on.test.ts', harness = 'typecheck', lines = [
-  '                (exposed) => Effect.sync(() => (seen.push(exposed.plugins), exposed)),',
+  '                (value) => Effect.sync(() => (seen.push(value.plugins), value)),',
 ] }
 
 [[mutant]]
@@ -721,7 +535,7 @@ replace = 'Effect.orElseSucceed(Actions.call(LoopApi.actions["plugins-on"], { se
 catcher = { test = 'plugins/tools/src/plugins-on.test.ts', title = "stay hidden with every other tool when the plugins hook fails: run and search fail" }
 
 [[mutant]]
-id = "tools: a request exposes the tools of plugins that are off"
+id = "tools: a request has the tools of plugins that are off"
 file = 'plugins/tools/src/index.ts'
 find = 'registryFor(request)'
 replace = 'registryFor({ ...request, plugins: [...request.plugins, "acme/todo"] })'
@@ -800,7 +614,7 @@ replace = 'const resume = resumeEntry?.stream ? undefined : each.resume;'
 catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'keeps a resume action that exists, and keeps the tool without it, with a warning, when no plugin defines it or it is a stream' }
 
 [[mutant]]
-id = 'tools: an exposed tool has no resume field'
+id = 'tools: a registered tool has no resume field'
 file = 'plugins/tools/src/api.ts'
 find = '''
   resume: Schema.optionalKey(
@@ -811,27 +625,6 @@ replace = '''
 catcher = { test = 'plugins/tools/src/resume.test.ts', harness = 'typecheck', lines = [
   '            { ...first, group: { ...slow(), resume: "acme/ledger/missing" as never } },',
 ] }
-
-[[mutant]]
-id = 'tools: renamed tools that differ only in resume are numbered in the order they come in'
-file = 'plugins/tools/src/registry.ts'
-find = 'JSON.stringify([resume ?? null, context, outputField ?? null, imagesField ?? null, description]);'
-replace = 'JSON.stringify([context, outputField ?? null, imagesField ?? null, description]);'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume' }
-
-[[mutant]]
-id = 'tools: same-name groups that differ only in resume are numbered in the order they come in'
-file = 'plugins/tools/src/registry.ts'
-find = 'JSON.stringify([action, resume, tool, mode, context, outputField, imagesField, text]),'
-replace = 'JSON.stringify([action, tool, mode, context, outputField, imagesField, text]),'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume' }
-
-[[mutant]]
-id = 'tools: a resumed call to a renamed tool is answered with its new names'
-file = 'plugins/tools/src/answer.ts'
-find = 'Effect.succeed((how === "resume" ? undefined : renamed(name)) ?? null)'
-replace = 'Effect.succeed(renamed(name) ?? null)'
-catcher = { test = 'plugins/tools/src/resume.test.ts', title = "leaves a call to a renamed tool to the loop's text, directly" }
 
 [[mutant]]
 id = 'tools: a resumed tool_run call to a tool that is not there is answered as unknown'
@@ -862,3 +655,182 @@ file = 'plugins/tools/src/answer.ts'
 find = 'Object.entries(input).filter(([field]) => !tool.context.some((each) => each === field)),'
 replace = 'Object.entries(input),'
 catcher = { test = 'plugins/tools/src/context.test.ts', title = "pico/tools/run leaves call out of the action's input, also one the caller gives" }
+
+[[mutant]]
+id = "tools: a plugin that registers a name twice is no conflict"
+file = 'plugins/tools/src/registry.ts'
+find = '.filter(([, plugins]) => plugins.length > 1)'
+replace = '.filter(([, plugins]) => new Set(plugins).size > 1)'
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "refuses the start with one problem per name, naming the plugins and the tool, also for tool_search, for one plugin that registers a name twice and for three plugins" }
+
+[[mutant]]
+id = "tools: a conflict names a plugin once for each time it registers the name"
+file = 'plugins/tools/src/registry.ts'
+find = '[...new Set(claimed)].toSorted(byPlugin)'
+replace = 'claimed.toSorted(byPlugin)'
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "refuses the start with one problem per name, naming the plugins and the tool, also for tool_search, for one plugin that registers a name twice and for three plugins" }
+
+[[mutant]]
+id = "tools: a conflict names pico's own plugins in name order with the rest"
+file = 'plugins/tools/src/registry.ts'
+find = 'Number(scopeOf(b) === "pico") - Number(scopeOf(a) === "pico") || byText(a, b)'
+replace = 'byText(a, b)'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "refuses a name more than one tool registers, naming the plugins with pico's own first then by name, a plugin once however often it registers the name, and a plugin alone that registers it twice" }
+
+[[mutant]]
+id = "tools: a conflict among three plugins names two"
+file = 'plugins/tools/src/registry.ts'
+find = '${[first, second, ...more.slice(0, -1)].join(", ")} and ${more.at(-1)}'
+replace = '${first} and ${second}'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "refuses a name more than one tool registers, naming the plugins with pico's own first then by name, a plugin once however often it registers the name, and a plugin alone that registers it twice" }
+
+[[mutant]]
+id = "tools: the problems are in the order the names come in"
+file = 'plugins/tools/src/registry.ts'
+find = '.toSorted(([a], [b]) => byText(a, b))'
+replace = ''
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "refuses a name more than one tool registers, naming the plugins with pico's own first then by name, a plugin once however often it registers the name, and a plugin alone that registers it twice" }
+
+[[mutant]]
+id = "tools: a tool with an invalid name is registered"
+file = 'plugins/tools/src/registry.ts'
+find = 'if (!isToolName(tool))'
+replace = 'if (false)'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "counts only a tool that is registered: not one left out for a missing action, a stream action or an invalid name" }
+
+[[mutant]]
+id = "tools: a session-tools handler can change a tool's description"
+file = 'plugins/tools/src/registry.ts'
+find = 'kept.set(tool, { ...registration, text: description ?? registration.tool.description });'
+replace = 'kept.set(tool, { ...registration, text: registration.tool.description });'
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "drops a tool a handler leaves out, and a changed description reaches the request, search and tool_search" }
+
+[[mutant]]
+id = "tools: a tool a session-tools handler returns without a description shows none"
+file = 'plugins/tools/src/registry.ts'
+find = 'text: description ?? registration.tool.description'
+replace = 'text: description ?? ""'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "takes back only whether a tool is there and its description, from the tools of the plugins that are on, and ignores any other name with a warning" }
+
+[[mutant]]
+id = "tools: a session-tools handler can bring back the tool of a plugin that is off"
+file = 'plugins/tools/src/registry.ts'
+find = '''
+.filter(({ plugin }) => plugins.includes(plugin))
+      .map((each) => [each.tool.tool, each]),'''
+replace = '.map((each) => [each.tool.tool, each]),'
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "runs for the plugins that are on, and cannot bring back the tools of one that is off" }
+
+[[mutant]]
+id = "tools: a session-tools handler starts with the tools of a plugin that is off"
+file = 'plugins/tools/src/registry.ts'
+find = 'if (plugins.includes(plugin)) groups.set('
+replace = 'if (true) groups.set('
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "keeps the registered groups, two with one name apart and unrenamed, whatever order the plugins registered in" }
+
+[[mutant]]
+id = "tools: a name nobody registered is left out without a warning"
+file = 'plugins/tools/src/registry.ts'
+find = '''
+        warnings.push(
+          `the tool ${tool} is left out: no plugin that is on for the session registered it`,
+        );'''
+replace = '        undefined;'
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "takes back only a tool's presence and its description: a handler that adds an unregistered name or points read at another action, changes its mode, context or resume leaves read as registered, with a warning for the name nobody registered" }
+
+[[mutant]]
+id = "tools: a handler of session-tools can bring in a tool nobody registered"
+file = 'plugins/tools/src/registry.ts'
+find = '''
+      const registration = available.get(tool);
+      if (registration === undefined)'''
+replace = '''
+      const registration = available.get(tool);
+      if (false)'''
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "takes back only whether a tool is there and its description, from the tools of the plugins that are on, and ignores any other name with a warning" }
+
+[[mutant]]
+id = "tools: the plugins register one after another"
+file = 'plugins/tools/src/index.ts'
+find = '{ concurrency: "unbounded" }'
+replace = '{ concurrency: 1 }'
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "collects every plugin at once, so 12 plugins whose handlers take 11 seconds each, a timeout of 20 of their own, all register" }
+
+[[mutant]]
+id = "tools: the start check has the usual 10 seconds"
+file = 'plugins/tools/src/index.ts'
+find = 'const startCheckTimeout = Duration.seconds(30);'
+replace = 'const startCheckTimeout = Duration.seconds(10);'
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "collects every plugin at once, so 12 plugins whose handlers take 11 seconds each, a timeout of 20 of their own, all register" }
+
+[[mutant]]
+id = "tools: pico/tools waits for a plugin whose handler does not return"
+file = 'plugins/tools/src/index.ts'
+find = 'const collectionCap = Duration.seconds(12);'
+replace = 'const collectionCap = Duration.hours(2);'
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "starts with the tools of every other plugin and a warning that names the plugin, within 12 seconds, when its handler is uninterruptible, with a timeout of an hour" }
+
+[[mutant]]
+id = "tools: a plugin that is cut off is not named in a warning"
+file = 'plugins/tools/src/index.ts'
+find = '`the tools of ${plugin} are left out: its pico/tools/register handlers did not return within ${Duration.format(collectionCap)}`'
+replace = '`the tools are left out: its pico/tools/register handlers did not return within ${Duration.format(collectionCap)}`'
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "starts with the tools of every other plugin and a warning that names the plugin, within 12 seconds, when its handler is uninterruptible, with a timeout of an hour" }
+
+[[mutant]]
+id = "tools: a register handler runs for every plugin"
+file = 'plugins/tools/src/index.ts'
+find = '{ plugins: [plugin] }'
+replace = '{ plugins: "all" }'
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "starts when no name is shared, and shows each plugin's tools under the name it gave" }
+
+[[mutant]]
+id = "tools: a start problem another handler found is dropped"
+file = 'plugins/tools/src/index.ts'
+find = 'return { problems: [...problems, ...found.problems] };'
+replace = 'return { problems: found.problems };'
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "refuses the start with one problem per name, naming the plugins and the tool, also for tool_search, for one plugin that registers a name twice and for three plugins" }
+
+[[mutant]]
+id = "tools: a tool that is left out at the start gets no warning"
+file = 'plugins/tools/src/index.ts'
+find = 'found.warnings, (warning) => Effect.logWarning(warning)'
+replace = 'found.warnings, () => Effect.void'
+catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = "keeps the names of tools and groups as registered, also for two groups with one name, leaves out a tool with no action, a stream action or an invalid name, with a warning each, and answers a call to a tool that is left out as unknown" }
+
+[[mutant]]
+id = "tools: the registrations are not kept"
+file = 'plugins/tools/src/index.ts'
+find = 'yield* Ref.set(registered, found.registrations);'
+replace = ''
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "starts when no name is shared, and shows each plugin's tools under the name it gave" }
+
+[[mutant]]
+id = "tools: the tools of a request come in the order of the plugins"
+file = 'plugins/tools/src/registry.ts'
+find = 'const ordered = [...kept.values()].toSorted((a, b) => byText(a.tool.tool, b.tool.tool));'
+replace = 'const ordered = [...kept.values()];'
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "lists tools and groups in the same order whichever order the plugins are set up in and the session-tools handlers return them in" }
+
+[[mutant]]
+id = "tools: a plugin whose second register handler fails keeps what the first returned"
+file = 'plugins/tools/src/api.ts'
+find = '''
+      onFailure: "fail",'''
+replace = '''
+      onFailure: "skip",'''
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "gives a plugin whose first register handler returns a tool and whose second fails no tools, with one warning that names it" }
+
+[[mutant]]
+id = "tools: a plugin whose register handler fails stops the start check"
+file = 'plugins/tools/src/index.ts'
+find = 'Effect.catchTag("HookFailed", () => Effect.succeed([])),'
+replace = ''
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "leaves out only its own tools, with a warning that names it, and the conflict of two other plugins is still found" }
+
+[[mutant]]
+id = 'tools: the register hook runs again for every plugin'
+file = 'plugins/tools/src/index.ts'
+find = 'Effect.forEach(plugins, collect, { concurrency: "unbounded" })'
+replace = 'Effect.forEach([...plugins, ...plugins], collect, { concurrency: "unbounded" })'
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "drops a tool a handler leaves out, and a changed description reaches the request, search and tool_search" }

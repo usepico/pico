@@ -177,28 +177,30 @@ describe("the request pico/tools sends", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("runs expose with the session and cwd of each model request and each tool call", () =>
-    Effect.gen(function* () {
-      const seen: Array<{ readonly session: string; readonly cwd: string }> = [];
-      const watch = Plugin.define(Plugin.api("acme/watch", {}), {
-        setup: () =>
-          Hooks.on(
-            ToolsApi.hooks.expose,
-            (exposed) =>
-              Effect.sync(() => {
-                seen.push({ session: exposed.session, cwd: exposed.cwd });
-                return exposed;
-              }),
-            { stage: "filter" },
-          ),
-      });
-      yield* withKernel(
-        [[called("call_1", "todo_add", { title: "买墨盒" })], [said("加好了")]],
-        [watch, todoPlugin().definition],
-        Effect.andThen(ask("加个待办：买墨盒", "/tmp/proj"), until(S1, runEnds(1))),
-      );
-      const where = { session: S1, cwd: "/tmp/proj" };
-      expect(seen).toStrictEqual([where, where, where]);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "runs session-tools with the session and cwd of each model request and each tool call",
+    () =>
+      Effect.gen(function* () {
+        const seen: Array<{ readonly session: string; readonly cwd: string }> = [];
+        const watch = Plugin.define(Plugin.api("acme/watch", {}), {
+          setup: () =>
+            Hooks.on(
+              ToolsApi.hooks["session-tools"],
+              (value) =>
+                Effect.sync(() => {
+                  seen.push({ session: value.session, cwd: value.cwd });
+                  return value;
+                }),
+              { stage: "filter" },
+            ),
+        });
+        yield* withKernel(
+          [[called("call_1", "todo_add", { title: "买墨盒" })], [said("加好了")]],
+          [watch, todoPlugin().definition],
+          Effect.andThen(ask("加个待办：买墨盒", "/tmp/proj"), until(S1, runEnds(1))),
+        );
+        const where = { session: S1, cwd: "/tmp/proj" };
+        expect(seen).toStrictEqual([where, where, where]);
+      }).pipe(Effect.scoped),
   );
 });

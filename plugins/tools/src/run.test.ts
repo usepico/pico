@@ -35,7 +35,6 @@ const echoGroup: ToolGroup = {
       outputField: "text",
     },
     { tool: "say", action: EchoApi.actions.hi.name, mode: "eager" },
-    { tool: "say", action: EchoApi.actions.count.name, mode: "eager" },
     { tool: "where", action: EchoApi.actions.where.name, mode: "eager", context: ["cwd"] },
     { tool: "fail", action: EchoApi.actions.fail.name, mode: "deferred" },
   ],
@@ -43,14 +42,14 @@ const echoGroup: ToolGroup = {
 
 // test/ui hides mail_send from S1, as a profile that denies it would.
 const hideMailSendFromS1 = Hooks.on(
-  ToolsApi.hooks.expose,
-  (exposed) =>
+  ToolsApi.hooks["session-tools"],
+  (value) =>
     Effect.succeed(
-      exposed.session !== S1
-        ? exposed
+      value.session !== S1
+        ? value
         : {
-            ...exposed,
-            groups: exposed.groups.map((group) => ({
+            ...value,
+            groups: value.groups.map((group) => ({
               ...group,
               tools: group.tools.filter(({ tool }) => tool !== "mail_send"),
             })),
@@ -93,7 +92,7 @@ const kernelWith = <A>(script: Parameters<typeof withKernel<A>>[2]) =>
 
 describe("pico/tools/run", () => {
   it.effect(
-    "answers the output of an eager or a deferred tool's action as it is, outputField included, with the tool's context fields filled from session and cwd; fails on a name no tool has with the closest names, on a tool the expose hook hides from the session as on such a name, and on a renamed tool with its new names, naming no action; and fails when the action fails, with the tool, the code and the message, the action named as the tool: invalid input, a failure of the action, and a call the action-call hook blocks",
+    "answers the output of an eager or a deferred tool's action as it is, outputField included, with the tool's context fields filled from session and cwd; fails on a name no tool has with the closest names, and on a tool the session-tools hook hides from the session as on such a name; and fails when the action fails, with the tool, the code and the message, the action named as the tool: invalid input, a failure of the action, and a call the action-call hook blocks",
     () =>
       Effect.gen(function* () {
         const { result, inputs } = yield* kernelWith(
@@ -103,7 +102,6 @@ describe("pico/tools/run", () => {
             failure("mail_lst", {}),
             failure("mail_send", { to: "a@example.com", text: "hi" }),
             run("mail_send", { to: "a@example.com", text: "hi" }, S2),
-            failure("say", {}),
             failure("todo_add", {}),
             failure("fail", {}),
             failure("todo_archive", {}),
@@ -116,7 +114,6 @@ describe("pico/tools/run", () => {
           "No tool mail_lst. Closest: mail_list, fail, todo_list",
           "No tool mail_send. Closest: mail_list, fail, mail_archive",
           "sent to a@example.com",
-          "say was renamed: acme_echo_count, acme_echo_hi",
           'todo_add invalid: invalid input for todo_add: Missing key at ["title"]',
           "fail failed: the disk is full",
           "todo_archive denied: archiving is off",
@@ -169,27 +166,24 @@ describe("pico/tools/run", () => {
           setup: () =>
             Effect.as(
               Hooks.on(
-                ToolsApi.hooks.expose,
-                (exposed) =>
-                  Effect.succeed({
-                    ...exposed,
-                    groups: [
-                      ...exposed.groups,
-                      {
-                        group: "probe",
-                        description: "Checks inputs.",
-                        tools: [
-                          {
-                            tool: "check",
-                            action: ProbeApi.actions.check.name,
-                            mode: "eager",
-                            context: ["cwd"],
-                          },
-                          { tool: "check_own", action: ProbeApi.actions.check.name, mode: "eager" },
-                        ],
-                      },
-                    ],
-                  }),
+                ToolsApi.hooks.register,
+                (registered) =>
+                  Effect.succeed([
+                    ...registered,
+                    {
+                      group: "probe",
+                      description: "Checks inputs.",
+                      tools: [
+                        {
+                          tool: "check",
+                          action: ProbeApi.actions.check.name,
+                          mode: "eager",
+                          context: ["cwd"],
+                        },
+                        { tool: "check_own", action: ProbeApi.actions.check.name, mode: "eager" },
+                      ],
+                    },
+                  ]),
                 { stage: "extend" },
               ),
               { check: { run: (input) => Effect.succeed(JSON.stringify(input)) } },
@@ -211,7 +205,7 @@ describe("pico/tools/run", () => {
 
 describe("pico/tools/search", () => {
   it.effect(
-    "answers every eager and deferred tool that matches, past tool_search's 5, the named one first, each as its name, description and input schema without context fields, and none the expose hook hides",
+    "answers every eager and deferred tool that matches, past tool_search's 5, the named one first, each as its name, description and input schema without context fields, and none the session-tools hook hides",
     () =>
       Effect.gen(function* () {
         const search = (query: string) =>
@@ -221,12 +215,11 @@ describe("pico/tools/search", () => {
         );
         const [all, echoed, none] = result;
         expect(all.map(({ name }) => name).toSorted()).toStrictEqual([
-          "acme_echo_count",
-          "acme_echo_hi",
           "echo",
           "fail",
           "mail_archive",
           "mail_list",
+          "say",
           "todo_add",
           "todo_archive",
           "todo_list",

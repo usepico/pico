@@ -13,6 +13,7 @@ import {
   type Uses,
 } from "@usepico/kernel-api";
 import { FilesApi, type Reader, ReaderInput } from "@usepico/files/api";
+import { ToolsApi } from "@usepico/tools/api";
 import { readAny, writeText } from "./files.ts";
 
 export const timeout = Duration.seconds(3);
@@ -135,6 +136,30 @@ export const onlyReaders = (readers: ReadonlyArray<Reader>): Mounted => [
   Plugin.define(EditorApi, {
     setup: () =>
       Hooks.on(FilesApi.hooks.readers, () => Effect.succeed(readers), { stage: "final" }),
+  }),
+];
+
+const DescriberApi = Plugin.api("acme/describer", {});
+
+// A plugin whose session-tools handler runs before pico/files' and gives every tool the description
+// "Custom <tool>.".
+export const describing: Mounted = [
+  "acme-describer",
+  Plugin.define(DescriberApi, {
+    requires: [ToolsApi],
+    setup: () =>
+      Hooks.on(
+        ToolsApi.hooks["session-tools"],
+        (value) =>
+          Effect.succeed({
+            ...value,
+            groups: value.groups.map((group) => ({
+              ...group,
+              tools: group.tools.map((tool) => ({ ...tool, description: `Custom ${tool.tool}.` })),
+            })),
+          }),
+        { stage: "init" },
+      ),
   }),
 ];
 

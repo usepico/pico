@@ -24,6 +24,7 @@ import {
   writeText,
 } from "../test/files.ts";
 import {
+  describing,
   missingReader,
   onlyReaders,
   pdf,
@@ -309,6 +310,30 @@ describe("read's description", () => {
         const text = `[x.pdf]\n${rowsOf(1, 1, 1)[0]}`;
         expect(resultsIn(bodies[1])).toStrictEqual([{ call: "call_1", failed: false, text }]);
         expect(toolResults(entries)).toMatchObject([{ text, output: { path: `${dir}/x.pdf` } }]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "adds what the readers read to the description it received and leaves edit and write as they came",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const { bodies } = yield* withFiles(
+          dir,
+          askAndWait("hi", dir),
+          [[said("好")]],
+          [describing, withReaders(pdfReader(dir, 1))],
+        );
+        expect(
+          toolSchemasIn(bodies[0]).map(({ name, description }) => [name, description]),
+        ).toStrictEqual([
+          ["edit", "Custom edit."],
+          [
+            "read",
+            "Custom read. Also reads: PDF files, as text; PNG, JPEG, GIF and WebP images, shown as images.",
+          ],
+          ["write", "Custom write."],
+        ]);
       }).pipe(Effect.scoped),
   );
 

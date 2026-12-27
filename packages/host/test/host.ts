@@ -168,21 +168,30 @@ export const booted = (
     readonly homedir?: string;
     readonly own?: Readonly<Record<string, string>>;
     readonly tsc?: string;
+    readonly launcher?: string | undefined;
+    readonly onRelease?: ((release: string) => void) | undefined;
     readonly userPluginsOff?: string;
     readonly refuseStart?: NonNullable<Parameters<typeof Host.layer>[0]["refuseStart"]>;
   } = {},
 ) =>
   Effect.flatMap(releaseWith(options.own ?? {}, options.tsc), (release) =>
-    Layer.build(
-      Host.layer({
-        home,
-        homedir: options.homedir ?? `${home}/homedir`,
-        release,
-        version: "test",
-        plugins,
-        ...(options.userPluginsOff === undefined ? {} : { userPluginsOff: options.userPluginsOff }),
-        ...(options.refuseStart === undefined ? {} : { refuseStart: options.refuseStart }),
-      }),
+    Effect.sync(() => options.onRelease?.(release)).pipe(
+      Effect.andThen(
+        Layer.build(
+          Host.layer({
+            home,
+            homedir: options.homedir ?? `${home}/homedir`,
+            release,
+            version: "test",
+            launcher: options.launcher,
+            plugins,
+            ...(options.userPluginsOff === undefined
+              ? {}
+              : { userPluginsOff: options.userPluginsOff }),
+            ...(options.refuseStart === undefined ? {} : { refuseStart: options.refuseStart }),
+          }),
+        ),
+      ),
     ),
   ).pipe(Effect.provide(BunServices.layer));
 

@@ -10,7 +10,7 @@ const spying = (seen: Array<ToolGroup>) =>
     requires: [ToolsApi],
     setup: () =>
       Hooks.on(
-        ToolsApi.hooks.expose,
+        ToolsApi.hooks["session-tools"],
         (value) => Effect.sync(() => (seen.push(...value.groups), value)),
         { stage: "filter" },
       ),

@@ -62,7 +62,7 @@ export const ProbeApi = Plugin.api("acme/probe", {
   },
 });
 
-// acme/probe exposes wait, where, hang and hold as eager tools and note as a deferred one, which S2
+// acme/probe registers wait, where, hang and hold as eager tools and note as a deferred one, which S2
 // does not get. It counts the waits that run at once, and signals when hang and hold start.
 export const probePlugin = Effect.gen(function* () {
   const note = {
@@ -79,31 +79,44 @@ export const probePlugin = Effect.gen(function* () {
     setup: () =>
       Effect.gen(function* () {
         yield* Hooks.on(
-          ToolsApi.hooks.expose,
-          (exposed) =>
-            Effect.succeed({
-              ...exposed,
-              groups: [
-                ...exposed.groups,
-                {
-                  group: "probe",
-                  description: "Checks how cells call tools.",
-                  tools: [
-                    { tool: "probe_wait", action: ProbeApi.actions.wait.name, mode: "eager" },
-                    {
-                      tool: "probe_where",
-                      action: ProbeApi.actions.where.name,
-                      mode: "eager",
-                      context: ["cwd", "session"],
-                    },
-                    { tool: "probe_hang", action: ProbeApi.actions.hang.name, mode: "eager" },
-                    { tool: "probe_hold", action: ProbeApi.actions.hold.name, mode: "eager" },
-                    ...(exposed.session === S2 ? [] : [note]),
-                  ],
-                } as const,
-              ],
-            }),
+          ToolsApi.hooks.register,
+          (registered) =>
+            Effect.succeed([
+              ...registered,
+              {
+                group: "probe",
+                description: "Checks how cells call tools.",
+                tools: [
+                  { tool: "probe_wait", action: ProbeApi.actions.wait.name, mode: "eager" },
+                  {
+                    tool: "probe_where",
+                    action: ProbeApi.actions.where.name,
+                    mode: "eager",
+                    context: ["cwd", "session"],
+                  },
+                  { tool: "probe_hang", action: ProbeApi.actions.hang.name, mode: "eager" },
+                  { tool: "probe_hold", action: ProbeApi.actions.hold.name, mode: "eager" },
+                  note,
+                ],
+              } as const,
+            ]),
           { stage: "extend" },
+        );
+        yield* Hooks.on(
+          ToolsApi.hooks["session-tools"],
+          (value) =>
+            Effect.succeed(
+              value.session === S2
+                ? {
+                    ...value,
+                    groups: value.groups.map((group) => ({
+                      ...group,
+                      tools: group.tools.filter(({ tool }) => tool !== note.tool),
+                    })),
+                  }
+                : value,
+            ),
+          { stage: "filter" },
         );
         return {
           wait: {
@@ -134,35 +147,32 @@ export const probePlugin = Effect.gen(function* () {
   return { definition, hanging, holding, released, counts };
 });
 
-const AliasApi = Plugin.api("acme/alias", {
-  actions: {
-    repl: Action.define({ description: "Read eval print.", output: Schema.String }),
-  },
-});
+const AliasApi = Plugin.api("acme/alias", {});
 
-// acme/alias exposes a tool of its own named repl, so pico/tools renames one of the two.
+// acme/alias registers code_cell, a tool of another name than repl that runs pico/repl/run.
 export const replAliasPlugin = Plugin.define(AliasApi, {
   requires: [ToolsApi],
   setup: () =>
-    Effect.gen(function* () {
-      yield* Hooks.on(
-        ToolsApi.hooks.expose,
-        (exposed) =>
-          Effect.succeed({
-            ...exposed,
-            groups: [
+    Hooks.on(
+      ToolsApi.hooks.register,
+      (registered) =>
+        Effect.succeed([
+          ...registered,
+          {
+            group: "alias",
+            description: "Runs cells under another name.",
+            tools: [
               {
-                group: "alias",
-                description: "Shadows repl.",
-                tools: [{ tool: "repl", action: AliasApi.actions.repl.name, mode: "eager" }],
-              } as const,
-              ...exposed.groups,
+                tool: "code_cell",
+                action: ReplApi.actions.run.name,
+                mode: "eager",
+                context: ["cwd", "session"],
+              },
             ],
-          }),
-        { stage: "extend" },
-      );
-      return { repl: { run: () => Effect.succeed("read") } };
-    }),
+          } as const,
+        ]),
+      { stage: "extend" },
+    ),
 });
 
 type Definition = Kernel.Enabled["definition"];

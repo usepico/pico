@@ -131,19 +131,16 @@ export default Plugin.define(NotesApi, {
         { stage: "extend" },
       );
       yield* Hooks.on(
-        ToolsApi.hooks.expose,
-        (exposed) =>
-          Effect.succeed({
-            ...exposed,
-            groups: [
-              ...exposed.groups,
-              {
-                group: "notes",
-                description: "Notes.",
-                tools: [{ tool: "count_sessions", action: NotesApi.actions.count.name, mode: "eager" as const }],
-              },
-            ],
-          }),
+        ToolsApi.hooks.register,
+        (registered) =>
+          Effect.succeed([
+            ...registered,
+            {
+              group: "notes",
+              description: "Notes.",
+              tools: [{ tool: "count_sessions", action: NotesApi.actions.count.name, mode: "eager" as const }],
+            },
+          ]),
         { stage: "extend" },
       );
       return {

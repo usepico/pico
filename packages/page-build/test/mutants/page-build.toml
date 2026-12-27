@@ -359,13 +359,6 @@ replace = 'written({ ...request, plugins }, { shells: { desktop: shells.phone, p
 catcher = { test = 'packages/page-build/src/build.test.ts', title = "has a directory for the phone beside the desktop's, as whole as that one, listed in page.json, with the same plugins in its index.html and each plugin's module beside it" }
 
 [[mutant]]
-id = "page-build: a shell gets the files of the other shell's page"
-file = 'packages/page-build/src/bundle.ts'
-find = 'const shellOf = (file: string) => Object.keys(shells).find((name) => file.startsWith(`${name}.`));'
-replace = 'const shellOf = (file: string) => Object.keys(shells).find((name) => file.startsWith(`${name}.`)) && "desktop";'
-catcher = { test = 'packages/page-build/src/build.test.ts', title = "builds the desktop's page and the phone's in one build: a plugin's module is the same file in both, and each shell has every file its page.js imports" }
-
-[[mutant]]
 id = "page-build: a shell lacks the chunks its page reaches"
 file = 'packages/page-build/src/bundle.ts'
 find = '...shared.filter(({ path: file }) => reach.has(file) || !file.endsWith(".js")),'

@@ -14,6 +14,21 @@ import { daemonDouble, show } from "../test/composer.ts";
 const s1 = sessionId(1);
 
 describe("the conversation", () => {
+  it.effect("draws a plus to attach images and an arrow in Send, whose name stays Send", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const { element } = yield* show(daemon, s1);
+      yield* settled(() => messageField(element) !== null);
+      const icons = [...element.querySelectorAll("svg")];
+      expect(icons.map((icon) => icon.closest("button, label")?.tagName)).toStrictEqual([
+        "LABEL",
+        "BUTTON",
+      ]);
+      expect(icons.map((icon) => icon.getAttribute("aria-hidden"))).toStrictEqual(["true", "true"]);
+      expect(element.querySelector('button[type="submit"]')?.textContent).toBe("Send");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message",
     () =>

@@ -847,3 +847,30 @@ file = 'plugins/composer-ui/src/ui/starting.ts'
 find = 'if (to === session) return yield* refused(refusals.NotStored);'
 replace = 'if (to === session) return session;'
 catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "fails the message, with a reason about the device and none about a deletion, when the device cannot store the move, and Retry sends it once the device can" }
+
+[[mutant]]
+id = 'composer-ui: the message box is not on the card color'
+file = 'plugins/composer-ui/src/ui/composer.module.css'
+find = '''
+  border-radius: 20px;
+  background: var(--card);
+'''
+replace = '''
+  border-radius: 20px;
+  background: var(--muted);
+'''
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "applies the card color and the token of acme/solarized-ui, skips the handler of acme/token-thief-ui that adds --glow with a warning naming it, and brings back the default card once acme/solarized-ui is off and pico restarts" }
+
+[[mutant]]
+id = 'composer-ui: an icon is announced to assistive technology'
+file = 'plugins/composer-ui/src/ui/icons.ts'
+find = '"aria-hidden": "true",'
+replace = '"aria-hidden": "false",'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'draws a plus to attach images and an arrow in Send, whose name stays Send' }
+
+[[mutant]]
+id = 'composer-ui: Send is named by nothing'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'h.span.class(styles.hidden).children("Send")'
+replace = 'h.span.class(styles.hidden)'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'draws a plus to attach images and an arrow in Send, whose name stays Send' }

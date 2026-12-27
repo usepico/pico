@@ -101,13 +101,13 @@ describe("pico-runtime daemon with plugins in user/plugins/", () => {
   );
 
   it.live(
-    "goes on without the plugins whose modules never finish loading, waiting one import timeout for all of them",
+    "goes on without the plugins whose modules never finish loading, waiting one import timeout for each of them",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
         yield* inHome(home, [...todoAndAudit, "hang", "hang-too"]);
-        const daemon = yield* Effect.timeout(started(root, home), "18 seconds");
+        const daemon = yield* Effect.timeout(started(root, home), "40 seconds");
         expect(daemon.stdout().split("\n")).toEqual([
           row("@acme/plugin-audit", "acme/audit", "on"),
           row("@acme/plugin-hang", "-", "off  loading its module took longer than 10s"),

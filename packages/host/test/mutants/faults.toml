@@ -1,0 +1,272 @@
+select = ['packages/host/**', '!packages/host/test/mutants/**']
+
+[[mutant]]
+id = 'host: a record of another launcher holds its plugins off'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'earlier?.launcher === launcher ? earlier : undefined'
+replace = 'earlier'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "that another launcher started, or none, hold nothing: every plugin loads, as after a start the user asked for" }
+
+[[mutant]]
+id = 'host: the plugin loading when a daemon ended is not blamed'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = '''
+        ...(kept?.loading
+          ? [{ package: kept.loading.package, reason: unexplained(kept.loading.phase) }]
+          : []),
+'''
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "that ended while one user plugin loaded: that plugin is off with the reason and none of its code runs, and the others start" }
+
+[[mutant]]
+id = 'host: an earlier off plugin is forgotten'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = '...(kept?.off ?? []),'
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "that ended while a setup ran says so, and a plugin turned off earlier stays off" }
+
+[[mutant]]
+id = 'host: the record does not tell a setup from a module'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'phase === "module" ? "module was loading" : "setup ran"'
+replace = '"module was loading"'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "that ended while a setup ran says so, and a plugin turned off earlier stays off" }
+
+[[mutant]]
+id = 'host: a stop leaves the record'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'rmSync(recordFile(home), { force: true });'
+replace = 'save({ ...record, loading: null });'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is removed when the daemon ends by itself, as on a stop or a restart, and none is written without a launcher" }
+
+[[mutant]]
+id = 'host: no record names the loading module'
+file = 'packages/host/src/layer.ts'
+find = 'Effect.flatMap(faults.loading(pkg, "module"), () => load(main))'
+replace = 'load(main)'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "names the plugin whose module is loading before its code runs, and the plugin whose setup runs, one plugin at a time, and names none once every setup has ended" }
+
+[[mutant]]
+id = 'host: no record names the running setup'
+file = 'packages/host/src/layer.ts'
+find = 'Effect.flatMap(faults.loading(pkg, "setup"), () => definition.setup(settings))'
+replace = 'definition.setup(settings)'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "names the plugin whose module is loading before its code runs, and the plugin whose setup runs, one plugin at a time, and names none once every setup has ended" }
+
+[[mutant]]
+id = 'host: user modules load together'
+file = 'packages/host/src/layer.ts'
+find = 'loadPlugins(checked.user, 1)'
+replace = 'loadPlugins(checked.user, "unbounded")'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "names the plugin whose module is loading before its code runs, and the plugin whose setup runs, one plugin at a time, and names none once every setup has ended" }
+
+[[mutant]]
+id = 'host: a plugin off in the record still loads'
+file = 'packages/host/src/layer.ts'
+find = 'ended === undefined ? plugin : Result.fail(problem(ended))'
+replace = 'plugin'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "that ended while one user plugin loaded: that plugin is off with the reason and none of its code runs, and the others start" }
+
+[[mutant]]
+id = 'host: an exit by a plugin keeps its code'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'process.exitCode = exitCodes.restart;'
+replace = 'void 0;'
+catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 'vitest-large', title = "as its module loads is off alone and named by pico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself" }
+
+[[mutant]]
+id = 'host: an exit is not blamed on the plugin that called it'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = '''
+        frame !== undefined
+          ? blame('''
+replace = '''
+        false
+          ? blame('''
+catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 'vitest-large', title = "as its module loads is off alone and named by pico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself" }
+
+[[mutant]]
+id = 'host: a rejection no longer ends the daemon'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'process.exit(exitCodes.failure);'
+replace = ''
+catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 'vitest-large', title = "as its module loads is off alone and named by pico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself" }
+
+[[mutant]]
+id = 'daemon: the host is not told which launcher started it'
+file = 'packages/daemon/src/daemon.ts'
+find = 'launcher: startedBy,'
+replace = 'launcher: undefined,'
+catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 'vitest-large', title = "as its module loads is off alone and named by pico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself" }
+
+[[mutant]]
+id = 'host: a throw or rejection is not blamed on its plugin'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'if (frame !== undefined) blame(frame.package, reason(text, frame.at));'
+replace = 'if (frame !== undefined) void reason;'
+catcher = { test = 'packages/host/src/user-plugins/faults-frames.test.ts', title = "names it whatever its folder or the home holds, in each form Bun prints a frame" }
+
+[[mutant]]
+id = 'host: an exit with no plugin frame is not blamed on the plugin that is loading'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = '          : loading !== null &&'
+replace = '          : false &&'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "with code 0 in its module and nothing in the stack that names a plugin is that plugin's: it is off, named, and the daemon asks to start again" }
+
+[[mutant]]
+id = 'host: the module phase keeps naming its plugin once the import has ended'
+file = 'packages/host/src/layer.ts'
+find = '''
+Effect.ensuring(faults.done(pkg)),
+          Effect.map((definition) => ({
+'''
+replace = 'Effect.map((definition) => ({'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none once its own module and setup have ended, whatever a started handler does later, for a plugin that never sets up" }
+
+[[mutant]]
+id = 'host: the setup phase keeps naming its plugin once the setup has ended'
+file = 'packages/host/src/layer.ts'
+find = '''
+definition.setup(settings)).pipe(
+                Effect.ensuring(faults.done(pkg)),
+              ),
+'''
+replace = 'definition.setup(settings)),'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none once its own module and setup have ended, whatever a started handler does later, for a plugin that sets up" }
+
+[[mutant]]
+id = 'host: a late end of a setup clears the plugin that loads now'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'if (record.loading?.package === pkg) save'
+replace = 'if (record.loading !== null) save'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "stays the plugin that is loading when the setup of one that timed out ends late" }
+
+[[mutant]]
+id = 'host: an error with a stack and no plugin frame leaves the loading plugin named'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'else if (hasFrameOf(stack, release)) save({ ...record, loading: null });'
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none after an error with a frame of pico's own and none of a plugin, and stays after one with no stack or only frames of node and dependencies" }
+
+[[mutant]]
+id = 'host: an exit after an error is judged again'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'if (judged) return;'
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none after an error with a frame of pico's own and none of a plugin, and stays after one with no stack or only frames of node and dependencies" }
+
+[[mutant]]
+id = 'host: a frame is read only where a path has no space'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'return start === 0 || (start > 1 && body.slice(start - 2, start) === " (") ? start : undefined;'
+replace = 'return start === 0 ? start : undefined;'
+catcher = { test = 'packages/host/src/user-plugins/faults-frames.test.ts', title = "names it whatever its folder or the home holds, in each form Bun prints a frame" }
+
+[[mutant]]
+id = 'host: the first folder that matches a frame wins, not the longest'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = '.toSorted((a, b) => b.prefix.length - a.prefix.length)'
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/faults-frames.test.ts', title = "is the longest folder's when a plugin's folder lies inside another's" }
+
+[[mutant]]
+id = 'host: pico names a plugin for an error another listener handles'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'if (process.listenerCount("uncaughtException") > 0) return;'
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/faults-frames.test.ts', title = "keep pico from naming the plugin for an error that one of them handles, and from ending on a rejection that one of them handles" }
+
+[[mutant]]
+id = 'host: pico ends on a rejection another listener handles'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'if (process.listenerCount("unhandledRejection") > 1) return;'
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/faults-frames.test.ts', title = "keep pico from naming the plugin for an error that one of them handles, and from ending on a rejection that one of them handles" }
+
+[[mutant]]
+id = 'host: a home without user plugins gets a record'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'if (launcher === undefined || folders.length === 0) return inert;'
+replace = 'if (launcher === undefined) return inert;'
+catcher = { test = 'packages/host/src/user-plugins/faults-frames.test.ts', title = "has no record and no listener" }
+
+[[mutant]]
+id = 'host: the plugins load together, and loadPlugins forwards the concurrency it is given'
+file = 'packages/host/src/load-plugins.ts'
+find = '{ concurrency },'
+replace = '{ concurrency: "unbounded" },'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "names the plugin whose module is loading before its code runs, and the plugin whose setup runs, one plugin at a time, and names none once every setup has ended" }
+
+[[mutant]]
+id = 'host: an exit that no plugin is recorded for keeps the code that restarts at once'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'else if (code === exitCodes.restart) process.exitCode = exitCodes.failure;'
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "does not ask the launcher to start again at once, and the daemon's own restart still does" }
+
+[[mutant]]
+id = 'host: a frame in a plugin that is off names it'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'folders.filter(({ package: pkg }) => !record.off.some((off) => off.package === pkg)),'
+replace = 'folders,'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "names the plugin that is loading when the frame it shows is in a plugin that is off already" }
+
+[[mutant]]
+id = 'host: a line of the message that looks like a frame names a plugin'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = '  if (!/^\s*at /u.test(line)) return undefined;'
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/faults-frames.test.ts', title = "is looked for in lines that start with at, also when the message was changed after the error was made" }
+
+[[mutant]]
+id = 'host: an error with no frame of pico clears the plugin that is loading'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'else if (hasFrameOf(stack, release)) save'
+replace = 'else if (stack !== undefined) save'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none after an error with a frame of pico's own and none of a plugin, and stays after one with no stack or only frames of node and dependencies" }
+
+[[mutant]]
+id = 'host: a frame of a dependency of pico counts as pico'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = '!body.slice(start + root.length).includes("node_modules/")'
+replace = 'true'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none after an error with a frame of pico's own and none of a plugin, and stays after one with no stack or only frames of node and dependencies" }
+
+[[mutant]]
+id = 'host: the frame of pico is read without the at async prefix removed'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'body: line.slice(0, end.index).replace(/^\s*at (?:async )?/u, ""),'
+replace = 'body: line.slice(0, end.index),'
+catcher = { test = 'packages/host/src/user-plugins/faults-frames.test.ts', title = "clears the loading plugin with a bare frame in the release and keeps it with one in its node_modules" }
+
+[[mutant]]
+id = 'host: the lines of an error message are read for frames'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'stack: stack === undefined || at < 0 ? stack : stack.slice(at + message.length),'
+replace = 'stack,'
+catcher = { test = 'packages/host/src/user-plugins/faults-frames.test.ts', title = "is looked for after the message of the error, whose own lines that look like frames name nobody" }
+
+[[mutant]]
+id = 'host: the record that cannot be removed ends the stop with an error'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = '''          try {
+            rmSync(recordFile(home), { force: true });
+          } catch (error) {
+            process.stderr.write(`pico: could not remove ${recordFile(home)}: ${String(error)}\n`);
+          }'''
+replace = '''          rmSync(recordFile(home), { force: true });'''
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is logged and the stop goes on" }
+
+[[mutant]]
+id = 'host: an exit that nobody is recorded for ends with exit 1 whatever its code'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'else if (code === exitCodes.restart) process.exitCode = exitCodes.failure;'
+replace = 'else if (code !== 0) process.exitCode = exitCodes.failure;'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "keeps the exit code of pico's own exit, which the daemon calls from a timer, and names nobody" }
+
+[[mutant]]
+id = 'host: the off list applies in a restricted start'
+file = 'packages/host/src/layer.ts'
+find = ': unchecked(folders ?? [], toml, options.userPluginsOff);'
+replace = ': unchecked(folders ?? [], toml, options.userPluginsOff).map(({ package: pkg, plugin }) => ({ package: pkg, plugin: faults.off.has(pkg) ? Result.fail(problem(faults.off.get(pkg) ?? "")) : plugin }));'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "gives every user plugin the refusal's reason, also one the record has off, runs none of their code, and a clean end removes the record while a failed one keeps the off plugins" }

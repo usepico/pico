@@ -2,7 +2,7 @@
 
 Decides which plugins start on a home, pico's own and the user's, all from source, and with what settings, has the page built from their page halves, then starts them on the kernel.
 
-Owns: in the home, `user/pico.toml` with its `[plugins."<package>"]` tables and their `enabled` key, the user's plugins in `user/plugins/`, and each plugin's data directory `data/<package>/`.
+Owns: in the home, `user/pico.toml` with its `[plugins."<package>"]` tables and their `enabled` key, the user's plugins in `user/plugins/`, each plugin's data directory `data/<package>/`, and `state/plugin-faults.json`, which names the user plugin the daemon is loading and those that ended it.
 
 Rules for other plugins:
 
@@ -15,4 +15,5 @@ Rules for other plugins:
 - A plugin's settings are its `[plugins."<package>"]` table in `pico.toml`, without `enabled`. A plugin that sets `defaultEnabled: false` starts only with `enabled = true`.
 - Edit a plugin while pico is stopped, or restart after it: a lazy `import()` in a running plugin loads the edited file.
 - Code outside a plugin finds the plugin's files under `<home>/data/<package>/`, as the desktop app finds `@usepico/server`'s `server.json`.
+- A user plugin that ends the daemon is off alone until the user starts pico again (`pico restart`, `pico stop` and `pico start`, `pico update`). That covers `process.exit`, an error or rejection that nothing catches and whose stack names the plugin's folder, and a daemon killed or stuck while the plugin loads.
 - With `userPluginsOff`, no folder in `user/plugins/` is type-checked, imported or given a page half: each is off for that reason, or for what `pico.toml` chose for it. Each folder's `package.json` is still read, for its package name.

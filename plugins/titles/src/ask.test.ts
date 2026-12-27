@@ -78,15 +78,18 @@ describe("titles written by a model", () => {
             const { next } = yield* subscribed;
             yield* client(S1, "Why does login time out?");
             yield* run(S1, ["Half an answer"], "Interrupted");
+            yield* client(S1, "Please go on");
+            yield* run(S1, ["Which pool?"], "WaitingForUser");
             yield* settle;
             expect(models.seen).toHaveLength(0);
-            yield* client(S1, "Please go on");
+            yield* client(S1, "The main one");
             yield* run(S1, ["The pool has 5 slots"]);
             const request = yield* nextRequest(models);
             expect(asked(request)).toContain("Why does login time out?");
             expect(asked(request)).toContain("The pool has 5 slots");
             expect(asked(request)).not.toContain("Half an answer");
             expect(asked(request)).not.toContain("Please go on");
+            expect(asked(request)).not.toContain("Which pool?");
             yield* reply(request, text("Login timeouts"));
             yield* next([{ session: S1, title: "Login timeouts" }]);
           }),

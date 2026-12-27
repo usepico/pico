@@ -93,7 +93,7 @@ export const client = (session: SessionId, text: string, from: string = ServerAp
     ],
   });
 
-type RunEnd = "Done" | "Interrupted";
+type RunEnd = "Done" | "Interrupted" | "WaitingForUser";
 
 export const lastSeq = (session: SessionId) =>
   Effect.map(

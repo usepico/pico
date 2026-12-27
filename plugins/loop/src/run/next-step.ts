@@ -21,7 +21,7 @@ export const nextStep = (run: OpenRun): NextStep => {
         call,
         how: !run.resumed ? "run" : run.stalls >= stallCap ? "lost" : "resume",
       };
-    if (!result.content.some((part) => part.type === "call"))
+    if (run.waitsForUser || !result.content.some((part) => part.type === "call"))
       return { _tag: "End", end: { _tag: "Done" } };
   }
   const error = result?._tag === "Error" ? result.error : undefined;

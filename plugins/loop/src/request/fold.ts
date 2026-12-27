@@ -8,6 +8,7 @@ export interface OpenRun {
   readonly result: ModelResult | undefined;
   readonly resumed: boolean;
   readonly unanswered: ReadonlyArray<CallPart>;
+  readonly waitsForUser: boolean;
 }
 
 export interface Folded {
@@ -49,6 +50,7 @@ export const fold = (folded: Folded, entry: LoopEntry): Folded => {
           result: undefined,
           resumed: false,
           unanswered: [],
+          waitsForUser: false,
         },
       };
     case "model-result":
@@ -72,6 +74,8 @@ export const fold = (folded: Folded, entry: LoopEntry): Folded => {
         stalls: run.stalls + 1,
         resumed: true,
       }));
+    case "wait-for-user":
+      return inRun(at, (run) => ({ ...run, waitsForUser: true }));
     case "run-end":
       return { ...at, run: undefined };
     case "archive":

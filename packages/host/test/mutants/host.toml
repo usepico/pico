@@ -692,3 +692,10 @@ file = 'packages/host/src/switching/switching.ts'
 find = 'Effect.catchIf(isNotFound, () => Effect.succeed(Option.none<FileSystem.File.Info>())),'
 replace = 'Effect.catchIf(() => true, () => Effect.succeed(Option.none<FileSystem.File.Info>())),'
 catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "refuses, and leaves the file as it was, when its mode cannot be read" }
+
+[[mutant]]
+id = 'host: a pico.toml whose plugins are not tables is edited anyway'
+file = 'packages/host/src/pico-toml.ts'
+find = 'if (!isTable(table))'
+replace = 'if (false)'
+catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "refuses each pico.toml here with its reason, and leaves the file as it was" }

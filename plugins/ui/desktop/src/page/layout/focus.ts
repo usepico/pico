@@ -20,3 +20,16 @@ export const focusOpened = (content: HTMLElement) =>
       Effect.asVoid,
     );
   });
+
+// Gives the focus back to the element with data-autofocus in content once a tab that had it shows other
+// props, and so builds its content again.
+export const refocus = (content: HTMLElement) =>
+  Effect.sync(() => {
+    const field = content.querySelector<HTMLElement>("[data-autofocus]");
+    field?.focus();
+    return field !== null && document.activeElement === field;
+  }).pipe(
+    Effect.repeat({ until: (done) => done, schedule: Schedule.spaced("20 millis") }),
+    Effect.timeoutOption("2 seconds"),
+    Effect.asVoid,
+  );

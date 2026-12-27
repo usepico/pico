@@ -1,0 +1,73 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "@effect/vitest";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
+import { SessionId } from "@usepico/transcript/api";
+import { Drafts } from "@usepico/ui/client";
+import { memoryDrafts } from "@usepico/ui/testing";
+import { WorkspaceId } from "@usepico/workspaces/api";
+import { deviceStore, hello, settled, shownIn, showWith, stored } from "../../../test/spaces.ts";
+
+const [old, fresh] = [
+  SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1"),
+  SessionId.make("01KDVDNA006WS0A7AS7VS1T4T2"),
+];
+const workspace = WorkspaceId.make("01KDVDNA006WS0A7AS7VS1W0W1");
+
+const open = (
+  requests: Queue.Enqueue<{ feature: string; props: unknown; where: "tab"; caller: null }>,
+  name: string,
+) => Queue.offer(requests, { feature: hello, props: { name }, where: "tab", caller: null });
+
+describe("a tab of a draft that moved to another id", () => {
+  it.effect(
+    "shows the draft at its new id in the place it had, saves that layout, and leaves the other tabs as they are",
+    () =>
+      Effect.gen(function* () {
+        const context = yield* Layer.build(memoryDrafts());
+        const drafts = Context.get(context, Drafts);
+        const window = yield* showWith(
+          (plugins) => Stream.make(plugins),
+          Layer.succeedContext(context),
+        );
+        yield* open(window.requests, "other");
+        yield* open(window.requests, old);
+        yield* settled(() => shownIn(window.container).panels[0]?.length === 2);
+        yield* drafts.begin(old, workspace);
+        yield* drafts.move(old, fresh);
+        yield* settled(() => window.container.textContent?.includes(`Hello ${fresh}`) === true);
+        const text = window.container.textContent ?? "";
+        expect([text.includes(`Hello ${old}`), text.includes("Hello other")]).toStrictEqual([
+          false,
+          true,
+        ]);
+        expect(shownIn(window.container).panels).toStrictEqual([[hello, hello]]);
+        yield* stored((json) => json.includes(fresh) && !json.includes(old));
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("is repaired at start from the draft that remembers the id it came from", () =>
+    Effect.gen(function* () {
+      const first = yield* showWith((plugins) => Stream.make(plugins));
+      yield* open(first.requests, old);
+      yield* settled(() => shownIn(first.container).panels[0]?.length === 1);
+      yield* stored((json) => json.includes(old));
+      yield* first.close;
+
+      const context = yield* Layer.build(memoryDrafts());
+      const drafts = Context.get(context, Drafts);
+      yield* drafts.begin(old, workspace);
+      yield* drafts.move(old, fresh);
+      const second = yield* showWith(
+        (plugins) => Stream.make(plugins),
+        Layer.succeedContext(context),
+      );
+      yield* settled(() => second.container.textContent?.includes(`Hello ${fresh}`) === true);
+      expect(second.container.textContent?.includes(`Hello ${old}`)).toBe(false);
+      expect(shownIn(second.container).panels).toStrictEqual([[hello]]);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+});

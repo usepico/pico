@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import { Actions } from "@usepico/kernel-api";
-import type { SessionId } from "@usepico/transcript/api";
+import { Actions, Hooks, KernelApi } from "@usepico/kernel-api";
+import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { WorkspaceId, WorkspacesApi } from "@usepico/workspaces/api";
 import {
   asUi,
@@ -139,5 +139,70 @@ describe("after a restart", () => {
       expect(before.archived).toHaveLength(1);
       expect(after).toStrictEqual(before);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers SessionDeleted for the id of a deleted session, putting it in no workspace and making no folder",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const seen = yield* asUi(dir, () =>
+          Effect.gen(function* () {
+            const w1 = yield* create("one", []);
+            yield* Actions.call(TranscriptApi.actions.create, { id: S1, cwd: "/tmp/w" });
+            yield* Actions.call(TranscriptApi.actions.delete, { session: S1 });
+            return {
+              answer: yield* open(w1, S1),
+              workspace: yield* of(S1),
+              folder: yield* isDirectory(`${dir}/workspaces/${w1}/${S1}`),
+              other: yield* open(w1, S2),
+            };
+          }),
+        );
+        expect(seen).toMatchObject({
+          answer: { _tag: "SessionDeleted" },
+          workspace: null,
+          folder: false,
+          other: { _tag: "Opened" },
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "takes the session out of the workspace again when the session is deleted while open joins it, so a create that answers Deleted leaves no row",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        let asked = 0;
+        const deleting = Hooks.on(
+          KernelApi.hooks["action-call"],
+          (value) =>
+            Effect.gen(function* () {
+              if (value.call.action !== TranscriptApi.actions["was-deleted"].name) return value;
+              asked += 1;
+              if (asked === 2) {
+                yield* Actions.call(TranscriptApi.actions.create, { id: S1, cwd: "/tmp/w" });
+                yield* Actions.call(TranscriptApi.actions.delete, { session: S1 });
+              }
+              return value;
+            }),
+          { stage: "init" },
+        );
+        const seen = yield* asUi(
+          dir,
+          () =>
+            Effect.gen(function* () {
+              const w1 = yield* create("one", []);
+              return { answer: yield* open(w1, S1), workspace: yield* of(S1) };
+            }),
+          {},
+          deleting,
+        );
+        expect({ ...seen, asked }).toStrictEqual({
+          answer: { _tag: "SessionDeleted" },
+          workspace: null,
+          asked: 2,
+        });
+      }).pipe(Effect.scoped),
   );
 });

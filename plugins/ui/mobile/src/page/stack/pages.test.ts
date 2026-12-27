@@ -11,7 +11,8 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
-import type { ShownTabs } from "@usepico/ui/client";
+import { Drafts, type ShownTabs } from "@usepico/ui/client";
+import { SessionId } from "@usepico/transcript/api";
 import { memoryDrafts } from "@usepico/ui/testing";
 import { type OpenRequest, type Plugin, Plugins, shownTabs } from "@usepico/ui-page/front-end";
 import { showStack } from "@usepico/ui-mobile/pages";
@@ -95,9 +96,10 @@ const show = Effect.gen(function* () {
   yield* Stream.runForEach(Stream.fromPubSub(tabs), (each) =>
     Effect.sync(() => told.push(each)),
   ).pipe(Effect.forkScoped);
+  const drafts = yield* Layer.build(memoryDrafts());
   yield* showStack({ bar, pages, pair: () => {} }, requests, tabs).pipe(
     Effect.provideService(Plugins, Plugins.of({ plugins: Stream.make([workspaces, todo]) })),
-    Effect.provide(memoryDrafts()),
+    Effect.provideContext(drafts),
     Scope.provide(scope),
   );
   const shown = () => [...pages.querySelectorAll<HTMLElement>(".pico-tab")];
@@ -111,6 +113,7 @@ const show = Effect.gen(function* () {
     for (const slide of slides.splice(0)) slide.end();
   };
   return {
+    drafts: Context.get(drafts, Drafts),
     pages,
     shown,
     inView,
@@ -168,6 +171,26 @@ const stored = (check: (json: string) => boolean) =>
   });
 
 describe("the phone's stack of pages", () => {
+  it.effect(
+    "shows a page of a draft that moved to another id at its new id, in its place, and saves the stack so",
+    () =>
+      Effect.gen(function* () {
+        const phone = yield* show;
+        const [old, fresh] = ["01KDVDNA006WS0A7AS7VS1T4T1", "01KDVDNA006WS0A7AS7VS1T4T2"];
+        yield* phone.open(item("other"));
+        yield* phone.open(item(old));
+        yield* stored((json) => json.includes(old));
+        yield* phone.drafts.update(SessionId.make(old), (draft) => ({ ...draft, text: "hello" }));
+        yield* phone.drafts.move(SessionId.make(old), SessionId.make(fresh));
+        yield* stored((json) => json.includes(fresh) && !json.includes(old));
+        expect(phone.told.at(-1)?.near.map(({ props }) => props)).toStrictEqual([
+          { id: fresh },
+          { id: "other" },
+          {},
+        ]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
   it.effect(
     "starts on the session list with the menu, pushes the page a plugin offers there, and goes back to the list, which kept its element",
     () =>

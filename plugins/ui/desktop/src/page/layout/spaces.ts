@@ -13,7 +13,7 @@ import { makeTabRoots } from "@usepico/ui-page/roots";
 import { followed, identityOf, type Tab } from "@usepico/ui-page/tab";
 import { makeTabTitles } from "@usepico/ui-page/titles";
 import { LayoutStore, type Saved } from "../service/layout-store.ts";
-import { focusOpened } from "./focus.ts";
+import { focusOpened, refocus } from "./focus.ts";
 import { decide, shownIn } from "./open.ts";
 import { savedDock } from "./sidebar.ts";
 import { makeSidebarControls } from "./sidebar-controls.ts";
@@ -329,7 +329,10 @@ export const showLayout = (
                 if (Option.isNone(tab)) continue;
                 panel.api.updateParameters(tab.value);
                 titles.show(panel.id, tab.value);
+                const content = roots.elementOf(panel.id);
+                const focused = content.contains(document.activeElement);
                 yield* roots.show(panel.id, tab.value);
+                if (focused) yield* refocus(content);
                 save();
               }
           }

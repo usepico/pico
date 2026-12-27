@@ -47,7 +47,12 @@ export interface Settings {
   readonly tools?: boolean;
 }
 
-export const asUi = <A>(dir: string, script: (seen: Seen) => Script<A>, settings: Settings = {}) =>
+export const asUi = <A>(
+  dir: string,
+  script: (seen: Seen) => Script<A>,
+  settings: Settings = {},
+  more: Effect.Effect<unknown, never, never> = Effect.void,
+) =>
   Effect.gen(function* () {
     const models = yield* scriptedModels;
     const seen: Seen = { systems: [], offered: [] };
@@ -81,7 +86,7 @@ export const asUi = <A>(dir: string, script: (seen: Seen) => Script<A>, settings
               }),
             { stage: "filter" },
           ),
-        ),
+        ).pipe(Effect.andThen(more)),
       },
     );
   });

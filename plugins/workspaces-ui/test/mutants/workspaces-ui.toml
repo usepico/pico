@@ -515,3 +515,10 @@ file = 'plugins/workspaces-ui/src/ui.ts'
 find = 'sessions.map(({ id }) => ({ session: id, title: "Session" }))'
 replace = 'sessions.map(({ id }) => ({ session: id, title: null }))'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'gives a session that was made again under the id of a deleted one no name of the message sent first, while no plugin gives titles' }
+
+[[mutant]]
+id = 'workspaces-ui: the sessions that stand in for the titles do not ask for the titles again at each list'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = 'named.pipe(orWhenMissing(() => Stream.succeed(asSession(sessions))))'
+replace = 'Stream.succeed(asSession(sessions))'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'returns to the titles at the next connection while the tree alone holds the query, and goes back to Session when they are missing again' }

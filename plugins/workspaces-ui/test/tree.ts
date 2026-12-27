@@ -158,6 +158,9 @@ export const daemonDouble = Effect.gen(function* () {
       titlesFailure: (failure: DaemonFailed | null) => SubscriptionRef.set(titlesFailure, failure),
       // The sessions pico/transcript/sessions lists, which the tree falls back on while titlesFailure is set.
       sessions: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(sessions, ids),
+      // A new connection to a daemon whose titles are now present or missing: pico/transcript/sessions lists
+      // anew, as it does at each connection.
+      reconnect: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(sessions, ids),
       tabs: (near: ReadonlyArray<ShownTab>, others: ReadonlyArray<ShownTab> = []) =>
         SubscriptionRef.set(shown, { near, others }),
       deleted: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(deleted, new Set(ids)),

@@ -241,4 +241,48 @@ describe("the session tree while no plugin gives titles", () => {
       expect(treeOf(element)).toStrictEqual([]);
     }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "returns to the titles at the next connection while the tree alone holds the query, and goes back to Session when they are missing again",
+    () =>
+      Effect.gen(function* () {
+        const { daemon } = yield* withoutTitles;
+        const element = yield* show(daemon.layer);
+        const seen = yield* labelsSeen(element);
+        yield* settled(() => treeOf(element).length > 0);
+        expect(treeOf(element)).toStrictEqual([["demo", "Session", "Session"]]);
+        yield* daemon.set.titles([titled(s1), titled(s2)]);
+        yield* daemon.set.titlesFailure(null);
+        yield* daemon.set.reconnect([s1, s2, s4]);
+        yield* settled(() => String(treeOf(element)[0]) === "demo,Title 2,Title 1");
+        expect(treeOf(element)).toStrictEqual([["demo", "Title 2", "Title 1"]]);
+        yield* daemon.set.titlesFailure(missing);
+        yield* daemon.set.reconnect([s1, s2, s4]);
+        yield* settled(() => String(treeOf(element)[0]) === "demo,Session,Session");
+        expect(treeOf(element)).toStrictEqual([["demo", "Session", "Session"]]);
+        yield* daemon.set.titlesFailure(null);
+        yield* daemon.set.reconnect([s1, s2, s4]);
+        yield* settled(() => String(treeOf(element)[0]) === "demo,Title 2,Title 1");
+        expect(treeOf(element)).toStrictEqual([["demo", "Title 2", "Title 1"]]);
+        expect(seen.has("Session")).toBe(true);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("shows no Session row for a session made after the titles are back", () =>
+    Effect.gen(function* () {
+      const { daemon, demo } = yield* withoutTitles;
+      const element = yield* show(daemon.layer);
+      yield* settled(() => treeOf(element).length > 0);
+      yield* daemon.set.titles([titled(s1), titled(s2)]);
+      yield* daemon.set.titlesFailure(null);
+      yield* daemon.set.reconnect([s1, s2, s4]);
+      yield* settled(() => String(treeOf(element)[0]) === "demo,Title 2,Title 1");
+      const seen = yield* labelsSeen(element);
+      yield* daemon.set.titles([titled(s1), titled(s2), titled(s3)]);
+      yield* daemon.set.sessions([s1, s2, s3, s4]);
+      yield* daemon.set.members(demo.id, [s3, s2, s1, s4]);
+      yield* settled(() => String(treeOf(element)[0]) === "demo,Title 3,Title 2,Title 1");
+      expect([...seen].filter((label) => label.startsWith("Session"))).toStrictEqual([]);
+    }).pipe(Effect.scoped),
+  );
 });

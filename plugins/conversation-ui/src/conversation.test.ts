@@ -194,6 +194,29 @@ describe("the conversation", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("says Waiting for you for a run that asked the user, until the user answers", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      yield* daemon.commit([
+        said("ask me", 0),
+        entry(s1, "wait-for-user", {}, null, 500),
+        entry(s1, "run-end", { _tag: "WaitingForUser" }, null, 1_000),
+      ]);
+      const { element } = yield* show(daemon, s1);
+      yield* settled(() => rowsOf(element).length === 2);
+      expect(rowsOf(element)).toStrictEqual([
+        "pico/conversation-ui/user: User ask me",
+        "pico/conversation-ui/run-end: Waiting for you",
+      ]);
+      yield* daemon.commit([said("the cheap one", 2_000)]);
+      yield* settled(() => rowsOf(element).length === 2);
+      expect(rowsOf(element)).toStrictEqual([
+        "pico/conversation-ui/user: User ask me",
+        "pico/conversation-ui/user: User the cheap one",
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "draws the rows another UI plugin's rows handler makes with that plugin's RowView, skips the handlers that throw or add a row of conversation-ui's type, and shows those rows as lines again once the plugin leaves",
     () =>

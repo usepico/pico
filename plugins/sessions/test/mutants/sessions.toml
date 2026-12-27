@@ -682,8 +682,8 @@ catcher = { test = 'plugins/sessions/src/report.test.ts', title = "come one per 
 [[mutant]]
 id = "sessions: the next page of a child's marks starts after the page's second entry"
 file = 'plugins/sessions/src/marks.ts'
-find = 'Option.map(Arr.last(entries), ({ seq }) => seq)'
-replace = 'Option.map(Arr.get(entries, 1), ({ seq }) => seq)'
+find = 'Option.map(Arr.last(entries), ({ seq }) =>'
+replace = 'Option.map(Arr.get(entries, 1), ({ seq }) =>'
 catcher = { test = 'plugins/sessions/src/report.test.ts', title = "come one per busy period, so a child woken by its own job's notice reports again, and end failed with the error when the child's run fails; entries of other plugins change no report" }
 
 [[mutant]]
@@ -906,3 +906,103 @@ file = 'plugins/sessions/src/locks.ts'
 find = 'return lock.withPermit(effect);'
 replace = 'return effect;'
 catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = "answers Deleted and starts no job when it is deleted while the message waits for pico/sessions' other work on it" }
+
+[[mutant]]
+id = 'sessions: settled leaves a session that waits for the user to its jobs'
+file = 'plugins/sessions/src/settled.ts'
+find = '''if (asked !== undefined)'''
+replace = '''if (false)'''
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "is settled at once while its job runs, and after a restart or a notice that ran another run to Done, until the user answers" }
+
+[[mutant]]
+id = 'sessions: settled answers a waiting session without the reply of its run'
+file = 'plugins/sessions/src/settled.ts'
+find = '''reply: asked.reply ?? null,'''
+replace = '''reply: null,'''
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "is settled at once while its job runs, and after a restart or a notice that ran another run to Done, until the user answers" }
+
+[[mutant]]
+id = 'sessions: a notice answers the question of a session that waits for the user'
+file = 'plugins/sessions/src/marks.ts'
+find = '''.notice === true'''
+replace = '''.notice === true && Math.random() < 0'''
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "is settled at once while its job runs, and after a restart or a notice that ran another run to Done, until the user answers" }
+
+[[mutant]]
+id = 'sessions: an input that is not a notice leaves the question of a session open'
+file = 'plugins/sessions/src/marks.ts'
+find = '''.notice === true'''
+replace = '''.notice === true || Math.random() >= 0'''
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "is settled at once while its job runs, and after a restart or a notice that ran another run to Done, until the user answers" }
+
+[[mutant]]
+id = 'sessions: a waiting child with a job running does not keep its parent unsettled'
+file = 'plugins/sessions/src/settled.ts'
+find = '''if (last === undefined || last.end?._tag === "Interrupted") return "none";'''
+replace = '''if (last === undefined || last.end?._tag === "Interrupted" || last.end?._tag === "WaitingForUser") return "none";'''
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "does not settle a parent while its waiting child has a job running, and settles it once the job's report has gone through" }
+
+[[mutant]]
+id = 'sessions: a report of a child that waits for the user says it finished'
+file = 'plugins/sessions/src/index.ts'
+find = '''const waiting = (yield* questionOf(child)) !== undefined;'''
+replace = '''const waiting = false;'''
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "reports a run that a job of the waiting child started as waiting too, until the user answers, and as finished after" }
+
+[[mutant]]
+id = 'sessions: a report of a child that the user answered says it waits'
+file = 'plugins/sessions/src/index.ts'
+find = '''const waiting = (yield* questionOf(child)) !== undefined;'''
+replace = '''const waiting = closed.some(({ runs }) => runs.some(({ end }) => end._tag === "WaitingForUser"));'''
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "reports a run that a job of the waiting child started as waiting too, until the user answers, and as finished after" }
+
+[[mutant]]
+id = 'sessions: a report of a child that waits does not count the run a notice started'
+file = 'plugins/sessions/src/index.ts'
+find = '''const waiting = (yield* questionOf(child)) !== undefined;'''
+replace = '''const waiting = closed.at(-1)?.end._tag === "WaitingForUser";'''
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "reports a child that asks while a notice is on its way as waiting, in one report with the run the notice started" }
+
+[[mutant]]
+id = 'sessions: settled misses the question while the run a notice started is open'
+file = 'plugins/sessions/src/marks.ts'
+find = '''return ended === undefined ? ("go on" as const) : ("asked" as const);'''
+replace = '''return "asked" as const;'''
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "keeps answering the first question while the run a notice started asks again and has not returned, and after that run is interrupted" }
+
+[[mutant]]
+id = 'sessions: settled takes an interrupted run for the question'
+file = 'plugins/sessions/src/marks.ts'
+find = '''_tag === "WaitingForUser"'''
+replace = '''_tag !== "Done"'''
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "keeps answering the first question while the run a notice started asks again and has not returned, and after that run is interrupted" }
+
+[[mutant]]
+id = 'sessions: an input that came in before the tool asked answers its question'
+file = 'plugins/sessions/src/marks.ts'
+find = '''return ended === undefined ? ("go on" as const) : ("asked" as const);'''
+replace = '''return "go on" as const;'''
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "answers with the question when the user's message came in after the model request was sent and before the tool asked" }
+
+[[mutant]]
+id = 'sessions: a child that waits for the user ends its job cancelled'
+file = 'plugins/sessions/src/periods.ts'
+find = '''    case "WaitingForUser":
+      return "done";'''
+replace = '''    case "WaitingForUser":
+      return "cancelled";'''
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "is a child whose job ends done with a report that it waits and has not finished, and does not keep its parent unsettled" }
+
+[[mutant]]
+id = 'sessions: a report does not say that a run asked the user'
+file = 'plugins/sessions/src/model-text.ts'
+find = '''Run ${n} asked the user and stopped.'''
+replace = '''Run ${n} stopped.'''
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "reports a run that a job of the waiting child started as waiting too, until the user answers, and as finished after" }
+
+[[mutant]]
+id = 'sessions: a report of a waiting child does not say it has not finished'
+file = 'plugins/sessions/src/model-text.ts'
+find = ''' It has not finished.'''
+replace = ''''''
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "reports a run that a job of the waiting child started as waiting too, until the user answers, and as finished after" }

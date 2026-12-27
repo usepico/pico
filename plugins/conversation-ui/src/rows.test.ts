@@ -248,6 +248,60 @@ describe("pico/conversation-ui's init handler", () => {
     ]);
   });
 
+  it("gives a run that ended WaitingForUser a row until a message that is not a notice follows its wait-for-user entry, also one that came in during the run, and closes the steps before it", () => {
+    const waiting = [
+      input(1, 1000, "ask me"),
+      entry(2, 1500, "run-start", {}),
+      reply(3, 2000, [{ type: "thinking", text: "hm" }]),
+      entry(4, 3000, "wait-for-user", {}),
+      entry(5, 4000, "run-end", { _tag: "WaitingForUser" }),
+    ];
+    const asked = row("5", "pico/conversation-ui/run-end", [5], { end: "WaitingForUser" });
+    expect(folded(waiting).map(({ type }) => type)).toStrictEqual([
+      "pico/conversation-ui/user",
+      "pico/conversation-ui/steps",
+      "pico/conversation-ui/run-end",
+    ]);
+    expect(folded(waiting)[1]?.data).toMatchObject({ closedAt: 4000 });
+    expect(folded(waiting)[2]).toStrictEqual(asked);
+    expect(folded([...waiting, input(6, 5000, "job done", true)]).at(-2)).toStrictEqual(asked);
+    expect(folded([...waiting, input(6, 5000, "my answer")]).map(({ type }) => type)).toStrictEqual(
+      ["pico/conversation-ui/user", "pico/conversation-ui/steps", "pico/conversation-ui/user"],
+    );
+    const answeredDuringRun = [
+      ...waiting.slice(0, 4),
+      input(5, 3500, "my answer"),
+      entry(6, 4000, "run-end", { _tag: "WaitingForUser" }),
+      entry(7, 4000, "run-start", {}),
+    ];
+    expect(folded(answeredDuringRun).map(({ type }) => type)).toStrictEqual([
+      "pico/conversation-ui/user",
+      "pico/conversation-ui/steps",
+      "pico/conversation-ui/user",
+    ]);
+  });
+
+  it("shows only the newest row of a run that waits for the user when a notice started another run that waited, and none once the user answered", () => {
+    const twice = [
+      input(1, 1000, "ask me"),
+      entry(2, 1500, "run-start", {}),
+      entry(3, 3000, "wait-for-user", {}),
+      entry(4, 4000, "run-end", { _tag: "WaitingForUser" }),
+      input(5, 5000, "job done", true),
+      entry(6, 5000, "run-start", {}),
+      entry(7, 6000, "wait-for-user", {}),
+      entry(8, 7000, "run-end", { _tag: "WaitingForUser" }),
+    ];
+    const asked = (seq: number) =>
+      row(String(seq), "pico/conversation-ui/run-end", [seq], { end: "WaitingForUser" });
+    expect(folded(twice).filter(({ type }) => type.endsWith("/run-end"))).toStrictEqual([asked(8)]);
+    expect(
+      folded([...twice, input(9, 8000, "my answer")]).filter(({ type }) =>
+        type.endsWith("/run-end"),
+      ),
+    ).toStrictEqual([]);
+  });
+
   it("gives each switch of the model a row in its place with the model and its effort, also one that changes only the effort, and none to the model the session was created with", () => {
     const sol = { provider: "fake", model: "sol" };
     const high = { ...sol, effort: "high" };

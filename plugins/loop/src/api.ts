@@ -32,6 +32,7 @@ const NoSession = Schema.TaggedStruct("NoSession", {});
 const Arrived = Schema.TaggedStruct("Arrived", { seq: Seq });
 const TimedOut = Schema.TaggedStruct("TimedOut", {});
 const Interrupted = Schema.TaggedStruct("Interrupted", { seq: Seq });
+const WaitingForUser = Schema.TaggedStruct("WaitingForUser", {});
 const Idle = Schema.TaggedStruct("Idle", {});
 const Deleted = Schema.TaggedStruct("Deleted", {});
 const NotFound = Schema.TaggedStruct("NotFound", {});
@@ -123,6 +124,12 @@ export const LoopApi = Plugin.api("pico/loop", {
         "Stop the session's open run: end it as Interrupted and cancel its model request. A reply the reply hook still works on is written first, without images. Answers Idle, changing nothing, when no run is open. No input sent during the stopped run and no later notice starts a run; the next send does.",
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Union([Interrupted, Idle]),
+    }),
+    "wait-for-user": Action.define({
+      description:
+        "Call from inside a tool's action when the next step is the user's, such as an answer to a question the tool just showed. Store what the tool needs to go on before you call it, call it last, then return the tool's result. The run does not end at once: it runs the other calls of the same reply, writes their results, including this tool's, and ends WaitingForUser without another model request. Called while no tool runs, such as during a model request, it takes effect once that reply's calls have their results. An interrupt after the call ends the run Interrupted, and a run that fails ends Failed. Any later input to the session goes on with the work, a notice too, so the session is waiting for the user until an input that is not a notice follows the wait-for-user entry this action writes. This is for the user only: never call it to wait for a job or another machine. When a tool returns before that work is done, the run ends as usual and the work's report comes in with pico/loop/notify. pico/jobs/wait is the model's tool that keeps a run open. Answers Idle, writing nothing, when no run is open or the session does not exist.",
+      input: Schema.Struct({ session: SessionId }),
+      output: Schema.Union([WaitingForUser, Idle]),
     }),
     archive: Action.define({
       description:

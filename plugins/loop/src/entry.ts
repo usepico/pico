@@ -48,8 +48,11 @@ export type ToolResult = typeof ToolResult.Type;
 
 export const Resume = Schema.Struct({});
 
+const WaitForUser = Schema.Struct({});
+
 export const RunEnd = Schema.Union([
   Schema.TaggedStruct("Done", {}),
+  Schema.TaggedStruct("WaitingForUser", {}),
   Schema.TaggedStruct("Interrupted", {}),
   Schema.TaggedStruct("Failed", { error: Schema.String }),
 ]);
@@ -69,6 +72,7 @@ export const OwnEntry = Schema.Union([
   Schema.Struct({ seq: Seq, kind: Schema.Literal("model-result"), data: ModelResult }),
   Schema.Struct({ seq: Seq, kind: Schema.Literal("tool-result"), data: ToolResult }),
   Schema.Struct({ seq: Seq, kind: Schema.Literal("resume"), data: Resume }),
+  Schema.Struct({ seq: Seq, kind: Schema.Literal("wait-for-user"), data: WaitForUser }),
   Schema.Struct({ seq: Seq, kind: Schema.Literal("run-end"), data: RunEnd }),
   Schema.Struct({ seq: Seq, kind: Schema.Literal("archive"), data: Archive }),
 ]);
@@ -110,6 +114,7 @@ export const newEntry = {
   modelResult: (result: ModelResult) => ({ kind: "model-result", data: result }) as const,
   toolResult: (result: ToolResult) => ({ kind: "tool-result", data: result }) as const,
   resume: { kind: "resume", data: {} },
+  waitForUser: { kind: "wait-for-user", data: {} },
   runEnd: (end: RunEnd) => ({ kind: "run-end", data: end }) as const,
   archive: (archived: boolean, since?: Seq) =>
     ({

@@ -13,6 +13,7 @@ import {
   marksAfter,
   newestArchive,
   newestRunMark,
+  questionOf,
 } from "./marks.ts";
 import { periods } from "./periods.ts";
 import type { Store } from "./store.ts";
@@ -88,6 +89,13 @@ export const settling = ({ store, childrenOf, reportRuns }: Family) => {
       if (exists === null || (yield* newestArchive(session))?.deleting === true)
         return { _tag: "NoSession" } as const;
       const { closed, open } = periods(yield* marksAfter(session, after));
+      const asked = yield* questionOf(session);
+      if (asked !== undefined)
+        return {
+          _tag: "Settled",
+          end: { _tag: "WaitingForUser" },
+          reply: asked.reply ?? null,
+        } as const;
       const last = closed.at(-1);
       if (open || last === undefined) return undefined;
       const { end, runs, settled } = last;

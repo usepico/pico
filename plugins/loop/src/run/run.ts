@@ -59,11 +59,15 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>, held
 
   const end = (runEnd: RunEnd) =>
     Effect.gen(function* () {
-      const [, nextStart] = yield* write((open) =>
-        hasWaitingInput(folded, open)
-          ? [newEntry.runEnd(runEnd), newEntry.runStart]
-          : [newEntry.runEnd(runEnd)],
-      );
+      const [, nextStart] = yield* write((open) => {
+        const final =
+          runEnd._tag === "Done" && open.waitsForUser
+            ? ({ _tag: "WaitingForUser" } as const)
+            : runEnd;
+        return hasWaitingInput(folded, open)
+          ? [newEntry.runEnd(final), newEntry.runStart]
+          : [newEntry.runEnd(final)];
+      });
       if (nextStart !== undefined) yield* next({ session, start: nextStart, resume: false });
     });
 

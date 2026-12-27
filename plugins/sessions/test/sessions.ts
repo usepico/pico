@@ -150,6 +150,7 @@ export interface Options {
   readonly profiles?: ReadonlyArray<Profile>;
   readonly workspaces?: boolean;
   readonly sessions?: boolean;
+  readonly transcript?: Definition;
   readonly loop?: Definition;
   readonly jobs?: Definition;
   readonly more?: ReadonlyArray<Definition>;
@@ -165,7 +166,7 @@ export const asUi = <A>(
 ) =>
   withKernel(
     [
-      ["transcript", transcript],
+      ["transcript", options.transcript ?? transcript],
       ["models", models.definition],
       ["loop", options.loop ?? loop],
       ["tools", tools],

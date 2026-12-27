@@ -155,31 +155,22 @@ const replyOfRun = (session: SessionId, runEnd: Seq) =>
     return Option.getOrUndefined(yield* Stream.runHead(texts));
   });
 
-// The run that asked the user and is still unanswered, by the rule of turnAfter in pico/loop: the
-// input that is not a notice resets it, so only the entries after the newest such input are read.
-// Interrupted, failed and open runs are passed over. reply is the last text that run wrote.
+// The run that asked the user and is still unanswered, by the rule of turnAfter in pico/loop. The
+// three kinds come from one descending read, up to the newest input that is not a notice, so an
+// answer and its run cannot fall between two reads. Interrupted, failed and open runs are passed
+// over. reply is the last text that run wrote.
 export const questionOf = (session: SessionId) =>
   Effect.gen(function* () {
-    const answered = yield* entriesIn(session, ["input"], "desc", {}).pipe(
-      Stream.mapEffect(({ seq, data }) =>
-        Effect.map(Effect.orDie(decodeInput(data)), (input) => ({ seq, notice: input.notice })),
-      ),
-      Stream.filter(({ notice }) => notice !== true),
-      Stream.runHead,
-    );
-    let turn: Turn = noTurn;
-    yield* entriesIn(
-      session,
-      ["wait-for-user", "run-end"],
-      "asc",
-      Option.isSome(answered) ? { after: answered.value.seq } : {},
-    ).pipe(
+    const since = yield* entriesIn(session, ["input", "wait-for-user", "run-end"], "desc", {}).pipe(
       Stream.mapEffect((entry) => Effect.orDie(decodeLoop(entry))),
-      Stream.runForEach((entry) =>
-        Effect.sync(() => {
-          if (!isForeign(entry)) turn = turnAfter(turn, entry);
-        }),
+      Stream.takeWhile(
+        (entry) => isForeign(entry) || entry.kind !== "input" || entry.data.notice === true,
       ),
+      Stream.runCollect,
+    );
+    const turn = since.reduceRight<Turn>(
+      (turn, entry) => (isForeign(entry) ? turn : turnAfter(turn, entry)),
+      noTurn,
     );
     if (turn.waiting === null) return undefined;
     return { reply: yield* replyOfRun(session, turn.waiting) };

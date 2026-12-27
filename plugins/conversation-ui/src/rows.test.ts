@@ -92,7 +92,7 @@ describe("pico/conversation-ui's init handler", () => {
     ]);
   });
 
-  it("shows no row for a completion or title entry, and keeps the steps row open across one written between a call and its result", () => {
+  it("shows no row for a completion entry, and keeps the steps row open across one written between a call and its result", () => {
     const rows = folded([
       input(1, 1000, "go"),
       reply(2, 2000, [{ type: "call", id: "call-1", name: "bash", input: {} }]),

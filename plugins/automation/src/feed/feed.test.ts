@@ -19,16 +19,17 @@ describe("pico/automation/watch", () => {
     "gives the list at first, then a new list with the label, running and ended, and none that equals the one before it",
     () =>
       Effect.gen(function* () {
-        const { pico, quiet } = yield* world();
+        const { pico, quiet, waitFor } = yield* world();
         const { reader, start, hold, release, until } = yield* pico();
         yield* hold("run-tests");
         const watch = yield* reader("pico/automation/watch", {});
-        yield* quiet;
+        yield* waitFor(() => watch.items.length === 1);
         expect(watch.items).toEqual([[]]);
         yield* start(nth(1), "acme/tests/run", { sha: "a" });
         yield* until("run-tests a starts");
-        yield* quiet;
+        yield* waitFor(() => watch.items.length === 2);
         yield* release("run-tests");
+        yield* waitFor(() => watch.items.length === 3);
         yield* quiet;
         const lists = asItems(watch.items);
         expect(lists.map((list) => list.map(({ id, status }) => `${id} ${status}`))).toEqual([
@@ -60,7 +61,9 @@ describe("pico/automation/watch", () => {
         const all = yield* reader("pico/automation/watch", {});
         const some = yield* reader("pico/automation/watch", { automation: "acme/ci/deploy" });
         const overview = yield* reader("pico/automation/overview", {});
-        yield* its.quiet;
+        yield* its.waitFor(
+          () => all.items.length > 0 && some.items.length > 0 && overview.items.length > 0,
+        );
         expect(asItems(all.items).map((list) => list.map(({ id }) => id))).toEqual([
           [nth(2), nth(1)],
         ]);

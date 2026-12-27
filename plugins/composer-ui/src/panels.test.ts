@@ -1,0 +1,171 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as UiSchema from "effect/ui/UiSchema";
+import * as Html from "effect/ui/html/Html";
+import { ComposerUi, PanelEvent, PanelView } from "@usepico/composer-ui/api";
+import {
+  click,
+  messageField,
+  pressEnter,
+  sessionId,
+  settled,
+  typeInto,
+} from "@usepico/composer-ui/testing";
+import { UiPlugin } from "@usepico/ui/client";
+import { daemonDouble, show, unsent } from "../test/composer.ts";
+
+const s1 = sessionId(1);
+
+const PanelMessage = UiSchema.TaggedEnum({
+  Takes: {},
+  Gives: { focus: Schema.Boolean },
+  Break: {},
+});
+
+// A panel with a button for each event, and one that makes its own view throw.
+const panel = (plugin: string, typeOf = `${plugin}/card`) => {
+  const View = PanelView(typeOf);
+  const Card = Html.component({
+    name: "Card",
+    props: View.props,
+    model: Schema.Struct({ broken: Schema.Boolean }),
+    message: PanelMessage,
+    events: PanelEvent,
+  }).make({
+    init: () => ({ broken: false }),
+    update: {
+      Takes: ($) => $.emit(PanelEvent.Takes()),
+      Gives: ($, { focus }) => $.emit(PanelEvent.Gives({ focus })),
+      Break: ($) => $.evolve({ broken: true }),
+    },
+    view: (h, { broken }) => {
+      if (broken) throw new Error("boom");
+      const button = (label: string, message: typeof PanelMessage.Type) =>
+        h.button
+          .attr("type", "button")
+          .attr("aria-label", `${plugin} ${label}`)
+          .on("click", message)
+          .children(label);
+      return h.div
+        .attr("aria-label", plugin)
+        .children(
+          button("takes", PanelMessage.Takes()),
+          button("gives", PanelMessage.Gives({ focus: false })),
+          button("gives focus", PanelMessage.Gives({ focus: true })),
+          button("breaks", PanelMessage.Break()),
+        );
+    },
+  });
+  return UiPlugin.define(UiPlugin.api(plugin, { features: [View] }), {
+    features: View.toLayer(Card),
+    hooks: [
+      ComposerUi.hooks.panels.on("extend", (panels) => [...panels, { type: typeOf as never }]),
+    ],
+  });
+};
+
+const taken = (element: Element) => element.querySelector("form") === null;
+const press = (element: Element, plugin: string, label: string) =>
+  click(element, `button[aria-label="${plugin} ${label}"]`);
+
+describe("panels", () => {
+  it.effect(
+    "shows a panel above the message field, hides the field while the panel takes its place, and brings it back with the draft and the unsent message it had",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        yield* daemon.answerNext({ _tag: "NoSession" });
+        const { element, field } = yield* show(daemon, s1, undefined, [panel("acme/one")]);
+        yield* settled(() => element.querySelector('[aria-label="acme/one"]') !== null);
+        typeInto(field, "unsent text");
+        pressEnter(field, {});
+        yield* settled(() => unsent(element).length === 1);
+        typeInto(field, "kept text");
+        yield* settled(() => field.value === "kept text");
+
+        press(element, "acme/one", "takes");
+        yield* settled(() => taken(element));
+        expect(messageField(element)).toBeNull();
+        expect(unsent(element)).toHaveLength(1);
+        expect(element.querySelector('[aria-label="acme/one"]')).not.toBeNull();
+
+        press(element, "acme/one", "gives");
+        yield* settled(() => !taken(element));
+        expect(messageField(element)?.value).toBe("kept text");
+        expect(unsent(element)).toHaveLength(1);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("gives the focus to the message field only when the panel says so", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const { element } = yield* show(daemon, s1, undefined, [panel("acme/one")]);
+      yield* settled(() => element.querySelector('[aria-label="acme/one"]') !== null);
+      press(element, "acme/one", "takes");
+      yield* settled(() => taken(element));
+      press(element, "acme/one", "gives");
+      yield* settled(() => !taken(element));
+      expect(document.activeElement).not.toBe(messageField(element));
+      press(element, "acme/one", "takes");
+      yield* settled(() => taken(element));
+      press(element, "acme/one", "gives focus");
+      yield* settled(() => document.activeElement === messageField(element));
+      expect(document.activeElement).toBe(messageField(element));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps the field away until every panel that took its place has given it back", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const { element } = yield* show(daemon, s1, undefined, [
+        panel("acme/one"),
+        panel("acme/two"),
+      ]);
+      yield* settled(() => element.querySelector('[aria-label="acme/two"]') !== null);
+      press(element, "acme/one", "takes");
+      press(element, "acme/two", "takes");
+      yield* settled(() => taken(element));
+      press(element, "acme/one", "gives");
+      yield* settled(() => element.querySelector("form") !== null);
+      expect(taken(element)).toBe(true);
+      press(element, "acme/two", "gives");
+      yield* settled(() => !taken(element));
+      expect(taken(element)).toBe(false);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "gives the field back when the panel that took its place fails, and leaves the other panel as it was",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const { element } = yield* show(daemon, s1, undefined, [
+          panel("acme/good"),
+          panel("acme/bad"),
+        ]);
+        yield* settled(() => element.querySelector('[aria-label="acme/bad"]') !== null);
+        press(element, "acme/bad", "takes");
+        yield* settled(() => taken(element));
+        press(element, "acme/bad", "breaks");
+        yield* settled(() => !taken(element));
+        expect(messageField(element)).not.toBeNull();
+        expect(element.querySelector('[aria-label="acme/bad"]')).toBeNull();
+        expect(element.querySelector('[aria-label="acme/good"]')).not.toBeNull();
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("skips a handler that adds a panel outside its own plugin's types", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const { element } = yield* show(daemon, s1, undefined, [
+        panel("acme/one", "acme/other/card"),
+      ]);
+      yield* settled(() => element.querySelector("form") !== null);
+      yield* settled(() => false);
+      expect(element.querySelector('[aria-label="acme/one"]')).toBeNull();
+      expect(taken(element)).toBe(false);
+    }).pipe(Effect.scoped),
+  );
+});

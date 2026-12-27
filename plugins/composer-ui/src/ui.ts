@@ -3,7 +3,8 @@ import { UiPlugin } from "@usepico/ui/client";
 import { Composer, ComposerUi } from "./api.ts";
 import { ComposerView } from "./ui/composer.ts";
 import { drafts } from "./ui/drafts.ts";
+import { panels } from "./ui/panels.ts";
 
 export default UiPlugin.define(ComposerUi, {
-  features: Composer.toLayer(ComposerView).pipe(Layer.provide(drafts)),
+  features: Composer.toLayer(ComposerView).pipe(Layer.provide([drafts, panels])),
 });

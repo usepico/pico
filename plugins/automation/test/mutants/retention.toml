@@ -80,8 +80,8 @@ catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title =
 [[mutant]]
 id = 'automation: a child that is used meanwhile is deleted'
 file = 'plugins/automation/src/retention/store.ts'
-find = 'WHERE id = ${id} AND ${isOver(cutoff)} RETURNING id'
-replace = 'WHERE id = ${id} RETURNING id'
+find = 'WHERE id = ${id} AND ${isOver(cutoff)}'
+replace = 'WHERE id = ${id}'
 catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'spares a child that an execution begins to use meanwhile' }
 
 [[mutant]]
@@ -137,16 +137,18 @@ catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title =
 id = 'automation: the end of a deleted execution holds up the ids made while it ran'
 file = 'plugins/automation/src/retention/store.ts'
 find = '''
-            DELETE FROM executions WHERE id = ${id} AND ${isOver(cutoff)} RETURNING id
+            DELETE FROM executions WHERE id = ${id} AND ${isOver(cutoff)}
+            RETURNING automation, parent
           `;
-          if (deleted === undefined) return;
+          if (deleted === undefined) return undefined;
           yield* more;
           const time = timeOf(id);
 '''
 replace = '''
-            DELETE FROM executions WHERE id = ${id} AND ${isOver(cutoff)} RETURNING ended
+            DELETE FROM executions WHERE id = ${id} AND ${isOver(cutoff)}
+            RETURNING ended
           `;
-          if (deleted === undefined) return;
+          if (deleted === undefined) return undefined;
           yield* more;
           const time = Math.max(Number(deleted["ended"]), timeOf(id));
 '''
@@ -162,8 +164,8 @@ catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title =
 [[mutant]]
 id = 'automation: the id of a deleted execution starts again when its time is 0'
 file = 'plugins/automation/src/retention/store.ts'
-find = 'if (time === null) return;'
-replace = 'if (time === null || time === 0) return;'
+find = 'if (time !== null)'
+replace = 'if (time !== null && time !== 0)'
 catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'starts nothing when its time is 0 and no other was deleted' }
 
 [[mutant]]

@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
+import { type Line, logged } from "../test/logged.ts";
 import { type Client, world } from "../test/pico.ts";
 
 const check = "acme/ci/check";
@@ -178,6 +179,31 @@ describe("a cron", () => {
         yield* jumpTo(8, 3);
         yield* quiet;
         expect(yield* runs(client)).toEqual([runAt(6, 3), runAt(8, 3)]);
+      }),
+    ),
+  );
+
+  it.effect("makes no label for a due time it skips", () =>
+    scenario(({ jumpTo, quiet, pico }) =>
+      Effect.gen(function* () {
+        const lines: Array<Line> = [];
+        const client = yield* logged(
+          pico({ crons: [{ expression: "0 3 * * *", payload: () => ({ repo: "loud" }) }] }),
+          lines,
+        ).pipe(Effect.map(({ value }) => value));
+        yield* logged(
+          Effect.gen(function* () {
+            yield* client.hold("run-tests");
+            yield* jumpTo(6, 3);
+            yield* client.until("run-tests head-of-loud starts");
+            yield* jumpTo(7, 3);
+            yield* quiet;
+          }),
+          lines,
+        );
+        expect(yield* runs(client)).toEqual([runAt(6, 3)]);
+        expect(lines.filter(({ text }) => text.includes("has no label"))).toHaveLength(1);
+        yield* client.release("run-tests");
       }),
     ),
   );

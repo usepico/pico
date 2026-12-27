@@ -925,14 +925,14 @@ catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "is settled a
 id = 'sessions: a notice answers the question of a session that waits for the user'
 file = 'plugins/sessions/src/marks.ts'
 find = '''.notice === true'''
-replace = '''false'''
+replace = '''.notice === true && Math.random() < 0'''
 catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "is settled at once while its job runs, and after a restart or a notice that ran another run to Done, until the user answers" }
 
 [[mutant]]
 id = 'sessions: an input that is not a notice leaves the question of a session open'
 file = 'plugins/sessions/src/marks.ts'
 find = '''.notice === true'''
-replace = '''true'''
+replace = '''.notice === true || Math.random() >= 0'''
 catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "is settled at once while its job runs, and after a restart or a notice that ran another run to Done, until the user answers" }
 
 [[mutant]]

@@ -265,6 +265,9 @@ export const booted = (
     return { call, subscribe };
   });
 
+const waitFor = (tick: Effect.Effect<void>, holds: () => boolean): Effect.Effect<void> =>
+  Effect.suspend(() => (holds() ? Effect.void : Effect.andThen(tick, waitFor(tick, holds))));
+
 // A directory to run pico on, one after another, on a clock the test moves.
 export const world = (from = newYear) =>
   Effect.gen(function* () {
@@ -285,6 +288,10 @@ export const world = (from = newYear) =>
       sleeping,
       // Time for what should not happen to happen.
       quiet: Effect.repeat(tick, { times: 30 }),
+      tick,
+      // Answers once the state holds: wait on what has to have happened, such as the items a reader
+      // was given, and use quiet only for what should not happen.
+      waitFor: (holds: () => boolean): Effect.Effect<void> => waitFor(tick, holds),
       sql: sqlIn(dir),
       query: queryIn(dir),
       rows: rowsIn(dir),

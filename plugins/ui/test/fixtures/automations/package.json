@@ -1,0 +1,13 @@
+{
+  "name": "@acme/automations",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@usepico/automation": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "effect": "catalog:"
+  }
+}

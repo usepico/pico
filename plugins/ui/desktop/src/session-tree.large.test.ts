@@ -60,7 +60,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           });
 
         yield* promise(() => sidebarToggle(window).click());
-        expect(yield* texts(window.page.getByRole("menuitemradio"))).toStrictEqual([tree]);
+        expect(yield* texts(window.page.getByRole("menuitemradio"))).toStrictEqual([
+          "Automations",
+          tree,
+        ]);
         yield* promise(() => window.page.keyboard.press("Escape"));
         yield* pickSidebar(window, tree);
         yield* openFromMenu(window, 0, phones);

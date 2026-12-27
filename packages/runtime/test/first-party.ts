@@ -11,6 +11,7 @@ const plugins = [
   "ask",
   "automation",
   "automation-tools",
+  "automation-ui",
   "base",
   "compaction",
   "completion",

@@ -200,6 +200,20 @@
         "@usepico/models": "workspace:*",
       },
     },
+    "plugins/automation-ui": {
+      "name": "@usepico/automation-ui",
+      "dependencies": {
+        "@usepico/automation": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "@usepico/ulid": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
     "plugins/base": {
       "name": "@usepico/base",
       "dependencies": {
@@ -870,6 +884,14 @@
         "happy-dom": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/automations": {
+      "name": "@acme/automations",
+      "dependencies": {
+        "@usepico/automation": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/bad-ui": {
       "name": "@acme/bad-ui",
       "dependencies": {
@@ -1181,6 +1203,8 @@
     "vitest": "5.1.2",
   },
   "packages": {
+    "@acme/automations": ["@acme/automations@workspace:plugins/ui/test/fixtures/automations"],
+
     "@acme/bad-ui": ["@acme/bad-ui@workspace:plugins/ui/test/fixtures/bad-ui"],
 
     "@acme/bare-ui": ["@acme/bare-ui@workspace:plugins/ui/test/fixtures/bare-ui"],
@@ -1760,6 +1784,8 @@
     "@usepico/automation": ["@usepico/automation@workspace:plugins/automation"],
 
     "@usepico/automation-tools": ["@usepico/automation-tools@workspace:plugins/automation-tools"],
+
+    "@usepico/automation-ui": ["@usepico/automation-ui@workspace:plugins/automation-ui"],
 
     "@usepico/base": ["@usepico/base@workspace:plugins/base"],
 

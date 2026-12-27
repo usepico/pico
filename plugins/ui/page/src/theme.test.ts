@@ -98,7 +98,7 @@ describe("the window's theme", () => {
         yield* settled(() => property("--card").includes("#eee8d5"));
         expect(property("--card")).toBe("light-dark(#eee8d5, #073642)");
         expect(property("--acme-solarized-ui-glow")).toBe("#b58900");
-        expect(property("--background")).toBe("light-dark(#ffffff, #09090b)");
+        expect(property("--background")).toBe("light-dark(#ffffff, #131316)");
         expect(pluginStyles()).toStrictEqual([
           ["acme/hover-ui", ".acme_hover-ui__0_row:hover{background:var(--muted)}"],
           ["acme/solarized-ui", ".acme_solarized-ui__0_row{color:var(--primary)}"],
@@ -106,7 +106,7 @@ describe("the window's theme", () => {
 
         yield* SubscriptionRef.set(lists, [loaded("acme/plain-ui", {})]);
         yield* settled(() => !property("--card").includes("#eee8d5"));
-        expect(property("--card")).toBe("light-dark(#f4f4f5, #18181b)");
+        expect(property("--card")).toBe("light-dark(#f7f7f9, #1b1b1f)");
         expect(property("--acme-solarized-ui-glow")).toBe("");
         expect(pluginStyles()).toStrictEqual([]);
         yield* Scope.close(scope, Exit.void);

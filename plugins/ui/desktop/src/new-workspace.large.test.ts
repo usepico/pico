@@ -4,10 +4,10 @@ import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
 import { drawn, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
-import { attach, statusOf } from "../test/drafts.ts";
+import { attach } from "../test/drafts.ts";
 import { droppingProxy } from "../test/dropping-proxy.ts";
 import { BuiltApp } from "../test/electron.ts";
-import { launch, promise, settled } from "../test/layout-window.ts";
+import { launch, promise, settled, statusOf } from "../test/layout-window.ts";
 import {
   betweenPico,
   chooseModel,

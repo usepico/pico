@@ -11,6 +11,7 @@ import {
   sessionRow,
   settled,
   showsPanels,
+  statusOf,
   texts,
 } from "../test/layout-window.ts";
 import {
@@ -117,9 +118,6 @@ const clickSession = (window: Window, session: string) =>
 
 const shownWithin = (window: Window, session: string, text: string, timeout: number) =>
   promise(() => rowsOf(window, session).filter({ hasText: text }).first().waitFor({ timeout }));
-
-const statusOf = ({ page }: Window) =>
-  promise(() => page.locator("#root").getByRole("status").innerText());
 
 // Every message the window's console gets from now on.
 const consoleOf = ({ page }: Window) =>

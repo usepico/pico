@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
+import { Theme } from "@usepico/ui/client";
 import type { Home } from "@usepico/ui-page/home";
 import { currentRoute, type Waiting } from "../launch.ts";
 
@@ -60,7 +61,14 @@ const contentSecurityPolicy = [
   "style-src 'unsafe-inline'",
 ].join("; ");
 
-// The colors are those of pico/ui's default theme.
+const color = (token: string) => {
+  const value = Theme.defaults[token];
+  if (value === undefined) throw new Error(`pico/ui's default theme has no ${token}`);
+  return `light-dark(${value.light}, ${value.dark})`;
+};
+
+// The colors are those of pico/ui's default theme. The band at the top is as high as the window's
+// strip and drags the window where the system draws no title bar.
 export const waitingPage = `<!doctype html>
 <html lang="en">
   <head>
@@ -70,14 +78,17 @@ export const waitingPage = `<!doctype html>
     <style>
       :root { color-scheme: light dark; }
       html, body { height: 100%; margin: 0; }
-      body { display: grid; place-content: center; padding: 24px; box-sizing: border-box; font: 14px/1.6 ui-sans-serif, system-ui, sans-serif; background: light-dark(#ffffff, #09090b); color: light-dark(#09090b, #fafafa); }
+      body { display: grid; place-content: center; padding: 44px 24px 24px; box-sizing: border-box; font: 14px/1.6 ui-sans-serif, system-ui, sans-serif; background: ${color("sidebar")}; color: ${color("foreground")}; }
+      #drag { position: fixed; inset: 0 0 auto; height: 44px; }
+      [data-title-bar="overlay"] #drag { -webkit-app-region: drag; }
       main { max-width: 560px; }
       h1 { margin: 0 0 8px; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
-      p { margin: 0; color: light-dark(#6b6b74, #a1a1aa); }
-      code { padding: 2px 6px; border-radius: 4px; background: light-dark(#f4f4f5, #27272a); color: light-dark(#09090b, #fafafa); font: 13px ui-monospace, monospace; overflow-wrap: anywhere; user-select: all; }
+      p { margin: 0; color: ${color("muted-foreground")}; }
+      code { padding: 2px 6px; border-radius: 4px; background: ${color("muted")}; color: ${color("foreground")}; font: 13px ui-monospace, monospace; overflow-wrap: anywhere; user-select: all; }
     </style>
   </head>
   <body>
+    <div id="drag"></div>
     <main role="status">
       <h1 id="why"></h1>
       <p id="run" hidden>Run <code id="command"></code> in a terminal. This window then opens pico by itself.</p>

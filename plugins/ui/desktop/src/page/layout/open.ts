@@ -1,3 +1,4 @@
+import type { ShownTab } from "@usepico/ui/client";
 import type { OpenRequest } from "@usepico/ui-page/front-end";
 
 export interface PanelState {
@@ -29,6 +30,19 @@ export const inOrder = <T extends { readonly id: string }>({
   ...tabs.filter((tab) => tab.id === active),
   ...tabs.filter((tab) => tab.id !== active).toReversed(),
 ];
+
+// The tabs of the Panels as a plugin sees them, in that order.
+export const shownIn = (
+  panels: ReadonlyArray<{
+    readonly active: string | undefined;
+    readonly tabs: ReadonlyArray<{
+      readonly id: string;
+      readonly feature: string;
+      readonly props: ShownTab["props"];
+    }>;
+  }>,
+): ReadonlyArray<ShownTab> =>
+  panels.flatMap(inOrder).map(({ feature, props }) => ({ feature, props }));
 
 // Where Layout.open puts a tab in the current Space, whose Panels come most recently focused first.
 // into is the Panel whose + menu asked, if one did. reuse takes a tab of the same Feature, and

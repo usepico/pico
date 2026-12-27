@@ -20,6 +20,8 @@
       "@effect/tsgo": "0.74.4",
       "@effect/vitest": "4.2.0",
       "@effect/wa-sqlite": "0.1.2",
+      "@fontsource-variable/geist-mono": "6.0.0",
+      "@fontsource-variable/onest": "6.0.0",
       "@mozilla/readability": "0.6.0",
       "@noble/ciphers": "2.4.0",
       "@noble/curves": "2.4.0",

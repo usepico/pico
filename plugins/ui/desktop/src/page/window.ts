@@ -19,8 +19,8 @@ const elementById = (id: string) => {
   return element;
 };
 
-// Shows pico/ui's default theme at once, then the Spaces, Panels and tabs in #layout, the shell's
-// status in #root, and the theme and stylesheets of the plugins.
+// Shows pico/ui's default theme at once, then the Spaces, Panels and tabs in #layout, the connection
+// line in #root, at the end of the strip, and the theme and stylesheets of the plugins.
 export const launchWindow = ({
   importEntry,
   store,
@@ -38,7 +38,7 @@ export const launchWindow = ({
       Effect.map(Effect.all([Queue.unbounded<OpenRequest>(), shownTabs]), ([requests, tabs]) =>
         Layer.mergeAll(
           BrowserHost.mount(Shell, {}, root),
-          Layer.effectDiscard(showLayout(layout, requests, tabs)),
+          Layer.effectDiscard(showLayout(layout, requests, tabs, root)),
           Layer.effectDiscard(showTheme(document.documentElement, written)),
         ).pipe(
           Layer.provide(
@@ -59,7 +59,13 @@ export const launchWindow = ({
   ).pipe(
     Effect.catchCause((cause) =>
       Effect.sync(() => {
-        root.textContent = `pico could not start: ${Cause.pretty(cause)}`;
+        const failure = document.createElement("p");
+        failure.className = "pico-failure";
+        failure.setAttribute("role", "alert");
+        failure.textContent = `pico could not start: ${Cause.pretty(cause)}`;
+        const bar = document.createElement("div");
+        bar.className = "pico-bar";
+        layout.replaceChildren(bar, failure);
       }),
     ),
     Effect.runFork,

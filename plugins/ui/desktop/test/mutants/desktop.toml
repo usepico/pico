@@ -16,7 +16,7 @@ id = 'desktop main: the page scheme cannot fetch'
 file = 'plugins/ui/desktop/src/main/start.ts'
 find = 'supportFetchAPI: true'
 replace = 'supportFetchAPI: false'
-catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows Connected within 5 s of launch, Disconnected within 5 s of pico/server stopping, and Connected again within 5 s of it starting on another port, by itself' }
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows no line within 5 s of launch, a line that says Disconnected and why within 5 s of pico/server stopping, and none again within 5 s of it starting on another port, by itself' }
 
 [[mutant]]
 id = 'desktop launch: the page is not told where pico/server is'
@@ -30,7 +30,7 @@ id = 'desktop page: the service reads server.json from another origin'
 file = 'plugins/ui/desktop/src/page/window.ts'
 find = 'origin: location.origin,'
 replace = 'origin: "app://elsewhere",'
-catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows Connected within 5 s of launch, Disconnected within 5 s of pico/server stopping, and Connected again within 5 s of it starting on another port, by itself' }
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows no line within 5 s of launch, a line that says Disconnected and why within 5 s of pico/server stopping, and none again within 5 s of it starting on another port, by itself' }
 
 [[mutant]]
 id = 'desktop server file: an unreadable server.json reads as missing'
@@ -40,32 +40,11 @@ replace = ': Effect.fail(failed(path, "NotFound")),'
 catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'explains each server.json it cannot use: missing, damaged, unreadable, or naming a port where no websocket opens' }
 
 [[mutant]]
-id = 'desktop api: writing the probe leaves the shown probe stale'
-file = 'plugins/ui/desktop/src/page/api.ts'
-find = 'invalidates: () => [Probe],'
-replace = 'invalidates: () => [],'
-catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows the connection state with its reason, and writes a new probe to the device store and shows it' }
-
-[[mutant]]
-id = 'desktop front end: the probe is written under another key'
-file = 'plugins/ui/desktop/src/page/service/front-end.ts'
-find = 'store.set(probeKey,'
-replace = 'store.set(`${probeKey}-other`,'
-catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows the connection state with its reason, and writes a new probe to the device store and shows it' }
-
-[[mutant]]
 id = 'desktop view: a lost connection hides its reason'
 file = 'plugins/ui/desktop/src/page/view/shell.ts'
-find = 'return [h.p.attr("role", "status").children("Disconnected"), h.p(state.reason)];'
-replace = 'return [h.p.attr("role", "status").children("Disconnected")];'
-catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'labels each connection state, and says why it is disconnected' }
-
-[[mutant]]
-id = 'desktop view: a failed probe write is not shown'
-file = 'plugins/ui/desktop/src/page/view/shell.ts'
-find = 'FailedWriteProbe: ($, { reason }) => $.evolve({ writeFailure: reason }),'
-replace = 'FailedWriteProbe: ($) => $.model,'
-catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows the stored probe or why it cannot be read, and why writing a new one failed' }
+find = 'return `Disconnected: ${state.reason}`;'
+replace = 'return "Disconnected";'
+catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows a line while the connection is not up, with why it is disconnected, and none while connected' }
 
 [[mutant]]
 id = 'desktop main: --background still shows the window'
@@ -330,7 +309,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/service/layout-store.test.ts', t
 [[mutant]]
 id = 'desktop layout: the current Space is not scrolled into view'
 file = 'plugins/ui/desktop/src/page/layout/strip.ts'
-find = '''  pressed?.scrollIntoView({ block: "nearest", inline: "nearest" });
+find = '''  keepInView();
+  new ResizeObserver(keepInView).observe(chips);
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'keeps the new-Space button and the current Space in view when more Spaces than fit, and scrolls the strip to switch, close and drop on the others' }
@@ -345,8 +325,8 @@ catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vit
 [[mutant]]
 id = 'desktop layout: the Space strip does not scroll'
 file = 'plugins/ui/desktop/src/shell.ts'
-find = 'padding: 2px; overflow-x: auto;'
-replace = 'padding: 2px; overflow-x: hidden;'
+find = 'gap: 2px; overflow-x: auto;'
+replace = 'gap: 2px; overflow-x: hidden;'
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'keeps the new-Space button and the current Space in view when more Spaces than fit, and scrolls the strip to switch, close and drop on the others' }
 
 [[mutant]]
@@ -366,7 +346,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 [[mutant]]
 id = 'desktop window: the layout is not shown'
 file = 'plugins/ui/desktop/src/page/window.ts'
-find = '''          Layer.effectDiscard(showLayout(layout, requests, tabs)),
+find = '''          Layer.effectDiscard(showLayout(layout, requests, tabs, root)),
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
@@ -419,7 +399,7 @@ id = "desktop theme: pico/ui's color tokens are not registered as colors"
 file = 'plugins/ui/desktop/src/page/window.ts'
 find = '  registerColors();'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the page, the user's message and the session tree" }
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the canvas, a Panel, the user's message and the session tree" }
 
 [[mutant]]
 id = 'desktop theme: the window never runs the theme hook'
@@ -431,9 +411,9 @@ catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vite
 [[mutant]]
 id = 'desktop shell: the page background is not the background token'
 file = 'plugins/ui/desktop/src/shell.ts'
-find = 'background: var(--background); color: var(--foreground); display: flex;'
+find = 'background: var(--sidebar); color: var(--foreground); display: flex;'
 replace = 'background: var(--card); color: var(--foreground); display: flex;'
-catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the page, the user's message and the session tree" }
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the canvas, a Panel, the user's message and the session tree" }
 
 [[mutant]]
 id = "desktop menu: a broken plugin's problem looks like a notice"
@@ -463,13 +443,6 @@ file = 'plugins/ui/desktop/src/page/service/server-file.ts'
 find = 'Effect.fail({ message: launch.problem })'
 replace = 'Effect.fail({ message: "" })'
 catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'shows why it cannot tell where pico/server is, and never tries' }
-
-[[mutant]]
-id = 'desktop view: a connection on no port names an undefined one'
-file = 'plugins/ui/desktop/src/page/view/shell.ts'
-find = 'state.port !== undefined && h.p'
-replace = 'h.p'
-catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'names no port for a connection that is on none' }
 
 [[mutant]]
 id = "desktop front end: what every home's plugins and drafts keep is under the same keys"
@@ -535,7 +508,7 @@ catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vi
 [[mutant]]
 id = "desktop sidebar: it starts at another width"
 file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
-find = 'initialSize: 264'
+find = 'initialSize: 268'
 replace = 'initialSize: 300'
 catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "is 264 px wide beside the Panels whatever the window's width, drags between 220 and 420 px, gives its room to the Panels while hidden, and comes back after a quit as it was left, shown or hidden" }
 
@@ -549,7 +522,7 @@ catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vi
 [[mutant]]
 id = "desktop sidebar: it drags as wide as the user likes"
 file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
-find = 'maximumSize: 420'
+find = 'maximumSize: 424'
 replace = 'maximumSize: 4200'
 catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "is 264 px wide beside the Panels whatever the window's width, drags between 220 and 420 px, gives its room to the Panels while hidden, and comes back after a quit as it was left, shown or hidden" }
 
@@ -598,8 +571,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 [[mutant]]
 id = "desktop sidebar: it keeps the name of the one it replaced"
 file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
-find = '        name.textContent = changed.title;'
-replace = '        name.textContent ||= changed.title;'
+find = '        label.textContent = changed.title ?? "";'
+replace = '        label.textContent ||= changed.title ?? "";'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "is picked from the button's menu among the Features plugins offer that need no props, shows apart from the Panels, and changes to another from the menu of its name, which checks the one shown" }
 
 [[mutant]]
@@ -642,7 +615,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 [[mutant]]
 id = "desktop sidebar: focus is lost when it hides"
 file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
-find = '      if (tookFocus.includes(true)) (button.hidden ? chip : button)?.focus();'
+find = '      if (tookFocus) (button.hidden ? chip : button)?.focus();'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
 
@@ -698,8 +671,8 @@ catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vi
 [[mutant]]
 id = "desktop layout: the window has no sidebar button"
 file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = 'bar.append(sidebars.button, strip);'
-replace = 'bar.append(strip);'
+find = 'bar.append(sidebars.button, strip, status);'
+replace = 'bar.append(strip, status);'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "is picked from the button's menu among the Features plugins offer that need no props, shows apart from the Panels, and changes to another from the menu of its name, which checks the one shown" }
 
 [[mutant]]
@@ -749,8 +722,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title 
 [[mutant]]
 id = "desktop front end: the main process gets no answer from the page"
 file = 'plugins/ui/desktop/src/page/service/front-end.ts'
-find = 'Layer.mergeAll(probe, writeProbe, Closing)'
-replace = 'Layer.mergeAll(probe, writeProbe)'
+find = 'Closing.pipe('
+replace = 'Layer.empty.pipe('
 catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout and its drafts are both written, and has no answer once its services are gone" }
 
 [[mutant]]
@@ -960,8 +933,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = 
 [[mutant]]
 id = "desktop: a long title pushes the button that closes its tab out of the Panel"
 file = 'plugins/ui/desktop/src/shell.ts'
-find = '.dv-tab { max-width: 220px; }'
-replace = '.dv-tab { max-width: none; }'
+find = 'height: 30px; max-width: 220px;'
+replace = 'height: 30px; max-width: none;'
 catcher = { test = 'plugins/ui/desktop/src/session-tree.large.test.ts', harness = 'vitest-large', title = "opens in a tab beside the sidebar that offers the tree, then in the place of the last conversation, whose draft and image are there again after a click back, whichever tab has focus, and takes no other tab's place, the tree's own in a Panel included" }
 
 [[mutant]]
@@ -1115,7 +1088,7 @@ id = "page: the database worker's entry is another module"
 file = 'plugins/ui/page/src/device-db-files.ts'
 find = '''/worker.ts`'''
 replace = '''/element.ts`'''
-catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'keeps a probe written to the device database across a quit and a relaunch' }
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'shows after a quit and relaunch the same Spaces, Panels, sizes, tabs and current Space, and sends pico/server no layout' }
 
 [[mutant]]
 id = "desktop routes: a page whose index.html cannot be read leaves the window blank"
@@ -1123,3 +1096,147 @@ file = 'plugins/ui/desktop/src/main/routes.ts'
 find = 'return problem(`page/${current.value.page}/desktop/index.html`, errorCode(error));'
 replace = 'return { _tag: "Page", current: current.value, html: new Uint8Array() };'
 catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "answers current.json with the page and the plugins of the last ready start, and while there is no page to open serves one that waits, and says why and what to run" }
+
+[[mutant]]
+id = 'desktop view: a connected window still shows a line'
+file = 'plugins/ui/desktop/src/page/view/shell.ts'
+find = '''
+    case "Connected":
+      return undefined;'''
+replace = '''
+    case "Connected":
+      return "Connected";'''
+catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows a line while the connection is not up, with why it is disconnected, and none while connected' }
+
+[[mutant]]
+id = 'desktop shell: the connection line shows at once'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = 'animation: pico-late 0s linear 1s backwards;'
+replace = 'animation: pico-late 0s linear 0s backwards;'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'keeps the connection line hidden for its first second without a connection and shows it then' }
+
+[[mutant]]
+id = 'desktop main: every platform hides its title bar'
+file = 'plugins/ui/desktop/src/bridge.ts'
+find = 'platform === "darwin"'
+replace = 'platform !== ""'
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "hides the title bar of its window on macOS, with the system's buttons over the page, and keeps the system's title bar on Windows and Linux" }
+
+[[mutant]]
+id = 'desktop layout: the sidebar name is always a menu button'
+file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+find = '(offered?.length ?? 0) > 1'
+replace = '(offered?.length ?? 0) > 0'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 'names itself with a plain title while one sidebar is offered, and with the button of the menu of sidebars while two or more are' }
+
+[[mutant]]
+id = 'desktop layout: a Space whose sidebar is hidden is laid out as if it showed one'
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = 'saved === undefined || !showedSidebar(saved.dock)'
+replace = 'saved === undefined'
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'shows after a quit and relaunch the same Spaces, Panels, sizes, tabs and current Space, and sends pico/server no layout' }
+
+[[mutant]]
+id = 'desktop shell: the title bar drag rules apply on every platform'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''[data-title-bar="overlay"] :is(.pico-sidebar-toggle'''
+replace = '''body :is(.pico-sidebar-toggle'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "marks its page for a title bar drawn over it on macOS alone, and drags the window by the strip's empty part there and nowhere else" }
+
+[[mutant]]
+id = 'desktop shell: the strip keeps no room to drag by'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''align-items: center; padding-right: 40px; }'''
+replace = '''align-items: center; padding-right: 0px; }'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = 'keeps the connection line in view and 40 px of the strip to drag the window by, with 12 Spaces at 800 x 600, connected or not' }
+
+[[mutant]]
+id = 'desktop shell: the connection line shares what the Spaces leave'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''.pico-connection { flex: none;'''
+replace = '''.pico-connection { flex: 1;'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = 'keeps the connection line in view and 40 px of the strip to drag the window by, with 12 Spaces at 800 x 600, connected or not' }
+
+[[mutant]]
+id = 'desktop shell: a tab does not shrink'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''.pico-docks .dv-tab { flex: 0 1 auto;'''
+replace = '''.pico-docks .dv-tab { flex: 0 0 auto;'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "shrinks the tabs of a Panel, the active one last, to 44 px each before cutting one or offering dockview's menu of tabs, at 800 x 600" }
+
+[[mutant]]
+id = 'desktop waiting page: no band at the top to drag the window by'
+file = 'plugins/ui/desktop/src/main/waiting.ts'
+find = '''#drag { position: fixed; inset: 0 0 auto; height: 44px; }'''
+replace = '''#drag { position: fixed; inset: 0 0 auto; height: 0px; }'''
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows the page that waits on the canvas color, with its text below a band as high as the strip that drags the window' }
+
+[[mutant]]
+id = 'desktop page: the start failure has no band at its top'
+file = 'plugins/ui/desktop/src/page/window.ts'
+find = '''bar.className = "pico-bar";'''
+replace = '''bar.className = "";'''
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'says the device database could not open, rather than staying blank, when another window of the app holds it' }
+
+[[mutant]]
+id = 'desktop shell: the head of a Panel covers its ring in dark'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''--dv-tabs-and-actions-container-background-color: transparent;'''
+replace = '''--dv-tabs-and-actions-container-background-color: var(--background);'''
+catcher = { test = 'plugins/ui/desktop/src/paint.large.test.ts', harness = 'vitest-large', title = "draws the edge of a Panel at the four sides as the prototype does in each appearance: a ring inside in dark, a ring and shadow outside in light" }
+
+[[mutant]]
+id = 'desktop shell: the Panels clip their ring and shadow in light'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''.dv-view-container .dv-view { overflow: visible; }'''
+replace = '''.dv-view-container .dv-view { overflow: auto; }'''
+catcher = { test = 'plugins/ui/desktop/src/paint.large.test.ts', harness = 'vitest-large', title = "draws the edge of a Panel at the four sides as the prototype does in each appearance: a ring inside in dark, a ring and shadow outside in light" }
+
+[[mutant]]
+id = 'desktop shell: a menu item focused by keyboard has no outline'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''.pico-menu-item:is(:hover, :focus) { background: var(--pico-hover); }'''
+replace = '''.pico-menu-item:is(:hover, :focus) { background: var(--pico-hover); outline: none; }'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "draws the menu with the prototype's shadow in each appearance, the chosen sidebar's check at the end of its row, and the menu popping in unless motion is reduced" }
+
+[[mutant]]
+id = 'desktop shell: the ring of the close button of a Space is the ring token'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''.pico-bar *:focus-visible { outline: 2px solid var(--foreground);'''
+replace = '''.pico-bar *:focus-visible { outline: 2px solid var(--ring);'''
+catcher = { test = 'plugins/ui/desktop/src/paint.large.test.ts', harness = 'vitest-large', title = "rings the close button of a Space, focused by keyboard, with 3:1 against the button's own background in each appearance" }
+
+[[mutant]]
+id = 'desktop shell: the close button of a Panel has no place of its own in the head'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''.pico-panel-close { opacity: 0; pointer-events: none; }'''
+replace = '''.pico-panel-close { opacity: 0; pointer-events: none; position: absolute; right: 0; }'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "gives the close button of a Panel a place of its own beside dockview's menu of tabs and the + button of a lone long title, so a click on the menu opens it and closes no Panel, and one on the button closes it" }
+
+[[mutant]]
+id = 'desktop shell: the title of a Space runs under its close button'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''.pico-space:has(.pico-space-close) .pico-space-title { padding-right: 28px; }'''
+replace = '''.pico-space:has(.pico-space-close) .pico-space-title { padding-right: 12px; }'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "shows a Space's or a tab's close button on hover or keyboard focus and not after a click, with the title of a Space clear of it, and a Panel's on the hover of its head alone, with a cross on a tab as large as the one on a Space" }
+
+[[mutant]]
+id = 'desktop sidebar controls: focus is lost with the name that was a button'
+file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+find = '''if (tookFocus) (button.hidden'''
+replace = '''if (false) (button.hidden'''
+catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = 'gives the focus to its button when the name it had focus on stops being a button with the menu closed, as the sidebars offered drop from two to one' }
+
+[[mutant]]
+id = 'desktop preload: the title bar mark is set on the other platforms'
+file = 'plugins/ui/desktop/src/main/preload.ts'
+find = 'if (hasOverlayTitleBar(process.platform))'
+replace = 'if (!hasOverlayTitleBar(process.platform))'
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "marks its page for a title bar drawn over it on macOS alone, and drags the window by the strip's empty part there and nowhere else" }
+
+[[mutant]]
+id = 'desktop layout: a plugin is told the tabs of a Panel in their order of creation'
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = 'panels.flatMap(inOrder).map('
+replace = 'panels.flatMap(({ tabs }) => tabs).map('
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "is the tabs of each Panel of the current Space, the active one first, beside those of other Spaces, from the restored layout on, and never without a tab that is there before and after a change" }

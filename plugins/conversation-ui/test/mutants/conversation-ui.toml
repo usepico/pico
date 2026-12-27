@@ -256,7 +256,7 @@ id = "conversation-ui: the user's message is not a bubble"
 file = 'plugins/conversation-ui/src/ui/user-row.ts'
 find = 'h.p.class(styles.bubble).children(text)'
 replace = 'h.p.class(styles.user).children(text)'
-catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the page, the user's message and the session tree" }
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the canvas, a Panel, the user's message and the session tree" }
 
 [[mutant]]
 id = "conversation-ui: the user's bubble is not on the card color"

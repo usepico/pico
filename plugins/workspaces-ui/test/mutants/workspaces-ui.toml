@@ -137,7 +137,7 @@ id = 'workspaces-ui: a session row has no style of its own'
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
 find = '      .class(styles.session)'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the page, the user's message and the session tree" }
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the canvas, a Panel, the user's message and the session tree" }
 
 [[mutant]]
 id = 'workspaces-ui: a hovered session row is not on the muted color'
@@ -150,7 +150,7 @@ replace = '''
 .session:hover {
   background: var(--accent);
 '''
-catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the page, the user's message and the session tree" }
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the canvas, a Panel, the user's message and the session tree" }
 
 [[mutant]]
 id = "workspaces-ui: the tree is offered as no sidebar"

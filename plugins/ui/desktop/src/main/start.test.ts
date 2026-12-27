@@ -91,6 +91,41 @@ describe("the desktop app's main process", () => {
     expect(await launched([], "darwin")).toStrictEqual({ events: ["ready"], show: [true] });
   });
 
+  it("hides the title bar of its window on macOS, with the system's buttons over the page, and keeps the system's title bar on Windows and Linux", async () => {
+    const titleBars = [];
+    for (const platform of ["darwin", "win32", "linux"] as const) {
+      const electron = fakeElectron([]);
+      await start(electron.parts, {
+        argv: [],
+        env: { PICO_HOME: "/homes/a" },
+        dir: "/app",
+        platform,
+      });
+      const [{ titleBarStyle, titleBarOverlay, trafficLightPosition } = {}] = electron.windows;
+      titleBars.push({ platform, titleBarStyle, titleBarOverlay, trafficLightPosition });
+    }
+    expect(titleBars).toStrictEqual([
+      {
+        platform: "darwin",
+        titleBarStyle: "hidden",
+        titleBarOverlay: true,
+        trafficLightPosition: { x: 16, y: 14 },
+      },
+      {
+        platform: "win32",
+        titleBarStyle: undefined,
+        titleBarOverlay: undefined,
+        trafficLightPosition: undefined,
+      },
+      {
+        platform: "linux",
+        titleBarStyle: undefined,
+        titleBarOverlay: undefined,
+        trafficLightPosition: undefined,
+      },
+    ]);
+  });
+
   it("lets the window open its own page again, and leave it for no other", async () => {
     const electron = fakeElectron([]);
     await start(electron.parts, {

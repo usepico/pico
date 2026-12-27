@@ -13,6 +13,7 @@ import {
   promise,
   requestsSent,
   settled,
+  statusOf,
 } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, reading, scriptOn, startDaemon } from "../test/pico.ts";
 
@@ -72,9 +73,6 @@ const workOf = ({ page }: Window, nth: number) =>
 
 const shown = (work: Locator) =>
   promise(() => work.locator("img").waitFor({ state: "attached", timeout: 10_000 }));
-
-const statusOf = ({ page }: Window) =>
-  promise(() => page.locator("#root").getByRole("status").innerText());
 
 // The picture's natural size, the size it is drawn at, how wide the row is, whether the conversation
 // scrolls sideways, and the colors at its corners from the top left to the bottom right.

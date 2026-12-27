@@ -134,7 +134,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(detailsAsked(crossed.sent)).toStrictEqual([{ session: s1, seqs: [4, 5, 6, 7] }]);
 
         yield* daemon.stop;
-        const status = window.page.locator("#root").getByRole("status").first();
+        const status = window.page.locator("#root");
         yield* promise(() => status.filter({ hasText: "Disconnected" }).waitFor());
         yield* click(second, /^Worked for/u);
         yield* click(second, "bash");

@@ -239,3 +239,61 @@ export const onlyPluginData = (sent: ReadonlyArray<string>) =>
   expect(new Set(sent)).toStrictEqual(
     new Set(["Call pico/daemon/plugins", "Subscribe acme/todo/watch"]),
   );
+
+// What the window says of its connection: its line at the end of the strip is empty while connected, and
+// the strip is there once the layout is shown.
+export const statusOf = ({ page }: Window) =>
+  promise(async () => {
+    await page.locator(".pico-bar").waitFor();
+    const line = (await page.locator("#root").textContent()) ?? "";
+    return line === ""
+      ? "Connected"
+      : line.startsWith("Disconnected")
+        ? "Disconnected"
+        : "Connecting";
+  });
+
+// The longest run of points, from the sidebar toggle to the window's right edge along the middle of the
+// strip, that drag the window: the strip's drag region less the rectangles of its no-drag elements,
+// each cut to the boxes around it that clip their overflow.
+export const dragRun = ({ page }: Window) =>
+  promise(() =>
+    page.evaluate(() => {
+      const bar = document.querySelector(".pico-bar");
+      const toggle = document.querySelector(".pico-sidebar-toggle");
+      if (bar === null) throw new Error("the window has no strip");
+      const region = (element: Element) =>
+        getComputedStyle(element).getPropertyValue("-webkit-app-region");
+      const middle = bar.getBoundingClientRect().top + bar.getBoundingClientRect().height / 2;
+      const blocked = [...bar.querySelectorAll("*")]
+        .filter(
+          (element) =>
+            region(element) === "no-drag" &&
+            (element.parentElement === null || region(element.parentElement) !== "no-drag"),
+        )
+        .map((element) => {
+          let { left, right, top, bottom } = element.getBoundingClientRect();
+          for (let up = element.parentElement; up !== null; up = up.parentElement) {
+            if (getComputedStyle(up).overflowX === "visible") continue;
+            const clip = up.getBoundingClientRect();
+            left = Math.max(left, clip.left);
+            right = Math.min(right, clip.right);
+          }
+          return { left, right, top, bottom };
+        });
+      let longest = 0;
+      let run = 0;
+      const start =
+        toggle === null || (toggle as HTMLElement).hidden
+          ? 0
+          : toggle.getBoundingClientRect().right;
+      for (let x = Math.ceil(start); x < innerWidth; x += 1) {
+        const covered = blocked.some(
+          (box) => box.left <= x && x < box.right && box.top <= middle && middle <= box.bottom,
+        );
+        run = covered || region(bar) !== "drag" ? 0 : run + 1;
+        longest = Math.max(longest, run);
+      }
+      return longest;
+    }),
+  );

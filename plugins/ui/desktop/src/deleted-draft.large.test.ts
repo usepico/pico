@@ -128,7 +128,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* startDaemon(home);
         yield* settled(statusOf(window), (status) => status === "Connected");
         yield* promise(() => window.page.reload());
-        yield* promise(() => newPage(window).unsent.waitFor());
+        yield* settled(
+          promise(() => newPage(window).unsent.count()),
+          (shown) => shown > 0,
+        );
         yield* Effect.sleep("3 seconds");
         expect(yield* idsOf(home.home)).toStrictEqual([]);
         expect(home.requests).toHaveLength(0);

@@ -1,93 +1,24 @@
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
 import * as Component from "effect/ui/Component";
 import * as Mount from "effect/ui/Mount";
-import * as Query from "effect/ui/Query";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import { SessionId } from "@usepico/transcript/api";
-import { Drafts, isMod, Layout, Tabs } from "@usepico/ui/client";
+import { isMod, Layout } from "@usepico/ui/client";
 import { Conversation, NewWorkspace } from "@usepico/conversation-ui/api";
-import { newUlid } from "@usepico/ulid";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import { SessionTree } from "../api.ts";
-import { hasWorkspace, newSession } from "../new-session.ts";
+import { hasWorkspace } from "../new-session.ts";
 import { type DraftNode, type SessionGroup, type SessionNode, treeOf } from "../tree.ts";
+import { BeginIn, Current, Discard, Discarded, New, Restore } from "./commands.ts";
 import { DraftRows, Lists } from "./draft-rows.ts";
+import { icon } from "./icons.ts";
 import styles from "./tree.module.css";
-
-class Discarded extends Query.StreamService<Discarded>()("pico/workspaces-ui/Discarded", {
-  success: Schema.Array(SessionId),
-}) {}
-
-export const discarded = Discarded.toLayer(
-  Drafts.useSync(
-    (drafts) => () => Stream.map(drafts.discarded, (all) => all.map(({ session }) => session)),
-  ),
-);
-
-class New extends Command.Service<New>()("pico/workspaces-ui/New", {
-  success: Schema.NullOr(SessionId),
-}) {}
-
-class BeginIn extends Command.Service<BeginIn>()("pico/workspaces-ui/BeginIn", {
-  args: { workspace: WorkspaceId },
-  success: SessionId,
-}) {}
-
-class Discard extends Command.Service<Discard>()("pico/workspaces-ui/Discard", {
-  args: { session: SessionId },
-  success: Schema.Boolean,
-}) {}
-
-class Restore extends Command.Service<Restore>()("pico/workspaces-ui/Restore", {
-  args: { session: SessionId },
-}) {}
-
-export const commands = Layer.mergeAll(
-  New.toLayer(
-    Effect.gen(function* () {
-      const tabs = yield* Tabs;
-      const open = yield* newSession;
-      return () =>
-        Effect.flatMap(Stream.runHead(tabs.all), (shown) =>
-          open(Option.match(shown, { onNone: () => [], onSome: ({ near }) => near })),
-        );
-    }),
-  ),
-  // The lists may not have the workspace yet, so nothing asks them for it.
-  BeginIn.toLayer(
-    Drafts.useSync(
-      (drafts) =>
-        ({ workspace }) =>
-          Effect.gen(function* () {
-            const session = SessionId.make(yield* newUlid);
-            yield* drafts.begin(session, workspace);
-            return session;
-          }),
-    ),
-  ),
-  Discard.toLayer(
-    Drafts.useSync(
-      (drafts) =>
-        ({ session }) =>
-          drafts.discard(session),
-    ),
-  ),
-  Restore.toLayer(
-    Drafts.useSync(
-      (drafts) =>
-        ({ session }) =>
-          drafts.restore(session),
-    ),
-  ),
-);
 
 const Where = Schema.Literals(["reuse", "beside"]);
 
@@ -136,23 +67,22 @@ const opener = (h: H, message: Parameters<typeof clicked>[0]) =>
       { preventDefault: true },
     );
 
-const openerOf = (h: H, session: SessionId, title: string) =>
-  opener(h, ({ where }) => TreeMessage.ClickedSession({ session, where })).attr(
-    "title",
-    `${title}\n${session}`,
-  );
+const openerOf = (h: H, session: SessionId, title: string, current: boolean) =>
+  opener(h, ({ where }) => TreeMessage.ClickedSession({ session, where }))
+    .attr("title", `${title}\n${session}`)
+    .attr("aria-current", current ? "true" : undefined);
 
-const sessionItem = (h: H, { id, title }: SessionNode) =>
+const sessionItem = (h: H, { id, title }: SessionNode, current: boolean) =>
   h.li
     .key(id)
     .children(
-      openerOf(h, id, title)
+      openerOf(h, id, title, current)
         .class(styles.session)
         .children(h.span.class(styles.name).children(title)),
     );
 
-const draftItem = (h: H, { id, name, sending }: DraftNode, restored: boolean) => {
-  const row = openerOf(h, id, name)
+const draftItem = (h: H, { id, name, sending }: DraftNode, restored: boolean, current: boolean) => {
+  const row = openerOf(h, id, name, current)
     .class(styles.session, styles.draft)
     .children(
       h.span.class(styles.name).children(name),
@@ -169,7 +99,7 @@ const draftItem = (h: H, { id, name, sending }: DraftNode, restored: boolean) =>
           .class(styles.discard)
           .attrs({ type: "button", "aria-label": `Discard draft ${name}` })
           .on("click", TreeMessage.ClickedDiscard({ session: id }))
-          .children("×"),
+          .children(icon(h, "x")),
     );
 };
 
@@ -177,20 +107,25 @@ const groupSection = (
   h: H,
   { key, name, drafts, sessions }: SessionGroup,
   restored: SessionId | null,
+  current: SessionId | null,
 ) =>
   h.section
     .key(key)
     .class(styles.group)
     .attr("aria-label", name)
     .children(
-      h.h2.class(styles.heading).children(name),
+      h.h2
+        .class(styles.heading)
+        .children(icon(h, "folder"), h.span.class(styles.headingName).children(name)),
       drafts.length + sessions.length === 0
         ? h.p.class(styles.note).children("No sessions")
         : h.ul
             .class(styles.sessions)
             .children(
-              ...drafts.map((node) => draftItem(h, node, node.id === restored)),
-              ...sessions.map((node) => sessionItem(h, node)),
+              ...drafts.map((node) =>
+                draftItem(h, node, node.id === restored, node.id === current),
+              ),
+              ...sessions.map((node) => sessionItem(h, node, node.id === current)),
             ),
     );
 
@@ -209,6 +144,7 @@ export const Tree = Html.component({
   queries: {
     lists: { query: Lists, args: () => ({}) },
     drafts: { query: DraftRows, args: () => ({}) },
+    current: { query: Current, args: () => ({}) },
     discarded: {
       query: Discarded,
       args: () => ({}),
@@ -285,11 +221,26 @@ export const Tree = Html.component({
             )
               .key("new")
               .class(styles.new)
-              .children(hasWorkspace(value.workspaces) ? "New session" : "New workspace"),
-            ...treeOf(
-              value,
-              AsyncResult.getOrElse(h.queries.drafts, () => ({ rows: [], titles: [] })),
-            ).map((group) => groupSection(h, group, restored)),
+              .children(
+                icon(h, "square-pen"),
+                hasWorkspace(value.workspaces) ? "New session" : "New workspace",
+              ),
+            h.div
+              .key("groups")
+              .class(styles.groups)
+              .children(
+                ...treeOf(
+                  value,
+                  AsyncResult.getOrElse(h.queries.drafts, () => ({ rows: [], titles: [] })),
+                ).map((group) =>
+                  groupSection(
+                    h,
+                    group,
+                    restored,
+                    AsyncResult.getOrElse(h.queries.current, () => null),
+                  ),
+                ),
+              ),
           ],
         }),
         creating !== null &&

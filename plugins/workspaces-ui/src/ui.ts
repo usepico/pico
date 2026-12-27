@@ -12,7 +12,8 @@ import { SessionTree, WorkspacesUi } from "./api.ts";
 import { conversationOf, discardLeft, hasWorkspace, newSession } from "./new-session.ts";
 import type { SessionLists } from "./tree.ts";
 import { draftRows, Lists } from "./ui/draft-rows.ts";
-import { commands, discarded, Tree } from "./ui/tree.ts";
+import { commands, current, discarded } from "./ui/commands.ts";
+import { Tree } from "./ui/tree.ts";
 
 const failedText = (failed: DaemonFailed) =>
   failed._tag === "Failed" ? failed.message : failed.reason;
@@ -105,7 +106,11 @@ const openers = Stream.unwrap(
 
 export default UiPlugin.define(WorkspacesUi, {
   features: SessionTree.toLayer(Tree).pipe(
-    Layer.provide([Layer.provideMerge(Layer.merge(draftRows, commands), lists), discarded]),
+    Layer.provide([
+      Layer.provideMerge(Layer.merge(draftRows, commands), lists),
+      discarded,
+      current,
+    ]),
     Layer.merge(Layer.effectDiscard(Effect.forkScoped(discardLeft))),
   ),
   openers,

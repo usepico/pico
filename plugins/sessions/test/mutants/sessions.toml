@@ -1020,3 +1020,10 @@ file = 'plugins/sessions/src/index.ts'
 find = 'Effect.flatMap(rows.isChild(session), (child) =>'
 replace = 'Effect.flatMap(Effect.succeed(true), (child) =>'
 catcher = { test = 'plugins/sessions/src/parent.test.ts', title = "answers the session that spawned a child, and null for a session that spawned nothing, for the parent itself, for a session that does not exist and for a child once it is deleted" }
+
+[[mutant]]
+id = 'sessions: parent answers a string'
+file = 'plugins/sessions/src/api.ts'
+find = '      output: Schema.NullOr(SessionId),'
+replace = '      output: Schema.String,'
+catcher = { test = 'plugins/sessions/src/parent.test.ts', title = "answers the session that spawned a child, and null for a session that spawned nothing, for the parent itself, for a session that does not exist and for a child once it is deleted" }

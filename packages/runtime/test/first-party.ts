@@ -18,6 +18,7 @@ const plugins = [
   "fetch",
   "files",
   "fold",
+  "guide",
   "history",
   "images",
   "images-ui",

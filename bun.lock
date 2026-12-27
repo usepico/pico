@@ -324,6 +324,23 @@
         "@usepico/rewind": "workspace:*",
       },
     },
+    "plugins/guide": {
+      "name": "@usepico/guide",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/skills": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/images": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/pi": "workspace:*",
+        "@usepico/tools": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+      },
+    },
     "plugins/history": {
       "name": "@usepico/history",
       "dependencies": {
@@ -1706,6 +1723,8 @@
     "@usepico/fold": ["@usepico/fold@workspace:plugins/fold"],
 
     "@usepico/fts": ["@usepico/fts@workspace:packages/fts"],
+
+    "@usepico/guide": ["@usepico/guide@workspace:plugins/guide"],
 
     "@usepico/history": ["@usepico/history@workspace:plugins/history"],
 

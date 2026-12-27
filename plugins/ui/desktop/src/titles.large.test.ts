@@ -1,0 +1,176 @@
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import { tempDir } from "@usepico/kernel/testing";
+import { authFile, called, fakeAnthropic, said, serve } from "@usepico/pi/testing";
+import { makeDirectory, writeFile } from "@usepico/ui-page/testing";
+import { BuiltApp, quit, type Window } from "../test/electron.ts";
+import { launch, panels, promise, settled } from "../test/layout-window.ts";
+import { rowsOf, showSidebarTree, treeShown } from "../test/new-session.ts";
+import { FirstParty, scriptOn, startDaemon } from "../test/pico.ts";
+
+const model = { provider: "anthropic", model: "claude-fable-5" };
+const id = (n: number) => `01KDVDNA006WS0A7AS7VS1T4S${n}`;
+const input = (n: number) => `01KDVDNAZ9GMVY4WD7SY5WV00${n}`;
+const asTitle = (body: unknown) => JSON.stringify(body).includes("You write the title");
+
+// Anthropic's endpoint as a fake: the conversation says "Let me check the log" and calls bash, then
+// ends with "The connection pool is full"; a request that asks for a title answers it.
+const scripted = (body: unknown) => {
+  if (asTitle(body)) return [said("**Login timeouts**")];
+  const sent = JSON.stringify(body);
+  return sent.includes("tool_result")
+    ? [said("The connection pool is full")]
+    : [said("Let me check the log"), called("toolu_1", "bash", { command: "true" })];
+};
+
+// The conversation's first request waits a while, so that the first line shows before its answer.
+const slowFirst = (fake: ReturnType<typeof fakeAnthropic>, wait: number) => {
+  let first = wait > 0;
+  return {
+    ...fake,
+    fetch: async (...args: Parameters<typeof fake.fetch>) => {
+      if (first) {
+        first = false;
+        await Bun.sleep(wait);
+      }
+      return fake.fetch(...args);
+    },
+  };
+};
+
+const tabTexts = ({ page }: Window) => promise(() => page.locator(".dv-tab").allTextContents());
+
+const homeOf = (wait = 0, settings = "") =>
+  Effect.gen(function* () {
+    const release = yield* FirstParty;
+    const dir = yield* tempDir;
+    const home = `${dir}/home`;
+    const fake = fakeAnthropic(scripted);
+    const base = yield* serve(slowFirst(fake, wait));
+    const auth = yield* authFile(`${dir}/agent.db`, "sk-ant-test-0123456789");
+    yield* (yield* FileSystem.FileSystem).makeDirectory(`${home}/user`, { recursive: true });
+    yield* writeFile(
+      `${home}/user/pico.toml`,
+      `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n${settings}`,
+    );
+    const env = { ANTHROPIC_BASE_URL: base, HOME: dir };
+    const daemon = yield* startDaemon({ home, release, env });
+    const script = yield* scriptOn(home);
+    const project = `${dir}/demo`;
+    yield* makeDirectory(project);
+    return { home, release, env, daemon, script, project, fake };
+  }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
+
+const titleEntries = (
+  script: (action: string, input: never) => Effect.Effect<unknown>,
+  session: string,
+) =>
+  Effect.map(
+    script("pico/transcript/read", {
+      session,
+      where: { _tag: "In", field: "kind", values: ["title"] },
+    } as never),
+    (read) =>
+      (read as { entries: ReadonlyArray<{ key: string; data: { title: string } }> }).entries,
+  );
+
+layer(FirstParty.layer, { excludeTestServices: true, timeout: "5 minutes" })(
+  "a session a client started, on a release",
+  (it) => {
+    it.effect(
+      "gets one title request with its first input and its last text, and keeps the title across a restart",
+      () =>
+        Effect.gen(function* () {
+          const { home, release, env, daemon, script, project, fake } = yield* homeOf();
+          yield* script("pico/loop/create", { id: id(1), cwd: project, model } as never);
+          yield* script("pico/loop/send", {
+            session: id(1),
+            id: input(1),
+            text: "Why does login time out?",
+          } as never);
+          let entries = yield* titleEntries(script, id(1));
+          for (let n = 0; n < 100 && entries.length === 0; n += 1) {
+            yield* Effect.sleep("100 millis");
+            entries = yield* titleEntries(script, id(1));
+          }
+          expect(entries).toMatchObject([{ key: "title", data: { title: "Login timeouts" } }]);
+          const asked = fake.bodies.filter(asTitle).map((body) => JSON.stringify(body));
+          expect(asked).toHaveLength(1);
+          expect(asked[0]).toContain("Why does login time out?");
+          expect(asked[0]).toContain("The connection pool is full");
+          expect(asked[0]).not.toContain("Let me check the log");
+          yield* daemon.stop;
+          const again = yield* startDaemon({ home, release, env });
+          const after = yield* scriptOn(home);
+          expect(yield* titleEntries(after, id(1))).toHaveLength(1);
+          yield* again.stop;
+        }),
+      120_000,
+    );
+  },
+);
+
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
+  excludeTestServices: true,
+  timeout: "5 minutes",
+})("the tree and the tab of a session a client started", (it) => {
+  it.effect(
+    "show the first line until the answer, then the model's title, which stays when pico is gone",
+    () =>
+      Effect.gen(function* () {
+        const { home, daemon, script, project } = yield* homeOf(6_000);
+        const { id: workspace } = (yield* script("pico/workspaces/create", {
+          name: "demo",
+          projects: [project],
+        } as never)) as { readonly id: string };
+        yield* script("pico/loop/create", { id: id(1), cwd: project, model } as never);
+        yield* script("pico/workspaces/open", { workspace, session: id(1) } as never);
+        yield* script("pico/loop/send", {
+          session: id(1),
+          id: input(1),
+          text: "Why does login time out?",
+        } as never);
+        const userData = yield* tempDir;
+        const window = yield* launch(home, userData);
+        yield* showSidebarTree(window);
+        yield* treeShown(window);
+        yield* settled(rowsOf(window), ([demo]) => demo?.[1] === "Why does login time out?");
+        yield* promise(() =>
+          window.page
+            .getByRole("navigation", { name: "Sessions" })
+            .locator("li > button:first-child")
+            .first()
+            .click(),
+        );
+        yield* settled(tabTexts(window), (tabs) =>
+          tabs.some((tab) => tab.includes("Why does login time out?")),
+        );
+        const shots = process.env["TITLES_SHOTS"];
+        if (shots !== undefined)
+          yield* promise(() => window.page.screenshot({ path: `${shots}/before.png` }));
+        yield* settled(rowsOf(window), ([demo]) => demo?.[1] === "Login timeouts");
+        yield* settled(tabTexts(window), (tabs) =>
+          tabs.some((tab) => tab.includes("Login timeouts")),
+        );
+        if (shots !== undefined)
+          yield* promise(() => window.page.screenshot({ path: `${shots}/after.png` }));
+        expect(yield* panels(window)).toBeDefined();
+        // The window saves the session list one second after it came.
+        yield* Effect.sleep("1500 millis");
+        yield* quit(window);
+        yield* daemon.stop;
+        const offline = yield* launch(home, userData);
+        yield* settled(tabTexts(offline), (tabs) =>
+          tabs.some((tab) => tab.includes("Login timeouts")),
+        );
+        if (shots !== undefined)
+          yield* promise(() => offline.page.screenshot({ path: `${shots}/offline.png` }));
+        yield* settled(rowsOf(offline), ([demo]) => demo?.[1] === "Login timeouts");
+        yield* quit(offline);
+      }),
+    120_000,
+  );
+});

@@ -564,7 +564,7 @@ id = "composer-ui: a message that fails after its session was deleted brings the
 file = 'plugins/composer-ui/src/ui/drafts.ts'
 find = 'fail(draft, message.id, failed)'
 replace = 'fail({ ...withoutMessage(draft, message.id), messages: [message] }, message.id, failed)'
-catcher = { test = 'plugins/ui/page/src/service/drafts/deleted.test.ts', title = "stays away when a message of it fails after the deletion, and its id can have a draft again once pico has a session with it" }
+catcher = { test = 'plugins/ui/page/src/service/drafts/deleted.test.ts', title = "stays away when a message of it fails after the deletion" }
 
 [[mutant]]
 id = "composer-ui: an image another plugin wrote anew is refused in silence"

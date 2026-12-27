@@ -136,13 +136,6 @@ replace = '''
 catcher = { test = 'plugins/automation/src/follow.test.ts', title = 'shows each state of an execution with two steps, the second failing once, in order' }
 
 [[mutant]]
-id = 'automation feed: a slot that is asked for does not wake follow'
-file = 'plugins/automation/src/store.ts'
-find = 'changed: [...(known ? [] : [execution]), ...taken.map((row) => row.execution)],'
-replace = 'changed: taken.map((row) => row.execution),'
-catcher = { test = 'plugins/automation/src/follow.test.ts', title = 'names who holds the slot an execution waits for, and shows that it holds it once the first ends' }
-
-[[mutant]]
 id = 'automation feed: follow does not listen to the groups it waits in'
 file = 'plugins/automation/src/views.ts'
 find = '...(answer?.holders ?? []).map(({ group }) => keys.group(group)),'

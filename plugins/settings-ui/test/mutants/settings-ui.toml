@@ -90,7 +90,7 @@ catcher = { test = 'plugins/settings-ui/src/draft.test.ts', title = "reads the J
 [[mutant]]
 id = "settings-ui: two entries of one name are not a problem"
 file = 'plugins/settings-ui/src/ui/model/draft.ts'
-find = '(counts.get(name) ?? 0) > 1 && name !== ""'
+find = '(counts.get(name) ?? 0) > 1 && name.trim() !== ""'
 replace = '(counts.get(name) ?? 0) > 9 && name !== ""'
 catcher = { test = 'plugins/settings-ui/src/draft.test.ts', title = "reads a dict with the names it has, also __proto__, and names the items of two equal names and of an empty name" }
 
@@ -98,7 +98,7 @@ catcher = { test = 'plugins/settings-ui/src/draft.test.ts', title = "reads a dic
 id = "settings-ui: an entry with no name is not a problem"
 file = 'plugins/settings-ui/src/ui/model/draft.ts'
 find = '''
-name === ""
+name.trim() === ""
           ? [{ item: each.id, field: "name" as const, message: "Name this entry." }]'''
 replace = '''
 false
@@ -286,8 +286,8 @@ catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "sen
 [[mutant]]
 id = "settings-ui: a draft whose row is gone stays"
 file = 'plugins/settings-ui/src/ui/transition/settings.ts'
-find = 'return entry !== undefined && fits(entry.control, draft);'
-replace = 'return true;'
+find = 'if (entry === undefined || !fits(entry.control, draft)) return false;'
+replace = ''
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "keeps unsaved changes in the window's session storage across a reopened page" }
 
 [[mutant]]
@@ -296,13 +296,6 @@ file = 'plugins/settings-ui/src/ui/model/stored.ts'
 find = 'else store.setItem(storageKey, encode(stored));'
 replace = ''
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "keeps unsaved changes in the window's session storage across a reopened page" }
-
-[[mutant]]
-id = "settings-ui: a restart is over once pico is there again without being seen gone"
-file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
-find = 'if (model.sawDown || model.waited + 1 >= giveUpAfter)'
-replace = 'if (model.waited + 1 >= giveUpAfter)'
-catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "saves only the plugins that changed, then offers the restart, which asks pico and says when it is back" }
 
 [[mutant]]
 id = "settings-ui: Control+S does not save"
@@ -427,3 +420,237 @@ file = 'plugins/settings-ui/src/ui/transition/outcome.ts'
 find = 'outcomes[page]._tag === "Saving" ? outcomes :'
 replace = 'false ? outcomes :'
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "keeps what is typed while a save is out as a new change, and shows what pico saved" }
+
+[[mutant]]
+id = "settings-ui: a change is not kept by the update that made it"
+file = 'plugins/settings-ui/src/ui/page.ts'
+find = 'if (JSON.stringify(unsavedOf(next)) !== JSON.stringify(unsavedOf(model))) keep(unsavedOf(next));'
+replace = 'if (false) keep(unsavedOf(next));'
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "are one state for every Settings tab of the window, kept at once by the edit" }
+
+[[mutant]]
+id = "settings-ui: a Settings tab does not hear of the changes of another"
+file = 'plugins/settings-ui/src/ui/page.ts'
+find = 'Subscription.make("kept", kept),'
+replace = ''
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "are one state for every Settings tab of the window, kept at once by the edit" }
+
+[[mutant]]
+id = "settings-ui: Focus looks in the whole document"
+file = 'plugins/settings-ui/src/ui/data.ts'
+find = '(each) => each.getAttribute("data-settings-ui") === root,'
+replace = '() => true,'
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "are one state for every Settings tab of the window, kept at once by the edit" }
+
+[[mutant]]
+id = "settings-ui: two Settings tabs share element ids"
+file = 'plugins/settings-ui/src/ui/fields.ts'
+find = 'control: `${scope}:${key}`,'
+replace = 'control: key,'
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "are one state for every Settings tab of the window, kept at once by the edit" }
+
+[[mutant]]
+id = "settings-ui: the page root cannot take the focus"
+file = 'plugins/settings-ui/src/ui/page.ts'
+find = '"data-settings-ui": model.id, tabindex: "-1"'
+replace = '"data-settings-ui": model.id'
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "are one state for every Settings tab of the window, kept at once by the edit" }
+
+[[mutant]]
+id = "settings-ui: a draft that read as the old value outlives a new value"
+file = 'plugins/settings-ui/src/ui/transition/settings.ts'
+find = 'equal(was.value, entry.row.value) ||'
+replace = 'true ||'
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "of a row that read as the saved value stop being a change once another device saves a new value, and one typed on the way is left alone" }
+
+[[mutant]]
+id = "settings-ui: a draft is dropped when only its row listed again"
+file = 'plugins/settings-ui/src/ui/transition/settings.ts'
+find = 'isChanged(entry.control, draft, was.value)'
+replace = 'false'
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "of a row that read as the saved value stop being a change once another device saves a new value, and one typed on the way is left alone" }
+
+[[mutant]]
+id = "settings-ui: a flip is compared with pico.toml, not with the save in flight"
+file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
+find = 'on === baselineOf(model, one) ?'
+replace = 'on === one.enabled ?'
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "keep the last choice of a plugin flipped again while its save is out" }
+
+[[mutant]]
+id = "settings-ui: a flip ends the save in flight"
+file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
+find = '''outcome: calm(model.outcome, "plugins") };
+};
+
+// Undo'''
+replace = '''outcome: settled(model.outcome, "plugins", { _tag: "None" }) };
+};
+
+// Undo'''
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "keep the last choice of a plugin flipped again while its save is out" }
+
+[[mutant]]
+id = "settings-ui: Undo of a plugin drops its change while the save is out"
+file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
+find = 'one === undefined ? null : chose(model, pkg, one.enabled);'
+replace = 'one === undefined ? null : { ...model, chosen: without(model.chosen, pkg) };'
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "keep Undo of a plugin and of a setting pressed while the save is out" }
+
+[[mutant]]
+id = "settings-ui: Undo of a setting drops its change while the save is out"
+file = 'plugins/settings-ui/src/ui/page.ts'
+find = 'entry !== undefined && Object.hasOwn($.model.sent, key)'
+replace = 'false'
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "keep Undo of a plugin and of a setting pressed while the save is out" }
+
+[[mutant]]
+id = "settings-ui: a poll drops the change of a plugin whose save is out"
+file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
+find = 'Object.hasOwn(model.sentPlugins, pkg) ||'
+replace = ''
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "keep Undo of a plugin and of a setting pressed while the save is out" }
+
+[[mutant]]
+id = "settings-ui: plugins that cannot be listed lose the choices"
+file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
+find = '''model.plugins._tag !== "Listed"
+    ? model.chosen'''
+replace = '''false
+    ? model.chosen'''
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "survive pico.toml that cannot be read for a moment" }
+
+[[mutant]]
+id = "settings-ui: Discard is offered while the save is out"
+file = 'plugins/settings-ui/src/ui/bar-view.ts'
+find = 'model.outcome[model.page]._tag !== "Saving" &&'
+replace = 'true &&'
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "is not offered while the save of the page is out" }
+
+[[mutant]]
+id = "settings-ui: pico that is back hides the unsaved changes"
+file = 'plugins/settings-ui/src/ui/model/bar.ts'
+find = 'if (restart === "back") return { _tag: "Back", changes };'
+replace = 'if (restart === "back" && changes === 0) return { _tag: "Back", changes };'
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "says that pico is back while changes are unsaved, and still offers Review, Discard and Save" }
+
+[[mutant]]
+id = "settings-ui: pico that is back does not offer Save"
+file = 'plugins/settings-ui/src/ui/model/bar.ts'
+find = 'return bar.changes > 0 ? save(true) : none;'
+replace = 'return none;'
+catcher = { test = 'plugins/settings-ui/src/bar.test.ts', title = "says it is restarting, then that pico is back, with the changes kept out of the way of the restart" }
+
+[[mutant]]
+id = "settings-ui: a restart that was never seen is said to be back"
+file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
+find = '  if (waited >= giveUpUnseen)'
+replace = '  if (false)'
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "does not say pico is back when it never went away and still has the changes waiting, and ends" }
+
+[[mutant]]
+id = "settings-ui: a restart waits for pico for ever"
+file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
+find = 'if (waited >= giveUpGone)'
+replace = 'if (false)'
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "stops saying it restarts when pico does not come back, and says it is not connected" }
+
+[[mutant]]
+id = "settings-ui: a restart that applied its changes is not back"
+file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
+find = 'model.sawDown || pendingRestarts(model) === 0'
+replace = 'model.sawDown'
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "is back once what waited for it is applied, also when no poll saw pico gone" }
+
+[[mutant]]
+id = "settings-ui: a restarting bar hides the unsaved changes"
+file = 'plugins/settings-ui/src/ui/model/bar.ts'
+find = 'if (restart === "restarting") return { _tag: "Restarting", changes };'
+replace = 'if (restart === "restarting") return { _tag: "Restarting", changes: 0 };'
+catcher = { test = 'plugins/settings-ui/src/bar.test.ts', title = "says it is restarting, then that pico is back, with the changes kept out of the way of the restart" }
+
+[[mutant]]
+id = "settings-ui: rows are not asked for again after a failed call"
+file = 'plugins/settings-ui/src/ui/data.ts'
+find = 'Stream.flatMap(() => untilListed(link)),'
+replace = 'Stream.flatMap(() => Stream.empty),'
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "are asked for again when the call that lists them fails, until pico answers" }
+
+[[mutant]]
+id = "settings-ui: a dict key is trimmed on save"
+file = 'plugins/settings-ui/src/ui/model/draft.ts'
+find = 'return [each.name, got.ok ? got.value : null];'
+replace = 'return [each.name.trim(), got.ok ? got.value : null];'
+catcher = { test = 'plugins/settings-ui/src/draft.test.ts', title = "sends the names of a dict as they are, so that saving a value does not rename a key" }
+
+[[mutant]]
+id = "settings-ui: a draft of the JSON field fits a text field"
+file = 'plugins/settings-ui/src/ui/model/draft.ts'
+find = '''case "json":
+      return draft.t === "json";'''
+replace = '''case "json":
+      return true;'''
+catcher = { test = 'plugins/settings-ui/src/draft.test.ts', title = "reads the JSON field as JSON, and broken JSON as a problem at the row" }
+
+[[mutant]]
+id = "settings-ui: a type named like an action that nothing supplies is read from its schema"
+file = 'plugins/settings-ui/src/ui/model/control.ts'
+find = 'if (isPluginType(name))'
+replace = 'if (false)'
+catcher = { test = 'plugins/settings-ui/src/control.test.ts', title = "gives a type named like an action, such as acme/notes/Color, the JSON field when nothing supplies it, and any other identifier the control its schema gives" }
+
+[[mutant]]
+id = "settings-ui: a named record that nothing supplies is a dict"
+file = 'plugins/settings-ui/src/ui/model/control.ts'
+find = 'if (isPluginType(refName(root))) return whole;'
+replace = ''
+catcher = { test = 'plugins/settings-ui/src/control.test.ts', title = "gives a type named like an action, such as acme/notes/Color, the JSON field when nothing supplies it, and any other identifier the control its schema gives" }
+
+[[mutant]]
+id = "settings-ui: an enum with null is the JSON field"
+file = 'plugins/settings-ui/src/ui/model/control.ts'
+find = 'nullable: optional || values.length !== all?.length,'
+replace = 'nullable: optional,'
+catcher = { test = 'plugins/settings-ui/src/control.test.ts', title = "reads null among the values of an enum, written as a member or as a const, as the option None" }
+
+[[mutant]]
+id = "settings-ui: a null literal is not null"
+file = 'plugins/settings-ui/src/ui/model/control.ts'
+find = 'member["const"] === null ||'
+replace = ''
+catcher = { test = 'plugins/settings-ui/src/control.test.ts', title = "reads null among the values of an enum, written as a member or as a const, as the option None" }
+
+[[mutant]]
+id = "settings-ui: a reason from a start stays after the plugin it needs is chosen on"
+file = 'plugins/settings-ui/src/ui/plugins-view.ts'
+find = 'blockedAtStart.every((required) => isChosenOn(required, model.chosen))'
+replace = 'false'
+catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "says that a plugin is off while one it needs is off before the reason of its start, and stops claiming that reason once the one it needs is chosen on" }
+
+[[mutant]]
+id = "settings-ui: a start reason comes before the plugin it needs is off"
+file = 'plugins/settings-ui/src/ui/plugins-view.ts'
+find = 'failed !== null && !idle && !outdated ? failed : null'
+replace = 'failed !== null && !outdated ? failed : null'
+catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "says that a plugin is off while one it needs is off before the reason of its start, and stops claiming that reason once the one it needs is chosen on" }
+
+[[mutant]]
+id = "settings-ui: the switch does not describe the reason"
+file = 'plugins/settings-ui/src/ui/plugins-view.ts'
+find = '"aria-describedby": why === "" ? hintId : `${whyId} ${hintId}`,'
+replace = '"aria-describedby": hintId,'
+catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "says that a plugin is off while one it needs is off before the reason of its start, and stops claiming that reason once the one it needs is chosen on" }
+
+[[mutant]]
+id = "settings-ui: a reason from pico is cut to a line"
+file = 'plugins/settings-ui/src/ui/plugins-view.ts'
+find = 'crashed !== null && styles.long'
+replace = 'false'
+catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "says that a plugin is off while one it needs is off before the reason of its start, and stops claiming that reason once the one it needs is chosen on" }
+
+[[mutant]]
+id = "settings-ui: the old value is not struck through"
+file = 'plugins/settings-ui/src/ui/settings-view.ts'
+find = '.children(icon(h, "undo"), h.s.children(was))'
+replace = '.children(icon(h, "undo"), h.span.children(was))'
+catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "strikes the old value through beside the undo icon of a changed row" }

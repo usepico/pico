@@ -207,9 +207,12 @@ describe("the Plugins page", () => {
           const ids = (switchOf(page, name)?.getAttribute("aria-describedby") ?? "").split(" ");
           return ids.map((id) => page.element.querySelector(`[id="${id}"]`)?.textContent ?? "");
         };
+        const whyBox = (text: string) =>
+          page.all('[id$=":why"]').find((each) => each.textContent === text);
         expect(page.text()).toContain("Off while pico/loop is off.");
         expect(page.text()).not.toContain("Off: needs pico/loop");
         expect(whyOf("acme/notes")[0]).toBe("Off while pico/loop is off.");
+        expect(whyBox("Off while pico/loop is off.")?.className).not.toContain("_problem_");
         yield* page.toggle(switchOf(page, "pico/loop"));
         expect(page.text()).not.toContain("needs pico/loop, which is off");
         expect(page.text()).toContain("Applies after a restart.");
@@ -221,6 +224,8 @@ describe("the Plugins page", () => {
         yield* wait("2 seconds");
         expect(page.text()).toContain("Off: its setup threw: boom");
         expect(whyOf("pico/models")[0]).toBe("Off: its setup threw: boom");
+        expect(whyBox("Off: its setup threw: boom")?.className).toContain("_problem_");
+        expect(whyBox("Off: its setup threw: boom")?.parentElement?.className).toContain("_long_");
       }).pipe(Effect.scoped),
   );
 

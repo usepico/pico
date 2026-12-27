@@ -226,7 +226,11 @@ catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-
 id = 'daemon: pico/daemon is missing from the builtins'
 file = 'packages/daemon/src/builtins.ts'
 find = '''
-  { package: daemonPackage, definition: daemonPlugin(restart, started, switching) },
+  {
+    package: daemonPackage,
+    description: "Restarts pico and turns plugins on and off in pico.toml.",
+    definition: daemonPlugin(restart, started, switching),
+  },
 '''
 replace = ''
 catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "boots an empty home with pico's own plugins: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp" }

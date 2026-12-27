@@ -143,3 +143,16 @@ it("makes an enum with null among its values a pick that offers None", () => {
     ],
   });
 });
+
+it("reads null among the values of an enum, written as a member or as a const, as the option None", () => {
+  expect(controlOf({ enum: ["a", null] })).toMatchObject({ kind: "pick", nullable: true });
+  expect(controlOf({ anyOf: [{ const: "a" }, { const: null }] })).toMatchObject({
+    kind: "pick",
+    nullable: true,
+  });
+  expect(controlOf({ anyOf: [{ type: "string" }, { const: null }] })).toMatchObject({
+    kind: "text",
+    nullable: true,
+  });
+  expect(controlOf({ enum: ["a", "b"] })).toMatchObject({ kind: "pick", nullable: false });
+});

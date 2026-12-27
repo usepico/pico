@@ -72,8 +72,12 @@ describe("changes that are not saved yet", () => {
       yield* first.click(first.field("bar:main"));
       yield* settled();
       yield* second.click(second.field(`${tags.key}#add`));
+      expect(globalThis.document.activeElement?.closest("[data-settings-ui]")).toBe(
+        second.one("[data-settings-ui]"),
+      );
       yield* first.click(first.field(`${tags.key}#add`));
       expect(first.all(`[data-field^="${tags.key}#"]`).length).toBeGreaterThan(0);
+      expect(first.one("[data-settings-ui]")?.getAttribute("tabindex")).toBe("-1");
       expect(globalThis.document.activeElement?.closest("[data-settings-ui]")).toBe(
         first.one("[data-settings-ui]"),
       );
@@ -97,6 +101,11 @@ describe("changes that are not saved yet", () => {
         yield* pico.savedElsewhere({ [retention.key]: 60 });
         yield* settled();
         expect(value(page, retention.key)).toBe("60.");
+        yield* page.type(page.field(retention.key), "70");
+        yield* pico.savedElsewhere({ [retention.key]: 65 });
+        yield* settled();
+        expect(value(page, retention.key)).toBe("70");
+        expect(page.bar()).toBe("1 unsaved change");
       }).pipe(Effect.scoped),
   );
 
@@ -223,6 +232,18 @@ describe("a restart of pico", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("is back once what waited for it is applied, also when no poll saw pico gone", () =>
+    Effect.gen(function* () {
+      const pico = picoDouble([], [waitingFold, models]);
+      const page = yield* mount(pico, "plugins");
+      yield* page.click(page.field("bar:main"));
+      expect(page.bar()).toContain("Restarting");
+      pico.state.plugins = pico.state.plugins.map((one) => ({ ...one, enabledAtStart: one.enabled }));
+      yield* wait("2 seconds");
+      expect(page.bar()).toBe("pico is back.");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("stops saying it restarts when pico does not come back, and says it is not connected", () =>
     Effect.gen(function* () {
       const pico = picoDouble([], [waitingFold, models]);
@@ -256,6 +277,26 @@ describe("the rows", () => {
       pico.state.listAnswer = undefined;
       yield* wait("3 seconds");
       expect(value(page, retention.key)).toBe("60");
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("Discard", () => {
+  beforeEach(() => globalThis.sessionStorage.clear());
+
+  it.effect("is not offered while the save of the page is out", () =>
+    Effect.gen(function* () {
+      const pico = picoDouble([retention]);
+      const saving = pending({ _tag: "Saved" } as const);
+      pico.state.saveAnswer = saving.run;
+      const page = yield* mount(pico);
+      yield* page.type(page.field(retention.key), "30");
+      expect(page.byText("[data-bar] button", "Discard")).toBeDefined();
+      yield* page.click(page.field("bar:main"));
+      expect(page.barState()).toBe("Saving");
+      expect(page.byText("[data-bar] button", "Discard")).toBeUndefined();
+      saving.held.release();
+      yield* settled();
     }).pipe(Effect.scoped),
   );
 });

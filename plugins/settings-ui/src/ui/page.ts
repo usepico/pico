@@ -199,7 +199,6 @@ const viewOver = (link: Daemon["Service"]) => {
       ToggledReview: ($) => put($, { ...$.model, review: !$.model.review }),
       PressedDiscard: ($) => {
         const model = $.model;
-        if (model.outcome[model.page]._tag === "Saving") return model;
         const next: Model =
           model.page === "settings"
             ? {

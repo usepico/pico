@@ -103,7 +103,7 @@ export const barView = (h: H, model: Model, shown: Shown) => {
             .on("click", Message.ToggledReview())
             .children(open ? "Hide" : "Review"),
         changes > 0 &&
-          bar._tag !== "Saving" &&
+          model.outcome[model.page]._tag !== "Saving" &&
           h.button
             .class(styles.soft)
             .attr("type", "button")

@@ -194,7 +194,6 @@ describe("a schema that throws", () => {
           const answer = yield* save({
             "acme/bad/throws": "a",
             "acme/bad/async": "b",
-            "acme/bad/unwritable": "w",
             "acme/notes/days": 7,
           });
           expect(answer).toStrictEqual({

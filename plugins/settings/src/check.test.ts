@@ -230,19 +230,25 @@ describe("declarations", () => {
     ),
   );
 
-  const hangsAs = (name: string) =>
-    [
-      name,
-      Plugin.define(Plugin.api(`acme/${name}`, {}), {
-        requires: [SettingsApi],
-        setup: () => Hooks.on(SettingsApi.hooks.define, () => Effect.never, { stage: "extend" }),
-      }),
-    ] as const;
+  const hangingHandler = () =>
+    Hooks.on(SettingsApi.hooks.define, () => Effect.never, { stage: "extend" });
+  const hangsOne = [
+    "one",
+    Plugin.define(Plugin.api("acme/one", {}), { requires: [SettingsApi], setup: hangingHandler }),
+  ] as const;
+  const hangsTwo = [
+    "two",
+    Plugin.define(Plugin.api("acme/two", {}), { requires: [SettingsApi], setup: hangingHandler }),
+  ] as const;
+  const hangsThree = [
+    "three",
+    Plugin.define(Plugin.api("acme/three", {}), { requires: [SettingsApi], setup: hangingHandler }),
+  ] as const;
 
   it.effect("are waited for at the same time when a save resets a key of each plugin", () =>
     Effect.scoped(
       run(
-        [hangsAs("one"), hangsAs("two"), hangsAs("three")],
+        [hangsOne, hangsTwo, hangsThree],
         Effect.gen(function* () {
           const saving = yield* Effect.forkChild(
             Actions.call(SettingsApi.actions.save, {

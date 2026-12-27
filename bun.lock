@@ -217,6 +217,7 @@
       },
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
+        "@usepico/settings": "workspace:*",
         "happy-dom": "catalog:",
       },
     },

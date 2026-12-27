@@ -209,14 +209,14 @@ catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'skips a due 
 
 [[mutant]]
 id = 'automation: list shows the oldest executions first'
-file = 'plugins/automation/src/store.ts'
-find = 'ORDER BY rowid DESC LIMIT'
-replace = 'ORDER BY rowid LIMIT'
+file = 'plugins/automation/src/views.ts'
+find = 'ORDER BY rowid DESC LIMIT ${listLimit}'
+replace = 'ORDER BY rowid LIMIT ${listLimit}'
 catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'starts once for an id, and again for a new id with the same payload' }
 
 [[mutant]]
 id = 'automation: list shows every automation when asked for one'
-file = 'plugins/automation/src/store.ts'
+file = 'plugins/automation/src/views.ts'
 find = 'sql`WHERE automation = ${automation}`}'
 replace = 'sql`WHERE automation <> ${automation}`}'
 catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'starts once for an id, and again for a new id with the same payload' }
@@ -367,9 +367,9 @@ catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'starts o
 
 [[mutant]]
 id = 'automation: two executions of one millisecond are listed by id'
-file = 'plugins/automation/src/store.ts'
-find = 'ORDER BY rowid DESC'
-replace = 'ORDER BY started DESC, id DESC'
+file = 'plugins/automation/src/views.ts'
+find = 'ORDER BY rowid DESC LIMIT ${listLimit}'
+replace = 'ORDER BY started DESC, id DESC LIMIT ${listLimit}'
 catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'is listed newest first, also among those that started in one millisecond' }
 
 [[mutant]]
@@ -576,8 +576,8 @@ catcher = { test = 'plugins/automation/src/automations.test.ts', title = "carrie
 [[mutant]]
 id = 'automation: a wait does not hear of an end that comes later'
 file = 'plugins/automation/src/store.ts'
-find = '.pipe((saved) => ends.mutation([id], saved))'
-replace = ''
+find = '(saved) => ends.mutation([id], saved),'
+replace = '(saved) => saved,'
 catcher = { test = 'plugins/automation/src/wait.test.ts', title = 'answers the end once it is saved, for each of the ends, and the same at once when it is asked again, also after a restart' }
 
 [[mutant]]

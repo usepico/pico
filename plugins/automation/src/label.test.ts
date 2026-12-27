@@ -95,7 +95,7 @@ describe("the errorLine of an execution", () => {
     () =>
       Effect.gen(function* () {
         const { pico } = yield* world();
-        const { start, ended, list, execution } = yield* pico();
+        const { start, ended, list, execution, interrupt } = yield* pico();
         yield* start(nth(1), "acme/ci/deploy", { name: "web-1" });
         yield* start(nth(2), "acme/ci/loud", { name: "l" });
         yield* start(nth(3), "acme/tests/run", { sha: "ok" });
@@ -106,6 +106,9 @@ describe("the errorLine of an execution", () => {
         expect(loud?.errorLine?.length).toBe(200);
         expect(loud?.errorLine).not.toMatch(/\n/u);
         expect(ok?.errorLine).toBeNull();
+        yield* start(nth(4), "acme/ci/nap", { seconds: 60 });
+        yield* interrupt(nth(4));
+        expect((yield* ended(nth(4))).errorLine).toBeNull();
         const full = yield* execution(nth(2));
         expect(full.error).toMatch(/^error 0\nerror 1\n.*\nerror 499$/su);
         expect(full.errorLine).toBe(loud?.errorLine);

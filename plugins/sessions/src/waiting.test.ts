@@ -100,11 +100,11 @@ describe("a session that waits for the user", () => {
             yield* begin(R1);
             yield* answer(models, R1, asking("Which printer?"));
             yield* until(R1, runEnds(1));
-            const atOnce = yield* settled(after);
+            const atOnce = yield* settledInASecond(after);
             yield* end("scan finished");
             yield* answer(models, R1, text("noted"));
             yield* until(R1, runEnds(2));
-            return { after, atOnce, afterNotice: yield* settled(after) };
+            return { after, atOnce, afterNotice: yield* settledInASecond(after) };
           }),
           { more: [asker] },
         );
@@ -113,7 +113,7 @@ describe("a session that waits for the user", () => {
           dir,
           again,
           Effect.gen(function* () {
-            const afterRestart = yield* settled(before.after);
+            const afterRestart = yield* settledInASecond(before.after);
             const answered = yield* seqOf(
               Actions.call(LoopApi.actions.send, { session: R1, id: I3, text: "the cheap one" }),
             );
@@ -331,9 +331,9 @@ describe("a session that waits for the user", () => {
               R1,
               (all) => all.filter(({ kind }) => kind === "wait-for-user").length === 2,
             );
-            const open = yield* settled(after);
+            const open = yield* settledInASecond(after);
             yield* Actions.call(LoopApi.actions.interrupt, { session: R1 });
-            return { open, interrupted: yield* settled(after) };
+            return { open, interrupted: yield* settledInASecond(after) };
           }),
           { more: [asker] },
         );
@@ -361,7 +361,7 @@ describe("a session that waits for the user", () => {
             );
             yield* reply(held, asking("Which printer?"));
             yield* models.next(R1);
-            return yield* settled(after);
+            return yield* settledInASecond(after);
           }),
           { more: [asker] },
         );

@@ -26,7 +26,7 @@ id = "release: the links keep the checkout's path"
 file = 'scripts/release.ts'
 find = 'relative(dirname(path), target)'
 replace = 'join(root, target)'
-catcher = { test = 'scripts/release.test.ts', title = "runs after the checkout is gone and the release has moved, with each plugin's page half as one module beside its entry" }
+catcher = { test = 'scripts/release.test.ts', title = "runs after the checkout is gone and the release has moved" }
 
 [[mutant]]
 id = 'release: a release is named though the checkout changed while it was written'

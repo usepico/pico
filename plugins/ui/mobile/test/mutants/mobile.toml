@@ -721,7 +721,7 @@ id = "phone page: the app does not start when the phone does not tell its name"
 file = 'plugins/ui/mobile/src/page/shell.ts'
 find = 'Effect.orElseSucceed(() => "iPhone"),'
 replace = 'Effect.orDie,'
-catcher = { test = 'plugins/ui/mobile/src/page/page.test.ts', title = "shows why the app could not start when its device database cannot open" }
+catcher = { test = 'plugins/ui/mobile/src/page/page.test.ts', title = "starts the app's own page, which has the pairing page and says why it is disconnected, while the phone has no native app behind it" }
 
 [[mutant]]
 id = "mobile pages: plugins do not hear which pages there are"

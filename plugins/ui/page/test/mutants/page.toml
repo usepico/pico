@@ -381,7 +381,7 @@ codes.filter(
                         (plugin) => plugin._tag === "Broken" && plugin.plugin === code.plugin,
                       ),
                   ),'''
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins its source ran last, and runs the source's list once pico/server is back" }
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "imports each module once per window: across three reconnects it imports again neither a module whose import failed" }
 
 [[mutant]]
 id = "page plugins: every load of a plugin shares one query cache"

@@ -41,7 +41,8 @@ export const setSidebarShown = (space: Space, shown: boolean): boolean => {
 
 export const hidSidebar = (dock: SerializedDockview) => dock.edgeGroups?.[edge]?.visible === false;
 
-export const showedSidebar = (dock: SerializedDockview) => dock.edgeGroups?.[edge]?.visible === true;
+export const showedSidebar = (dock: SerializedDockview) =>
+  dock.edgeGroups?.[edge]?.visible === true;
 
 // The layout to save, with the sidebar as the user left it even while no plugin offers one.
 export const savedDock = ({ api, sidebarHidden }: Space): SerializedDockview => {

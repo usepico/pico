@@ -16,12 +16,7 @@ import {
   showTree,
 } from "../test/drafts.ts";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
-import {
-  click,
-  promise,
-  settled,
-  statusOf,
-} from "../test/layout-window.ts";
+import { click, promise, settled, statusOf } from "../test/layout-window.ts";
 import { FirstParty, startDaemon } from "../test/pico.ts";
 
 const Request = Schema.Struct({

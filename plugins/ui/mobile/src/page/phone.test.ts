@@ -41,7 +41,7 @@ it.effect("shows only the pairing page while it has neither a home file nor a pa
     expect(["bar", "status", "pages"].map(textOf)).toStrictEqual(["", "", ""]);
     expect(document.querySelector("dialog")?.textContent).not.toContain("Close");
     expect(document.documentElement.style.getPropertyValue("--background")).toBe(
-      "light-dark(#ffffff, #09090b)",
+      "light-dark(#ffffff, #131316)",
     );
     expect(registered).toContain("--background");
   }),

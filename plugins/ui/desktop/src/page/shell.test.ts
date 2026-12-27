@@ -18,26 +18,28 @@ const problem = "could not find a home: pass --home <dir> or set PICO_HOME";
 const line = Locator.className("pico-connection-line");
 
 describe("Shell", () => {
-  it.effect("shows a line while the connection is not up, with why it is disconnected, and none while connected", () =>
-    Effect.gen(function* () {
-      const s = yield* HtmlScene.make(Shell, {});
-      s.expect(line)
-        .toHaveText("Connecting…")
-        .loaded("connection", { _tag: "Connecting" })
-        .expect(line)
-        .toHaveText("Connecting…")
-        .loaded("connection", { _tag: "Connected", port: 51234 })
-        .expect(line)
-        .toBeAbsent()
-        .loaded("connection", { _tag: "Disconnected", reason: "pico/server stopped" })
-        .expect(line)
-        .toHaveText("Disconnected: pico/server stopped")
-        .expect(line)
-        .toHaveAttribute("title", "Disconnected: pico/server stopped")
-        .loaded("connection", { _tag: "Connected" })
-        .expect(line)
-        .toBeAbsent();
-    }),
+  it.effect(
+    "shows a line while the connection is not up, with why it is disconnected, and none while connected",
+    () =>
+      Effect.gen(function* () {
+        const s = yield* HtmlScene.make(Shell, {});
+        s.expect(line)
+          .toHaveText("Connecting…")
+          .loaded("connection", { _tag: "Connecting" })
+          .expect(line)
+          .toHaveText("Connecting…")
+          .loaded("connection", { _tag: "Connected", port: 51234 })
+          .expect(line)
+          .toBeAbsent()
+          .loaded("connection", { _tag: "Disconnected", reason: "pico/server stopped" })
+          .expect(line)
+          .toHaveText("Disconnected: pico/server stopped")
+          .expect(line)
+          .toHaveAttribute("title", "Disconnected: pico/server stopped")
+          .loaded("connection", { _tag: "Connected" })
+          .expect(line)
+          .toBeAbsent();
+      }),
   );
 });
 

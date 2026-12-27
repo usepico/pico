@@ -10,6 +10,12 @@ export interface StripActions {
   readonly drop: (tab: string, to: { readonly space: string } | "new") => void;
 }
 
+export const firstFree = (titles: ReadonlyArray<string>) => {
+  let n = 1;
+  while (titles.includes(`Space ${n}`)) n += 1;
+  return `Space ${n}`;
+};
+
 const acceptTabs = (target: HTMLElement, drop: (tab: string) => void) => {
   const dragged = () => getPanelData()?.panelId ?? null;
   target.addEventListener("dragover", (event) => {

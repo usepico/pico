@@ -95,14 +95,34 @@ describe("the desktop app's main process", () => {
     const titleBars = [];
     for (const platform of ["darwin", "win32", "linux"] as const) {
       const electron = fakeElectron([]);
-      await start(electron.parts, { argv: [], env: { PICO_HOME: "/homes/a" }, dir: "/app", platform });
+      await start(electron.parts, {
+        argv: [],
+        env: { PICO_HOME: "/homes/a" },
+        dir: "/app",
+        platform,
+      });
       const [{ titleBarStyle, titleBarOverlay, trafficLightPosition } = {}] = electron.windows;
       titleBars.push({ platform, titleBarStyle, titleBarOverlay, trafficLightPosition });
     }
     expect(titleBars).toStrictEqual([
-      { platform: "darwin", titleBarStyle: "hidden", titleBarOverlay: true, trafficLightPosition: { x: 16, y: 14 } },
-      { platform: "win32", titleBarStyle: undefined, titleBarOverlay: undefined, trafficLightPosition: undefined },
-      { platform: "linux", titleBarStyle: undefined, titleBarOverlay: undefined, trafficLightPosition: undefined },
+      {
+        platform: "darwin",
+        titleBarStyle: "hidden",
+        titleBarOverlay: true,
+        trafficLightPosition: { x: 16, y: 14 },
+      },
+      {
+        platform: "win32",
+        titleBarStyle: undefined,
+        titleBarOverlay: undefined,
+        trafficLightPosition: undefined,
+      },
+      {
+        platform: "linux",
+        titleBarStyle: undefined,
+        titleBarOverlay: undefined,
+        trafficLightPosition: undefined,
+      },
     ]);
   });
 

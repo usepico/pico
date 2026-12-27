@@ -309,7 +309,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/service/layout-store.test.ts', t
 [[mutant]]
 id = 'desktop layout: the current Space is not scrolled into view'
 file = 'plugins/ui/desktop/src/page/layout/strip.ts'
-find = '''  pressed?.scrollIntoView({ block: "nearest", inline: "nearest" });
+find = '''  keepInView();
+  new ResizeObserver(keepInView).observe(chips);
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'keeps the new-Space button and the current Space in view when more Spaces than fit, and scrolls the strip to switch, close and drop on the others' }
@@ -324,8 +325,8 @@ catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vit
 [[mutant]]
 id = 'desktop layout: the Space strip does not scroll'
 file = 'plugins/ui/desktop/src/shell.ts'
-find = 'padding: 2px; overflow-x: auto;'
-replace = 'padding: 2px; overflow-x: hidden;'
+find = 'gap: 2px; overflow-x: auto;'
+replace = 'gap: 2px; overflow-x: hidden;'
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'keeps the new-Space button and the current Space in view when more Spaces than fit, and scrolls the strip to switch, close and drop on the others' }
 
 [[mutant]]
@@ -345,7 +346,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 [[mutant]]
 id = 'desktop window: the layout is not shown'
 file = 'plugins/ui/desktop/src/page/window.ts'
-find = '''          Layer.effectDiscard(showLayout(layout, requests, tabs)),
+find = '''          Layer.effectDiscard(showLayout(layout, requests, tabs, root)),
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
@@ -410,7 +411,7 @@ catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vite
 [[mutant]]
 id = 'desktop shell: the page background is not the background token'
 file = 'plugins/ui/desktop/src/shell.ts'
-find = 'background: var(--background); color: var(--foreground); display: flex;'
+find = 'background: var(--sidebar); color: var(--foreground); display: flex;'
 replace = 'background: var(--card); color: var(--foreground); display: flex;'
 catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the canvas, a Panel, the user's message and the session tree" }
 
@@ -507,7 +508,7 @@ catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vi
 [[mutant]]
 id = "desktop sidebar: it starts at another width"
 file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
-find = 'initialSize: 264'
+find = 'initialSize: 268'
 replace = 'initialSize: 300'
 catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "is 264 px wide beside the Panels whatever the window's width, drags between 220 and 420 px, gives its room to the Panels while hidden, and comes back after a quit as it was left, shown or hidden" }
 
@@ -521,7 +522,7 @@ catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vi
 [[mutant]]
 id = "desktop sidebar: it drags as wide as the user likes"
 file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
-find = 'maximumSize: 420'
+find = 'maximumSize: 424'
 replace = 'maximumSize: 4200'
 catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "is 264 px wide beside the Panels whatever the window's width, drags between 220 and 420 px, gives its room to the Panels while hidden, and comes back after a quit as it was left, shown or hidden" }
 
@@ -570,8 +571,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 [[mutant]]
 id = "desktop sidebar: it keeps the name of the one it replaced"
 file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
-find = '        name.textContent = changed.title;'
-replace = '        name.textContent ||= changed.title;'
+find = '        label.textContent = changed.title;'
+replace = '        label.textContent ||= changed.title;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "is picked from the button's menu among the Features plugins offer that need no props, shows apart from the Panels, and changes to another from the menu of its name, which checks the one shown" }
 
 [[mutant]]
@@ -670,8 +671,8 @@ catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vi
 [[mutant]]
 id = "desktop layout: the window has no sidebar button"
 file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = 'bar.append(sidebars.button, strip);'
-replace = 'bar.append(strip);'
+find = 'bar.append(sidebars.button, strip, status);'
+replace = 'bar.append(strip, status);'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "is picked from the button's menu among the Features plugins offer that need no props, shows apart from the Panels, and changes to another from the menu of its name, which checks the one shown" }
 
 [[mutant]]
@@ -932,8 +933,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = 
 [[mutant]]
 id = "desktop: a long title pushes the button that closes its tab out of the Panel"
 file = 'plugins/ui/desktop/src/shell.ts'
-find = '.dv-tab { max-width: 220px; }'
-replace = '.dv-tab { max-width: none; }'
+find = 'height: 30px; max-width: 220px;'
+replace = 'height: 30px; max-width: none;'
 catcher = { test = 'plugins/ui/desktop/src/session-tree.large.test.ts', harness = 'vitest-large', title = "opens in a tab beside the sidebar that offers the tree, then in the place of the last conversation, whose draft and image are there again after a click back, whichever tab has focus, and takes no other tab's place, the tree's own in a Panel included" }
 
 [[mutant]]
@@ -1133,11 +1134,11 @@ id = 'desktop shell: a Panel has square corners'
 file = 'plugins/ui/desktop/src/shell.ts'
 find = '--pico-panel-radius: calc(var(--radius) + 4px);'
 replace = '--pico-panel-radius: 0px;'
-catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'draws Panels as cards with the radius of a control plus 4 px, 8 px apart and 8 px from the window, on the sidebar token, with a plain title for a lone tab' }
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = 'draws Panels as cards with the radius of a control plus 4 px, 8 px apart and 8 px from the window, on the sidebar token, with a plain title for a lone tab' }
 
 [[mutant]]
 id = 'desktop shell: the strip keeps its transitions under prefers-reduced-motion'
 file = 'plugins/ui/desktop/src/shell.ts'
 find = 'transition-duration: 0.01ms !important;'
 replace = 'transition-duration: 0.16s !important;'
-catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'stops the transitions of the strip and the Panels under prefers-reduced-motion' }
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = 'stops the transitions of the strip and the Panels under prefers-reduced-motion' }

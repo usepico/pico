@@ -265,28 +265,32 @@ describe("a Space's sidebar", () => {
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
-  it.effect("moves focus in a menu with the arrow keys, wrapping, and to its first and last entry with Home and End", () =>
-    Effect.gen(function* () {
-      const { container } = yield* show;
-      const toggle = toggleIn(container);
-      yield* settled(() => !toggle.hidden);
-      toggle.click();
-      const focused = () => document.activeElement?.textContent;
-      const press = (key: string) =>
-        document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
-      expect(entriesIn(container)).toStrictEqual([todoList, hello]);
-      expect(focused()).toBe(todoList);
-      press("ArrowDown");
-      expect(focused()).toBe(hello);
-      press("ArrowDown");
-      expect(focused()).toBe(todoList);
-      press("ArrowUp");
-      expect(focused()).toBe(hello);
-      press("Home");
-      expect(focused()).toBe(todoList);
-      press("End");
-      expect(focused()).toBe(hello);
-    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  it.effect(
+    "moves focus in a menu with the arrow keys, wrapping, and to its first and last entry with Home and End",
+    () =>
+      Effect.gen(function* () {
+        const { container } = yield* show;
+        const toggle = toggleIn(container);
+        yield* settled(() => !toggle.hidden);
+        toggle.click();
+        const focused = () => document.activeElement?.textContent;
+        const press = (key: string) =>
+          document.activeElement?.dispatchEvent(
+            new KeyboardEvent("keydown", { key, bubbles: true }),
+          );
+        expect(entriesIn(container)).toStrictEqual([todoList, hello]);
+        expect(focused()).toBe(todoList);
+        press("ArrowDown");
+        expect(focused()).toBe(hello);
+        press("ArrowDown");
+        expect(focused()).toBe(todoList);
+        press("ArrowUp");
+        expect(focused()).toBe(hello);
+        press("Home");
+        expect(focused()).toBe(todoList);
+        press("End");
+        expect(focused()).toBe(hello);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
   it.effect(
@@ -295,8 +299,7 @@ describe("a Space's sidebar", () => {
       Effect.gen(function* () {
         const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
         const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
-        const [todo = plugins[0]!] = plugins;
-        yield* Queue.offer(lists, [todo]);
+        yield* Queue.offer(lists, plugins.slice(0, 1));
         const toggle = toggleIn(container);
         yield* settled(() => !toggle.hidden);
         toggle.click();
@@ -314,7 +317,7 @@ describe("a Space's sidebar", () => {
         expect(name()?.getAttribute("aria-haspopup")).toBe("menu");
         expect(name()?.textContent).toBe(todoList);
 
-        yield* Queue.offer(lists, [todo]);
+        yield* Queue.offer(lists, plugins.slice(0, 1));
         yield* settled(() => name()?.tagName === "H2");
         expect(name()?.textContent).toBe(todoList);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),

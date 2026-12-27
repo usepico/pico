@@ -1,4 +1,3 @@
-import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as PubSub from "effect/PubSub";
 import type * as Queue from "effect/Queue";

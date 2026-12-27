@@ -133,7 +133,10 @@ const styles = (id: string) => `
 
 const here = import.meta.dirname;
 
-const onest = Bun.resolveSync("@fontsource-variable/onest/files/onest-latin-wght-normal.woff2", here);
+const onest = Bun.resolveSync(
+  "@fontsource-variable/onest/files/onest-latin-wght-normal.woff2",
+  here,
+);
 const onestLicence = Bun.resolveSync("@fontsource-variable/onest/LICENSE", here);
 const geistMono = Bun.resolveSync(
   "@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2",

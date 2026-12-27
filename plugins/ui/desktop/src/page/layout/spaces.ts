@@ -18,18 +18,12 @@ import { decide, inOrder } from "./open.ts";
 import { savedDock } from "./sidebar.ts";
 import { makeSidebarControls } from "./sidebar-controls.ts";
 import { makeSpace, panelsOf, type Space, tabComponent, tabOf } from "./space.ts";
-import { showStrip } from "./strip.ts";
+import { firstFree, showStrip } from "./strip.ts";
 
 const shownIn = (
   panels: ReadonlyArray<NonNullable<ReturnType<typeof panelsOf>>[number]>,
 ): ReadonlyArray<ShownTab> =>
   panels.flatMap(inOrder).map(({ feature, props }) => ({ feature, props }));
-
-const firstFree = (titles: ReadonlyArray<string>) => {
-  let n = 1;
-  while (titles.includes(`Space ${n}`)) n += 1;
-  return `Space ${n}`;
-};
 
 // The window's Spaces, a strip to switch, add, close and drop tabs on them, with status at its end, the
 // controls of their sidebars, and the Layout.open requests of plugin components carried out in the current Space, in

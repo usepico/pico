@@ -7,12 +7,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { attach } from "../test/drafts.ts";
 import { droppingProxy } from "../test/dropping-proxy.ts";
 import { BuiltApp } from "../test/electron.ts";
-import {
-  launch,
-  promise,
-  settled,
-  statusOf,
-} from "../test/layout-window.ts";
+import { launch, promise, settled, statusOf } from "../test/layout-window.ts";
 import {
   betweenPico,
   chooseModel,

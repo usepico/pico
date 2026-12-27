@@ -246,5 +246,9 @@ export const statusOf = ({ page }: Window) =>
   promise(async () => {
     await page.locator(".pico-bar").waitFor();
     const line = (await page.locator("#root").textContent()) ?? "";
-    return line === "" ? "Connected" : line.startsWith("Disconnected") ? "Disconnected" : "Connecting";
+    return line === ""
+      ? "Connected"
+      : line.startsWith("Disconnected")
+        ? "Disconnected"
+        : "Connecting";
   });

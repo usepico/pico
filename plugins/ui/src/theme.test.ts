@@ -163,8 +163,12 @@ const channels = (color: string): ReadonlyArray<number> =>
 const over = (color: string, surface: string) => {
   const [r = 0, g = 0, b = 0, alpha = 1] = channels(color);
   const [sr = 0, sg = 0, sb = 0] = channels(surface);
-  return [r, g, b]
-    .map((channel, at) => Math.round(channel * alpha + [sr, sg, sb][at]! * (1 - alpha)))
+  return [
+    [r, sr],
+    [g, sg],
+    [b, sb],
+  ]
+    .map(([channel = 0, below = 0]) => Math.round(channel * alpha + below * (1 - alpha)))
     .reduce((hex, channel) => hex + channel.toString(16).padStart(2, "0"), "#");
 };
 
@@ -214,7 +218,6 @@ describe("pico/ui's default theme", () => {
     const surfaces = ["accent", "secondary"].includes(surface)
       ? [color("background"), color("sidebar")].map((below) => over(color(surface), below))
       : [color(surface)];
-    for (const each of surfaces)
-      expect(contrast(color(text), each)).toBeGreaterThanOrEqual(4.5);
+    for (const each of surfaces) expect(contrast(color(text), each)).toBeGreaterThanOrEqual(4.5);
   });
 });

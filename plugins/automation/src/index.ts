@@ -72,13 +72,9 @@ export const automation = Plugin.define(AutomationApi, {
         const groups = yield* Ref.make(groupsOf(yield* Setting.get(groupsSetting)));
         const days = yield* Ref.make(yield* Setting.get(retentionDaysSetting));
         const engine = yield* openEngine(sql, store, registrations, Ref.get(groups));
-        // The first item is the value just read, which waits for nothing new.
-        yield* Stream.runForEach(
-          Stream.zipWithPrevious(yield* Setting.changes(groupsSetting)),
-          ([previous, changed]) =>
-            Ref.set(groups, groupsOf(changed)).pipe(
-              Effect.andThen(Option.isSome(previous) ? engine.slotsChanged : Effect.void),
-            ),
+        // The first item may be newer than the value read above, when a save landed between the two.
+        yield* Stream.runForEach(yield* Setting.changes(groupsSetting), (changed) =>
+          Ref.set(groups, groupsOf(changed)).pipe(Effect.andThen(engine.slotsChanged)),
         ).pipe(Effect.forkIn(scope));
         yield* Stream.runForEach(yield* Setting.changes(retentionDaysSetting), (changed) =>
           Ref.set(days, changed),

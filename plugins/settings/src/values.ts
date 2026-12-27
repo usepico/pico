@@ -38,20 +38,27 @@ export const textOf = Schema.encodeSync(jsonText);
 
 export const canonical = (value: Schema.Json): string => textOf(sorted(value));
 
+const strict = { onExcessProperty: "error", errors: "all" } as const;
+
 // What a value is wrong with, or undefined when the schema takes it. A property the schema does not
-// name is wrong, and every wrong place is listed.
+// name is wrong, and every wrong place is listed. A schema that throws or needs async work is one wrong place
+// of its own key, so that it cannot fail the other plugins' reads.
 export const issuesOf = (
   schema: Schema.Codec<unknown, Schema.Json>,
   value: unknown,
 ): ReadonlyArray<Omit<Problem, "key">> | undefined => {
-  const decoded = Schema.decodeUnknownResult(schema, { onExcessProperty: "error", errors: "all" })(
-    value,
-  );
-  if (Result.isSuccess(decoded)) return undefined;
-  return formatted(decoded.failure.issue).issues.map(({ path = [], message }) => ({
-    path: pathOf(path.map((part) => (typeof part === "object" ? part.key : part))),
-    message,
-  }));
+  try {
+    const decoded = Schema.decodeUnknownResult(schema, strict)(value);
+    if (Result.isSuccess(decoded)) return undefined;
+    return formatted(decoded.failure.issue).issues.map(({ path = [], message }) => ({
+      path: pathOf(path.map((part) => (typeof part === "object" ? part.key : part))),
+      message,
+    }));
+  } catch (error) {
+    return [
+      { path: [], message: `the value could not be checked against its schema: ${String(error)}` },
+    ];
+  }
 };
 
 export interface Read {

@@ -32,7 +32,7 @@ catcher = { test = 'plugins/settings/src/save.test.ts', title = 'lists each bad 
 [[mutant]]
 id = 'settings: a key in both set and reset is accepted'
 file = 'plugins/settings/src/index.ts'
-find = 'const both = reset.filter((key) => key in set);'
+find = 'const both = reset.filter((key) => Object.hasOwn(set, key));'
 replace = 'const both: Array<string> = [];'
 catcher = { test = 'plugins/settings/src/save.test.ts', title = 'refuses a property the schema does not name, and a key in both set and reset' }
 
@@ -147,3 +147,54 @@ file = 'plugins/settings/src/wake-ups.ts'
 find = 'Stream.changes,'
 replace = ''
 catcher = { test = 'plugins/settings/src/save.test.ts', title = 'emits the named keys, then again for a change of either and not of a third' }
+
+[[mutant]]
+id = 'settings: a save cut after its commit does not wake the watchers'
+file = 'plugins/settings/src/store.ts'
+find = 'Effect.andThen(changed.wake), Effect.uninterruptible)'
+replace = 'Effect.andThen(changed.wake))'
+catcher = { test = 'plugins/settings/src/store.test.ts', title = 'tells every watcher about a value that is committed, wherever the save is cut' }
+
+[[mutant]]
+id = 'settings: a plugin with several handlers that never return is waited for past 10 seconds'
+file = 'plugins/settings/src/declarations.ts'
+find = 'Effect.timeoutOption(collectionCap),'
+replace = 'Effect.map(Option.some),'
+catcher = { test = 'plugins/settings/src/check.test.ts', title = 'are cut off after 10 seconds for a plugin whose handlers all never return' }
+
+[[mutant]]
+id = 'settings: get of one plugin waits for every plugin to declare'
+file = 'plugins/settings/src/declarations.ts'
+find = 'return owner === undefined ? undefined : (yield* of(owner)).get(key);'
+replace = '''yield* Effect.forEach(yield* Kernel.plugins, of, { concurrency: "unbounded" });
+        return owner === undefined ? undefined : (yield* of(owner)).get(key);'''
+catcher = { test = 'plugins/settings/src/check.test.ts', title = "do not hold up get of another plugin's key" }
+
+[[mutant]]
+id = 'settings: a schema that throws fails the save'
+file = 'plugins/settings/src/values.ts'
+find = '} catch (error) {'
+replace = '''} catch (error) {
+    throw error;'''
+catcher = { test = 'plugins/settings/src/save.test.ts', title = 'refuses only its own key on save, saying it could not be checked' }
+
+[[mutant]]
+id = 'settings: a schema that throws fails the read'
+file = 'plugins/settings/src/values.ts'
+find = 'issuesOf(declared.schema, parsed.success)'
+replace = '(Schema.decodeUnknownSync(declared.schema)(parsed.success), undefined)'
+catcher = { test = 'plugins/settings/src/save.test.ts', title = "gives the default on a read, with invalid saying why, and fails no other plugin's list" }
+
+[[mutant]]
+id = 'settings: a named type is listed inline, without its definition'
+file = 'plugins/settings/src/declarations.ts'
+find = 'Object.keys(definitions).length === 0 ? root : { ...root, $defs: definitions }'
+replace = 'root'
+catcher = { test = 'plugins/settings/src/save.test.ts', title = 'give a type with an identifier as a $ref to its name, defined in $defs' }
+
+[[mutant]]
+id = 'settings: a reset of an inherited property name counts as named in set'
+file = 'plugins/settings/src/index.ts'
+find = 'Object.hasOwn(set, key)'
+replace = 'key in set'
+catcher = { test = 'plugins/settings/src/save.test.ts', title = 'answers a reset of an inherited property name as an unknown key' }

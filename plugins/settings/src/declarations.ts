@@ -1,5 +1,7 @@
 import * as Cache from "effect/Cache";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { Hooks, Kernel, type PluginName } from "@usepico/kernel-api";
@@ -42,9 +44,20 @@ const declared = (owner: PluginName, each: Declaration): Result.Result<Declared,
 
 // The settings of one plugin, from its own define handlers, so that another plugin's handler that never
 // returns costs only that plugin's settings.
+const collectionCap = Duration.seconds(10);
+
 const collect = (owner: PluginName) =>
   Effect.gen(function* () {
-    const all = yield* Hooks.run(SettingsApi.hooks.define, [], { plugins: [owner] });
+    const ran = yield* Hooks.run(SettingsApi.hooks.define, [], { plugins: [owner] }).pipe(
+      Effect.timeoutOption(collectionCap),
+    );
+    if (Option.isNone(ran)) {
+      yield* Effect.logWarning(
+        `the settings of ${owner} are left out: its pico/settings/define handlers did not return within ${Duration.format(collectionCap)}`,
+      );
+      return new Map<string, Declared>() as ReadonlyMap<string, Declared>;
+    }
+    const all = ran.value;
     const counts = Map.groupBy(all, ({ key }) => key);
     const found = new Map<string, Declared>();
     for (const each of all) {

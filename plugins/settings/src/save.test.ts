@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as SchemaGetter from "effect/SchemaGetter";
 import * as Stream from "effect/Stream";
 import { Actions } from "@usepico/kernel-api";
 import { SettingsApi } from "@usepico/settings/api";
@@ -82,6 +83,134 @@ describe("list", () => {
         }),
       ),
     ),
+  );
+});
+
+describe("list schemas", () => {
+  const Name = Schema.String.annotate({ identifier: "acme/notes/Name" });
+  const named = owner(
+    "acme/notes",
+    declare({
+      key: "acme/notes/one",
+      title: "One",
+      description: "A name or none.",
+      schema: Schema.NullOr(Name),
+      default: null,
+    }),
+    declare({
+      key: "acme/notes/many",
+      title: "Many",
+      description: "Names.",
+      schema: Schema.Array(Name),
+      default: [],
+    }),
+  );
+
+  it.effect("give a type with an identifier as a $ref to its name, defined in $defs", () =>
+    Effect.scoped(
+      run(
+        [named],
+        Effect.gen(function* () {
+          const ref = { $ref: "#/$defs/acme~1notes~1Name" };
+          const definitions = { $defs: { "acme/notes/Name": { type: "string" } } };
+          expect((yield* row("acme/notes/one"))?.schema).toStrictEqual({
+            anyOf: [ref, { type: "null" }],
+            ...definitions,
+          });
+          expect((yield* row("acme/notes/many"))?.schema).toStrictEqual({
+            type: "array",
+            items: ref,
+            ...definitions,
+          });
+        }),
+      ),
+    ),
+  );
+});
+
+describe("a schema that throws", () => {
+  const throwing = Schema.String.check(
+    Schema.makeFilter((text: string) => {
+      if (text === "a") throw new Error("boom");
+      return true;
+    }),
+  );
+  const needsAsync = Schema.String.pipe(
+    Schema.decodeTo(Schema.String, {
+      decode: SchemaGetter.transformEffect((text: string) =>
+        Effect.sleep("1 millis").pipe(Effect.as(text)),
+      ),
+      encode: SchemaGetter.passthrough(),
+    }),
+  );
+  const broken = (key: string, schema: Schema.Codec<string, Schema.Json>) =>
+    declare({ key, title: "Broken", description: "Dies.", schema, default: "" });
+  const bad = owner(
+    "acme/bad",
+    broken("acme/bad/throws", throwing),
+    broken("acme/bad/async", needsAsync),
+  );
+
+  it.effect("refuses only its own key on save, saying it could not be checked", () =>
+    Effect.scoped(
+      run(
+        [bad, notes],
+        Effect.gen(function* () {
+          const answer = yield* save({
+            "acme/bad/throws": "a",
+            "acme/bad/async": "b",
+            "acme/notes/days": 7,
+          });
+          expect(answer).toStrictEqual({
+            _tag: "Refused",
+            problems: [
+              {
+                key: "acme/bad/throws",
+                path: [],
+                message: expect.stringContaining("could not be checked"),
+              },
+              {
+                key: "acme/bad/async",
+                path: [],
+                message: expect.stringContaining("could not be checked"),
+              },
+            ],
+          });
+          expect(yield* get("acme/notes/days")).toBe(90);
+          expect(yield* save({ "acme/notes/days": 7 })).toStrictEqual({ _tag: "Saved" });
+        }),
+      ),
+    ),
+  );
+
+  it.effect(
+    "gives the default on a read, with invalid saying why, and fails no other plugin's list",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const dir = yield* tempDir;
+          yield* seeded(dir, {
+            "acme/bad/throws": "a",
+            "acme/bad/async": "b",
+            "acme/notes/days": 7,
+          });
+          yield* run(
+            [bad, notes],
+            Effect.gen(function* () {
+              expect(yield* row("acme/bad/throws")).toMatchObject({
+                value: "",
+                invalid: expect.stringContaining("could not be checked"),
+              });
+              expect(yield* row("acme/bad/async")).toMatchObject({
+                value: "",
+                invalid: expect.stringContaining("could not be checked"),
+              });
+              expect(yield* row("acme/notes/days")).toMatchObject({ value: 7, invalid: null });
+            }),
+            dir,
+          );
+        }),
+      ),
   );
 });
 
@@ -185,6 +314,20 @@ describe("save", () => {
             yield* get("acme/notes/url"),
             yield* get("acme/ci/groups"),
           ]).toStrictEqual([90, "wss://relay.example", { ci: 2 }]);
+        }),
+      ),
+    ),
+  );
+
+  it.effect("answers a reset of an inherited property name as an unknown key", () =>
+    Effect.scoped(
+      run(
+        [notes],
+        Effect.gen(function* () {
+          expect(yield* save({}, ["toString"])).toStrictEqual({
+            _tag: "Refused",
+            problems: [{ key: "toString", path: [], message: "toString is not a known setting" }],
+          });
         }),
       ),
     ),

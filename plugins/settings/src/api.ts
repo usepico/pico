@@ -67,14 +67,14 @@ export const SettingsApi = Plugin.api("pico/settings", {
     }),
     watch: Action.define({
       description:
-        "Stream the values of some settings as one object of key to value. The first item is the current values, and each save that changes one of the named keys gives the next item. A save of another key gives none. keys null names every setting of the plugins that are on. Fails the stream when a named key is not declared by a plugin that is on.",
+        "Stream the values of some settings as one object of key to value. The first item is the current values, and a save that changes one of the named keys gives the next item. A reader slower than the saves gets the latest values and may miss the ones in between. A save of another key gives none. keys null names every setting of the plugins that are on. Fails the stream when a named key is not declared by a plugin that is on.",
       stream: true,
       input: Schema.Struct({ keys: Schema.NullOr(Schema.Array(Key)) }),
       output: Schema.Record(Schema.String, Schema.Json),
     }),
     save: Action.define({
       description:
-        "Save and reset settings in one step that either does all of it or none. set gives each key its new Json value, and reset puts each listed key back to its default. Every value is checked against the schema of its setting, with no property it does not name, and then by the plugin that owns the setting. Answers Saved, or Refused with every problem of every key: the key, the path inside the value, and a message for the person who set it. A check that fails or does not return refuses its key with a message that it could not be checked. A key that no plugin that is on declares is refused, and so is one named in both set and reset. A setting that takes effect at the next start shows needsRestart in list until it has the value of this start again.",
+        "Save and reset settings in one step that either does all of it or none. set gives each key its new Json value, and reset puts each listed key back to its default without the owner's check. Every value is checked against the schema of its setting, with no property it does not name, and then by the plugin that owns the setting. Answers Saved, or Refused with every problem of every key: the key, the path inside the value, and a message for the person who set it. A check that fails or does not return refuses its key with a message that it could not be checked. A key that no plugin that is on declares is refused, and so is one named in both set and reset. A setting that takes effect at the next start shows needsRestart in list until it has the value of this start again.",
       timeout: Duration.seconds(30),
       input: Schema.Struct({
         set: Schema.Record(Schema.String, Schema.Json),

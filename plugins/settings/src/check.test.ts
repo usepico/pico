@@ -200,4 +200,44 @@ describe("declarations", () => {
       ),
     ),
   );
+
+  const hangsFour = [
+    "hangs",
+    Plugin.define(Plugin.api("acme/hangs", {}), {
+      requires: [SettingsApi],
+      setup: () =>
+        Effect.forEach(
+          [1, 2, 3, 4],
+          () => Hooks.on(SettingsApi.hooks.define, () => Effect.never, { stage: "extend" }),
+          { discard: true },
+        ),
+    }),
+  ] as const;
+
+  it.effect("are cut off after 10 seconds for a plugin whose handlers all never return", () =>
+    Effect.scoped(
+      run(
+        [hangsFour, owner("acme/notes", declare(text("acme/notes/a")))],
+        Effect.gen(function* () {
+          const listing = yield* Effect.forkChild(list);
+          yield* untilSleeping(10_000);
+          yield* TestClock.adjust("10 seconds");
+          expect((yield* Fiber.join(listing)).map((row) => row.key)).toStrictEqual([
+            "acme/notes/a",
+          ]);
+        }),
+      ),
+    ),
+  );
+
+  it.effect("do not hold up get of another plugin's key", () =>
+    Effect.scoped(
+      run(
+        [hangs, owner("acme/notes", declare(text("acme/notes/a")))],
+        Effect.gen(function* () {
+          expect(yield* Actions.call(SettingsApi.actions.get, { key: "acme/notes/a" })).toBe("");
+        }),
+      ),
+    ),
+  );
 });

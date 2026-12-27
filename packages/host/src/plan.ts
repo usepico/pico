@@ -29,8 +29,7 @@ export const problem = (reason: string): Off => ({ reason, problem: true });
 
 const chosen = (reason: string): Off => ({ reason, problem: false });
 
-// What a table's enabled alone decides, which the host reads before it imports a plugin from disk. A
-// plugin's table takes enabled only: every other setting is in pico/settings.
+// What a table's enabled alone decides, which the host reads before it imports a plugin from disk.
 export const switchedOff = (table: Table): Off | undefined => {
   const onOff = SchemaParser.decodeResult(Switch)(table);
   if (Result.isFailure(onOff)) return problem(`bad table: ${messageOf(onOff.failure)}`);

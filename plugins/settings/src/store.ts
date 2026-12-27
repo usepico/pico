@@ -23,7 +23,7 @@ const store = (sql: SqlClient.SqlClient, changed: WakeUps) => ({
           for (const key of reset) yield* sql`DELETE FROM settings WHERE key = ${key}`;
         }),
       ),
-    ).pipe(Effect.andThen(changed.wake)),
+    ).pipe(Effect.andThen(changed.wake), Effect.uninterruptible),
   watched: <A, E, R>(read: Effect.Effect<A, E, R>) => watched(changed, read),
 });
 

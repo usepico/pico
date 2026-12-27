@@ -308,7 +308,7 @@ describe("a release", () => {
   );
 
   it.live(
-    "loads the plugins in user/plugins/ beside its own, one with its pico.toml setting decoded, reports why each other one is off, serves their actions and streams to a client, and writes nothing outside the home",
+    "loads the plugins in user/plugins/ beside its own, reports why each other one is off, serves their actions and streams to a client, and writes nothing outside the home",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -397,11 +397,12 @@ describe("a release", () => {
         const listed = yield* called(home, "pico/ui/list", {});
         if (listed._tag !== "Success") return yield* Effect.die(listed);
         const bundles = yield* Schema.decodeUnknownEffect(Bundles)(listed.output);
-        expect(bundles.map(({ plugin }) => plugin).toSorted()).toStrictEqual(
-          "composer conversation images markdown mermaid models relay tree workspaces"
+        expect(bundles.map(({ plugin }) => plugin).toSorted()).toStrictEqual([
+          "pico/ask",
+          ..."composer conversation images markdown mermaid models relay tree workspaces"
             .split(" ")
             .map((name) => `pico/${name}-ui`),
-        );
+        ]);
         for (const { plugin, sha256 } of bundles)
           expect(yield* called(home, "pico/ui/source", { sha256 })).toStrictEqual({
             _tag: "Success",

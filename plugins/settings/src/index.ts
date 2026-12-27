@@ -104,7 +104,7 @@ export const settings = Plugin.define(SettingsApi, {
           run: ({ set, reset }) =>
             Effect.gen(function* () {
               const sets = Object.entries(set);
-              const both = reset.filter((key) => key in set);
+              const both = reset.filter((key) => Object.hasOwn(set, key));
               const problems = [
                 ...both.map((key): Problem => ({
                   key,

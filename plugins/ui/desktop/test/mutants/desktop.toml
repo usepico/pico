@@ -1134,3 +1134,10 @@ file = 'plugins/ui/desktop/src/shell.ts'
 find = '--pico-panel-radius: calc(var(--radius) + 4px);'
 replace = '--pico-panel-radius: 0px;'
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'draws Panels as cards with the radius of a control plus 4 px, 8 px apart and 8 px from the window, on the sidebar token, with a plain title for a lone tab' }
+
+[[mutant]]
+id = 'desktop shell: the strip keeps its transitions under prefers-reduced-motion'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = 'transition-duration: 0.01ms !important;'
+replace = 'transition-duration: 0.16s !important;'
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'stops the transitions of the strip and the Panels under prefers-reduced-motion' }

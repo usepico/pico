@@ -32,7 +32,7 @@ const styles = (id: string) => `
   .pico-sidebar-toggle:active, .pico-space-add:active, .pico-panel-add:active { transform: scale(0.96); }
   .pico-sidebar-toggle { margin-right: 8px; }
   .pico-space-chips { min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
-  .pico-space { position: relative; flex: none; display: flex; align-items: center; height: 28px; border-radius: var(--radius); color: var(--muted-foreground); font-weight: 500; transition: background-color 0.16s, color 0.16s; }
+  .pico-space { position: relative; flex: none; display: flex; align-items: center; height: 28px; font-size: 13px; border-radius: var(--radius); color: var(--muted-foreground); font-weight: 500; transition: background-color 0.16s, color 0.16s; }
   .pico-space:hover { background: var(--pico-hover); color: var(--foreground); }
   .pico-space:has([aria-pressed="true"]) { background: var(--accent); color: var(--foreground); }
   .pico-space-title { height: 100%; padding: 0 12px; border: 0; background: none; border-radius: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
@@ -90,7 +90,8 @@ const styles = (id: string) => `
   .pico-docks .dv-groupview:not(.dv-active-group) { --dv-inactivegroup-visiblepanel-tab-color: color-mix(in oklab, var(--foreground) 60%, var(--muted-foreground)); }
   .pico-docks .dv-tab:hover:not(.dv-active-tab) { background: var(--pico-hover); color: var(--foreground); }
   .pico-docks .dv-single-tab { --dv-activegroup-visiblepanel-tab-background-color: transparent; --dv-inactivegroup-visiblepanel-tab-background-color: transparent; }
-  .pico-docks .dv-single-tab .dv-tab { max-width: none; font-weight: 500; }
+  .pico-docks .dv-single-tab .dv-tab { max-width: 100%; font-weight: 500; }
+  .pico-docks .dv-scrollable, .pico-docks .dv-tabs-container { min-width: 0; }
   .pico-docks .dv-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   .pico-docks .dv-default-tab { gap: 7px; }
   .pico-docks .dv-default-tab-content { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -98,6 +99,10 @@ const styles = (id: string) => `
   .pico-docks .dv-default-tab-action .dv-svg { width: 13px; height: 13px; }
   .pico-docks .dv-tab:hover .dv-default-tab-action, .pico-docks .dv-tab:focus-within .dv-default-tab-action { opacity: 1; }
   .pico-docks .dv-view:not(.visible) + .dv-view::before { content: none; }
+  .pico-docks .dv-drop-target-anchor { border-radius: var(--pico-panel-radius); }
+  .pico-docks .dv-sash { box-sizing: border-box; background-clip: content-box; border-radius: 2px; }
+  .pico-docks .dv-split-view-container.dv-horizontal > .dv-sash-container > .dv-sash { padding: 0 1px; translate: 2px 0; }
+  .pico-docks .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash { padding: 1px 0; translate: 0 2px; }
   .pico-docks .dv-left-actions-container, .pico-docks .dv-right-actions-container { display: flex; align-items: center; height: 100%; }
   .pico-docks .dv-right-actions-container { position: relative; }
   .pico-panel-add { margin-left: 4px; }

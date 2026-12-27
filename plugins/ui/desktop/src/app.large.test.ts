@@ -139,6 +139,32 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
   );
 
   it.effect(
+    "keeps the connection line hidden for its first second without a connection and shows it then",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* bareHome;
+        const window = yield* launch(["--home", home]);
+        const line = window.page.locator("#root .pico-connection-line");
+        yield* Effect.promise(() => line.waitFor({ state: "attached" }));
+        // The line's own animation held at 0.5 s and at 1 s, so the check does not depend on timing.
+        const visibleAt = (ms: number) =>
+          Effect.promise(() =>
+            line.evaluate((element, at) => {
+              const [animation] = element.getAnimations();
+              animation?.pause();
+              if (animation !== undefined) animation.currentTime = at;
+              return getComputedStyle(element).visibility;
+            }, ms),
+          );
+        expect([yield* visibleAt(500), yield* visibleAt(1_000)]).toStrictEqual([
+          "hidden",
+          "visible",
+        ]);
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.effect(
     "with neither --home nor PICO_HOME, connects to the pico/server of .pico-next in the user's home directory",
     () =>
       Effect.gen(function* () {

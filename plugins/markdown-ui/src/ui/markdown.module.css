@@ -1,12 +1,21 @@
 .markdown {
+  --text2: color-mix(in oklab, var(--foreground) 72%, var(--muted-foreground));
   min-width: 0;
+  font-size: 15.5px;
+  line-height: 1.72;
   overflow-wrap: anywhere;
+}
+
+.markdown *,
+.markdown *::before,
+.markdown *::after {
+  box-sizing: border-box;
 }
 
 .level {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0.85em;
   min-width: 0;
 }
 
@@ -35,16 +44,43 @@ h3.heading {
 .list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0.35em;
   margin: 0;
+  padding-left: 1.15em;
+}
+
+ul.list {
+  list-style: none;
+}
+
+ol.list {
   padding-left: 1.5em;
+}
+
+ul.list > li {
+  position: relative;
+}
+
+ul.list > li::before {
+  content: "";
+  position: absolute;
+  top: 0.76em;
+  left: -0.95em;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+}
+
+ul.list > .task::before {
+  display: none;
 }
 
 .task {
   display: flex;
   gap: 6px;
   align-items: baseline;
-  margin-left: -1.5em;
+  margin-left: -1.15em;
   list-style: none;
 }
 
@@ -54,9 +90,9 @@ h3.heading {
 
 .quote {
   margin: 0;
-  padding-left: 10px;
-  border-left: 3px solid var(--border);
-  color: var(--muted-foreground);
+  padding: 0.1em 0 0.1em 0.95em;
+  box-shadow: inset 2px 0 0 var(--input);
+  color: var(--text2);
 }
 
 .image {
@@ -69,20 +105,38 @@ h3.heading {
 }
 
 .table {
+  width: 100%;
   border-collapse: collapse;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
+  line-height: 1.55;
 }
 
 .table th,
 .table td {
-  padding: 4px 10px;
-  border: 1px solid var(--border);
+  padding: 8px 14px 8px 0;
+  border-bottom: 1px solid var(--border);
   text-align: left;
+  vertical-align: top;
+}
+
+.table td {
+  text-wrap: balance;
+}
+
+.table th,
+.table td {
+  overflow-wrap: normal;
 }
 
 .table th {
-  background: var(--muted);
+  border-color: var(--input);
   font-weight: 600;
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-right: 0;
 }
 
 .table .left {
@@ -124,10 +178,10 @@ h3.heading {
 }
 
 .inlineCode {
-  padding: 1px 4px;
-  border-radius: calc(var(--radius) - 4px);
+  padding: 0.12em 0.36em;
+  border-radius: 5px;
   background: var(--muted);
-  font: 0.92em var(--font-mono);
+  font: 450 0.86em/1.5 var(--font-mono);
 }
 
 .link {
@@ -144,15 +198,36 @@ h3.heading {
 .code {
   position: relative;
   margin: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) - 2px);
-  background: var(--card);
-  color: var(--card-foreground);
-  font: 12px/1.5 var(--font-mono);
+  padding: 13px 14px;
+  border-radius: 10px;
+  background: var(--muted);
+  color: var(--foreground);
+  font: 12.5px/1.7 var(--font-mono);
   white-space: pre;
   overflow-x: auto;
+  scrollbar-width: thin;
   tab-size: 2;
+}
+
+.code code {
+  padding: 0;
+  background: none;
+  font: inherit;
+}
+
+/* The language, on a line of its own that stays in view when the code scrolls sideways. */
+.code[data-lang]:not([data-lang=""]) {
+  padding-top: 2px;
+}
+
+.code[data-lang]:not([data-lang=""])::before {
+  content: attr(data-lang);
+  position: sticky;
+  left: 0;
+  display: block;
+  height: 34px;
+  color: var(--muted-foreground);
+  font: 400 12px/34px var(--font-mono);
 }
 
 .keyword {

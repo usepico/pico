@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { titleOf } from "@usepico/loop/api";
+import { titleOf } from "./title.ts";
 
 describe("titleOf", () => {
   it("is the first line that has text, without the spaces around it", () => {

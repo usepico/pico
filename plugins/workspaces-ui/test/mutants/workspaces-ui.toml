@@ -442,8 +442,8 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'keeps it
 [[mutant]]
 id = 'workspaces-ui: a session is named by its id'
 file = 'plugins/workspaces-ui/src/tree.ts'
-find = 'title: title ?? draftTitleOf.get(id) ?? untitled'
-replace = 'title: title ?? draftTitleOf.get(id) ?? id'
+find = 'title ?? draftTitleOf.get(id) ?? (titleOf === null ? unknownTitle : untitled)'
+replace = 'title ?? draftTitleOf.get(id) ?? id'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'names a session without a title, which is New session once nothing is in its draft, and leaves one with a title alone' }
 
 [[mutant]]
@@ -507,7 +507,7 @@ id = 'workspaces-ui: a session without the plugin that gives titles has no row'
 file = 'plugins/workspaces-ui/src/tree.ts'
 find = 'const title = titleOf === null ? null : titleOf.get(id);'
 replace = 'const title = titleOf?.get(id);'
-catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'lists every session that is not a child, each as New session, and none that is a child' }
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'lists every session that is not a child, each as Session, and none that is a child' }
 
 [[mutant]]
 id = 'workspaces-ui: a draft stays a row beside the session it became while no plugin gives titles'
@@ -515,3 +515,10 @@ file = 'plugins/workspaces-ui/src/tree.ts'
 find = '(titles === null || titles.some(({ session }) => session === id)) &&'
 replace = 'titles !== null && titles.some(({ session }) => session === id) &&'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'is one row all the way of its first message, from the draft to the session, while no plugin gives titles, and then has its own name' }
+
+[[mutant]]
+id = 'workspaces-ui: a session without the plugin that gives titles is named like a new session'
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = '(titleOf === null ? unknownTitle : untitled)'
+replace = 'untitled'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'lists every session that is not a child, each as Session, and none that is a child' }

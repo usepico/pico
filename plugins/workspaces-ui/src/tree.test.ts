@@ -207,13 +207,13 @@ describe("the session tree while no plugin gives titles", () => {
   });
 
   it.effect(
-    "lists every session that is not a child, each as New session, and none that is a child",
+    "lists every session that is not a child, each as Session, and none that is a child",
     () =>
       Effect.gen(function* () {
         const { daemon } = yield* withoutTitles;
         const element = yield* show(daemon.layer);
         yield* settled(() => treeOf(element).length > 0);
-        expect(treeOf(element)).toStrictEqual([["demo", "New session", "New session"]]);
+        expect(treeOf(element)).toStrictEqual([["demo", "Session", "Session"]]);
       }).pipe(Effect.scoped),
   );
 

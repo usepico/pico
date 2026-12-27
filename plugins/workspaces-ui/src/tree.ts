@@ -42,6 +42,7 @@ export const DraftTitles = Schema.Array(
 export type DraftTitles = typeof DraftTitles.Type;
 
 const untitled = "New session";
+const unknownTitle = "Session";
 
 type Titles = ReadonlyMap<SessionId, DraftTitle>;
 
@@ -157,7 +158,12 @@ export const treeOf = (
       const title = titleOf === null ? null : titleOf.get(id);
       return title === undefined || isChild.has(id)
         ? []
-        : [{ id, title: title ?? draftTitleOf.get(id) ?? untitled }];
+        : [
+            {
+              id,
+              title: title ?? draftTitleOf.get(id) ?? (titleOf === null ? unknownTitle : untitled),
+            },
+          ];
     }),
   }));
   const homeless = unlisted.filter(

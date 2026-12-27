@@ -640,3 +640,17 @@ file = "plugins/transcript/src/migrations/0001-transcript.ts"
 find = "CREATE INDEX entries_kind_seq ON entries (kind, seq)"
 replace = "CREATE INDEX entries_kind_seq ON entries (seq)"
 catcher = { test = "plugins/transcript/src/across.test.ts", title = "answers 100 entries without a limit, and keeps an index on kind and seq for it" }
+
+[[mutant]]
+id = "transcript: across answers no cwd in its output"
+file = "plugins/transcript/src/api.ts"
+find = "output: Schema.Array(Schema.Struct({ ...Entry.fields, cwd: Schema.String })),"
+replace = "output: Schema.Array(Schema.Struct({ ...Entry.fields })),"
+catcher = { test = "plugins/transcript/src/across.test.ts", title = "answers the entries of one kind from every session in seq order with each session's cwd, after a seq, at most limit of them, and none once nothing follows" }
+
+[[mutant]]
+id = "transcript: across answers nothing"
+file = "plugins/transcript/src/index.ts"
+find = "across: { run: (input) => Effect.orDie(log.across(input)) },"
+replace = "across: { run: () => Effect.succeed([]) },"
+catcher = { test = "plugins/transcript/src/across.test.ts", title = "answers the entries of one kind from every session in seq order with each session's cwd, after a seq, at most limit of them, and none once nothing follows" }

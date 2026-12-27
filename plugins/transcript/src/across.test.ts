@@ -63,10 +63,8 @@ describe("across", () => {
         dir,
         Effect.gen(function* () {
           yield* Actions.call(create, { id: S1, cwd: "/work/one" });
-          yield* written(
-            S1,
-            Array.from({ length: 101 }, (_, n) => ({ kind: "completion", data: { n } })),
-          );
+          const entry = { kind: "completion", data: {} };
+          yield* written(S1, [entry, ...Array.from({ length: 100 }, () => entry)]);
           return yield* Actions.call(across, { kind: "completion", after: Seq.make(0) });
         }),
       );

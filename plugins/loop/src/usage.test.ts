@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import type * as Schema from "effect/Schema";
 import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { TranscriptApi } from "@usepico/transcript/api";
@@ -15,11 +16,13 @@ const replied = (input: number) => ({
   seen: 0,
 });
 
-const write = (session: typeof S1, data: unknown, count = 1) =>
-  Actions.call(TranscriptApi.actions.write, {
+const write = (session: typeof S1, data: Schema.Json, count = 1) => {
+  const entry = { kind: "model-result", data } as const;
+  return Actions.call(TranscriptApi.actions.write, {
     session,
-    entries: Array.from({ length: count }, () => ({ kind: "model-result", data: data as never })),
+    entries: [entry, ...Array.from({ length: count - 1 }, () => entry)],
   });
+};
 
 describe("pico/loop/usage", () => {
   it.effect(

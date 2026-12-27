@@ -139,3 +139,10 @@ file = "plugins/completion/src/index.ts"
 find = "[...all, CompletionApi.actions.usage.name]"
 replace = "all"
 catcher = { test = "plugins/usage/src/report.test.ts", title = "reports by purpose every request made while pico/usage was off, with the exact counts, and the same again when asked again and after a restart" }
+
+[[mutant]]
+id = "completion: the usage read has another name"
+file = "plugins/completion/src/api.ts"
+find = "usage: readUsage,"
+replace = "usages: readUsage,"
+catcher = { test = "plugins/completion/src/usage.test.ts", title = "answers a record for each reply with its purpose, model and usage, none for a request that failed even after more failures than a page holds, and [] after the last" }

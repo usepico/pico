@@ -1,0 +1,155 @@
+select = ['plugins/unread/**', '!plugins/unread/test/mutants/**']
+
+[[mutant]]
+id = 'unread: an archived session has a mark'
+file = 'plugins/unread/src/mark.ts'
+find = 'if (state.archived) return null;'
+replace = ''
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a failed run failed, which a report through its end clears, and leaves an interrupted run and an archived unread session unmarked" }
+
+[[mutant]]
+id = 'unread: a session that needs the user is not marked'
+file = 'plugins/unread/src/mark.ts'
+find = 'if (state.needsUser) return "needs you";'
+replace = ''
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "keeps needs you through a report to the end, through a notice's run and a restart of the loop's entries, until the user answers, then runs and is unread" }
+
+[[mutant]]
+id = 'unread: a running session is not marked'
+file = 'plugins/unread/src/mark.ts'
+find = 'if (state.running) return "running";'
+replace = ''
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a session running while its run is open, unread when it ends Done, for every client at once, and clears it for all of them when one reports through the run's end, which a later older report does not undo" }
+
+[[mutant]]
+id = 'unread: a read run is unread'
+file = 'plugins/unread/src/mark.ts'
+find = 'state.end.seq <= readThrough'
+replace = 'state.end.seq < readThrough'
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a session running while its run is open, unread when it ends Done, for every client at once, and clears it for all of them when one reports through the run's end, which a later older report does not undo" }
+
+[[mutant]]
+id = 'unread: a run that ended before the position is unread'
+file = 'plugins/unread/src/mark.ts'
+find = 'if (state.end === null || state.end.seq <= readThrough) return null;'
+replace = 'if (state.end === null) return null;'
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a session running while its run is open, unread when it ends Done, for every client at once, and clears it for all of them when one reports through the run's end, which a later older report does not undo" }
+
+[[mutant]]
+id = 'unread: a failed run is unread'
+file = 'plugins/unread/src/mark.ts'
+find = 'return "failed";'
+replace = 'return "unread";'
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a failed run failed, which a report through its end clears, and leaves an interrupted run and an archived unread session unmarked" }
+
+[[mutant]]
+id = 'unread: an interrupted run is unread'
+file = 'plugins/unread/src/mark.ts'
+find = '''    case "Interrupted":
+      return null;
+'''
+replace = ''
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a failed run failed, which a report through its end clears, and leaves an interrupted run and an archived unread session unmarked" }
+
+[[mutant]]
+id = 'unread: a position moves back'
+file = 'plugins/unread/src/store.ts'
+find = 'SET through = MAX(through, excluded.through)'
+replace = 'SET through = excluded.through'
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a session running while its run is open, unread when it ends Done, for every client at once, and clears it for all of them when one reports through the run's end, which a later older report does not undo" }
+
+[[mutant]]
+id = 'unread: the origin is taken at every start'
+file = 'plugins/unread/src/store.ts'
+find = 'return Seq.make(row?.seq ?? first);'
+replace = 'return first;'
+catcher = { test = 'plugins/unread/src/start.test.ts', title = "counts a session that ended before it was first on as read, also after a restart, and a session that ends while it is off as unread once it is on again" }
+
+[[mutant]]
+id = 'unread: a deleted session keeps its position'
+file = 'plugins/unread/src/store.ts'
+find = 'drop: (session: SessionId) => sql`DELETE FROM positions WHERE session = ${session}`,'
+replace = 'drop: (session: SessionId) => sql`DELETE FROM positions WHERE session = ${session} AND 0`,'
+catcher = { test = 'plugins/unread/src/delete.test.ts', title = "drops the row of the session, and answers NoSession for a report that comes while its delete runs and after it" }
+
+[[mutant]]
+id = 'unread: a session deleted while it was off keeps its position'
+file = 'plugins/unread/src/store.ts'
+find = 'WHERE session NOT IN'
+replace = 'WHERE session IN'
+catcher = { test = 'plugins/unread/src/delete.test.ts', title = "drops the rows of sessions deleted while it was off when it starts" }
+
+[[mutant]]
+id = 'unread: a position is not stored'
+file = 'plugins/unread/src/store.ts'
+find = 'INSERT INTO positions (session, through) VALUES (${session}, ${through})'
+replace = 'INSERT OR IGNORE INTO positions (session, through) VALUES (${session}, ${through - through})'
+catcher = { test = 'plugins/unread/src/start.test.ts', title = "keeps a position that was reported across a restart" }
+
+[[mutant]]
+id = 'unread: a session that does not exist has a position'
+file = 'plugins/unread/src/index.ts'
+find = '(yield* Actions.call(TranscriptApi.actions.session, { session })) === null ||'
+replace = ''
+catcher = { test = 'plugins/unread/src/delete.test.ts', title = "drops the row of the session, and answers NoSession for a report that comes while its delete runs and after it" }
+
+[[mutant]]
+id = 'unread: a session whose delete began has a position'
+file = 'plugins/unread/src/index.ts'
+find = '(yield* isDeleting(session))'
+replace = 'false'
+catcher = { test = 'plugins/unread/src/delete.test.ts', title = "drops the row of the session, and answers NoSession for a report that comes while its delete runs and after it" }
+
+[[mutant]]
+id = 'unread: a position is read after the delete dropped the row'
+file = 'plugins/unread/src/index.ts'
+find = '''run: ({ session, through }) =>
+            writes.withPermit('''
+replace = '''run: ({ session, through }) =>
+            ((effect) => effect)('''
+catcher = { test = 'plugins/unread/src/delete.test.ts', title = "keeps no row for a report that checked the session before the delete began and writes after the delete dropped its row" }
+
+[[mutant]]
+id = 'unread: the delete does not wait for a report'
+file = 'plugins/unread/src/index.ts'
+find = '''            writes.withPermit(
+              Effect.uninterruptible('''
+replace = '''            ((effect) => effect)(
+              Effect.uninterruptible('''
+catcher = { test = 'plugins/unread/src/delete.test.ts', title = "keeps no row for a report that checked the session before the delete began and writes after the delete dropped its row" }
+
+[[mutant]]
+id = 'unread: a report does not reach the clients'
+file = 'plugins/unread/src/index.ts'
+find = '''                positions.set(session, now);
+                yield* PubSub.publish(changed, undefined);'''
+replace = '                positions.set(session, now);'
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a session running while its run is open, unread when it ends Done, for every client at once, and clears it for all of them when one reports through the run's end, which a later older report does not undo" }
+
+[[mutant]]
+id = 'unread: a position below the first start counts'
+file = 'plugins/unread/src/list.ts'
+find = 'const readThrough = held !== undefined && held > origin ? held : origin;'
+replace = 'const readThrough = held ?? origin;'
+catcher = { test = 'plugins/unread/src/start.test.ts', title = "counts a session that ended before it was first on as read, also after a restart, and a session that ends while it is off as unread once it is on again" }
+
+[[mutant]]
+id = 'unread: list sends a list that did not change'
+file = 'plugins/unread/src/list.ts'
+find = '(a, b) => JSON.stringify(a) === JSON.stringify(b)'
+replace = '() => false'
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a session running while its run is open, unread when it ends Done, for every client at once, and clears it for all of them when one reports through the run's end, which a later older report does not undo" }
+
+[[mutant]]
+id = 'unread: a failed states stream ends the list'
+file = 'plugins/unread/src/list.ts'
+find = 'Stream.retry(Stream.repeat(round, everySecond), everySecond)'
+replace = 'Stream.repeat(round, everySecond)'
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a session running while its run is open, unread when it ends Done, for every client at once, and clears it for all of them when one reports through the run's end, which a later older report does not undo" }
+
+[[mutant]]
+id = 'unread: nobody serves the list'
+file = 'plugins/unread/src/index.ts'
+find = 'yield* Deferred.succeed(lists, shared);'
+replace = ''
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "a report through a seq before the run's end leaves it unread" }

@@ -11,6 +11,7 @@ import {
   panels,
   promise,
   settled,
+  statusOf,
   tabIn,
 } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
@@ -91,9 +92,6 @@ const consoleOf = ({ page }: Window) =>
     return messages;
   });
 
-const statusOf = ({ page }: Window) =>
-  promise(() => page.locator("#root").getByRole("status").innerText());
-
 // Opens the tree from the + menu and s1's conversation beside it.
 const openS1 = (window: Window) =>
   Effect.gen(function* () {
@@ -114,7 +112,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   timeout: "3 minutes",
 })("the theme and the plugins' stylesheets in the desktop window", (it) => {
   it.effect(
-    "follows the system appearance with pico/ui's default tokens, on the page, the user's message and the session tree",
+    "follows the system appearance with pico/ui's default tokens, on the canvas, a Panel, the user's message and the session tree",
     () =>
       Effect.gen(function* () {
         const { home } = yield* demoHome();
@@ -128,8 +126,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* appearance(window, scheme);
           yield* tokenIs(window, "background", rgbOf(defaults["background"]?.[scheme] ?? ""));
           expect(yield* computed(window, "body", "background-color")).toBe(
-            rgbOf(defaults["background"]?.[scheme] ?? ""),
+            rgbOf(defaults["sidebar"]?.[scheme] ?? ""),
           );
+          expect(
+            yield* computed(window, ".dv-groupview:not(.dv-edge-group)", "background-color"),
+          ).toBe(rgbOf(defaults["background"]?.[scheme] ?? ""));
           expect(yield* token(window, "card")).toBe(rgbOf(defaults["card"]?.[scheme] ?? ""));
           expect(yield* computed(window, bubble, "background-color")).toBe(
             rgbOf(defaults["card"]?.[scheme] ?? ""),

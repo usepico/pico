@@ -31,6 +31,7 @@ export const addSidebar = ({ api }: Space, id: string, tab: Tab, title: string) 
 // Shows the sidebar, or takes it out of view, and answers whether that took keyboard focus away.
 export const setSidebarShown = (space: Space, shown: boolean): boolean => {
   const content = sidebarOf(space)?.view.content.element;
+  space.element.classList.toggle("pico-no-sidebar", content === undefined || !shown);
   if (content === undefined) return false;
   const focused = content.contains(document.activeElement);
   content.hidden = !shown;

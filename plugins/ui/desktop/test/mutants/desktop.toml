@@ -16,7 +16,7 @@ id = 'desktop main: the page scheme cannot fetch'
 file = 'plugins/ui/desktop/src/main/start.ts'
 find = 'supportFetchAPI: true'
 replace = 'supportFetchAPI: false'
-catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows Connected within 5 s of launch, Disconnected within 5 s of pico/server stopping, and Connected again within 5 s of it starting on another port, by itself' }
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows no line within 5 s of launch, a line that says Disconnected and why within 5 s of pico/server stopping, and none again within 5 s of it starting on another port, by itself' }
 
 [[mutant]]
 id = 'desktop launch: the page is not told where pico/server is'
@@ -30,7 +30,7 @@ id = 'desktop page: the service reads server.json from another origin'
 file = 'plugins/ui/desktop/src/page/window.ts'
 find = 'origin: location.origin,'
 replace = 'origin: "app://elsewhere",'
-catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows Connected within 5 s of launch, Disconnected within 5 s of pico/server stopping, and Connected again within 5 s of it starting on another port, by itself' }
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows no line within 5 s of launch, a line that says Disconnected and why within 5 s of pico/server stopping, and none again within 5 s of it starting on another port, by itself' }
 
 [[mutant]]
 id = 'desktop server file: an unreadable server.json reads as missing'
@@ -40,32 +40,11 @@ replace = ': Effect.fail(failed(path, "NotFound")),'
 catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'explains each server.json it cannot use: missing, damaged, unreadable, or naming a port where no websocket opens' }
 
 [[mutant]]
-id = 'desktop api: writing the probe leaves the shown probe stale'
-file = 'plugins/ui/desktop/src/page/api.ts'
-find = 'invalidates: () => [Probe],'
-replace = 'invalidates: () => [],'
-catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows the connection state with its reason, and writes a new probe to the device store and shows it' }
-
-[[mutant]]
-id = 'desktop front end: the probe is written under another key'
-file = 'plugins/ui/desktop/src/page/service/front-end.ts'
-find = 'store.set(probeKey,'
-replace = 'store.set(`${probeKey}-other`,'
-catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows the connection state with its reason, and writes a new probe to the device store and shows it' }
-
-[[mutant]]
 id = 'desktop view: a lost connection hides its reason'
 file = 'plugins/ui/desktop/src/page/view/shell.ts'
-find = 'return [h.p.attr("role", "status").children("Disconnected"), h.p(state.reason)];'
-replace = 'return [h.p.attr("role", "status").children("Disconnected")];'
-catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'labels each connection state, and says why it is disconnected' }
-
-[[mutant]]
-id = 'desktop view: a failed probe write is not shown'
-file = 'plugins/ui/desktop/src/page/view/shell.ts'
-find = 'FailedWriteProbe: ($, { reason }) => $.evolve({ writeFailure: reason }),'
-replace = 'FailedWriteProbe: ($) => $.model,'
-catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows the stored probe or why it cannot be read, and why writing a new one failed' }
+find = 'return `Disconnected: ${state.reason}`;'
+replace = 'return "Disconnected";'
+catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows a line while the connection is not up, with why it is disconnected, and none while connected' }
 
 [[mutant]]
 id = 'desktop main: --background still shows the window'
@@ -419,7 +398,7 @@ id = "desktop theme: pico/ui's color tokens are not registered as colors"
 file = 'plugins/ui/desktop/src/page/window.ts'
 find = '  registerColors();'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the page, the user's message and the session tree" }
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the canvas, a Panel, the user's message and the session tree" }
 
 [[mutant]]
 id = 'desktop theme: the window never runs the theme hook'
@@ -433,7 +412,7 @@ id = 'desktop shell: the page background is not the background token'
 file = 'plugins/ui/desktop/src/shell.ts'
 find = 'background: var(--background); color: var(--foreground); display: flex;'
 replace = 'background: var(--card); color: var(--foreground); display: flex;'
-catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the page, the user's message and the session tree" }
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the canvas, a Panel, the user's message and the session tree" }
 
 [[mutant]]
 id = "desktop menu: a broken plugin's problem looks like a notice"
@@ -463,13 +442,6 @@ file = 'plugins/ui/desktop/src/page/service/server-file.ts'
 find = 'Effect.fail({ message: launch.problem })'
 replace = 'Effect.fail({ message: "" })'
 catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'shows why it cannot tell where pico/server is, and never tries' }
-
-[[mutant]]
-id = 'desktop view: a connection on no port names an undefined one'
-file = 'plugins/ui/desktop/src/page/view/shell.ts'
-find = 'state.port !== undefined && h.p'
-replace = 'h.p'
-catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'names no port for a connection that is on none' }
 
 [[mutant]]
 id = "desktop front end: what every home's plugins and drafts keep is under the same keys"
@@ -749,8 +721,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title 
 [[mutant]]
 id = "desktop front end: the main process gets no answer from the page"
 file = 'plugins/ui/desktop/src/page/service/front-end.ts'
-find = 'Layer.mergeAll(probe, writeProbe, Closing)'
-replace = 'Layer.mergeAll(probe, writeProbe)'
+find = 'Closing.pipe('
+replace = 'Layer.empty.pipe('
 catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout and its drafts are both written, and has no answer once its services are gone" }
 
 [[mutant]]
@@ -1115,7 +1087,7 @@ id = "page: the database worker's entry is another module"
 file = 'plugins/ui/page/src/device-db-files.ts'
 find = '''/worker.ts`'''
 replace = '''/element.ts`'''
-catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'keeps a probe written to the device database across a quit and a relaunch' }
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows after a quit and relaunch the same Spaces, Panels, sizes, tabs and current Space, and sends pico/server no layout' }
 
 [[mutant]]
 id = "desktop routes: a page whose index.html cannot be read leaves the window blank"
@@ -1123,3 +1095,42 @@ file = 'plugins/ui/desktop/src/main/routes.ts'
 find = 'return problem(`page/${current.value.page}/desktop/index.html`, errorCode(error));'
 replace = 'return { _tag: "Page", current: current.value, html: new Uint8Array() };'
 catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "answers current.json with the page and the plugins of the last ready start, and while there is no page to open serves one that waits, and says why and what to run" }
+
+[[mutant]]
+id = 'desktop view: a connected window still shows a line'
+file = 'plugins/ui/desktop/src/page/view/shell.ts'
+find = '''
+    case "Connected":
+      return undefined;'''
+replace = '''
+    case "Connected":
+      return "Connected";'''
+catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows a line while the connection is not up, with why it is disconnected, and none while connected' }
+
+[[mutant]]
+id = 'desktop shell: the connection line shows at once'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = 'animation: pico-late 0s linear 1s backwards;'
+replace = 'animation: pico-late 0s linear 0s backwards;'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'keeps the connection line hidden for its first second without a connection and shows it then' }
+
+[[mutant]]
+id = 'desktop main: every platform hides its title bar'
+file = 'plugins/ui/desktop/src/bridge.ts'
+find = 'platform === "darwin"'
+replace = 'platform !== ""'
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "hides the title bar of its window on macOS, with the system's buttons over the page, and keeps the system's title bar on Windows and Linux" }
+
+[[mutant]]
+id = 'desktop layout: the sidebar name is always a menu button'
+file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+find = '(offered?.length ?? 0) > 1'
+replace = '(offered?.length ?? 0) > 0'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 'names itself with a plain title while one sidebar is offered, and with the button of the menu of sidebars while two or more are' }
+
+[[mutant]]
+id = 'desktop shell: a Panel has square corners'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '--pico-panel-radius: calc(var(--radius) + 4px);'
+replace = '--pico-panel-radius: 0px;'
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'draws Panels as cards with the radius of a control plus 4 px, 8 px apart and 8 px from the window, on the sidebar token, with a plain title for a lone tab' }

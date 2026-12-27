@@ -5,7 +5,14 @@ import * as Schema from "effect/Schema";
 import { tempDir } from "@usepico/kernel/testing";
 import { droppingProxy } from "../test/dropping-proxy.ts";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
-import { openFromTree, panels, promise, settled, texts } from "../test/layout-window.ts";
+import {
+  openFromTree,
+  panels,
+  promise,
+  settled,
+  statusOf,
+  texts,
+} from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
 
 const session = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -41,9 +48,6 @@ const callsOf = ({ page }: Window) =>
     await page.reload();
     return calls;
   });
-
-const statusOf = ({ page }: Window) =>
-  promise(() => page.locator("#root").getByRole("status").innerText());
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,

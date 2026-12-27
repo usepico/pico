@@ -44,8 +44,9 @@ const styles = (id: string) => `
   .pico-connection-line { display: block; overflow: hidden; text-overflow: ellipsis; animation: pico-late 0s linear 1s backwards; }
   @keyframes pico-late { from { visibility: hidden; } to { visibility: visible; } }
   .pico-drop { box-shadow: 0 0 0 2px var(--ring); }
-  .pico-docks { flex: 1; min-height: 0; position: relative; padding: 0 8px 8px 0; }
+  .pico-docks { flex: 1; min-height: 0; position: relative; }
   .pico-space-dock { position: absolute; inset: 0 8px 8px 0; }
+  .pico-space-dock.pico-no-sidebar { left: 8px; }
   .pico-space-dock[hidden] { display: none; }
   .pico-docks .dockview-theme-light {
     color-scheme: inherit;

@@ -12,6 +12,7 @@ import {
   promise,
   sessionRow,
   settled,
+  statusOf,
   texts,
 } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
@@ -145,7 +146,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           );
         const rowsOf = (shown: Locator) =>
           texts(shown.locator('[aria-label="Conversation"] > ol > li p'));
-        const status = promise(() => window.page.locator("#root").getByRole("status").innerText());
+        const status = statusOf(window);
 
         const shown = yield* opened(first);
         const field = shown.getByRole("textbox", { name: "Message" });

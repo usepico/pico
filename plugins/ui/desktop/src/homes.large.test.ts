@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { type Beside, picoHome } from "@usepico/ui-page/testing";
 import { BuiltApp, quit, type Window } from "../test/electron.ts";
-import { launch, panels, promise, settled, texts } from "../test/layout-window.ts";
+import { launch, panels, promise, settled, statusOf, texts } from "../test/layout-window.ts";
 import { Fixtures, startPico } from "../test/plugins.ts";
 
 // What the + menu of the window's one Panel offers, once it offers anything.
@@ -46,9 +46,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
           Effect.scoped(
             Effect.gen(function* () {
               const window = yield* launch(home, userData);
-              yield* promise(() =>
-                window.page.getByText("Disconnected", { exact: true }).waitFor(),
-              );
+              yield* settled(statusOf(window), (status) => status === "Disconnected");
               const items = yield* offered(window);
               yield* quit(window);
               return items;

@@ -17,7 +17,6 @@ import {
   run,
   seqsIn,
   showTree,
-  statusOf,
 } from "../test/drafts.ts";
 import { droppingProxy } from "../test/dropping-proxy.ts";
 import { BuiltApp, quit, type Window } from "../test/electron.ts";
@@ -28,6 +27,7 @@ import {
   promise,
   settled,
   showsPanels,
+  statusOf,
   tabIn,
   texts,
 } from "../test/layout-window.ts";

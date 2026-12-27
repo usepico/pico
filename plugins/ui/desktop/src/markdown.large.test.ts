@@ -5,7 +5,14 @@ import { tempDir } from "@usepico/kernel/testing";
 import { Theme } from "@usepico/ui/client";
 import { makeDirectory, readFile, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
-import { openFromTree, panels, promise, settled, texts } from "../test/layout-window.ts";
+import {
+  openFromTree,
+  panels,
+  promise,
+  settled,
+  statusOf,
+  texts,
+} from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, saying, scriptOn, startDaemon } from "../test/pico.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -112,9 +119,6 @@ const menuNotices = (window: Window) =>
     yield* promise(() => window.page.keyboard.press("Escape"));
     return notices;
   });
-
-const statusOf = ({ page }: Window) =>
-  promise(() => page.locator("#root").getByRole("status").innerText());
 
 // Stops pico, turns the plugin on or off in pico.toml and starts pico again, with the window open.
 const restartWith = (

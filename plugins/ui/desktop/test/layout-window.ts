@@ -239,3 +239,12 @@ export const onlyPluginData = (sent: ReadonlyArray<string>) =>
   expect(new Set(sent)).toStrictEqual(
     new Set(["Call pico/daemon/plugins", "Subscribe acme/todo/watch"]),
   );
+
+// What the window says of its connection: its line at the end of the strip is empty while connected, and
+// the strip is there once the layout is shown.
+export const statusOf = ({ page }: Window) =>
+  promise(async () => {
+    await page.locator(".pico-bar").waitFor();
+    const line = (await page.locator("#root").textContent()) ?? "";
+    return line === "" ? "Connected" : line.startsWith("Disconnected") ? "Disconnected" : "Connecting";
+  });

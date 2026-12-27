@@ -381,3 +381,10 @@ file = 'plugins/ui/src/ui-plugin.ts'
 find = 'titles: implementation.titles ?? [],'
 replace = 'titles: [],'
 catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "of a loaded plugin reads the window's services" }
+
+[[mutant]]
+id = 'ui theme: the sidebar canvas is as dark as the text on it'
+file = 'plugins/ui/src/theme.ts'
+find = 'sidebar: { light: "#e9e9ed"'
+replace = 'sidebar: { light: "#6b6b74"'
+catcher = { test = 'plugins/ui/src/theme.test.ts', title = 'keeps --muted-foreground on --sidebar at a contrast of 4.5:1 or more in light' }

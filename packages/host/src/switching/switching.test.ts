@@ -67,9 +67,10 @@ describe("switching plugins in pico.toml", () => {
     Effect.gen(function* () {
       const home = yield* tempHome;
       yield* writeToml(home, `[plugins."${P}"]\nenabled = true\nurl = "x"\n`);
-      const rowOf = (rows: ReadonlyArray<Host.SwitchRow>) => rows.find((row) => row.package === P);
+      const rowOf = (rows: ReadonlyArray<{ readonly package: string }>) =>
+        rows.find((row) => row.package === P);
       const report = yield* reportOf(home, plugins);
-      expect(statuses(report)[P]?.problem).toBe(true);
+      expect(statuses(report)[P]).toMatchObject({ _tag: "Off", problem: true });
       expect(rowOf(report.switches)).toMatchObject({ enabledAtStart: true });
       const switching = yield* switchingFor(home);
       expect(rowOf([...(yield* switching.switches)])).toMatchObject({ enabled: true });

@@ -206,19 +206,17 @@ describe("Plugin.define", () => {
     expect(Plugin.define(Browser, { defaultEnabled: true, setup }).defaultEnabled).toBe(true);
   });
 
-  it("keeps the settings a definition gives, and hands them to its setup", () => {
+  it("keeps the setup a definition gives", () => {
     const Clock = Plugin.api("pico/clock", {});
-    const settings = Schema.Struct({ zone: Schema.String });
-    const received: Array<unknown> = [];
-    const setup = (given: typeof settings.Type) => {
-      received.push(given);
-      return Effect.void;
-    };
-    const defined = Plugin.define(Clock, { settings, setup });
-    expect(defined.settings).toBe(settings);
-    expect(Plugin.define(Clock, { setup: () => Effect.void }).settings).toBeUndefined();
-    expect(Effect.isEffect(defined.setup({ zone: "America/Vancouver" }))).toBe(true);
-    expect(received).toEqual([{ zone: "America/Vancouver" }]);
+    let runs = 0;
+    const defined = Plugin.define(Clock, {
+      setup: () => {
+        runs++;
+        return Effect.void;
+      },
+    });
+    expect(Effect.isEffect(defined.setup())).toBe(true);
+    expect(runs).toBe(1);
   });
 
   it("keeps the plugins a definition requires, and requires none when it lists none", () => {

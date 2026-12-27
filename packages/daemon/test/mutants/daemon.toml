@@ -104,11 +104,11 @@ replace = '${reason(failure)}'
 catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
-id = "daemon: a plugin its settings turn off stops the daemon's boot"
+id = "daemon: a plugin its table turns off stops the daemon's boot"
 file = 'packages/host/src/plan.ts'
-find = 'onFailure: (message) => off(problem(`bad settings: ${message}`)),'
-replace = 'onFailure: (message) => { throw new Error(message); },'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'runs with a plugin its settings turn off, and the report says why' }
+find = 'if (unknown.length > 0)'
+replace = 'if (unknown.length > 0) throw new Error("unknown key"); if (false)'
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'runs with a plugin whose pico.toml table has a key besides enabled turned off, and the report names the key, while a table with enabled alone works' }
 
 [[mutant]]
 id = 'daemon: server.json is created in place, so a stale one stops the next pico/server'

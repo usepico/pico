@@ -2,16 +2,26 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { ImagesApi } from "@usepico/images/api";
 import { ActionFailed, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { ModelsApi } from "@usepico/models/api";
+import { Setting, SettingsApi } from "@usepico/settings/api";
 import { PiApi } from "./api.ts";
 import { ownDir } from "./copy-dir.ts";
 import { inCatalog } from "./catalog/in-catalog.ts";
 import { pi } from "./pi.ts";
 import type { Fetch } from "./model-call/retry-guard.ts";
-import { Settings } from "./settings.ts";
+
+const authFileSetting = {
+  key: "pico/pi/authFile",
+  title: "Login file",
+  description:
+    "The path of the omp login file pico reads its model credentials from. Pico reads it again for each model request; with no path it uses ~/.omp/agent/agent.db.",
+  schema: Schema.NullOr(Schema.String),
+  default: null,
+} as const;
 
 export interface PiOptions {
   readonly fetch?: Fetch;
@@ -20,14 +30,17 @@ export interface PiOptions {
 
 export const piPlugin = (options: PiOptions = {}) =>
   Plugin.define(PiApi, {
-    requires: [ModelsApi, ImagesApi],
-    settings: Settings,
-    setup: (settings) =>
+    requires: [ModelsApi, ImagesApi, SettingsApi],
+    setup: () =>
       Effect.gen(function* () {
+        yield* Setting.define(authFileSetting);
         const dir = yield* Paths.data;
         const scope = yield* Scope.Scope;
         const homedir = yield* Paths.homedir;
-        const file = settings.authFile ?? `${homedir}/.omp/agent/agent.db`;
+        const file = Setting.get(authFileSetting).pipe(
+          Effect.map((chosen) => chosen ?? `${homedir}/.omp/agent/agent.db`),
+          Effect.mapError((error) => error.message),
+        );
         const copies = `${dir}/credentials`;
         yield* Effect.flatMap(FileSystem.FileSystem, (fs) => ownDir(fs, copies)).pipe(
           Effect.provide(BunFileSystem.layer),

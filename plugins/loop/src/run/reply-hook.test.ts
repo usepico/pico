@@ -361,8 +361,8 @@ describe("the reply hook", () => {
         const committed = yield* Deferred.make<void>();
         const slow: typeof transcript = {
           ...transcript,
-          setup: (settings) =>
-            Effect.map(transcript.setup(settings), (handlers) => ({
+          setup: () =>
+            Effect.map(transcript.setup(), (handlers) => ({
               ...handlers,
               write: {
                 run: (write, call) =>

@@ -106,9 +106,7 @@ const probe = (state: ProbeState) =>
       }),
   });
 
-type Others = ReadonlyArray<
-  Pick<Kernel.Enabled, "definition" | "settings"> & { readonly dir: string }
->;
+type Others = ReadonlyArray<Pick<Kernel.Enabled, "definition"> & { readonly dir: string }>;
 
 // Boots the kernel into scope, and reads the server.json that pico/server wrote during the boot.
 export const bootIn = (scope: Scope.Scope, root: string, others: Others = []) =>
@@ -117,7 +115,7 @@ export const bootIn = (scope: Scope.Scope, root: string, others: Others = []) =>
     const pathsIn = (data: string) => ({ data, user: `${root}/user`, homedir: `${root}/home` });
     const fs = yield* FileSystem.FileSystem;
     const plugins = [
-      { definition: server, settings: {}, paths: pathsIn(dataDir) },
+      { definition: server, paths: pathsIn(dataDir) },
       ...others.map(({ dir, ...plugin }) => ({ ...plugin, paths: pathsIn(`${root}/${dir}`) })),
     ];
     yield* Effect.forEach(
@@ -132,7 +130,7 @@ export const bootIn = (scope: Scope.Scope, root: string, others: Others = []) =>
 export const withProbe = Effect.gen(function* () {
   const state = yield* probeState;
   const boot = yield* bootIn(yield* Effect.scope, yield* tempDir, [
-    { definition: probe(state), settings: {}, dir: "probe" },
+    { definition: probe(state), dir: "probe" },
   ]);
   return { ...boot, state };
 });

@@ -20,6 +20,7 @@
     "@effect/platform-bun": "catalog:",
     "@usepico/kernel": "workspace:*",
     "@usepico/loop": "workspace:*",
-    "@usepico/models": "workspace:*"
+    "@usepico/models": "workspace:*",
+    "@usepico/settings": "workspace:*"
   }
 }

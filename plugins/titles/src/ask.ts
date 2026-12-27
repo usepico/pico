@@ -10,10 +10,11 @@ import { Actions } from "@usepico/kernel-api";
 import { Input, LoopApi, ModelResult, RunEnd } from "@usepico/loop/api";
 import { textOf } from "@usepico/models/api";
 import { ServerApi } from "@usepico/server/api";
+import { Setting } from "@usepico/settings/api";
 import { type Entry, Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { newTitle, titleKind } from "./entry.ts";
 import { requestText, system, titleFrom } from "./prompt.ts";
-import type { Settings } from "./settings.ts";
+import { titleModel } from "./settings.ts";
 
 const pageSize = 50;
 const everySecond = "1 second";
@@ -120,9 +121,10 @@ const finalReply = (session: SessionId, input: Seq, hidden: Hidden) =>
     }
   });
 
-const modelOf = (session: SessionId, settings: Settings) =>
+const modelOf = (session: SessionId) =>
   Effect.gen(function* () {
-    if (settings.model !== undefined) return settings.model;
+    const chosen = yield* Setting.get(titleModel);
+    if (chosen !== null) return chosen;
     const own = yield* Actions.call(LoopApi.actions.model, { session });
     return "model" in own ? own.model : undefined;
   });
@@ -160,7 +162,7 @@ interface Request {
   readonly fiber: Fiber.Fiber<unknown, unknown>;
 }
 
-const attempt = (settings: Settings, requests: Map<SessionId, Request>, session: SessionId) =>
+const attempt = (requests: Map<SessionId, Request>, session: SessionId) =>
   Effect.gen(function* () {
     const first = yield* firstInput(session, yield* hiddenIn(session));
     if (first === undefined) return;
@@ -179,7 +181,7 @@ const attempt = (settings: Settings, requests: Map<SessionId, Request>, session:
       const reply = exchange?.reply;
       if (exchange?.first.seq !== first.seq || reply === undefined) return;
       const input = first.input;
-      const model = yield* modelOf(session, settings);
+      const model = yield* modelOf(session);
       if (model === undefined) return;
       const answer = yield* Actions.call(CompletionApi.actions.run, {
         session,
@@ -227,15 +229,13 @@ const attempt = (settings: Settings, requests: Map<SessionId, Request>, session:
     ),
   );
 
-export const titling = (settings: Settings, scope: Scope.Scope) => {
+export const titling = (scope: Scope.Scope) => {
   const requests = new Map<SessionId, Request>();
   const round = Effect.gen(function* () {
     const tail = yield* Actions.subscribe(TranscriptApi.actions.tail, {});
     yield* tail.pipe(
       Stream.filter(isDone),
-      Stream.runForEach(({ session }) =>
-        Effect.forkIn(attempt(settings, requests, session), scope),
-      ),
+      Stream.runForEach(({ session }) => Effect.forkIn(attempt(requests, session), scope)),
     );
   }).pipe(Effect.scoped);
   const asking = round.pipe(

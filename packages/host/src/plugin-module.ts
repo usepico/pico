@@ -75,7 +75,6 @@ const Definition = Schema.Struct({
   requires: Schema.Array(Schema.Struct({ name: PluginName })),
   setup: Schema.declare(Predicate.isFunction, { expected: "a function" }),
   defaultEnabled: Schema.Boolean,
-  settings: Schema.UndefinedOr(AnySchema),
 });
 
 const Handler = Schema.Struct({
@@ -88,9 +87,9 @@ const Handler = Schema.Struct({
 const checkedSetup = (definition: HostPlugin["definition"]): HostPlugin["definition"]["setup"] => {
   const { actions } = definition.api;
   if (Record.isEmptyRecord(actions)) return definition.setup;
-  return (settings) => {
+  return () => {
     const handlers = Schema.Struct(Record.map(actions, () => Handler));
-    return Effect.tap(definition.setup(settings), (result) =>
+    return Effect.tap(definition.setup(), (result) =>
       SchemaParser.decodeUnknownEffect(handlers, { errors: "all" })(result).pipe(
         Effect.mapError(
           (issue) => `its result is not a handler for each action: ${messageOf(issue)}`,

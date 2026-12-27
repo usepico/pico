@@ -146,8 +146,8 @@ const racedBy = (entries: (typeof TranscriptApi.actions.write.input.Type)["entri
     const race = { armed: false };
     const racing: typeof transcript = {
       ...transcript,
-      setup: (settings) =>
-        Effect.map(transcript.setup(settings), (handlers) => ({
+      setup: () =>
+        Effect.map(transcript.setup(), (handlers) => ({
           ...handlers,
           read: {
             run: (read, call) =>

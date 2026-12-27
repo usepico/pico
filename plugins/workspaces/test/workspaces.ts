@@ -7,6 +7,7 @@ import { Actions, Hooks, Kernel as KernelService } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { LoopApi } from "@usepico/loop/api";
 import { scriptedModels } from "@usepico/models/testing";
+import { seedSettings, settingsMount } from "@usepico/settings/testing";
 import { tools } from "@usepico/tools";
 import { ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
@@ -49,6 +50,8 @@ export interface Settings {
 
 export const asUi = <A>(dir: string, script: (seen: Seen) => Script<A>, settings: Settings = {}) =>
   Effect.gen(function* () {
+    if (settings.tools !== undefined)
+      yield* seedSettings(`${dir}/settings`, { "pico/workspaces/tools": settings.tools });
     const models = yield* scriptedModels;
     const seen: Seen = { systems: [], offered: [] };
     return yield* withKernel(
@@ -57,7 +60,8 @@ export const asUi = <A>(dir: string, script: (seen: Seen) => Script<A>, settings
         ["models", models.definition],
         ["loop", loop],
         ["tools", tools],
-        ["workspaces", workspaces, settings],
+        settingsMount,
+        ["workspaces", workspaces],
       ],
       script(seen),
       {

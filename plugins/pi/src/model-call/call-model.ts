@@ -5,7 +5,8 @@ import { extractProviderRetryHint } from "@oh-my-pi/pi-ai/utils/retry-after";
 import type { ImagesApi } from "@usepico/images/api";
 import type { Actions, Uses } from "@usepico/kernel-api";
 import type { CatalogModel } from "../catalog/catalog.ts";
-import { type Credentials, type Refusal, settingsHint } from "../credentials.ts";
+import type { SettingsApi } from "@usepico/settings/api";
+import type { Credentials, Refusal } from "../credentials.ts";
 import type { ModelError, ModelRef, Reply, ReplyError } from "@usepico/models/api";
 import { modelErrorOf, transientError } from "./model-error.ts";
 import { partsOf, replyOf } from "./native.ts";
@@ -19,7 +20,7 @@ const reason = (cause: unknown): string => (cause instanceof Error ? cause.messa
 
 const refusalText: Record<Refusal, (provider: string, file: string) => string> = {
   NoCredentials: (provider, file) =>
-    `found no credentials for ${provider} in ${file}; log in to ${provider} with omp, or set authFile in ${settingsHint}`,
+    `found no credentials for ${provider} in ${file}; log in to ${provider} with omp, or set pico/pi/authFile, the path of a login file, in pico's settings`,
   Sealed: (provider, file) =>
     `the ${provider} login in ${file} is sealed with omp's key in the system keychain, which pico does not read; pico cannot use a sealed omp login until it has a login of its own`,
   Expired: (provider, file) =>
@@ -67,7 +68,11 @@ export const modelCaller =
     ref: ModelRef,
     request: ModelRequest,
     cacheKey: string | undefined,
-  ): Effect.Effect<Reply | ReplyError, never, Actions | Uses<typeof ImagesApi.name>> =>
+  ): Effect.Effect<
+    Reply | ReplyError,
+    never,
+    Actions | Uses<typeof ImagesApi.name> | Uses<typeof SettingsApi.name>
+  > =>
     Effect.gen(function* () {
       const key = yield* credentials.key(target.provider, {
         ...(cacheKey === undefined ? {} : { sessionId: cacheKey }),
@@ -120,12 +125,12 @@ export const modelCaller =
         refusal === undefined
           ? observed
           : {
-              ...rejected(refusalText[refusal](target.provider, credentials.file)),
+              ...rejected(refusalText[refusal](target.provider, key.file)),
               ...(observed._tag === "Rejected" && observed.status !== undefined
                 ? { status: observed.status }
                 : {}),
             };
-      return redacted(ref, inPicoWords(error, target.provider, credentials.file), [
+      return redacted(ref, inPicoWords(error, target.provider, key.file), [
         ...key.sent(),
         ...guard.secrets(),
       ]);

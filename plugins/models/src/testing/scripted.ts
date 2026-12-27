@@ -43,7 +43,7 @@ export const scriptedModels = Effect.gen(function* () {
         },
       }),
   });
-  return { definition, settings: {}, requests, seen };
+  return { definition, requests, seen };
 });
 
 export type ScriptedModels = Effect.Success<typeof scriptedModels>;

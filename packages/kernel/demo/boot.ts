@@ -129,7 +129,6 @@ const main = Effect.gen(function* () {
         Kernel.layer({
           plugins: plugins.map((definition) => ({
             definition,
-            settings: {},
             paths: {
               data: `/home/me/.pico/data/${definition.api.name}`,
               user: "/home/me/.pico/user",

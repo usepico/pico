@@ -23,9 +23,9 @@ const deleteOld = (store: Store, engine: Engine, days: number) =>
 // Deletes the executions that ended more than days ago, once a day. It waits a minute first, also after
 // the machine slept: a message that Effect delivers late keeps its execution in memory for up to 20 s,
 // and an execution that has the idempotency key of a deleted one must not find that one there.
-export const runRetention = (store: Store, engine: Engine, days: number) =>
+export const runRetention = (store: Store, engine: Engine, days: Effect.Effect<number>) =>
   Effect.sleep("1 minute").pipe(
-    Effect.andThen(deleteOld(store, engine, days)),
+    Effect.andThen(Effect.flatMap(days, (current) => deleteOld(store, engine, current))),
     Effect.catchCause((cause) =>
       Effect.logError("pico/automation could not delete its old executions", cause),
     ),

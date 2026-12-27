@@ -1,11 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { replyWith } from "@usepico/models/testing";
 import { ToolsApi } from "@usepico/tools/api";
+import { transcript } from "@usepico/transcript";
 import { SessionId } from "@usepico/transcript/api";
 import {
   answer,
@@ -86,6 +88,65 @@ const waiting = (reply: string | null) => ({
 });
 
 describe("a session that waits for the user", () => {
+  it.effect(
+    "is not waiting when the user's answer and its run land while the question is being looked up",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const reached = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        let held = false;
+        const gated: typeof transcript = {
+          ...transcript,
+          setup: () =>
+            Effect.map(transcript.setup(), (handlers) => ({
+              ...handlers,
+              read: {
+                run: (input, call) => {
+                  const asksQuestion =
+                    call.by === "pico/sessions" &&
+                    input.where?._tag === "In" &&
+                    input.where.values.includes("wait-for-user");
+                  if (!asksQuestion || held) return handlers.read.run(input, call);
+                  held = true;
+                  return Effect.andThen(
+                    Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(release)),
+                    handlers.read.run(input, call),
+                  );
+                },
+              },
+            })),
+        };
+        const done = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            const after = yield* seqOf(started(R1, dir));
+            yield* answer(models, R1, asking("Which printer?"));
+            yield* until(R1, runEnds(1));
+            const looking = yield* Effect.forkChild(settled(after, 30));
+            yield* Deferred.await(reached);
+            yield* Actions.call(LoopApi.actions.send, {
+              session: R1,
+              id: I3,
+              text: "the cheap one",
+            });
+            yield* answer(models, R1, text("Using the cheap one."));
+            yield* until(R1, runEnds(2));
+            yield* Deferred.succeed(release, undefined);
+            return yield* Fiber.join(looking);
+          }),
+          { more: [asker], transcript: gated },
+        );
+        expect(done).toStrictEqual({
+          _tag: "Settled",
+          end: { _tag: "Done" },
+          reply: "Using the cheap one.",
+        });
+      }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "is settled at once while its job runs, and after a restart or a notice that ran another run to Done, until the user answers",
     () =>

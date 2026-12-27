@@ -6,6 +6,7 @@ import { type Enabled, layer, PluginStatuses } from "@usepico/kernel";
 import { tempDir } from "@usepico/kernel/testing";
 import automation from "@usepico/automation";
 import automationUi from "@usepico/automation-ui";
+import settings from "@usepico/settings";
 import ui from "@usepico/ui";
 
 const statusBeside = (others: ReadonlyArray<Enabled["definition"]>) =>
@@ -13,7 +14,6 @@ const statusBeside = (others: ReadonlyArray<Enabled["definition"]>) =>
     const dir = yield* tempDir;
     const plugins = [automationUi, ...others].map((definition) => ({
       definition,
-      settings: {},
       paths: { data: dir, user: dir, homedir: dir },
     }));
     const statuses = Context.get(yield* Layer.build(layer({ plugins })), PluginStatuses);
@@ -22,12 +22,12 @@ const statusBeside = (others: ReadonlyArray<Enabled["definition"]>) =>
 
 it.effect("is on beside pico/ui and pico/automation, and off without either", () =>
   Effect.gen(function* () {
-    expect(yield* statusBeside([ui, automation])).toStrictEqual({ _tag: "On" });
-    expect(yield* statusBeside([automation])).toStrictEqual({
+    expect(yield* statusBeside([ui, automation, settings])).toStrictEqual({ _tag: "On" });
+    expect(yield* statusBeside([automation, settings])).toStrictEqual({
       _tag: "Off",
       reason: { _tag: "Requires", plugins: ["pico/ui"] },
     });
-    expect(yield* statusBeside([ui])).toStrictEqual({
+    expect(yield* statusBeside([ui, settings])).toStrictEqual({
       _tag: "Off",
       reason: { _tag: "Requires", plugins: ["pico/automation"] },
     });

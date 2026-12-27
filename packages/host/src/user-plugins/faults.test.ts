@@ -45,7 +45,7 @@ const probe = (home: string, name: string) =>
 import { readFileSync, writeFileSync } from "node:fs";
 const seen = (when: string) => writeFileSync("${home}/seen-${name}-" + when, readFileSync("${recordFile(home)}", "utf8"));
 seen("module");
-export default { ...quiet, api: { ...quiet.api, name: "me/${name}" }, setup: (settings: never) => { seen("setup"); return quiet.setup(settings); } };
+export default { ...quiet, api: { ...quiet.api, name: "me/${name}" }, setup: () => { seen("setup"); return quiet.setup(); } };
 `;
 
 describe("the plugins of an earlier daemon of the same launcher", () => {
@@ -214,7 +214,7 @@ describe("an exit while a plugin loads", () => {
         yield* plugin(home, "loud", {
           "package.json": manifest("@me/loud"),
           "index.ts": `import quiet from "${fixture("plugin-quiet")}/src/index.ts";
-export default { ...quiet, api: { ...quiet.api, name: "me/loud" }, setup: (s: never) => { process.emit("exit", 0); return quiet.setup(s); } };
+export default { ...quiet, api: { ...quiet.api, name: "me/loud" }, setup: () => { process.emit("exit", 0); return quiet.setup(); } };
 `,
         });
         process.exitCode = 0;

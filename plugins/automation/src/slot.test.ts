@@ -1,9 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Scheduler from "effect/Scheduler";
-import * as Schema from "effect/Schema";
-import { automation } from "@usepico/automation";
 import { picoWith, runs } from "../test/slot-line.ts";
 import { type Client, nth, world } from "../test/pico.ts";
 
@@ -109,14 +106,6 @@ describe("a slot", () => {
       yield* slotted(nth(9), "waiting");
     }).pipe(Effect.scoped),
   );
-
-  it("takes a whole number of one or more as the setting of its group", () => {
-    const settings = automation.settings;
-    if (settings === undefined) throw new Error("pico/automation has no settings");
-    const isTaken = (limit: number) =>
-      Exit.isSuccess(Schema.decodeExit(settings)({ groups: { G: limit } }));
-    expect([1, 2, 0, -1, 1.5].map(isTaken)).toEqual([true, true, false, false, false]);
-  });
 
   it.effect("reaches each of many executions that ask while others leave", () =>
     Effect.gen(function* () {

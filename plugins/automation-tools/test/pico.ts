@@ -13,6 +13,7 @@ import type * as Kernel from "@usepico/kernel";
 import { type Script, withKernel } from "@usepico/kernel/testing";
 import { type Call, Actions } from "@usepico/kernel-api";
 import { automation } from "@usepico/automation";
+import { settingsMount } from "@usepico/settings/testing";
 import { AutomationApi } from "@usepico/automation/api";
 import { automationTools } from "@usepico/automation-tools";
 import { jobs } from "@usepico/jobs";
@@ -71,6 +72,7 @@ export const livePico = <A>(
       ["loop", loop],
       ["tools", tools],
       ["jobs", ownJobs],
+      settingsMount,
       ["automation", ownAutomation],
       ["ci", ci],
       ["automation-tools", automationTools],
@@ -275,8 +277,8 @@ export const around = (
   wrap: (run: Effect.Effect<unknown, unknown>) => Effect.Effect<unknown, unknown>,
 ): Definition => ({
   ...definition,
-  setup: (settings) =>
-    Effect.map(definition.setup(settings), (result) => {
+  setup: () =>
+    Effect.map(definition.setup(), (result) => {
       const handlers = result as Readonly<Record<string, { readonly run: Handler }>>;
       const own = handlers[action];
       if (own === undefined) throw new Error(`${definition.api.name} has no action ${action}`);

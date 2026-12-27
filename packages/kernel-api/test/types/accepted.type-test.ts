@@ -269,10 +269,9 @@ export const forksIntoSetupScope = Plugin.define(Caller, {
     }),
 });
 
-// A setup gets its settings decoded, and Paths.
-export const readsSettings = Plugin.define(Caller, {
-  settings: Schema.Struct({ greeting: Schema.String }),
-  setup: ({ greeting }) =>
+// A setup gets Paths.
+export const readsPaths = Plugin.define(Caller, {
+  setup: () =>
     Effect.gen(function* () {
       const paths: ReadonlyArray<string> = [
         yield* Paths.data,
@@ -280,7 +279,7 @@ export const readsSettings = Plugin.define(Caller, {
         yield* Paths.homedir,
       ];
       return {
-        command: { run: () => Effect.succeed(`${greeting} ${paths.join(" ")}`) },
+        command: { run: () => Effect.succeed(paths.join(" ")) },
         stream: streamsText,
       };
     }),

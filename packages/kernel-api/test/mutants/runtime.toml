@@ -179,18 +179,11 @@ replace = '    requires: [],'
 catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'keeps the plugins a definition requires' }
 
 [[mutant]]
-id = 'kernel-api: define drops settings'
-file = 'packages/kernel-api/src/plugin.ts'
-find = '    settings: options.settings,'
-replace = '    settings: undefined,'
-catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'keeps the settings a definition gives' }
-
-[[mutant]]
 id = "kernel-api: define's setup never reaches the plugin's setup"
 file = 'packages/kernel-api/src/plugin.ts'
 find = '    setup: options.setup,'
-replace = '    setup: () => options.setup(undefined as never),'
-catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'keeps the settings a definition gives' }
+replace = '    setup: (() => undefined) as never,'
+catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'keeps the setup a definition gives' }
 
 [[mutant]]
 id = 'kernel-api: Decision.continue drops the input'

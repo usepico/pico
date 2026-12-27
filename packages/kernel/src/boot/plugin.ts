@@ -17,14 +17,12 @@ export interface Definition {
     readonly hooks: { readonly [key: string]: HookDef<unknown> };
   };
   readonly requires: ReadonlyArray<{ readonly name: PluginName }>;
-  readonly setup: (
-    settings: never,
-  ) => Effect.Effect<unknown, unknown, SetupServices | Scope.Scope | Uses<string>>;
+  // @effect-diagnostics-next-line lazyEffect:off
+  readonly setup: () => Effect.Effect<unknown, unknown, SetupServices | Scope.Scope | Uses<string>>;
 }
 
 export interface Enabled {
   readonly definition: Definition;
-  readonly settings: unknown;
   readonly paths: Context.Service.Shape<typeof Paths>;
 }
 
@@ -43,9 +41,8 @@ export const enter = (entry: Enabled, index: number): Plugin => ({
   requires: entry.definition.requires.map(({ name }) => name),
   hooks: entry.definition.api.hooks,
   entry,
-  // The host decoded the settings with the plugin's own schema, and Uses is a compile-time marker
-  // that no context provides.
-  setup: Effect.suspend(() => entry.definition.setup(entry.settings as never)) as Effect.Effect<
+  // Uses is a compile-time marker that no context provides.
+  setup: Effect.suspend(() => entry.definition.setup()) as Effect.Effect<
     unknown,
     unknown,
     SetupServices | Scope.Scope

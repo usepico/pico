@@ -60,8 +60,8 @@ const gatedSecondPending = (gate: Effect.Success<typeof makeGate>): typeof jobs 
   let reads = 0;
   return {
     ...jobs,
-    setup: (settings) =>
-      Effect.map(jobs.setup(settings), (handlers) => ({
+    setup: () =>
+      Effect.map(jobs.setup(), (handlers) => ({
         ...handlers,
         pending: {
           run: (input, call) =>

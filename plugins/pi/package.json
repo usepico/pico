@@ -15,6 +15,7 @@
     "@usepico/images": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
     "@usepico/models": "workspace:*",
+    "@usepico/settings": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

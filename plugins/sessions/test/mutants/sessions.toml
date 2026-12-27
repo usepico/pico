@@ -924,15 +924,8 @@ catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "is settled a
 [[mutant]]
 id = 'sessions: a notice answers the question of a session that waits for the user'
 file = 'plugins/sessions/src/marks.ts'
-find = '''.notice === true'''
-replace = '''.notice === true && Math.random() < 0'''
-catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "is settled at once while its job runs, and after a restart or a notice that ran another run to Done, until the user answers" }
-
-[[mutant]]
-id = 'sessions: an input that is not a notice leaves the question of a session open'
-file = 'plugins/sessions/src/marks.ts'
-find = '''.notice === true'''
-replace = '''.notice === true || Math.random() >= 0'''
+find = '''entry.kind !== "input" || entry.data.notice === true'''
+replace = '''entry.kind !== "input"'''
 catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "is settled at once while its job runs, and after a restart or a notice that ran another run to Done, until the user answers" }
 
 [[mutant]]
@@ -964,25 +957,11 @@ replace = '''const waiting = closed.at(-1)?.end._tag === "WaitingForUser";'''
 catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "reports a child that asks while a notice is on its way as waiting, in one report with the run the notice started" }
 
 [[mutant]]
-id = 'sessions: settled misses the question while the run a notice started is open'
-file = 'plugins/sessions/src/marks.ts'
-find = '''return ended === undefined ? ("go on" as const) : ("asked" as const);'''
-replace = '''return "asked" as const;'''
-catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "keeps answering the first question while the run a notice started asks again and has not returned, and after that run is interrupted" }
-
-[[mutant]]
 id = 'sessions: settled takes an interrupted run for the question'
-file = 'plugins/sessions/src/marks.ts'
-find = '''_tag === "WaitingForUser"'''
-replace = '''_tag !== "Done"'''
+file = 'plugins/loop/src/turn.ts'
+find = 'entry.data._tag === "WaitingForUser" && turn.asked'
+replace = 'entry.data._tag !== "Done" && turn.asked'
 catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "keeps answering the first question while the run a notice started asks again and has not returned, and after that run is interrupted" }
-
-[[mutant]]
-id = 'sessions: an input that came in before the tool asked answers its question'
-file = 'plugins/sessions/src/marks.ts'
-find = '''return ended === undefined ? ("go on" as const) : ("asked" as const);'''
-replace = '''return "go on" as const;'''
-catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "answers with the question when the user's message came in after the model request was sent and before the tool asked" }
 
 [[mutant]]
 id = 'sessions: a child that waits for the user ends its job cancelled'
@@ -1027,3 +1006,10 @@ file = 'plugins/sessions/src/api.ts'
 find = '      output: Schema.NullOr(SessionId),'
 replace = '      output: Schema.String,'
 catcher = { test = 'plugins/sessions/src/parent.test.ts', title = "answers the session that spawned a child, and null for a session that spawned nothing, for the parent itself, for a session that does not exist and for a child once it is deleted" }
+
+[[mutant]]
+id = 'sessions: the question of a session is read from one query, so an answer and its run cannot fall between two reads'
+file = 'plugins/sessions/src/marks.ts'
+find = '''["input", "wait-for-user", "run-end"], "desc", {})'''
+replace = '''["wait-for-user", "run-end"], "desc", {})'''
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "is not waiting when the user's answer and its run land while the question is being looked up" }

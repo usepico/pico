@@ -62,5 +62,5 @@ export const early = Effect.gen(function* () {
         );
       }),
   });
-  return { plugin: { definition, settings: {}, dir: "early" }, answer: Deferred.await(answered) };
+  return { plugin: { definition, dir: "early" }, answer: Deferred.await(answered) };
 });

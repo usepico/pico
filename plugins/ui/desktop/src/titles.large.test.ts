@@ -1,3 +1,4 @@
+import { seedSettings } from "@usepico/settings/testing";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -5,7 +6,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { authFile, called, fakeAnthropic, said, serve } from "@usepico/pi/testing";
-import { makeDirectory, writeFile } from "@usepico/ui-page/testing";
+import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, quit, type Window } from "../test/electron.ts";
 import { launch, promise, settled } from "../test/layout-window.ts";
 import { rowsOf, showSidebarTree, treeShown } from "../test/new-session.ts";
@@ -47,7 +48,7 @@ const heldFirst = (fake: ReturnType<typeof fakeAnthropic>, held: boolean) => {
 
 const tabTexts = ({ page }: Window) => promise(() => page.locator(".dv-tab").allTextContents());
 
-const homeOf = (held = false, settings = "") =>
+const homeOf = (held = false) =>
   Effect.gen(function* () {
     const release = yield* FirstParty;
     const dir = yield* tempDir;
@@ -57,10 +58,7 @@ const homeOf = (held = false, settings = "") =>
     const base = yield* serve(gate.fake);
     const auth = yield* authFile(`${dir}/agent.db`, "sk-ant-test-0123456789");
     yield* (yield* FileSystem.FileSystem).makeDirectory(`${home}/user`, { recursive: true });
-    yield* writeFile(
-      `${home}/user/pico.toml`,
-      `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n${settings}`,
-    );
+    yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
     const env = { ANTHROPIC_BASE_URL: base, HOME: dir };
     const daemon = yield* startDaemon({ home, release, env });
     const script = yield* scriptOn(home);

@@ -17,6 +17,9 @@ import { relay } from "@usepico/relay";
 import { DeviceId, OfferLink, RelayApi } from "@usepico/relay/api";
 import { type AuthFrame, connect } from "@usepico/relay-channel";
 import { server } from "@usepico/server";
+import { settings } from "@usepico/settings";
+import { Setting, SettingsApi } from "@usepico/settings/api";
+import { seedSettings } from "@usepico/settings/testing";
 import { connectOver } from "@usepico/server/testing";
 import { serve } from "@usepico/relay-service/local";
 import { makeProbe } from "./probe.ts";
@@ -24,21 +27,33 @@ import { relayProxy } from "./proxy.ts";
 
 const DeskApi = Plugin.api("test/desk", {});
 
-type DeskServices = Actions | Uses<typeof RelayApi.name>;
+// A setting besides the relay's, whose save must not touch the relay.
+const note = {
+  key: "test/desk/note",
+  title: "Note",
+  description: "Any text.",
+  schema: Schema.String,
+  default: "",
+} as const;
+
+type DeskServices = Actions | Uses<typeof RelayApi.name> | Uses<typeof SettingsApi.name>;
 
 // A plugin of the test's own, which runs the test's action calls.
 const makeDesk = Effect.gen(function* () {
   const services = yield* Deferred.make<Context.Context<DeskServices>>();
   const definition = Plugin.define(DeskApi, {
-    requires: [KernelApi, RelayApi],
+    requires: [KernelApi, RelayApi, SettingsApi],
     setup: () =>
-      Hooks.on(
-        KernelApi.hooks.started,
-        () =>
-          Effect.flatMap(Effect.context<DeskServices>(), (given) =>
-            Deferred.succeed(services, given),
-          ).pipe(Effect.asVoid),
-        { stage: "final" },
+      Effect.andThen(
+        Setting.define(note),
+        Hooks.on(
+          KernelApi.hooks.started,
+          () =>
+            Effect.flatMap(Effect.context<DeskServices>(), (given) =>
+              Deferred.succeed(services, given),
+            ).pipe(Effect.asVoid),
+          { stage: "final" },
+        ),
       ),
   });
   const run = <A, E>(calls: Effect.Effect<A, E, DeskServices>) =>
@@ -48,13 +63,15 @@ const makeDesk = Effect.gen(function* () {
 
 export const boot = (root: string, url: string | undefined, picoServer = server) =>
   Effect.gen(function* () {
+    yield* seedSettings(`${root}/settings`, url === undefined ? {} : { "pico/relay/url": url });
     const desk = yield* makeDesk;
     const probe = yield* makeProbe;
     const plugins = [
-      { dir: "server", definition: picoServer, settings: {} },
-      { dir: "relay", definition: relay, settings: url === undefined ? {} : { url } },
-      { dir: "probe", definition: probe.definition, settings: {} },
-      { dir: "desk", definition: desk.definition, settings: {} },
+      { dir: "settings", definition: settings },
+      { dir: "server", definition: picoServer },
+      { dir: "relay", definition: relay },
+      { dir: "probe", definition: probe.definition },
+      { dir: "desk", definition: desk.definition },
     ];
     yield* Effect.forEach(plugins, ({ dir }) =>
       FileSystem.FileSystem.use((fs) => fs.makeDirectory(`${root}/${dir}`, { recursive: true })),
@@ -81,6 +98,15 @@ export const boot = (root: string, url: string | undefined, picoServer = server)
       watch: Effect.flatMap(Effect.scope, (scope) =>
         desk.run(Actions.subscribe(RelayApi.actions.watch, {}).pipe(Scope.provide(scope))),
       ),
+      url: desk.run(Actions.call(SettingsApi.actions.get, { key: "pico/relay/url" })),
+      saveOther: desk.run(
+        Actions.call(SettingsApi.actions.save, { set: { [note.key]: "x" }, reset: [] }),
+      ),
+      // Saves the relay's address while pico runs.
+      setUrl: (address: string | null) =>
+        desk.run(
+          Actions.call(SettingsApi.actions.save, { set: { "pico/relay/url": address }, reset: [] }),
+        ),
       revoke: (id: string) =>
         desk.run(Actions.call(RelayApi.actions.revoke, { id: DeviceId.make(id) })),
       stop: Scope.close(scope, Exit.void),

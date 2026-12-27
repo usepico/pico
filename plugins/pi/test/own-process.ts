@@ -12,6 +12,8 @@ import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@usepico/kernel-ap
 import { images } from "@usepico/images";
 import { models } from "@usepico/models";
 import { ModelsApi } from "@usepico/models/api";
+import { settings } from "@usepico/settings";
+import { seedSettings } from "@usepico/settings/testing";
 import { piPlugin } from "@usepico/pi";
 
 const before = { ...Bun.env };
@@ -41,27 +43,30 @@ const main = Effect.gen(function* () {
       return Bun.fetch(`${url}${target.pathname}${target.search}`, { ...init, proxy: undefined });
     },
   });
+  yield* seedSettings(`${data}/settings`, {
+    "pico/pi/authFile": Bun.env.PICO_TEST_AUTH_FILE ?? "",
+  });
   yield* Layer.build(
     Kernel.layer({
       plugins: [
         {
           definition: images,
-          settings: {},
           paths: { data: `${data}/images`, user: `${data}/user`, homedir: `${data}/home` },
         },
         {
           definition: models,
-          settings: {},
           paths: { data: `${data}/models`, user: `${data}/user`, homedir: `${data}/home` },
         },
         {
+          definition: settings,
+          paths: { data: `${data}/settings`, user: `${data}/user`, homedir: `${data}/home` },
+        },
+        {
           definition: pi,
-          settings: { authFile: Bun.env.PICO_TEST_AUTH_FILE ?? "" },
           paths: { data: `${data}/pi`, user: `${data}/user`, homedir: `${data}/home` },
         },
         {
           definition: caller,
-          settings: {},
           paths: { data: `${data}/caller`, user: `${data}/user`, homedir: `${data}/home` },
         },
       ],

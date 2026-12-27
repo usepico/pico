@@ -170,8 +170,8 @@ const attempt = (settings: Settings, requests: Map<SessionId, Request>, session:
     const old = requests.get(session);
     if (old?.first === first.seq) return;
     requests.set(session, { first: first.seq, fiber: self });
-    if (old !== undefined) yield* Fiber.interrupt(old.fiber);
     yield* Effect.gen(function* () {
+      if (old !== undefined) yield* Fiber.interrupt(old.fiber);
       const {
         entries: [stored],
       } = yield* read({ session, where: kinds(titleKind), limit: 1 });

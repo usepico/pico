@@ -4,7 +4,7 @@ import * as Fiber from "effect/Fiber";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import { tempDir } from "@usepico/kernel/testing";
-import { openStore } from "./store.ts";
+import { openStore } from "@usepico/settings/testing";
 
 // A fiber yields to others after 2048 operations, and that is the only place another fiber can
 // interrupt a save, which runs in one go otherwise. Running a different number of operations before

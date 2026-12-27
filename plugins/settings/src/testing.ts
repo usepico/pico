@@ -21,3 +21,6 @@ export const seedSettings = (data: string, values: Readonly<Record<string, Schem
 
 // How a kernel test mounts pico/settings, with its data in dir/settings.
 export const settingsMount = ["settings", settings] as const;
+
+// The store pico/settings saves through, for a test that cuts a save short.
+export { openStore } from "./store.ts";

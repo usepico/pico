@@ -510,3 +510,19 @@ file = 'packages/daemon/src/api.ts'
 find = 'input: Schema.Record(Schema.String, Schema.Boolean),'
 replace = 'input: Schema.Record(Schema.String, Schema.String),'
 catcher = { test = 'packages/runtime/src/switch.large.test.ts', harness = 'vitest-large', title = "turns three plugins off in pico.toml with the comments kept, shows each as waiting for a restart until switched back, and the next start has them off as a choice" }
+
+[[mutant]]
+id = "daemon: a refusal to give a file of the phone's page has no reason for a file it does not list"
+file = 'packages/daemon/src/api.ts'
+find = 'reason: Schema.Literals(["no such page", "no such file"]),'
+replace = 'reason: Schema.Literals(["no such page"]),'
+catcher = { test = 'plugins/ui/mobile/src/page/service/daemon-pages.test.ts', title = "refuses a path outside the page, a page it does not have and a file it does not list, by type" }
+
+[[mutant]]
+id = "daemon: the phone's page is looked up in no home"
+file = 'packages/daemon/src/daemon.ts'
+find = """          plugins: builtins(
+            home,"""
+replace = """          plugins: builtins(
+            "/nowhere","""
+catcher = { test = 'packages/runtime/src/release.large.test.ts', harness = 'vitest-large', title = "gives the phone app the front end of each of its own UI plugins, as one file of the page it fetches from the daemon" }

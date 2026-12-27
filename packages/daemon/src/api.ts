@@ -54,7 +54,7 @@ export const DaemonApi = Plugin.api("pico/daemon", {
       description:
         "Answers the page the phone app shows for the page this start built, the one pico/daemon/plugins names: its id and each file of its phone shell with the sha256 and size of its bytes. The app fetches the files with pico/daemon/page-file and uses a file only when both match. Like pico/daemon/plugins, a call waits until the start is ready, so a plugin's setup must not call it.",
       output: PhonePage,
-      timeout: Duration.seconds(90),
+      timeout: startTimeout,
     }),
     "page-file": Action.define({
       description:

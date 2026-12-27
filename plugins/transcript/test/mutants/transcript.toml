@@ -686,3 +686,19 @@ file = 'plugins/transcript/src/entries.ts'
 find = 'ORDER BY s.key, k.key'
 replace = 'ORDER BY e.seq'
 catcher = { test = 'plugins/transcript/src/newest.test.ts', title = "answers each session's newest entry of each kind, in the order of sessions and kinds, leaves out what does not exist, and gives the head of the same moment" }
+
+[[mutant]]
+id = 'transcript: head answers no seq'
+file = 'plugins/transcript/src/api.ts'
+find = '''before that.",
+      output: Seq,'''
+replace = '''before that.",
+      output: Schema.String,'''
+catcher = { test = 'plugins/transcript/src/head.test.ts', title = "is 0 without entries, then the newest seq of any session, and does not go back when that session is deleted" }
+
+[[mutant]]
+id = 'transcript: head is not served'
+file = 'plugins/transcript/src/index.ts'
+find = 'head: { run: () => Effect.orDie(log.head) },'
+replace = 'head: { run: () => Effect.succeed(0 as never) },'
+catcher = { test = 'plugins/transcript/src/head.test.ts', title = "is 0 without entries, then the newest seq of any session, and does not go back when that session is deleted" }

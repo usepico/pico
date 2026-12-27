@@ -153,3 +153,17 @@ file = 'plugins/unread/src/index.ts'
 find = 'yield* Deferred.succeed(lists, shared);'
 replace = ''
 catcher = { test = 'plugins/unread/src/marks.test.ts', title = "a report through a seq before the run's end leaves it unread" }
+
+[[mutant]]
+id = 'unread: a failed mark is not a mark'
+file = 'plugins/unread/src/api.ts'
+find = 'Schema.Literals(["needs you", "running", "failed", "unread"])'
+replace = 'Schema.Literals(["needs you", "running", "unread"])'
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a failed run failed, which a report through its end clears, and leaves an interrupted run and an archived unread session unmarked" }
+
+[[mutant]]
+id = 'unread: a session has several positions'
+file = 'plugins/unread/src/migrations/0001-unread.ts'
+find = 'session TEXT PRIMARY KEY,'
+replace = 'session TEXT,'
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a session running while its run is open, unread when it ends Done, for every client at once, and clears it for all of them when one reports through the run's end, which a later older report does not undo" }

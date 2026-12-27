@@ -2453,3 +2453,10 @@ file = 'plugins/loop/src/index.ts'
 find = 'yield* Deferred.succeed(states, shared);'
 replace = ''
 catcher = { test = 'plugins/loop/src/states.test.ts', title = "an interrupt ends the run as Interrupted, and no question is left behind" }
+
+[[mutant]]
+id = 'loop: states cannot say that a run failed'
+file = 'plugins/loop/src/api.ts'
+find = 'Schema.Literals(["Done", "WaitingForUser", "Interrupted", "Failed"])'
+replace = 'Schema.Literals(["Done", "WaitingForUser", "Interrupted"])'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "follows a session from its start through each run, its question, the notice that runs while the user has not answered, the answer, a failure, an interrupt and an archive, and drops it when deleted" }

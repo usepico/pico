@@ -168,7 +168,10 @@ export const viewStore = (
     watchList: (automation: string | undefined) =>
       watched(
         ends,
-        () => [automation === undefined ? keys.executions : keys.automation(automation)],
+        () => [
+          automation === undefined ? keys.executions : keys.automation(automation),
+          keys.deleted,
+        ],
         list(automation),
       ),
     watchOverview: (
@@ -185,6 +188,7 @@ export const viewStore = (
         ends,
         (answer) => [
           keys.execution(id),
+          keys.deleted,
           ...(answer?.holders ?? []).map(({ group }) => keys.group(group)),
         ],
         followed(id),

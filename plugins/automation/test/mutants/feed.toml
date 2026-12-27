@@ -159,7 +159,7 @@ catcher = { test = 'plugins/automation/src/feed/follow.test.ts', title = 'lists 
 [[mutant]]
 id = 'automation feed: a deleted execution does not wake follow'
 file = 'plugins/automation/src/retention/store.ts'
-find = 'removed === undefined ? Effect.void : wake(wakeKeys.execution({ id, ...removed })),'
+find = 'removed === undefined ? Effect.void : wake(wakeKeys.deleted({ id, ...removed })),'
 replace = 'Effect.void,'
 catcher = { test = 'plugins/automation/src/feed/follow.test.ts', title = 'is null without failing for an id that no execution has, shows it once one starts, and is null again once it is deleted' }
 
@@ -302,3 +302,23 @@ file = 'plugins/automation/src/feed/views.ts'
 find = 'GROUP BY id ORDER BY min(slots.rowid)'
 replace = 'ORDER BY slots.rowid'
 catcher = { test = 'plugins/automation/src/feed/follow.test.ts', title = 'names an execution once when it holds two slots of the group' }
+
+[[mutant]]
+id = 'automation feed: follow does not listen to deletes'
+file = 'plugins/automation/src/feed/views.ts'
+find = '''          keys.execution(id),
+          keys.deleted,
+'''
+replace = '''          keys.execution(id),
+'''
+catcher = { test = 'plugins/automation/src/feed/follow.test.ts', title = "drops the parent of a child that stays when the parent is deleted, in follow and in watch of the child's automation" }
+
+[[mutant]]
+id = 'automation feed: watch of an automation does not listen to deletes'
+file = 'plugins/automation/src/feed/views.ts'
+find = '''keys.automation(automation),
+          keys.deleted,
+'''
+replace = '''keys.automation(automation),
+'''
+catcher = { test = 'plugins/automation/src/feed/follow.test.ts', title = "drops the parent of a child that stays when the parent is deleted, in follow and in watch of the child's automation" }

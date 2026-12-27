@@ -10,6 +10,7 @@ export const keys = {
   activity: "activity",
   lines: (id: string) => `lines ${id}`,
   due: "due",
+  deleted: "deleted",
 };
 
 interface Placed {
@@ -25,6 +26,7 @@ export const wakeKeys = {
     keys.execution(id),
     ...(parent === null ? [] : [keys.execution(parent)]),
   ],
+  deleted: (placed: Placed) => [...wakeKeys.execution(placed), keys.deleted],
   step: (id: string) => [keys.activity, keys.execution(id)],
   slots: (id: string, groups: ReadonlyArray<string>) => [
     ...wakeKeys.step(id),

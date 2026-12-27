@@ -233,6 +233,39 @@ describe("pico/automation/follow", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "drops the parent of a child that stays when the parent is deleted, in follow and in watch of the child's automation",
+    () =>
+      Effect.gen(function* () {
+        const { pico, quiet, moveTo, now } = yield* world();
+        const { reader, start, ended } = yield* pico({ retentionDays: 2 });
+        yield* start(nth(1), "acme/ci/beside", { name: "f-1" });
+        yield* ended(nth(1));
+        const parent = yield* reader("pico/automation/follow", { execution: nth(1) });
+        yield* quiet;
+        const child = states(parent.items).at(-1)?.children[0]?.id ?? "";
+        const asChild = yield* reader("pico/automation/follow", { execution: child });
+        const listed = yield* reader("pico/automation/watch", { automation: "acme/tests/run" });
+        yield* quiet;
+        expect(states(asChild.items).at(-1)?.startedBy?.id).toBe(nth(1));
+        yield* moveTo(now() + 1.5 * 86_400_000);
+        yield* start(nth(9), "acme/ci/fanout", { name: "f" });
+        yield* ended(nth(9));
+        yield* moveTo(now() + 1.5 * 86_400_000);
+        yield* Effect.repeat(quiet, { until: () => Effect.succeed(parent.items.at(-1) === null) });
+        yield* quiet;
+        expect(states(asChild.items).at(-1)?.startedBy).toBeNull();
+        const kept = listed.items.at(-1) as unknown as ReadonlyArray<{
+          readonly id: string;
+          readonly parent: string | null;
+        }>;
+        expect(kept.find((item) => item.id === child)?.parent).toBeNull();
+        yield* parent.close;
+        yield* asChild.close;
+        yield* listed.close;
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("shows the steps of an execution once after a restart of pico", () =>
     Effect.gen(function* () {
       const its = yield* world();

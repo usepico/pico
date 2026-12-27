@@ -168,4 +168,23 @@ describe("panels", () => {
       expect(taken(element)).toBe(false);
     }).pipe(Effect.scoped),
   );
+
+  it.effect("skips a handler that lists a panel type twice", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const twice = panel("acme/one");
+      const { element } = yield* show(daemon, s1, undefined, [
+        {
+          ...twice,
+          hooks: twice.hooks.flatMap((handler) => [
+            handler,
+            { ...handler, run: (value: unknown) => [...(value as []), { type: "acme/one/card" }] },
+          ]),
+        },
+      ]);
+      yield* settled(() => element.querySelector("form") !== null);
+      yield* settled(() => false);
+      expect(element.querySelectorAll('[aria-label="acme/one"]')).toHaveLength(1);
+    }).pipe(Effect.scoped),
+  );
 });

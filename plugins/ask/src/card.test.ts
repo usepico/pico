@@ -50,6 +50,7 @@ describe("the card", () => {
           expect(buttonNamed(element, name)).toBeNull();
         expect(element.textContent).not.toContain(" of ");
 
+        expect(buttonNamed(element, "Send")?.getAttribute("aria-disabled")).toBe("true");
         submit(element);
         press(element, "Send");
         yield* settled(() => false);

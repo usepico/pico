@@ -1006,3 +1006,17 @@ file = 'plugins/sessions/src/model-text.ts'
 find = ''' It has not finished.'''
 replace = ''''''
 catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "reports a run that a job of the waiting child started as waiting too, until the user answers, and as finished after" }
+
+[[mutant]]
+id = 'sessions: a child has no parent'
+file = 'plugins/sessions/src/index.ts'
+find = '? Effect.map(Effect.orDie(store.child(session)), (row) => row?.parent ?? null)'
+replace = '? Effect.succeed(null)'
+catcher = { test = 'plugins/sessions/src/parent.test.ts', title = "answers the session that spawned a child, and null for a session that spawned nothing, for the parent itself, for a session that does not exist and for a child once it is deleted" }
+
+[[mutant]]
+id = 'sessions: a deleted child still has its parent'
+file = 'plugins/sessions/src/index.ts'
+find = 'Effect.flatMap(rows.isChild(session), (child) =>'
+replace = 'Effect.flatMap(Effect.succeed(true), (child) =>'
+catcher = { test = 'plugins/sessions/src/parent.test.ts', title = "answers the session that spawned a child, and null for a session that spawned nothing, for the parent itself, for a session that does not exist and for a child once it is deleted" }

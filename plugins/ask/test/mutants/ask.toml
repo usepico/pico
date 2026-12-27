@@ -1,0 +1,291 @@
+select = ['plugins/ask/**', '!plugins/ask/test/mutants/**']
+
+[[mutant]]
+id = 'ask: the tool is deferred'
+file = 'plugins/ask/src/index.ts'
+find = '      mode: "eager",'
+replace = '      mode: "deferred",'
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "stores the questions as one entry, ends the run WaitingForUser after one model request, and tells the model the answer comes as the user's next message" }
+
+[[mutant]]
+id = 'ask: the tool call id is not given to the tool'
+file = 'plugins/ask/src/index.ts'
+find = '      context: ["session", "call"],'
+replace = '      context: ["session"],'
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "stores the questions as one entry, ends the run WaitingForUser after one model request, and tells the model the answer comes as the user's next message" }
+
+[[mutant]]
+id = 'ask: a child session keeps the tool'
+file = 'plugins/ask/src/index.ts'
+find = '''
+            return child
+              ? { ...value, groups: value.groups.filter((each) => each.group !== group.group) }
+'''
+replace = '''
+            return false
+              ? { ...value, groups: value.groups.filter((each) => each.group !== group.group) }
+'''
+catcher = { test = 'plugins/ask/src/children.test.ts', title = "gets no ask tool in its request and pico/tools/run refuses it there, while its parent has the tool and runs it" }
+
+[[mutant]]
+id = 'ask: a failed lookup keeps the tool'
+file = 'plugins/ask/src/index.ts'
+find = 'Effect.catchCause(() => Effect.succeed(true)),'
+replace = 'Effect.catchCause(() => Effect.succeed(false)),'
+catcher = { test = 'plugins/ask/src/children.test.ts', title = "loses the tool when pico/sessions cannot say whether the session is a child" }
+
+[[mutant]]
+id = 'ask: no session has the tool while pico/sessions is off'
+file = 'plugins/ask/src/index.ts'
+find = 'if (Option.isNone(parent)) return value;'
+replace = 'if (Option.isNone(parent)) return { ...value, groups: [] };'
+catcher = { test = 'plugins/ask/src/children.test.ts', title = "has the tool in every session while pico/sessions is off" }
+
+[[mutant]]
+id = 'ask: an empty questions is accepted'
+file = 'plugins/ask/src/index.ts'
+find = 'if (questions.length === 0) return invalid.empty;'
+replace = 'if (questions.length === 0) return undefined;'
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "fails an empty questions with a text that names the field, and the run goes on" }
+
+[[mutant]]
+id = 'ask: a blank question is accepted'
+file = 'plugins/ask/src/index.ts'
+find = 'if (question.trim() === "") return invalid.blankQuestion(at);'
+replace = ''
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "names the question or option at fault when a question or a label is blank or repeated" }
+
+[[mutant]]
+id = 'ask: a blank label is accepted'
+file = 'plugins/ask/src/index.ts'
+find = 'if (label.trim() === "") return invalid.blankLabel(at, index);'
+replace = ''
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "names the question or option at fault when a question or a label is blank or repeated" }
+
+[[mutant]]
+id = 'ask: a repeated label is accepted'
+file = 'plugins/ask/src/index.ts'
+find = 'if (labels.has(label)) return invalid.repeatedLabel(at, label);'
+replace = ''
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "names the question or option at fault when a question or a label is blank or repeated" }
+
+[[mutant]]
+id = 'ask: a later call that reuses an id is taken for a repeat'
+file = 'plugins/ask/src/index.ts'
+find = 'const answered = later.some('
+replace = 'const answered = false && later.some('
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "answers the same for a call repeated before its result was recorded, with one ask entry, and stores a new ask for a later call that reuses the id" }
+
+[[mutant]]
+id = 'ask: a new ask does not say it replaced the open one'
+file = 'plugins/ask/src/index.ts'
+find = 'const replaced = stored?.replaced ?? openAsk(entries) !== null;'
+replace = 'const replaced = stored?.replaced ?? false;'
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "replaces the open ask with a newer one, says so in the tool's result, and the card's function sees only the newer" }
+
+[[mutant]]
+id = 'ask: the run does not wait for the user'
+file = 'plugins/ask/src/index.ts'
+find = 'yield* Actions.call(LoopApi.actions["wait-for-user"], { session });'
+replace = ''
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "stores the questions as one entry, ends the run WaitingForUser after one model request, and tells the model the answer comes as the user's next message" }
+
+[[mutant]]
+id = 'ask: an answer sent again is refused'
+file = 'plugins/ask/src/index.ts'
+find = 'return state.reason === "answered" && sent !== undefined'
+replace = 'return false && sent !== undefined'
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "writes one message when two windows answer at once, and the second gets Sent with the same seq" }
+
+[[mutant]]
+id = 'ask: an answer for another number of questions is sent'
+file = 'plugins/ask/src/index.ts'
+find = 'if (answers.length !== questions.length)'
+replace = 'if (false)'
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "fails for an answer that picks a label the question lacks, a wrong number of answers and an empty answer" }
+
+[[mutant]]
+id = 'ask: a pick the question lacks is sent'
+file = 'plugins/ask/src/index.ts'
+find = '!(questions[at]?.options ?? []).some(({ label }) => label === pick)'
+replace = 'false'
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "fails for an answer that picks a label the question lacks, a wrong number of answers and an empty answer" }
+
+[[mutant]]
+id = 'ask: an answer with nothing in it is sent'
+file = 'plugins/ask/src/index.ts'
+find = '''
+                answers.every(
+                  (answer) =>
+                    answer === null ||
+                    (answer.pick === undefined && (answer.text ?? "").trim() === ""),
+                )
+'''
+replace = '                false'
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "fails for an answer that picks a label the question lacks, a wrong number of answers and an empty answer" }
+
+[[mutant]]
+id = 'ask: one question is numbered'
+file = 'plugins/ask/src/text.ts'
+find = 'const heading = questions.length === 1 ? question : `${at + 1}. ${question}`;'
+replace = 'const heading = `${at + 1}. ${question}`;'
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "drops the numbering for one question" }
+
+[[mutant]]
+id = 'ask: a question without an answer says nothing'
+file = 'plugins/ask/src/text.ts'
+find = 'lines.length === 0 ? ["→ (no answer)"] : lines'
+replace = 'lines.length === 0 ? [] : lines'
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "is one ordinary user message with the pick and its detail, the written text and (no answer) for a skipped question, and the model reads it as the last user message of its next request" }
+
+[[mutant]]
+id = 'ask: a pick leaves out its detail'
+file = 'plugins/ask/src/text.ts'
+find = '`→ ${picked.detail === undefined ? picked.label : `${picked.label}: ${picked.detail}`}`'
+replace = '`→ ${picked.label}`'
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "is one ordinary user message with the pick and its detail, the written text and (no answer) for a skipped question, and the model reads it as the last user message of its next request" }
+
+[[mutant]]
+id = 'ask: a notice closes the ask'
+file = 'plugins/ask/src/open.ts'
+find = 'seq > ask.seq && kind === "input" && !isNotice(data)'
+replace = 'seq > ask.seq && kind === "input"'
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "keeps the ask open through a notice whose run ends Done, and still takes the answer" }
+
+[[mutant]]
+id = 'ask: a rewind does not hide the ask'
+file = 'plugins/ask/src/open.ts'
+find = 'kind !== rewindKind && !ranges.some(({ from, to }) => from <= seq && seq < to)'
+replace = 'kind !== rewindKind'
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "is refused with a reason in words for an ask that was replaced, one the user went on from with a message, one a rewind hides, and an ask that does not exist, and writes nothing" }
+
+[[mutant]]
+id = 'ask: a replaced ask takes an answer'
+file = 'plugins/ask/src/open.ts'
+find = 'if (all.some((each) => each.seq > seq)) return { _tag: "Closed", reason: "replaced" };'
+replace = ''
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "is refused with a reason in words for an ask that was replaced, one the user went on from with a message, one a rewind hides, and an ask that does not exist, and writes nothing" }
+
+[[mutant]]
+id = 'ask: a message from before the ask closes it'
+file = 'plugins/ask/src/open.ts'
+find = 'seq > ask.seq && kind === "input"'
+replace = 'seq < ask.seq && kind === "input"'
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "is one ordinary user message with the pick and its detail, the written text and (no answer) for a skipped question, and the model reads it as the last user message of its next request" }
+
+[[mutant]]
+id = 'ask: the ask entry shows as a row'
+file = 'plugins/ask/src/ui.ts'
+find = '!(type === rowTypes.entry && (data as { readonly kind?: unknown }).kind === askKind)'
+replace = 'true'
+catcher = { test = 'plugins/ask/src/rows.test.ts', title = "drops the ask entry, which the card shows, so that no row reads it as raw text, and keeps every other row" }
+
+[[mutant]]
+id = 'ask: the rows handler runs after pico/conversation-ui folds the entries'
+file = 'plugins/ask/src/ui.ts'
+find = 'ConversationUi.hooks.rows.on("init",'
+replace = 'ConversationUi.hooks.rows.on("extend",'
+catcher = { test = 'plugins/ask/src/rows.test.ts', title = "drops the ask entry, which the card shows, so that no row reads it as raw text, and keeps every other row" }
+
+[[mutant]]
+id = 'ask: a card with nothing answered is sent'
+file = 'plugins/ask/src/ui/card.ts'
+find = 'if (answers.every((answer) => !hasAnswer(answer))) return $.model;'
+replace = ''
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "takes the message field's place for one question, with no pager and no review, and cannot be sent empty" }
+
+[[mutant]]
+id = 'ask: the last page of several questions sends'
+file = 'plugins/ask/src/ui/card.ts'
+find = 'if (many && page < ask.questions.length)'
+replace = 'if (false)'
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "pages through three questions with answers kept: pick, skip, write, back to change a pick, review, tap one, send" }
+
+[[mutant]]
+id = 'ask: the card takes the focus although the message field had none'
+file = 'plugins/ask/src/ui/card.ts'
+find = '''
+            ? $.set(next).emit(PanelEvent.Takes()).run(focusQuestion())
+            : $.set(next).emit(PanelEvent.Takes())
+'''
+replace = '''
+            ? $.set(next).emit(PanelEvent.Takes()).run(focusQuestion())
+            : $.set(next).emit(PanelEvent.Takes()).run(focusQuestion())
+'''
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "moves the focus to the question when it takes the place of a message field that had it, takes none otherwise, and gives it to the field when the user closes the card" }
+
+[[mutant]]
+id = 'ask: closing the card gives the focus to nothing'
+file = 'plugins/ask/src/ui/card.ts'
+find = '.emit(PanelEvent.Gives({ focus: true }))'
+replace = '.emit(PanelEvent.Gives({ focus: false }))'
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "moves the focus to the question when it takes the place of a message field that had it, takes none otherwise, and gives it to the field when the user closes the card" }
+
+[[mutant]]
+id = 'ask: opening the card again leaves the message field in place'
+file = 'plugins/ask/src/ui/card.ts'
+find = '''
+          .emit(PanelEvent.Takes())
+          .run(
+'''
+replace = '          .run('
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "closes on the close button without sending, brings the message field back with its draft and one line that opens the card again with the answers kept, also in a window that opens later" }
+
+[[mutant]]
+id = 'ask: a newer ask keeps the answers of the older'
+file = 'plugins/ask/src/ui/card.ts'
+find = 'answers: ask === null ? [] : answersFor(stored?.answers, ask.questions.length),'
+replace = 'answers: ask === null ? $.model.answers : stored?.answers ?? $.model.answers,'
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "shows the newer ask in place of the open one, from its first question with no answers" }
+
+[[mutant]]
+id = 'ask: a refused answer shows no reason'
+file = 'plugins/ask/src/ui/card.ts'
+find = 'Refused: ($, { message }) => $.evolve({ sending: false, problem: message }),'
+replace = 'Refused: ($) => $.evolve({ sending: false }),'
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "shows why the daemon refused an answer, keeps the card and the answers, and sends again on a retry" }
+
+[[mutant]]
+id = 'ask: the picks of an ask that is not open stay on the device'
+file = 'plugins/ask/src/ui/commands.ts'
+find = '''
+        keepOnly(session, ask?.seq ?? null);
+'''
+replace = ''
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "keeps the unsent picks in a window that reloads halfway, and drops them once the ask is answered" }
+
+[[mutant]]
+id = 'ask: a window that opens later forgets the picks'
+file = 'plugins/ask/src/ui/commands.ts'
+find = 'stored: ask === null ? null : load(session, ask.seq)'
+replace = 'stored: null'
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "closes on the close button without sending, brings the message field back with its draft and one line that opens the card again with the answers kept, also in a window that opens later" }
+
+[[mutant]]
+id = 'ask: the card is not found while the entries hold a message after the ask'
+file = 'plugins/ask/src/ui/commands.ts'
+find = '      Stream.map(openAsk),'
+replace = '      Stream.map((entries) => openAsk(entries.filter(({ kind }) => kind !== "input"))),'
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "goes when the user sends a message instead and does not come back, while a notice leaves it open" }
+
+[[mutant]]
+id = 'ask: the primary button of an empty answer does not look disabled'
+file = 'plugins/ask/src/ui/pages.ts'
+find = '"aria-disabled": !paging && sendOff ? "true" : undefined'
+replace = '"aria-disabled": undefined'
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "takes the message field's place for one question, with no pager and no review, and cannot be sent empty" }
+
+[[mutant]]
+id = 'ask: one question has a pager'
+file = 'plugins/ask/src/ui/pages.ts'
+find = '''
+  const many = questions.length > 1;
+  const review = reviewing(place);
+  return h.div.class(styles.nav).children(
+'''
+replace = '''
+  const many = true;
+  const review = reviewing(place);
+  return h.div.class(styles.nav).children(
+'''
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "takes the message field's place for one question, with no pager and no review, and cannot be sent empty" }

@@ -136,10 +136,10 @@ replace = '''
 catcher = { test = 'plugins/automation/src/follow.test.ts', title = 'shows each state of an execution with two steps, the second failing once, in order' }
 
 [[mutant]]
-id = 'automation feed: a slot taken does not wake follow'
+id = 'automation feed: a slot that is asked for does not wake follow'
 file = 'plugins/automation/src/store.ts'
-find = 'Effect.forEach(new Set(changed), (id) => wake(wakeKeys.slots(id, [group])), {'
-replace = 'Effect.forEach(new Set<string>(), (id) => wake(wakeKeys.slots(id, [group])), {'
+find = 'changed: [...(known ? [] : [execution]), ...taken.map((row) => row.execution)],'
+replace = 'changed: taken.map((row) => row.execution),'
 catcher = { test = 'plugins/automation/src/follow.test.ts', title = 'names who holds the slot an execution waits for, and shows that it holds it once the first ends' }
 
 [[mutant]]

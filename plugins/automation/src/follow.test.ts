@@ -54,11 +54,9 @@ describe("pico/automation/follow", () => {
         yield* hold("work-c");
         yield* start(nth(1), "acme/ci/queued", { name: "a", group: "G" });
         yield* until("work-a starts");
+        const follow = yield* reader("pico/automation/follow", { execution: nth(2) });
         yield* start(nth(2), "acme/ci/queued", { name: "b", group: "G" });
         yield* slotted(nth(2), "waiting");
-        yield* start(nth(3), "acme/ci/queued", { name: "c", group: "G", priority: 5 });
-        yield* slotted(nth(3), "waiting");
-        const follow = yield* reader("pico/automation/follow", { execution: nth(2) });
         yield* quiet;
         const waiting = states(follow.items).at(-1);
         expect(waiting?.slots).toMatchObject([{ group: "G", state: "waiting" }]);
@@ -68,6 +66,9 @@ describe("pico/automation/follow", () => {
             executions: [{ id: nth(1), automation: "acme/ci/queued", label: "turn of a" }],
           },
         ]);
+        yield* start(nth(3), "acme/ci/queued", { name: "c", group: "G", priority: 5 });
+        yield* slotted(nth(3), "waiting");
+        yield* quiet;
         yield* release("work-a");
         yield* until("work-c starts");
         yield* quiet;

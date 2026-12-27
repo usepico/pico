@@ -10,7 +10,7 @@ import { EndState, JobId, JobsApi } from "../../../../src/api.ts";
 
 export const WorkerApi = Plugin.api("acme/worker", {
   actions: {
-    begin: Action.command({
+    begin: Action.define({
       description: "Start a job through pico/jobs.",
       input: Schema.Struct({
         id: JobId,
@@ -21,17 +21,17 @@ export const WorkerApi = Plugin.api("acme/worker", {
       }),
       output: JobsApi.actions.start.output,
     }),
-    end: Action.command({
+    end: Action.define({
       description: "Finish a job through pico/jobs.",
       input: Schema.Struct({ id: JobId, state: EndState, report: Schema.String }),
       output: JobsApi.actions.finish.output,
     }),
-    stop: Action.command({
+    stop: Action.define({
       description: "Stop a job: finish it as cancelled, or fail when it was begun as stubborn.",
       input: Schema.Struct({ job: JobId }),
       output: Schema.Null,
     }),
-    stops: Action.query({
+    stops: Action.define({
       description: "List each stop call, oldest first, with the plugin that made it.",
       output: Schema.Array(Schema.Struct({ job: JobId, by: PluginName })),
     }),

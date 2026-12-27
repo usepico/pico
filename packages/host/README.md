@@ -16,3 +16,4 @@ Rules for other plugins:
 - Edit a plugin while pico is stopped, or restart after it: a lazy `import()` in a running plugin loads the edited file.
 - Code outside a plugin finds the plugin's files under `<home>/data/<package>/`, as the desktop app finds `@usepico/server`'s `server.json`.
 - A user plugin that ends the daemon is off alone until the user starts pico again (`pico restart`, `pico stop` and `pico start`, `pico update`). That covers `process.exit`, an error or rejection that nothing catches and whose stack names the plugin's folder, and a daemon killed or stuck while the plugin loads.
+- With `userPluginsOff`, no folder in `user/plugins/` is type-checked, imported or given a page half: each is off for that reason, or for what `pico.toml` chose for it. Each folder's `package.json` is still read, for its package name.

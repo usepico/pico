@@ -8,7 +8,14 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Query from "effect/ui/Query";
 import type { SessionId } from "@usepico/transcript/api";
 import { Drafts, Entries } from "@usepico/ui/client";
-import { DraftNode, draftNodes, SessionLists } from "../tree.ts";
+import {
+  DraftNode,
+  draftNodes,
+  DraftTitles,
+  SessionLists,
+  titlesAfter,
+  titlesMissingIn,
+} from "../tree.ts";
 
 export class Lists extends Query.StreamService<Lists>()("pico/workspaces-ui/Lists", {
   success: SessionLists,
@@ -17,12 +24,13 @@ export class Lists extends Query.StreamService<Lists>()("pico/workspaces-ui/List
 }) {}
 
 export class DraftRows extends Query.StreamService<DraftRows>()("pico/workspaces-ui/DraftRows", {
-  success: Schema.Array(DraftNode),
+  success: Schema.Struct({ rows: Schema.Array(DraftNode), titles: DraftTitles }),
 }) {}
 
 interface Shown {
   readonly rows: ReadonlyArray<DraftNode>;
-  readonly workspaces: SessionLists["workspaces"] | undefined;
+  readonly titles: ReturnType<typeof titlesAfter>;
+  readonly lists: SessionLists | null;
 }
 
 // Each answer of pico/workspaces/watch is decoded into new objects, which the members that change around
@@ -30,7 +38,7 @@ interface Shown {
 const isOneAnswer = (a: SessionLists["workspaces"] = [], b: SessionLists["workspaces"] = []) =>
   a.length === b.length && a.every(({ workspace }, nth) => workspace === b[nth]?.workspace);
 
-const none: Shown = { rows: [], workspaces: undefined };
+const none: Shown = { rows: [], titles: new Map(), lists: null };
 
 export const draftRows = DraftRows.toLayer(
   Effect.gen(function* () {
@@ -71,11 +79,12 @@ export const draftRows = DraftRows.toLayer(
               () => none,
               (before, [all, result, gone]) => {
                 const lists = Option.getOrNull(AsyncResult.value(result));
-                const workspaces = lists?.workspaces;
+                const titles = titlesAfter(before, { drafts: all, lists, gone });
                 const rows = draftNodes(before.rows, {
                   drafts: all,
+                  titles,
                   lists,
-                  listed: !isOneAnswer(workspaces, before.workspaces),
+                  listed: !isOneAnswer(lists?.workspaces, before.lists?.workspaces),
                   gone,
                 });
                 const starting = new Set(
@@ -86,7 +95,10 @@ export const draftRows = DraftRows.toLayer(
                     started,
                     rows.map(({ id }) => id).filter((id) => !starting.has(id)),
                   ),
-                  [{ rows, workspaces }, [rows]] as const,
+                  [
+                    { rows, titles, lists },
+                    [{ rows, titles: titlesMissingIn(lists, titles) }],
+                  ] as const,
                 );
               },
             ),

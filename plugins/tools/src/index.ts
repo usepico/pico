@@ -64,17 +64,23 @@ export const tools = Plugin.define(ToolsApi, {
           }),
         { stage: "extend" },
       );
-      yield* Hooks.on(
-        LoopApi.hooks["tool-call"],
-        (value) =>
-          value.result !== null
-            ? Effect.succeed(value)
-            : Effect.map(
-                Effect.flatMap(registryFor(value), (registry) => answer(registry, value, warn)),
-                (result) => ({ ...value, result }),
-              ),
-        { stage: "extend", timeout: Duration.hours(1) },
-      );
+      for (const [hook, how] of [
+        [LoopApi.hooks["tool-call"], "run"],
+        [LoopApi.hooks["resume-tool-call"], "resume"],
+      ] as const)
+        yield* Hooks.on(
+          hook,
+          (value) =>
+            value.result !== null
+              ? Effect.succeed(value)
+              : Effect.map(
+                  Effect.flatMap(registryFor(value), (registry) =>
+                    answer(registry, value, warn, how),
+                  ),
+                  (result) => ({ ...value, result }),
+                ),
+          { stage: "extend", timeout: Duration.hours(1) },
+        );
       return {
         run: {
           run: ({ session, cwd, name, input }) =>

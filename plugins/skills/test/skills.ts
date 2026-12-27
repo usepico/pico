@@ -36,7 +36,7 @@ export const deferredPart = [
 ].join("\n");
 
 const TodoApi = Plugin.api("acme/todo", {
-  actions: { list: Action.query({ description: "List the open todos.", output: Schema.String }) },
+  actions: { list: Action.define({ description: "List the open todos.", output: Schema.String }) },
 });
 
 // acme/todo exposes todo_list as a deferred tool, so pico/tools adds its deferred-tools part.

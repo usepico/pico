@@ -10,8 +10,9 @@ import {
   panels,
   pickSidebar,
   promise,
+  sessionRow,
   settled,
-  shownIn,
+  showsPanels,
   sidebarToggle,
   tabIn,
   texts,
@@ -23,9 +24,8 @@ const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
 const s2 = "01KDVDNA006WS0A7AS7VS1T4S2";
 const s3 = "01KDVDNA006WS0A7AS7VS1T4S3";
 const s4 = "01KDVDNA006WS0A7AS7VS1T4S4";
-const tree = "pico/workspaces-ui/tree";
-const phones = "pico/relay-ui/phones";
-const conversation = "pico/conversation-ui/conversation";
+const tree = "Sessions";
+const phones = "Phones";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
@@ -55,10 +55,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           window.page.locator(`section[aria-label="Session ${session}"]`);
         const clicked = (session: string) =>
           promise(async () => {
-            await window.page
-              .getByRole("navigation", { name: "Sessions" })
-              .getByRole("button", { name: session })
-              .click();
+            await sessionRow(window, session).click();
             await conversationOf(session).waitFor();
           });
 
@@ -68,8 +65,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* pickSidebar(window, tree);
         yield* openFromMenu(window, 0, phones);
         yield* clicked(s1);
-        expect(yield* panels(window)).toStrictEqual([[phones, `${conversation} *`]]);
+        yield* showsPanels(window, [[phones, "New session *"]]);
         const field = conversationOf(s1).getByRole("textbox", { name: "Message" });
+        const long = "why is the shelf in the hall crooked? ".repeat(8).trim();
+        yield* promise(() => field.fill(long));
+        yield* showsPanels(window, [[phones, `${long} *`]]);
+        const [tab, close] = yield* promise(async () => {
+          const shown = tabIn(window, 0, long);
+          return [await shown.boundingBox(), await shown.getByRole("button").boundingBox()];
+        });
+        expect(tab?.width).toBeLessThanOrEqual(220);
+        expect((close?.x ?? 0) + (close?.width ?? 0)).toBeLessThanOrEqual((tab?.x ?? 0) + 220);
         const image = conversationOf(s1).getByLabel("Attached images").locator("img");
         const png = yield* drawn(quarters(640, 400));
         yield* promise(async () => {
@@ -82,10 +88,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => tabIn(window, 0, phones).click());
         yield* settled(panels(window), (all) => all[0]?.[0] === `${phones} *`);
         yield* clicked(s2);
-        expect(yield* panels(window)).toStrictEqual([[phones, `${conversation} *`]]);
+        yield* showsPanels(window, [[phones, "New session *"]]);
         expect(yield* promise(() => conversationOf(s1).count())).toBe(0);
         yield* clicked(s1);
         expect(yield* promise(() => field.inputValue())).toBe("why is the shelf crooked?");
+        yield* settled(panels(window), (all) => all[0]?.[1] === "why is the shelf crooked? *");
         yield* settled(
           promise(() => image.evaluate((shown) => (shown as HTMLImageElement).naturalWidth)),
           (width) => width === 640,
@@ -95,7 +102,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => sidebarToggle(window).click());
         yield* settled(panels(window), (all) => all[0]?.length === 3);
         yield* clicked(s2);
-        expect(yield* panels(window)).toStrictEqual([[phones, `${conversation} *`, tree]]);
+        yield* showsPanels(window, [[phones, "New session *", tree]]);
       }).pipe(Effect.scoped),
     180_000,
   );
@@ -120,32 +127,31 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           args: ["--home", home.home],
           env: envWith(yield* tempDir),
         });
-        const row = (session: string) =>
-          window.page
-            .getByRole("navigation", { name: "Sessions" })
-            .getByRole("button", { name: session });
+        const row = (session: string) => sessionRow(window, session);
         const clicked = (
           session: string,
           ...modifiers: ReadonlyArray<"Control" | "ControlOrMeta">
         ) => promise(() => row(session).click({ modifiers: [...modifiers] }));
-        // Each Panel's tabs, with the session the active one shows in the place of its title.
-        const shown = Effect.gen(function* () {
-          const tabs = yield* panels(window);
-          return yield* Effect.forEach(tabs, (titles, n) =>
-            Effect.gen(function* () {
-              if (titles.length === 0) return titles;
-              const section = (yield* shownIn(window, n)).locator(
-                "section[aria-label^='Session ']",
-              );
-              const label = yield* promise(async () =>
-                (await section.count()) === 0 ? null : section.getAttribute("aria-label"),
-              );
-              return titles.map((title) =>
-                title === `${conversation} *` ? `${label?.slice("Session ".length)} *` : title,
-              );
-            }),
-          );
-        });
+        // Each Panel's tabs, with the session in the place of the title for the active one of a conversation, and
+        // conversation for another one.
+        const shown = promise(() =>
+          window.page
+            .locator(".pico-space-dock:not([hidden]) .dv-groupview:not(.dv-edge-group)")
+            .evaluateAll((groups) =>
+              groups.map((group) =>
+                [...group.querySelectorAll(".dv-tab")].map((tab) => {
+                  const label = document
+                    .querySelector(`.pico-tab[data-tab="${tab.getAttribute("data-tab-panel-id")}"]`)
+                    ?.querySelector("section[aria-label^='Session ']")
+                    ?.getAttribute("aria-label");
+                  const active = tab.classList.contains("dv-active-tab");
+                  if (label && !active) return "conversation";
+                  const name = label?.slice("Session ".length) ?? tab.getAttribute("aria-label");
+                  return `${name}${active ? " *" : ""}`;
+                }),
+              ),
+            ),
+        );
         const shows = (expected: ReadonlyArray<ReadonlyArray<string>>) =>
           settled(shown, (now) => JSON.stringify(now) === JSON.stringify(expected));
 
@@ -158,25 +164,25 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => field.fill("why is the shelf"));
         yield* clicked(s2, "ControlOrMeta");
         yield* shows([[`${s1} *`], [`${s2} *`]]);
-        yield* promise(() => tabIn(window, 0, conversation).click());
+        yield* promise(() => tabIn(window, 0, "why is the shelf").click());
         yield* clicked(s3, "ControlOrMeta");
-        yield* shows([[`${s1} *`], [conversation, `${s3} *`]]);
+        yield* shows([[`${s1} *`], ["conversation", `${s3} *`]]);
         yield* clicked(s2, "ControlOrMeta");
-        yield* shows([[`${s1} *`], [`${s2} *`, conversation]]);
+        yield* shows([[`${s1} *`], [`${s2} *`, "conversation"]]);
         expect(yield* promise(() => field.inputValue())).toBe("why is the shelf");
 
         if (process.platform === "darwin") {
           yield* clicked(s4, "Control");
           yield* Effect.sleep("500 millis");
-          yield* shows([[`${s1} *`], [`${s2} *`, conversation]]);
+          yield* shows([[`${s1} *`], [`${s2} *`, "conversation"]]);
         }
         yield* promise(async () => {
           await row(s4).focus();
           await window.page.keyboard.press("ControlOrMeta+Enter");
         });
         yield* shows([
-          [conversation, `${s4} *`],
-          [`${s2} *`, conversation],
+          ["conversation", `${s4} *`],
+          [`${s2} *`, "conversation"],
         ]);
 
         yield* newSpace(window);
@@ -184,7 +190,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* clicked(s1);
         yield* shows([[`${tree} *`], [`${s1} *`]]);
         yield* clicked(s2, "ControlOrMeta");
-        yield* shows([[`${tree} *`], [conversation, `${s2} *`]]);
+        yield* shows([[`${tree} *`], ["conversation", `${s2} *`]]);
       }).pipe(Effect.scoped),
     180_000,
   );

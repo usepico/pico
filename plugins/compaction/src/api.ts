@@ -15,7 +15,7 @@ const Dropped = Schema.TaggedStruct("Dropped", { reason: DropReason });
 
 export const CompactionApi = Plugin.api("pico/compaction", {
   actions: {
-    compact: Action.command({
+    compact: Action.define({
       description:
         "Have the session's model summarize the session's conversation now, so its later model requests send the summary in place of every input, reply and tool result at or before upTo. pico/compaction also compacts a session on its own once a reply's request fills more than 75% of the model's context window. Works during a run, which does not wait for it; no tool runs. Writes a compaction entry and answers Compacted. Answers Busy while another compaction of the session runs or is being decided, and Empty when the newest summary already covers every reply in the session's current request. Answers Dropped, writing nothing, when the session was rewound to an input at or before upTo, compacted again, archived or deleted before the summary was written. Fails, writing nothing, when the model call fails or its reply has no text.",
       timeout: Duration.minutes(30),

@@ -13,6 +13,7 @@ export const Meta = Schema.Struct({
   timeout: Schema.Int,
   session: Schema.NullOr(SessionId),
   started: Schema.Int,
+  call: Schema.optionalKey(Schema.String),
 });
 export type Meta = typeof Meta.Type;
 
@@ -89,6 +90,24 @@ export const store = (root: string) => {
         const pid = (text ?? "").trim();
         return pidPattern.test(pid) ? Number(pid) : undefined;
       }).pipe(Effect.orDie),
+    newest: (session: SessionId, matches: (meta: Meta) => boolean) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const sessionDir = `${root}/${session}`;
+        if (!(yield* fs.exists(sessionDir))) return undefined;
+        for (const name of (yield* fs.readDirectory(sessionDir)).toSorted().toReversed()) {
+          const id = Schema.decodeOption(JobId)(name);
+          if (Option.isNone(id)) continue;
+          const meta = Option.getOrUndefined(
+            Schema.decodeOption(MetaJson)((yield* textOf(`${sessionDir}/${name}/meta.json`)) ?? ""),
+          );
+          if (meta !== undefined && matches(meta))
+            return { id: id.value, dir: `${sessionDir}/${name}`, meta };
+        }
+        return undefined;
+      }).pipe(Effect.orDie),
+    isLive: (id: JobId) =>
+      Effect.map(missing(`${root}/${liveDir}/${id}`), (gone) => !gone).pipe(Effect.orDie),
     live: (id: JobId, session: SessionId) =>
       Effect.flatMap(FileSystem.FileSystem, (fs) =>
         Effect.andThen(
@@ -127,6 +146,7 @@ export const store = (root: string) => {
       Effect.map(textOf(`${dir}/exit`), (text) =>
         text === undefined ? undefined : endingOf(text),
       ).pipe(Effect.orDie),
+    hasOut: (dir: string) => Effect.map(missing(`${dir}/out`), (gone) => !gone).pipe(Effect.orDie),
     ended: (dir: string) => Effect.map(missing(`${dir}/exit`), (gone) => !gone).pipe(Effect.orDie),
     stopLine: (dir: string, line: string) =>
       Effect.flatMap(FileSystem.FileSystem, (fs) =>

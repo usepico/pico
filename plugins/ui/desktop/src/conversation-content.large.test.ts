@@ -6,7 +6,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import type { Locator } from "playwright";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
-import { openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
+import { openFromTree, panels, promise, settled } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 interface Request {
@@ -98,8 +98,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         yield* settled(panels(window), (shown) => shown.length === 1);
         const crossed = yield* framesOf(window);
-        yield* openFromMenu(window, 0, "pico/workspaces-ui/tree");
-        yield* click(window.page.locator('nav[aria-label="Sessions"]'), s1);
+        yield* openFromTree(window, s1);
         const conversation = window.page.locator('[aria-label="Conversation"]');
         yield* promise(() => conversation.getByText("done two").waitFor({ timeout: 5_000 }));
         const received = crossed.received.join("");

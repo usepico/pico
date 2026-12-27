@@ -79,11 +79,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const first = yield* startDaemon(home);
         const window = yield* launch(home.home, yield* tempDir);
         yield* showTree(window);
-        yield* pickSidebar(window, "pico/workspaces-ui/tree");
+        yield* pickSidebar(window, "Sessions");
         yield* openFromMenu(window, 0, "me/clock/panel");
         yield* shows(yield* shownIn(window, 0), "first text");
         yield* newSpace(window);
-        yield* pickSidebar(window, "pico/workspaces-ui/tree");
+        yield* pickSidebar(window, "Sessions");
         yield* pressNew(window);
         yield* promise(() => newPage(window).field.fill("a new one, half do"));
         yield* attach(window, "shelf.png", yield* drawn(quarters(640, 400)));
@@ -166,7 +166,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* openFromMenu(window, 0, "me/clock/panel");
         const clock = yield* shownIn(window, 0);
         yield* shows(clock, "first text");
-        yield* openFromMenu(window, 0, "pico/workspaces-ui/tree");
+        yield* openFromMenu(window, 0, "Sessions");
         yield* open(window, a);
         const { field } = conversation(window, a);
         yield* promise(() => field.focus());
@@ -291,9 +291,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
               .getByText(`the ui module of me/${name} did not finish loading within 10s`)
               .waitFor({ timeout: 15_000 }),
           );
-        yield* promise(() =>
-          window.page.getByRole("menuitem", { name: "pico/workspaces-ui/tree" }).waitFor(),
-        );
+        yield* promise(() => window.page.getByRole("menuitem", { name: "Sessions" }).waitFor());
         yield* promise(() => window.page.keyboard.press("Escape"));
         yield* shows(clock, "asked 1");
 

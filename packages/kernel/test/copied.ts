@@ -10,8 +10,8 @@ class Impostor extends Schema.TaggedError<Impostor, { readonly brand: unique sym
   { reason: Schema.String },
 ) {}
 
-const fail = Action.command({ description: "Fail.", output: Schema.Struct({}) });
-const stream = Action.query({ description: "Fail a stream.", stream: true, output: Schema.Int });
+const fail = Action.define({ description: "Fail.", output: Schema.Struct({}) });
+const stream = Action.define({ description: "Fail a stream.", stream: true, output: Schema.Int });
 
 export const CopiedApi = Plugin.api("test/copied", {
   actions: {

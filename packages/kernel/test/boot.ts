@@ -6,7 +6,7 @@ import * as Kernel from "@usepico/kernel";
 import type { Lines } from "./plugins.ts";
 
 const stepLine = (step: Kernel.BootStep) =>
-  step._tag === "Started" ? "step Started" : `step ${step._tag} ${step.plugin}`;
+  step._tag === "SetUp" ? `step SetUp ${step.plugin}` : `step ${step._tag}`;
 
 export const booted = (plugins: ReadonlyArray<Kernel.Enabled>, steps?: Lines) =>
   Layer.build(

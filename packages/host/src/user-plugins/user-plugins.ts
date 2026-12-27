@@ -69,3 +69,13 @@ export const checkedPlugins = (options: {
       };
     });
   });
+
+export const unchecked = (
+  folders: ReadonlyArray<UserFolder>,
+  toml: PicoToml,
+  reason: string,
+): ReadonlyArray<CheckedPlugin> =>
+  folders.map(({ package: pkg }) => ({
+    package: pkg,
+    plugin: Result.fail(switchedOff(toml.plugins.get(pkg) ?? {}) ?? problem(reason)),
+  }));

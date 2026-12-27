@@ -25,10 +25,17 @@ import { newUlid } from "@usepico/ulid";
 import { ShellApi } from "./api.ts";
 import { type Command, outPath, store } from "./commands.ts";
 import { cancelled, interrupted } from "./ending.ts";
-import { callMargin, defaultTimeout, foregroundWait, jobCallTimeout } from "./limits.ts";
-import { cwdText, doneText, runningText, stopText } from "./model-text.ts";
+import {
+  callMargin,
+  defaultTimeout,
+  foregroundWait,
+  jobCallTimeout,
+  resumeWait,
+} from "./limits.ts";
+import { cwdText, runningText, stopText } from "./model-text.ts";
 import { shellName, spawn, toolName } from "./platform.ts";
 import { keeper } from "./keeper.ts";
+import { doneOf, resumed } from "./resume.ts";
 
 const shellGroup: ToolGroup = {
   group: "shell",
@@ -37,8 +44,9 @@ const shellGroup: ToolGroup = {
     {
       tool: toolName,
       action: ShellApi.actions.run.name,
+      resume: ShellApi.actions.resume.name,
       mode: "eager",
-      context: ["cwd", "session"],
+      context: ["cwd", "session", "call"],
       outputField: "text",
     },
   ],
@@ -134,11 +142,18 @@ export const shell = Plugin.define(ShellApi, {
             session === undefined
               ? Duration.sum(Duration.seconds(timeout), callMargin)
               : Duration.sum(Duration.sum(foregroundWait, jobCallTimeout), callMargin),
-          run: ({ command, timeout = defaultTimeout, cwd, session }) =>
+          run: ({ command, timeout = defaultTimeout, cwd, session, call }) =>
             Effect.gen(function* () {
               const id = JobId.make(yield* newUlid);
               const started = yield* Clock.currentTimeMillis;
-              const meta = { command, cwd, timeout, session: session ?? null, started };
+              const meta = {
+                command,
+                cwd,
+                timeout,
+                session: session ?? null,
+                started,
+                ...(call === undefined ? {} : { call }),
+              };
               owned.add(id);
               return yield* Effect.uninterruptibleMask((restore) =>
                 Effect.gen(function* () {
@@ -161,15 +176,7 @@ export const shell = Plugin.define(ShellApi, {
                           : yield* Effect.timeoutOption(spawned.exited, foregroundWait);
                       if (Option.isSome(ended) || session === undefined) {
                         const exit = yield* endingOf(running);
-                        const tail = yield* commands.tail(dir);
-                        const done = {
-                          _tag: "Done",
-                          exit,
-                          output: tail.text,
-                          cut: tail.cut,
-                          ...(tail.cut ? { log } : {}),
-                          text: doneText(tail, log, exit),
-                        } as const;
+                        const done = yield* doneOf(commands, dir, exit);
                         yield* forget(id);
                         return done;
                       }
@@ -207,6 +214,10 @@ export const shell = Plugin.define(ShellApi, {
                 }),
               );
             }).pipe(Effect.provide(BunFileSystem.layer)),
+        },
+        resume: {
+          timeout: () => Duration.sum(resumeWait, callMargin),
+          run: (input) => resumed(commands, input).pipe(Effect.provide(BunFileSystem.layer)),
         },
         stop: {
           run: ({ job }) =>

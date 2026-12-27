@@ -136,25 +136,23 @@ const opener = (h: H, message: Parameters<typeof clicked>[0]) =>
       { preventDefault: true },
     );
 
-const openerOf = (h: H, session: SessionId) =>
-  opener(h, ({ where }) => TreeMessage.ClickedSession({ session, where }));
+const openerOf = (h: H, session: SessionId, title: string) =>
+  opener(h, ({ where }) => TreeMessage.ClickedSession({ session, where })).attr(
+    "title",
+    `${title}\n${session}`,
+  );
 
-const sessionItem = (h: H, node: SessionNode) =>
+const sessionItem = (h: H, { id, title }: SessionNode) =>
   h.li
-    .key(node.id)
+    .key(id)
     .children(
-      openerOf(h, node.id)
+      openerOf(h, id, title)
         .class(styles.session)
-        .attr("title", node.cwd)
-        .children(
-          h.code.class(styles.id).children(node.id),
-          " ",
-          h.span.class(styles.cwd).children(node.cwd),
-        ),
+        .children(h.span.class(styles.name).children(title)),
     );
 
 const draftItem = (h: H, { id, name, sending }: DraftNode, restored: boolean) => {
-  const row = openerOf(h, id)
+  const row = openerOf(h, id, name)
     .class(styles.session, styles.draft)
     .children(
       h.span.class(styles.name).children(name),
@@ -290,7 +288,7 @@ export const Tree = Html.component({
               .children(hasWorkspace(value.workspaces) ? "New session" : "New workspace"),
             ...treeOf(
               value,
-              AsyncResult.getOrElse(h.queries.drafts, () => []),
+              AsyncResult.getOrElse(h.queries.drafts, () => ({ rows: [], titles: [] })),
             ).map((group) => groupSection(h, group, restored)),
           ],
         }),

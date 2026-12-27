@@ -4,7 +4,7 @@ import { Action, Kernel, KernelApi, Outcome, Plugin } from "@usepico/kernel-api"
 
 const DispatchApi = Plugin.api("acme/dispatch", {
   actions: {
-    call: Action.command({
+    call: Action.define({
       description:
         'Call the action named `action`, such as "acme/todo/add", with `input`, and return its outcome.',
       input: Schema.Struct({ action: Schema.String, input: Schema.Json }),

@@ -172,3 +172,21 @@ Context.Reference<FolderDialog>("pico/ui/FolderDialog", {
 catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
   '// @ts-expect-error a folder asked for without a look whether the shell has a dialog',
 ] }
+
+[[mutant]]
+id = "ui client: a UI plugin may give a title to another plugin's Feature"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = 'readonly titles?: ReadonlyArray<Title<FeatureKeys<A>>>;'
+replace = 'readonly titles?: ReadonlyArray<Title>;'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  "  // @ts-expect-error a title for another plugin's Feature",
+] }
+
+[[mutant]]
+id = "ui client: a title is made of any props"
+file = 'plugins/ui/src/title.ts'
+find = 'of: string | ((props: Props) => Titles),'
+replace = 'of: string | ((props: any) => Titles),'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error a title made of a prop the Feature does not take',
+] }

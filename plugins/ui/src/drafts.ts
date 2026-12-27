@@ -3,7 +3,7 @@ import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as Stream from "effect/Stream";
 import * as UiSchema from "effect/ui/UiSchema";
-import { InputId } from "@usepico/loop/api";
+import { InputId, titleOf } from "@usepico/loop/api";
 import { ModelRef } from "@usepico/models/api";
 import { SessionId } from "@usepico/transcript/api";
 import { WorkspaceId } from "@usepico/workspaces/api";
@@ -55,6 +55,28 @@ export const isBlank = ({ text, images, messages }: Draft) =>
 
 export const isSending = ({ messages }: Pick<Draft, "messages">) =>
   messages.some(({ state }) => state._tag === "Sending");
+
+export interface DraftTitle {
+  readonly title: string | null;
+  // The message the title is of, while it is on its way.
+  readonly sending: InputId | null;
+}
+
+// The title pico will give the session of the draft, by its first message or else by its field. last is the
+// title of the draft before a change: once the message it is of has left the draft while on its way, it
+// stays, since pico has the message but its title for the session may still be on its way here.
+export const draftTitle = (
+  { text, images, messages }: Pick<Draft, "text" | "images" | "messages">,
+  last: DraftTitle = { title: null, sending: null },
+): DraftTitle => {
+  if (last.sending !== null && !messages.some(({ id }) => id === last.sending)) return last;
+  for (const message of messages) {
+    const title = titleOf(message);
+    if (title !== null)
+      return { title, sending: message.state._tag === "Sending" ? message.id : null };
+  }
+  return { title: titleOf({ text, images }), sending: null };
+};
 
 // The draft of each session, kept on this device across restarts.
 export class Drafts extends Context.Service<

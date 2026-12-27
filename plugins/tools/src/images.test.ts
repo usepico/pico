@@ -11,7 +11,7 @@ import { ask, runEnds, S1, toolResults, until, warningsInto, withKernel } from "
 
 const CameraApi = Plugin.api("acme/camera", {
   actions: {
-    shoot: Action.command({
+    shoot: Action.define({
       description: "Take a photo.",
       input: Schema.Struct({
         of: Schema.Literals(["printer", "nothing", "a broken lens"]),

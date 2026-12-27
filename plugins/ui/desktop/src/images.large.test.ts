@@ -8,7 +8,7 @@ import { makeDirectory, readFile, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
 import {
   click,
-  openFromMenu,
+  openFromTree,
   panels,
   promise,
   requestsSent,
@@ -57,9 +57,7 @@ const launch = (home: string) =>
     });
     const sent = yield* requestsSent(window);
     yield* settled(panels(window), (shown) => shown.length === 1);
-    yield* openFromMenu(window, 0, "pico/workspaces-ui/tree");
-    const nav = window.page.locator('nav[aria-label="Sessions"]');
-    yield* promise(() => nav.getByRole("button", { name: s1 }).click());
+    yield* openFromTree(window, s1);
     return { window, sent };
   });
 

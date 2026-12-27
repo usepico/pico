@@ -167,8 +167,8 @@ catcher = { test = 'plugins/loop/src/run/retry.test.ts', title = 'a run of a ses
 [[mutant]]
 id = 'loop: a Reply with a call ends the run Done'
 file = 'plugins/loop/src/run/next-step.ts'
-find = 'if (call !== undefined) return { _tag: "Answer", call };'
-replace = 'if (call !== undefined) return { _tag: "End", end: { _tag: "Done" } };'
+find = 'if (call !== undefined)'
+replace = 'if (call !== undefined && false)'
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'answers its calls one at a time in order through the tool-call hook, writes a tool-result for each, then sends the next request with the results after the reply' }
 
 [[mutant]]
@@ -364,11 +364,9 @@ id = "loop: a resume forgets the run's last model-result"
 file = 'plugins/loop/src/request/fold.ts'
 find = '''
         resumed: true,
-        unanswered: [],
 '''
 replace = '''
         resumed: true,
-        unanswered: [],
         result: undefined,
 '''
 catcher = { test = 'plugins/loop/src/run/restart.test.ts', title = 'ends Done after a Reply without calling the model again' }
@@ -441,38 +439,44 @@ catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'answers i
 [[mutant]]
 id = "loop: a reply's later result goes before its earlier ones"
 file = 'plugins/loop/src/request/messages.ts'
-find = '(replyOf.get(call) ?? unmatched).push(resultMessage(call, failed, text, images));'
-replace = '(replyOf.get(call) ?? unmatched).splice(1, 0, resultMessage(call, failed, text, images));'
+find = 'slot?.push(resultMessage(call, failed, text, images));'
+replace = 'slot?.splice(1, 0, resultMessage(call, failed, text, images));'
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'answers its calls one at a time in order through the tool-call hook, writes a tool-result for each, then sends the next request with the results after the reply' }
 
 [[mutant]]
 id = 'loop: a result goes after the inputs sent during the run'
 file = 'plugins/loop/src/request/messages.ts'
-find = '(replyOf.get(call) ?? unmatched).push(resultMessage(call, failed, text, images));'
+find = 'slot?.push(resultMessage(call, failed, text, images));'
 replace = 'wait({ seq: Number.MAX_SAFE_INTEGER as Seq, message: resultMessage(call, failed, text, images) });'
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'puts the results after the reply and before inputs sent during the request and the call' }
 
 [[mutant]]
-id = 'loop: a resume runs the unanswered calls again'
+id = 'loop: a resume forgets the calls without a result'
 file = 'plugins/loop/src/request/fold.ts'
 find = '''
         resumed: true,
-        unanswered: [],
 '''
 replace = '''
         resumed: true,
+        unanswered: [],
 '''
-catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'a restart writes resume, does not run the call again, and the request answers it as failed, pico restarted' }
+catcher = { test = 'plugins/loop/src/run/resume.test.ts', title = 'asks resume-tool-call about the first call without a result, writes its answer as a tool-result, and runs the calls after it through tool-call' }
 
 [[mutant]]
 id = "loop: a run's end leaves its unanswered calls without a result"
 file = 'plugins/loop/src/request/messages.ts'
 find = '''
-        if (run !== undefined) interrupted(run, "interrupted: the run ended");
-        run = undefined;
+      case "run-start":
+      case "run-end":
+        close("interrupted: the run ended");
+        break;
 '''
 replace = '''
-        run = undefined;
+      case "run-start":
+        close("interrupted: the run ended");
+        break;
+      case "run-end":
+        break;
 '''
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = "an interrupt stops the handler and writes no tool-result; the next run's request answers the call as failed, the run ended" }
 
@@ -480,11 +484,17 @@ catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = "an interr
 id = "loop: a run-start drops the calls an earlier run left open without a run-end"
 file = 'plugins/loop/src/request/messages.ts'
 find = '''
-        if (run !== undefined) interrupted(run, "interrupted: the run ended");
-        run = unanswered([]);
+      case "run-start":
+      case "run-end":
+        close("interrupted: the run ended");
+        break;
 '''
 replace = '''
-        run = unanswered([]);
+      case "run-end":
+        close("interrupted: the run ended");
+        break;
+      case "run-start":
+        break;
 '''
 catcher = { test = 'plugins/loop/src/request/conversation.test.ts', title = "answer a run's open calls as ended when a run starts with no run-end before it" }
 
@@ -547,8 +557,15 @@ catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'answers i
 [[mutant]]
 id = "loop: a tool-result takes its call and extra fields from the handler's result"
 file = 'plugins/loop/src/run/run.ts'
-find = 'call: id,'
-replace = 'call: id, ...result,'
+find = '''
+        call,
+        failed,
+'''
+replace = '''
+        call,
+        ...answer,
+        failed,
+'''
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = "records a handler's result against the call it answers and stores only the result's fields" }
 
 [[mutant]]
@@ -588,12 +605,12 @@ catcher = { test = 'plugins/loop/src/request/request.test.ts', harness = 'typech
 id = "loop: the tool-call hook's value has no cwd"
 file = 'plugins/loop/src/api.ts'
 find = '''
-        cwd: Schema.String,
-        plugins: Schema.Array(PluginName),
-        call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),'''
+  cwd: Schema.String,
+  plugins: Schema.Array(PluginName),
+  call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),'''
 replace = '''
-        plugins: Schema.Array(PluginName),
-        call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),'''
+  plugins: Schema.Array(PluginName),
+  call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),'''
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', harness = 'typecheck', lines = [
   '                  seen.push(["tool-call", value.cwd]);',
 ] }
@@ -611,8 +628,8 @@ catcher = { test = 'plugins/loop/src/run/interrupt.test.ts', title = 'ends the r
 [[mutant]]
 id = "loop: a resumed run's tool calls get no cwd"
 file = 'plugins/loop/src/run/run.ts'
-find = 'yield* answerCall(cwd, step.call);'
-replace = 'yield* answerCall(run.resume ? "" : cwd, step.call);'
+find = ': answerCall(cwd, step.call, step.how);'
+replace = ': answerCall(run.resume ? "" : cwd, step.call, step.how);'
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = "carry the session's working directory as cwd on every request and call of a run, and of the run a restart resumes" }
 
 [[mutant]]
@@ -719,17 +736,17 @@ catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers Arri
 
 [[mutant]]
 id = 'loop: await-input ignores an input that is already unread'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/await-input.ts'
 find = 'return input === undefined ? undefined : ({ _tag: "Arrived", seq: input } as const);'
 replace = 'return input === input ? undefined : ({ _tag: "Arrived", seq: input } as const);'
 catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers Arrived at once with the oldest input sent while the model wrote the reply that called it' }
 
 [[mutant]]
 id = 'loop: await-input waits on a session that does not exist'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/await-input.ts'
 find = '''
-          if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
-            return { _tag: "NoSession" } as const;
+    if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
+      return { _tag: "NoSession" } as const;
 '''
 replace = ''
 catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "answers at once: NoSession for a session that does not exist, and Arrived for an input sent before the session's first model reply; refuses a timeout that is not a whole number of seconds from 1 to 3600" }
@@ -749,31 +766,31 @@ catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers NoSe
 
 [[mutant]]
 id = 'loop: a waiting await-input keeps waiting after its session is deleted'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/await-input.ts'
 find = '''
-          if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
-            return { _tag: "NoSession" } as const;
+    if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
+      return { _tag: "NoSession" } as const;
 '''
 replace = ''
 catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers NoSession at once when its session is deleted while it waits' }
 
 [[mutant]]
 id = 'loop: a waiting await-input misses an input the model read before the wake reached it'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/await-input.ts'
 find = 'const now = yield* inputAfter(session, after);'
 replace = 'const now = yield* inputAfter(session, yield* Effect.orDie(seenBy(session)));'
 catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers Arrived with an input that comes in while it waits, even when the model reads that input before the wake reaches it' }
 
 [[mutant]]
 id = 'loop: await-input reads the transcript before its timeout starts'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/await-input.ts'
 find = 'const looked = firstLook(session);'
 replace = 'const looked = Effect.succeed(yield* firstLook(session));'
 catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers TimedOut once its timeout passes when its first look at the transcript takes that long' }
 
 [[mutant]]
 id = 'loop: await-input counts only inputs its model has not read, missing one that came in during the call'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/await-input.ts'
 find = 'seen === undefined || start === null ? undefined : seen < start ? seen : start;'
 replace = 'seen === undefined || start === null ? undefined : seen;'
 catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers Arrived with an input that comes in after it was called and that the model reads before its first look reads what the model has read' }
@@ -837,15 +854,15 @@ catcher = { test = 'plugins/loop/src/request/request.test.ts', title = 'that are
 [[mutant]]
 id = "loop: a tool-result answers no call of its run, so the run's end answers them all"
 file = 'plugins/loop/src/request/messages.ts'
-find = 'if (call !== undefined) call.answered = true;'
+find = 'if (open !== undefined) open.answered = true;'
 replace = ''
 catcher = { test = 'plugins/loop/src/request/conversation.test.ts', title = 'put each result of a reply after it in the order the results came, then answer the calls left' }
 
 [[mutant]]
 id = 'loop: a tool-result answers the last unanswered call with its id'
 file = 'plugins/loop/src/request/messages.ts'
-find = 'for (const call of calls.toReversed()) {'
-replace = 'for (const call of calls) {'
+find = 'for (const call of mine.toReversed()) {'
+replace = 'for (const call of mine) {'
 catcher = { test = 'plugins/loop/src/request/conversation.test.ts', title = "answer the first unanswered call with a tool-result's id, and the rest in reply order when the run ends" }
 
 [[mutant]]
@@ -1377,7 +1394,7 @@ id = 'loop: render cuts a resumed run at its reply'
 file = 'plugins/loop/src/request/render.ts'
 find = 'run !== undefined && run.unanswered.length > 0 && run.result !== undefined'
 replace = 'run !== undefined && (run.unanswered.length > 0 || run.resumed) && run.result !== undefined'
-catcher = { test = 'plugins/loop/src/request/render.test.ts', title = "after a restart resumes a run whose tool call never got its result, renders every entry, the call included, as the resumed run's request does" }
+catcher = { test = 'plugins/loop/src/request/render.test.ts', title = "after a restart resumes a run whose calls all have their results, renders every entry, the results included, as the resumed run's request does" }
 
 [[mutant]]
 id = 'loop: render looks the session up before it reads the entries'
@@ -1521,13 +1538,13 @@ catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'runs the archive
 id = 'loop: a tool-call handler that fails ends the run'
 file = 'plugins/loop/src/api.ts'
 find = '''
-        result: Schema.NullOr(Answer),
-      }),
+handler.",
+      value: ToolCallValue,
       onFailure: "skip",
 '''
 replace = '''
-        result: Schema.NullOr(Answer),
-      }),
+handler.",
+      value: ToolCallValue,
       onFailure: "fail",
 '''
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'answers a call no handler answers as failed, no plugin ran the tool, and calls the model again' }
@@ -1789,7 +1806,7 @@ catcher = { test = 'plugins/loop/src/set-model.test.ts', title = 'leaves a reque
 id = 'loop: a tool result is written without its images'
 file = 'plugins/loop/src/run/run.ts'
 find = '''
-          ...(images === undefined ? {} : { images }),
+        ...(images === undefined ? {} : { images }),
 '''
 replace = ''
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'is written with them, and the request and a render send them after its text' }
@@ -2119,3 +2136,208 @@ find = """
 """
 replace = ""
 catcher = { test = 'plugins/profiles/src/define.test.ts', title = "that take 2.9 seconds to arrive reach pico/loop/render, though its tools take 2.9 more" }
+
+[[mutant]]
+id = 'loop: a title is the first line, also when that is blank'
+file = 'plugins/loop/src/title.ts'
+find = '.exec(text.trim())'
+replace = '.exec(text)'
+catcher = { test = 'plugins/loop/src/title.test.ts', title = 'is the first line that has text, without the spaces around it' }
+
+[[mutant]]
+id = 'loop: a title of one image counts several'
+file = 'plugins/loop/src/title.ts'
+find = 'images.length === 1 ? "1 image" :'
+replace = 'images.length < 1 ? "1 image" :'
+catcher = { test = 'plugins/loop/src/title.test.ts', title = 'counts the images of an input without text, and is null without either' }
+
+[[mutant]]
+id = 'loop: an input without text or images has a title'
+file = 'plugins/loop/src/title.ts'
+find = 'if (images.length === 0) return null;'
+replace = ''
+catcher = { test = 'plugins/loop/src/title.test.ts', title = 'counts the images of an input without text, and is null without either' }
+
+[[mutant]]
+id = 'loop: a title has no bound'
+file = 'plugins/loop/src/title.ts'
+find = 'line.length <= longest'
+replace = 'line.length > 0'
+catcher = { test = 'plugins/loop/src/title.test.ts', title = 'keeps a line of 300 characters whole and cuts a megabyte between two characters' }
+
+[[mutant]]
+id = 'loop: a title keeps 2,000 characters'
+file = 'plugins/loop/src/title.ts'
+find = 'const longest = 1_000;'
+replace = 'const longest = 2_000;'
+catcher = { test = 'plugins/loop/src/title.test.ts', title = 'keeps the first 1,000 characters of a line of letters, and all of a line that has no more' }
+
+[[mutant]]
+id = 'loop: a title is cut inside a character'
+file = 'plugins/loop/src/title.ts'
+find = 'characters.segment(line).containing(longest)?.index || longest'
+replace = 'longest'
+catcher = { test = 'plugins/loop/src/title.test.ts', title = 'keeps a line of 300 characters whole and cuts a megabyte between two characters' }
+
+[[mutant]]
+id = 'loop: a notice names its session'
+file = 'plugins/loop/src/titles.ts'
+find = 'input.notice === true ? undefined : titleOf(input)'
+replace = 'titleOf(input)'
+catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'streams every session with the first line of its first input that is not a notice, which later inputs leave, again after each session made or deleted, and from the stored inputs after a restart' }
+
+[[mutant]]
+id = 'loop: the newest input names its session'
+file = 'plugins/transcript/src/entries.ts'
+find = 'SELECT MIN(seq) FROM entries INDEXED BY'
+replace = 'SELECT MAX(seq) FROM entries INDEXED BY'
+catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'streams every session with the first line of its first input that is not a notice, which later inputs leave, again after each session made or deleted, and from the stored inputs after a restart' }
+
+[[mutant]]
+id = 'loop: titles repeats a list that did not change'
+file = 'plugins/loop/src/titles.ts'
+find = '''
+        Stream.changes,
+'''
+replace = '''
+'''
+catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'streams every session with the first line of its first input that is not a notice, which later inputs leave, again after each session made or deleted, and from the stored inputs after a restart' }
+
+[[mutant]]
+id = 'loop: a new session has the title of the deleted one with its id'
+file = 'plugins/loop/src/titles.ts'
+find = 'id === fresh ? null : (held.get(id) ?? null)'
+replace = 'held.get(id) ?? null'
+catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'gives a new session with the id of a deleted one its own title, also when it is there before the list without the deleted one is read' }
+
+[[mutant]]
+id = 'loop: one input nobody can read ends the list of titles'
+file = 'plugins/loop/src/titles.ts'
+find = """Effect.as(Effect.logError("the loop could not read the session's title", error), null),"""
+replace = 'Effect.fail(error),'
+catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'answers null for a session whose input cannot be read, and the title of the others' }
+
+[[mutant]]
+id = "loop: titles answers no session without a title"
+file = 'plugins/loop/src/api.ts'
+find = 'title: Schema.NullOr(Schema.String)'
+replace = 'title: Schema.String'
+catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'streams every session with the first line of its first input that is not a notice, which later inputs leave, again after each session made or deleted, and from the stored inputs after a restart' }
+
+[[mutant]]
+id = "loop: a title ends in half a character"
+file = 'plugins/loop/src/title.ts'
+find = '.replace(/\p{Surrogate}$/u, "")'
+replace = ''
+catcher = { test = 'plugins/loop/src/title.test.ts', title = 'cuts a first character that is longer than a title between two code points' }
+
+[[mutant]]
+id = "loop: a failed read stops the titles of every client until one succeeds"
+file = 'plugins/loop/src/titles.ts'
+find = 'return held === undefined'
+replace = 'return held !== null'
+catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'keeps its list for every subscriber when the transcript cannot be read, and reads what it missed at the next change, whichever session that is of, and reads its first list again each second until it can' }
+
+[[mutant]]
+id = "loop: a first list of titles that cannot be read ends the titles of every client"
+file = 'plugins/loop/src/titles.ts'
+find = '? Effect.retry(read, everySecond)'
+replace = '? read'
+catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'keeps its list for every subscriber when the transcript cannot be read, and reads what it missed at the next change, whichever session that is of, and reads its first list again each second until it can' }
+
+[[mutant]]
+id = "loop: a session whose title could not be read is not read again"
+file = 'plugins/loop/src/titles.ts'
+find = '[without(held, fresh), []] as const'
+replace = '[held, []] as const'
+catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'keeps its list for every subscriber when the transcript cannot be read, and reads what it missed at the next change, whichever session that is of, and reads its first list again each second until it can' }
+
+[[mutant]]
+id = "loop: a session whose first input after a notice could not be read has no title"
+file = 'plugins/loop/src/titles.ts'
+find = 'yield* titleFrom(first)'
+replace = 'yield* Effect.orElseSucceed(titleFrom(first), () => null)'
+catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'keeps its list for every subscriber when the transcript cannot be read, and reads what it missed at the next change, whichever session that is of, and reads its first list again each second until it can' }
+
+[[mutant]]
+id = "loop: titles hears of no new session once the list of sessions failed"
+file = 'plugins/loop/src/titles.ts'
+find = 'Stream.retry(everySecond)'
+replace = 'Stream.catch(() => Stream.never)'
+catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'follows the sessions again a second after the transcript ended their list with a failure' }
+
+[[mutant]]
+id = 'loop: a resumed run runs the first call through tool-call'
+file = 'plugins/loop/src/run/run.ts'
+find = 'LoopApi.hooks[how === "run" ? "tool-call" : "resume-tool-call"],'
+replace = 'LoopApi.hooks["tool-call"],'
+catcher = { test = 'plugins/loop/src/run/resume.test.ts', title = 'asks resume-tool-call about the first call without a result, writes its answer as a tool-result, and runs the calls after it through tool-call' }
+
+[[mutant]]
+id = 'loop: a call that started through tool-call is asked through resume-tool-call after the next tool-result'
+file = 'plugins/loop/src/request/fold.ts'
+find = '''
+        stalls: 0,
+        resumed: false,
+'''
+replace = '''
+        stalls: 0,
+'''
+catcher = { test = 'plugins/loop/src/run/resume.test.ts', title = 'asks resume-tool-call about the first call without a result, writes its answer as a tool-result, and runs the calls after it through tool-call' }
+
+[[mutant]]
+id = 'loop: a tool-result does not reset the stalls'
+file = 'plugins/loop/src/request/fold.ts'
+find = '''
+        stalls: 0,
+        resumed: false,
+'''
+replace = '''
+        resumed: false,
+'''
+catcher = { test = 'plugins/loop/src/run/resume.test.ts', title = 'asks the hook for every call of a run that restarts more than five times, each restart after a tool-result' }
+
+[[mutant]]
+id = 'loop: a call left without a result through five restarts is asked again'
+file = 'plugins/loop/src/run/next-step.ts'
+find = 'run.stalls >= stallCap ? "lost" : "resume"'
+replace = '"resume"'
+catcher = { test = 'plugins/loop/src/run/resume.test.ts', title = 'writes its own text without asking the hook once five restarts in a row left the call without a result, and the run ends Done' }
+
+[[mutant]]
+id = 'loop: a call a handler of resume-tool-call leaves without a result is not answered'
+file = 'plugins/loop/src/run/run.ts'
+find = '''
+            : { failed: true, text: noResultText }),
+'''
+replace = '''
+            : { failed: false, text: noResultText }),
+'''
+catcher = { test = 'plugins/loop/src/run/resume.test.ts', title = 'writes a failed tool-result saying no result was recorded when no handler sets one, and runs no call again' }
+
+[[mutant]]
+id = 'loop: a call whose tool-result a handler dropped gets no result in the request'
+file = 'plugins/loop/src/request/messages.ts'
+find = '''
+  close(noResultText);
+  return ['''
+replace = '''
+  return ['''
+catcher = { test = 'plugins/loop/src/request/conversation.test.ts', title = 'put each result of a reply after it in the order the results came, then answer the calls left' }
+
+[[mutant]]
+id = 'loop: a call of an older reply gets a second result when its tool-result comes late'
+file = 'plugins/loop/src/request/messages.ts'
+find = 'const slot = open?.slot ?? (replyOf.has(call) ? undefined : unmatched);'
+replace = 'const slot = open?.slot ?? replyOf.get(call) ?? unmatched;'
+catcher = { test = 'plugins/loop/src/request/conversation.test.ts', title = 'drop a tool-result that comes after the reply that followed its call' }
+
+[[mutant]]
+id = 'loop: a reply leaves the calls of the reply before it open until the run ends'
+file = 'plugins/loop/src/request/messages.ts'
+find = '''
+    close(noResultText);
+    const slot = [assistantMessage(result)];'''
+replace = '''
+    const slot = [assistantMessage(result)];'''
+catcher = { test = 'plugins/loop/src/request/conversation.test.ts', title = 'keep the text of a call the run went on past when the run ends Done and a later input comes' }

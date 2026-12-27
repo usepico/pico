@@ -7,6 +7,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { pluginsOff } from "@usepico/daemon/plugins-off";
+import { pluginsOffText } from "@usepico/daemon/plugins-off-text";
 import { launcherStatus, type LauncherStatus, spawnBackground } from "./launcher.ts";
 import { untilStopped } from "./stop.ts";
 import { ExitCode, ExitWith, failWith, type Target } from "./target.ts";
@@ -131,19 +132,10 @@ const waitReady = (
     }
   });
 
-const oneLine = (text: string) => text.replaceAll(/\s*[\r\n]+\s*/gu, " ");
-
 const showPluginsOff = (home: string, daemon: number) =>
   Effect.gen(function* () {
     const plugins = yield* pluginsOff(home, daemon);
-    if (plugins.length === 0) return;
-    const width = Math.max(...plugins.map((plugin) => plugin.package.length));
-    yield* Console.log(
-      [
-        plugins.length === 1 ? "1 plugin is off:" : `${plugins.length} plugins are off:`,
-        ...plugins.map(({ package: pkg, reason }) => `  ${pkg.padEnd(width)}  ${oneLine(reason)}`),
-      ].join("\n"),
-    );
+    if (plugins.length > 0) yield* Console.log(pluginsOffText(plugins));
   });
 
 export const start = (target: Target) =>

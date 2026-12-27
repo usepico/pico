@@ -8,7 +8,6 @@ import type { EmptyObject } from "./empty-object.ts";
 import type { HandlerServices } from "./handler-services.ts";
 import type { ActionName, Invalid, PluginName } from "./names.ts";
 
-export type ActionKind = "query" | "command";
 type JsonCodec = Schema.Codec<unknown, Schema.Json>;
 
 interface SpecFields {
@@ -18,17 +17,13 @@ interface SpecFields {
   readonly output: JsonCodec;
 }
 
-interface QuerySpec extends SpecFields {
+interface CallSpec extends SpecFields {
   readonly stream?: false;
 }
 
 interface StreamSpec extends Omit<SpecFields, "timeout"> {
   readonly stream: true;
   readonly timeout?: never;
-}
-
-interface CommandSpec extends SpecFields {
-  readonly stream?: never;
 }
 
 type SpecKey = keyof SpecFields | "stream";
@@ -51,17 +46,15 @@ type FieldCheck<S> = {
   readonly [K in Exclude<MemberKeys<S>, SpecKey>]?: Invalid<"not a field of an action spec">;
 };
 
-type AnySpec = QuerySpec | StreamSpec | CommandSpec;
+type AnySpec = CallSpec | StreamSpec;
 
-export interface UnboundAction<K extends ActionKind = ActionKind, S extends AnySpec = AnySpec> {
-  readonly kind: K;
+export interface UnboundAction<S extends AnySpec = AnySpec> {
   readonly spec: S;
 }
 
 export interface AnyAction {
   readonly name: ActionName;
   readonly plugin: PluginName;
-  readonly kind: ActionKind;
   readonly description: string;
   readonly input: JsonCodec;
   readonly output: JsonCodec;
@@ -75,12 +68,10 @@ export type StreamAction = AnyAction & { readonly stream: true };
 export interface ActionDef<
   Name extends string,
   Plugin extends string,
-  K extends ActionKind,
   S extends AnySpec,
 > extends AnyAction {
   readonly name: Name & ActionName;
   readonly plugin: Plugin & PluginName;
-  readonly kind: K;
   readonly input: Field<S, "input", typeof EmptyObject>;
   readonly output: S["output"];
   readonly timeout: Field<S, "timeout", undefined>;
@@ -119,13 +110,7 @@ export type Handler<D extends AnyAction, R> = [D["stream"]] extends [false]
     : Invalid<"stream: true or no stream, the same in every member of the spec">;
 
 export const Action = {
-  query: <const S extends QuerySpec | StreamSpec>(
-    spec: S & InputCheck<S> & FieldCheck<S>,
-  ): UnboundAction<"query", S> => ({
-    kind: "query",
+  define: <const S extends AnySpec>(spec: S & InputCheck<S> & FieldCheck<S>): UnboundAction<S> => ({
     spec,
   }),
-  command: <const S extends CommandSpec>(
-    spec: S & InputCheck<S> & FieldCheck<S>,
-  ): UnboundAction<"command", S> => ({ kind: "command", spec }),
 };

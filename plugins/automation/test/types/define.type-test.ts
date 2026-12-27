@@ -7,7 +7,7 @@ import { Action, Actions, Plugin } from "@usepico/kernel-api";
 import { Automation, AutomationApi } from "@usepico/automation/api";
 
 const TodoApi = Plugin.api("acme/todo", {
-  actions: { count: Action.query({ description: "Count the todos.", output: Schema.Int }) },
+  actions: { count: Action.define({ description: "Count the todos.", output: Schema.Int }) },
 });
 const NightlyApi = Plugin.api("acme/nightly", {});
 const Nightly = Workflow.make("acme/nightly/count", {

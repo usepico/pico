@@ -122,7 +122,7 @@ const show = Effect.gen(function* () {
         const before = title();
         const count = shown().length;
         yield* Queue.offer(requests, { ...tab, where: "tab", caller: null });
-        yield* settled(() => title() !== before || shown().length !== count);
+        yield* settled(() => title() !== "" && (title() !== before || shown().length !== count));
         endSlides();
       }),
     // A finger that goes through these points, 16 ms apart, and leaves the screen after the last.

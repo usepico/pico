@@ -14,12 +14,12 @@ export const sidebarComponent = "sidebar";
 export const sidebarOf = ({ api }: Space): IDockviewPanel | undefined =>
   api.groups.find((group) => group.id === groupId)?.activePanel;
 
-export const addSidebar = ({ api }: Space, id: string, tab: Tab) => {
+export const addSidebar = ({ api }: Space, id: string, tab: Tab, title: string) => {
   api.addEdgeGroup(edge, { id: groupId, initialSize: 264, minimumSize: 220, maximumSize: 420 });
   const { group } = api.addPanel({
     id,
     component: sidebarComponent,
-    title: tab.feature,
+    title,
     params: tab,
     position: { referenceGroup: groupId },
   });
@@ -48,7 +48,7 @@ export const savedDock = ({ api, sidebarHidden }: Space): SerializedDockview => 
     : { ...dock, edgeGroups: { [edge]: { ...sidebar, visible: !sidebarHidden } } };
 };
 
-// The name of the Feature, a button that calls menu, above its content.
+// The title of its dockview panel, a button that calls menu, above its content.
 export const sidebarContent = ({
   content,
   show,
@@ -65,10 +65,16 @@ export const sidebarContent = ({
   name.addEventListener("click", () => menu(name));
   sidebar.append(name, content);
   const update = ({ params }: { readonly params: unknown }) => {
-    Option.map(decodeTab(params), (tab) => {
-      name.textContent = tab.feature;
-      show(tab);
-    });
+    Option.map(decodeTab(params), show);
   };
-  return { element: sidebar, init: update, update };
+  return {
+    element: sidebar,
+    init: ({ api, params }) => {
+      api.onDidTitleChange((changed) => {
+        name.textContent = changed.title;
+      });
+      update({ params });
+    },
+    update,
+  };
 };

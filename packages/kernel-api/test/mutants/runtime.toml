@@ -106,25 +106,14 @@ id = 'kernel-api: an action streams by default'
 file = 'packages/kernel-api/src/plugin.ts'
 find = '    stream: spec.stream ?? false,'
 replace = '    stream: spec.stream ?? true,'
-catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'binds each action to its plugin and kind' }
+catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'binds each action to its plugin' }
 
 [[mutant]]
 id = 'kernel-api: an action drops its timeout'
 file = 'packages/kernel-api/src/plugin.ts'
 find = '    timeout: spec.timeout,'
 replace = '    timeout: undefined,'
-catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'binds each action to its plugin and kind' }
-
-[[mutant]]
-id = 'kernel-api: every action is a query'
-file = 'packages/kernel-api/src/plugin.ts'
-find = '''
-    kind,
-    description: spec.description,'''
-replace = '''
-    kind: "query" as const,
-    description: spec.description,'''
-catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'binds each action to its plugin and kind' }
+catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'binds each action to its plugin' }
 
 [[mutant]]
 id = 'kernel-api: an action that leaves input out takes any value'

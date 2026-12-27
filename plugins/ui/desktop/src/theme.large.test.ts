@@ -5,12 +5,18 @@ import { tempDir } from "@usepico/kernel/testing";
 import { Theme } from "@usepico/ui/client";
 import { makeDirectory, readFile, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
-import { openFromMenu, panels, promise, settled, tabIn } from "../test/layout-window.ts";
+import {
+  openFromMenu,
+  openFromTree,
+  panels,
+  promise,
+  settled,
+  tabIn,
+} from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
-const tree = "pico/workspaces-ui/tree";
 
 const enabled = (name: string, on: boolean) => `[plugins."${name}"]\nenabled = ${on}\n`;
 
@@ -92,9 +98,7 @@ const statusOf = ({ page }: Window) =>
 const openS1 = (window: Window) =>
   Effect.gen(function* () {
     yield* settled(panels(window), (shown) => shown.length === 1);
-    yield* openFromMenu(window, 0, tree);
-    const nav = window.page.locator('nav[aria-label="Sessions"]');
-    yield* promise(() => nav.getByRole("button", { name: s1 }).click());
+    yield* openFromTree(window, s1);
     yield* promise(() =>
       window.page
         .locator(`section[aria-label="Session ${s1}"]`)

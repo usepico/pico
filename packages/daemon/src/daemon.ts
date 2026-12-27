@@ -2,6 +2,7 @@ import * as Console from "effect/Console";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -16,6 +17,7 @@ import { ExitCode, reported } from "./exit-code.ts";
 import { holdHomeLock } from "./home-lock.ts";
 import { userHome } from "./homedir.ts";
 import { Restart } from "./restart.ts";
+import { refuseStart, withoutUserPlugins } from "./start-refused.ts";
 
 type Stop = "restart" | "launcher gone";
 
@@ -55,10 +57,16 @@ const launcherGone = Effect.gen(function* () {
   yield* Stream.runDrain(stdio.stdin).pipe(Effect.ignore({ log: true }));
 });
 
-export const daemon = (home: string, release: string, version: string) =>
+export const daemon = (
+  home: string,
+  release: string,
+  version: string,
+  options: { readonly restricted: boolean },
+) =>
   Effect.gen(function* () {
     yield* holdHomeLock(home);
     const homedir = yield* userHome;
+    const fs = yield* FileSystem.FileSystem;
     const stop = yield* Deferred.make<Stop>();
     const launcher = Bun.env[launcherPidVariable];
     const startedBy = (yield* startedByLauncher(launcher)) ? launcher : undefined;
@@ -73,6 +81,7 @@ export const daemon = (home: string, release: string, version: string) =>
     );
     const serve = Effect.gen(function* () {
       const started = yield* Deferred.make<Started>();
+      const userPluginsOff = options.restricted ? yield* withoutUserPlugins(home) : undefined;
       const host = yield* Layer.build(
         Host.layer({
           home,
@@ -81,6 +90,8 @@ export const daemon = (home: string, release: string, version: string) =>
           version,
           launcher: startedBy,
           plugins: builtins(Effect.asVoid(restart), Deferred.await(started)),
+          refuseStart: refuseStart(home, fs),
+          ...(userPluginsOff === undefined ? {} : { userPluginsOff }),
         }),
       );
       const report = Context.get(host, Host.Report);

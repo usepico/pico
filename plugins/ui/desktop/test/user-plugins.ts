@@ -44,7 +44,7 @@ export const panel = (
   "src/api.ts": `import * as Schema from "effect/Schema";
 import { Action, Plugin } from "@usepico/kernel-api";
 export const Api = Plugin.api("me/${name}", {
-  actions: { ask: Action.command({ description: "Counts how often it was asked.", output: Schema.Int }) },
+  actions: { ask: Action.define({ description: "Counts how often it was asked.", output: Schema.Int }) },
 });
 `,
   "src/index.ts": `import * as Effect from "effect/Effect";

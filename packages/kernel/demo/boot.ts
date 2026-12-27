@@ -104,6 +104,8 @@ const stepLine = (step: Kernel.BootStep) => {
   switch (step._tag) {
     case "SetUp":
       return `boot step: setting up ${step.plugin}`;
+    case "Refused":
+      return `boot step: refusing the start, ${step.problems.length} problems`;
     case "Started":
       return "boot step: running pico/kernel/started";
   }

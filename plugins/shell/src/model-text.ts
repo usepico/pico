@@ -14,6 +14,29 @@ export const runText = {
   timeout: `Seconds the command may run, also in the background, before it is killed; defaults to ${defaultTimeout}`,
   session:
     "The session whose job the command becomes when it runs past 30 seconds; without one, the call waits until the command ends",
+  call: "The id of the tool call that runs the command, which pico/tools fills in for the tool. A call of pico/tools/run has no tool call, so there call is absent. With a call, pico/shell/resume can find the command again after pico restarts.",
+};
+
+export const resumeText = {
+  description: [
+    "Answer what became of the command a call of run started, after pico stopped before the call's result was recorded, without running it again. It only reads, and takes the input run takes, with session and call required.",
+    "Answers Running with the command's job when it became a job, running or ended: its report arrives as a notice, or did already, and the command's output is in the file log names, not in output. Answers Done, as run does, when the command ended without becoming a job; a command whose processes were killed from outside ends with Lost.",
+    "When pico/shell is still deciding whether a command it found running at the start becomes a job, the call waits for that.",
+    "Fails when the call started no command, and when no record tells whether the command started or ended: check before running it again.",
+    "The call, session and command text together find the command; the newest one wins. The command text is the one run was given, which a handler of pico/kernel/action-call may have changed before the command was recorded: then no record has both, and the answer is the one that says no record tells.",
+  ].join(" "),
+  session:
+    "The session of the call; pico/shell/resume looks for the command among this session's commands",
+  timeout:
+    "Has no effect on resume, which does not run the command; give the value the call to run had, if any",
+  call: "The id of the tool call whose command to find",
+  running: (job: string, log: string) =>
+    `[now job ${job}, whose report arrives as a notice when the command ends; its output goes to ${log}]`,
+  unstarted: "the command did not start",
+  unrecorded:
+    "no record tells whether this command started: the session has a record of this command without a call id, or of this call with another command. Check before running it again.",
+  unsettled:
+    "pico/shell could not tell in time whether this command started or how it ended. Check before running it again.",
 };
 
 export const stopText = {

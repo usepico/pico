@@ -6,7 +6,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, quit, type Window } from "../test/electron.ts";
 import type { Hooks } from "../test/layout-page.ts";
-import { launch, newSpace, openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
+import { launch, newSpace, openFromTree, panels, promise, settled } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -57,11 +57,9 @@ const homeWith = (sessions: ReadonlyArray<string>) =>
 const openAll = (window: Window, sessions: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     yield* settled(panels(window), (shown) => shown.length === 1);
-    const nav = window.page.getByRole("navigation", { name: "Sessions" });
     for (const [at, session] of sessions.entries()) {
       if (at > 0) yield* newSpace(window);
-      yield* openFromMenu(window, 0, "pico/workspaces-ui/tree");
-      yield* promise(() => nav.getByRole("button", { name: session }).click());
+      yield* openFromTree(window, session);
       yield* promise(() =>
         conversationOf(window, session)
           .getByText(replyTo(`in ${session}`))
@@ -119,6 +117,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         expect(yield* promise(() => conversationOf(window, online).innerText())).toBe(
           "This session was deleted.",
         );
+        const saved = promise(() =>
+          window.page.evaluate(() => (globalThis as Page).hooks.storedLayout()),
+        );
+        yield* settled(saved, (layout) => layout?.includes("Deleted session") === true);
+        const layout = yield* saved;
+        expect(
+          [archived, online].map((session) => layout?.includes(`in ${session}`)),
+        ).toStrictEqual([true, false]);
         expect(yield* storedIds(window)).toStrictEqual([deleted, archived, stand, id(9)]);
 
         // The session list leaves a child out, so its tab takes the place of one the layout holds.

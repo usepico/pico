@@ -1,5 +1,5 @@
 import { element } from "@usepico/ui-page/element";
-import { type Stack, topOf } from "./stack.ts";
+import type { Stack } from "./stack.ts";
 
 const icon = (path: string) => {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -33,17 +33,17 @@ export const makeBar = (
   menu.addEventListener("click", () => actions.menu(menu));
   const back = button("Back", "M15 5l-7 7 7 7");
   back.addEventListener("click", actions.back);
-  const title = element("h1", "pico-bar-title");
+  const heading = element("h1", "pico-bar-title");
   const pair = element("button", "pico-bar-button pico-bar-text", "Pair");
   pair.addEventListener("click", actions.pair);
-  header.prepend(menu, back, title, pair);
+  header.prepend(menu, back, heading, pair);
   return {
-    show: (stack: Stack) => {
+    show: (stack: Stack, title: string) => {
       const atHome = stack.length === 1;
       menu.hidden = !atHome;
       back.hidden = atHome;
       pair.hidden = !atHome;
-      title.textContent = atHome ? "Sessions" : (topOf(stack).tab.feature.split("/").at(-1) ?? "");
+      heading.textContent = atHome ? "Sessions" : title;
     },
   };
 };

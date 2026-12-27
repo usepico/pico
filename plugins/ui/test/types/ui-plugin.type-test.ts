@@ -3,6 +3,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import * as Html from "effect/ui/html/Html";
 import {
@@ -51,6 +52,20 @@ export const accepted = UiPlugin.define(TodoUi, {
   hooks: [TodoUi.hooks.items.on("filter", (items) => items.filter((text) => text !== ""))],
 });
 
+export const titled = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  titles: [
+    UiPlugin.title(List, "Todos"),
+    UiPlugin.title(Item, ({ id }) => Stream.make(id.toUpperCase())),
+  ],
+});
+
+export const wrongTitleProps = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  // @ts-expect-error a title made of a prop the Feature does not take
+  titles: [UiPlugin.title(Item, ({ name }) => Stream.make(name))],
+});
+
 export const noFeatures = UiPlugin.define(UiPlugin.api("acme/notes", {}), {
   hooks: [TodoUi.hooks.items.on("extend", (items) => [...items, "note"])],
 });
@@ -58,6 +73,12 @@ export const noFeatures = UiPlugin.define(UiPlugin.api("acme/notes", {}), {
 class Board extends Feature.Service<Board>()("acme/board/board", {
   props: Schema.Struct({}),
 }) {}
+
+export const titlesAnotherPlugins = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  // @ts-expect-error a title for another plugin's Feature
+  titles: [UiPlugin.title(Board, "Board")],
+});
 
 const BoardView = Html.component({
   name: "Board",

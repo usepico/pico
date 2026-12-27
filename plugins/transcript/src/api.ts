@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { Action, Plugin } from "@usepico/kernel-api";
-import { Entry, Key, NewEntries } from "./entry.ts";
+import { Entry, Key, Kind, NewEntries } from "./entry.ts";
 import { Seq, SessionId } from "./ids.ts";
 import { pageSize } from "./page-size.ts";
 import { Where } from "./where.ts";
@@ -20,34 +20,34 @@ const NoSession = Schema.TaggedStruct("NoSession", {});
 
 export const TranscriptApi = Plugin.api("pico/transcript", {
   actions: {
-    create: Action.command({
+    create: Action.define({
       description:
         "Create a session with an id you choose and its working directory. Answers Exists, changing nothing, when a session has this id already.",
       input: Session,
       output: Schema.Union([Created, Exists]),
     }),
-    session: Action.query({
+    session: Action.define({
       description:
         "Look up a session's id and working directory; null when no session has this id.",
       input: Schema.Struct({ session: SessionId }),
       output: Schema.NullOr(Session),
     }),
-    list: Action.query({
+    list: Action.define({
       description: "List every session's id and working directory, ordered by id.",
       output: Schema.Array(Session),
     }),
-    sessions: Action.query({
+    sessions: Action.define({
       description:
         "Stream the list that list answers: every session's id and working directory, ordered by id. The first item is the current list; after each create or delete commits, the next item is the whole new list. A reader that falls behind gets the newest list, not each list in between.",
       stream: true,
       output: Schema.Array(Session),
     }),
-    delete: Action.command({
+    delete: Action.define({
       description: "Delete a session and all its entries.",
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Union([Deleted, NotFound]),
     }),
-    read: Action.query({
+    read: Action.define({
       description: `Read a session's entries in seq order, with last, the seq of the session's newest entry of any kind. after and before are exclusive bounds; where In keeps the entries whose kind is one of values; order asc starts at the oldest entry and desc at the newest, and limit counts from that end. None of these change last. Defaults: order asc, limit ${pageSize}. A session that does not exist reads as no entries. To write only if nothing changed since this read, pass last to write as expect.last.`,
       input: Schema.Struct({
         session: SessionId,
@@ -59,20 +59,26 @@ export const TranscriptApi = Plugin.api("pico/transcript", {
       }),
       output: Schema.Struct({ entries: Schema.Array(Entry), last: Schema.NullOr(Seq) }),
     }),
-    tail: Action.query({
+    first: Action.define({
+      description:
+        "Read the oldest entry of a kind of many sessions at once, such as each session's first input. Answers them in the order of sessions and leaves out a session without such an entry or that does not exist. For one session, use read with where, order asc and limit 1.",
+      input: Schema.Struct({ sessions: Schema.Array(SessionId), kind: Kind }),
+      output: Schema.Array(Entry),
+    }),
+    tail: Action.define({
       description:
         "Stream each entry of every session committed after the subscription starts, in seq order; entries of a deleted session that the stream has not read yet are skipped. To miss nothing, subscribe first, then page each session with read, after the last seq you hold, until a page holds fewer entries than the limit. read and this stream can return the same entry; keep one per seq. To stream a single session, use follow, which does this paging for you.",
       stream: true,
       output: Entry,
     }),
-    follow: Action.query({
+    follow: Action.define({
       description:
         "Stream one session's entries in seq order, each seq once: first every entry with a seq above after, or all of them without after, then each entry as it is committed. Fails when no session has this id. Ends when the session is deleted, also when a new session then takes its id; entries the stream has not read by then are skipped.",
       stream: true,
       input: Schema.Struct({ session: SessionId, after: Schema.optionalKey(Seq) }),
       output: Entry,
     }),
-    write: Action.command({
+    write: Action.define({
       description:
         "Append entries to a session in the order given, all of them or none. kind names an entry for whoever reads it, and key, when given, is unique in the session. Answers Written with the new seqs in the order of entries. Answers Duplicate, writing nothing, with the first key the session already holds and its entry's seq, so a resend is safe. With expect, writes only while the seq of the session's newest entry equals expect.last, null meaning it has none; otherwise answers Conflict with the current last and writes nothing, so read again, decide again and retry.",
       input: Schema.Struct({

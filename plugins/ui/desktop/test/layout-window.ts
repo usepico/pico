@@ -2,6 +2,7 @@
 // person sees and uses them.
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Schedule from "effect/Schedule";
 import type { Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
@@ -64,6 +65,10 @@ export const panels = (window: Window) =>
     ),
   );
 
+// Waits for these tabs, as a tab gets its title a moment after it opens.
+export const showsPanels = (window: Window, expected: ReadonlyArray<ReadonlyArray<string>>) =>
+  settled(panels(window), (shown) => Equal.equals(shown, expected));
+
 // Every Space, shown or not: its title, whether it is shown, and each Panel's size and tabs.
 export const layoutOf = ({ page }: Window) =>
   promise(() =>
@@ -113,11 +118,22 @@ export const sidebarMenu = (window: Window, entry: string) =>
     await window.page.getByRole("menu").getByText(entry, { exact: true }).click();
   });
 
+// The row of a session in the session tree, whose tooltip ends with the session's id.
+export const sessionRow = ({ page }: Window, session: string) =>
+  page.getByRole("navigation", { name: "Sessions" }).locator(`button[title$="${session}"]`);
+
 export const openFromMenu = (window: Window, n: number, feature: string) =>
   promise(async () => {
     await panel(window, n).getByRole("button", { name: "Open a tab" }).click();
-    await window.page.getByRole("menuitem", { name: feature }).click();
+    await window.page.getByRole("menuitem", { name: feature, exact: true }).click();
   });
+
+// Opens the session tree as a tab of the current Space's first Panel, and the session with a click in it.
+export const openFromTree = (window: Window, session: string) =>
+  Effect.andThen(
+    openFromMenu(window, 0, "Sessions"),
+    promise(() => sessionRow(window, session).click()),
+  );
 
 export const newSpace = ({ page }: Window) =>
   promise(() => page.getByRole("button", { name: "New Space", exact: true }).click());
@@ -129,6 +145,18 @@ export const shownIn = (window: Window, n: number) =>
       panel(window, n).locator(".dv-tab.dv-active-tab").getAttribute("data-tab-panel-id"),
     ),
     (id) => window.page.locator(`.pico-tab[data-tab="${id}"]`),
+  );
+
+// The tab, among those of the Panels, whose content holds the element.
+const tabShowing = ({ page }: Window, element: Locator) =>
+  Effect.map(
+    promise(() => element.evaluate((each) => each.closest(".pico-tab")?.getAttribute("data-tab"))),
+    (id) => page.locator(`.dv-tab[data-tab-panel-id="${id}"]`),
+  );
+
+export const closeTab = (window: Window, element: Locator) =>
+  Effect.flatMap(tabShowing(window, element), (tab) =>
+    promise(() => tab.getByRole("button", { name: /^Close/u }).click()),
   );
 
 export const waitFor = (locator: Locator) => promise(() => locator.waitFor());

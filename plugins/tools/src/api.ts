@@ -6,6 +6,12 @@ import { SessionId } from "@usepico/transcript/api";
 export const ExposedTool = Schema.Struct({
   tool: Schema.String,
   action: ActionName,
+  resume: Schema.optionalKey(
+    ActionName.annotate({
+      description:
+        "Another action that pico/tools calls instead of action when a run resumes after pico stopped during a call to this tool. Name one that can tell what became of the call, or action itself when a second run is safe; leave resume out otherwise. It gets the input and context fields action would, and its output is read with the same outputField and imagesField. Without resume the call's outcome is unknown, and the loop tells the model so. A tool_run call uses the inner tool's resume.",
+    }),
+  ),
   mode: Schema.Literals(["eager", "deferred"]).annotate({
     description:
       "eager: the model gets the tool in every request. deferred: the system prompt names the tool under its group; the model finds it with tool_search and calls it with tool_run.",
@@ -17,9 +23,9 @@ export const ExposedTool = Schema.Struct({
     }),
   ),
   context: Schema.optionalKey(
-    Schema.Array(Schema.Literals(["cwd", "session"])).annotate({
+    Schema.Array(Schema.Literals(["cwd", "session", "call"])).annotate({
       description:
-        "Input fields pico/tools fills from the tool call, replacing any value the model gave. The action declares each one as an input field of that name, and a caller that runs the action directly fills it itself. The schema the model sees leaves them out.",
+        "Input fields pico/tools fills from the tool call, replacing any value the model gave. The action declares each one as an input field of that name, and a caller that runs the action directly fills it itself. The schema the model sees leaves them out. call is the id of the tool call, which a call through tool_run takes from the tool_run call; pico/tools/run has no tool call, so there call is left out, and an action that lists call declares it optional.",
     }),
   ),
   outputField: Schema.optionalKey(
@@ -62,7 +68,7 @@ const FoundTool = Schema.Struct({
 
 export const ToolsApi = Plugin.api("pico/tools", {
   actions: {
-    run: Action.command({
+    run: Action.define({
       description:
         "Run one of a session's tools by name, as its model would call it, with the tool's context fields filled from session and cwd, and answer the action's output whole. The tools are those the expose hook gives the session, less those its profile hides; tool_search and tool_run are not among them. Fails when no tool has the name, listing the closest names or a renamed tool's new names, when the action fails, with the tool, the code and the action's message, and when pico/loop/plugins-on fails.",
       timeout: Duration.hours(1),
@@ -73,7 +79,7 @@ export const ToolsApi = Plugin.api("pico/tools", {
       }),
       output: Schema.Json,
     }),
-    search: Action.query({
+    search: Action.define({
       description:
         "Search a session's tools, the ones run takes, by words. Answers every match, best first, each with its name, description and input JSON Schema without context fields; a tool named exactly the query comes first. tool_search covers only the deferred ones and answers the first 5.",
       timeout: Duration.seconds(30),

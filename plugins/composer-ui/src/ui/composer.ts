@@ -14,7 +14,7 @@ import { type Draft, type DraftImage, DraftImageId, Drafts, Entries } from "@use
 import { Composer } from "../api.ts";
 import { accept, PastedFiles } from "./attaching.ts";
 import styles from "./composer.module.css";
-import { needsModel } from "./draft.ts";
+import { hasContent, needsModel } from "./draft.ts";
 import { ChangeDraft, changes, SessionDraft, SessionRefusals } from "./drafts.ts";
 
 const ComposerMessage = UiSchema.TaggedEnum({
@@ -62,7 +62,7 @@ const thumbnail = <M>(h: Html.H<M>, session: SessionId, { id, name }: DraftImage
 
 const unsentIn = ({ messages }: Draft) =>
   messages.flatMap(({ state, ...message }) =>
-    state._tag === "Sending"
+    state._tag === "Sending" || !hasContent(message)
       ? []
       : {
           ...message,

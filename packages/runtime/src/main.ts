@@ -38,11 +38,18 @@ const homeFlag = pathFlag("home", "Path to the pico home");
 
 const checkoutFlag = pathFlag("checkout", "Path to a usepico/pico checkout to build pico from");
 
+const restricted = Flag.Boolean("restricted").pipe(
+  Flag.withDefault(false),
+  Flag.withDescription(
+    "Start only pico's own plugins and turn the user's off; pico-launcher passes this after a refused start",
+  ),
+);
+
 const commands = <A, C, E, R>(
   Home: GlobalFlag.Setting<"home", A>,
   checkout: Flag.Flag<C>,
   run: {
-    readonly daemon: (home: A) => Effect.Effect<void, E, R>;
+    readonly daemon: (home: A, restricted: boolean) => Effect.Effect<void, E, R>;
     readonly version: Effect.Effect<void, E, R>;
     readonly lifecycle: (command: Lifecycle, home: A) => Effect.Effect<void, E, R>;
     readonly update: (home: A, checkout: C) => Effect.Effect<void, E, R>;
@@ -50,9 +57,9 @@ const commands = <A, C, E, R>(
 ) =>
   Command.make("pico-runtime").pipe(
     Command.withSubcommands([
-      Command.make("daemon", {}, () => Home.use(run.daemon)).pipe(
-        Command.withDescription("Run the pico daemon on the home"),
-      ),
+      Command.make("daemon", { restricted }, ({ restricted }) =>
+        Home.use((home) => run.daemon(home, restricted)),
+      ).pipe(Command.withDescription("Run the pico daemon on the home")),
       Command.make("version", {}, () => run.version).pipe(
         Command.withDescription("Print the version of this build"),
       ),
@@ -73,11 +80,13 @@ const commands = <A, C, E, R>(
 
 const Home = GlobalFlag.Setting("home")({ flag: homeFlag });
 
-const daemon = (home: string) =>
+const daemon = (home: string, restricted: boolean) =>
   Effect.promise(() => import("@usepico/daemon")).pipe(
     Effect.onError(reported),
     Effect.flatMap((Daemon) =>
-      Effect.flatMap(versionOf(release), (version) => Daemon.daemon(home, release, version)),
+      Effect.flatMap(versionOf(release), (version) =>
+        Daemon.daemon(home, release, version, { restricted }),
+      ),
     ),
   );
 

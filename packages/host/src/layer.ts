@@ -5,6 +5,7 @@ import type * as Path from "effect/Path";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Result from "effect/Result";
 import * as Kernel from "@usepico/kernel";
+import type { StartProblem } from "@usepico/kernel-api";
 import { buildPage, type PageFailed, type PagePlugin } from "@usepico/page-build";
 import type { BadConfig } from "./bad-config.ts";
 import { dataDir, userDir } from "./home.ts";
@@ -18,7 +19,7 @@ import { imported } from "./plugin-module.ts";
 import { type Report, reportLayer } from "./report.ts";
 import { openFaults } from "./user-plugins/faults.ts";
 import { userFolders } from "./user-plugins/user-folders.ts";
-import { checkedPlugins, writeEditorTsconfig } from "./user-plugins/user-plugins.ts";
+import { checkedPlugins, unchecked, writeEditorTsconfig } from "./user-plugins/user-plugins.ts";
 
 // None of these takes the plugin name of one of pico's own that is loaded.
 const withoutOwnNames = (
@@ -55,6 +56,9 @@ export const layer = (options: {
   // The pid of the pico-launcher that started this daemon, when one did.
   readonly launcher: string | undefined;
   readonly plugins: ReadonlyArray<HostPlugin>;
+  // Why the plugins in the home's user/plugins/ are off, when none of them is to load.
+  readonly userPluginsOff?: string;
+  readonly refuseStart?: (problems: ReadonlyArray<StartProblem>) => Effect.Effect<void>;
 }): Layer.Layer<
   Kernel.PluginStatuses | Kernel.ActionTable | Report,
   BadConfig | PageFailed,
@@ -105,19 +109,22 @@ export const layer = (options: {
             "unbounded",
           ),
           checked: Effect.gen(function* () {
-            const user = (yield* checkedPlugins({
-              home,
-              release,
-              folders: folders ?? [],
-              ownPackages,
-              toml,
-            })).map(({ package: pkg, plugin }) => {
-              const ended = faults.off.get(pkg);
-              return {
-                package: pkg,
-                plugin: ended === undefined ? plugin : Result.fail(problem(ended)),
-              };
-            });
+            const user =
+              options.userPluginsOff === undefined
+                ? (yield* checkedPlugins({
+                    home,
+                    release,
+                    folders: folders ?? [],
+                    ownPackages,
+                    toml,
+                  })).map(({ package: pkg, plugin }) => {
+                    const ended = faults.off.get(pkg);
+                    return {
+                      package: pkg,
+                      plugin: ended === undefined ? plugin : Result.fail(problem(ended)),
+                    };
+                  })
+                : unchecked(folders ?? [], toml, options.userPluginsOff);
             const page = yield* buildPage({
               home,
               release,
@@ -184,7 +191,13 @@ export const layer = (options: {
       );
       return Layer.provideMerge(
         reportLayer({ page: checked.page, plan, started, own: ownPackages }),
-        Kernel.layer({ plugins: [...started.values()] }),
+        Kernel.layer({
+          plugins: [...started.values()],
+          onBootStep: (step) =>
+            step._tag === "Refused" && options.refuseStart !== undefined
+              ? options.refuseStart(step.problems)
+              : Effect.void,
+        }),
       );
     }),
   );

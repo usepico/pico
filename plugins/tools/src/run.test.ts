@@ -155,7 +155,7 @@ describe("pico/tools/run", () => {
       Effect.gen(function* () {
         const ProbeApi = Plugin.api("acme/probe", {
           actions: {
-            check: Action.command({
+            check: Action.define({
               description: "Answer its input as JSON text.",
               input: Schema.Struct({
                 ["__proto__"]: Schema.Json,

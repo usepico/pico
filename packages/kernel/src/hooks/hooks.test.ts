@@ -28,33 +28,33 @@ import { entry, type Lines } from "../../test/plugins.ts";
 
 const HostApi = Plugin.api("test/host", {
   actions: {
-    run: Action.command({
+    run: Action.define({
       description: "Run the shape hook with the text, and return what it returns.",
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.String,
     }),
-    nest: Action.command({
+    nest: Action.define({
       description: "Call itself until left is 0, then run the shape hook with the text who.",
       input: Schema.Struct({ left: Schema.Int }),
       output: Schema.String,
     }),
-    sign: Action.command({
+    sign: Action.define({
       description: "Run the stamp hook with the text, and return what it returns.",
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.Json,
     }),
-    loose: Action.command({
+    loose: Action.define({
       description:
         'Run the vet hook through a copy that says onFailure: "skip" and the shape hook through a copy that says onFailure: "fail", each with the text, and return how each run ended.',
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.Json,
     }),
-    check: Action.command({
+    check: Action.define({
       description: "Run the vet hook with the text, and return what it returns or how it failed.",
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.Json,
     }),
-    among: Action.command({
+    among: Action.define({
       description:
         "Run the shape hook and the vet hook with the text, each with the handlers of the plugins, and return what each returns.",
       input: Schema.Struct({
@@ -63,7 +63,7 @@ const HostApi = Plugin.api("test/host", {
       }),
       output: Schema.Json,
     }),
-    guard: Action.command({
+    guard: Action.define({
       description: "Run the vet hook with the text, and fail with its message when it fails.",
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.String,

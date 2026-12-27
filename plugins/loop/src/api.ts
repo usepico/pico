@@ -22,6 +22,7 @@ export {
   ToolResult,
 } from "./entry.ts";
 export { InputId } from "./input-id.ts";
+export { titleOf } from "./title.ts";
 
 const Created = Schema.TaggedStruct("Created", {});
 const Exists = Schema.TaggedStruct("Exists", {});
@@ -48,15 +49,31 @@ const Rendered = Schema.Struct({
   through: Seq,
 });
 
+const ToolCallValue = Schema.Struct({
+  session: SessionId,
+  cwd: Schema.String,
+  plugins: Schema.Array(PluginName),
+  call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),
+  result: Schema.NullOr(Answer),
+});
+
 export const LoopApi = Plugin.api("pico/loop", {
   actions: {
-    create: Action.command({
+    create: Action.define({
       description:
         "Create a session with an id you choose, its working directory, and the model its runs call, which pico/loop/set-model can change. A model pico/models/check refuses fails the call with check's message and creates nothing. Answers Exists when a session has this id already; that session keeps its model.",
       input: Schema.Struct({ id: SessionId, cwd: Schema.String, model: ModelRef }),
       output: Schema.Union([Created, Exists]),
     }),
-    send: Action.command({
+    titles: Action.define({
+      description:
+        "Stream every session's title, ordered by session id. The first item is the current list; after a session is made or deleted, or gets its title, the next item is the whole new list. A reader that falls behind gets the newest list, not each list in between. A title is the first line with text of the session's first input that is not a notice, or how many images that input has when it has no text, and later inputs never change it. It is null until that input is written, and at most 1000 characters long.",
+      stream: true,
+      output: Schema.Array(
+        Schema.Struct({ session: SessionId, title: Schema.NullOr(Schema.String) }),
+      ),
+    }),
+    send: Action.define({
       description:
         "Send a session a message to act on; for information it only needs to know of, such as a job report, use notify. id is a ULID you choose: sending an id again writes nothing and answers Duplicate with the first input's seq. images are references pico/images/add answered for this session, which the model sees after the text; a reference of another session fails the call and writes nothing. The input starts a run, or the open run reads it in its next model request, or a new run starts for it when the open run ends first, unless it ended Interrupted; it unarchives an archived session. Answers Sent once the input is written, without waiting for the run, and NoSession when the session does not exist or a delete of it has started, also one that failed.",
       timeout: Duration.minutes(2),
@@ -68,39 +85,39 @@ export const LoopApi = Plugin.api("pico/loop", {
       }),
       output: Schema.Union([Sent, Duplicate, NoSession]),
     }),
-    notify: Action.command({
+    notify: Action.define({
       description:
         "Send a session information from your plugin that it only needs to know of, such as a job report; for a message to act on, use send. The model reads the text after a first line [from <your plugin's name>]. notify and send share ids: sending an id either one wrote answers Duplicate with the first input's seq. The notice does not interrupt an open run, which reads it after the current reply's tool results; otherwise it starts a run, except while the session is archived or its last run ended Interrupted with none since: then it answers Held, starts no run, and the next run reads it. Answers Sent once the input is written, without waiting for the run.",
       input: Schema.Struct({ session: SessionId, id: InputId, text: Schema.String }),
       output: Schema.Union([Sent, Held, Duplicate, NoSession]),
     }),
-    model: Action.query({
+    model: Action.define({
       description:
         "Answer the model a session's runs call, as pico/loop/create or the newest pico/loop/set-model stored it.",
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Union([SessionModel, NoSession]),
     }),
-    "set-model": Action.command({
+    "set-model": Action.define({
       description:
         "Change the model a session's runs call. It takes effect at the next model request, also in an open run, and that request carries the conversation so far; a request already being prepared or sent keeps its model, and its reply stays. A run waiting to retry waits as long as before and counts its earlier attempts, then sends the retry to the new model. model replaces the old one whole: an effort left out is not kept. Starts no run and leaves an archived session archived. A model pico/models/check refuses fails the call with check's message and changes nothing. Answers Set with the seq of the entry that stores the model; Unchanged, writing nothing, when the session has this model with this effort already; and NoSession when the session does not exist, has no model, or a delete of it has started, also one that failed.",
       input: Schema.Struct({ session: SessionId, model: ModelRef }),
       output: Schema.Union([Set, Unchanged, NoSession]),
     }),
-    render: Action.query({
+    render: Action.define({
       description:
         "Render the model request the session would send now, through the request hook, and answer it without sending it or writing an entry; the hook's handlers still do what they do for every request, such as reading files. through is the cutoff: the hook gets the session's entries up to that seq, and while a tool call of the open run has no result yet, only those that call's request got. A request that keeps model, system, tools and cacheKey and appends to messages starts with the same prompt, so a provider's prompt cache can reuse it.",
       timeout: Duration.seconds(30),
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Union([Rendered, NoSession]),
     }),
-    "plugins-on": Action.query({
+    "plugins-on": Action.define({
       description:
         'Answer the plugins that are on for a session now: every plugin that is on in pico, less those the plugins hook takes out. For an action that runs a hook of its own on behalf of a session, as pico/tools/run and pico/files/read do: pass the list to Hooks.run as plugins. A handler that finds plugins in its hook\'s value, as in the request, tool-call and expose hooks, passes that instead, since the list may change between two reads. Fails when a handler of the plugins hook fails; fail too then, since going on with "all" turns every plugin back on for the session.',
       timeout: Duration.seconds(15),
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Array(PluginName),
     }),
-    "await-input": Action.query({
+    "await-input": Action.define({
       description:
         "Wait for an input to the session, sent with send or notify. Answers Arrived with the seq of the oldest input that no model request with a reply has read, or that came in during the call, at once when one exists. Answers TimedOut when none comes in within timeout seconds. The answer carries no text; the model reads the input as a message of the session.",
       input: Schema.Struct({
@@ -109,13 +126,13 @@ export const LoopApi = Plugin.api("pico/loop", {
       }),
       output: Schema.Union([Arrived, TimedOut, NoSession]),
     }),
-    interrupt: Action.command({
+    interrupt: Action.define({
       description:
         "Stop the session's open run: end it as Interrupted and cancel its model request. A reply the reply hook still works on is written first, without images. Answers Idle, changing nothing, when no run is open. No input sent during the stopped run and no later notice starts a run; the next send does.",
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Union([Interrupted, Idle]),
     }),
-    archive: Action.command({
+    archive: Action.define({
       description:
         "Set whether a session is archived. Archiving ends the open run as Interrupted; unarchiving starts no run. A change writes an archive entry and runs the archived hook. With unchangedSince, archive writes nothing when the session has an archive entry with a higher seq, so a plugin acting on an older change does not undo a newer one. Answers Unchanged, writing nothing, when the session already is in that state or changed after unchangedSince, and NoSession when the session does not exist or a delete of it has started, also one that failed.",
       timeout: Duration.minutes(2),
@@ -126,7 +143,7 @@ export const LoopApi = Plugin.api("pico/loop", {
       }),
       output: Schema.Union([Archived, Unchanged, NoSession]),
     }),
-    delete: Action.command({
+    delete: Action.define({
       description:
         "Delete an archived session with all its entries, after the deleted hook lets each plugin delete what it keeps for the session. The delete goes on when its caller stops waiting, and a second delete of the session waits for it and answers the same. When a plugin's cleanup fails, the call fails naming the plugin and keeps the session; delete again to retry every cleanup, or turn that plugin off to delete without it. Answers NotArchived, deleting nothing, when the session is not archived.",
       timeout: Duration.minutes(2),
@@ -137,7 +154,7 @@ export const LoopApi = Plugin.api("pico/loop", {
   hooks: {
     plugins: Hook.define({
       description:
-        "Runs before each model request and tool call of a run, and for each pico/loop/render and pico/loop/plugins-on, to decide which plugins are on for the session. plugins starts as every plugin that is on in pico; filter handlers take names out of it. A plugin taken out runs no handler of the request, reply and tool-call hooks, nor of a hook another plugin runs with the session's list, such as pico/tools/expose and pico/files/readers. Its handlers of every other hook still run, archived and deleted included, and its actions still answer. A reply gets the list its request got. The list may change between requests: once a plugin that hides or shortens entries is taken out, the next request carries them again. A handler that cannot tell which plugins to take out fails: the run then ends Failed without sending the request or running the call, and render, plugins-on and every action that asks plugins-on fail. A handler must not call plugins-on or render, run or search of pico/tools, or pico/files/read for the session, since each runs this hook again.",
+        "Runs before each model request and tool call of a run, and for each pico/loop/render and pico/loop/plugins-on, to decide which plugins are on for the session. plugins starts as every plugin that is on in pico; filter handlers take names out of it. A plugin taken out runs no handler of the request, reply, tool-call and resume-tool-call hooks, nor of a hook another plugin runs with the session's list, such as pico/tools/expose and pico/files/readers. Its handlers of every other hook still run, archived and deleted included, and its actions still answer. A reply gets the list its request got. The list may change between requests: once a plugin that hides or shortens entries is taken out, the next request carries them again. A handler that cannot tell which plugins to take out fails: the run then ends Failed without sending the request or running the call, and render, plugins-on and every action that asks plugins-on fail. A handler must not call plugins-on or render, run or search of pico/tools, or pico/files/read for the session, since each runs this hook again.",
       value: Schema.Struct({ session: SessionId, plugins: Schema.Array(PluginName) }),
       onFailure: "fail",
     }),
@@ -169,14 +186,14 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     "tool-call": Hook.define({
       description:
-        "Runs for each tool call of a model reply, one at a time in the reply's order, before the next model request. The value is the session, its cwd as the request hook gets it, plugins, the call, and result, which starts as null. plugins holds the plugins that are on for the session in this call, as the plugins hook left them; no other plugin's handlers of this hook run. A handler that runs a hook of its own to shape the call passes plugins on to Hooks.run, and every handler returns plugins unchanged. The handler that runs the call sets result: text, what the model reads; failed; action, the action it called, also when the call failed; output, the action's JSON output on success without the fields text and images came from, left out when text is the whole output; and images, references pico/images/add answered, which the model sees after the text. An extend handler leaves a result already set unchanged; a filter handler may change it. Changing text changes neither output nor images, so a filter handler that must remove something, such as a secret, removes it from each. A call still without a result after the last handler fails, as no plugin ran it. Interrupting the run interrupts the handler.",
-      value: Schema.Struct({
-        session: SessionId,
-        cwd: Schema.String,
-        plugins: Schema.Array(PluginName),
-        call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),
-        result: Schema.NullOr(Answer),
-      }),
+        "Runs for each tool call of a model reply, one at a time in the reply's order, before the next model request, except the one call a resumed run asks resume-tool-call about. The value is the session, its cwd as the request hook gets it, plugins, the call, and result, which starts as null. plugins holds the plugins that are on for the session in this call, as the plugins hook left them; no other plugin's handlers of this hook run. A handler that runs a hook of its own to shape the call passes plugins on to Hooks.run, and every handler returns plugins unchanged. The handler that runs the call sets result: text, what the model reads; failed; action, the action it called, also when the call failed; output, the action's JSON output on success without the fields text and images came from, left out when text is the whole output; and images, references pico/images/add answered, which the model sees after the text. An extend handler leaves a result already set unchanged; a filter handler may change it. Changing text changes neither output nor images, so a filter handler that must remove something, such as a secret, removes it from each. A call still without a result after the last handler fails, as no plugin ran it. Interrupting the run interrupts the handler.",
+      value: ToolCallValue,
+      onFailure: "skip",
+    }),
+    "resume-tool-call": Hook.define({
+      description:
+        "Runs instead of tool-call for the first tool call of an open run that has no result, when the run resumes after pico stopped. That call may have run already, or never started: the loop runs calls one at a time in order, so only this one can have started. The value is the same as tool-call's, and so are its rules for plugins, text, output, images and filters; a filter handler that removes something, such as a secret, listens to both hooks. A handler sets result when it can tell what became of the call, and leaves it null when it cannot. It runs the call again only when a second run is safe. The loop writes the result as a normal tool-result, runs the calls after it through tool-call, then asks the model. When no handler sets result, the loop writes a failed result saying that no result was recorded and the call may have taken effect. When the call has been without a result through five restarts in a row, with no reply or tool-result between, the loop writes that result without running this hook. Interrupting the run interrupts the handler. When pico stops during the hook, the next resume asks it again for the same call.",
+      value: ToolCallValue,
       onFailure: "skip",
     }),
     archived: Hook.define({

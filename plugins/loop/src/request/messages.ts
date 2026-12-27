@@ -1,11 +1,5 @@
 import type { ImageRef } from "@usepico/images/api";
-import {
-  assistantMessage,
-  callsOf,
-  type Message,
-  type ReplyPart,
-  type ToolCallId,
-} from "@usepico/models/api";
+import { assistantMessage, callsOf, type Message, type ToolCallId } from "@usepico/models/api";
 import type { Seq } from "@usepico/transcript/api";
 import { type Input, isForeign, type LoopEntry, type ModelResult } from "../entry.ts";
 
@@ -20,26 +14,13 @@ interface Placed {
 }
 
 interface Call {
+  readonly slot: Array<Message>;
   readonly id: ToolCallId;
   answered: boolean;
 }
 
-interface Unanswered {
-  readonly calls: ReadonlyArray<Call>;
-  // A tool-result answers the first unanswered call with its id, which is the last of its list.
-  readonly byId: Map<ToolCallId, Array<Call>>;
-}
-
-const unanswered = (parts: ReadonlyArray<ReplyPart>): Unanswered => {
-  const calls = callsOf(parts).map(({ id }): Call => ({ id, answered: false }));
-  const byId = new Map<ToolCallId, Array<Call>>();
-  for (const call of calls.toReversed()) {
-    const same = byId.get(call.id);
-    if (same === undefined) byId.set(call.id, [call]);
-    else same.push(call);
-  }
-  return { calls, byId };
-};
+export const noResultText =
+  "no result was recorded for this call, so it may have taken effect. Check before running it again.";
 
 const imageParts = (images: ReadonlyArray<ImageRef>) =>
   images.map((image) => ({ type: "image" as const, ...image }));
@@ -81,7 +62,17 @@ export const messagesOf = (entries: ReadonlyArray<LoopEntry>): ReadonlyArray<Mes
   let next = 0;
   let waitingAscending = true;
   const replyOf = new Map<ToolCallId, Array<Message>>();
-  let run: Unanswered | undefined;
+  // Every call of a reply gets exactly one result in the request, also when its tool-result is
+  // missing from the entries. Only the newest reply has open calls: the next reply closes them.
+  let calls: Array<Call> = [];
+  let byId = new Map<ToolCallId, Array<Call>>();
+
+  const close = (text: string) => {
+    for (const call of calls)
+      if (!call.answered) call.slot.push(resultMessage(call.id, true, text, []));
+    calls = [];
+    byId = new Map();
+  };
 
   const place = (said: Said) => {
     placed.push({ at: body.length, said });
@@ -131,23 +122,31 @@ export const messagesOf = (entries: ReadonlyArray<LoopEntry>): ReadonlyArray<Mes
       next = 0;
       waitingAscending = ascending(later);
     }
+    close(noResultText);
     const slot = [assistantMessage(result)];
     body.push(slot);
-    for (const { id } of callsOf(result.content)) replyOf.set(id, slot);
+    const mine = callsOf(result.content).map(({ id }): Call => ({ slot, id, answered: false }));
+    for (const call of mine) replyOf.set(call.id, slot);
+    calls = mine;
+    for (const call of mine.toReversed()) {
+      const same = byId.get(call.id);
+      if (same === undefined) byId.set(call.id, [call]);
+      else same.push(call);
+    }
   };
 
   // A result goes after its call's reply and that reply's earlier results, so inputs that arrived
-  // during the run stay after them.
+  // during the run stay after them. A call of an older reply has its result already.
   const answer = (
     call: ToolCallId,
     failed: boolean,
     text: string,
     images: ReadonlyArray<ImageRef> = [],
-  ) => (replyOf.get(call) ?? unmatched).push(resultMessage(call, failed, text, images));
-
-  // Calls left without a tool-result are answered in the request only, so the model reads why.
-  const interrupted = (open: Unanswered, text: string) => {
-    for (const { id, answered } of open.calls) if (!answered) answer(id, true, text);
+  ) => {
+    const open = byId.get(call)?.pop();
+    const slot = open?.slot ?? (replyOf.has(call) ? undefined : unmatched);
+    if (open !== undefined) open.answered = true;
+    slot?.push(resultMessage(call, failed, text, images));
   };
 
   for (const entry of entries) {
@@ -158,32 +157,21 @@ export const messagesOf = (entries: ReadonlyArray<LoopEntry>): ReadonlyArray<Mes
         break;
       case "model-result":
         reply(entry.data);
-        if (run !== undefined && entry.data._tag === "Reply") run = unanswered(entry.data.content);
         break;
       case "tool-result": {
         answer(entry.data.call, entry.data.failed, entry.data.text, entry.data.images);
-        const call = run?.byId.get(entry.data.call)?.pop();
-        if (call !== undefined) call.answered = true;
         break;
       }
       case "run-start":
-        if (run !== undefined) interrupted(run, "interrupted: the run ended");
-        run = unanswered([]);
+      case "run-end":
+        close("interrupted: the run ended");
         break;
       case "resume":
-        if (run !== undefined) {
-          interrupted(run, "interrupted: pico restarted while this ran");
-          run = unanswered([]);
-        }
-        break;
-      case "run-end":
-        if (run !== undefined) interrupted(run, "interrupted: the run ended");
-        run = undefined;
-        break;
       case "model":
         break;
     }
   }
+  close(noResultText);
   return [
     ...unmatched,
     ...body.flatMap((slot) => slot ?? []),

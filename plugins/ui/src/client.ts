@@ -7,6 +7,8 @@ export {
   DraftMessageState,
   Drafts,
   type DraftStart,
+  type DraftTitle,
+  draftTitle,
   isBlank,
   isSending,
 } from "./drafts.ts";

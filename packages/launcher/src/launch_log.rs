@@ -8,12 +8,25 @@ use std::{
 use crate::{exit::Ended, launch_json::Version};
 
 pub enum Entry {
-    Spawn { pid: u32, attempt: Option<u32> },
-    Ready { pid: u32 },
-    Exit { pid: u32, ended: Ended },
-    SpawnFailed { attempt: Option<u32> },
+    Spawn {
+        pid: u32,
+        attempt: Option<u32>,
+        restricted: bool,
+    },
+    Ready {
+        pid: u32,
+    },
+    Exit {
+        pid: u32,
+        ended: Ended,
+    },
+    SpawnFailed {
+        attempt: Option<u32>,
+    },
     Promoted,
-    RolledBack { attempts: u32 },
+    RolledBack {
+        attempts: u32,
+    },
 }
 
 pub fn line(at: SystemTime, version: &Version, entry: &Entry) -> String {
@@ -24,9 +37,14 @@ pub fn line(at: SystemTime, version: &Version, entry: &Entry) -> String {
             .unwrap_or_default()
     };
     match entry {
-        Entry::Spawn { pid, attempt: n } => {
+        Entry::Spawn {
+            pid,
+            attempt: n,
+            restricted,
+        } => {
+            let restricted = if *restricted { " restricted=true" } else { "" };
             format!(
-                "{at} version={version} pid={pid} event=spawn{}\n",
+                "{at} version={version} pid={pid} event=spawn{}{restricted}\n",
                 attempt(n)
             )
         }
@@ -66,6 +84,7 @@ mod tests {
             Entry::Spawn {
                 pid: 41,
                 attempt: None,
+                restricted: false,
             },
             Entry::Ready { pid: 41 },
             Entry::Exit {
@@ -80,6 +99,12 @@ mod tests {
             Entry::Spawn {
                 pid: 43,
                 attempt: Some(2),
+                restricted: false,
+            },
+            Entry::Spawn {
+                pid: 44,
+                attempt: None,
+                restricted: true,
             },
             Entry::SpawnFailed { attempt: Some(3) },
             Entry::RolledBack { attempts: 3 },
@@ -94,6 +119,7 @@ mod tests {
              2026-12-14T09:00:00.123Z version=0.3.1 pid=42 event=exit signal=9\n\
              2026-12-14T09:00:00.123Z version=0.3.1 event=spawn-failed\n\
              2026-12-14T09:00:00.123Z version=0.3.1 pid=43 event=spawn attempt=2\n\
+             2026-12-14T09:00:00.123Z version=0.3.1 pid=44 event=spawn restricted=true\n\
              2026-12-14T09:00:00.123Z version=0.3.1 event=spawn-failed attempt=3\n\
              2026-12-14T09:00:00.123Z version=0.3.1 event=rolled-back attempts=3\n\
              2026-12-14T09:00:00.123Z version=0.3.1 event=promoted\n"

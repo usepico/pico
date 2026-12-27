@@ -29,8 +29,8 @@ const ledgerGroup: ToolGroup = {
   tools: [
     tool("write"),
     tool("invalidate"),
-    { ...tool("search"), outputField: "text" },
-    tool("read"),
+    { ...tool("search"), outputField: "text", resume: FoldApi.actions.search.name },
+    { ...tool("read"), resume: FoldApi.actions.read.name },
   ],
 };
 

@@ -5,13 +5,18 @@ import type * as JsonSchema from "effect/JsonSchema";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
-import type { ActionKind } from "./action.ts";
 import { ActionCall } from "./action-call.ts";
 import type { ActionFailed, Call, CallId, Outcome } from "./call.ts";
 import { Hook } from "./hooks.ts";
-import { type ActionName, kernelName, type PluginName } from "./names.ts";
+import { type ActionName, kernelName, PluginName } from "./names.ts";
 import { Plugin } from "./plugin.ts";
 import type { Uses } from "./uses.ts";
+
+export const StartProblem = Schema.Struct({
+  plugins: Schema.Array(PluginName),
+  message: Schema.String,
+});
+export type StartProblem = typeof StartProblem.Type;
 
 export const KernelApi = Plugin.api(kernelName, {
   hooks: {
@@ -21,9 +26,15 @@ export const KernelApi = Plugin.api(kernelName, {
       value: ActionCall,
       onFailure: "fail",
     }),
+    "start-check": Hook.define({
+      description:
+        "Runs once, after every plugin's setup has returned and before pico/kernel/started, with every action and hook ready to call. The value is { problems: [] }. A handler returns the value with the problems it found added after the ones it received, and must keep the ones it received. If any problem is left after the last handler, the kernel refuses the start: no pico/kernel/started handler runs, every plugin that was set up is cleaned up, and the start fails with the problems. Report only a problem that no single plugin can be blamed for, such as two plugins that register the same tool name. A plugin that is broken itself fails its own setup, which turns off only that plugin. A problem names the plugins involved, and its message says on its own what is wrong and which plugins are involved, because it is printed as written, for a person and a model. A handler that fails or runs past its timeout of 10 seconds is skipped with a warning, and the problems found before it stay.",
+      value: Schema.Struct({ problems: Schema.Array(StartProblem) }),
+      onFailure: "skip",
+    }),
     started: Hook.define({
       description:
-        "Runs once, after every plugin's setup has returned. A handler has the usual hook timeout of 10 seconds, so fork long work into the setup's scope.",
+        "Runs once, after every plugin's setup has returned and pico/kernel/start-check left no problem. A handler has the usual hook timeout of 10 seconds, so fork long work into the setup's scope.",
       value: Schema.Void,
       onFailure: "skip",
     }),
@@ -33,7 +44,6 @@ export const KernelApi = Plugin.api(kernelName, {
 export interface CatalogEntry {
   readonly name: ActionName;
   readonly plugin: PluginName;
-  readonly kind: ActionKind;
   readonly description: string;
   readonly input: JsonSchema.JsonSchema;
   readonly stream: boolean;

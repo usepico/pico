@@ -8,50 +8,50 @@ import type { Lines } from "./plugins.ts";
 
 export const FeedApi = Plugin.api("test/feed", {
   actions: {
-    feed: Action.query({
+    feed: Action.define({
       description:
         "Wait until the gate opens, then stream each text published on the bus from then on.",
       stream: true,
       output: Schema.String,
     }),
-    held: Action.query({
+    held: Action.define({
       description: "Stream nothing until the subscription ends.",
       stream: true,
       output: Schema.String,
     }),
-    stuck: Action.query({
+    stuck: Action.define({
       description: "Never finish setting up the stream.",
       stream: true,
       output: Schema.String,
     }),
-    late: Action.query({
+    late: Action.define({
       description:
         "Wait without interruption until the gate opens, then fail while setting up the stream.",
       stream: true,
       output: Schema.String,
     }),
-    overdue: Action.query({
+    overdue: Action.define({
       description:
         "Wait without interruption until the gate opens, then return a stream of nothing.",
       stream: true,
       output: Schema.String,
     }),
-    broken: Action.query({
+    broken: Action.define({
       description: "Fail while setting up the stream.",
       stream: true,
       output: Schema.String,
     }),
-    crash: Action.query({
+    crash: Action.define({
       description: "Die while setting up the stream.",
       stream: true,
       output: Schema.String,
     }),
-    bare: Action.query({
+    bare: Action.define({
       description: "Return a stream without a setup.",
       stream: true,
       output: Schema.String,
     }),
-    hollow: Action.query({
+    hollow: Action.define({
       description: "Set up a text instead of a stream.",
       stream: true,
       output: Schema.String,

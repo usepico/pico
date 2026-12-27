@@ -12,13 +12,18 @@ describe("Plugin.api", () => {
   it("names each action and each hook <plugin name>/<key>", () => {
     const Automation = Plugin.api("pico/automation", {
       actions: {
-        "log-entries": Action.query({ description: "Log lines.", output: Empty }),
+        "log-entries": Action.define({ description: "Log lines.", output: Empty }),
       },
     });
     expect(Automation.actions["log-entries"].name).toBe("pico/automation/log-entries");
     expect(KernelApi.hooks["action-call"]).toMatchObject({
       name: "pico/kernel/action-call",
       plugin: "pico/kernel",
+    });
+    expect(KernelApi.hooks["start-check"]).toMatchObject({
+      name: "pico/kernel/start-check",
+      plugin: "pico/kernel",
+      onFailure: "skip",
     });
     expect(KernelApi.hooks.started).toMatchObject({
       name: "pico/kernel/started",
@@ -45,23 +50,22 @@ describe("Plugin.api", () => {
     });
   });
 
-  it("binds each action to its plugin and kind, not streaming and with no timeout unless the spec says so", () => {
+  it("binds each action to its plugin, not streaming and with no timeout unless the spec says so", () => {
     const Job = Plugin.api("pico/job", {
       actions: {
-        list: Action.query({ description: "List jobs.", output: Empty }),
-        cancel: Action.command({
+        list: Action.define({ description: "List jobs.", output: Empty }),
+        cancel: Action.define({
           description: "Cancel a job.",
           timeout: Duration.minutes(1),
           output: Empty,
         }),
-        lines: Action.query({ description: "Follow job lines.", stream: true, output: Empty }),
+        lines: Action.define({ description: "Follow job lines.", stream: true, output: Empty }),
       },
     });
     expect(Job.name).toBe("pico/job");
     expect(Job.actions.list).toMatchObject({
       name: "pico/job/list",
       plugin: "pico/job",
-      kind: "query",
       description: "List jobs.",
       stream: false,
       timeout: undefined,
@@ -69,14 +73,12 @@ describe("Plugin.api", () => {
     expect(Job.actions.cancel).toMatchObject({
       name: "pico/job/cancel",
       plugin: "pico/job",
-      kind: "command",
       description: "Cancel a job.",
       stream: false,
       timeout: Duration.minutes(1),
     });
     expect(Job.actions.lines).toMatchObject({
       plugin: "pico/job",
-      kind: "query",
       stream: true,
       timeout: undefined,
     });
@@ -97,7 +99,7 @@ describe("Plugin.api", () => {
       expect(() =>
         Plugin.api("pico/automation", {
           // @ts-expect-error a computed key is a type error; this pins the runtime check behind it
-          actions: { [key]: Action.query({ description: "x", output: Empty }) },
+          actions: { [key]: Action.define({ description: "x", output: Empty }) },
         }),
       ).toThrow(/lowercase kebab/);
       expect(() =>
@@ -115,7 +117,7 @@ describe("Plugin.api", () => {
     const key: string = "added";
     expect(() =>
       Plugin.api("pico/notes", {
-        actions: { added: Action.query({ description: "x", output: Empty }) },
+        actions: { added: Action.define({ description: "x", output: Empty }) },
         // @ts-expect-error a computed key is a type error; this pins the runtime check behind it
         hooks: {
           [key]: Hook.define({ description: "A line.", value: Schema.String, onFailure: "skip" }),
@@ -126,7 +128,7 @@ describe("Plugin.api", () => {
     );
     expect(
       Plugin.api("pico/notes", {
-        actions: { add: Action.query({ description: "x", output: Empty }) },
+        actions: { add: Action.define({ description: "x", output: Empty }) },
         hooks: {
           added: Hook.define({ description: "A line.", value: Schema.String, onFailure: "skip" }),
         },
@@ -150,7 +152,7 @@ describe("Plugin.api", () => {
     for (const [input, root] of roots) {
       expect(() =>
         Plugin.api("pico/job", {
-          actions: { list: Action.query({ description: "List jobs.", input, output: Empty }) },
+          actions: { list: Action.define({ description: "List jobs.", input, output: Empty }) },
         }),
       ).toThrow(
         new Error(
@@ -162,7 +164,7 @@ describe("Plugin.api", () => {
 
   it("binds an action that leaves input out to one that takes only {}, and names what it got instead", () => {
     const { input } = Plugin.api("pico/job", {
-      actions: { list: Action.query({ description: "List jobs.", output: Empty }) },
+      actions: { list: Action.define({ description: "List jobs.", output: Empty }) },
     }).actions.list;
     const decode = Schema.decodeUnknownResult(input);
     expect(Result.getOrThrow(decode({}))).toEqual({});

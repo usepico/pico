@@ -43,13 +43,13 @@ const ProfileNotFound = Schema.TaggedStruct("ProfileNotFound", {
 
 export const ProfilesApi = Plugin.api(profilesName, {
   actions: {
-    assign: Action.command({
+    assign: Action.define({
       description:
         "Assign a profile to a session, replacing any it had: from its next model request and tool call on, its model sees only the tools the profile allows, and the plugins in the profile's off are off for it. The session need not exist yet. Answers ProfileNotFound with known, the names of the defined profiles, when none has that name, also when pico.toml has one by that name that is invalid; the session keeps its profile. Fails when the profiles do not arrive within 3 seconds; the next call collects them again.",
       input: Schema.Struct({ session: SessionId, profile: Schema.String }),
       output: Schema.Union([Assigned, ProfileNotFound]),
     }),
-    of: Action.query({
+    of: Action.define({
       description:
         "Answer the name of the session's profile, or null when it has none. The name may be one no defined profile has, such as one that is invalid in pico.toml; that session's model then sees no tools, and no plugin is off for it.",
       input: Schema.Struct({ session: SessionId }),

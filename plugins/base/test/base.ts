@@ -61,7 +61,7 @@ export const notesPart = "Notes: the user keeps notes.";
 type SystemPart = (typeof LoopApi.hooks.request.value.Type)["system"][number];
 
 const NotesApi = Plugin.api("acme/notes", {
-  actions: { list: Action.query({ description: "List notes.", output: Schema.String }) },
+  actions: { list: Action.define({ description: "List notes.", output: Schema.String }) },
 });
 
 // acme/notes sorts before pico/base and adds its part in extend too, so it runs first, with priority

@@ -36,6 +36,12 @@ import { type Listed, type PluginCode, PluginSource } from "./plugin-source.ts";
 // Feature whose props are required.
 export type OfferedFeature = Pick<Feature.Any, typeof Feature.TypeId | "props">;
 
+// A title of a loaded plugin, with all its stream needs.
+interface OwnTitle {
+  readonly key: string;
+  readonly of: string | ((props: unknown) => Stream.Stream<string, unknown>);
+}
+
 export type Plugin =
   | {
       readonly _tag: "Loaded";
@@ -47,6 +53,7 @@ export type Plugin =
       readonly tabs: ReadonlyArray<OfferedFeature>;
       readonly openers: Stream.Stream<ReadonlyArray<UiPlugin.Opener>>;
       readonly sidebars: ReadonlyArray<OfferedFeature>;
+      readonly titles: ReadonlyArray<OwnTitle>;
       readonly hooks: ReadonlyArray<UiHook.Handler>;
       readonly stylesheet: string;
       // Keeps the plugin's layer open until the caller's scope closes; false once the plugin has
@@ -165,16 +172,24 @@ export class Plugins extends Context.Service<
             const { plugin, id } = code;
             const last = closing.get(plugin);
             if (last !== undefined) yield* Fiber.await(last);
-            const [context, replaces, openers] = yield* Effect.flatMap(
+            const [context, replaces, openers, titles] = yield* Effect.flatMap(
               Layer.buildWithScope(queriesOf(code, store), scope),
               (queries) => {
                 const built = (layer: Layer.Layer<never, never, UiPlugin.Services>) =>
                   Layer.buildWithScope(layer, scope).pipe(Effect.provideContext(queries));
+                const own = Context.merge(services, queries);
                 return Effect.all([
                   built(ui.features),
                   built(ui.replaces),
+                  Effect.succeed(Stream.provideContext(ui.openers, own)),
                   Effect.succeed(
-                    Stream.provideContext(ui.openers, Context.merge(services, queries)),
+                    ui.titles.map(({ key, of }): OwnTitle => ({
+                      key,
+                      of:
+                        typeof of === "string"
+                          ? of
+                          : (props) => Stream.provideContext(of(props), own),
+                    })),
                   ),
                 ]);
               },
@@ -195,6 +210,7 @@ export class Plugins extends Context.Service<
               tabs: ui.tabs,
               openers,
               sidebars: ui.sidebars,
+              titles,
               hooks: ui.hooks,
               stylesheet: stylesheetOf(exports),
               hold: lease.hold,

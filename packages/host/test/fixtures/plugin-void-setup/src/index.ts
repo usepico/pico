@@ -4,7 +4,7 @@ import { Action, Plugin } from "@usepico/kernel-api";
 
 const Api = Plugin.api("acme/void", {
   actions: {
-    add: Action.command({ description: "Add.", output: Schema.Struct({}) }),
+    add: Action.define({ description: "Add.", output: Schema.Struct({}) }),
   },
 });
 

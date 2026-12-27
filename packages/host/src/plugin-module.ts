@@ -62,7 +62,6 @@ const Definition = Schema.Struct({
       Schema.String,
       Schema.Struct({
         ...Named,
-        kind: Schema.Literals(["query", "command"]),
         input: AnySchema,
         output: AnySchema,
         stream: Schema.Boolean,

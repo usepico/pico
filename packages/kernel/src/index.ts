@@ -8,3 +8,4 @@ export {
   type PluginStatus,
   PluginStatuses,
 } from "./boot/plugin-statuses.ts";
+export { StartRefused } from "./boot/start-refused.ts";

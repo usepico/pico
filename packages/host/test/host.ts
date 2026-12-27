@@ -170,6 +170,8 @@ export const booted = (
     readonly tsc?: string;
     readonly launcher?: string | undefined;
     readonly onRelease?: ((release: string) => void) | undefined;
+    readonly userPluginsOff?: string;
+    readonly refuseStart?: NonNullable<Parameters<typeof Host.layer>[0]["refuseStart"]>;
   } = {},
 ) =>
   Effect.flatMap(releaseWith(options.own ?? {}, options.tsc), (release) =>
@@ -183,6 +185,10 @@ export const booted = (
             version: "test",
             launcher: options.launcher,
             plugins,
+            ...(options.userPluginsOff === undefined
+              ? {}
+              : { userPluginsOff: options.userPluginsOff }),
+            ...(options.refuseStart === undefined ? {} : { refuseStart: options.refuseStart }),
           }),
         ),
       ),
@@ -194,9 +200,15 @@ export const reportOf = (
   plugins: ReadonlyArray<Host.HostPlugin>,
   own: Readonly<Record<string, string>> = {},
   tsc?: string,
+  userPluginsOff?: string,
 ) =>
   Effect.scoped(
-    Effect.map(booted(home, plugins, tsc === undefined ? { own } : { own, tsc }), (context) =>
-      Context.get(context, Host.Report),
+    Effect.map(
+      booted(home, plugins, {
+        own,
+        ...(tsc === undefined ? {} : { tsc }),
+        ...(userPluginsOff === undefined ? {} : { userPluginsOff }),
+      }),
+      (context) => Context.get(context, Host.Report),
     ),
   );

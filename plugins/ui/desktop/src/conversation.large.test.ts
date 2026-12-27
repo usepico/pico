@@ -4,7 +4,15 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory, readFile, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
-import { openFromMenu, panels, promise, settled, texts } from "../test/layout-window.ts";
+import {
+  openFromMenu,
+  panels,
+  promise,
+  sessionRow,
+  settled,
+  showsPanels,
+  texts,
+} from "../test/layout-window.ts";
 import {
   FirstParty,
   picoHomeWith,
@@ -20,7 +28,7 @@ const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
 const s2 = "01KDVDNA006WS0A7AS7VS1T4S2";
 const s3 = "01KDVDNA006WS0A7AS7VS1T4S3";
 const s4 = "01KDVDNA006WS0A7AS7VS1T4S4";
-const tree = "pico/workspaces-ui/tree";
+const tree = "Sessions";
 const conversation = "pico/conversation-ui/conversation";
 const user = "pico/conversation-ui/user";
 const assistant = "pico/conversation-ui/assistant";
@@ -76,8 +84,8 @@ const treeShown = ({ page }: Window) =>
       .evaluate((nav) =>
         [...nav.querySelectorAll(":scope > section")].map((group) => [
           group.querySelector("h2")?.textContent ?? "",
-          ...[...group.querySelectorAll(":scope > ul > li > button > code")].map(
-            (id) => id.textContent ?? "",
+          ...[...group.querySelectorAll(":scope > ul > li > button")].map(
+            (row) => row.getAttribute("title")?.split("\n").at(-1) ?? "",
           ),
         ]),
       ),
@@ -104,10 +112,8 @@ const rowsShown = (window: Window, session: string) =>
     (rows) => rows.every(({ text }) => text !== "Agent"),
   );
 
-const clickSession = ({ page }: Window, session: string) =>
-  promise(() =>
-    page.locator('nav[aria-label="Sessions"]').getByRole("button", { name: session }).click(),
-  );
+const clickSession = (window: Window, session: string) =>
+  promise(() => sessionRow(window, session).click());
 
 const shownWithin = (window: Window, session: string, text: string, timeout: number) =>
   promise(() => rowsOf(window, session).filter({ hasText: text }).first().waitFor({ timeout }));
@@ -190,7 +196,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => window.page.getByRole("menuitem", { name: "New session" }).waitFor());
         expect(yield* texts(window.page.getByRole("menuitem"))).toStrictEqual([
           "New session",
-          "pico/relay-ui/phones",
+          "Phones",
           tree,
         ]);
         yield* promise(() => window.page.getByRole("menuitem", { name: tree }).click());
@@ -207,7 +213,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* opened(script, demo, child)).toMatchObject({ _tag: "Opened" });
         yield* created(script, s3, project);
         yield* opened(script, demo, s3);
-        yield* promise(() => nav.getByRole("button", { name: s3 }).waitFor({ timeout: 2_000 }));
+        yield* promise(() => sessionRow(window, s3).waitFor({ timeout: 2_000 }));
         yield* Effect.sleep("2 seconds");
         expect(yield* treeShown(window)).toStrictEqual([["demo", s1, s2, s3]]);
         expect(yield* promise(() => nav.innerText())).not.toContain(child);
@@ -225,9 +231,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* clickSession(window, s1);
         yield* settled(panels(window), (layout) => layout.length === 2);
-        expect(yield* panels(window)).toStrictEqual([[`${tree} *`], [`${conversation} *`]]);
+        yield* showsPanels(window, [[`${tree} *`], ["first *"]]);
         yield* clickSession(window, s1);
-        expect(yield* panels(window)).toStrictEqual([[`${tree} *`], [`${conversation} *`]]);
+        yield* showsPanels(window, [[`${tree} *`], ["first *"]]);
 
         yield* shownWithin(window, s1, replyTo("first"), 5_000);
         const field = conversationOf(window, s1).getByRole("textbox", { name: "Message" });
@@ -496,7 +502,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         const window = yield* launch(home.home, userData);
         yield* settled(panels(window), (layout) => layout.length === 2);
-        expect(yield* panels(window)).toStrictEqual([[`${tree} *`], [`${conversation} *`]]);
+        yield* showsPanels(window, [[`${tree} *`], ["first *"]]);
         yield* shownWithin(window, s1, replyTo("first"), 5_000);
         const held = yield* rowsShown(window, s1);
         const field = conversationOf(window, s1).getByRole("textbox", { name: "Message" });
@@ -551,7 +557,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* treeShown(window)).toStrictEqual([["demo", s1, s2]]);
         yield* clickSession(window, s1);
         yield* settled(panels(window), (layout) => layout.length === 2);
-        expect(yield* panels(window)).toStrictEqual([[`${tree} *`], [`${conversation} *`]]);
+        yield* showsPanels(window, [[`${tree} *`], [`${conversation} *`]]);
         yield* promise(() =>
           window.page.getByText(`no plugin provides ${conversation}`).waitFor({ timeout: 5_000 }),
         );

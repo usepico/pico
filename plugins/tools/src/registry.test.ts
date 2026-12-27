@@ -6,7 +6,6 @@ import { registryOf } from "@usepico/tools/registry";
 const entry = (name: string, stream = false): CatalogEntry => ({
   name: ActionName.make(name),
   plugin: PluginName.make(name.split("/").slice(0, 2).join("/")),
-  kind: "command",
   description: `Runs ${name}.`,
   input: { type: "object", properties: { path: { type: "string" } } },
   stream,
@@ -261,6 +260,28 @@ describe("the registry", () => {
     ]);
   });
 
+  it("keeps a resume action that exists, and keeps the tool without it, with a warning, when no plugin defines it or it is a stream", () => {
+    const tools = ["ok", "gone", "watch"].map((tool) => ({
+      tool,
+      action: ActionName.make("acme/fs/read"),
+      resume: ActionName.make(`acme/fs/${tool === "ok" ? "read" : tool}`),
+      mode: "eager" as const,
+    }));
+    const { registry, warnings } = registryOf(
+      [{ group: "fs", description: "Files.", tools }],
+      [entry("acme/fs/read"), entry("acme/fs/watch", true)],
+    );
+    expect(registry.tools.map(({ tool, resume }) => [tool, resume])).toStrictEqual([
+      ["gone", undefined],
+      ["ok", "acme/fs/read"],
+      ["watch", undefined],
+    ]);
+    expect(warnings).toStrictEqual([
+      "the tool gone of the group fs has no resume: no plugin defines its resume action acme/fs/gone",
+      "the tool watch of the group fs has no resume: its resume action acme/fs/watch is a stream, which a tool cannot call",
+    ]);
+  });
+
   it("leaves out a tool whose action no plugin defines or is a stream, with a warning each, and keeps the rest of its group", () => {
     const groups = [
       group("fs", [
@@ -278,7 +299,7 @@ describe("the registry", () => {
     });
   });
 
-  it("gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField", () => {
+  it("gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume", () => {
     const mixed = [
       group("files", [
         ["read", "other/fs/read"],
@@ -303,7 +324,7 @@ describe("the registry", () => {
     const lookalike = [
       {
         ...group("todo", [list]),
-        description: 'D\n["acme/todo/list","list","deferred",[],null,null]',
+        description: 'D\n["acme/todo/list",null,"list","deferred",[],null,null,null]',
       },
       { ...group("todo", [list, list]), description: "D" },
     ];
@@ -326,8 +347,15 @@ describe("the registry", () => {
         { ...plain, imagesField: "photos" },
       ]),
       files([{ ...plain, imagesField: "images" }]),
+      files([
+        { ...plain, resume: read },
+        { ...plain, resume: ActionName.make("acme/fs/peek") },
+        plain,
+      ]),
+      files([{ ...plain, resume: read }]),
     ];
     const withCwd = [
+      entry("acme/fs/peek"),
       {
         ...entry(read),
         input: {
@@ -366,23 +394,27 @@ describe("the registry", () => {
       ],
       [
         ["todo_1", "D"],
-        ["todo_2", 'D\n["acme/todo/list","list","deferred",[],null,null]'],
+        ["todo_2", 'D\n["acme/todo/list",null,"list","deferred",[],null,null,null]'],
       ],
     ]);
     expect(
       registryOf(settings, withCwd)
-        .registry.tools.map(({ context, outputField = null, imagesField = null }) =>
-          JSON.stringify([context, outputField, imagesField]),
+        .registry.tools.map(({ context, outputField = null, imagesField = null, resume = null }) =>
+          JSON.stringify([context, outputField, imagesField, resume]),
         )
         .toSorted(),
     ).toStrictEqual([
-      '[["cwd"],null,null]',
-      '[[],"body",null]',
-      '[[],"text",null]',
-      '[[],null,"images"]',
-      '[[],null,"images"]',
-      '[[],null,"photos"]',
-      "[[],null,null]",
+      '[["cwd"],null,null,null]',
+      '[[],"body",null,null]',
+      '[[],"text",null,null]',
+      '[[],null,"images",null]',
+      '[[],null,"images",null]',
+      '[[],null,"photos",null]',
+      '[[],null,null,"acme/fs/peek"]',
+      '[[],null,null,"acme/fs/read"]',
+      '[[],null,null,"acme/fs/read"]',
+      "[[],null,null,null]",
+      "[[],null,null,null]",
     ]);
   });
 });

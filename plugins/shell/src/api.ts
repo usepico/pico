@@ -5,39 +5,55 @@ import { SessionId } from "@usepico/transcript/api";
 import { Ending } from "./ending.ts";
 import { maxTimeout } from "./limits.ts";
 import { absolutePath } from "./platform.ts";
-import { runText, stopText } from "./model-text.ts";
+import { resumeText, runText, stopText } from "./model-text.ts";
+
+const commandInput = (timeout: string) => ({
+  command: Schema.String,
+  timeout: Schema.optionalKey(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxTimeout })).annotate({
+      description: timeout,
+    }),
+  ),
+  cwd: Schema.String.check(Schema.isPattern(absolutePath, { expected: "an absolute path" })),
+});
+
+const runOutput = Schema.Union([
+  Schema.TaggedStruct("Done", {
+    exit: Ending,
+    output: Schema.String,
+    cut: Schema.Boolean,
+    log: Schema.optionalKey(Schema.String),
+    text: Schema.String,
+  }),
+  Schema.TaggedStruct("Running", {
+    job: JobId,
+    output: Schema.String,
+    log: Schema.String,
+    text: Schema.String,
+  }),
+]);
 
 export const ShellApi = Plugin.api("pico/shell", {
   actions: {
-    run: Action.command({
+    run: Action.define({
       description: runText.description,
       input: Schema.Struct({
-        command: Schema.String,
-        timeout: Schema.optionalKey(
-          Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxTimeout })).annotate({
-            description: runText.timeout,
-          }),
-        ),
-        cwd: Schema.String.check(Schema.isPattern(absolutePath, { expected: "an absolute path" })),
+        ...commandInput(runText.timeout),
         session: Schema.optionalKey(SessionId.annotate({ description: runText.session })),
+        call: Schema.optionalKey(Schema.String.annotate({ description: runText.call })),
       }),
-      output: Schema.Union([
-        Schema.TaggedStruct("Done", {
-          exit: Ending,
-          output: Schema.String,
-          cut: Schema.Boolean,
-          log: Schema.optionalKey(Schema.String),
-          text: Schema.String,
-        }),
-        Schema.TaggedStruct("Running", {
-          job: JobId,
-          output: Schema.String,
-          log: Schema.String,
-          text: Schema.String,
-        }),
-      ]),
+      output: runOutput,
     }),
-    stop: Action.command({
+    resume: Action.define({
+      description: resumeText.description,
+      input: Schema.Struct({
+        ...commandInput(resumeText.timeout),
+        session: SessionId.annotate({ description: resumeText.session }),
+        call: Schema.String.annotate({ description: resumeText.call }),
+      }),
+      output: runOutput,
+    }),
+    stop: Action.define({
       description: stopText.description,
       input: Schema.Struct({ job: JobId }),
       output: Schema.TaggedStruct("Stopped", {}),

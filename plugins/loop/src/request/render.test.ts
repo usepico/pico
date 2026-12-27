@@ -328,29 +328,20 @@ describe("pico/loop/render", () => {
   );
 
   it.effect(
-    "after a restart resumes a run whose tool call never got its result, renders every entry, the call included, as the resumed run's request does",
+    "after a restart resumes a run whose calls all have their results, renders every entry, the results included, as the resumed run's request does",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const models1 = yield* scriptedModels;
-        const started = yield* Deferred.make<void>();
         yield* asUi(
           models1,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
             yield* Actions.call(send, { session: S1, id: I1, text: "A" });
             yield* answer(models1, replyWith([callOf("c1", "sleep")]));
-            yield* Deferred.await(started);
+            yield* nextRequest(models1);
           }),
-          {
-            dir,
-            more: () =>
-              Hooks.on(
-                LoopApi.hooks["tool-call"],
-                () => Effect.andThen(Deferred.succeed(started, undefined), Effect.never),
-                { stage: "extend" },
-              ),
-          },
+          { dir, more: quickTools },
         );
         const models = yield* scriptedModels;
         const seen = yield* asUi(
@@ -365,15 +356,20 @@ describe("pico/loop/render", () => {
           }),
           { dir },
         );
-        expect(seen.entries.map(({ kind }) => kind).slice(-2)).toStrictEqual([
+        expect(seen.entries.map(({ kind }) => kind).slice(-3)).toStrictEqual([
           "model-result",
+          "tool-result",
           "resume",
         ]);
         if (!("messages" in seen.rendered)) return expect.fail("rendered NoSession");
         const { through, ...sent } = seen.rendered;
         expect(sent).toStrictEqual(seen.resumed);
         expect(sent.messages).toContainEqual(
-          expect.objectContaining({ role: "assistant", parts: [callOf("c1", "sleep")] }),
+          expect.objectContaining({
+            role: "result",
+            call: "c1",
+            parts: [{ type: "text", text: "sleep ran" }],
+          }),
         );
         expect(through).toBe(seen.entries.at(-1)?.seq);
       }).pipe(Effect.scoped),

@@ -41,3 +41,21 @@ file = 'packages/kernel-api/src/call.ts'
 find = '  chain: Schema.Array(FrameSchema),'
 replace = '  chain: Schema.UndefinedOr(Schema.Array(FrameSchema)),'
 catcher = { test = 'packages/kernel-api/src/action-call.test.ts', title = 'rejects a decision that neither continues nor blocks' }
+
+[[mutant]]
+id = 'kernel-api: the start-check hook has another name'
+file = 'packages/kernel-api/src/kernel.ts'
+find = '"start-check": Hook.define({'
+replace = '"start-checks": Hook.define({'
+catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'names each action and each hook <plugin name>/<key>' }
+
+[[mutant]]
+id = 'kernel-api: a start-check handler that fails ends the start'
+file = 'packages/kernel-api/src/kernel.ts'
+find = '''
+      value: Schema.Struct({ problems: Schema.Array(StartProblem) }),
+      onFailure: "skip",'''
+replace = '''
+      value: Schema.Struct({ problems: Schema.Array(StartProblem) }),
+      onFailure: "fail",'''
+catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = "names each action and each hook <plugin name>/<key>" }

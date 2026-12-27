@@ -113,14 +113,14 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "st
 [[mutant]]
 id = "phone bar: a page has the title of the list"
 file = 'plugins/ui/mobile/src/page/stack/bar.ts'
-find = 'atHome ? "Sessions" : (topOf(stack).tab.feature.split("/").at(-1) ?? "")'
+find = 'atHome ? "Sessions" : title'
 replace = '"Sessions"'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "puts a page a component opens on top of its own, and one it opens with replace in its own place, so back leaves out the replaced one" }
 
 [[mutant]]
 id = "phone pages: a closed page keeps its content"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = 'run(roots.keepOnly((id) => [...stack, leaving].some((page) => page?.id === id)));'
+find = 'run(roots.keepOnly(live));'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "lets go of the plugin a page used once the page is closed" }
 
@@ -806,3 +806,10 @@ replace = '''
         leaving = old;
 '''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = "New pressed while an empty new session still slides away starts another one, which stays, and the one that slides keeps its page until it is gone" }
+
+[[mutant]]
+id = "mobile: the bar has no title"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'titles.set(id, title);'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = 'a new session on the phone starts from the tree or the menu, is typed and sent on a page of its own, which takes no focus by itself, and an empty one goes with Back' }

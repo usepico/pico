@@ -461,12 +461,14 @@ describe("the card", () => {
       const element = yield* show(double);
       const stored = '{"answers":[{"pick":"Yes"}],"closed":false}';
       const base = "pico/ask/01KDVDNA006WS0A7AS7VS1T4T1/";
-      dom.localStorage.setItem(`${base}9999`, stored);
-      dom.localStorage.setItem(`${base}1`, stored);
-      yield* double.commit([asking(one)]);
+      const older = asking(one);
+      const newest = asking(one);
+      dom.localStorage.setItem(`${base}999999`, stored);
+      dom.localStorage.setItem(`${base}${older.seq}`, stored);
+      yield* double.commit([older, newest]);
       yield* settled(() => cardOf(element) !== null);
-      expect(dom.localStorage.getItem(`${base}9999`)).toBe(stored);
-      expect(dom.localStorage.getItem(`${base}1`)).toBeNull();
+      expect(dom.localStorage.getItem(`${base}999999`)).toBe(stored);
+      expect(dom.localStorage.getItem(`${base}${older.seq}`)).toBeNull();
     }).pipe(Effect.scoped),
   );
 

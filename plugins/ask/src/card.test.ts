@@ -166,6 +166,7 @@ describe("the card", () => {
           () => later.textContent?.includes("3 questions are waiting for you") === true,
         );
         expect(cardOf(later)).toBeNull();
+        expect(messageField(later)).not.toBeNull();
         press(later, "Open");
         yield* settled(() => cardOf(later) !== null);
         const picked = later.querySelector(
@@ -227,6 +228,7 @@ describe("the card", () => {
         expect(messageField(element)).not.toBeNull();
         const again = yield* show(double);
         yield* settled(() => messageField(again) !== null);
+        yield* settled(() => false);
         expect(cardOf(again)).toBeNull();
         expect(again.textContent).not.toContain("waiting for you");
       }).pipe(Effect.scoped),
@@ -243,10 +245,12 @@ describe("the card", () => {
         pick(element, "The cheap one");
         yield* settled(() => false);
         yield* double.commit([
-          asking([{ question: "Second ask?", options: [{ label: "Yes" }] }], true),
+          asking([{ question: "Second ask?", options: [{ label: "The cheap one" }] }], true),
         ]);
         yield* settled(() => questionText(element) === "Second ask?");
-        const yes = element.querySelector('input[value="Yes"]') as unknown as HTMLInputElement;
+        const yes = element.querySelector(
+          'input[value="The cheap one"]',
+        ) as unknown as HTMLInputElement;
         expect(yes.checked).toBe(false);
         expect(buttonNamed(element, "Next question")).toBeNull();
       }).pipe(Effect.scoped),

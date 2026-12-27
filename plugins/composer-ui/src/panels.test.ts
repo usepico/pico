@@ -127,10 +127,10 @@ describe("panels", () => {
       press(element, "acme/one", "takes");
       press(element, "acme/two", "takes");
       yield* settled(() => taken(element));
-      press(element, "acme/one", "gives");
+      press(element, "acme/two", "gives");
       yield* settled(() => element.querySelector("form") !== null);
       expect(taken(element)).toBe(true);
-      press(element, "acme/two", "gives");
+      press(element, "acme/one", "gives");
       yield* settled(() => !taken(element));
       expect(taken(element)).toBe(false);
     }).pipe(Effect.scoped),
@@ -185,6 +185,25 @@ describe("panels", () => {
       yield* settled(() => element.querySelector("form") !== null);
       yield* settled(() => false);
       expect(element.querySelectorAll('[aria-label="acme/one"]')).toHaveLength(1);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("starts the hook's value empty for the first handler", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const seen: Array<unknown> = [];
+      const watcher = UiPlugin.define(UiPlugin.api("acme/watch", {}), {
+        hooks: [
+          ComposerUi.hooks.panels.on("init", (panels) => {
+            seen.push(panels);
+            return panels;
+          }),
+        ],
+      });
+      const { element } = yield* show(daemon, s1, undefined, [watcher]);
+      yield* settled(() => seen.length > 0);
+      expect(seen[0]).toStrictEqual([]);
+      expect(element.querySelector("form")).not.toBeNull();
     }).pipe(Effect.scoped),
   );
 });

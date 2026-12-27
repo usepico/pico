@@ -12,6 +12,25 @@ const lib = (index: string) => ({
 
 describe("a page", () => {
   it.effect(
+    "runs a plugin's page half on the phone's one copy of effect, whatever its own folder has",
+    () =>
+      Effect.gen(function* () {
+        const { build, home, ownEffectFiles, user } = yield* setup;
+        const same = yield* user("same", {
+          ...ownEffectFiles,
+          "ui.ts": `import * as Effect from "effect/Effect";
+export default Effect.succeed === Reflect.get(globalThis, "phoneSucceed");
+`,
+        });
+        const { id } = yield* build([same]);
+        const dir = `${home}/page/${id}/phone`;
+        yield* Effect.promise(() => import(`${dir}/page.js`));
+        const module = yield* Effect.promise(() => import(`${dir}/plugin.@me+same.js`));
+        expect(module.default).toBe(true);
+      }).pipe(Effect.scoped, Effect.provide(services)),
+  );
+
+  it.effect(
     "has a directory for the phone beside the desktop's, as whole as that one, listed in page.json, with the same plugins in its index.html and each plugin's module beside it",
     () =>
       Effect.gen(function* () {

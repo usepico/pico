@@ -36,8 +36,8 @@ export const elementById = (id: string) => {
 const writeLimit = "3 seconds";
 
 // What the status strip says of the fetch of pico's page, and the part that fetches on each connection. The page
-// the app came with reports its progress and failures, since it has nothing else to show; a page pico built says
-// nothing of a fetch that goes well. started runs once the fetching part runs.
+// the app came with reports its progress, since it has nothing else to show; a page pico built says nothing of a
+// fetch that goes well. started runs once the fetching part runs.
 export const updateOf = ({
   pages,
   handover,
@@ -60,12 +60,11 @@ export const updateOf = ({
       refused: status.refused,
       installed: status.shown === null,
     });
+    // A page that is shown says nothing of a fetch that goes well, only of one that fails.
     const progress = (next: Progress) =>
-      report
+      report || next._tag !== "Fetching"
         ? SubscriptionRef.update(state, (now) => ({ ...now, progress: next }))
-        : next._tag === "Failed"
-          ? Effect.logWarning(`pico's page could not be fetched: ${next.reason}`)
-          : Effect.void;
+        : Effect.void;
     return {
       status: UpdateStatus.toLayer(() => SubscriptionRef.changes(state)),
       run: Layer.effectDiscard(

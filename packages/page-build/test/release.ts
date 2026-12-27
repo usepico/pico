@@ -92,6 +92,12 @@ export const setup = Effect.gen(function* () {
   return {
     root,
     release,
+    // An effect of a plugin's own, which a page must not take in place of the release's.
+    ownEffectFiles: {
+      "node_modules/effect/package.json":
+        '{ "name": "effect", "type": "module", "exports": { "./*": "./dist/*.js" } }',
+      "node_modules/effect/dist/Effect.js": "export const succeed = 1;\n",
+    } as Files,
     home,
     edit,
     // Writes a user's plugin @me/<folder> whose page half is ui.ts, or ui.tsx when it has one.

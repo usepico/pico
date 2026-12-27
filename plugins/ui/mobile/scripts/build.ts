@@ -13,6 +13,7 @@ const html = `<!doctype html>
     <meta name="viewport" content="${viewport}" />
     <title>pico</title>
     <style>${styles}</style>
+    <style>#status { padding-top: env(safe-area-inset-top); }</style>
   </head>
   <body>
     <div id="status"></div>

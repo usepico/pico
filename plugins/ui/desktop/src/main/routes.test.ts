@@ -46,7 +46,10 @@ const writePage = (home: string, id: string) => {
     sha256: "",
     size: 1,
   }));
-  writeFileSync(join(dir, "page.json"), JSON.stringify({ id, version: "v1", shells: { desktop } }));
+  writeFileSync(
+    join(dir, "page.json"),
+    JSON.stringify({ id, version: "v1", shells: { desktop, phone: [] } }),
+  );
 };
 
 const plugins = [

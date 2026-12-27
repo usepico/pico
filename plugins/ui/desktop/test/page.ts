@@ -35,6 +35,11 @@ export const builtPage = (options: {
     yield* writeFile(`${release}/tsconfig.json`, `{ "extends": "${root}tsconfig.json" }`);
     const fs = yield* FileSystem.FileSystem;
     yield* fs.makeDirectory(`${release}/plugins/ui/desktop/src`, { recursive: true });
+    yield* fs.makeDirectory(`${release}/plugins/ui/mobile/src`, { recursive: true });
+    yield* writeFile(
+      `${release}/plugins/ui/mobile/src/shell.ts`,
+      `export { default } from "${root}plugins/ui/mobile/src/shell.ts";\n`,
+    );
     yield* writeFile(
       `${release}/${shell}`,
       options.hooked ? hookedShell : `export { default } from "${root}${shell}";\n`,

@@ -53,7 +53,7 @@ const ready = (home: string, { page, plugins }: Started) =>
     yield* writeFile(
       `${home}/page/${page}/page.json`,
       yield* Effect.orDie(
-        Schema.encodeEffect(Page)({ id: page, version: "v1", shells: { desktop: [] } }),
+        Schema.encodeEffect(Page)({ id: page, version: "v1", shells: { desktop: [], phone: [] } }),
       ),
     );
     yield* writeFile(

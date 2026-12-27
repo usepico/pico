@@ -55,12 +55,17 @@ enum PageView {
         return installed
     }
 
-    // Loads the page that should show now.
+    // Loads the page that should show now. Every page serves its files under the same names, and the web view
+    // would give the module of the page before from its memory cache, so its caches go first.
     static func show() {
         DispatchQueue.main.async {
-            controller?.setServerBasePath(path: path())
-            elapsed = 0
-            watchTrial()
+            let store = controller?.webView?.configuration.websiteDataStore ?? WKWebsiteDataStore.default()
+            let caches: Set<String> = [WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeDiskCache]
+            store.removeData(ofTypes: caches, modifiedSince: .distantPast) {
+                controller?.setServerBasePath(path: path())
+                elapsed = 0
+                watchTrial()
+            }
         }
     }
 

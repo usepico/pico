@@ -194,6 +194,19 @@ describe("the title of a conversation's tab", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "is New session when nobody can read the session's first input, as in the session tree, also once a later one came",
+    () =>
+      Effect.gen(function* () {
+        const { titles, open, hold } = yield* tab;
+        yield* open;
+        const first = [model, entry(2, "input", { text: 7 })];
+        yield* hold(first);
+        yield* hold([...first, input(3, "Fix the login")]);
+        expect(titles).toStrictEqual(["New session"]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("is New session for a session without an input", () =>
     Effect.gen(function* () {
       const { titles, open, hold } = yield* tab;

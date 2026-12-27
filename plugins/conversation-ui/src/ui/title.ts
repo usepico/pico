@@ -12,8 +12,9 @@ const decodeInput = Schema.decodeUnknownOption(Input);
 // As pico/loop/titles gives it.
 const titleIn = (entries: ReadonlyArray<Entry>): string | null => {
   for (const { kind, data } of entries) {
-    const input = kind === "input" ? decodeInput(data) : Option.none();
-    if (Option.isSome(input) && input.value.notice !== true) return titleOf(input.value);
+    if (kind !== "input") continue;
+    const input = Option.getOrNull(decodeInput(data));
+    if (input?.notice !== true) return input && titleOf(input);
   }
   return null;
 };

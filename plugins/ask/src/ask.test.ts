@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { RewindApi } from "@usepico/rewind/api";
-import { openAsk } from "@usepico/ask/open";
+import { TranscriptApi } from "@usepico/transcript/api";
 import { AskApi } from "@usepico/ask/api";
 import {
   answer,
@@ -13,6 +13,7 @@ import {
   I3,
   kindsOf,
   nextRequest,
+  openAsk,
   questions,
   readAll,
   reply,
@@ -443,6 +444,60 @@ describe("the answer", () => {
         expect(failures[1]).toContain("answers has 1 items for 3 questions");
         expect(failures[2]).toContain("Every answer is empty");
       }).pipe(Effect.scoped),
+  );
+});
+
+describe("a repeated ask call after a restart", () => {
+  // What pico leaves when it stops between the ask entry and the end of the tool call.
+  const stored = Actions.call(TranscriptApi.actions.write, {
+    session: S1,
+    entries: [{ kind: "pico/ask/ask", key: "0:orphan", data: { questions, replaced: false } }],
+  });
+  const repeat = Actions.call(AskApi.actions.ask, {
+    session: S1,
+    questions: questions as never,
+    call: "orphan",
+  });
+  const waits = (entries: ReadonlyArray<{ readonly kind: string }>) =>
+    entries.filter(({ kind }) => kind === "wait-for-user").length;
+
+  it.effect("waits for the user when its ask is still open, and stores nothing again", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        models,
+        Effect.gen(function* () {
+          yield* started(S1, dir);
+          yield* stored;
+          const result = yield* repeat;
+          return { result, entries: yield* readAll(S1) };
+        }),
+      );
+      expect(seen.result).toBe("Asked. The answer comes as the user's next message.");
+      expect(waits(seen.entries)).toBe(1);
+      expect(seen.entries.filter(({ kind }) => kind === "pico/ask/ask")).toHaveLength(1);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("does not wait when the user answered or wrote a message before it got there", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        models,
+        Effect.gen(function* () {
+          yield* started(S1, dir);
+          yield* stored;
+          yield* Actions.call(LoopApi.actions.send, { session: S1, id: I2, text: "never mind" });
+          const before = waits(yield* readAll(S1));
+          const result = yield* repeat;
+          return { result, before, after: waits(yield* readAll(S1)) };
+        }),
+      );
+      expect(seen.result).toBe("Asked. The answer comes as the user's next message.");
+      expect(seen.after).toBe(seen.before);
+    }).pipe(Effect.scoped),
   );
 });
 

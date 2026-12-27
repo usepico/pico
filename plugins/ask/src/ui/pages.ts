@@ -40,8 +40,7 @@ export interface Place {
   readonly sending: boolean;
 }
 
-export const reviewing = ({ questions, page }: Place) =>
-  questions.length > 1 && page === questions.length;
+const reviewing = ({ questions, page }: Place) => questions.length > 1 && page === questions.length;
 
 export const nav = (h: H, place: Place) => {
   const { questions, page, sending } = place;
@@ -76,41 +75,56 @@ export const nav = (h: H, place: Place) => {
   );
 };
 
-const heading = (h: H, id: string, text: string) =>
-  h.h2.ref(Question).attrs({ id, tabindex: "-1" }).class(styles.question).children(text);
+const heading = (h: H, id: string | undefined, text: string) =>
+  (id === undefined ? h.h2 : h.h2.ref(Question).attrs({ id, tabindex: "-1" }))
+    .class(styles.question)
+    .children(text);
 
-const optionRow = (h: H, { label, detail }: Option, picked: boolean) =>
+const optionRow = (h: H, name: string, { label, detail }: Option, picked: boolean) =>
   h.label
     .key(label)
     .class(styles.option)
     .children(
       h.input
-        .attrs({ type: "radio", name: h.id("pick"), value: label })
+        .attrs({ type: "radio", name, value: label })
         .checked(picked)
         .on("change", () => Message.Picked({ label })),
       h.span.children(label, detail !== undefined && h.small.children(detail)),
     );
 
-export const questionPage = (h: H, id: string, { questions, answers, page }: Place) => {
-  const current = questions[page];
+// Every page lies on one grid cell, so the card keeps the height of its tallest page and the
+// buttons stay where the finger is; the pages that are not shown are inert.
+const pageOf = (h: H, key: string, shown: boolean) =>
+  h.div
+    .key(key)
+    .class(styles.page)
+    .attrs({
+      "data-page": "",
+      inert: shown ? undefined : "",
+      "aria-hidden": shown ? undefined : "true",
+    });
+
+const questionPage = (h: H, id: string, { questions, answers, page }: Place, at: number) => {
+  const current = questions[at];
   if (current === undefined) return false;
+  const shown = page === at;
   const options = current.options ?? [];
-  return h.div
-    .key(String(page))
-    .children(
-      heading(h, id, current.question),
-      options.length > 0 &&
-        h.div
-          .attrs({ role: "radiogroup", "aria-labelledby": id })
-          .children(
-            ...options.map((option) => optionRow(h, option, answers[page]?.pick === option.label)),
+  return pageOf(h, String(at), shown).children(
+    heading(h, shown ? id : undefined, current.question),
+    options.length > 0 &&
+      h.div
+        .attrs({ role: "radiogroup", "aria-labelledby": shown ? id : undefined })
+        .children(
+          ...options.map((option) =>
+            optionRow(h, h.id(`pick-${at}`), option, answers[at]?.pick === option.label),
           ),
-    );
+        ),
+  );
 };
 
-export const reviewPage = (h: H, id: string, { questions, answers }: Place) =>
-  h.div.children(
-    heading(h, id, "Review your answers"),
+const reviewPage = (h: H, id: string, { questions, answers, page }: Place) =>
+  pageOf(h, "review", page === questions.length).children(
+    heading(h, page === questions.length ? id : undefined, "Review your answers"),
     h.ul.class(styles.review).children(
       ...questions.map((each, at) =>
         h.li.key(String(at)).children(
@@ -128,6 +142,14 @@ export const reviewPage = (h: H, id: string, { questions, answers }: Place) =>
       ),
     ),
   );
+
+export const pages = (h: H, id: string, place: Place) =>
+  h.div
+    .class(styles.pages)
+    .children(
+      ...place.questions.map((_, at) => questionPage(h, id, place, at)),
+      place.questions.length > 1 && reviewPage(h, id, place),
+    );
 
 // The row under the page: the field for a note or an own answer and the primary button, or on the
 // review the count of questions left and Send.

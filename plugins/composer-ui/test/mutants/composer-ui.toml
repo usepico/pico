@@ -808,6 +808,6 @@ catcher = { test = 'plugins/composer-ui/src/panels.test.ts', title = "skips a ha
 [[mutant]]
 id = 'composer-ui: the panels hook starts with a panel'
 file = 'plugins/composer-ui/src/ui/panels.ts'
-find = 'Stream.succeed<ReadonlyArray<PanelOf>>([])'
-replace = 'Stream.succeed<ReadonlyArray<PanelOf>>([{ type: "acme/composer-ui/none" as never }])'
+find = 'Stream.succeed<ReadonlyArray<Panel>>([])'
+replace = 'Stream.succeed<ReadonlyArray<Panel>>([{ type: "acme/composer-ui/none" as never }])'
 catcher = { test = 'plugins/composer-ui/src/panels.test.ts', title = "starts the hook's value empty for the first handler" }

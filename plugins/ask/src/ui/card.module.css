@@ -32,6 +32,7 @@
 }
 
 .iconButton {
+  flex: none;
   display: grid;
   place-items: center;
   width: 44px;
@@ -62,6 +63,19 @@
   stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.pages {
+  display: grid;
+}
+
+.page {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.page[inert] {
+  visibility: hidden;
 }
 
 .question {

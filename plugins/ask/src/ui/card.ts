@@ -8,7 +8,7 @@ import { panelType } from "../api.ts";
 import { answersFor, hasAnswer, withPick, withText } from "./answers.ts";
 import styles from "./card.module.css";
 import { focusQuestion, Probe, Save, sendOver, Watch } from "./commands.ts";
-import { footer, nav, questionPage, reopenLine, reviewPage, reviewing } from "./pages.ts";
+import { footer, nav, pages, reopenLine } from "./pages.ts";
 import { Message, Model, wantsPlace } from "./state.ts";
 
 const Panel = PanelView(panelType);
@@ -28,14 +28,14 @@ const viewOver = (daemon: typeof Daemon.Service) => {
       answers: [],
       page: 0,
       closed: false,
-      taking: false,
+      taking: null,
       probing: false,
       sending: false,
       problem: null,
     }),
     update: {
       Opened: ($, { ask, stored }) => {
-        const same = ask?.seq === $.model.ask?.seq;
+        const same = ask?.seq === $.model.ask?.seq && ($.model.taking !== null || $.model.probing);
         if (same) return $.model;
         const next: Model = {
           ...$.model,
@@ -46,8 +46,8 @@ const viewOver = (daemon: typeof Daemon.Service) => {
           sending: false,
           problem: null,
         };
-        const moves = wantsPlace(next) !== $.model.taking;
-        return moves
+        const replaces = ask !== null && $.model.ask !== null;
+        return wantsPlace(next) !== $.model.taking || replaces
           ? $.set({ ...next, probing: true }).run(
               Probe.make().pipe(Command.map((probed) => probed)),
             )
@@ -57,7 +57,8 @@ const viewOver = (daemon: typeof Daemon.Service) => {
         const wants = wantsPlace($.model);
         if (!$.model.probing) return $.model;
         const next = { ...$.model, probing: false, taking: wants };
-        if (wants === $.model.taking) return $.set(next);
+        if (wants === $.model.taking)
+          return wants && inside ? $.set(next).run(focusQuestion()) : $.set(next);
         return wants
           ? field
             ? $.set(next).emit(PanelEvent.Takes()).run(focusQuestion())
@@ -147,7 +148,7 @@ const viewOver = (daemon: typeof Daemon.Service) => {
           .on("submit", Message.Pressed())
           .children(
             nav(h, place),
-            reviewing(place) ? reviewPage(h, id, place) : questionPage(h, id, place),
+            pages(h, id, place),
             problem !== null && h.p.class(styles.problem).attr("role", "alert").children(problem),
             footer(h, place),
           ),

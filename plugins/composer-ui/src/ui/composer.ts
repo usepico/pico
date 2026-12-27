@@ -181,7 +181,7 @@ export const ComposerView = Html.component({
             h.p.class(styles.alert, styles.refusals).attr("role", "alert").children(modelProblem),
           ...listed.map(({ type }) =>
             PanelView(type).render(h, {
-              key: type,
+              key: `${session}/${type}`,
               props: { session },
               onEmit: {
                 Takes: () => ComposerMessage.PanelTook({ type }),

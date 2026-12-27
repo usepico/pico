@@ -103,7 +103,13 @@ const storedBy = (session: SessionId, call: string, entries: ReadonlyArray<Entry
     );
     return answered
       ? { next: latest.n + 1, stored: undefined }
-      : { next: latest.n, stored: Option.getOrUndefined(decodeData(latest.entry.data)) };
+      : {
+          next: latest.n,
+          stored: Option.map(decodeData(latest.entry.data), (data) => ({
+            ...data,
+            seq: latest.entry.seq,
+          })).pipe(Option.getOrUndefined),
+        };
   });
 
 export const ask = Plugin.define(AskApi, {
@@ -152,8 +158,12 @@ export const ask = Plugin.define(AskApi, {
                 if (written._tag === "NoSession")
                   return yield* ActionFailed.failed(`Session ${session} does not exist.`);
               }
+              const result = replaced ? `${asked.stored}${asked.replaced}` : asked.stored;
+              // A repeat after a restart finds its ask already answered or replaced: waiting now
+              // would end the run that reads the answer.
+              if (stored !== undefined && openAsk(entries)?.seq !== stored.seq) return result;
               yield* Actions.call(LoopApi.actions["wait-for-user"], { session });
-              return replaced ? `${asked.stored}${asked.replaced}` : asked.stored;
+              return result;
             }),
         },
         answer: {

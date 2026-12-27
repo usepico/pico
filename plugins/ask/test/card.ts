@@ -18,6 +18,7 @@ import askUi from "@usepico/ask/ui";
 import type { Element as DomElement, HTMLInputElement, Window } from "happy-dom";
 
 const session = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1");
+export const other = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T2");
 
 export const dom = globalThis as unknown as Window;
 
@@ -49,11 +50,11 @@ type Reply =
   | { readonly _tag: "Offline"; readonly reason: string };
 
 let seq = 0;
-const entry = (kind: string, data: Schema.Json, key: string | null = null) =>
-  Schema.decodeSync(Entry)({ seq: ++seq, session, at: 0, kind, key, data });
+const entry = (kind: string, data: Schema.Json, key: string | null = null, on = session) =>
+  Schema.decodeSync(Entry)({ seq: ++seq, session: on, at: 0, kind, key, data });
 
-export const asking = (questions: ReadonlyArray<Schema.Json>, replaced = false) =>
-  entry("pico/ask/ask", { questions, replaced }, `0:call_${seq + 1}`);
+export const asking = (questions: ReadonlyArray<Schema.Json>, replaced = false, on = session) =>
+  entry("pico/ask/ask", { questions, replaced }, `0:call_${seq + 1}`, on);
 
 export const said = (text: string) =>
   entry(
@@ -85,7 +86,10 @@ export const daemonDouble = Effect.gen(function* () {
     subscribe: () => Stream.die("the card follows no action"),
   });
   const entries = Entries.of({
-    of: () => SubscriptionRef.changes(held),
+    of: (id) =>
+      SubscriptionRef.changes(held).pipe(
+        Stream.map((all) => all.filter((each) => each.session === id)),
+      ),
     latest: () => Stream.die("the card reads no latest entry"),
     load: () => Stream.die("the card loads no entry"),
   });
@@ -101,14 +105,18 @@ export const daemonDouble = Effect.gen(function* () {
   };
 });
 
-export const show = (double: Effect.Success<typeof daemonDouble>, drafts = memoryDrafts()) =>
+// The window with its composer and card; loaded holds the UI plugins' hook handlers, which a test
+// changes to list or drop a panel.
+export const open = (double: Effect.Success<typeof daemonDouble>, drafts = memoryDrafts()) =>
   Effect.gen(function* () {
     const all = [composerUi, askUi];
-    const loaded = yield* SubscriptionRef.make<UiPlugin.Contributions>({
-      handlers: all.flatMap(({ api, hooks }) =>
+    const handlersOf = (plugins: typeof all) =>
+      plugins.flatMap(({ api, hooks }) =>
         hooks.map((handler) => ({ ...handler, plugin: api.name })),
-      ),
-    });
+      );
+    const allHandlers = handlersOf(all);
+    const composerHandlers = handlersOf([composerUi]);
+    const loaded = yield* SubscriptionRef.make<UiPlugin.Contributions>({ handlers: allHandlers });
     const services = Layer.mergeAll(
       Query.layer(),
       Layer.succeed(Daemon, double.daemon),
@@ -127,12 +135,21 @@ export const show = (double: Effect.Success<typeof daemonDouble>, drafts = memor
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
-    yield* BrowserHost.mountEffect(Root, { session }, element as never, {
+    const root = yield* BrowserHost.mountEffect(Root, { session }, element as never, {
       head: false,
       key: `root-${Math.random()}`,
     }).pipe(Effect.provideContext(context as never));
-    return element;
+    return {
+      element,
+      switchTo: (to: SessionId) => root.setProps({ session: to }),
+      // Takes the asks' panel out of the composer's list, or lists it again.
+      unlist: SubscriptionRef.set(loaded, { handlers: [...composerHandlers] }),
+      list: SubscriptionRef.set(loaded, { handlers: [...allHandlers] }),
+    };
   });
+
+export const show = (double: Effect.Success<typeof daemonDouble>, drafts = memoryDrafts()) =>
+  Effect.map(open(double, drafts), ({ element }) => element);
 
 const click = (target: DomElement | null) => {
   if (target === null) throw new Error("nothing to click");
@@ -165,7 +182,7 @@ export const submit = (element: DomElement) =>
     ?.dispatchEvent(new dom.Event("submit", { bubbles: true, cancelable: true }));
 
 export const questionText = (element: DomElement) =>
-  element.querySelector("h2")?.textContent ?? null;
+  element.querySelector("h2[tabindex]")?.textContent ?? null;
 export const messageField = (element: DomElement) => element.querySelector("textarea");
 export const cardOf = (element: DomElement) => element.querySelector("[data-ask-card]");
 export { settled } from "@usepico/composer-ui/testing";

@@ -22,8 +22,9 @@ export const Model = Schema.Struct({
   // The index of the question shown, or the number of questions for the review.
   page: Schema.Int,
   closed: Schema.Boolean,
-  // Whether the card takes the message field's place, as the composer last heard.
-  taking: Schema.Boolean,
+  // Whether the card takes the message field's place, as the composer last heard; null until it
+  // has told, which every card does once, since the composer may still count an earlier card.
+  taking: Schema.NullOr(Schema.Boolean),
   // Whether the card waits for the probe of the focus before it tells the composer.
   probing: Schema.Boolean,
   sending: Schema.Boolean,

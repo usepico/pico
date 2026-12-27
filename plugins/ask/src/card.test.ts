@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import { SessionId as SessionIdOf } from "@usepico/transcript/api";
 import type { HTMLElement, HTMLInputElement, HTMLTextAreaElement } from "happy-dom";
 import {
   asking,
@@ -10,6 +11,8 @@ import {
   dom,
   messageField,
   noticed,
+  open,
+  other,
   pick,
   press,
   questionText,
@@ -349,5 +352,145 @@ describe("the card", () => {
       yield* settled(() => dom.document.activeElement?.tagName === "H2");
       expect(dom.document.activeElement?.textContent).toBe("Show refused commands?");
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "gives the message field back when its panel is listed again after the ask was answered meanwhile",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const { element, unlist, list } = yield* open(double);
+        yield* double.commit([asking(one)]);
+        yield* settled(() => cardOf(element) !== null && messageField(element) === null);
+        yield* unlist;
+        yield* settled(() => cardOf(element) === null);
+        yield* double.commit([said("answered elsewhere")]);
+        yield* list;
+        yield* settled(() => messageField(element) !== null);
+        expect(cardOf(element)).toBeNull();
+        expect(messageField(element)).not.toBeNull();
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("takes the place again when its panel is listed again while the ask is open", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const { element, unlist, list } = yield* open(double);
+      yield* double.commit([asking(one)]);
+      yield* settled(() => cardOf(element) !== null && messageField(element) === null);
+      yield* unlist;
+      yield* settled(() => cardOf(element) === null && messageField(element) !== null);
+      yield* list;
+      yield* settled(() => cardOf(element) !== null && messageField(element) === null);
+      expect(questionText(element)).toBe("Which model reviews commands?");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "shows each session its own ask and message field when the composer moves to another session",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const { element, switchTo } = yield* open(double);
+        yield* double.commit([asking(one), asking([three[1] as never], false, other)]);
+        yield* settled(() => cardOf(element) !== null);
+        expect(questionText(element)).toBe("Which model reviews commands?");
+
+        switchTo(other);
+        yield* settled(
+          () =>
+            questionText(element) === "Show refused commands?" && messageField(element) === null,
+        );
+        expect(messageField(element)).toBeNull();
+
+        switchTo(SessionIdOf.make("01KDVDNA006WS0A7AS7VS1T4T3"));
+        yield* settled(() => cardOf(element) === null && messageField(element) !== null);
+        expect(cardOf(element)).toBeNull();
+
+        switchTo(other);
+        yield* settled(() => cardOf(element) !== null && messageField(element) === null);
+        switchTo(SessionIdOf.make("01KDVDNA006WS0A7AS7VS1T4T1"));
+        yield* settled(
+          () =>
+            questionText(element) === "Which model reviews commands?" &&
+            messageField(element) === null,
+        );
+        expect(messageField(element)).toBeNull();
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "moves the focus to the new question when a newer ask replaces the one the user writes in",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const element = yield* show(double);
+        yield* double.commit([asking(one)]);
+        yield* settled(() => cardOf(element) !== null);
+        const field = element.querySelector('input[aria-label="Your own answer"]');
+        (field as unknown as HTMLElement).focus();
+        yield* double.commit([asking([three[1] as never], true)]);
+        yield* settled(() => questionText(element) === "Show refused commands?");
+        yield* settled(() => dom.document.activeElement?.tagName === "H2");
+        expect(dom.document.activeElement?.textContent).toBe("Show refused commands?");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "leaves the focus alone when a newer ask replaces the open one and it was elsewhere",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const element = yield* show(double);
+        yield* double.commit([asking(one)]);
+        yield* settled(() => cardOf(element) !== null);
+        const elsewhere = dom.document.createElement("button");
+        dom.document.body.append(elsewhere);
+        elsewhere.focus();
+        yield* double.commit([asking([three[1] as never], true)]);
+        yield* settled(() => questionText(element) === "Show refused commands?");
+        yield* settled(() => false);
+        expect(dom.document.activeElement).toBe(elsewhere);
+        elsewhere.remove();
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps the picks of an ask the window has not loaded yet", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const element = yield* show(double);
+      const stored = JSON.stringify({ answers: [{ pick: "Yes" }], closed: false });
+      const base = "pico/ask/01KDVDNA006WS0A7AS7VS1T4T1/";
+      dom.localStorage.setItem(`${base}9999`, stored);
+      dom.localStorage.setItem(`${base}1`, stored);
+      yield* double.commit([asking(one)]);
+      yield* settled(() => cardOf(element) !== null);
+      expect(dom.localStorage.getItem(`${base}9999`)).toBe(stored);
+      expect(dom.localStorage.getItem(`${base}1`)).toBeNull();
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "lays every page of the card in one place, with the pages not shown out of reach of the keyboard and screen readers",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const element = yield* show(double);
+        yield* double.commit([asking(three)]);
+        yield* settled(() => cardOf(element) !== null);
+        const pages = [...(cardOf(element)?.querySelectorAll("[data-page]") ?? [])];
+        expect(pages).toHaveLength(4);
+        const state = () => pages.map((page) => page.hasAttribute("inert"));
+        expect(state()).toStrictEqual([false, true, true, true]);
+        expect(pages[1]?.getAttribute("aria-hidden")).toBe("true");
+        expect(pages[0]?.getAttribute("aria-hidden")).toBeNull();
+        press(element, "Skip");
+        yield* settled(() => questionText(element) === "Show refused commands?");
+        expect(state()).toStrictEqual([true, false, true, true]);
+        const names = [...(cardOf(element)?.querySelectorAll('input[type="radio"]') ?? [])].map(
+          (radio) => radio.getAttribute("name"),
+        );
+        expect(new Set(names).size).toBe(2);
+      }).pipe(Effect.scoped),
   );
 });

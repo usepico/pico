@@ -13,7 +13,7 @@ export interface Read {
 
 // pico/rewind's entry: it hides every entry from its input up to itself.
 const rewindKind = "rewind";
-const isRewind = Schema.is(Schema.Struct({ input: Schema.Number }));
+const isRewind = Schema.is(Schema.Struct({ input: Schema.Finite }));
 const isNotice = Schema.is(Schema.Struct({ notice: Schema.Literal(true) }));
 const decodeAsk = Schema.decodeUnknownOption(AskData);
 

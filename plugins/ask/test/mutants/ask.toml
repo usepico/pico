@@ -249,7 +249,7 @@ catcher = { test = 'plugins/ask/src/card.test.ts', title = "shows why the daemon
 id = 'ask: the picks of an ask that is not open stay on the device'
 file = 'plugins/ask/src/ui/commands.ts'
 find = '''
-        keepOnly(session, ask?.seq ?? null);
+        keepOnly(session, ask?.seq ?? null, newest);
 '''
 replace = ''
 catcher = { test = 'plugins/ask/src/card.test.ts', title = "keeps the unsent picks in a window that reloads halfway, and drops them once the ask is answered" }
@@ -264,8 +264,8 @@ catcher = { test = 'plugins/ask/src/card.test.ts', title = "closes on the close 
 [[mutant]]
 id = 'ask: the card is not found while the entries hold a message after the ask'
 file = 'plugins/ask/src/ui/commands.ts'
-find = '      Stream.map(openAsk),'
-replace = '      Stream.map((entries) => openAsk(entries.filter(({ kind }) => kind !== "input"))),'
+find = '        ask: openAsk(entries),'
+replace = '        ask: openAsk(entries.filter(({ kind }) => kind !== "input")),'
 catcher = { test = 'plugins/ask/src/card.test.ts', title = "goes when the user sends a message instead and does not come back, while a notice leaves it open" }
 
 [[mutant]]
@@ -321,6 +321,55 @@ catcher = { test = 'plugins/ask/src/card.test.ts', title = "keeps the unsent pic
 [[mutant]]
 id = 'ask: the device keeps the answers of every ask'
 file = 'plugins/ask/src/ui/stored.ts'
-find = 'if (key.startsWith(prefix(session)) && key !== `${prefix(session)}${open}`)'
-replace = 'if (key.startsWith(prefix(session)) && key === "")'
+find = 'if (ask <= newest && ask !== open) store.removeItem(key);'
+replace = 'if (ask < 0) store.removeItem(key);'
 catcher = { test = 'plugins/ask/src/card.test.ts', title = "keeps the unsent picks in a window that reloads halfway, and drops them once the ask is answered" }
+
+[[mutant]]
+id = 'ask: the picks of an ask the window has not loaded yet are dropped'
+file = 'plugins/ask/src/ui/stored.ts'
+find = 'if (ask <= newest && ask !== open) store.removeItem(key);'
+replace = 'if (ask !== open) store.removeItem(key);'
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "keeps the picks of an ask the window has not loaded yet" }
+
+[[mutant]]
+id = 'ask: a card that starts over does not tell the composer where it stands'
+file = 'plugins/ask/src/ui/card.ts'
+find = '      taking: null,'
+replace = '      taking: false,'
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "gives the message field back when its panel is listed again after the ask was answered meanwhile" }
+
+[[mutant]]
+id = 'ask: the composer keeps a card of one session for another'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'key: `${session}/${type}`,'
+replace = 'key: type,'
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "shows each session its own ask and message field when the composer moves to another session" }
+
+[[mutant]]
+id = 'ask: the focus stays in the field of the replaced question'
+file = 'plugins/ask/src/ui/card.ts'
+find = 'return wants && inside ? $.set(next).run(focusQuestion()) : $.set(next);'
+replace = 'return $.set(next);'
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "moves the focus to the new question when a newer ask replaces the one the user writes in" }
+
+[[mutant]]
+id = 'ask: a replaced ask takes the focus from where it was'
+file = 'plugins/ask/src/ui/card.ts'
+find = 'return wants && inside ? $.set(next).run(focusQuestion()) : $.set(next);'
+replace = 'return wants ? $.set(next).run(focusQuestion()) : $.set(next);'
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "leaves the focus alone when a newer ask replaces the open one and it was elsewhere" }
+
+[[mutant]]
+id = 'ask: a page that is not shown stays in reach of the keyboard'
+file = 'plugins/ask/src/ui/pages.ts'
+find = '      inert: shown ? undefined : "",'
+replace = '      inert: undefined,'
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "lays every page of the card in one place, with the pages not shown out of reach of the keyboard and screen readers" }
+
+[[mutant]]
+id = 'ask: a repeated call waits although its ask is closed'
+file = 'plugins/ask/src/index.ts'
+find = 'if (stored !== undefined && openAsk(entries)?.seq !== stored.seq) return result;'
+replace = ''
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "does not wait when the user answered or wrote a message before it got there" }

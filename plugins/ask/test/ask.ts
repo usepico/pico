@@ -101,3 +101,24 @@ export const userTexts = (input: {
         )
         .join(""),
     );
+
+// The ask the conversation still shows, read from the entries as the requirement words it: the
+// newest ask that no rewind hides and no message that is not a notice follows.
+export const openAsk = (entries: ReadonlyArray<Entry>) => {
+  const rewinds = entries.flatMap(({ seq, kind, data }) =>
+    kind === "rewind" ? [{ from: (data as { input: number }).input, to: seq }] : [],
+  );
+  const shown = entries.filter(
+    ({ seq, kind }) =>
+      kind !== "rewind" && !rewinds.some(({ from, to }) => from <= seq && seq < to),
+  );
+  const ask = shown.filter(({ kind }) => kind === "pico/ask/ask").at(-1);
+  if (ask === undefined) return null;
+  const moved = shown.some(
+    ({ seq, kind, data }) =>
+      seq > ask.seq && kind === "input" && (data as { notice?: boolean }).notice !== true,
+  );
+  return moved
+    ? null
+    : { seq: ask.seq, questions: (ask.data as { questions: ReadonlyArray<unknown> }).questions };
+};

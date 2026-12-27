@@ -33,12 +33,15 @@ export const save = (session: SessionId, ask: Seq, stored: Stored) => {
   }
 };
 
-// Drops what the device holds for every ask of the session but the open one, if any.
-export const keepOnly = (session: SessionId, open: Seq | null) => {
+// Drops what the device holds for the asks of the session that the entries reach, but the open one,
+// if any. An ask the device has not loaded yet is newer than the entries and stays.
+export const keepOnly = (session: SessionId, open: Seq | null, newest: number) => {
   const store = storage();
   if (store === null) return;
   const keys = Array.from({ length: store.length }, (_, at) => store.key(at) ?? "");
-  for (const key of keys)
-    if (key.startsWith(prefix(session)) && key !== `${prefix(session)}${open}`)
-      store.removeItem(key);
+  for (const key of keys) {
+    if (!key.startsWith(prefix(session))) continue;
+    const ask = Number(key.slice(prefix(session).length));
+    if (ask <= newest && ask !== open) store.removeItem(key);
+  }
 };

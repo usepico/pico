@@ -6,8 +6,5 @@ Owns: the tool group `ask`, the entry kind `pico/ask/ask`, the panel type `pico/
 
 Rules for other plugins:
 
-- The tool stores its questions as one `pico/ask/ask` entry and ends the run WaitingForUser through `pico/loop/wait-for-user`, so the run ends before the user answers and the answer starts a new one, maybe hours later.
-- A plugin that must know whether a question is open uses `openAsk` of `@usepico/ask/open` on the session's entries, which the daemon and the card share. A notice, an interrupt and the end of a run leave an ask open; a message from the user and a rewind that hides the ask close it.
-- Child sessions do not get the tool: `pico/ask` drops it in `pico/tools/session-tools` for a session that `pico/sessions/parent` answers a parent for, and for every session when that lookup fails. Without `pico/sessions` no session is a child.
-- `pico/ask/answer` is the only way an answer reaches the session: it writes one message with an id derived from the ask, so an answer sent twice or from two windows is one message.
-- The plugin is off while `pico/conversation-ui` or `pico/composer-ui` is, so that the model never asks what nobody can see.
+- A run that asks ends WaitingForUser before the user answers, and the answer starts a new run, maybe hours later. A plugin that reacts to a run's end must expect that.
+- The plugin requires `pico/conversation-ui` and `pico/composer-ui` and is off while either is, so that the model never asks what nobody can see.

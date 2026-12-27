@@ -20,10 +20,13 @@ export const Watch = Mount.makeStream(
   { args: { session: SessionId } },
   (_element, { session }) =>
     Stream.unwrap(Entries.useSync((entries) => entries.of(session))).pipe(
-      Stream.map(openAsk),
-      Stream.changes,
-      Stream.map((ask) => {
-        keepOnly(session, ask?.seq ?? null);
+      Stream.map((entries) => ({
+        ask: openAsk(entries),
+        newest: entries.reduce((most, { seq }) => Math.max(most, seq), 0),
+      })),
+      Stream.changesWith((before, after) => before.ask?.seq === after.ask?.seq),
+      Stream.map(({ ask, newest }) => {
+        keepOnly(session, ask?.seq ?? null, newest);
         return Message.Opened({ ask, stored: ask === null ? null : load(session, ask.seq) });
       }),
       Stream.catch(() => Stream.empty),

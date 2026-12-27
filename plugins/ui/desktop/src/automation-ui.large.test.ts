@@ -1,0 +1,66 @@
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { tempDir } from "@usepico/kernel/testing";
+import { BuiltApp, envWith, openApp } from "../test/electron.ts";
+import { panels, pickSidebar, promise, settled } from "../test/layout-window.ts";
+import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
+
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
+  excludeTestServices: true,
+  timeout: "3 minutes",
+})("the automation pages of the desktop window", (it) => {
+  it.effect(
+    "list an automation, start an execution through its form, go on by themselves when pico restarts, and stop it after a second press",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith('[plugins."@acme/automations"]\nenabled = true\n');
+        const first = yield* startDaemon(home);
+        const window = yield* openApp(yield* BuiltApp, {
+          userData: yield* tempDir,
+          args: ["--home", home.home],
+          env: envWith(yield* tempDir),
+        });
+        const { page } = window;
+        yield* pickSidebar(window, "Automations");
+        const list = page.getByRole("navigation", { name: "Automations" });
+        yield* promise(() => list.getByRole("region", { name: "acme/automations" }).waitFor());
+        yield* promise(() => list.getByRole("button", { name: "check" }).click());
+        yield* settled(panels(window), (shown) => shown.length === 1);
+
+        yield* promise(() =>
+          page.getByRole("button", { name: "Start", exact: true }).first().click(),
+        );
+        const start = page.getByRole("button", { name: "Start", exact: true }).last();
+        yield* promise(() => start.click());
+        yield* promise(() => page.getByText("Please fill out this field.").first().waitFor());
+        yield* promise(() => page.getByLabel("repo", { exact: true }).fill("acme/shop"));
+        yield* promise(() => page.getByLabel("pr", { exact: true }).fill("7"));
+        yield* promise(() => start.click());
+        yield* promise(() => page.getByRole("button", { name: "Stop" }).waitFor());
+        yield* promise(() => page.getByText("the checks run").waitFor());
+
+        yield* first.stop;
+        yield* promise(() =>
+          page.getByText("pico is not connected.", { exact: false }).first().waitFor(),
+        );
+        expect(
+          yield* promise(() =>
+            page.getByRole("button", { name: "Stop" }).getAttribute("aria-disabled"),
+          ),
+        ).toBe("true");
+        yield* startDaemon(home);
+        yield* promise(() =>
+          page.waitForFunction(() => document.querySelector('[class*="away"]') === null),
+        );
+        expect(yield* promise(() => page.getByText("the checks run").count())).toBe(1);
+
+        const stop = page.getByRole("button", { name: /^(Stop|Press again to stop)$/ });
+        yield* promise(() => stop.click());
+        expect(yield* promise(() => stop.innerText())).toBe("Press again to stop");
+        yield* promise(() => stop.click());
+        yield* promise(() => page.getByText("Interrupted", { exact: true }).first().waitFor());
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+});

@@ -215,14 +215,11 @@ describe("the page of an automation", () => {
         const fire = (type: string, target: EventTarget = rows()[0] as HTMLElement) =>
           Effect.suspend(() => {
             target.dispatchEvent(new Event(type, { bubbles: true }));
-            // The release is let go one browser task later, which the test clock does not move.
-            return Effect.promise(() => new Promise((done) => setTimeout(done, 5))).pipe(
-              Effect.andThen(wait("1 second")),
-            );
+            return wait("1 second");
           });
         const hand = { ...run(0), id: "01HAND" };
         const before = rows()[0];
-        for (const end of ["pointerup", "pointercancel", "blur"]) {
+        for (const end of ["click", "pointercancel", "blur"]) {
           yield* fire("pointerdown");
           yield* pico.executions(name, [hand, run(1), run(2)] as never);
           yield* wait("1 second");

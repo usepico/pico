@@ -15,11 +15,13 @@ const release = () => {
   if (!state.pressed) return;
   state.pressed = false;
   clearTimeout(state.timer);
-  for (const resume of [...waiting]) resume();
+  const pending = Array.from(waiting);
   waiting.clear();
+  for (const resume of pending) resume();
 };
 
-// The click comes right after the release, so what waited is let go one task later.
+// The click follows the release at once, and ends the hold itself. A release with no click after it, because the
+// pointer left the button, ends it one task later.
 const releaseAfterClick = () => void setTimeout(release, 0);
 
 const press = (event: Event) => {
@@ -38,6 +40,7 @@ const install = () => {
   installed = true;
   window.addEventListener("pointerdown", press, true);
   window.addEventListener("pointerup", releaseAfterClick, true);
+  window.addEventListener("click", release, true);
   window.addEventListener("pointercancel", release, true);
   window.addEventListener("dragstart", release, true);
   window.addEventListener("blur", release);

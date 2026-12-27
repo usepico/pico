@@ -170,14 +170,14 @@ id = 'automation-ui: a long log is drawn whole'
 file = 'plugins/automation-ui/src/ui/execution/log.ts'
 find = 'drawnFirst = 300'
 replace = 'drawnFirst = 3000'
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "draws the newest lines of a long log, and the earlier ones when asked" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "draws the newest lines of a long log, and the earlier ones when asked" }
 
 [[mutant]]
 id = 'automation-ui: lines come twice after pico restarted'
 file = 'plugins/automation-ui/src/ui/data.ts'
 find = 'seq > lastSeq(held.lines)'
 replace = 'seq >= 0'
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "shows no line twice when the connection came back before the page noticed it was gone" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "shows no line twice when the connection came back before the page noticed it was gone" }
 
 [[mutant]]
 id = 'automation-ui: a folded line closes when a new execution pushes its oldest one out'
@@ -289,7 +289,7 @@ id = 'automation-ui: earlier log lines cannot be asked for'
 file = 'plugins/automation-ui/src/ui/execution/log-view.ts'
 find = '''"Show earlier lines"'''
 replace = '''"More"'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "draws the newest lines of a long log, and the earlier ones when asked" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "draws the newest lines of a long log, and the earlier ones when asked" }
 
 [[mutant]]
 id = 'automation-ui: an error that is a text is shown as JSON'
@@ -310,7 +310,7 @@ id = 'automation-ui: a log that the user scrolled up is pulled to its end'
 file = 'plugins/automation-ui/src/ui/execution/scrolling.ts'
 find = '''if (row !== null) log.scrollTop = row.offsetTop - held.offset;'''
 replace = '''if (row !== null) log.scrollTop = 0;'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "follows the newest line only while the log is at its end" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "follows the newest line only while the log is at its end" }
 
 [[mutant]]
 id = 'automation-ui: a moved enum choice is no message'
@@ -439,28 +439,28 @@ id = 'automation-ui: a log scrolled up is not told to the page'
 file = 'plugins/automation-ui/src/ui/execution/scrolling.ts'
 find = '''if (follows() && !atEnd())'''
 replace = '''if (follows() && atEnd())'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "follows the newest line only while the log is at its end" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "follows the newest line only while the log is at its end" }
 
 [[mutant]]
 id = 'automation-ui: a log scrolled back to its end is not told to the page'
 file = 'plugins/automation-ui/src/ui/execution/scrolling.ts'
 find = '''if (!follows() && atEnd())'''
 replace = '''if (!follows() && !atEnd())'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "follows the newest line only while the log is at its end" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "follows the newest line only while the log is at its end" }
 
 [[mutant]]
 id = 'automation-ui: a log that is scrolled up still follows'
 file = 'plugins/automation-ui/src/ui/execution/log-view.ts'
 find = '''"data-follow": model.anchor === null ? "true" : "false",'''
 replace = '''"data-follow": "true",'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "leaves the lines a reader scrolled up to where they are while new lines come, and offers the newer ones" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "leaves the lines a reader scrolled up to where they are while new lines come, and offers the newer ones" }
 
 [[mutant]]
 id = 'automation-ui: leaving the end anchors nothing'
 file = 'plugins/automation-ui/src/ui/execution/execution.ts'
 find = '''$.evolve({ anchor: () => ({ first, last }) })'''
 replace = '''$.model'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "leaves the lines a reader scrolled up to where they are while new lines come, and offers the newer ones" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "leaves the lines a reader scrolled up to where they are while new lines come, and offers the newer ones" }
 
 [[mutant]]
 id = 'automation-ui: a log back at its newest line does not follow again'
@@ -469,56 +469,56 @@ find = '''? $.evolve({ anchor: () => null })
           :'''
 replace = '''? $.model
           :'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "follows the newest line only while the log is at its end" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "follows the newest line only while the log is at its end" }
 
 [[mutant]]
 id = 'automation-ui: earlier lines come one at a time'
 file = 'plugins/automation-ui/src/ui/execution/log.ts'
 find = '''Math.max(0, start - drawnMore)'''
 replace = '''Math.max(0, start - 1)'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "draws the newest lines of a long log, and the earlier ones when asked" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "draws the newest lines of a long log, and the earlier ones when asked" }
 
 [[mutant]]
 id = 'automation-ui: newer lines are not added'
 file = 'plugins/automation-ui/src/ui/execution/log.ts'
 find = '''Math.min(lines.length, end + drawnMore)'''
 replace = '''Math.min(lines.length, end)'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "leaves the lines a reader scrolled up to where they are while new lines come, and offers the newer ones" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "leaves the lines a reader scrolled up to where they are while new lines come, and offers the newer ones" }
 
 [[mutant]]
 id = 'automation-ui: a stretch around a time is the whole log'
 file = 'plugins/automation-ui/src/ui/execution/log.ts'
 find = '''const after = 199;'''
 replace = '''const after = 20000;'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "draws a bounded stretch around the time the pointer is on, however long the log is" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "draws a bounded stretch around the time the pointer is on, however long the log is" }
 
 [[mutant]]
 id = 'automation-ui: pointing at a time outside what is drawn draws nothing new'
 file = 'plugins/automation-ui/src/ui/execution/execution.ts'
 find = '''nth < 0 || isDrawn(drawn, nth) ? anchor : anchorAround(lines, nth)'''
 replace = '''anchor'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "draws a bounded stretch around the time the pointer is on, however long the log is" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "draws a bounded stretch around the time the pointer is on, however long the log is" }
 
 [[mutant]]
 id = 'automation-ui: Home marks the second line'
 file = 'plugins/automation-ui/src/ui/execution/execution.ts'
 find = '''Home: 0,'''
 replace = '''Home: 1,'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "moves the marked line with the arrow keys, Home and End, and the timeline with it" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "moves the marked line with the arrow keys, Home and End, and the timeline with it" }
 
 [[mutant]]
 id = 'automation-ui: End does not follow the newest line'
 file = 'plugins/automation-ui/src/ui/execution/execution.ts'
 find = '''key === "End" ? null'''
 replace = '''key === "End" ? anchor'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "moves the marked line with the arrow keys, Home and End, and the timeline with it" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "moves the marked line with the arrow keys, Home and End, and the timeline with it" }
 
 [[mutant]]
 id = 'automation-ui: the marked line stays when the log loses focus'
 file = 'plugins/automation-ui/src/ui/execution/log-view.ts'
 find = '''.on("blur", Message.LeftPointer())'''
 replace = ''''''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "moves the marked line with the arrow keys, Home and End, and the timeline with it" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "moves the marked line with the arrow keys, Home and End, and the timeline with it" }
 
 [[mutant]]
 id = 'automation-ui: the arrow keys scroll the log as well'
@@ -531,7 +531,7 @@ replace = '''{ preventDefault: false },
         )
         .children(
           lines.length'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "moves the marked line with the arrow keys, Home and End, and the timeline with it" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "moves the marked line with the arrow keys, Home and End, and the timeline with it" }
 
 [[mutant]]
 id = 'automation-ui: a step that began after the clock is drawn backwards'
@@ -552,21 +552,21 @@ id = 'automation-ui: a log scrolled up follows again only when the newest line i
 file = 'plugins/automation-ui/src/ui/execution/execution.ts'
 find = '''<= drawnMore'''
 replace = '''<= 0'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "adds 500 newer lines when the reader reaches the end of what is drawn, and follows once the newest is within 500" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "adds 500 newer lines when the reader reaches the end of what is drawn, and follows once the newest is within 500" }
 
 [[mutant]]
 id = 'automation-ui: the marked line is not brought into view'
 file = 'plugins/automation-ui/src/ui/execution/scrolling.ts'
 find = '''log.scrollTop = row.offsetTop - log.clientHeight / 2;'''
 replace = '''void 0;'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "moves the marked line with the arrow keys, Home and End, and the timeline with it" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "moves the marked line with the arrow keys, Home and End, and the timeline with it" }
 
 [[mutant]]
 id = 'automation-ui: a log that gets the focus marks no line'
 file = 'plugins/automation-ui/src/ui/execution/log-view.ts'
 find = '''return Message.FocusedLog({ seq: scroll.seq });'''
 replace = '''return Message.ReachedEnd();'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "marks a line of the log box when the log gets the focus, so that the arrow keys go on from it" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "marks a line of the log box when the log gets the focus, so that the arrow keys go on from it" }
 
 [[mutant]]
 id = 'automation-ui: what pico sends is shown while a press on a button is under way'
@@ -601,18 +601,18 @@ id = 'automation-ui: a log subscription stays open when the connection is lost'
 file = 'plugins/automation-ui/src/ui/data.ts'
 find = '''connected ? follow() : Stream.empty'''
 replace = '''follow()'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "goes on with the lines after pico restarted, without any of them twice" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "goes on with the lines after pico restarted, without any of them twice" }
 
 [[mutant]]
 id = 'automation-ui: earlier lines are added without dropping the newest ones past the most drawn'
 file = 'plugins/automation-ui/src/ui/execution/log.ts'
 find = '''lines[Math.min(end, from + drawnMost) - 1]'''
 replace = '''lines[end - 1]'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "never draws more than 2,000 lines however often earlier lines are asked for, and the same for newer ones" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "never draws more than 2,000 lines however often earlier lines are asked for, and the same for newer ones" }
 
 [[mutant]]
 id = 'automation-ui: newer lines are added without dropping the oldest ones past the most drawn'
 file = 'plugins/automation-ui/src/ui/execution/log.ts'
 find = '''lines[Math.max(start, to - drawnMost)]'''
 replace = '''lines[start]'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "never draws more than 2,000 lines however often earlier lines are asked for, and the same for newer ones" }
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "never draws more than 2,000 lines however often earlier lines are asked for, and the same for newer ones" }

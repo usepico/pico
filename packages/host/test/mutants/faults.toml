@@ -236,3 +236,10 @@ file = 'packages/host/src/user-plugins/faults.ts'
 find = '!body.slice(start + root.length).includes("node_modules/")'
 replace = 'true'
 catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none after an error with a frame of pico's own and none of a plugin, and stays after one with no stack or only frames of node and dependencies" }
+
+[[mutant]]
+id = 'host: the frame of pico is read without the at async prefix removed'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'body: line.slice(0, end.index).replace(/^\\s*at (?:async )?/u, ""),'
+replace = 'body: line.slice(0, end.index),'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "clears the loading plugin with a bare frame in the release and keeps it with one in its node_modules" }

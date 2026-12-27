@@ -427,6 +427,38 @@ export default { ...quiet, api: { ...quiet.api, name: "me/orphan" }, requires: [
   );
 });
 
+describe("an error of pico's own whose frames are written in each form", () => {
+  const forms: ReadonlyArray<readonly [string, (file: string) => string]> = [
+    ["bare", (file) => `    at ${file}:5:3`],
+    ["async bare", (file) => `    at async ${file}:5:3`],
+    ["parenthesised", (file) => `    at run (${file}:5:3)`],
+  ];
+  for (const [name, frame] of forms) {
+    it.live(
+      `clears the loading plugin with a ${name} frame in the release and keeps it with one in its node_modules`,
+      () =>
+        Effect.gen(function* () {
+          const home = yield* tempHome;
+          yield* alone("uncaughtException");
+          const open = yield* gates("slow");
+          yield* plugin(home, "slow", gatedSetup("slow"));
+          let release = "";
+          const fiber = yield* startedInBackground(home, [], (dir) => (release = dir));
+          yield* loadingOf(home, "@me/slow", "setup");
+          threw(
+            thrownAt("a dependency", [frame(`${release}/packages/host/node_modules/dep/index.js`)]),
+          );
+          expect((yield* written(home)).loading?.package).toBe("@me/slow");
+          threw(thrownAt("pico's own", [frame(`${release}/packages/host/src/layer.ts`)]));
+          expect(yield* written(home)).toStrictEqual({ loading: null, off: [] });
+          open("slow");
+          yield* Fiber.join(fiber);
+        }).pipe(Effect.scoped),
+      30_000,
+    );
+  }
+});
+
 describe("an exit that no plugin is recorded for", () => {
   it.live(
     "does not ask the launcher to start again at once, and the daemon's own restart still does",

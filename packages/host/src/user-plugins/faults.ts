@@ -62,6 +62,18 @@ interface Frame {
 
 const location = /:(\d+):\d+\)?$/u;
 
+// A frame line as the path text that may hold the file, and its line number; nothing for any other
+// line, such as one of a message.
+const readFrame = (line: string): { readonly body: string; readonly line: string } | undefined => {
+  if (!/^\s*at /u.test(line)) return undefined;
+  const end = location.exec(line);
+  if (end === null) return undefined;
+  return {
+    body: line.slice(0, end.index).replace(/^\s*at (?:async )?/u, ""),
+    line: end[1] ?? "",
+  };
+};
+
 // Where the path that starts with prefix begins in the text of a frame, if it begins the text or
 // follows an opening parenthesis.
 const pathAt = (body: string, prefix: string): number | undefined => {
@@ -90,14 +102,13 @@ const frameInPlugin = (
     )
     .toSorted((a, b) => b.prefix.length - a.prefix.length);
   for (const line of stack?.split("\n") ?? []) {
-    if (!/^\s*at /u.test(line)) continue;
-    const end = location.exec(line);
-    if (end === null) continue;
-    const body = line.slice(0, end.index).replace(/^\s*at (?:async )?/u, "");
+    const frame = readFrame(line);
+    if (frame === undefined) continue;
+    const { body } = frame;
     for (const { prefix, pkg, name } of places) {
       const start = pathAt(body, prefix);
       if (start !== undefined)
-        return { package: pkg, at: `${name}/${body.slice(start + prefix.length)}:${end[1]}` };
+        return { package: pkg, at: `${name}/${body.slice(start + prefix.length)}:${frame.line}` };
     }
   }
   return undefined;
@@ -107,10 +118,8 @@ const frameInPlugin = (
 const hasFrameOf = (stack: string | undefined, release: string): boolean => {
   const roots = [`${release}/`, `${realpathSync(release)}/`];
   return (stack?.split("\n") ?? []).some((line) => {
-    if (!/^\s*at /u.test(line)) return false;
-    const end = location.exec(line);
-    if (end === null) return false;
-    const body = line.slice(0, end.index);
+    const body = readFrame(line)?.body;
+    if (body === undefined) return false;
     return roots.some((root) => {
       const start = pathAt(body, root);
       return start !== undefined && !body.slice(start + root.length).includes("node_modules/");

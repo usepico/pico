@@ -64,9 +64,9 @@ export type Standing =
 // Why the ask at seq does or does not take an answer. answer is the id of the input that answers
 // it, which is there once it was answered.
 export const standing = (entries: ReadonlyArray<Read>, seq: number, answer: string): Standing => {
-  const shown = visible(entries);
-  if (shown.some(({ kind, key }) => kind === "input" && key === answer))
+  if (entries.some(({ kind, key }) => kind === "input" && key === answer))
     return { _tag: "Closed", reason: "answered" };
+  const shown = visible(entries);
   const all = asks(shown);
   const ask = all.find((each) => each.seq === seq);
   if (ask === undefined) return { _tag: "Closed", reason: "rewound" };

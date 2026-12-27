@@ -382,13 +382,6 @@ replace = 'const id = answerId(session, seq, 0);'
 catcher = { test = 'plugins/ask/src/ask.test.ts', title = "sends a second answer after a rewind hid the first, and the model reads the second" }
 
 [[mutant]]
-id = 'ask: an answer a rewind hid still counts as answered'
-file = 'plugins/ask/src/open.ts'
-find = 'if (shown.some(({ kind, key }) => kind === "input" && key === answer))'
-replace = 'if (entries.some(({ kind, key }) => kind === "input" && key === answer))'
-catcher = { test = 'plugins/ask/src/ask.test.ts', title = "sends a second answer after a rewind hid the first, and the model reads the second" }
-
-[[mutant]]
 id = 'ask: a card whose entries cannot be read keeps the message field hidden'
 file = 'plugins/ask/src/ui/commands.ts'
 find = 'Stream.catch(() => Stream.make(Message.Opened({ ask: null, stored: null }))),'

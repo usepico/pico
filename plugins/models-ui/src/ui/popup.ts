@@ -4,6 +4,7 @@ import * as Html from "effect/ui/html/Html";
 import * as Mount from "effect/ui/Mount";
 import type { ModelRef } from "@usepico/models/api";
 import { effortLabel, type ListedModel, sameModel } from "../ready-models.ts";
+import { icon } from "./icons.ts";
 import { byProvider, levelOf, namesakes } from "./choices.ts";
 import styles from "./model-picker.module.css";
 import { PlaceAndDismiss, ShowActive } from "./mounts.ts";
@@ -58,36 +59,39 @@ export const popup = (
       PlaceAndDismiss({ chip }).pipe(Mount.map(({ reason }) => Message.Dismissed({ reason }))),
     )
     .children(
-      h.input
-        .ref(Search)
-        .class(styles.search)
-        .attrs({
-          role: "combobox",
-          "aria-label": "Search models",
-          "aria-expanded": "true",
-          "aria-controls": listId,
-          "aria-activedescendant": active && optionId(active),
-          placeholder: "Search models",
-          autocomplete: "off",
-          spellcheck: "false",
-        })
-        .value(open.query)
-        .on("input", ({ value }) => Message.Searched({ query: value }))
-        .on(
-          "keydown",
-          ({ key, composing, shift, alt, meta, ctrl }) => {
-            if (composing) return undefined;
-            if (key === "ArrowDown") return Message.Moved({ by: 1 });
-            if (key === "ArrowUp") return Message.Moved({ by: -1 });
-            // An Enter left to the browser would submit the form around the picker.
-            if (key === "Enter") return Message.Chosen({ model: active ? idOf(active) : null });
-            if (shift || alt || meta || ctrl || !active?.efforts.length) return undefined;
-            if (key === "ArrowRight") return Message.Leveled({ by: 1 });
-            if (key === "ArrowLeft") return Message.Leveled({ by: -1 });
-            return undefined;
-          },
-          { preventDefault: true },
-        ),
+      h.div.class(styles.find).children(
+        icon(h, "search"),
+        h.input
+          .ref(Search)
+          .class(styles.search)
+          .attrs({
+            role: "combobox",
+            "aria-label": "Search models",
+            "aria-expanded": "true",
+            "aria-controls": listId,
+            "aria-activedescendant": active && optionId(active),
+            placeholder: "Search models",
+            autocomplete: "off",
+            spellcheck: "false",
+          })
+          .value(open.query)
+          .on("input", ({ value }) => Message.Searched({ query: value }))
+          .on(
+            "keydown",
+            ({ key, composing, shift, alt, meta, ctrl }) => {
+              if (composing) return undefined;
+              if (key === "ArrowDown") return Message.Moved({ by: 1 });
+              if (key === "ArrowUp") return Message.Moved({ by: -1 });
+              // An Enter left to the browser would submit the form around the picker.
+              if (key === "Enter") return Message.Chosen({ model: active ? idOf(active) : null });
+              if (shift || alt || meta || ctrl || !active?.efforts.length) return undefined;
+              if (key === "ArrowRight") return Message.Leveled({ by: 1 });
+              if (key === "ArrowLeft") return Message.Leveled({ by: -1 });
+              return undefined;
+            },
+            { preventDefault: true },
+          ),
+      ),
       h.div
         .class(styles.list)
         .attrs({ id: listId, role: "listbox", "aria-label": "Models" })

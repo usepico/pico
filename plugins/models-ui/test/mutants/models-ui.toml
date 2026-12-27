@@ -511,8 +511,8 @@ catcher = { test = 'plugins/ui/desktop/src/model-picker.large.test.ts', harness 
 [[mutant]]
 id = 'models-ui: the picker is wider than a phone'
 file = 'plugins/models-ui/src/ui/model-picker.module.css'
-find = 'min(380px, calc(100vw - 24px))'
-replace = '380px'
+find = 'min(372px, calc(100vw - 16px))'
+replace = '372px'
 catcher = { test = 'plugins/ui/desktop/src/model-picker.large.test.ts', harness = 'vitest-large', title = "keeps the whole picker in a window as wide as a phone, and once pico/models-ui is off the composer sends without it" }
 
 [[mutant]]
@@ -582,3 +582,31 @@ file = 'plugins/models-ui/src/ui/current-model.ts'
 find = 'draft.session === headOf(all, session)'
 replace = 'draft.session === session'
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "stays in the chip of a tab that still has the id the draft moved from" }
+
+[[mutant]]
+id = 'models-ui: an icon is announced to assistive technology'
+file = 'plugins/models-ui/src/ui/icons.ts'
+find = '"aria-hidden": "true",'
+replace = '"aria-hidden": "false",'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'has a chevron, and a magnifier in the search field of the open picker, each hidden from assistive technology' }
+
+[[mutant]]
+id = 'models-ui: the search field has no magnifier'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = 'icon(h, "search"),'
+replace = ''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'has a chevron, and a magnifier in the search field of the open picker, each hidden from assistive technology' }
+
+[[mutant]]
+id = 'models-ui: the chip has no chevron'
+file = 'plugins/models-ui/src/ui/model-picker.ts'
+find = 'icon(h, "chevron-down"),'
+replace = ''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'has a chevron, and a magnifier in the search field of the open picker, each hidden from assistive technology' }
+
+[[mutant]]
+id = 'models-ui: the chip shows the effort without its separator'
+file = 'plugins/models-ui/src/ui/model-picker.ts'
+find = 'h.span.class(styles.separator).children(" · "),'
+replace = ''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "shows the name and effort of the session's model, the same in a window opened while pico is stopped, and nothing while the device holds no model of the session" }

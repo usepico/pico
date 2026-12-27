@@ -24,6 +24,23 @@ const hint = "↑↓ model · ←→ effort · ↵ select";
 
 describe("the chip", () => {
   it.effect(
+    "has a chevron, and a magnifier in the search field of the open picker, each hidden from assistive technology",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* ready;
+        const window = yield* show(pico);
+        const icons = () => [...window.element.querySelectorAll("svg")];
+        expect(icons().map((icon) => icon.parentElement?.tagName)).toStrictEqual(["BUTTON"]);
+        yield* window.open;
+        expect(icons().map((icon) => icon.parentElement?.tagName)).toStrictEqual(["BUTTON", "DIV"]);
+        expect(icons().map((icon) => icon.getAttribute("aria-hidden"))).toStrictEqual([
+          "true",
+          "true",
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "shows the name and effort of the session's model, the same in a window opened while pico is stopped, and nothing while the device holds no model of the session",
     () =>
       Effect.gen(function* () {

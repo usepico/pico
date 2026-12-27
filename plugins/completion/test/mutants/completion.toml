@@ -150,6 +150,6 @@ catcher = { test = "plugins/completion/src/usage.test.ts", title = "answers a re
 [[mutant]]
 id = "completion: the usage read does not wait for the writes already out"
 file = "plugins/completion/src/index.ts"
-find = "yield* Fiber.awaitAll(out);"
+find = "yield* Fiber.awaitAll([...writes]);"
 replace = ""
 catcher = { test = "plugins/usage/src/delete.test.ts", title = "counts an aside whose reply arrived and whose transcript write is still out when the delete begins" }

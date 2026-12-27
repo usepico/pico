@@ -41,8 +41,8 @@ export const completion = Plugin.define(CompletionApi, {
           ),
         { stage: "init" },
       );
-      // The kernel stops the calls made under a call when its caller leaves; this write runs under none.
       const writes = new Set<Fiber.Fiber<unknown, unknown>>();
+      // The kernel stops the calls made under a call when its caller leaves; this write runs under none.
       const record = (session: SessionId, data: CompletionEntry) =>
         Effect.gen(function* () {
           const services = yield* Deferred.await(unparented);
@@ -57,6 +57,7 @@ export const completion = Plugin.define(CompletionApi, {
             scope,
           );
           writes.add(writing);
+          writing.addObserver(() => writes.delete(writing));
           return yield* Fiber.join(writing);
         });
       yield* Hooks.on(
@@ -70,9 +71,7 @@ export const completion = Plugin.define(CompletionApi, {
         usage: {
           run: ({ after }) =>
             Effect.gen(function* () {
-              const out = [...writes];
-              yield* Fiber.awaitAll(out);
-              for (const fiber of out) writes.delete(fiber);
+              yield* Fiber.awaitAll([...writes]);
               return yield* recordsFromEntries(completionKind, after, (data) => {
                 const counted = decodeCounted(data);
                 return Option.isSome(counted) ? counted.value : undefined;

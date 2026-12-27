@@ -7,7 +7,10 @@ import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 
 export const UsageRecord = Schema.Struct({
   id: Schema.NonEmptyString,
-  at: Schema.Int.annotate({ description: "When the request ended, in ms since the epoch" }),
+  at: Schema.Int.annotate({
+    description:
+      "When the source plugin recorded the request, in ms since the epoch; a slow reply hook can make it later than the reply",
+  }),
   session: Schema.optionalKey(SessionId),
   cwd: Schema.optionalKey(Schema.String),
   purpose: Schema.NonEmptyString.annotate({

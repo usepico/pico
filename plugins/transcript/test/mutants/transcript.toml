@@ -632,7 +632,7 @@ id = "transcript: entries have no index on kind and seq"
 file = "plugins/transcript/src/migrations/0001-transcript.ts"
 find = "CREATE INDEX entries_kind_seq ON entries (kind, seq)"
 replace = "CREATE INDEX entries_kind_seq ON entries (seq)"
-catcher = { test = "plugins/transcript/src/across.test.ts", title = "keeps an index on kind and seq" }
+catcher = { test = "plugins/transcript/src/across.test.ts", title = "finds the entries of a kind after a seq by the kind-seq index" }
 
 [[mutant]]
 id = "transcript: across answers no cwd in its output"

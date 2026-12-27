@@ -1,0 +1,344 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import {
+  asking,
+  buttonNamed,
+  cardOf,
+  daemonDouble,
+  dom,
+  messageField,
+  noticed,
+  pick,
+  press,
+  questionText,
+  said,
+  settled,
+  show,
+  submit,
+  typeAnswer,
+} from "../test/card.ts";
+
+const three = [
+  {
+    question: "Which model reviews commands?",
+    options: [{ label: "The cheap one", detail: "About 2 s each" }, { label: "The session's" }],
+  },
+  { question: "Show refused commands?", options: [{ label: "Yes" }, { label: "No" }] },
+  { question: "What should happen on a timeout?" },
+];
+const one = [three[0] as (typeof three)[number]];
+
+beforeEach(() => {
+  dom.localStorage.clear();
+});
+
+describe("the card", () => {
+  it.effect(
+    "takes the message field's place for one question, with no pager and no review, and cannot be sent empty",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const element = yield* show(double);
+        yield* settled(() => messageField(element) !== null);
+        const ask = asking(one);
+        yield* double.commit([ask]);
+        yield* settled(() => cardOf(element) !== null && messageField(element) === null);
+        expect(questionText(element)).toBe("Which model reviews commands?");
+        for (const name of ["Previous question", "Next question", "Skip", "Next", "Review"])
+          expect(buttonNamed(element, name)).toBeNull();
+        expect(element.textContent).not.toContain(" of ");
+
+        submit(element);
+        press(element, "Send");
+        yield* settled(() => false);
+        expect(double.answered).toStrictEqual([]);
+
+        pick(element, "The cheap one");
+        yield* settled(() => buttonNamed(element, "Send")?.getAttribute("aria-disabled") === null);
+        press(element, "Send");
+        yield* settled(() => double.answered.length === 1);
+        expect(double.answered).toStrictEqual([
+          { session: expect.any(String), ask: ask.seq, answers: [{ pick: "The cheap one" }] },
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "pages through three questions with answers kept: pick, skip, write, back to change a pick, review, tap one, send",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const element = yield* show(double);
+        const ask = asking(three);
+        yield* double.commit([ask]);
+        yield* settled(() => cardOf(element) !== null);
+        expect(element.textContent).toContain("1 of 3");
+
+        pick(element, "The cheap one");
+        yield* settled(() => buttonNamed(element, "Next") !== null);
+        press(element, "Next");
+        yield* settled(() => questionText(element) === "Show refused commands?");
+        expect(element.textContent).toContain("2 of 3");
+        press(element, "Skip");
+        yield* settled(() => questionText(element) === "What should happen on a timeout?");
+        typeAnswer(element, "refuse");
+        yield* settled(() => buttonNamed(element, "Review") !== null);
+        press(element, "Previous question");
+        yield* settled(() => element.textContent?.includes("2 of 3") === true);
+        press(element, "Previous question");
+        yield* settled(() => questionText(element) === "Which model reviews commands?");
+        pick(element, "The session's");
+        yield* settled(() => false);
+        press(element, "Next");
+        yield* settled(() => questionText(element) === "Show refused commands?");
+        press(element, "Next question");
+        yield* settled(() => questionText(element) === "What should happen on a timeout?");
+        press(element, "Review");
+        yield* settled(() => questionText(element) === "Review your answers");
+        const items = [...element.querySelectorAll("li button")].map((each) => each.textContent);
+        expect(items).toStrictEqual([
+          "1. Which model reviews commands?The session's",
+          "2. Show refused commands?No answer",
+          "3. What should happen on a timeout?refuse",
+        ]);
+        expect(element.textContent).toContain("1 not answered. You can still send.");
+        press(element, "Send");
+        yield* settled(() => double.answered.length === 1);
+        expect(double.answered[0]?.answers).toStrictEqual([
+          { pick: "The session's" },
+          null,
+          { text: "refuse" },
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("goes back to a question with its answer kept when its review item is tapped", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const element = yield* show(double);
+      yield* double.commit([asking(three)]);
+      yield* settled(() => cardOf(element) !== null);
+      pick(element, "The cheap one");
+      yield* settled(() => false);
+      press(element, "Next question");
+      yield* settled(() => questionText(element) === "Show refused commands?");
+      press(element, "Next question");
+      yield* settled(() => questionText(element) === "What should happen on a timeout?");
+      press(element, "Next question");
+      yield* settled(() => questionText(element) === "Review your answers");
+      press(element, "1. Which model reviews commands?The cheap one");
+      yield* settled(() => questionText(element) === "Which model reviews commands?");
+      const picked = element.querySelector(
+        'input[value="The cheap one"]',
+      ) as unknown as HTMLInputElement;
+      expect(picked.checked).toBe(true);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "closes on the close button without sending, brings the message field back with its draft and one line that opens the card again with the answers kept, also in a window that opens later",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const element = yield* show(double);
+        const field = () => messageField(element) as unknown as HTMLTextAreaElement;
+        yield* settled(() => messageField(element) !== null);
+        field().value = "half a sentence";
+        field().dispatchEvent(new dom.Event("input", { bubbles: true }));
+        yield* settled(() => field().value === "half a sentence");
+        yield* double.commit([asking(three)]);
+        yield* settled(() => cardOf(element) !== null);
+        pick(element, "The session's");
+        yield* settled(() => false);
+
+        press(element, "Close the questions");
+        yield* settled(() => messageField(element) !== null);
+        expect(field().value).toBe("half a sentence");
+        expect(cardOf(element)).toBeNull();
+        expect(element.textContent).toContain("3 questions are waiting for you");
+        expect(double.answered).toStrictEqual([]);
+
+        const later = yield* show(double);
+        yield* settled(
+          () => later.textContent?.includes("3 questions are waiting for you") === true,
+        );
+        expect(cardOf(later)).toBeNull();
+        press(later, "Open");
+        yield* settled(() => cardOf(later) !== null);
+        const picked = later.querySelector(
+          'input[value="The session\'s"]',
+        ) as unknown as HTMLInputElement;
+        expect(picked.checked).toBe(true);
+        expect(messageField(later)).toBeNull();
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps the unsent picks in a window that reloads halfway, and drops them once the ask is answered",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const first = yield* show(double);
+        const ask = asking(three);
+        yield* double.commit([ask]);
+        yield* settled(() => cardOf(first) !== null);
+        pick(first, "The cheap one");
+        yield* settled(() => false);
+        press(first, "Next");
+        yield* settled(() => questionText(first) === "Show refused commands?");
+        pick(first, "No");
+        yield* settled(() => false);
+        expect(dom.localStorage.length).toBe(1);
+
+        const reloaded = yield* show(double);
+        yield* settled(() => cardOf(reloaded) !== null);
+        expect(reloaded.textContent).toContain("1 of 3");
+        press(reloaded, "Next question");
+        yield* settled(() => questionText(reloaded) === "Show refused commands?");
+        const no = reloaded.querySelector('input[value="No"]') as unknown as HTMLInputElement;
+        expect(no.checked).toBe(true);
+
+        yield* double.commit([said("The cheap one")]);
+        yield* settled(() => cardOf(reloaded) === null);
+        expect(dom.localStorage.length).toBe(0);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "goes when the user sends a message instead and does not come back, while a notice leaves it open",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const element = yield* show(double);
+        yield* double.commit([asking(one), noticed("[job] done")]);
+        yield* settled(() => cardOf(element) !== null);
+        yield* settled(() => false);
+        expect(cardOf(element)).not.toBeNull();
+        expect(messageField(element)).toBeNull();
+
+        press(element, "Close the questions");
+        yield* settled(() => messageField(element) !== null);
+        yield* double.commit([said("never mind")]);
+        yield* settled(() => element.textContent?.includes("waiting for you") === false);
+        expect(cardOf(element)).toBeNull();
+        expect(messageField(element)).not.toBeNull();
+        const again = yield* show(double);
+        yield* settled(() => messageField(again) !== null);
+        expect(cardOf(again)).toBeNull();
+        expect(again.textContent).not.toContain("waiting for you");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "shows the newer ask in place of the open one, from its first question with no answers",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const element = yield* show(double);
+        yield* double.commit([asking(three)]);
+        yield* settled(() => cardOf(element) !== null);
+        pick(element, "The cheap one");
+        yield* settled(() => false);
+        yield* double.commit([
+          asking([{ question: "Second ask?", options: [{ label: "Yes" }] }], true),
+        ]);
+        yield* settled(() => questionText(element) === "Second ask?");
+        const yes = element.querySelector('input[value="Yes"]') as unknown as HTMLInputElement;
+        expect(yes.checked).toBe(false);
+        expect(buttonNamed(element, "Next question")).toBeNull();
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "shows why the daemon refused an answer, keeps the card and the answers, and sends again on a retry",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const element = yield* show(double);
+        yield* double.commit([asking(one)]);
+        yield* settled(() => cardOf(element) !== null);
+        yield* double.replyNext({
+          _tag: "Refused",
+          reason: "replaced",
+          message: "Newer questions replaced these.",
+        });
+        yield* double.replyNext({ _tag: "Offline", reason: "pico/server stopped" });
+        pick(element, "The cheap one");
+        yield* settled(() => false);
+        press(element, "Send");
+        yield* settled(() => element.querySelector('[role="alert"]') !== null);
+        expect(element.querySelector('[role="alert"]')?.textContent).toBe(
+          "Newer questions replaced these.",
+        );
+        press(element, "Send");
+        yield* settled(
+          () =>
+            element.querySelector('[role="alert"]')?.textContent ===
+            "Not sent: pico/server stopped",
+        );
+        press(element, "Send");
+        yield* settled(() => double.answered.length === 3);
+        expect(double.answered.map(({ answers }) => answers)).toStrictEqual([
+          [{ pick: "The cheap one" }],
+          [{ pick: "The cheap one" }],
+          [{ pick: "The cheap one" }],
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "moves the focus to the question when it takes the place of a message field that had it, takes none otherwise, and gives it to the field when the user closes the card",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const element = yield* show(double);
+        yield* settled(() => messageField(element) !== null);
+        (messageField(element) as unknown as HTMLElement).focus();
+        yield* double.commit([asking(one)]);
+        yield* settled(() => cardOf(element) !== null);
+        yield* settled(() => dom.document.activeElement?.tagName === "H2");
+        expect(dom.document.activeElement?.textContent).toBe("Which model reviews commands?");
+
+        press(element, "Close the questions");
+        yield* settled(() => dom.document.activeElement === messageField(element));
+        expect(dom.document.activeElement).toBe(messageField(element));
+
+        const elsewhere = dom.document.createElement("input");
+        dom.document.body.append(elsewhere);
+        elsewhere.focus();
+        const other = yield* show(double);
+        yield* settled(() => other.textContent?.includes("waiting for you") === true);
+        elsewhere.focus();
+        yield* double.commit([asking([{ question: "Third?" }])]);
+        yield* settled(() => questionText(other) === "Third?");
+        yield* settled(() => false);
+        expect(dom.document.activeElement).toBe(elsewhere);
+        elsewhere.remove();
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("names every button and input and moves the focus to the new page", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const element = yield* show(double);
+      yield* double.commit([asking(three)]);
+      yield* settled(() => cardOf(element) !== null);
+      const nameless = [
+        ...(cardOf(element)?.querySelectorAll("button, input, [role='radio']") ?? []),
+      ]
+        .filter(
+          (each) =>
+            (each.getAttribute("aria-label") ?? "") === "" &&
+            (each.textContent ?? "") === "" &&
+            each.closest("label") === null,
+        )
+        .map((each) => each.outerHTML);
+      expect(nameless).toStrictEqual([]);
+      press(element, "Skip");
+      yield* settled(() => questionText(element) === "Show refused commands?");
+      yield* settled(() => dom.document.activeElement?.tagName === "H2");
+      expect(dom.document.activeElement?.textContent).toBe("Show refused commands?");
+    }).pipe(Effect.scoped),
+  );
+});

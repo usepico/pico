@@ -14,7 +14,7 @@ import {
   state,
 } from "../test/execution.ts";
 
-describe("the log of an execution", () => {
+describe("the page of an execution", () => {
   it.effect("draws the newest lines of a long log, and the earlier ones when asked", () =>
     Effect.gen(function* () {
       const { page } = yield* open(state(), longLog(1000));

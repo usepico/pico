@@ -214,13 +214,8 @@ catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "nam
 [[mutant]]
 id = 'host: a line of the message that looks like a frame names a plugin'
 file = 'packages/host/src/user-plugins/faults.ts'
-find = '''
-    if (!/^\s*at /u.test(line)) continue;
-    const end = location.exec(line);
-'''
-replace = '''
-    const end = location.exec(line);
-'''
+find = '  if (!/^\s*at /u.test(line)) return undefined;'
+replace = ''
 catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is looked for in lines that start with at, not in the message of the error" }
 
 [[mutant]]
@@ -240,6 +235,6 @@ catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is 
 [[mutant]]
 id = 'host: the frame of pico is read without the at async prefix removed'
 file = 'packages/host/src/user-plugins/faults.ts'
-find = 'body: line.slice(0, end.index).replace(/^\\s*at (?:async )?/u, ""),'
+find = 'body: line.slice(0, end.index).replace(/^\s*at (?:async )?/u, ""),'
 replace = 'body: line.slice(0, end.index),'
 catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "clears the loading plugin with a bare frame in the release and keeps it with one in its node_modules" }

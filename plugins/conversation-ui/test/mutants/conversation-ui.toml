@@ -1072,3 +1072,10 @@ file = 'plugins/conversation-ui/src/ui/title.ts'
 find = 'title: titleIn(held) ?? null'
 replace = 'title: titleIn(held) ?? ""'
 catcher = { test = 'plugins/conversation-ui/src/title.test.ts', title = 'is New session for a session without an input' }
+
+[[mutant]]
+id = 'conversation-ui: the title entry is a row'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = 'if (seed.kind === titleKind) continue;'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'shows nothing for the title entry pico/titles writes, whatever its data' }

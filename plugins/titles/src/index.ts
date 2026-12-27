@@ -2,13 +2,18 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Scope from "effect/Scope";
 import { Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
+import { ModelsApi } from "@usepico/models/api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import { TitlesApi } from "./api.ts";
+import { asking } from "./ask.ts";
 import { sharedLists } from "./list.ts";
+import { Settings } from "./settings.ts";
 
 export const titles = Plugin.define(TitlesApi, {
-  requires: [KernelApi, TranscriptApi],
-  setup: () =>
+  requires: [KernelApi, TranscriptApi, LoopApi, ModelsApi],
+  settings: Settings,
+  setup: (settings) =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
       const lists = yield* Deferred.make<Effect.Success<typeof sharedLists>>();
@@ -19,6 +24,11 @@ export const titles = Plugin.define(TitlesApi, {
             yield* Deferred.succeed(lists, yield* Scope.provide(sharedLists, scope));
           }),
         { stage: "init" },
+      );
+      yield* Hooks.on(
+        KernelApi.hooks.started,
+        () => Effect.asVoid(Effect.forkIn(asking(settings, scope), scope)),
+        { stage: "extend" },
       );
       return { list: { run: () => Deferred.await(lists) } };
     }),

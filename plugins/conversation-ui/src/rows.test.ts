@@ -223,6 +223,19 @@ describe("pico/conversation-ui's init handler", () => {
     ]);
   });
 
+  it("shows nothing for the title entry pico/titles writes, whatever its data", () => {
+    const entries = [
+      input(1, 0, "hi"),
+      entry(2, 0, "title", { title: "Greeting" }, "title"),
+      entry(3, 0, "title", { text: 3 }, "other"),
+      reply(4, 0, [{ type: "text", text: "hello" }]),
+    ];
+    expect(folded(entries).map(({ type }) => type)).toStrictEqual([
+      "pico/conversation-ui/user",
+      "pico/conversation-ui/assistant",
+    ]);
+  });
+
   it("gives each switch of the model a row in its place with the model and its effort, also one that changes only the effort, and none to the model the session was created with", () => {
     const sol = { provider: "fake", model: "sol" };
     const high = { ...sol, effort: "high" };

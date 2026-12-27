@@ -1,6 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { type Script } from "@usepico/kernel/testing";
+import { Actions } from "@usepico/kernel-api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import { create, delivering, door, remove, said, subscribed, type Titles } from "../test/lists.ts";
 import { asTitles, made, S1, S2, S3, scriptedModels, settle } from "../test/titles.ts";
 
@@ -72,6 +74,26 @@ describe("titles", () => {
         scene((doors, { seen, next }) =>
           Effect.gen(function* () {
             const before = seen.length;
+            yield* replaced("Fix the login");
+            yield* doors.sessions.open;
+            yield* next(own("Fix the login"));
+            yield* doors.tail.open;
+            yield* settle;
+            expect(titlesSince(seen, before)).toStrictEqual([["Fix the login", null]]);
+          }),
+        ),
+    );
+
+    it.effect(
+      "has its own title when the tail brings the title entry of the session it replaced after the sessions",
+      () =>
+        scene((doors, { seen, next }) =>
+          Effect.gen(function* () {
+            const before = seen.length;
+            yield* Actions.call(TranscriptApi.actions.write, {
+              session: S1,
+              entries: [{ kind: "title", key: "title", data: { title: "Dark mode" } }],
+            });
             yield* replaced("Fix the login");
             yield* doors.sessions.open;
             yield* next(own("Fix the login"));

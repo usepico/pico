@@ -30,6 +30,7 @@ const entry = (seq: number, kind: string, data: Entry["data"]): Entry =>
   Entry.make({ seq: Seq.make(seq), session, at: seq, kind, key: null, data });
 const input = (seq: number, text: string, more: { readonly notice?: true } = {}) =>
   entry(seq, "input", { from: "pico/server", text, ...more });
+const run = (seq: number) => entry(seq, "run-end", { _tag: "Done" });
 const model = entry(1, "model", { model: { provider: "acme", model: "d-1" } });
 
 const typed = (text: string) => (draft: Draft) => ({ ...draft, text });
@@ -114,6 +115,25 @@ describe("the title of a conversation's tab", () => {
         expect(titles).toStrictEqual(["Fix the login"]);
         yield* remove;
         expect(titles).toStrictEqual(["Fix the login", "Deleted session"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is the first line until the device holds the title entry, then that title, which later inputs and the draft leave",
+    () =>
+      Effect.gen(function* () {
+        const { titles, open, hold, update } = yield* tab;
+        yield* open;
+        const written = [model, input(2, "Why does login time out?"), run(3)];
+        yield* hold(written);
+        yield* hold([...written, entry(4, "title", { title: "Login timeouts" })]);
+        yield* hold([
+          ...written,
+          entry(4, "title", { title: "Login timeouts" }),
+          input(5, "And the retries?"),
+        ]);
+        yield* update(typed("what I type next"));
+        expect(titles).toStrictEqual(["Why does login time out?", "Login timeouts"]);
       }).pipe(Effect.scoped),
   );
 

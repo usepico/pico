@@ -16,8 +16,10 @@ import { InputId, LoopApi } from "@usepico/loop/api";
 import { fable } from "@usepico/models/testing";
 import { titles } from "@usepico/titles";
 import { TitlesApi } from "@usepico/titles/api";
+import type { ModelRef } from "@usepico/models/api";
+import { ServerApi } from "@usepico/server/api";
 import { transcript } from "@usepico/transcript";
-import { SessionId, type TranscriptApi } from "@usepico/transcript/api";
+import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 
 export { tempDir } from "@usepico/kernel/testing";
 export { scriptedModels } from "@usepico/models/testing";
@@ -40,6 +42,7 @@ export interface Options {
     Hooks | Uses<typeof TitlesApi.name> | Uses<typeof TranscriptApi.name>
   >;
   readonly transcript?: typeof transcript;
+  readonly settings?: { readonly model?: ModelRef };
 }
 
 // Runs script on a kernel with pico/transcript, models, pico/loop and pico/titles, in dir or a temp
@@ -50,7 +53,7 @@ export const asTitles = <A>(models: Models, script: Script<A>, options: Options 
       ["transcript", options.transcript ?? transcript],
       ["models", models.definition, models.settings],
       ["loop", loop],
-      ["titles", titles],
+      ["titles", titles, options.settings ?? {}],
     ],
     script,
     {
@@ -71,3 +74,57 @@ export const onActionCall = <R extends HandlerServices | KernelService | Uses<st
 
 export const made = (id: SessionId) =>
   Actions.call(LoopApi.actions.create, { id, cwd: "/tmp/w", model: fable });
+
+let written = 0;
+
+// What a client of pico/server and pico/loop leave in a session: an input, then runs that each end as
+// given with the text of the replies they made, written straight to the transcript.
+export const client = (session: SessionId, text: string, from: string = ServerApi.name) =>
+  Actions.call(TranscriptApi.actions.write, {
+    session,
+    entries: [
+      {
+        kind: "input",
+        key: `01KDVDNC${String((written += 1)).padStart(18, "0")}`,
+        data: { from, text },
+      },
+    ],
+  });
+
+type RunEnd = "Done" | "Interrupted";
+
+export const run = (
+  session: SessionId,
+  replies: ReadonlyArray<string | null>,
+  end: RunEnd = "Done",
+) =>
+  Actions.call(TranscriptApi.actions.write, {
+    session,
+    entries: [
+      { kind: "run-start", data: {} },
+      ...replies.map((said) => ({
+        kind: "model-result",
+        data: {
+          _tag: "Reply",
+          model: fable,
+          content:
+            said === null
+              ? [{ type: "call", id: "call_1", name: "shell", input: {} }]
+              : [{ type: "text", text: said }],
+          stop: "end",
+          usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+          seen: 1,
+        },
+      })),
+      { kind: "run-end", data: { _tag: end } },
+    ],
+  });
+
+export const storedTitles = (session: SessionId) =>
+  Effect.map(
+    Actions.call(TranscriptApi.actions.read, {
+      session,
+      where: { _tag: "In", field: "kind", values: ["title"] },
+    }),
+    ({ entries }) => entries,
+  );

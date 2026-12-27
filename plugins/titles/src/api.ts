@@ -2,6 +2,8 @@ import * as Schema from "effect/Schema";
 import { Action, Plugin } from "@usepico/kernel-api";
 import { SessionId } from "@usepico/transcript/api";
 
+export { titleKind } from "./entry.ts";
+export { requestText, titleFrom } from "./prompt.ts";
 export { titleIn, titleOf } from "./title.ts";
 
 export const TitlesApi = Plugin.api("pico/titles", {

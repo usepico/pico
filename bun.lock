@@ -684,12 +684,13 @@
       "dependencies": {
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/server": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
-        "@usepico/models": "workspace:*",
       },
     },
     "plugins/tools": {

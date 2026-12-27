@@ -251,3 +251,17 @@ file = 'plugins/automation/src/index.ts'
 find = 'return Stream.concat(Stream.succeed([]), Stream.never);'
 replace = 'return Stream.succeed([]);'
 catcher = { test = 'plugins/automation/src/feed.test.ts', title = 'lists the executions of one automation only, and still lists old ones when none is registered' }
+
+[[mutant]]
+id = 'automation feed: a registration with a label function is refused'
+file = 'plugins/automation/src/registration.ts'
+find = '(payload: object) => unknown => Predicate.isFunction(value)'
+replace = '(payload: object) => unknown => false'
+catcher = { test = 'plugins/automation/src/label.test.ts', title = 'is made from the payload when a start, a cron run and a child save it' }
+
+[[mutant]]
+id = 'automation feed: an execution has no error line column'
+file = 'plugins/automation/src/migrations/0001-automation.ts'
+find = 'error_line TEXT,'
+replace = ''
+catcher = { test = 'plugins/automation/src/label.test.ts', title = 'is one bounded line for a declared error and a thrown one, while get has all of it' }

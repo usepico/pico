@@ -105,6 +105,13 @@ replace = 'after: first.seq,'
 catcher = { test = 'plugins/titles/src/list.test.ts', title = 'has no title while its inputs are notices, and the title of the input after them' }
 
 [[mutant]]
+id = 'titles: a session takes its title from the input the tail brings, which may be that of a session it replaced'
+file = 'plugins/titles/src/list.ts'
+find = 'inputsOf(held, event.entry.session),'
+replace = 'Effect.succeed(titleIn([event.entry]) === undefined ? held : new Map(held).set(event.entry.session, { first: event.entry.seq, title: titleIn([event.entry]) })),'
+catcher = { test = 'plugins/titles/src/list.test.ts', title = 'has no title when it has no input and the tail brings the input of the session it replaced' }
+
+[[mutant]]
 id = 'titles: titles repeats a list that did not change'
 file = 'plugins/titles/src/list.ts'
 find = 'Stream.changes(Stream.retry(Stream.repeat(round, everySecond), everySecond))'

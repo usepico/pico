@@ -88,7 +88,8 @@ const door = () => {
   };
 };
 
-// pico/transcript, except that its sessions and tail streams read only while their doors are open.
+// pico/transcript, except that its sessions and tail streams read only while their doors are open, and
+// the tail also hands on an entry it has read only while its door is open.
 const delivering = (
   doors: Record<"sessions" | "tail", ReturnType<typeof door>>,
   base: typeof transcript = transcript,
@@ -109,7 +110,11 @@ const delivering = (
         run: (request, call) =>
           Effect.map(handlers.tail.run(request, call), (stream) =>
             Stream.transformPull(stream, (pull) =>
-              Effect.succeed(Effect.andThen(doors.tail.pass(undefined), pull)),
+              Effect.succeed(
+                Effect.tap(Effect.andThen(doors.tail.pass(undefined), pull), () =>
+                  doors.tail.pass(undefined),
+                ),
+              ),
             ),
           ),
       },
@@ -236,6 +241,7 @@ describe("titles", () => {
         doors: Record<"sessions" | "tail", ReturnType<typeof door>>,
         lists: Effect.Success<typeof subscribed>,
       ) => Script<void>,
+      before: string | null = "Add a dark mode",
     ) =>
       Effect.gen(function* () {
         const doors = { sessions: door(), tail: door() };
@@ -243,12 +249,12 @@ describe("titles", () => {
           yield* scriptedModels,
           Effect.gen(function* () {
             yield* create(S1);
-            yield* said(S1, "Add a dark mode");
+            if (before !== null) yield* said(S1, before);
             const lists = yield* subscribed;
-            yield* lists.next([{ session: S1, title: "Add a dark mode" }]);
+            yield* lists.next([{ session: S1, title: before }]);
             yield* Effect.all([doors.sessions.shut, doors.tail.shut]);
             yield* create(S3);
-            yield* lists.next(own("Add a dark mode"));
+            yield* lists.next(own(before));
             yield* settle;
             yield* script(doors, lists);
           }),
@@ -346,6 +352,34 @@ describe("titles", () => {
           }),
         ),
     );
+
+    for (const [name, text, notice] of [
+      ["has no input", null, undefined],
+      ["has only a notice for an input", "Job 7 is done", true],
+    ] as const) {
+      it.effect(
+        `has no title when it ${name} and the tail brings the input of the session it replaced`,
+        () =>
+          scene(
+            (doors, { seen, next }) =>
+              Effect.gen(function* () {
+                const before = seen.length;
+                yield* said(S1, "Add a dark mode");
+                yield* remove(S1);
+                yield* create(S1);
+                if (text !== null) yield* said(S1, text, notice);
+                yield* doors.sessions.open;
+                yield* settle;
+                yield* doors.tail.open;
+                yield* settle;
+                expect(titlesSince(seen, before)).toStrictEqual([]);
+                yield* said(S1, "Fix the login");
+                yield* next(own("Fix the login"));
+              }),
+            null,
+          ),
+      );
+    }
 
     it.effect(
       "does not list a session whose input the tail brings after the sessions saw it deleted",
@@ -577,19 +611,29 @@ describe("titles", () => {
             Effect.gen(function* () {
               const lost = yield* Deferred.make<void, ActionFailed>();
               let runs = 0;
+              const endsFirst = <A, R>(
+                which: typeof name,
+                stream: Stream.Stream<A, ActionFailed, R>,
+              ) =>
+                which === name && (runs += 1) === 1
+                  ? Stream.interruptWhen(stream, Deferred.await(lost))
+                  : stream;
               const ending: typeof transcript = {
                 ...transcript,
                 setup: (settings) =>
                   Effect.map(transcript.setup(settings), (handlers) => ({
                     ...handlers,
-                    [name]: {
-                      run: (request: never, call: never) =>
-                        Effect.map(handlers[name].run(request, call), (stream) => {
-                          runs += 1;
-                          return runs === 1
-                            ? Stream.interruptWhen(stream as never, Deferred.await(lost))
-                            : stream;
-                        }),
+                    sessions: {
+                      run: (request, call) =>
+                        Effect.map(handlers.sessions.run(request, call), (stream) =>
+                          endsFirst("sessions", stream),
+                        ),
+                    },
+                    tail: {
+                      run: (request, call) =>
+                        Effect.map(handlers.tail.run(request, call), (stream) =>
+                          endsFirst("tail", stream),
+                        ),
                     },
                   })),
               };

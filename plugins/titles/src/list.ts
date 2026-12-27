@@ -57,14 +57,21 @@ const sessionsAfter = (held: Sessions, ids: ReadonlyArray<SessionId>) =>
     return next;
   });
 
-const withInput = (held: Sessions, entry: Entry): Sessions => {
-  const kept = held.get(entry.session);
-  if (kept === undefined || kept.title !== undefined) return held;
-  const title = titleIn([entry]);
-  const first = kept.first ?? entry.seq;
-  if (title === undefined && first === kept.first) return held;
-  return new Map(held).set(entry.session, { first, title });
-};
+// An input of a session that has no title yet only says that its inputs may have changed. They are read
+// as they are now, since the entry can belong to a session that was deleted and made again under its id.
+const inputsOf = (held: Sessions, session: SessionId) =>
+  Effect.gen(function* () {
+    const kept = held.get(session);
+    if (kept === undefined || kept.title !== undefined) return held;
+    const [first] = yield* Actions.call(TranscriptApi.actions.first, {
+      sessions: [session],
+      kind: "input",
+    });
+    const now = yield* titled(first);
+    return now.first === kept.first && now.title === kept.title
+      ? held
+      : new Map(held).set(session, now);
+  });
 
 const listOf = (held: Sessions) =>
   [...held].map(([session, { title }]) => ({ session, title: title ?? null }));
@@ -95,8 +102,10 @@ const round = Stream.unwrap(
             );
           }
           if (held === undefined) return Effect.succeed([held, []] as const);
-          const next = withInput(held, event.entry);
-          return Effect.succeed([next, next === held ? [] : [listOf(next)]] as const);
+          return Effect.map(
+            inputsOf(held, event.entry.session),
+            (next) => [next, next === held ? [] : [listOf(next)]] as const,
+          );
         },
       ),
     );

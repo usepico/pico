@@ -262,7 +262,7 @@ find = '''
                       return yield* new Refused({ why: "its session was deleted" });
 '''
 replace = ''
-catcher = { test = 'plugins/fetch/src/downloads.test.ts', title = 'stay gone when a download still under way outlives the delete, and a new session with that id keeps files again' }
+catcher = { test = 'plugins/fetch/src/downloads.test.ts', title = 'stay gone when a download still under way outlives the delete' }
 
 [[mutant]]
 id = 'fetch: indented JSON keeps the line it was sent on'

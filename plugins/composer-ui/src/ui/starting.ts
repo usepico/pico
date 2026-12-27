@@ -11,6 +11,7 @@ import { type FailedSend, failedSend } from "./draft.ts";
 
 const refusals = {
   SessionDeleted: "pico deleted this session.",
+  NotStored: "this device cannot store the message, so it was not sent. Retry sends it again.",
   WorkspaceNotFound: "this workspace no longer exists. Choose another one, then retry.",
   WorkspaceArchived: "this workspace is archived. Choose another one, then retry.",
   SessionInOtherWorkspace:
@@ -38,7 +39,7 @@ export const makeStart = Effect.gen(function* () {
       const again = Effect.gen(function* () {
         if (!mayMove) return yield* refused(refusals.SessionDeleted);
         const to = yield* drafts.move(session, SessionId.make(yield* newUlid));
-        if (to === session) return yield* refused(refusals.SessionDeleted);
+        if (to === session) return yield* refused(refusals.NotStored);
         return yield* go(to, mayMove);
       });
       const { workspace, model } = start;

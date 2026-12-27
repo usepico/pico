@@ -1,12 +1,16 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Exit from "effect/Exit";
-import { Actions, Hooks, KernelApi } from "@usepico/kernel-api";
+import { Actions, Hooks } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { WorkspaceId, WorkspacesApi } from "@usepico/workspaces/api";
 import {
   asUi,
   create,
+  fable,
   isDirectory,
   list,
   S1,
@@ -169,40 +173,45 @@ describe("after a restart", () => {
   );
 
   it.effect(
-    "takes the session out of the workspace again when the session is deleted while open joins it, so a create that answers Deleted leaves no row",
+    "answers SessionDeleted, and leaves no row, for a session whose delete has run the workspaces' hook and not yet pico/transcript's",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
-        let asked = 0;
-        const deleting = Hooks.on(
-          KernelApi.hooks["action-call"],
-          (value) =>
-            Effect.gen(function* () {
-              if (value.call.action !== TranscriptApi.actions["was-deleted"].name) return value;
-              asked += 1;
-              if (asked === 2) {
-                yield* Actions.call(TranscriptApi.actions.create, { id: S1, cwd: "/tmp/w" });
-                yield* Actions.call(TranscriptApi.actions.delete, { session: S1 });
-              }
-              return value;
-            }),
-          { stage: "init" },
+        const entered = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const pausing = Hooks.on(
+          LoopApi.hooks.deleted,
+          (deleted) =>
+            Effect.as(
+              Effect.andThen(Deferred.succeed(entered, undefined), Deferred.await(release)),
+              deleted,
+            ),
+          { stage: "filter" },
         );
         const seen = yield* asUi(
           dir,
           () =>
             Effect.gen(function* () {
               const w1 = yield* create("one", []);
-              return { answer: yield* open(w1, S1), workspace: yield* of(S1) };
+              yield* Actions.call(LoopApi.actions.create, {
+                id: S1,
+                cwd: "/tmp/w",
+                model: fable,
+              });
+              yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
+              const deleting = yield* Effect.forkChild(
+                Actions.call(LoopApi.actions.delete, { session: S1 }),
+              );
+              yield* Deferred.await(entered);
+              const during = yield* open(w1, S1);
+              yield* Deferred.succeed(release, undefined);
+              yield* Fiber.join(deleting);
+              return { during, workspace: yield* of(S1) };
             }),
           {},
-          deleting,
+          pausing,
         );
-        expect({ ...seen, asked }).toStrictEqual({
-          answer: { _tag: "SessionDeleted" },
-          workspace: null,
-          asked: 2,
-        });
+        expect(seen).toMatchObject({ during: { _tag: "SessionDeleted" }, workspace: null });
       }).pipe(Effect.scoped),
   );
 });

@@ -376,7 +376,7 @@ id = "ledger: a version of the reader's session names it"
 file = 'plugins/fold/src/index.ts'
 find = '...(found.session === session ? {} : { session: found.session }),'
 replace = 'session: found.session,'
-catcher = { test = 'plugins/fold/src/read.test.ts', title = 'reads as not found when the start-up sweep fails' }
+catcher = { test = 'plugins/fold/src/read.test.ts', title = 'read a version without a body as its key and summary, a version of a session created before' }
 
 [[mutant]]
 id = 'ledger: the rule leaves out ledger_search'

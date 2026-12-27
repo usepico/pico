@@ -386,6 +386,32 @@ describe("the draft of a session that pico deleted before its first message got 
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "fails the message, with a reason about the device and none about a deletion, when the device cannot store the move, and Retry sends it once the device can",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* picoWith([newDraft(s, "hello")]);
+        yield* pico.remove(s);
+        yield* pico.noRoom(true);
+        const { element, field } = yield* pico.window.show(s);
+        pressEnter(field, {});
+        yield* settled(() => unsent(element).length === 1);
+        expect(unsent(element)[0]?.lines).toStrictEqual([
+          "Sending failed: this device cannot store the message, so it was not sent. Retry sends it again.",
+          "hello",
+        ]);
+        expect(pico.sent).toStrictEqual([]);
+        expect((yield* pico.drafts.of(s)).session).toBe(s);
+        expect([...pico.sessions.keys()]).toStrictEqual([]);
+
+        yield* pico.noRoom(false);
+        click(element, '[aria-label="Unsent message"] button');
+        yield* settled(() => pico.sent.length === 1);
+        expect(pico.sent[0]?.session).not.toBe(s);
+        expect(unsent(element)).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("is not sent, and keeps its id, when pico lists no session for it", () =>
     Effect.gen(function* () {
       const id = InputId.make("01KDVDNAZ9GMVY4WD7SY5WV001");

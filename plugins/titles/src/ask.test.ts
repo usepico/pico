@@ -7,18 +7,20 @@ import { warningsInto } from "@usepico/kernel/testing";
 import { LoopApi } from "@usepico/loop/api";
 import { fable, nextRequest, reply, text } from "@usepico/models/testing";
 import { transcript } from "@usepico/transcript";
-import { TranscriptApi } from "@usepico/transcript/api";
+import { type Seq, TranscriptApi } from "@usepico/transcript/api";
 import { remove, subscribed } from "../test/lists.ts";
 import {
   asTitles,
   client,
   completionsOf,
+  lastSeq,
   made,
   onActionCall,
   run,
   S1,
   S2,
   S3,
+  rewind,
   scriptedModels,
   settle,
   storedTitles,
@@ -453,6 +455,49 @@ describe("titles written by a model", () => {
                   ? Effect.suspend(() => {
                       armed = false;
                       return Effect.as(client(S1, "And the retries?"), value);
+                    })
+                  : Effect.succeed(value),
+              ),
+          },
+        );
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("stores nothing when the first input is rewound just before the write", () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        let armed = false;
+        let first: Seq | undefined;
+        yield* asTitles(
+          models,
+          Effect.gen(function* () {
+            yield* made(S1);
+            yield* client(S1, "Why does login time out?");
+            first = yield* lastSeq(S1);
+            yield* run(S1, ["The pool is full"]);
+            const request = yield* nextRequest(models);
+            armed = true;
+            yield* reply(request, text("Login timeouts"));
+            yield* settle;
+            expect(yield* storedTitles(S1)).toStrictEqual([]);
+            // The rewound input is the one the title came from, so the next exchange gets its own.
+            yield* client(S1, "Why is the pool full?");
+            yield* run(S1, ["Too many open connections"]);
+            const next = yield* nextRequest(models);
+            expect(asked(next)).toContain("Why is the pool full?");
+          }),
+          {
+            more: () =>
+              onActionCall((value) =>
+                armed &&
+                value.call.by === "pico/titles" &&
+                value.call.action === TranscriptApi.actions.write.name
+                  ? Effect.suspend(() => {
+                      armed = false;
+                      return Effect.as(
+                        first === undefined ? Effect.void : rewind(S1, first),
+                        value,
+                      );
                     })
                   : Effect.succeed(value),
               ),

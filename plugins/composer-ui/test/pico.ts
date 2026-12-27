@@ -96,7 +96,17 @@ export const picoWith = (given: ReadonlyArray<Draft>) =>
         })) as never,
       subscribe: (() => SubscriptionRef.changes(listed)) as never,
     });
-    const context = yield* Layer.build(memoryDrafts(given));
+    const memory = yield* Layer.build(memoryDrafts(given));
+    let noRoom = false;
+    // Drafts of a device that cannot store a move while noRoom holds.
+    const own = Context.get(memory, Drafts);
+    const context = Context.make(
+      Drafts,
+      Drafts.of({
+        ...own,
+        move: (from, to) => (noRoom ? Effect.succeed(from) : own.move(from, to)),
+      }),
+    );
     return {
       ...double,
       sessions,
@@ -106,13 +116,15 @@ export const picoWith = (given: ReadonlyArray<Draft>) =>
       // Stops pico/transcript/sessions from telling of the sessions made from now on, as a window that
       // is cut off from pico does not hear of them.
       unlist: Effect.sync(() => void (listing = false)),
+      // The device cannot store a draft's move while on.
+      noRoom: (on: boolean) => Effect.sync(() => void (noRoom = on)),
       // Deletes the session in pico, as a second window can, so pico answers its id as deleted from then on.
       remove: (session: SessionId) =>
         Effect.sync(() => {
           sessions.delete(session);
           deleted.add(session);
         }),
-      drafts: Context.get(context, Drafts),
+      drafts: own,
       window: yield* openWindow({ ...double, daemon }, undefined, Layer.succeedContext(context)),
       // The next call of the action reaches pico, and its answer is lost.
       cutAfter: (name: string) => Effect.sync(() => void (cut = name)),

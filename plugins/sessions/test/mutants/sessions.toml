@@ -414,7 +414,7 @@ id = "sessions: a new session with a deleted child's id is the old parent's chil
 file = 'plugins/sessions/src/rows.ts'
 find = '      return first !== undefined && (newest === undefined || first <= newest);'
 replace = '      return first !== undefined;'
-catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'forgets its parent, so a new session with its id is no child of that parent' }
+catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'forgets its parent, so a message to it is refused and its parent archives' }
 
 [[mutant]]
 id = "sessions: a child gets a message its parent sent before the parent was archived"
@@ -691,7 +691,7 @@ id = "sessions: a parent's children keep a child whose session is gone"
 file = 'plugins/sessions/src/rows.ts'
 find = 'Effect.map(rowOf(child, gone), (row) => row !== undefined)),'
 replace = 'Effect.map(rowOf(child, gone), (row) => row !== null)),'
-catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'forgets its parent, so a new session with its id is no child of that parent' }
+catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'forgets its parent, so a message to it is refused and its parent archives' }
 
 [[mutant]]
 id = "sessions: a child's id does not carry its spawn time"

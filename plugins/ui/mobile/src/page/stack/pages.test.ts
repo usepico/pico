@@ -220,6 +220,28 @@ describe("the phone's stack of pages", () => {
   );
 
   it.effect(
+    "shows each page of drafts that moved one after the other, also through two moves of one",
+    () =>
+      Effect.gen(function* () {
+        const phone = yield* show;
+        const id = (n: number) => SessionId.make(`01KDVDNA006WS0A7AS7VS1T4T${n}`);
+        for (const n of [1, 2, 3]) yield* phone.open(item(id(n)));
+        for (const n of [1, 2, 3]) {
+          yield* phone.drafts.update(id(n), (draft) => ({ ...draft, text: "hello" }));
+          yield* phone.drafts.move(id(n), id(n + 3));
+        }
+        yield* phone.drafts.move(id(4), id(7));
+        yield* stored((json) => [7, 5, 6].every((n) => json.includes(id(n))));
+        expect(phone.told.at(-1)?.near.map(({ props }) => props)).toStrictEqual([
+          { id: id(6) },
+          { id: id(5) },
+          { id: id(7) },
+          {},
+        ]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
     "offers in the menu what the plugins list, without the session list it opens from",
     () =>
       Effect.gen(function* () {

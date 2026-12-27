@@ -1253,15 +1253,16 @@ id = "desktop window: a tab that follows its draft loses the focus"
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
 find = '''
     field?.focus();
-    return field !== null && document.activeElement === field;
-  }).pipe(
-    Effect.repeat({ until: (done) => done, schedule: Schedule.spaced("20 millis") }),
-    Effect.timeoutOption("2 seconds"),
+    if (
 '''
 replace = '''
-    return field !== null && document.activeElement === field;
-  }).pipe(
-    Effect.repeat({ until: (done) => done, schedule: Schedule.spaced("20 millis") }),
-    Effect.timeoutOption("2 seconds"),
+    if (
 '''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = "keeps the focus in the field of the tab that had it" }
+
+[[mutant]]
+id = "desktop window: the tabs do not follow the drafts that move"
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = 'yield* Effect.forkScoped(followDrafts({ spaces: () => spaces, titles, roots, save }));'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = "shows the draft at its new id in the place it had, saves that layout, and leaves the other tabs as they are" }

@@ -1,5 +1,5 @@
 import * as Context from "effect/Context";
-import type * as Effect from "effect/Effect";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as Stream from "effect/Stream";
 import * as UiSchema from "effect/ui/UiSchema";
@@ -47,16 +47,19 @@ export const Draft = Schema.Struct({
   images: Schema.Array(DraftImage),
   // Sent from the field, in the order of sending, and not known to be in the session.
   messages: Schema.Array(DraftMessage),
-  // The id the draft had before pico refused it as a deleted session's, set by Drafts.move.
-  from: Schema.optionalKey(SessionId),
+  // Every id the draft had before Drafts.move gave it this one, the oldest first.
+  earlier: Schema.optionalKey(Schema.Array(SessionId)),
 });
 export type Draft = typeof Draft.Type;
 
-// The id a session's draft has now: the one that holds it in from, followed along each move.
-export const headOf = (drafts: ReadonlyArray<Draft>, session: SessionId): SessionId => {
-  const next = drafts.find((draft) => draft.from === session);
-  return next === undefined ? session : headOf(drafts, next.session);
-};
+// The id a session's draft has now, which is the session itself for one that never moved.
+export const headOf = (drafts: ReadonlyArray<Draft>, session: SessionId): SessionId =>
+  drafts.find((draft) => draft.earlier?.includes(session) === true)?.session ?? session;
+
+export interface Move {
+  readonly from: SessionId;
+  readonly to: SessionId;
+}
 
 // Whether the user has put nothing in it yet; spaces alone are nothing.
 export const isBlank = ({ text, images, messages }: Draft) =>
@@ -110,8 +113,12 @@ export class Drafts extends Context.Service<
     // Gives the draft of from the id to, one write on the device that also moves its images, for when
     // pico/loop/create or pico/workspaces/open refuses from as a deleted session's. Answers the id the
     // draft has after it: to, or the id an earlier move gave, so that every message of the draft moves
-    // once. Until the draft is gone, of, update, attach, image and discard take from for its draft.
+    // once; answers from, moving nothing, when the device cannot store the move. Every other operation
+    // of Drafts takes any id the draft had for its draft, for as long as the draft exists.
     readonly move: (from: SessionId, to: SessionId) => Effect.Effect<SessionId>;
+    // Every move, in the order they were made, each once, also those a draft was moved by before the
+    // window started. A reader that is busy loses none.
+    readonly moves: Stream.Stream<Move>;
     // Tells which model the user chose, in a draft or in a session.
     readonly chose: (model: ModelRef) => Effect.Effect<void>;
     // Takes away a draft with a start, unless a message of it is on its way, and answers whether restore
@@ -122,3 +129,21 @@ export class Drafts extends Context.Service<
     readonly discarded: Stream.Stream<ReadonlyArray<Draft>>;
   }
 >()("pico/ui/Drafts") {}
+
+type DraftsShape = Context.Service.Shape<typeof Drafts>;
+
+// Gives each operation that takes a session the id its draft has now, so that no operation answers for
+// an id the draft left. An implementation passes its own operations, which then only meet current ids.
+export const atHead = (
+  resolve: (session: SessionId) => SessionId,
+  drafts: DraftsShape,
+): DraftsShape => ({
+  ...drafts,
+  of: (session) => Effect.suspend(() => drafts.of(resolve(session))),
+  update: (session, change) => Effect.suspend(() => drafts.update(resolve(session), change)),
+  attach: (session, files) => Effect.suspend(() => drafts.attach(resolve(session), files)),
+  image: (session, image) => Effect.suspend(() => drafts.image(resolve(session), image)),
+  begin: (session, workspace) => Effect.suspend(() => drafts.begin(resolve(session), workspace)),
+  discard: (session) => Effect.suspend(() => drafts.discard(resolve(session))),
+  restore: (session) => Effect.suspend(() => drafts.restore(resolve(session))),
+});

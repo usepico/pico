@@ -103,4 +103,33 @@ describe("a tab of a draft that moved to another id", () => {
       expect(window.container.contains(document.activeElement)).toBe(true);
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
+
+  it.effect(
+    "follows each of several moves made while it is busy with the first, and one of an id that is no longer a draft's, also through two moves",
+    () =>
+      Effect.gen(function* () {
+        const context = yield* Layer.build(memoryDrafts());
+        const drafts = Context.get(context, Drafts);
+        const window = yield* showWith(
+          (plugins) => Stream.make(plugins),
+          Layer.succeedContext(context),
+        );
+        const ids = [1, 2, 3].map((n) => SessionId.make(`01KDVDNA006WS0A7AS7VS1T4T${n}`));
+        const next = [4, 5, 6].map((n) => SessionId.make(`01KDVDNA006WS0A7AS7VS1T4T${n}`));
+        const last = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T7");
+        for (const id of ids) yield* open(window.requests, id);
+        yield* settled(() => shownIn(window.container).panels[0]?.length === 3);
+        for (const [at, id] of ids.entries()) {
+          yield* drafts.begin(id, workspace);
+          yield* drafts.move(id, next[at] ?? id);
+        }
+        yield* drafts.move(next[0] ?? old, last);
+        yield* drafts.discard(next[2] ?? old);
+        yield* settled(() => (window.container.textContent ?? "").includes(`Hello ${last}`));
+        yield* settled(() => (window.container.textContent ?? "").includes(`Hello ${next[1]}`));
+        yield* settled(() => (window.container.textContent ?? "").includes(`Hello ${next[2]}`));
+        const text = window.container.textContent ?? "";
+        expect(ids.some((id) => text.includes(`Hello ${id}`))).toBe(false);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
 });

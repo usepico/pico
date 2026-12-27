@@ -70,7 +70,7 @@ export const titlesAfter = (
   const kept = new Map(
     [...before.titles].filter(
       ([id, { sending }]) =>
-        sending !== null && !isOver(id) && !drafts.some(({ from }) => from === id),
+        sending !== null && !isOver(id) && !drafts.some(({ earlier }) => earlier?.includes(id)),
     ),
   );
   for (const draft of drafts) kept.set(draft.session, draftTitle(draft, kept.get(draft.session)));
@@ -133,7 +133,7 @@ export const draftNodes = (
     const draft = drafts.find(({ session }) => session === node.id);
     return (
       (draft === undefined ? node.sending : draft.start === null) &&
-      !drafts.some(({ from }) => from === node.id) &&
+      !drafts.some(({ earlier }) => earlier?.includes(node.id)) &&
       !gone.has(node.id) &&
       (lists === null || !isListed(lists, node))
     );

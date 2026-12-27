@@ -215,25 +215,22 @@ export const showStack = (
     // A page of a draft that moved to another id shows the draft at its new id, also when the app was
     // closed between the move and the write of the stack.
     yield* Effect.forkScoped(
-      Stream.runForEach(drafts.all, (all) =>
+      Stream.runForEach(drafts.moves, ({ from, to }) =>
         Effect.gen(function* () {
-          for (const { session, from } of all) {
-            if (from === undefined) continue;
-            const pages = stack.map((page) => ({ page, tab: followed(page.tab, from, session) }));
-            if (pages.every(({ tab }) => tab === undefined)) continue;
-            const [first, ...rest] = pages.map(({ page, tab }) =>
-              tab === undefined ? page : { id: page.id, tab },
-            );
-            if (first === undefined) continue;
-            stack = [first, ...rest];
-            for (const { page, tab } of pages) {
-              if (tab === undefined) continue;
-              tabTitles.show(page.id, tab);
-              yield* roots.show(page.id, tab);
-            }
-            store.save(stack.slice(1).map(({ tab }) => tab));
-            tell();
+          const pages = stack.map((page) => ({ page, tab: followed(page.tab, from, to) }));
+          if (pages.every(({ tab }) => tab === undefined)) return;
+          const [first, ...rest] = pages.map(({ page, tab }) =>
+            tab === undefined ? page : { id: page.id, tab },
+          );
+          if (first === undefined) return;
+          stack = [first, ...rest];
+          for (const { page, tab } of pages) {
+            if (tab === undefined) continue;
+            tabTitles.show(page.id, tab);
+            yield* roots.show(page.id, tab);
           }
+          store.save(stack.slice(1).map(({ tab }) => tab));
+          tell();
         }),
       ),
     );

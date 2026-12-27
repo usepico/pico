@@ -317,6 +317,7 @@ describe("which exchange of a session is titled", () => {
             expect(yield* Actions.call(LoopApi.actions.delete, { session: S1 })).toStrictEqual({
               _tag: "Deleted",
             });
+            expect(models.interrupted).toHaveLength(1);
             yield* reply(request, text("Login timeouts"));
             yield* settle;
             expect(yield* completionsOf(S1)).toStrictEqual([]);

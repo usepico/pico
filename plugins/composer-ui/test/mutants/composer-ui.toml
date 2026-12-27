@@ -844,6 +844,13 @@ catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "is sent 
 [[mutant]]
 id = "composer-ui: the draft of a moved session is found by its old id only"
 file = 'plugins/ui/src/drafts.ts'
-find = 'return next === undefined ? session : headOf(drafts, next.session);'
-replace = 'return session;'
+find = 'draft.earlier?.includes(session) === true'
+replace = 'false'
 catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "is sent by one Retry as one message of a new session with its image, model and workspace, and the tab that showed it shows it, with nothing about a deletion" }
+
+[[mutant]]
+id = "composer-ui: a move the device could not store sends the message"
+file = 'plugins/composer-ui/src/ui/starting.ts'
+find = 'if (to === session) return yield* refused(refusals.NotStored);'
+replace = 'if (to === session) return session;'
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "fails the message, with a reason about the device and none about a deletion, when the device cannot store the move, and Retry sends it once the device can" }

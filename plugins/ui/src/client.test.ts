@@ -19,6 +19,7 @@ it("gives a plugin's front-end code Daemon, Drafts with what they hold, Entries 
     "Theme",
     "UiHook",
     "UiPlugin",
+    "atHead",
     "draftTitle",
     "headOf",
     "isBlank",

@@ -520,7 +520,7 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'returns to
 id = "workspaces-ui: the row of the id a draft moved from stays"
 file = 'plugins/workspaces-ui/src/tree.ts'
 find = '''
-      !drafts.some(({ from }) => from === node.id) &&
+      !drafts.some(({ earlier }) => earlier?.includes(node.id)) &&
 '''
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one row, with its title, before, while and after it moves to another id" }

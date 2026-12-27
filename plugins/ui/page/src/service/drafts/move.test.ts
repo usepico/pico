@@ -1,11 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
-import * as Context from "effect/Context";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as SqlClient from "effect/sql/SqlClient";
+import * as Fiber from "effect/Fiber";
+import * as Stream from "effect/Stream";
 import { SessionId } from "@usepico/transcript/api";
-import { deviceDbAt } from "@usepico/ui-page/testing";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import {
   allOf,
@@ -38,9 +35,9 @@ describe("a draft that moves to another id", () => {
         expect(yield* drafts.move(s1, s2)).toBe(s2);
         expect(yield* drafts.move(s1, s3)).toBe(s2);
         const now = yield* allOf(window);
-        expect(now?.map(({ session, from, text }) => ({ session, from, text }))).toStrictEqual([
-          { session: s2, from: s1, text: "hello" },
-        ]);
+        expect(
+          now?.map(({ session, earlier, text }) => ({ session, earlier, text })),
+        ).toStrictEqual([{ session: s2, earlier: [s1], text: "hello" }]);
         expect(yield* drafts.update(s1, typed("hello again"))).toMatchObject({
           session: s2,
           text: "hello again",
@@ -54,45 +51,116 @@ describe("a draft that moves to another id", () => {
 
         const next = yield* openDrafts(file);
         const [draft] = (yield* allOf(next)) ?? [];
-        expect(draft).toMatchObject({ session: s2, from: s1, text: "hello again" });
+        expect(draft).toMatchObject({ session: s2, earlier: [s1], text: "hello again" });
         expect(ids(draft?.images ?? [])).toStrictEqual(ids(a === undefined ? [] : [a]));
         expect(yield* textOf(next, s2, a)).toBe("image/png: image a");
       }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "leaves one draft with its image whichever of the statements a page that goes handed over the database ran",
+    "keeps every id it had, so each of them reaches the draft after two moves and a restart",
     () =>
       Effect.gen(function* () {
-        for (const ran of [0, 1, 2]) {
-          const file = yield* deviceFile;
-          const window = yield* openDrafts(file);
-          yield* window.drafts.begin(s1, workspace);
-          yield* window.drafts.update(s1, typed("hello"));
-          const [a] = yield* window.drafts.attach(s1, [png("a.png", "image a")]);
-          yield* window.written;
-          const busy = yield* Deferred.make<void>();
-          yield* window.sql.withTransaction(Deferred.await(busy)).pipe(Effect.forkScoped);
-          yield* Effect.yieldNow;
-          yield* Effect.forkChild(window.drafts.move(s1, s2));
-          yield* window.stored;
-          const handed = window.leave();
-          expect(handed).toHaveLength(2);
-          yield* Deferred.succeed(busy, undefined);
-          yield* window.close;
+        const file = yield* deviceFile;
+        const window = yield* openDrafts(file);
+        yield* window.drafts.begin(s1, workspace);
+        yield* window.drafts.update(s1, typed("hello"));
+        expect(yield* window.drafts.move(s1, s2)).toBe(s2);
+        expect(yield* window.drafts.move(s2, s3)).toBe(s3);
+        expect((yield* window.drafts.update(s1, typed("by the first"))).session).toBe(s3);
+        expect((yield* window.drafts.of(s2)).text).toBe("by the first");
+        yield* window.written;
+        yield* window.close;
 
-          const database = yield* Layer.build(Layer.orDie(deviceDbAt(file)));
-          const sql = Context.get(database, SqlClient.SqlClient);
-          for (const statement of handed.slice(0, ran)) yield* sql.unsafe(...statement.compile());
-
-          const next = yield* openDrafts(file);
-          const all = (yield* allOf(next)) ?? [];
-          expect(all.map(({ session }) => session)).toStrictEqual([ran === 0 ? s1 : s2]);
-          expect(all[0]?.text).toBe("hello");
-          expect(yield* textOf(next, all[0]?.session ?? s1, a)).toBe("image/png: image a");
-          yield* next.close;
-        }
+        const next = yield* openDrafts(file);
+        const [draft] = (yield* allOf(next)) ?? [];
+        expect(draft).toMatchObject({ session: s3, earlier: [s1, s2], text: "by the first" });
+        expect((yield* next.drafts.of(s1)).session).toBe(s3);
+        expect(yield* Stream.runCollect(Stream.take(next.drafts.moves, 2))).toStrictEqual([
+          { from: s1, to: s3 },
+          { from: s2, to: s3 },
+        ]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("stores an image attached with the old id after the move under the new one", () =>
+    Effect.gen(function* () {
+      const file = yield* deviceFile;
+      const window = yield* openDrafts(file);
+      yield* window.drafts.begin(s1, workspace);
+      yield* window.drafts.move(s1, s2);
+      const [a] = yield* window.drafts.attach(s1, [png("a.png", "image a")]);
+      expect(yield* textOf(window, s1, a)).toBe("image/png: image a");
+      expect(yield* textOf(window, s2, a)).toBe("image/png: image a");
+      yield* window.written;
+      expect((yield* window.images).length).toBe(1);
+      yield* window.close;
+
+      const next = yield* openDrafts(file);
+      expect(yield* textOf(next, s2, a)).toBe("image/png: image a");
+      expect(yield* textOf(next, s1, a)).toBe("image/png: image a");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("is discarded and restored by the old id as by the new one", () =>
+    Effect.gen(function* () {
+      const window = yield* openDrafts(yield* deviceFile);
+      const { drafts } = window;
+      yield* drafts.begin(s1, workspace);
+      yield* drafts.move(s1, s2);
+      expect(yield* drafts.discard(s1)).toBe(false);
+      expect((yield* drafts.of(s2)).start).toBeNull();
+
+      yield* drafts.begin(s3, workspace);
+      yield* drafts.update(s3, typed("kept"));
+      yield* drafts.move(s3, s1);
+      expect(yield* drafts.discard(s3)).toBe(true);
+      expect((yield* drafts.of(s1)).text).toBe("");
+      yield* drafts.restore(s3);
+      expect(yield* drafts.of(s1)).toMatchObject({ session: s1, text: "kept" });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "stays where it was, in memory and on the device, when the device cannot store the move",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* deviceFile;
+        const window = yield* openDrafts(file);
+        const { drafts, sql } = window;
+        yield* drafts.begin(s1, workspace);
+        yield* drafts.update(s1, typed("hello"));
+        yield* window.written;
+        yield* sql`CREATE TRIGGER stuck BEFORE UPDATE ON device_drafts
+        BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`;
+        expect(yield* drafts.move(s1, s2)).toBe(s1);
+        expect(yield* drafts.of(s1)).toMatchObject({ session: s1, text: "hello" });
+        expect((yield* allOf(window))?.map(({ session }) => session)).toStrictEqual([s1]);
+        yield* window.close;
+        const next = yield* openDrafts(file);
+        expect((yield* allOf(next))?.map(({ session }) => session)).toStrictEqual([s1]);
+        yield* next.sql`DROP TRIGGER stuck`;
+        expect(yield* next.drafts.move(s1, s2)).toBe(s2);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("tells each move to a reader that is busy meanwhile, once and in order", () =>
+    Effect.gen(function* () {
+      const window = yield* openDrafts(yield* deviceFile);
+      const { drafts } = window;
+      const ids = [4, 5, 6].map((n) => SessionId.make(`01KDVDNA006WS0A7AS7VS1T4T${n}`));
+      const reading = yield* Effect.forkChild(Stream.runCollect(Stream.take(drafts.moves, 3)));
+      yield* Effect.yieldNow;
+      for (const [at, from] of [s1, s2, s3].entries()) {
+        yield* drafts.begin(from, workspace);
+        yield* drafts.move(from, ids[at] ?? s1);
+      }
+      expect(yield* Fiber.join(reading)).toStrictEqual([
+        { from: s1, to: ids[0] },
+        { from: s2, to: ids[1] },
+        { from: s3, to: ids[2] },
+      ]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("stores an image whose bytes were not read yet under the new id", () =>
@@ -103,9 +171,10 @@ describe("a draft that moves to another id", () => {
       const slow = Promise.withResolvers<ArrayBuffer>();
       const image = Object.assign(png("a.png", ""), { arrayBuffer: () => slow.promise });
       const [a] = yield* window.drafts.attach(s1, [image]);
-      yield* Effect.forkChild(window.drafts.move(s1, s2));
+      const moving = yield* Effect.forkChild(window.drafts.move(s1, s2));
       yield* window.stored;
       slow.resolve(new TextEncoder().encode("image a").buffer);
+      expect(yield* Fiber.join(moving)).toBe(s2);
       yield* window.written;
       yield* window.close;
       const next = yield* openDrafts(file);

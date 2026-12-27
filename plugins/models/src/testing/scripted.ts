@@ -27,6 +27,7 @@ export const fable: ModelRef = { provider: "anthropic", model: "claude-fable-5" 
 export const scriptedModels = Effect.gen(function* () {
   const requests = yield* Queue.unbounded<HeldRequest>();
   const seen: Array<ReplyInput> = [];
+  const interrupted: Array<ReplyInput> = [];
   const definition = Plugin.define(ModelsApi, {
     setup: () =>
       Effect.succeed({
@@ -38,12 +39,14 @@ export const scriptedModels = Effect.gen(function* () {
               const answer = yield* Deferred.make<ReplyOutput, ActionFailed>();
               seen.push(input);
               yield* Queue.offer(requests, { input, answer });
-              return yield* Deferred.await(answer);
+              return yield* Deferred.await(answer).pipe(
+                Effect.onInterrupt(() => Effect.sync(() => void interrupted.push(input))),
+              );
             }),
         },
       }),
   });
-  return { definition, settings: {}, requests, seen };
+  return { definition, settings: {}, requests, seen, interrupted };
 });
 
 export type ScriptedModels = Effect.Success<typeof scriptedModels>;

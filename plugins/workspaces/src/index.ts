@@ -44,6 +44,9 @@ export const workspaces = Plugin.define(WorkspacesApi, {
     Effect.gen(function* () {
       const data = yield* Paths.data;
       const store = yield* openStore(data);
+      // The sessions whose delete passed this plugin's hook: pico/transcript marks one only after every
+      // plugin's hook ran, and an open in between would join a session that is about to be gone.
+      const deleting = new Set<string>();
       yield* Hooks.on(
         LoopApi.hooks.request,
         (request) =>
@@ -72,7 +75,14 @@ export const workspaces = Plugin.define(WorkspacesApi, {
       );
       yield* Hooks.on(
         LoopApi.hooks.deleted,
-        (deleted) => Effect.as(store.leave(deleted.session), deleted),
+        (deleted) =>
+          Effect.as(
+            Effect.andThen(
+              Effect.sync(() => deleting.add(deleted.session)),
+              store.leave(deleted.session),
+            ),
+            deleted,
+          ),
         { stage: "extend" },
       );
       if (settings.tools === true)
@@ -103,12 +113,12 @@ export const workspaces = Plugin.define(WorkspacesApi, {
             Effect.gen(function* () {
               if ((yield* store.find(workspace)) === undefined)
                 return { _tag: "WorkspaceNotFound" } as const;
-              const deleted = Actions.call(TranscriptApi.actions["was-deleted"], { session });
-              if (yield* deleted) return { _tag: "SessionDeleted" } as const;
+              if (yield* Actions.call(TranscriptApi.actions["was-deleted"], { session }))
+                return { _tag: "SessionDeleted" } as const;
               const cwd = `${data}/${workspace}/${session}`;
               const recorded = yield* store.join(session, workspace, made(cwd));
               if (recorded === undefined) return { _tag: "WorkspaceArchived" } as const;
-              if (yield* deleted) {
+              if (deleting.has(session)) {
                 yield* store.leave(session);
                 return { _tag: "SessionDeleted" } as const;
               }

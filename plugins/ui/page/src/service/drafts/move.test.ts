@@ -205,26 +205,34 @@ describe("a draft that moves to another id", () => {
     "holds a letter typed under the old id while the move waits for the database once, under the new id, also after a restart",
     () =>
       Effect.gen(function* () {
-        const file = yield* deviceFile;
-        const window = yield* openDrafts(file);
-        yield* window.drafts.begin(s1, workspace);
-        yield* window.drafts.update(s1, typed("hello"));
-        yield* window.written;
-        const busy = yield* Deferred.make<void>();
-        yield* window.sql.withTransaction(Deferred.await(busy)).pipe(Effect.forkScoped);
-        yield* Effect.yieldNow;
-        const moving = yield* Effect.forkChild(window.drafts.move(s1, s2));
-        yield* window.stored;
-        yield* window.drafts.update(s1, typed("hello!"));
-        yield* window.stored;
-        yield* Deferred.succeed(busy, undefined);
-        expect(yield* Fiber.join(moving)).toBe(s2);
-        yield* window.written;
-        expect((yield* window.rows).map((row) => row.slice(0, 26))).toStrictEqual([s2]);
-        yield* window.close;
-        const next = yield* openDrafts(file);
-        const all = (yield* allOf(next)) ?? [];
-        expect(all.map(({ session, text }) => [session, text])).toStrictEqual([[s2, "hello!"]]);
+        for (let round = 0; round < 10; round += 1) {
+          const [from, to] = [
+            SessionId.make(`01KDVDNA006WS0A7AS7VS1T${String(round).padStart(3, "A")}`),
+            SessionId.make(`01KDVDNA006WS0A7AS7VS1T${String(round).padStart(3, "B")}`),
+          ];
+          const file = yield* deviceFile;
+          const window = yield* openDrafts(file);
+          yield* window.drafts.begin(from, workspace);
+          yield* window.drafts.update(from, typed("hello"));
+          yield* window.written;
+          const busy = yield* Deferred.make<void>();
+          yield* window.sql.withTransaction(Deferred.await(busy)).pipe(Effect.forkScoped);
+          yield* Effect.yieldNow;
+          const moving = yield* Effect.forkChild(window.drafts.move(from, to));
+          yield* window.stored;
+          yield* window.drafts.update(from, typed("hello!"));
+          yield* window.stored;
+          yield* Deferred.succeed(busy, undefined);
+          expect(yield* Fiber.join(moving)).toBe(to);
+          yield* window.drafts.update(from, typed("hello!!"));
+          yield* window.written;
+          expect((yield* window.rows).map((row) => row.slice(0, 26))).toStrictEqual([to]);
+          yield* window.close;
+          const next = yield* openDrafts(file);
+          const all = (yield* allOf(next)) ?? [];
+          expect(all.map(({ session, text }) => [session, text])).toStrictEqual([[to, "hello!!"]]);
+          yield* next.close;
+        }
       }).pipe(Effect.scoped),
   );
 

@@ -1,16 +1,11 @@
-import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
-import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
-import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import * as Host from "@usepico/host";
 import { Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import {
-  booted,
   exists,
   fixture,
   off,
@@ -20,11 +15,24 @@ import {
   tempHome,
   writeFile,
 } from "../../test/host.ts";
-import { link, manifest, named, plugin } from "../../test/user-plugins.ts";
+import {
+  alone,
+  exitedWith,
+  gatedModule,
+  gatedSetup,
+  gates,
+  loadingOf,
+  recordFile,
+  start,
+  startedInBackground,
+  threw,
+  thrownAt,
+  Written,
+  written,
+} from "../../test/faults.ts";
+import { manifest, named, plugin } from "../../test/user-plugins.ts";
 
 const jsonOf = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
-
-const recordFile = (home: string) => `${home}/state/plugin-faults.json`;
 
 const record = (launcher: string, loading: unknown, off: unknown = []) =>
   JSON.stringify({ launcher, loading, off });
@@ -39,19 +47,6 @@ const seen = (when: string) => writeFileSync("${home}/seen-${name}-" + when, rea
 seen("module");
 export default { ...quiet, api: { ...quiet.api, name: "me/${name}" }, setup: (settings: never) => { seen("setup"); return quiet.setup(settings); } };
 `;
-
-const start = (
-  home: string,
-  launcher: string | undefined,
-  plugins: ReadonlyArray<Host.HostPlugin> = [],
-  onRelease?: (release: string) => void,
-) =>
-  Effect.gen(function* () {
-    const scope = yield* Scope.make();
-    yield* Effect.addFinalizer((exit) => Scope.close(scope, exit));
-    const context = yield* Scope.provide(booted(home, plugins, { launcher, onRelease }), scope);
-    return { report: Context.get(context, Host.Report), scope };
-  });
 
 describe("the plugins of an earlier daemon of the same launcher", () => {
   it.effect(
@@ -180,102 +175,6 @@ describe("the record of a daemon", () => {
       }).pipe(Effect.scoped),
   );
 });
-
-const Written = Schema.fromJsonString(
-  Schema.Struct({
-    loading: Schema.NullOr(Schema.Struct({ package: Schema.String, phase: Schema.String })),
-    off: Schema.Array(Schema.Struct({ package: Schema.String, reason: Schema.String })),
-  }),
-);
-
-const written = (home: string) =>
-  Effect.map(readFile(recordFile(home)), Schema.decodeUnknownSync(Written));
-
-// Opens a gate that the plugins named here wait on, and opens whatever is still shut at the end.
-const gates = (...names: ReadonlyArray<string>) =>
-  Effect.acquireRelease(
-    Effect.sync(() => {
-      const opens = new Map<string, () => void>();
-      const promises = Object.fromEntries(
-        names.map((name) => [
-          name,
-          new Promise<void>((resolve) => {
-            opens.set(name, resolve);
-          }),
-        ]),
-      );
-      Reflect.set(globalThis, "gates", promises);
-      return (name: string) => opens.get(name)?.();
-    }),
-    (open) =>
-      Effect.sync(() => {
-        for (const name of names) open(name);
-        Reflect.deleteProperty(globalThis, "gates");
-      }),
-  );
-
-const gatedModule = (name: string) => ({
-  "package.json": manifest(`@me/${name}`),
-  "index.ts": `import quiet from "${fixture("plugin-quiet")}/src/index.ts";
-await Reflect.get(globalThis, "gates").${name};
-export default { ...quiet, api: { ...quiet.api, name: "me/${name}" } };
-`,
-});
-
-const gatedSetup = (name: string, uninterruptible = false) => ({
-  "package.json": manifest(`@me/${name}`),
-  "index.ts": `import quiet from "${fixture("plugin-quiet")}/src/index.ts";
-import { gatedSetup } from "${fixture("plugin-gated")}/src/index.ts";
-export default { ...quiet, api: { ...quiet.api, name: "me/${name}" }, setup: gatedSetup("${name}", ${uninterruptible}) };
-`,
-});
-
-const loadingOf = (home: string, pkg: string, phase: string) =>
-  Effect.gen(function* () {
-    for (;;) {
-      const now = yield* Effect.orElseSucceed(written(home), () => undefined);
-      if (now?.loading?.package === pkg && now.loading.phase === phase) return;
-      yield* Effect.sleep("20 millis");
-    }
-  }).pipe(Effect.timeout("10 seconds"));
-
-const startedInBackground = (
-  home: string,
-  plugins: ReadonlyArray<Host.HostPlugin> = [],
-  onRelease?: (release: string) => void,
-) => Effect.forkScoped(start(home, "77", plugins, onRelease));
-
-// What process.exit does to the exit listeners, without ending the test process.
-// Bun keeps an exit code that is set back to undefined, so the code is 0 before and after.
-const exitedWith = (code: number) => {
-  process.exitCode = 0;
-  process.emit("exit", code);
-  const after = process.exitCode;
-  process.exitCode = 0;
-  return after;
-};
-
-// Takes the other listeners of an event off while a test runs, as vitest's would keep pico from
-// acting as it does in a daemon.
-const alone = (event: "uncaughtException" | "unhandledRejection") =>
-  Effect.acquireRelease(
-    Effect.sync(() => {
-      const others = process.listeners(event);
-      process.removeAllListeners(event);
-      return others;
-    }),
-    (others) =>
-      Effect.sync(() => {
-        process.removeAllListeners(event);
-        for (const other of others) process.on(event, other);
-      }),
-  );
-
-const thrownAt = (message: string, frames: ReadonlyArray<string>) =>
-  Object.assign(new Error(message), { stack: [`Error: ${message}`, ...frames].join("\n") });
-
-const threw = (error: unknown) =>
-  process.emit("uncaughtExceptionMonitor", error as Error, "uncaughtException");
 
 describe("an exit while a plugin loads", () => {
   for (const phase of ["module", "setup"] as const)
@@ -427,38 +326,6 @@ export default { ...quiet, api: { ...quiet.api, name: "me/orphan" }, requires: [
   );
 });
 
-describe("an error of pico's own whose frames are written in each form", () => {
-  const forms: ReadonlyArray<readonly [string, (file: string) => string]> = [
-    ["bare", (file) => `    at ${file}:5:3`],
-    ["async bare", (file) => `    at async ${file}:5:3`],
-    ["parenthesised", (file) => `    at run (${file}:5:3)`],
-  ];
-  for (const [name, frame] of forms) {
-    it.live(
-      `clears the loading plugin with a ${name} frame in the release and keeps it with one in its node_modules`,
-      () =>
-        Effect.gen(function* () {
-          const home = yield* tempHome;
-          yield* alone("uncaughtException");
-          const open = yield* gates("slow");
-          yield* plugin(home, "slow", gatedSetup("slow"));
-          let release = "";
-          const fiber = yield* startedInBackground(home, [], (dir) => (release = dir));
-          yield* loadingOf(home, "@me/slow", "setup");
-          threw(
-            thrownAt("a dependency", [frame(`${release}/packages/host/node_modules/dep/index.js`)]),
-          );
-          expect((yield* written(home)).loading?.package).toBe("@me/slow");
-          threw(thrownAt("pico's own", [frame(`${release}/packages/host/src/layer.ts`)]));
-          expect(yield* written(home)).toStrictEqual({ loading: null, off: [] });
-          open("slow");
-          yield* Fiber.join(fiber);
-        }).pipe(Effect.scoped),
-      30_000,
-    );
-  }
-});
-
 describe("an exit that no plugin is recorded for", () => {
   it.live(
     "does not ask the launcher to start again at once, and the daemon's own restart still does",
@@ -499,180 +366,6 @@ describe("an exit that no plugin is recorded for", () => {
           "@me/a",
           "@me/b",
         ]);
-      }).pipe(Effect.scoped),
-    30_000,
-  );
-});
-
-describe("a stack frame of a plugin", () => {
-  it.live(
-    "is looked for in lines that start with at, not in the message of the error",
-    () =>
-      Effect.gen(function* () {
-        yield* alone("uncaughtException");
-        const home = yield* tempHome;
-        yield* plugin(home, "good");
-        yield* plugin(home, "bad", {
-          "package.json": manifest("@me/bad"),
-          "index.ts": named("me/bad"),
-        });
-        yield* start(home, "77");
-        threw(
-          thrownAt(`failed (${home}/user/plugins/good/index.ts:1:2)`, [
-            `    at f (${home}/user/plugins/bad/index.ts:3:9)`,
-          ]),
-        );
-        expect((yield* written(home)).off.map((one) => one.package)).toStrictEqual(["@me/bad"]);
-      }).pipe(Effect.scoped),
-    30_000,
-  );
-
-  it.live(
-    "is looked for after the message of the error, whose own lines that look like frames name nobody",
-    () =>
-      Effect.gen(function* () {
-        yield* alone("uncaughtException");
-        const home = yield* tempHome;
-        yield* plugin(home, "innocent");
-        yield* plugin(home, "source", {
-          "package.json": manifest("@me/source"),
-          "index.ts": named("me/source"),
-        });
-        yield* start(home, "77");
-        threw(
-          thrownAt(`Outer\n    at ${home}/user/plugins/innocent/index.ts:4:2`, [
-            `    at f (${home}/user/plugins/source/index.ts:3:9)`,
-          ]),
-        );
-        expect((yield* written(home)).off.map((one) => one.package)).toStrictEqual(["@me/source"]);
-      }).pipe(Effect.scoped),
-    30_000,
-  );
-
-  it.live(
-    "keeps the loading plugin when a message of lines that look like frames of the release comes from a dependency",
-    () =>
-      Effect.gen(function* () {
-        yield* alone("uncaughtException");
-        const home = yield* tempHome;
-        const open = yield* gates("slow");
-        yield* plugin(home, "slow", gatedSetup("slow"));
-        let release = "";
-        const fiber = yield* startedInBackground(home, [], (dir) => (release = dir));
-        yield* loadingOf(home, "@me/slow", "setup");
-        threw(
-          thrownAt(`Outer error:\n    at run (${release}/packages/host/src/layer.ts:5:3)\nmore`, [
-            `    at run (${release}/packages/host/node_modules/dep/index.js:5:3)`,
-          ]),
-        );
-        expect((yield* written(home)).loading?.package).toBe("@me/slow");
-        open("slow");
-        yield* Fiber.join(fiber);
-      }).pipe(Effect.scoped),
-    30_000,
-  );
-
-  it.live(
-    "names it whatever its folder or the home holds, in each form Bun prints a frame",
-    () =>
-      Effect.gen(function* () {
-        yield* alone("uncaughtException");
-        const parent = yield* tempHome;
-        const folders = ["my plugin", "my (plugin)", "plain"];
-        const homes = ["home with space", "home (copy)", "a b/(c)"];
-        for (const [index, name] of homes.entries()) {
-          const home = `${parent}/${name}`;
-          const names = folders.map((_, at) => folders[(at + index) % folders.length] ?? "");
-          for (const [at, folder] of names.entries())
-            yield* plugin(home, folder, {
-              "package.json": manifest(`@me/p${at}`),
-              "index.ts": named(`me/p${at}`),
-            });
-          yield* start(home, "77");
-          const frames = names.map((folder, at) => {
-            const file = `${home}/user/plugins/${folder}/index.ts`;
-            return (
-              [`    at f (${file}:3:9)`, `    at ${file}:3:9`, `    at async f (${file}:3:9)`][
-                at
-              ] ?? ""
-            );
-          });
-          for (const [at, frame] of frames.entries())
-            threw(thrownAt(`boom ${at}`, ["    at g (/opt/pico/effect.js:1:1)", frame]));
-          expect((yield* written(home)).off).toStrictEqual(
-            names.map((folder, at) => ({
-              package: `@me/p${at}`,
-              reason: `it threw "boom ${at}" and nothing caught it, at ${folder}/index.ts:3; fix it, then run pico restart`,
-            })),
-          );
-        }
-      }).pipe(Effect.scoped),
-    30_000,
-  );
-
-  it.live(
-    "is the longest folder's when a plugin's folder lies inside another's",
-    () =>
-      Effect.gen(function* () {
-        yield* alone("uncaughtException");
-        const home = yield* tempHome;
-        const work = yield* tempHome;
-        yield* writeFile(`${work}/project/package.json`, manifest("@me/parent"));
-        yield* writeFile(`${work}/project/index.ts`, named("me/parent"));
-        yield* writeFile(`${work}/project/child/package.json`, manifest("@me/child"));
-        yield* writeFile(`${work}/project/child/index.ts`, named("me/child"));
-        yield* link(`${work}/project`, `${home}/user/plugins/a`);
-        yield* link(`${work}/project/child`, `${home}/user/plugins/b`);
-        yield* start(home, "77");
-        const real = yield* Effect.flatMap(FileSystem.FileSystem, (fs) =>
-          fs.realPath(`${work}/project/child/index.ts`),
-        ).pipe(Effect.provide(BunFileSystem.layer));
-        threw(thrownAt("boom", [`    at f (${real}:3:9)`]));
-        expect((yield* written(home)).off.map(({ package: pkg }) => pkg)).toStrictEqual([
-          "@me/child",
-        ]);
-      }).pipe(Effect.scoped),
-    30_000,
-  );
-});
-
-describe("a plugin's own listeners", () => {
-  it.live(
-    "keep pico from naming the plugin for an error that one of them handles, and from ending on a rejection that one of them handles",
-    () =>
-      Effect.gen(function* () {
-        yield* alone("uncaughtException");
-        yield* alone("unhandledRejection");
-        const home = yield* tempHome;
-        yield* plugin(home, "bad");
-        yield* start(home, "77");
-        const frame = `    at f (${home}/user/plugins/bad/index.ts:3:9)`;
-        const handler = () => undefined;
-        process.on("uncaughtException", handler);
-        threw(thrownAt("handled", [frame]));
-        expect((yield* written(home)).off).toStrictEqual([]);
-        process.on("unhandledRejection", handler);
-        process.emit("unhandledRejection", thrownAt("handled too", [frame]), Promise.resolve());
-        expect((yield* written(home)).off).toStrictEqual([]);
-        process.off("uncaughtException", handler);
-        process.off("unhandledRejection", handler);
-        threw(thrownAt("unhandled", [frame]));
-        expect((yield* written(home)).off).toHaveLength(1);
-      }).pipe(Effect.scoped),
-    30_000,
-  );
-});
-
-describe("a home without user plugins", () => {
-  it.live(
-    "has no record and no listener",
-    () =>
-      Effect.gen(function* () {
-        const home = yield* tempHome;
-        const before = process.listenerCount("exit");
-        yield* start(home, "77");
-        expect(yield* exists(recordFile(home))).toBe(false);
-        expect(process.listenerCount("exit")).toBe(before);
       }).pipe(Effect.scoped),
     30_000,
   );

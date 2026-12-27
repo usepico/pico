@@ -104,7 +104,7 @@ id = 'host: a throw or rejection is not blamed on its plugin'
 file = 'packages/host/src/user-plugins/faults.ts'
 find = 'if (frame !== undefined) blame(frame.package, reason(text, frame.at));'
 replace = 'if (frame !== undefined) void reason;'
-catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "names it whatever its folder or the home holds, in each form Bun prints a frame" }
+catcher = { test = 'packages/host/src/user-plugins/faults-frames.test.ts', title = "names it whatever its folder or the home holds, in each form Bun prints a frame" }
 
 [[mutant]]
 id = 'host: an exit with no plugin frame is not blamed on the plugin that is loading'
@@ -160,35 +160,35 @@ id = 'host: a frame is read only where a path has no space'
 file = 'packages/host/src/user-plugins/faults.ts'
 find = 'return start === 0 || (start > 1 && body.slice(start - 2, start) === " (") ? start : undefined;'
 replace = 'return start === 0 ? start : undefined;'
-catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "names it whatever its folder or the home holds, in each form Bun prints a frame" }
+catcher = { test = 'packages/host/src/user-plugins/faults-frames.test.ts', title = "names it whatever its folder or the home holds, in each form Bun prints a frame" }
 
 [[mutant]]
 id = 'host: the first folder that matches a frame wins, not the longest'
 file = 'packages/host/src/user-plugins/faults.ts'
 find = '.toSorted((a, b) => b.prefix.length - a.prefix.length)'
 replace = ''
-catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is the longest folder's when a plugin's folder lies inside another's" }
+catcher = { test = 'packages/host/src/user-plugins/faults-frames.test.ts', title = "is the longest folder's when a plugin's folder lies inside another's" }
 
 [[mutant]]
 id = 'host: pico names a plugin for an error another listener handles'
 file = 'packages/host/src/user-plugins/faults.ts'
 find = 'if (process.listenerCount("uncaughtException") > 0) return;'
 replace = ''
-catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "keep pico from naming the plugin for an error that one of them handles, and from ending on a rejection that one of them handles" }
+catcher = { test = 'packages/host/src/user-plugins/faults-frames.test.ts', title = "keep pico from naming the plugin for an error that one of them handles, and from ending on a rejection that one of them handles" }
 
 [[mutant]]
 id = 'host: pico ends on a rejection another listener handles'
 file = 'packages/host/src/user-plugins/faults.ts'
 find = 'if (process.listenerCount("unhandledRejection") > 1) return;'
 replace = ''
-catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "keep pico from naming the plugin for an error that one of them handles, and from ending on a rejection that one of them handles" }
+catcher = { test = 'packages/host/src/user-plugins/faults-frames.test.ts', title = "keep pico from naming the plugin for an error that one of them handles, and from ending on a rejection that one of them handles" }
 
 [[mutant]]
 id = 'host: a home without user plugins gets a record'
 file = 'packages/host/src/user-plugins/faults.ts'
 find = 'if (launcher === undefined || folders.length === 0) return inert;'
 replace = 'if (launcher === undefined) return inert;'
-catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "has no record and no listener" }
+catcher = { test = 'packages/host/src/user-plugins/faults-frames.test.ts', title = "has no record and no listener" }
 
 [[mutant]]
 id = 'host: the plugins load together, and loadPlugins forwards the concurrency it is given'
@@ -216,7 +216,7 @@ id = 'host: a line of the message that looks like a frame names a plugin'
 file = 'packages/host/src/user-plugins/faults.ts'
 find = '  if (!/^\s*at /u.test(line)) return undefined;'
 replace = ''
-catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is looked for in lines that start with at, not in the message of the error" }
+catcher = { test = 'packages/host/src/user-plugins/faults-frames.test.ts', title = "is looked for in lines that start with at, not in the message of the error" }
 
 [[mutant]]
 id = 'host: an error with no frame of pico clears the plugin that is loading'
@@ -237,14 +237,14 @@ id = 'host: the frame of pico is read without the at async prefix removed'
 file = 'packages/host/src/user-plugins/faults.ts'
 find = 'body: line.slice(0, end.index).replace(/^\s*at (?:async )?/u, ""),'
 replace = 'body: line.slice(0, end.index),'
-catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "clears the loading plugin with a bare frame in the release and keeps it with one in its node_modules" }
+catcher = { test = 'packages/host/src/user-plugins/faults-frames.test.ts', title = "clears the loading plugin with a bare frame in the release and keeps it with one in its node_modules" }
 
 [[mutant]]
 id = 'host: the lines of an error message are read for frames'
 file = 'packages/host/src/user-plugins/faults.ts'
 find = 'stack: stack === undefined || at < 0 ? stack : stack.slice(at + message.length),'
 replace = 'stack,'
-catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is looked for after the message of the error, whose own lines that look like frames name nobody" }
+catcher = { test = 'packages/host/src/user-plugins/faults-frames.test.ts', title = "is looked for after the message of the error, whose own lines that look like frames name nobody" }
 
 [[mutant]]
 id = 'host: the record that cannot be removed ends the stop with an error'

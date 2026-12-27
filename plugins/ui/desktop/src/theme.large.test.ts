@@ -159,6 +159,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* appearance(window, "light");
         yield* openS1(window);
         yield* tokenIs(window, "card", rgbOf("#eee8d5"));
+        const panelColor = () =>
+          computed(window, ".dv-groupview:not(.dv-edge-group)", "background-color");
+        expect(yield* panelColor()).toBe(rgbOf("#fdf6e3"));
         expect(yield* computed(window, `[aria-label="User"] > p`, "background-color")).toBe(
           rgbOf("#eee8d5"),
         );
@@ -173,6 +176,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ]);
         yield* appearance(window, "dark");
         yield* tokenIs(window, "card", rgbOf("#073642"));
+        expect(yield* panelColor()).toBe(rgbOf("#002b36"));
 
         yield* daemon.stop;
         yield* settled(statusOf(window), (status) => status === "Disconnected");
@@ -191,6 +195,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           token(window, "card"),
           (card) => card === rgbOf(defaults["card"]?.dark ?? ""),
         );
+        expect(yield* panelColor()).toBe(rgbOf(defaults["background"]?.dark ?? ""));
         expect(yield* token(window, "acme-solarized-ui-glow")).toBe("");
       }).pipe(Effect.scoped),
     180_000,

@@ -53,13 +53,21 @@ export const savedDock = ({ api, sidebarHidden }: Space): SerializedDockview => 
     : { ...dock, edgeGroups: { [edge]: { ...sidebar, visible: !sidebarHidden } } };
 };
 
-const naming = new WeakMap<HTMLElement, (menu: boolean) => void>();
+const naming = new WeakMap<
+  HTMLElement,
+  (menu: boolean, holdsMenu: (name: HTMLElement) => boolean) => boolean
+>();
 
 // Makes the sidebar's name a button that opens the menu of sidebars, or a plain title while there is
-// only one sidebar to choose.
-export const setSidebarMenu = (space: Space, menu: boolean) => {
+// only one sidebar to choose, and answers whether a button that went away had keyboard focus or
+// held the open menu.
+export const setSidebarMenu = (
+  space: Space,
+  menu: boolean,
+  holdsMenu: (name: HTMLElement) => boolean,
+): boolean => {
   const content = sidebarOf(space)?.view.content.element;
-  if (content !== undefined) naming.get(content)?.(menu);
+  return content === undefined ? false : (naming.get(content)?.(menu, holdsMenu) ?? false);
 };
 
 // The title of its dockview panel above its content, which is a button that calls menu while
@@ -91,10 +99,13 @@ export const sidebarContent = ({
     name.append(label, icon("chevron-down"));
     head.replaceChildren(name);
   };
-  naming.set(sidebar, (next) => {
-    if (next === hasMenu) return;
+  naming.set(sidebar, (next, holdsMenu) => {
+    if (next === hasMenu) return false;
+    const name = head.querySelector("button");
+    const lost = name !== null && (name === document.activeElement || holdsMenu(name));
     hasMenu = next;
     draw();
+    return lost;
   });
   draw();
   sidebar.append(head, content);

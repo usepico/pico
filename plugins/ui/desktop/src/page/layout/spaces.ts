@@ -5,7 +5,7 @@ import * as Option from "effect/Option";
 import type * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import type { ShownTab, ShownTabs } from "@usepico/ui/client";
+import type { ShownTabs } from "@usepico/ui/client";
 import { element } from "@usepico/ui-page/element";
 import { type OpenRequest, Plugins, tellTabs } from "@usepico/ui-page/front-end";
 import { makeMenu, offersOf } from "@usepico/ui-page/menu";
@@ -14,19 +14,17 @@ import { identityOf, type Tab } from "@usepico/ui-page/tab";
 import { makeTabTitles } from "@usepico/ui-page/titles";
 import { LayoutStore, type Saved } from "../service/layout-store.ts";
 import { focusOpened } from "./focus.ts";
-import { decide, inOrder } from "./open.ts";
+import { decide, shownIn } from "./open.ts";
 import { savedDock } from "./sidebar.ts";
 import { makeSidebarControls } from "./sidebar-controls.ts";
 import { makeSpace, panelsOf, type Space, tabComponent, tabOf } from "./space.ts";
 import { showStrip } from "./strip.ts";
 
-const shownIn = (
-  panels: ReadonlyArray<NonNullable<ReturnType<typeof panelsOf>>[number]>,
-): ReadonlyArray<ShownTab> =>
-  panels.flatMap(inOrder).map(({ feature, props }) => ({ feature, props }));
-
-const firstFree = (titles: ReadonlyArray<string>) =>
-  `Space ${Array.from({ length: titles.length + 1 }, (_, i) => i + 1).find((n) => !titles.includes(`Space ${n}`))}`;
+const firstFree = (titles: ReadonlyArray<string>) => {
+  let n = 1;
+  while (titles.includes(`Space ${n}`)) n += 1;
+  return `Space ${n}`;
+};
 
 // The window's Spaces, a strip to switch, add, close and drop tabs on them, with status at its end,
 // the controls of their sidebars, and the Layout.open requests of plugin components carried out in

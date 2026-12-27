@@ -1223,13 +1223,6 @@ replace = '''
 catcher = { test = 'plugins/ui/page/src/service/daemon.test.ts', title = "says that the action may have run when its answer was lost, could not be read or came too late, and not when pico refused or failed it" }
 
 [[mutant]]
-id = "page menu: one whose rows are gone stays open"
-file = 'plugins/ui/page/src/menu.ts'
-find = 'if (rows.length === 0 && anchor !== undefined) menu.hidePopover();'
-replace = ''
-catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "keeps its width, and the Panels their tabs and sizes, when another sidebar takes its place, leaves while no plugin offers one, and comes back at its width once one does" }
-
-[[mutant]]
 id = "page menu: a choice among several looks like any entry"
 file = 'plugins/ui/page/src/menu.ts'
 find = 'row.checked === undefined ? "menuitem" : "menuitemradio"'

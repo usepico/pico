@@ -338,7 +338,38 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
   );
 
   it.effect(
-    "draws the menu and the Panels with the prototype's shadow in each appearance, the chosen sidebar's check at the end of its row, and the menu popping in unless motion is reduced",
+    "gives the close button of a Panel a place of its own beside dockview's menu of tabs, so a click on the menu opens it and closes no Panel",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        const { ui, todo } = yield* Fixtures;
+        const server = yield* startPico(home, serverDir, [ui, todo]);
+        const agent = yield* agentAt(server);
+        const titles = Array.from({ length: 16 }, (_, i) => `errand ${i + 1}`);
+        for (const title of titles) yield* agent.add(title);
+        const window = yield* launch(home, yield* tempDir);
+        const { page } = window;
+        yield* resize(window, 800, 600);
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* openFromMenu(window, 0, "acme/todo/list");
+        const list = todoList(yield* shownIn(window, 0));
+        for (const title of titles) yield* click(list, title);
+        yield* settled(panels(window), (shown) => shown[1]?.length === titles.length);
+        const head = panel(window, 1).locator(".dv-tabs-and-actions-container");
+        yield* promise(() => head.hover());
+        const dropdown = panel(window, 1).locator(".dv-tabs-overflow-dropdown-default");
+        const close = panel(window, 1).getByRole("button", { name: "Close Panel" });
+        const [menu, cross] = [yield* boxOf(dropdown), yield* boxOf(close)];
+        expect(menu.x + menu.width).toBeLessThanOrEqual(cross.x + 0.5);
+        yield* promise(() => dropdown.click());
+        yield* promise(() => page.locator(".dv-tabs-overflow-container").waitFor());
+        expect((yield* panels(window)).length).toBe(2);
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.effect(
+    "draws the menu with the prototype's shadow in each appearance, the chosen sidebar's check at the end of its row, and the menu popping in unless motion is reduced",
     () =>
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
@@ -364,26 +395,45 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
                   .filter((layer) => !layer.startsWith("rgba(0, 0, 0, 0)")),
               ),
           );
+        const focused = [] as Array<unknown>;
         const looks = [] as Array<ReadonlyArray<ReadonlyArray<string>>>;
         for (const scheme of ["dark", "light"] as const) {
           yield* promise(() => page.emulateMedia({ colorScheme: scheme }));
-          looks.push([
-            yield* shadow(".pico-menu"),
-            yield* shadow(".pico-space-dock:not([hidden]) .dv-groupview:not(.dv-edge-group)"),
-          ]);
+          looks.push([yield* shadow(".pico-menu")]);
+          yield* promise(() => page.keyboard.press("ArrowDown"));
+          focused.push(
+            yield* promise(() =>
+              page.evaluate(() => {
+                const item = document.activeElement;
+                const style = getComputedStyle(item ?? document.body);
+                const probe = document.body.appendChild(document.createElement("i"));
+                probe.style.outlineColor = "var(--ring)";
+                const ring = getComputedStyle(probe).outlineColor;
+                probe.remove();
+                return {
+                  item: item?.textContent,
+                  outline: `${style.outlineStyle} ${style.outlineWidth}`,
+                  isRing: style.outlineColor === ring,
+                };
+              }),
+            ),
+          );
         }
+        expect(focused).toStrictEqual(
+          ["acme/swatch-a-ui/swatch", "acme/todo/list"].map((item) => ({
+            item,
+            outline: "solid 2px",
+            isRing: true,
+          })),
+        );
         expect(looks).toStrictEqual([
           [
             [
               "rgba(255, 255, 255, 0.08) 0px 0px 0px 1px inset",
               "rgba(0, 0, 0, 0.75) 0px 18px 48px -10px",
             ],
-            ["rgba(255, 255, 255, 0.05) 0px 0px 0px 1px inset"],
           ],
-          [
-            ["rgba(20, 20, 40, 0.08) 0px 0px 0px 1px", "rgba(20, 20, 40, 0.24) 0px 12px 36px -8px"],
-            ["rgba(20, 20, 40, 0.06) 0px 0px 0px 1px", "rgba(20, 20, 40, 0.06) 0px 1px 3px 0px"],
-          ],
+          [["rgba(20, 20, 40, 0.08) 0px 0px 0px 1px", "rgba(20, 20, 40, 0.24) 0px 12px 36px -8px"]],
         ]);
 
         yield* promise(() =>

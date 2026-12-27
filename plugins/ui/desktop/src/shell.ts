@@ -38,6 +38,7 @@ const styles = (id: string) => `
   .pico-space-title { height: 100%; padding: 0 12px; border: 0; background: none; border-radius: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
   .pico-space-close { position: absolute; right: 2px; top: 4px; width: 20px; height: 20px; border-radius: calc(var(--radius) - 3px); background: color-mix(in oklab, var(--foreground) 9%, var(--sidebar)); opacity: 0; pointer-events: none; }
   .pico-space-close .pico-icon { width: 13px; height: 13px; }
+  .pico-bar .pico-space-close:focus-visible { outline-color: var(--foreground); }
   .pico-space:hover .pico-space-close, .pico-space:has(:focus-visible) .pico-space-close { opacity: 1; pointer-events: auto; }
   .pico-space-add { margin-left: 2px; }
   .pico-connection { flex: none; display: flex; min-width: 0; max-width: 50%; margin-left: auto; font-size: 12px; color: var(--muted-foreground); }
@@ -51,7 +52,7 @@ const styles = (id: string) => `
   .pico-docks .dockview-theme-light {
     color-scheme: inherit;
     --dv-group-view-background-color: var(--background);
-    --dv-tabs-and-actions-container-background-color: var(--background);
+    --dv-tabs-and-actions-container-background-color: transparent;
     --dv-tabs-and-actions-container-height: var(--pico-strip);
     --dv-tabs-and-actions-container-font-size: 13px;
     --dv-activegroup-visiblepanel-tab-background-color: var(--accent);
@@ -81,6 +82,7 @@ const styles = (id: string) => `
     --dv-floating-border: 1px solid var(--border);
   }
   .pico-docks .dv-dockview, .pico-docks .dv-grid-view, .pico-docks .dv-branch-node { background: transparent; }
+  .pico-docks .dv-split-view-container, .pico-docks .dv-split-view-container .dv-view-container .dv-view { overflow: visible; }
   .pico-docks .dv-groupview { background: var(--background); border-radius: var(--pico-panel-radius); overflow: hidden; box-shadow: 0 0 0 1px light-dark(rgb(20 20 40 / 0.06), transparent), 0 1px 3px light-dark(rgb(20 20 40 / 0.06), transparent), inset 0 0 0 1px light-dark(transparent, rgb(255 255 255 / 0.05)); }
   .pico-docks .dv-groupview.dv-edge-group, .pico-docks .dv-groupview.dv-edge-group .dv-content-container { background: transparent; box-shadow: none; border-radius: 0; }
   .pico-docks .dv-tabs-and-actions-container { padding: 0 8px; height: var(--pico-strip); border: 0; }
@@ -109,6 +111,7 @@ const styles = (id: string) => `
   .pico-docks .dv-right-actions-container { position: relative; }
   .pico-panel-add { position: relative; z-index: 1; margin-left: 4px; }
   .pico-panel-close { position: absolute; right: 0; top: 50%; translate: 0 -50%; opacity: 0; pointer-events: none; background: var(--background); }
+  .pico-docks .dv-tabs-and-actions-container:has(.dv-tabs-overflow-dropdown-default) .pico-panel-close { position: static; translate: none; }
   .pico-docks .dv-tabs-and-actions-container:hover .pico-panel-close, .pico-panel-close:focus-visible { opacity: 1; pointer-events: auto; }
   .pico-sidebar { height: 100%; display: flex; flex-direction: column; }
   .pico-sidebar[hidden] { display: none; }
@@ -126,7 +129,7 @@ const styles = (id: string) => `
   @keyframes pico-pop { from { opacity: 0; scale: 0.97; } }
   .pico-menu-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; border: 0; background: none; min-height: 32px; padding: 6px 9px; line-height: 20px; border-radius: var(--radius); cursor: pointer; }
   .pico-menu-item .pico-icon { width: 14px; height: 14px; }
-  .pico-menu-item:hover, .pico-menu-item:focus { background: var(--pico-hover); outline: none; }
+  .pico-menu-item:is(:hover, :focus) { background: var(--pico-hover); }
   .pico-menu-problem, .pico-menu-notice, .pico-menu-empty { margin: 4px 8px; max-width: 320px; font-size: 12px; }
   .pico-menu-notice, .pico-menu-empty { color: var(--muted-foreground); }
   .pico-menu-problem { color: var(--destructive); }

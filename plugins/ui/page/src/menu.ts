@@ -107,7 +107,7 @@ const tabRows = (
 };
 
 // The menu a shell opens Features from, or fills with rows of its own. An open menu follows the
-// plugins as they change, keeping focus on the entry it was on, closes when it has no rows left, and
+// plugins as they change, keeping focus on the entry it was on, and
 // stays inside the window: below its button, above it when there is no room below, or scrolled.
 export const makeMenu = (parent: HTMLElement) => {
   const menu = element("div", "pico-menu");
@@ -176,7 +176,6 @@ export const makeMenu = (parent: HTMLElement) => {
   const render = () => {
     const focused = menu.contains(document.activeElement) ? document.activeElement : null;
     const rows = rowsOf(offer);
-    if (rows.length === 0 && anchor !== undefined) menu.hidePopover();
     menu.replaceChildren(...rows.map(drawn));
     place();
     if (focused !== null) {
@@ -200,6 +199,6 @@ export const makeMenu = (parent: HTMLElement) => {
       open(button, (offered) => tabRows(offered, chosen)),
     showRows: (button: HTMLElement, rows: () => ReadonlyArray<Row>) => open(button, rows),
     hide: () => menu.hidePopover(),
-    anchor: () => (menu.matches(":popover-open") ? anchor : undefined),
+    isOpenOn: (button: HTMLElement) => anchor === button && menu.matches(":popover-open"),
   };
 };

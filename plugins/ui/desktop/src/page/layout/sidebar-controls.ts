@@ -48,10 +48,12 @@ export const makeSidebarControls = ({
     button.append(icon("panel-left"));
 
     const refresh = () => {
-      const tookFocus = spaces().map((space) =>
+      const hasMenu = (offered?.length ?? 0) > 1;
+      const lost = spaces().map((space) => [
         setSidebarShown(space, canShow(space) && !space.sidebarHidden),
-      );
-      for (const space of spaces()) setSidebarMenu(space, (offered?.length ?? 0) > 1);
+        setSidebarMenu(space, hasMenu, menu.isOpenOn),
+      ]);
+      const tookFocus = lost.flat().includes(true);
       const space = current();
       if (space === undefined) return;
       const has = sidebarOf(space) !== undefined;
@@ -59,9 +61,8 @@ export const makeSidebarControls = ({
       button.setAttribute("aria-pressed", String(has && !space.sidebarHidden));
       button.setAttribute("aria-haspopup", has ? "false" : "menu");
       const chip = document.querySelector<HTMLElement>('.pico-spaces [aria-pressed="true"]');
-      const stranded = menu.anchor()?.isConnected === false;
-      if (stranded) menu.hide();
-      if (tookFocus.includes(true) || stranded) (button.hidden ? chip : button)?.focus();
+      if (lost.some(([, menuLost]) => menuLost)) menu.hide();
+      if (tookFocus) (button.hidden ? chip : button)?.focus();
     };
 
     const setHidden = (space: Space, hidden: boolean) => {

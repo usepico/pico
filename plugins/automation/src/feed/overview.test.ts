@@ -110,7 +110,7 @@ describe("pico/automation/overview", () => {
         yield* hold("run-tests");
         const overview = yield* reader("pico/automation/overview", {});
         yield* start(nth(1), "acme/ci/relay", { name: "x" });
-        yield* start(nth(2), "acme/ci/nap", { seconds: 60 });
+        yield* start(nth(2), "acme/ci/nap", { seconds: 86_400 });
         yield* until("lie-down ends");
         yield* until("run-tests x starts");
         const nap = (list: ReadonlyArray<Entry> | undefined) =>

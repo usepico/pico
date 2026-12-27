@@ -6,7 +6,6 @@
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
     "./open": "./src/open.ts",
-    "./testing": "./src/testing/index.ts",
     "./ui": "./src/ui.ts"
   },
   "dependencies": {

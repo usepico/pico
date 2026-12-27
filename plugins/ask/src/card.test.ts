@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import type { HTMLElement, HTMLInputElement, HTMLTextAreaElement } from "happy-dom";
 import {
   asking,
   buttonNamed,

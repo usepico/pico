@@ -15,9 +15,9 @@ import { Entry, SessionId } from "@usepico/transcript/api";
 import { Daemon, Entries, Layout, UiPlugin } from "@usepico/ui/client";
 import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
 import askUi from "@usepico/ask/ui";
-import type { Element as DomElement, Window } from "happy-dom";
+import type { Element as DomElement, HTMLInputElement, Window } from "happy-dom";
 
-export const session = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1");
+const session = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1");
 
 export const dom = globalThis as unknown as Window;
 
@@ -37,7 +37,7 @@ const Root = Html.component({
     }),
 });
 
-export interface Answered {
+interface Answered {
   readonly session: string;
   readonly ask: number;
   readonly answers: ReadonlyArray<unknown>;
@@ -49,7 +49,7 @@ type Reply =
   | { readonly _tag: "Offline"; readonly reason: string };
 
 let seq = 0;
-export const entry = (kind: string, data: Schema.Json, key: string | null = null) =>
+const entry = (kind: string, data: Schema.Json, key: string | null = null) =>
   Schema.decodeSync(Entry)({ seq: ++seq, session, at: 0, kind, key, data });
 
 export const asking = (questions: ReadonlyArray<Schema.Json>, replaced = false) =>
@@ -119,7 +119,10 @@ export const show = (double: Effect.Success<typeof daemonDouble>, drafts = memor
       Layer.succeed(UiPlugin.Loaded, { changes: SubscriptionRef.changes(loaded) }),
     );
     const context = yield* Layer.build(
-      Layer.mergeAll(...all.map((plugin) => plugin.features.pipe(Layer.provide(services)))),
+      Layer.merge(
+        composerUi.features.pipe(Layer.provide(services)),
+        askUi.features.pipe(Layer.provide(services)),
+      ),
     );
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
@@ -131,7 +134,7 @@ export const show = (double: Effect.Success<typeof daemonDouble>, drafts = memor
     return element;
   });
 
-const click = (target: Element | null) => {
+const click = (target: DomElement | null) => {
   if (target === null) throw new Error("nothing to click");
   (target as unknown as { click: () => void }).click();
 };

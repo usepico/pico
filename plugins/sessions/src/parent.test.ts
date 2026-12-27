@@ -4,7 +4,16 @@ import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { SessionsApi } from "@usepico/sessions/api";
 import type { SessionId } from "@usepico/transcript/api";
-import { archive, asUi, create, R1, R2, scriptedModels, spawnDirectly, tempDir } from "../test/sessions.ts";
+import {
+  archive,
+  asUi,
+  create,
+  R1,
+  R2,
+  scriptedModels,
+  spawnDirectly,
+  tempDir,
+} from "../test/sessions.ts";
 
 const parentOf = (session: SessionId) => Actions.call(SessionsApi.actions.parent, { session });
 

@@ -1,43 +1,33 @@
 import { describe, expect, it } from "@effect/vitest";
-import { ConversationUi, rowTypes } from "@usepico/conversation-ui/api";
-import { foldRows, seedRows } from "@usepico/conversation-ui/rows";
+import { ConversationUi, type Row, rowTypes } from "@usepico/conversation-ui/api";
 import askUi from "@usepico/ask/ui";
-import { asking, entry } from "../test/card.ts";
 
-const model = { provider: "anthropic", model: "claude-fable-5" };
-const call = { type: "call", id: "call_1", name: "ask", input: { questions: [] } };
-
-const conversation = () => [
-  entry("model", { model }, "model"),
-  entry("input", { from: "pico/server", text: "decide" }, "01KDVDNAZ9GMVY4WD7SY5WW001"),
-  entry("run-start", {}),
-  entry("model-result", {
-    _tag: "Reply",
-    model,
-    content: [call],
-    stop: "end",
-    usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
-    seen: 1,
-  }),
-  asking([{ question: "Which?" }]),
-  entry("wait-for-user", {}),
-  entry("tool-result", { call: "call_1", failed: false, text: "Asked." }),
-  entry("run-end", { _tag: "WaitingForUser" }),
-];
+const seed = (seq: number, kind: string, data: Row["data"] = {}) =>
+  ({
+    key: String(seq),
+    type: rowTypes.entry,
+    seqs: [seq],
+    data: { kind, key: null, at: 0, data },
+  }) as unknown as Row;
 
 const handler = askUi.hooks.find(({ hook }) => hook === ConversationUi.hooks.rows.name);
 
 describe("the rows hook handler", () => {
-  it("drops the ask entry, which the card shows, so that no row reads it as raw text, and keeps the work around it in its steps row", () => {
-    const seed = seedRows(conversation());
-    const types = (rows: ReadonlyArray<{ readonly type: string }>) => rows.map(({ type }) => type);
-    expect(types(foldRows(seed))).toContain(rowTypes.entry);
-    const dropped = handler?.run(structuredClone(seed)) as typeof seed;
-    const rows = foldRows(dropped);
-    expect(types(rows)).toStrictEqual([
-      rowTypes.user,
-      rowTypes.steps,
-      rowTypes.runEnd,
-    ]);
+  it("drops the ask entry, which the card shows, so that no row reads it as raw text, and keeps every other row", () => {
+    const rows = [
+      seed(1, "input"),
+      seed(2, "model-result"),
+      seed(3, "pico/ask/ask", { questions: [], replaced: false }),
+      seed(4, "acme/other", { x: 1 }),
+      {
+        key: "5",
+        type: "acme/ui/own",
+        seqs: [5],
+        data: { kind: "pico/ask/ask" },
+      } as unknown as Row,
+    ];
+    const kept = handler?.run(structuredClone(rows)) as ReadonlyArray<Row>;
+    expect(handler?.stage).toBe("init");
+    expect(kept.map(({ key }) => key)).toStrictEqual(["1", "2", "4", "5"]);
   });
 });

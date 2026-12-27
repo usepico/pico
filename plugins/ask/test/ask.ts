@@ -26,8 +26,7 @@ export { readAll, runEnds, toolResults, until } from "@usepico/loop/testing";
 export { answer, calls, nextRequest, reply, scriptedModels, text } from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
-export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
-export const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
+const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
 export const I3 = InputId.make("01KDVDNB02ZXW1S5TTKEWWQ4B9");
 
@@ -36,7 +35,6 @@ type Definition = Kernel.Enabled["definition"];
 export interface Options {
   readonly dir?: string;
   readonly sessions?: false | Definition;
-  readonly more?: ReadonlyArray<readonly [string, Definition]>;
 }
 
 // Starts a kernel on dir, or a temp directory, runs script once every plugin is up, and stops the
@@ -59,15 +57,14 @@ export const asUi = <A, E = ActionFailed>(
       ["composer-ui", composerUi],
       ...(options.sessions === false ? [] : [["sessions", options.sessions ?? sessions] as const]),
       ["ask", ask],
-      ...(options.more ?? []),
     ],
     script,
     options.dir === undefined ? {} : { dir: options.dir },
   );
 
-export const opus: ModelRef = { provider: "anthropic", model: "claude-opus-9", effort: "high" };
+const opus: ModelRef = { provider: "anthropic", model: "claude-opus-9", effort: "high" };
 
-export const create = (session: SessionId, cwd: string) =>
+const create = (session: SessionId, cwd: string) =>
   Actions.call(LoopApi.actions.create, { id: session, cwd, model: opus });
 
 export const started = (session: SessionId, cwd: string, said = "start") =>

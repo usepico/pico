@@ -17,6 +17,6 @@ export { PanelList };
 export const panels = PanelList.toLayer(
   Effect.map(
     ComposerUi.hooks.panels.runner,
-    (run) => () => run(Stream.make<ReadonlyArray<PanelOf>>([])),
+    (run) => () => run(Stream.succeed<ReadonlyArray<PanelOf>>([])),
   ),
 );

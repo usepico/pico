@@ -66,9 +66,9 @@ describe("the ask tool", () => {
           },
         ]);
         const tool = seen.request.input.tools?.find(({ name }) => name === "ask");
-        expect(Object.keys((tool?.input as { properties: object }).properties)).toStrictEqual([
-          "questions",
-        ]);
+        expect(
+          Object.keys((tool?.input as { properties: object } | undefined)?.properties ?? {}),
+        ).toStrictEqual(["questions"]);
         expect(models.seen).toHaveLength(1);
       }).pipe(Effect.scoped),
   );

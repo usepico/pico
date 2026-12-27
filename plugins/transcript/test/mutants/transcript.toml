@@ -591,3 +591,59 @@ file = 'plugins/transcript/src/index.ts'
 find = 'log.first(input)'
 replace = 'log.first({ ...input, sessions: [] })'
 catcher = { test = 'plugins/transcript/src/first.test.ts', title = 'answers the oldest entry of the kind of each session given that has one, in the order given' }
+
+[[mutant]]
+id = "transcript: across answers entries of every kind"
+file = "plugins/transcript/src/entries.ts"
+find = "WHERE e.kind = ${kind} AND e.seq > ${after}"
+replace = "WHERE e.seq > ${after}"
+catcher = { test = "plugins/transcript/src/across.test.ts", title = "answers the entries of one kind from every session in seq order with each session's cwd, after a seq, at most limit of them, and none once nothing follows" }
+
+[[mutant]]
+id = "transcript: across answers the entry at after"
+file = "plugins/transcript/src/entries.ts"
+find = "e.seq > ${after}"
+replace = "e.seq >= ${after}"
+catcher = { test = "plugins/transcript/src/across.test.ts", title = "answers the entries of one kind from every session in seq order with each session's cwd, after a seq, at most limit of them, and none once nothing follows" }
+
+[[mutant]]
+id = "transcript: across answers the newest entries first"
+file = "plugins/transcript/src/entries.ts"
+find = "ORDER BY e.seq LIMIT"
+replace = "ORDER BY e.seq DESC LIMIT"
+catcher = { test = "plugins/transcript/src/across.test.ts", title = "answers the entries of one kind from every session in seq order with each session's cwd, after a seq, at most limit of them, and none once nothing follows" }
+
+[[mutant]]
+id = "transcript: across ignores the limit"
+file = "plugins/transcript/src/entries.ts"
+find = "ORDER BY e.seq LIMIT ${limit}"
+replace = "ORDER BY e.seq LIMIT 1000"
+catcher = { test = "plugins/transcript/src/across.test.ts", title = "answers the entries of one kind from every session in seq order with each session's cwd, after a seq, at most limit of them, and none once nothing follows" }
+
+[[mutant]]
+id = "transcript: across answers no cwd"
+file = "plugins/transcript/src/entries.ts"
+find = "e.data, s.cwd"
+replace = "e.data, '' AS cwd"
+catcher = { test = "plugins/transcript/src/across.test.ts", title = "answers the entries of one kind from every session in seq order with each session's cwd, after a seq, at most limit of them, and none once nothing follows" }
+
+[[mutant]]
+id = "transcript: entries have no index on kind and seq"
+file = "plugins/transcript/src/migrations/0001-transcript.ts"
+find = "CREATE INDEX entries_kind_seq ON entries (kind, seq)"
+replace = "CREATE INDEX entries_kind_seq ON entries (seq)"
+catcher = { test = "plugins/transcript/src/across.test.ts", title = "finds the entries of a kind after a seq by the kind-seq index" }
+
+[[mutant]]
+id = "transcript: across answers no cwd in its output"
+file = "plugins/transcript/src/api.ts"
+find = "output: Schema.Array(Schema.Struct({ ...Entry.fields, cwd: Schema.String })),"
+replace = "output: Schema.Array(Schema.Struct({ ...Entry.fields })),"
+catcher = { test = "plugins/transcript/src/across.test.ts", title = "answers the entries of one kind from every session in seq order with each session's cwd, after a seq, at most limit of them, and none once nothing follows" }
+
+[[mutant]]
+id = "transcript: across answers nothing"
+file = "plugins/transcript/src/index.ts"
+find = "across: { run: (input) => Effect.orDie(log.across(input)) },"
+replace = "across: { run: () => Effect.succeed([]) },"
+catcher = { test = "plugins/transcript/src/across.test.ts", title = "answers the entries of one kind from every session in seq order with each session's cwd, after a seq, at most limit of them, and none once nothing follows" }

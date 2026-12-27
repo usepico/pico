@@ -105,7 +105,11 @@ export const withSession = <A>(script: (session: Session) => Script<A>, options:
         (value) =>
           value.call.id === "c0" || value.call.id === "c2"
             ? Effect.andThen(Queue.offer(started, undefined), Effect.never)
-            : Effect.succeed({ ...value, result: { failed: false, text: "ok" } }),
+            : Effect.succeed(
+                value.call.name === "lpstat"
+                  ? { ...value, result: { failed: false, text: "ok" } }
+                  : value,
+              ),
         { stage: "extend" },
       ),
       options.more?.() ?? Effect.void,

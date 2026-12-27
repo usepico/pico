@@ -4,6 +4,7 @@ import { ImageRef } from "@usepico/images/api";
 import { Action, Hook, Plugin, PluginName } from "@usepico/kernel-api";
 import { Message, ModelRef, Reply, Tool, ToolCallId, ToolName } from "@usepico/models/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
+import { readUsage } from "@usepico/usage/api";
 import { Answer, LoopEntry, ReplyImage, SessionModel } from "./entry.ts";
 import { InputId } from "./input-id.ts";
 
@@ -31,6 +32,7 @@ const NoSession = Schema.TaggedStruct("NoSession", {});
 const Arrived = Schema.TaggedStruct("Arrived", { seq: Seq });
 const TimedOut = Schema.TaggedStruct("TimedOut", {});
 const Interrupted = Schema.TaggedStruct("Interrupted", { seq: Seq });
+const WaitingForUser = Schema.TaggedStruct("WaitingForUser", {});
 const Idle = Schema.TaggedStruct("Idle", {});
 const Deleted = Schema.TaggedStruct("Deleted", {});
 const NotFound = Schema.TaggedStruct("NotFound", {});
@@ -123,6 +125,12 @@ export const LoopApi = Plugin.api("pico/loop", {
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Union([Interrupted, Idle]),
     }),
+    "wait-for-user": Action.define({
+      description:
+        "Call from inside a tool's action when the next step is the user's, such as an answer to a question the tool just showed. Store what the tool needs to go on before you call it, call it last, then return the tool's result. The run does not end at once: it runs the other calls of the same reply, writes their results, including this tool's, and ends WaitingForUser without another model request. Called while no tool runs, such as during a model request, it takes effect once that reply's calls have their results. An interrupt after the call ends the run Interrupted, and a run that fails ends Failed. Any later input to the session goes on with the work, a notice too, so the session is waiting for the user until an input that is not a notice follows the wait-for-user entry this action writes. This is for the user only: never call it to wait for a job or another machine. When a tool returns before that work is done, the run ends as usual and the work's report comes in with pico/loop/notify. pico/jobs/wait is the model's tool that keeps a run open. Answers Idle, writing nothing, when no run is open or the session does not exist.",
+      input: Schema.Struct({ session: SessionId }),
+      output: Schema.Union([WaitingForUser, Idle]),
+    }),
     archive: Action.define({
       description:
         "Set whether a session is archived. Archiving ends the open run as Interrupted; unarchiving starts no run. A change writes an archive entry and runs the archived hook. With unchangedSince, archive writes nothing when the session has an archive entry with a higher seq, so a plugin acting on an older change does not undo a newer one. Answers Unchanged, writing nothing, when the session already is in that state or changed after unchangedSince, and NoSession when the session does not exist or a delete of it has started, also one that failed.",
@@ -134,6 +142,7 @@ export const LoopApi = Plugin.api("pico/loop", {
       }),
       output: Schema.Union([Archived, Unchanged, NoSession]),
     }),
+    usage: readUsage,
     delete: Action.define({
       description:
         "Delete an archived session with all its entries, after the deleted hook lets each plugin delete what it keeps for the session. The delete goes on when its caller stops waiting, and a second delete of the session waits for it and answers the same. When a plugin's cleanup fails, the call fails naming the plugin and keeps the session; delete again to retry every cleanup, or turn that plugin off to delete without it. Answers NotArchived, deleting nothing, when the session is not archived.",

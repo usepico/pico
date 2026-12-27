@@ -8,6 +8,7 @@ import * as Scope from "effect/Scope";
 import { Actions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { ModelsApi } from "@usepico/models/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { UsageApi } from "@usepico/usage/api";
 import { LoopApi } from "./api.ts";
 import { archivedRuns } from "./archived-runs.ts";
 import { awaitInput } from "./await-input.ts";
@@ -23,6 +24,7 @@ import { runFibers } from "./run/run-fibers.ts";
 import { endOpenRun, newestArchiveSeq, openRunOf, sessionModel, stateOf } from "./run/run-marks.ts";
 import { sentInput } from "./sent-input.ts";
 import { sessionGates } from "./session-gate.ts";
+import { usageOf } from "./usage.ts";
 
 export const loop = Plugin.define(LoopApi, {
   requires: [KernelApi, TranscriptApi, ModelsApi],
@@ -116,7 +118,15 @@ export const loop = Plugin.define(LoopApi, {
           Effect.onError(() => fibers.find(session)),
           Effect.ensuring(PubSub.publish(changed, session)),
         );
+      yield* Hooks.on(
+        UsageApi.hooks.sources,
+        (all) => Effect.succeed([...all, LoopApi.actions.usage.name]),
+        {
+          stage: "extend",
+        },
+      );
       return {
+        usage: { run: ({ after }) => usageOf(after) },
         create: {
           run: ({ id, cwd, model }) =>
             Effect.gen(function* () {
@@ -176,6 +186,22 @@ export const loop = Plugin.define(LoopApi, {
         "await-input": {
           timeout: ({ timeout }) => Duration.seconds(timeout + 5),
           run: awaitInput(changed),
+        },
+        "wait-for-user": {
+          run: ({ session }) =>
+            Effect.gen(function* () {
+              while (true) {
+                const { start, last } = yield* openRunOf(session);
+                if (start === undefined) return { _tag: "Idle" } as const;
+                const answer = yield* Actions.call(TranscriptApi.actions.write, {
+                  session,
+                  entries: [newEntry.waitForUser],
+                  expect: { last },
+                });
+                if (answer._tag === "NoSession") return { _tag: "Idle" } as const;
+                if (answer._tag !== "Conflict") return { _tag: "WaitingForUser" } as const;
+              }
+            }),
         },
         interrupt: {
           run: ({ session }) =>

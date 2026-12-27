@@ -2,6 +2,8 @@ import type * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import {
   Actions,
@@ -11,10 +13,15 @@ import {
   Plugin,
   type Uses,
 } from "@usepico/kernel-api";
-import { ModelsApi } from "@usepico/models/api";
+import { ModelRef, ModelsApi, Usage } from "@usepico/models/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { recordsFromEntries, UsageApi } from "@usepico/usage/api";
 import { CompletionApi } from "./api.ts";
 import { type CompletionEntry, completionKind } from "./entry.ts";
+
+const decodeCounted = Schema.decodeUnknownOption(
+  Schema.Struct({ purpose: Schema.String, model: ModelRef, usage: Usage }),
+);
 
 const noSession = { _tag: "NoSession" } as const;
 
@@ -34,6 +41,7 @@ export const completion = Plugin.define(CompletionApi, {
           ),
         { stage: "init" },
       );
+      const writes = new Set<Fiber.Fiber<unknown, unknown>>();
       // The kernel stops the calls made under a call when its caller leaves; this write runs under none.
       const record = (session: SessionId, data: CompletionEntry) =>
         Effect.gen(function* () {
@@ -48,9 +56,28 @@ export const completion = Plugin.define(CompletionApi, {
             ),
             scope,
           );
+          writes.add(writing);
+          writing.addObserver(() => writes.delete(writing));
           return yield* Fiber.join(writing);
         });
+      yield* Hooks.on(
+        UsageApi.hooks.sources,
+        (all) => Effect.succeed([...all, CompletionApi.actions.usage.name]),
+        {
+          stage: "extend",
+        },
+      );
       return {
+        usage: {
+          run: ({ after }) =>
+            Effect.gen(function* () {
+              yield* Fiber.awaitAll([...writes]);
+              return yield* recordsFromEntries(completionKind, after, (data) => {
+                const counted = decodeCounted(data);
+                return Option.isSome(counted) ? counted.value : undefined;
+              });
+            }),
+        },
         run: {
           run: ({ session, purpose, ...request }) =>
             Effect.gen(function* () {

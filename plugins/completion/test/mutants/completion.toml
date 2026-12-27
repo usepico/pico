@@ -125,3 +125,31 @@ file = 'plugins/completion/src/entry.ts'
 find = 'model: ModelRef, error: ModelError'
 replace = 'model: ModelRef, error: Schema.Null'
 catcher = { test = 'plugins/completion/src/run.test.ts', title = 'answers the same Error pico/models/reply answers and writes one completion entry with the purpose, the model and the error' }
+
+[[mutant]]
+id = "completion: the usage of a request is recorded for another purpose"
+file = "plugins/completion/src/index.ts"
+find = "return Option.isSome(counted) ? counted.value : undefined;"
+replace = "return Option.isSome(counted) ? { ...counted.value, purpose: \"completion\" } : undefined;"
+catcher = { test = "plugins/completion/src/usage.test.ts", title = "answers a record for each reply with its purpose, model and usage, none for a request that failed even after more failures than a page holds, and [] after the last" }
+
+[[mutant]]
+id = "completion: pico/completion is not a source of usage"
+file = "plugins/completion/src/index.ts"
+find = "[...all, CompletionApi.actions.usage.name]"
+replace = "all"
+catcher = { test = "plugins/usage/src/report.test.ts", title = "reports by purpose every request made while pico/usage was off, with the exact counts, and the same again when asked again and after a restart" }
+
+[[mutant]]
+id = "completion: the usage read has another name"
+file = "plugins/completion/src/api.ts"
+find = "usage: readUsage,"
+replace = "usages: readUsage,"
+catcher = { test = "plugins/completion/src/usage.test.ts", title = "answers a record for each reply with its purpose, model and usage, none for a request that failed even after more failures than a page holds, and [] after the last" }
+
+[[mutant]]
+id = "completion: the usage read does not wait for the writes already out"
+file = "plugins/completion/src/index.ts"
+find = "yield* Fiber.awaitAll([...writes]);"
+replace = ""
+catcher = { test = "plugins/usage/src/delete.test.ts", title = "counts an aside whose reply arrived and whose transcript write is still out when the delete begins" }

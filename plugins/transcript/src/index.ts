@@ -24,6 +24,7 @@ export const transcript = Plugin.define(TranscriptApi, {
         delete: { run: ({ session }) => Effect.orDie(stored.delete(session)) },
         read: { run: (range) => Effect.orDie(log.read(range)) },
         first: { run: (input) => Effect.orDie(log.first(input)) },
+        across: { run: (input) => Effect.orDie(log.across(input)) },
         tail: { run: () => tail(log, written) },
         follow: { run: (input) => follow(log, stored, written, input) },
         write: { run: (write) => Effect.orDie(log.write(write)) },

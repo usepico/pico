@@ -18,7 +18,7 @@ import { UnreadApi } from "@usepico/unread/api";
 
 export { tempDir } from "@usepico/kernel/testing";
 export { readAll, runEnds, until } from "@usepico/loop/testing";
-export { answer, fable, nextRequest, scriptedModels, text } from "@usepico/models/testing";
+export { answer, fable, nextRequest, reply, scriptedModels, text } from "@usepico/models/testing";
 
 type Models = Pick<Kernel.Enabled, "definition" | "settings">;
 

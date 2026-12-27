@@ -1,6 +1,8 @@
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as PubSub from "effect/PubSub";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
@@ -9,7 +11,7 @@ import { Actions, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { Archive, LoopApi } from "@usepico/loop/api";
 import { Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { UnreadApi } from "./api.ts";
-import { sharedLists } from "./list.ts";
+import { readThrough, sharedLists } from "./list.ts";
 import { openStore } from "./store.ts";
 
 const decodeArchive = Schema.decodeUnknownEffect(Archive);
@@ -41,30 +43,51 @@ export const unread = Plugin.define(UnreadApi, {
       const positions = yield* Effect.orDie(store.positions);
       const changed = yield* PubSub.unbounded<void>();
       const writes = yield* Semaphore.make(1);
-      const lists = yield* Deferred.make<Effect.Success<ReturnType<typeof sharedLists>>>();
+      const ready = yield* Deferred.make<{
+        readonly origin: Seq;
+        readonly lists: Effect.Success<ReturnType<typeof sharedLists>>;
+      }>();
+      const findOrigin = Effect.flatMap(Actions.call(TranscriptApi.actions.head, {}), store.origin);
+      const begin = (origin: Seq) =>
+        Effect.gen(function* () {
+          const lists = yield* Scope.provide(sharedLists(positions, origin, changed), scope);
+          yield* Deferred.succeed(ready, { origin, lists });
+          yield* Effect.forkIn(Stream.runDrain(lists), scope);
+          yield* Effect.forkIn(
+            writes.withPermit(
+              Effect.gen(function* () {
+                const present = (yield* Actions.call(TranscriptApi.actions.list, {})).map(
+                  ({ id }) => id,
+                );
+                for (const gone of yield* Effect.orDie(store.keepOnly(present)))
+                  positions.delete(gone);
+                yield* PubSub.publish(changed, undefined);
+              }),
+            ),
+            scope,
+          );
+        });
       yield* Hooks.on(
         KernelApi.hooks.started,
         () =>
-          Effect.gen(function* () {
-            const origin = yield* Effect.orDie(
-              Effect.flatMap(Actions.call(TranscriptApi.actions.head, {}), store.origin),
-            );
-            const shared = yield* Scope.provide(sharedLists(positions, origin, changed), scope);
-            yield* Deferred.succeed(lists, shared);
-            yield* Effect.forkIn(Stream.runDrain(shared), scope);
-            yield* Effect.forkIn(
-              writes.withPermit(
-                Effect.gen(function* () {
-                  const present = (yield* Actions.call(TranscriptApi.actions.list, {})).map(
-                    ({ id }) => id,
-                  );
-                  for (const gone of yield* Effect.orDie(store.keepOnly(present)))
-                    positions.delete(gone);
-                  yield* PubSub.publish(changed, undefined);
-                }),
+          Effect.matchEffect(findOrigin, {
+            onSuccess: begin,
+            onFailure: () =>
+              Effect.asVoid(
+                Effect.forkIn(
+                  findOrigin.pipe(
+                    Effect.tapError((error) =>
+                      Effect.logWarning(
+                        "pico/unread could not read where it starts; it tries again in a second",
+                        error,
+                      ),
+                    ),
+                    Effect.retry(Schedule.spaced(Duration.seconds(1))),
+                    Effect.flatMap(begin),
+                  ),
+                  scope,
+                ),
               ),
-              scope,
-            );
           }),
         { stage: "init" },
       );
@@ -90,6 +113,7 @@ export const unread = Plugin.define(UnreadApi, {
           run: ({ session, through }) =>
             writes.withPermit(
               Effect.gen(function* () {
+                const { origin } = yield* Deferred.await(ready);
                 const newest = yield* newestOf(session);
                 if (newest === null) return { _tag: "NoSession" } as const;
                 const now = yield* Effect.orDie(
@@ -97,11 +121,11 @@ export const unread = Plugin.define(UnreadApi, {
                 );
                 positions.set(session, now);
                 yield* PubSub.publish(changed, undefined);
-                return { _tag: "Read", through: now } as const;
+                return { _tag: "Read", through: readThrough(now, origin) } as const;
               }),
             ),
         },
-        list: { run: () => Deferred.await(lists) },
+        list: { run: () => Effect.map(Deferred.await(ready), ({ lists }) => lists) },
       };
     }),
 });

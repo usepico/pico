@@ -1,9 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { Seq } from "@usepico/transcript/api";
+import { transcript } from "@usepico/transcript";
+import { Seq, TranscriptApi } from "@usepico/transcript/api";
 import { UnreadApi } from "../src/api.ts";
 import {
   answer,
@@ -16,11 +18,14 @@ import {
   firstList,
   I1,
   I2,
+  nextRequest,
+  reply,
   runEnds,
   S1,
   S2,
   S9,
   scriptedModels,
+  settle,
   tempDir,
   text,
   until,
@@ -97,34 +102,110 @@ describe("pico/unread when it starts", () => {
   );
 
   it.effect(
-    "turning it off breaks chat, ask and delete, and pico/loop/states still says that the session needs the user",
+    "starts again when it cannot read where it starts, and lists and answers once it can, still marking a run that ends after the start",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
-        const row = yield* asUnread(
+        let failures = 2;
+        const flaky: typeof transcript = {
+          ...transcript,
+          setup: (settings) =>
+            Effect.map(transcript.setup(settings), (handlers) => ({
+              ...handlers,
+              head: {
+                run: (request, call) =>
+                  failures-- > 0 ? Effect.die("head failed") : handlers.head.run(request, call),
+              },
+            })),
+        };
+        const answers = yield* asUnread(
+          models,
+          Effect.gen(function* () {
+            yield* settle;
+            yield* TestClock.adjust("1 second");
+            const a = yield* client;
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            const early = yield* Actions.call(UnreadApi.actions.read, {
+              session: S1,
+              through: Seq.make(1),
+            });
+            yield* finish(models, S1, I1, 1);
+            yield* a.row(S1, { mark: "unread" });
+            return { early, failures };
+          }),
+          { transcript: flaky },
+        );
+        expect(answers).toMatchObject({ early: { _tag: "Read" }, failures: -1 });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("answers a report below the first start with the position that list shows", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const models = yield* scriptedModels;
+      yield* asUnread(
+        models,
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          yield* finish(models, S1, I1, 1);
+        }),
+        { dir, on: false },
+      );
+      const answered = yield* asUnread(
+        yield* scriptedModels,
+        Effect.gen(function* () {
+          const first = yield* Actions.call(TranscriptApi.actions.head, {});
+          const below = yield* Actions.call(UnreadApi.actions.read, {
+            session: S1,
+            through: Seq.make(1),
+          });
+          return { first, below };
+        }),
+        { dir },
+      );
+      expect(answered.below).toStrictEqual({ _tag: "Read", through: answered.first });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "with it off, chat, ask and delete work, and pico/loop/states says a session runs, needs the user, and is gone after its delete",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const states = Effect.scoped(
+          Effect.flatMap(Actions.subscribe(LoopApi.actions.states, {}), (lists) =>
+            Effect.flatMap(Stream.runHead(lists), (head) => Effect.orDie(Effect.fromOption(head))),
+          ),
+        );
+        const seen = yield* asUnread(
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
             yield* Actions.call(send, { session: S1, id: I1, text: "go" });
             yield* answer(models, asking);
             yield* until(S1, runEnds(1));
-            const rows = yield* Effect.scoped(
-              Effect.flatMap(Actions.subscribe(LoopApi.actions.states, {}), (states) =>
-                Effect.flatMap(Stream.runHead(states), (head) =>
-                  Effect.orDie(Effect.fromOption(head)),
-                ),
-              ),
-            );
+            yield* Actions.call(create, { id: S2, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(send, { session: S2, id: I1, text: "go" });
+            const held = yield* nextRequest(models);
+            const open = yield* states;
+            yield* reply(held, text("done"));
+            yield* until(S2, runEnds(1));
             yield* Actions.call(LoopApi.actions.archive, { session: S2, archived: true });
-            return rows.find(({ session }) => session === S1);
+            const deleted = yield* Actions.call(LoopApi.actions.delete, { session: S2 });
+            return { open, deleted, after: yield* states };
           }),
           { on: false, more: asker },
         );
-        expect(row).toMatchObject({
+        const rowOf = (rows: typeof seen.open, session: typeof S1) =>
+          rows.find((row) => row.session === session);
+        expect(rowOf(seen.open, S1)).toMatchObject({
           running: false,
           needsUser: true,
           end: { tag: "WaitingForUser" },
         });
+        expect(rowOf(seen.open, S2)).toMatchObject({ running: true, needsUser: false });
+        expect(seen.deleted).toStrictEqual({ _tag: "Deleted" });
+        expect(rowOf(seen.after, S2)).toBeUndefined();
       }).pipe(Effect.scoped),
   );
 });

@@ -12,7 +12,7 @@ id = 'unread: a session that needs the user is not marked'
 file = 'plugins/unread/src/mark.ts'
 find = 'if (state.needsUser) return "needs you";'
 replace = ''
-catcher = { test = 'plugins/unread/src/marks.test.ts', title = "keeps needs you through a report to the end, through a notice's run and a restart of the loop's entries, until the user answers, then runs and is unread" }
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "keeps needs you through a report to the end and a notice's run, also after a restart, until the user answers, then runs and is unread" }
 
 [[mutant]]
 id = 'unread: a running session is not marked'
@@ -100,7 +100,7 @@ find = '''run: ({ session, through }) =>
             writes.withPermit('''
 replace = '''run: ({ session, through }) =>
             ((effect) => effect)('''
-catcher = { test = 'plugins/unread/src/delete.test.ts', title = "keeps no row for a report that checked the session before the delete began and writes after the delete dropped its row" }
+catcher = { test = 'plugins/unread/src/delete.test.ts', title = "keeps no row for a report that read the session before the delete began and writes after the delete dropped its row" }
 
 [[mutant]]
 id = 'unread: the delete does not wait for a report'
@@ -109,7 +109,7 @@ find = '''            writes.withPermit(
               Effect.uninterruptible('''
 replace = '''            ((effect) => effect)(
               Effect.uninterruptible('''
-catcher = { test = 'plugins/unread/src/delete.test.ts', title = "keeps no row for a report that checked the session before the delete began and writes after the delete dropped its row" }
+catcher = { test = 'plugins/unread/src/delete.test.ts', title = "keeps no row for a report that read the session before the delete began and writes after the delete dropped its row" }
 
 [[mutant]]
 id = 'unread: a report does not reach the clients'
@@ -122,8 +122,8 @@ catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a session 
 [[mutant]]
 id = 'unread: a position below the first start counts'
 file = 'plugins/unread/src/list.ts'
-find = 'const readThrough = held !== undefined && held > origin ? held : origin;'
-replace = 'const readThrough = held ?? origin;'
+find = 'held !== undefined && held > origin ? held : origin;'
+replace = 'held ?? origin;'
 catcher = { test = 'plugins/unread/src/start.test.ts', title = "counts a session that ended before it was first on as read, also after a restart, and a session that ends while it is off as unread once it is on again" }
 
 [[mutant]]
@@ -136,7 +136,7 @@ catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a session 
 [[mutant]]
 id = 'unread: nobody serves the list'
 file = 'plugins/unread/src/index.ts'
-find = 'yield* Deferred.succeed(lists, shared);'
+find = 'yield* Deferred.succeed(ready, { origin, lists });'
 replace = ''
 catcher = { test = 'plugins/unread/src/marks.test.ts', title = "a report through a seq before the run's end leaves it unread" }
 
@@ -160,3 +160,17 @@ file = 'plugins/unread/src/index.ts'
 find = 'Math.min(through, newest)'
 replace = 'through'
 catcher = { test = 'plugins/unread/src/marks.test.ts', title = "a report through a seq before the run's end leaves it unread" }
+
+[[mutant]]
+id = 'unread: a report answers a position below the one list shows'
+file = 'plugins/unread/src/index.ts'
+find = 'through: readThrough(now, origin)'
+replace = 'through: now'
+catcher = { test = 'plugins/unread/src/start.test.ts', title = "answers a report below the first start with the position that list shows" }
+
+[[mutant]]
+id = 'unread: it does not start again after it could not read where it starts'
+file = 'plugins/unread/src/index.ts'
+find = 'Effect.retry(Schedule.spaced(Duration.seconds(1))),'
+replace = 'Effect.orDie,'
+catcher = { test = 'plugins/unread/src/start.test.ts', title = "starts again when it cannot read where it starts, and lists and answers once it can, still marking a run that ends after the start" }

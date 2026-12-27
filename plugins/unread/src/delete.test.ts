@@ -35,18 +35,13 @@ const rowsIn = (dir: string) => {
   }
 };
 
-const ended = Effect.gen(function* () {
-  const models = yield* scriptedModels;
-  return models;
-});
-
 describe("pico/unread when a session is deleted", () => {
   it.effect(
     "drops the row of the session, and answers NoSession for a report that comes while its delete runs and after it",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
-        const models = yield* ended;
+        const models = yield* scriptedModels;
         const stopped = yield* Deferred.make<void>();
         const go = yield* Deferred.make<void>();
         const answers = yield* asUnread(
@@ -98,7 +93,7 @@ describe("pico/unread when a session is deleted", () => {
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
-        const models = yield* ended;
+        const models = yield* scriptedModels;
         const reached = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
         let armed = false;
@@ -151,7 +146,7 @@ describe("pico/unread when a session is deleted", () => {
   it.effect("drops the rows of sessions deleted while it was off when it starts", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;
-      const models = yield* ended;
+      const models = yield* scriptedModels;
       yield* asUnread(
         models,
         Effect.gen(function* () {

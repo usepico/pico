@@ -22,6 +22,7 @@ import {
   scriptedModels,
   settle,
   started,
+  tempDir,
   text,
   until,
 } from "../test/unread.ts";
@@ -80,9 +81,10 @@ describe("pico/unread/list", () => {
   );
 
   it.effect(
-    "keeps needs you through a report to the end, through a notice's run and a restart of the loop's entries, until the user answers, then runs and is unread",
+    "keeps needs you through a report to the end and a notice's run, also after a restart, until the user answers, then runs and is unread",
     () =>
       Effect.gen(function* () {
+        const dir = yield* tempDir;
         const models = yield* scriptedModels;
         yield* asUnread(
           models,
@@ -99,12 +101,21 @@ describe("pico/unread/list", () => {
             yield* answer(models, text("noted"));
             yield* until(S1, runEnds(2));
             expect(a.rowOf(S1)?.mark).toBe("needs you");
+          }),
+          { dir, more: asker },
+        );
+        const restarted = yield* scriptedModels;
+        yield* asUnread(
+          restarted,
+          Effect.gen(function* () {
+            const a = yield* client;
+            yield* a.row(S1, { mark: "needs you" });
             yield* Actions.call(send, { session: S1, id: I3, text: "my answer" });
             yield* a.row(S1, { mark: "running" });
-            yield* answer(models, text("thanks"));
+            yield* answer(restarted, text("thanks"));
             yield* a.row(S1, { mark: "unread" });
           }),
-          { more: asker },
+          { dir, more: asker },
         );
       }).pipe(Effect.scoped),
   );

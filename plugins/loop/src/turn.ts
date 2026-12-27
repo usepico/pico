@@ -6,12 +6,17 @@ export interface Turn {
   readonly waiting: Seq | null;
 }
 
+type Deciding = Extract<OwnEntry, { readonly kind: "wait-for-user" | "input" | "run-end" }>;
+
 export const noTurn: Turn = { asked: false, waiting: null };
 
 // waiting is the seq of the run-end that left the session waiting for the user, or null. A
 // wait-for-user entry asks; the run-end WaitingForUser after it makes the session wait; the next
 // input that is not a notice answers, and no notice, run end or other entry does.
-export const turnAfter = (turn: Turn, entry: OwnEntry): Turn => {
+export const turnAfter = (
+  turn: Turn,
+  entry: Deciding | { readonly kind: Exclude<OwnEntry["kind"], Deciding["kind"]> },
+): Turn => {
   switch (entry.kind) {
     case "wait-for-user":
       return { ...turn, asked: true };

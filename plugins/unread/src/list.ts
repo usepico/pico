@@ -9,6 +9,9 @@ import { markOf } from "./mark.ts";
 
 type States = typeof LoopApi.actions.states.output.Type;
 
+export const readThrough = (held: Seq | undefined, origin: Seq): Seq =>
+  held !== undefined && held > origin ? held : origin;
+
 // Follows pico/loop/states and every change of a position, and sends the sessions that have a mark
 // when that list changes. The subscription to the changes comes before the first state is read, and the
 // positions are read when a list is made, so a position that changes meanwhile is in the next list.
@@ -32,10 +35,9 @@ export const sharedLists = (
         Stream.flatMap(() => (latest === undefined ? Stream.empty : Stream.succeed(latest))),
         Stream.map((list) =>
           list.flatMap((state) => {
-            const held = positions.get(state.session);
-            const readThrough = held !== undefined && held > origin ? held : origin;
-            const mark = markOf(state, readThrough);
-            return mark === null ? [] : [{ session: state.session, mark, readThrough }];
+            const through = readThrough(positions.get(state.session), origin);
+            const mark = markOf(state, through);
+            return mark === null ? [] : [{ session: state.session, mark, readThrough: through }];
           }),
         ),
       );

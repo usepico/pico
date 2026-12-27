@@ -40,6 +40,7 @@ const ToolCall = Schema.Struct({
 });
 const RunEnd = Schema.Union([
   Schema.Struct({ end: Schema.Literal("Interrupted") }),
+  Schema.Struct({ end: Schema.Literal("WaitingForUser") }),
   Schema.Struct({ end: Schema.Literal("Failed"), error: Schema.String }),
 ]);
 
@@ -250,7 +251,9 @@ const RunEndView = Html.component({
           ? textOf(h.props.row)
           : data.end === "Failed"
             ? `Failed: ${data.error}`
-            : "Interrupted",
+            : data.end === "WaitingForUser"
+              ? "Waiting for you"
+              : "Interrupted",
       );
   },
 });

@@ -1,0 +1,16 @@
+{
+  "name": "@acme/drive",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@usepico/jobs": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/tools": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "effect": "catalog:"
+  }
+}

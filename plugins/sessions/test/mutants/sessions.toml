@@ -925,14 +925,14 @@ catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "is settled a
 id = 'sessions: a notice answers the question of a session that waits for the user'
 file = 'plugins/sessions/src/marks.ts'
 find = '''.notice === true'''
-replace = '''.notice === undefined'''
+replace = '''false'''
 catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "is settled at once while its job runs, and after a restart or a notice that ran another run to Done, until the user answers" }
 
 [[mutant]]
 id = 'sessions: an input that is not a notice leaves the question of a session open'
 file = 'plugins/sessions/src/marks.ts'
 find = '''.notice === true'''
-replace = '''.notice !== undefined'''
+replace = '''true'''
 catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "is settled at once while its job runs, and after a restart or a notice that ran another run to Done, until the user answers" }
 
 [[mutant]]
@@ -973,8 +973,8 @@ catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "keeps answer
 [[mutant]]
 id = 'sessions: settled takes an interrupted run for the question'
 file = 'plugins/sessions/src/marks.ts'
-find = '''ended === undefined &&'''
-replace = '''true &&'''
+find = '''_tag === "WaitingForUser"'''
+replace = '''_tag !== "Done"'''
 catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "keeps answering the first question while the run a notice started asks again and has not returned, and after that run is interrupted" }
 
 [[mutant]]

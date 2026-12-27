@@ -323,9 +323,7 @@ describe("which exchange of a session is titled", () => {
             read: {
               run: (request, call) =>
                 armed && request.where?.field === "kind" && request.where.values.includes("title")
-                  ? Effect.flatMap(handlers.read.run(request, call), (read) =>
-                      Effect.as(Deferred.await(gate), read),
-                    )
+                  ? Effect.tap(handlers.read.run(request, call), () => Deferred.await(gate))
                   : handlers.read.run(request, call),
             },
           })),

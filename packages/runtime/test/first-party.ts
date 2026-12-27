@@ -8,6 +8,7 @@ export const row = (pkg: string, name: string, status: string) =>
 // What the daemon reports of pico's own plugins on a home that sets none of them up.
 const plugins = [
   "aside",
+  "ask",
   "automation",
   "automation-tools",
   "base",

@@ -231,7 +231,7 @@ describe("the page of an automation", () => {
           yield* wait("1 second");
           expect(rows()).toHaveLength(2);
         }
-        yield* fire("pointerdown", page.element.querySelector("p") as HTMLElement);
+        yield* fire("pointerdown", page.element.querySelector("p") as unknown as HTMLElement);
         yield* pico.executions(name, [hand, run(1), run(2)] as never);
         yield* wait("1 second");
         expect(rows()).toHaveLength(3);

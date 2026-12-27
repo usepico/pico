@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
 
 // A click needs the mouse to go down and up on the same element. An update that moves a row between the two
@@ -6,15 +7,23 @@ import * as Stream from "effect/Stream";
 const longest = 5000;
 
 const waiting = new Set<() => void>();
-const state: { pressed: boolean; timer: ReturnType<typeof setTimeout> | undefined } = {
+const state: { pressed: boolean; timer: Fiber.Fiber<void> | undefined } = {
   pressed: false,
   timer: undefined,
+};
+
+const later = (millis: number, run: () => void) =>
+  Effect.runFork(Effect.sleep(millis).pipe(Effect.andThen(Effect.sync(run))));
+
+const cancelTimer = () => {
+  if (state.timer !== undefined) Effect.runFork(Fiber.interrupt(state.timer));
+  state.timer = undefined;
 };
 
 const release = () => {
   if (!state.pressed) return;
   state.pressed = false;
-  clearTimeout(state.timer);
+  cancelTimer();
   const pending = Array.from(waiting);
   waiting.clear();
   for (const resume of pending) resume();
@@ -22,15 +31,15 @@ const release = () => {
 
 // The click follows the release at once, and ends the hold itself. A release with no click after it, because the
 // pointer left the button, ends it one task later.
-const releaseAfterClick = () => void setTimeout(release, 0);
+const releaseAfterClick = () => void later(10, release);
 
 const press = (event: Event) => {
   const target = event.target;
   if (!(target instanceof Element) || target.closest("button, a, [role=button]") === null) return;
   state.pressed = true;
-  clearTimeout(state.timer);
+  cancelTimer();
   // A release that no event told of must not leave a page as it is.
-  state.timer = setTimeout(release, longest);
+  state.timer = later(longest, release);
 };
 
 let installed = false;

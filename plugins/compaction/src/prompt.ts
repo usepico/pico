@@ -1,4 +1,4 @@
-import { assistantMessage, callsOf, type Message, type Reply } from "@usepico/models/api";
+import type { Message } from "@usepico/models/api";
 
 export const summarizeText = [
   "Write a summary of the conversation above for another model, which will continue the work from your summary alone: the messages above will be replaced by it. Tools are not available here, so answer in text.",
@@ -38,20 +38,10 @@ export const summaryText = (summary: string) =>
     "</summary>",
   ].join("\n");
 
-const refusalText =
+export const refusalText =
   "Tools are not available while you write the summary, so this call did not run. Write the summary in text from the conversation above.";
 
 export const userMessage = (text: string): Message => ({
   role: "user",
   parts: [{ type: "text", text }],
 });
-
-export const refused = (reply: Reply): ReadonlyArray<Message> => [
-  assistantMessage(reply),
-  ...callsOf(reply.content).map(({ id }): Message => ({
-    role: "result",
-    call: id,
-    failed: true,
-    parts: [{ type: "text", text: refusalText }],
-  })),
-];

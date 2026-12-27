@@ -6,7 +6,8 @@ import type { Plugin } from "@usepico/ui-page/front-end";
 import { type makeMenu, sidebarsOf } from "@usepico/ui-page/menu";
 import { identityOf, type Tab } from "@usepico/ui-page/tab";
 import { nameOf } from "@usepico/ui-page/titles";
-import { addSidebar, setSidebarShown, sidebarOf } from "./sidebar.ts";
+import { icon } from "@usepico/ui-page/icons";
+import { addSidebar, setSidebarMenu, setSidebarShown, sidebarOf } from "./sidebar.ts";
 import { type Space, tabOf } from "./space.ts";
 
 const isShortcut = (event: KeyboardEvent) =>
@@ -44,11 +45,15 @@ export const makeSidebarControls = ({
 
     const button = element("button", "pico-sidebar-toggle");
     button.setAttribute("aria-label", "Toggle sidebar");
+    button.append(icon("panel-left"));
 
     const refresh = () => {
-      const tookFocus = spaces().map((space) =>
+      const hasMenu = (offered?.length ?? 0) > 1;
+      const lost = spaces().map((space) => [
         setSidebarShown(space, canShow(space) && !space.sidebarHidden),
-      );
+        setSidebarMenu(space, hasMenu, menu.isOpenOn),
+      ]);
+      const tookFocus = lost.flat().includes(true);
       const space = current();
       if (space === undefined) return;
       const has = sidebarOf(space) !== undefined;
@@ -56,7 +61,8 @@ export const makeSidebarControls = ({
       button.setAttribute("aria-pressed", String(has && !space.sidebarHidden));
       button.setAttribute("aria-haspopup", has ? "false" : "menu");
       const chip = document.querySelector<HTMLElement>('.pico-spaces [aria-pressed="true"]');
-      if (tookFocus.includes(true)) (button.hidden ? chip : button)?.focus();
+      if (lost.some(([, menuLost]) => menuLost)) menu.hide();
+      if (tookFocus) (button.hidden ? chip : button)?.focus();
     };
 
     const setHidden = (space: Space, hidden: boolean) => {

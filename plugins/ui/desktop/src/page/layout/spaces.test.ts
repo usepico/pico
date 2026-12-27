@@ -42,7 +42,7 @@ const sidebarIn = (container: HTMLElement) => {
   return sidebar === null
     ? null
     : [
-        sidebar.querySelector("button")?.textContent,
+        sidebar.querySelector(".pico-sidebar-name")?.textContent,
         sidebar.querySelector(".pico-tab")?.textContent,
       ];
 };
@@ -55,7 +55,7 @@ const toggleIn = (container: HTMLElement) => {
 
 const nameIn = (container: HTMLElement) =>
   container.querySelector<HTMLElement>(
-    ".pico-space-dock:not([hidden]) .pico-sidebar:not([hidden]) > button",
+    ".pico-space-dock:not([hidden]) .pico-sidebar:not([hidden]) button.pico-sidebar-name",
   );
 
 const press = (keys: KeyboardEventInit) => {
@@ -266,6 +266,97 @@ describe("a Space's sidebar", () => {
   );
 
   it.effect(
+    "moves focus in a menu with the arrow keys, wrapping, and to its first and last entry with Home and End",
+    () =>
+      Effect.gen(function* () {
+        const { container } = yield* show;
+        const toggle = toggleIn(container);
+        yield* settled(() => !toggle.hidden);
+        toggle.click();
+        const focused = () => document.activeElement?.textContent;
+        const press = (key: string) =>
+          document.activeElement?.dispatchEvent(
+            new KeyboardEvent("keydown", { key, bubbles: true }),
+          );
+        expect(entriesIn(container)).toStrictEqual([todoList, hello]);
+        expect(focused()).toBe(todoList);
+        press("ArrowDown");
+        expect(focused()).toBe(hello);
+        press("ArrowDown");
+        expect(focused()).toBe(todoList);
+        press("ArrowUp");
+        expect(focused()).toBe(hello);
+        press("Home");
+        expect(focused()).toBe(todoList);
+        press("End");
+        expect(focused()).toBe(hello);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "draws its icons in the color of their buttons and hides them from assistive technology",
+    () =>
+      Effect.gen(function* () {
+        const { container } = yield* show;
+        yield* settled(() => !toggleIn(container).hidden);
+        const icons = [...container.querySelectorAll("button svg")];
+        expect(icons.length).toBeGreaterThan(2);
+        expect(icons.map((icon) => icon.getAttribute("aria-hidden"))).toStrictEqual(
+          icons.map(() => "true"),
+        );
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "names itself with a plain title while one sidebar is offered, and with the button of the menu of sidebars while two or more are",
+    () =>
+      Effect.gen(function* () {
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        yield* Queue.offer(lists, plugins.slice(0, 1));
+        const toggle = toggleIn(container);
+        yield* settled(() => !toggle.hidden);
+        toggle.click();
+        pick(container, todoList);
+        yield* settled(() => sidebarIn(container)?.[0] === todoList);
+        const name = () =>
+          container.querySelector(".pico-space-dock:not([hidden]) .pico-sidebar-name");
+        expect([name()?.tagName, name()?.getAttribute("aria-haspopup")]).toStrictEqual([
+          "H2",
+          null,
+        ]);
+
+        yield* Queue.offer(lists, plugins);
+        yield* settled(() => name()?.tagName === "BUTTON");
+        expect(name()?.getAttribute("aria-haspopup")).toBe("menu");
+        expect(name()?.textContent).toBe(todoList);
+
+        yield* Queue.offer(lists, plugins.slice(0, 1));
+        yield* settled(() => name()?.tagName === "H2");
+        expect(name()?.textContent).toBe(todoList);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "closes the menu of its button in a Space with none when the last plugin with a sidebar leaves",
+    () =>
+      Effect.gen(function* () {
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        yield* Queue.offer(lists, plugins);
+        const toggle = toggleIn(container);
+        yield* settled(() => !toggle.hidden);
+        toggle.click();
+        expect(entriesIn(container)).toStrictEqual([todoList, hello]);
+        const menu = container.querySelector<HTMLElement>('[role="menu"]');
+        expect(menu?.matches(":popover-open")).toBe(true);
+        yield* Queue.offer(lists, []);
+        yield* settled(() => toggle.hidden === true);
+        expect(menu?.matches(":popover-open")).toBe(false);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
     "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu",
     () =>
       Effect.gen(function* () {
@@ -382,6 +473,25 @@ describe("a Space's sidebar", () => {
         yield* Queue.offer(lists, []);
         yield* settled(() => toggleIn(container).hidden === true);
         expect(document.activeElement?.textContent).toBe("Space 2");
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "draws the check of the sidebar shown as an icon after its name, and no check on the others",
+    () =>
+      Effect.gen(function* () {
+        const { container } = yield* show;
+        yield* settled(() => !toggleIn(container).hidden);
+        toggleIn(container).click();
+        pick(container, hello);
+        nameIn(container)?.click();
+        const items = [...container.querySelectorAll<HTMLElement>('[role="menu"] button')];
+        expect(
+          items.map((item) => [item.textContent, item.lastElementChild?.tagName ?? null]),
+        ).toStrictEqual([
+          [todoList, null],
+          [hello, "svg"],
+        ]);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

@@ -12,6 +12,7 @@
     "./ui": "./src/ui.ts"
   },
   "dependencies": {
+    "@usepico/completion": "workspace:*",
     "@usepico/composer-ui": "workspace:*",
     "@usepico/images": "workspace:*",
     "@usepico/images-ui": "workspace:*",

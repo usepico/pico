@@ -94,9 +94,6 @@ export const attach = (window: Window, name: string, png: Uint8Array) =>
     await images.nth(before).waitFor();
   });
 
-export const statusOf = ({ page }: Window) =>
-  promise(() => page.locator("#root").getByRole("status").innerText());
-
 type Page = typeof globalThis & { readonly hooks: Hooks };
 
 // The page sets its hooks once the device database is open.

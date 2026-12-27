@@ -1,6 +1,7 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
+import { completionKind } from "@usepico/completion/api";
 import { ActionName } from "@usepico/kernel-api";
 import { isForeign, LoopEntry } from "@usepico/loop/api";
 import { titleKind } from "@usepico/titles/api";
@@ -71,9 +72,10 @@ const row = (type: string, key: string, seqs: ReadonlyArray<Seq>, data: Schema.J
 // steps row of the work since the last row it did not fold. A switch of the model gets a
 // model-switch row; the model entry pico/loop/create writes is no switch, and only it has a key. A
 // run that ended Interrupted or Failed gets a run-end row; run-start, resume, archive, a run that
-// ended Done, a model error and pico/titles' title entry show nothing, as the run-end row of a failed
-// run holds its error. A tool result answers the first unanswered call with its id in the last reply that made a call with
-// that id, as pico/loop pairs them, and stays a seed row when no such call waits for it.
+// ended Done, a model error and a completion entry and pico/titles' title entry show nothing, as the run-end row of a failed run
+// holds its error. A tool result answers the first unanswered call with its id in the last reply
+// that made a call with that id, as pico/loop pairs them, and stays a seed row when no such call
+// waits for it.
 export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
   const out: Array<Row | Steps> = [];
   let open: Steps | undefined;
@@ -106,6 +108,7 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
       shown(each, previousAt);
       continue;
     }
+    if (seed.kind === completionKind) continue;
     if (seed.kind === titleKind) continue;
     const at = seed.at;
     const entry = loopEntryOf(seq, seed);

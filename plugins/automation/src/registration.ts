@@ -25,6 +25,9 @@ export const Registration = Schema.Struct({
   workflow: Schema.declare(isWorkflow),
   run: Schema.declare((value): value is Run => Predicate.isFunction(value)),
   description: Schema.String,
+  label: Schema.optionalKey(
+    Schema.declare((value): value is (payload: object) => unknown => Predicate.isFunction(value)),
+  ),
   crons: Schema.Array(
     Schema.Struct({
       expression: Schema.String,

@@ -1,5 +1,6 @@
 import { getPanelData } from "dockview";
 import { element } from "@usepico/ui-page/element";
+import { icon } from "@usepico/ui-page/icons";
 
 export interface StripActions {
   readonly switchTo: (space: string) => void;
@@ -28,9 +29,10 @@ const acceptTabs = (target: HTMLElement, drop: (tab: string) => void) => {
 
 // The strip above the Spaces: a chip for each Space, the current one pressed and scrolled into view,
 // a close button on each while there is more than one, and a button that adds a Space. The chips
-// scroll sideways with a mouse wheel too, as browsers' tab strips do. A tab dropped on a chip moves
-// to that Space, and one dropped on the add button to a Space of its own. Focus stays on the control
-// it was on, or moves to the current Space when its own Space is gone.
+// scroll sideways with a mouse wheel too, as browsers' tab strips do, and keep the current Space in
+// view when they get narrower. A tab dropped on a chip moves to that Space, and one dropped on the
+// add button to a Space of its own. Focus stays on the control it was on, or moves to the current
+// Space when its own Space is gone.
 export const showStrip = (
   strip: HTMLElement,
   spaces: ReadonlyArray<{ readonly id: string; readonly title: string }>,
@@ -40,7 +42,8 @@ export const showStrip = (
   const focused = document.activeElement;
   const refocus =
     focused instanceof HTMLElement && strip.contains(focused) ? focused.dataset["key"] : undefined;
-  const add = element("button", "pico-space-add", "+");
+  const add = element("button", "pico-space-add");
+  add.append(icon("plus"));
   add.dataset["key"] = "add";
   add.setAttribute("aria-label", "New Space");
   add.addEventListener("click", actions.add);
@@ -62,7 +65,8 @@ export const showStrip = (
       title.addEventListener("click", () => actions.switchTo(space.id));
       chip.append(title);
       if (spaces.length > 1) {
-        const close = element("button", "pico-space-close", "×");
+        const close = element("button", "pico-space-close");
+        close.append(icon("x"));
         close.dataset["key"] = `close ${space.id}`;
         close.setAttribute("aria-label", `Close ${space.title}`);
         close.addEventListener("click", () => actions.close(space.id));
@@ -74,7 +78,9 @@ export const showStrip = (
   );
   strip.replaceChildren(chips, add);
   const pressed = chips.querySelector<HTMLElement>('[aria-pressed="true"]');
-  pressed?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const keepInView = () => pressed?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  keepInView();
+  new ResizeObserver(keepInView).observe(chips);
   if (refocus !== undefined)
     (strip.querySelector<HTMLElement>(`[data-key="${refocus}"]`) ?? pressed)?.focus();
 };

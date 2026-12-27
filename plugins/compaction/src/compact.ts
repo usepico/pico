@@ -2,11 +2,12 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { addUsage, callsOf, type Message, ModelsApi, textOf } from "@usepico/models/api";
+import { runRefusingTools } from "@usepico/completion/api";
+import { textOf } from "@usepico/models/api";
 import { type Entry, Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import type { DropReason } from "./api.ts";
 import { Compaction, compactionKind } from "./entry.ts";
-import { refused, summarizeText, userMessage } from "./prompt.ts";
+import { refusalText, summarizeText, userMessage } from "./prompt.ts";
 
 type Rendered = Exclude<typeof LoopApi.actions.render.output.Type, { readonly _tag: "NoSession" }>;
 
@@ -15,32 +16,25 @@ const rewindKind = "rewind";
 const isRewind = Schema.is(Schema.Struct({ input: Seq }));
 const isCompaction = Schema.is(Compaction);
 
-const reply = (rendered: Rendered, messages: ReadonlyArray<Message>) =>
+const summarize = (session: SessionId, rendered: Rendered) =>
   Effect.gen(function* () {
-    const answer = yield* Actions.call(ModelsApi.actions.reply, {
-      model: rendered.model,
-      system: rendered.system,
-      tools: rendered.tools,
-      messages,
-      cacheKey: rendered.cacheKey,
-    });
-    if (answer._tag === "Error")
-      return yield* ActionFailed.failed(`the model call failed: ${answer.error.message}`);
-    return answer;
-  });
-
-const summarize = (rendered: Rendered) =>
-  Effect.gen(function* () {
-    const messages = [...rendered.messages, userMessage(summarizeText)];
-    const first = yield* reply(rendered, messages);
-    const last =
-      callsOf(first.content).length === 0
-        ? first
-        : yield* reply(rendered, [...messages, ...refused(first)]);
-    const summary = textOf(last.content);
+    const answer = yield* runRefusingTools(
+      {
+        session,
+        purpose: "compaction",
+        model: rendered.model,
+        system: rendered.system,
+        tools: rendered.tools,
+        messages: [...rendered.messages, userMessage(summarizeText)],
+        cacheKey: rendered.cacheKey,
+      },
+      refusalText,
+    );
+    if (answer._tag === "NoSession") return answer;
+    const summary = textOf(answer.content);
     if (summary.trim() === "")
       return yield* ActionFailed.failed("the model wrote no summary, so nothing was written");
-    return { summary, usage: last === first ? first.usage : addUsage(first.usage, last.usage) };
+    return summary;
   });
 
 const read = (input: typeof TranscriptApi.actions.read.input.Type) =>
@@ -134,10 +128,7 @@ export const compactSession = (session: SessionId) =>
     const early = dropReason((yield* marksIn(session, started)).marks, rendered.through);
     if (early !== undefined) return dropped(early);
     if (yield* covered(session, rendered.through)) return { _tag: "Empty" } as const;
-    const { summary, usage } = yield* summarize(rendered);
-    return yield* write(
-      session,
-      { origin, last: started },
-      { upTo: rendered.through, summary, usage },
-    );
+    const summary = yield* summarize(session, rendered);
+    if (typeof summary !== "string") return dropped("Deleted");
+    return yield* write(session, { origin, last: started }, { upTo: rendered.through, summary });
   });

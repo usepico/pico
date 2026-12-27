@@ -3,9 +3,11 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
+import { Theme } from "@usepico/ui/client";
 import { picoHome, picoHomeAt, startServer } from "@usepico/ui-page/testing";
 import { exists, occupy } from "../test/daemon.ts";
-import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
+import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
+import { promise, settled, statusOf } from "../test/layout-window.ts";
 import { BarePage, daemonOf, putPage } from "../test/page.ts";
 
 const launch = (args: ReadonlyArray<string>, options: { readonly userData?: string } = {}) =>
@@ -37,15 +39,22 @@ const now = Clock.currentTimeMillis;
 const seenWithin5s = (window: Window, text: string | RegExp, since: number) =>
   Effect.flatMap(now, (at) => seen(window, text, Math.max(1, since + 5_000 - at)));
 
-const statusOf = ({ page }: Window) =>
-  Effect.promise(() => page.locator("#root").getByRole("status").innerText());
+const connectedWithin5s = (window: Window, since: number) =>
+  Effect.flatMap(now, (at) =>
+    settled(statusOf(window), (status) => status === "Connected").pipe(
+      Effect.timeoutOrElse({
+        duration: Math.max(1, since + 5_000 - at),
+        orElse: () => Effect.die("not connected within 5 s"),
+      }),
+    ),
+  );
 
 layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
   excludeTestServices: true,
   timeout: "2 minutes",
 })("the desktop app in Electron", (it) => {
   it.effect(
-    "shows Connected within 5 s of launch, Disconnected within 5 s of pico/server stopping, and Connected again within 5 s of it starting on another port, by itself",
+    "shows no line within 5 s of launch, a line that says Disconnected and why within 5 s of pico/server stopping, and none again within 5 s of it starting on another port, by itself",
     () =>
       Effect.gen(function* () {
         const { home, serverDir } = yield* bareHome;
@@ -53,46 +62,25 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
           const first = yield* startBare(home, serverDir);
           const launched = yield* now;
           const window = yield* launch(["--home", home]);
-          yield* seenWithin5s(window, "Connected", launched);
+          yield* connectedWithin5s(window, launched);
 
           const stopped = yield* now;
           yield* first.stop;
-          yield* seenWithin5s(window, "Disconnected", stopped);
-          yield* seen(
+          yield* seenWithin5s(
             window,
-            `pico/server is not running: ${serverDir}/server.json does not exist`,
+            `Disconnected: pico/server is not running: ${serverDir}/server.json does not exist`,
+            stopped,
           );
 
           yield* occupy(first.port);
           const restarted = yield* now;
           const second = yield* startBare(home, serverDir);
           expect(second.port).not.toBe(first.port);
-          yield* seenWithin5s(window, `pico/server on port ${second.port}`, restarted);
-          expect(yield* statusOf(window)).toBe("Connected");
+          yield* connectedWithin5s(window, restarted);
+          expect(yield* promise(() => window.page.locator("#root").textContent())).toBe("");
         }).pipe(Effect.scoped);
         expect(yield* exists(`${serverDir}/server.json`)).toBe(false);
       }),
-    120_000,
-  );
-
-  it.effect(
-    "keeps a probe written to the device database across a quit and a relaunch",
-    () =>
-      Effect.gen(function* () {
-        const userData = yield* tempDir;
-        const { home } = yield* bareHome;
-        const first = yield* launch(["--home", home], { userData });
-        yield* seen(first, "probe: not set", 15_000);
-        yield* Effect.promise(() =>
-          first.page.getByRole("button", { name: "Write a new probe" }).click(),
-        );
-        yield* seen(first, /^probe: [0-9a-f]{8}$/u);
-        const written = yield* Effect.promise(() => first.page.getByText(/^probe: /u).innerText());
-        yield* quit(first);
-
-        const second = yield* launch(["--home", home], { userData });
-        yield* seen(second, written, 15_000);
-      }).pipe(Effect.scoped),
     120_000,
   );
 
@@ -102,7 +90,7 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
       Effect.gen(function* () {
         const { home } = yield* bareHome;
         const first = yield* launch(["--home", home]);
-        yield* seen(first, "probe: not set", 15_000);
+        yield* Effect.promise(() => first.page.locator(".pico-bar").waitFor({ timeout: 15_000 }));
         const [second] = yield* Effect.promise(() =>
           Promise.all([
             first.app.waitForEvent("window"),
@@ -118,6 +106,24 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
             )
             .waitFor({ timeout: 15_000 }),
         );
+        yield* Effect.promise(() =>
+          second.evaluate(() => document.documentElement.setAttribute("data-title-bar", "overlay")),
+        );
+        expect(
+          yield* Effect.promise(() =>
+            second.evaluate(() => {
+              const band = document.querySelector(".pico-bar")?.getBoundingClientRect();
+              const text = document.querySelector(".pico-failure")?.getBoundingClientRect();
+              return {
+                bandHeight: band?.height,
+                textTop: text?.top,
+                region: getComputedStyle(
+                  document.querySelector(".pico-bar") ?? document.body,
+                ).getPropertyValue("-webkit-app-region"),
+              };
+            }),
+          ),
+        ).toStrictEqual({ bandHeight: 44, textTop: 60, region: "drag" });
       }).pipe(Effect.scoped),
     120_000,
   );
@@ -142,8 +148,78 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
         const { home, serverDir } = yield* bareHome;
         const launched = yield* now;
         const window = yield* launch(["--home", home]);
-        yield* seenWithin5s(window, "Disconnected", launched);
-        yield* seen(window, `pico/server is not running: ${serverDir}/server.json does not exist`);
+        yield* seenWithin5s(
+          window,
+          `Disconnected: pico/server is not running: ${serverDir}/server.json does not exist`,
+          launched,
+        );
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.effect(
+    "shows the page that waits on the canvas color, with its text below a band as high as the strip that drags the window",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* picoHome;
+        const window = yield* launch(["--home", home]);
+        yield* Effect.promise(() => window.page.locator("#why").waitFor());
+        yield* Effect.promise(() => window.page.emulateMedia({ colorScheme: "dark" }));
+        yield* Effect.promise(() =>
+          window.page.evaluate(() =>
+            document.documentElement.setAttribute("data-title-bar", "overlay"),
+          ),
+        );
+        const { sidebar } = Theme.defaults;
+        const [r = 0, g = 0, b = 0] = (sidebar?.dark.match(/[0-9a-f]{2}/gu) ?? []).map((hex) =>
+          Number.parseInt(hex, 16),
+        );
+        expect(
+          yield* Effect.promise(() =>
+            window.page.evaluate(() => {
+              const band = document.getElementById("drag");
+              return {
+                background: getComputedStyle(document.body).backgroundColor,
+                bandHeight: band?.getBoundingClientRect().height,
+                region: getComputedStyle(band ?? document.body).getPropertyValue(
+                  "-webkit-app-region",
+                ),
+                textTop: (document.getElementById("why")?.getBoundingClientRect().top ?? 0) >= 44,
+              };
+            }),
+          ),
+        ).toStrictEqual({
+          background: `rgb(${r}, ${g}, ${b})`,
+          bandHeight: 44,
+          region: "drag",
+          textTop: true,
+        });
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.effect(
+    "keeps the connection line hidden for its first second without a connection and shows it then",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* bareHome;
+        const window = yield* launch(["--home", home]);
+        const line = window.page.locator("#root .pico-connection-line");
+        yield* Effect.promise(() => line.waitFor({ state: "attached" }));
+        // The line's own animation held at 0.5 s and at 1 s, so the check does not depend on timing.
+        const visibleAt = (ms: number) =>
+          Effect.promise(() =>
+            line.evaluate((element, at) => {
+              const [animation] = element.getAnimations();
+              animation?.pause();
+              if (animation !== undefined) animation.currentTime = at;
+              return getComputedStyle(element).visibility;
+            }, ms),
+          );
+        expect([yield* visibleAt(500), yield* visibleAt(1_000)]).toStrictEqual([
+          "hidden",
+          "visible",
+        ]);
       }).pipe(Effect.scoped),
     120_000,
   );
@@ -154,13 +230,13 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
       Effect.gen(function* () {
         const userDir = yield* tempDir;
         const { home, serverDir } = yield* withPage(picoHomeAt(`${userDir}/.pico-next`));
-        const server = yield* startBare(home, serverDir);
+        yield* startBare(home, serverDir);
         const window = yield* openApp(yield* BuiltApp, {
           userData: yield* tempDir,
           args: [],
           env: envWith(userDir),
         });
-        yield* seen(window, `pico/server on port ${server.port}`);
+        yield* connectedWithin5s(window, yield* now);
       }).pipe(Effect.scoped),
     120_000,
   );

@@ -4,48 +4,48 @@ select = ['plugins/aside/**', '!plugins/aside/test/mutants/**']
 id = 'aside: the request leaves out the rendered messages'
 file = 'plugins/aside/src/index.ts'
 find = '''
-      ...rendered.messages,
-      ...exchangeMessages(rendered.model, exchanges),
+        ...rendered.messages,
+        ...exchangeMessages(rendered.model, exchanges),
 '''
 replace = '''
-      ...exchangeMessages(rendered.model, exchanges),
+        ...exchangeMessages(rendered.model, exchanges),
 '''
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer, render's through and the reply's usage" }
+catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer and render's through, and one completion entry with the reply's usage" }
 
 [[mutant]]
 id = 'aside: the request adds a system part'
 file = 'plugins/aside/src/index.ts'
 find = 'system: rendered.system,'
 replace = 'system: [...rendered.system, "You are answering an aside."],'
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer, render's through and the reply's usage" }
+catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer and render's through, and one completion entry with the reply's usage" }
 
 [[mutant]]
 id = 'aside: the request strips the tools'
 file = 'plugins/aside/src/index.ts'
 find = 'tools: rendered.tools,'
 replace = 'tools: [],'
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer, render's through and the reply's usage" }
+catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer and render's through, and one completion entry with the reply's usage" }
 
 [[mutant]]
 id = 'aside: the request drops the cache key'
 file = 'plugins/aside/src/index.ts'
 find = 'cacheKey: rendered.cacheKey,'
 replace = ''
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer, render's through and the reply's usage" }
+catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer and render's through, and one completion entry with the reply's usage" }
 
 [[mutant]]
 id = 'aside: the request changes the effort'
 file = 'plugins/aside/src/index.ts'
 find = 'model: rendered.model,'
 replace = 'model: { ...rendered.model, effort: "low" },'
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer, render's through and the reply's usage" }
+catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer and render's through, and one completion entry with the reply's usage" }
 
 [[mutant]]
 id = 'aside: the instruction leaves out that tools are not available'
 file = 'plugins/aside/src/prompt.ts'
 find = ' Tools are not available in an aside: when the answer needs one, say what you would check.'
 replace = ''
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer, render's through and the reply's usage" }
+catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer and render's through, and one completion entry with the reply's usage" }
 
 [[mutant]]
 id = 'aside: a follow-up leaves out the thread'
@@ -111,14 +111,14 @@ replace = '''
                   void ({
                     _tag: "Asked",
 '''
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer, render's through and the reply's usage" }
+catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer and render's through, and one completion entry with the reply's usage" }
 
 [[mutant]]
 id = 'aside: ask answers without the thread'
 file = 'plugins/aside/src/api.ts'
 find = 'const Answered = Schema.TaggedStruct("Answered", { thread: ThreadId, answer: Schema.String });'
 replace = 'const Answered = Schema.TaggedStruct("Answered", { answer: Schema.String });'
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer, render's through and the reply's usage" }
+catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer and render's through, and one completion entry with the reply's usage" }
 
 [[mutant]]
 id = 'aside: every new thread gets the same id'
@@ -145,41 +145,6 @@ replace = '''
   answer: Schema.NonEmptyString,
   through: Seq,
 '''
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = "runs no tool the aside's reply calls: it answers each call with a failed result, asks once more, and stores only the question and the final answer, which is empty when that reply calls tools too" }
-
-[[mutant]]
-id = 'aside: a reply that calls tools is the answer'
-file = 'plugins/aside/src/index.ts'
-find = 'if (callsOf(first.content).length === 0)'
-replace = 'if (true)'
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = "runs no tool the aside's reply calls: it answers each call with a failed result, asks once more, and stores only the question and the final answer, which is empty when that reply calls tools too" }
-
-[[mutant]]
-id = 'aside: a refused call reads as succeeded'
-file = 'plugins/aside/src/prompt.ts'
-find = 'failed: true,'
-replace = 'failed: false,'
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = "runs no tool the aside's reply calls: it answers each call with a failed result, asks once more, and stores only the question and the final answer, which is empty when that reply calls tools too" }
-
-[[mutant]]
-id = 'aside: the retry leaves out the calls it refuses'
-file = 'plugins/aside/src/prompt.ts'
-find = 'assistantMessage(reply),'
-replace = 'assistantMessage({ ...reply, content: reply.content.filter(({ type }) => type !== "call") }),'
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = "runs no tool the aside's reply calls: it answers each call with a failed result, asks once more, and stores only the question and the final answer, which is empty when that reply calls tools too" }
-
-[[mutant]]
-id = 'aside: the stored usage is the last reply only'
-file = 'plugins/aside/src/index.ts'
-find = 'usage: addUsage(first.usage, second.usage)'
-replace = 'usage: second.usage'
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = "runs no tool the aside's reply calls: it answers each call with a failed result, asks once more, and stores only the question and the final answer, which is empty when that reply calls tools too" }
-
-[[mutant]]
-id = 'aside: the answer keeps the first reply when the second calls tools too'
-file = 'plugins/aside/src/index.ts'
-find = 'return { text: textOf(second.content), usage: addUsage(first.usage, second.usage) };'
-replace = 'return { text: textOf(first.content) + textOf(second.content), usage: addUsage(first.usage, second.usage) };'
 catcher = { test = 'plugins/aside/src/ask.test.ts', title = "runs no tool the aside's reply calls: it answers each call with a failed result, asks once more, and stores only the question and the final answer, which is empty when that reply calls tools too" }
 
 [[mutant]]
@@ -232,21 +197,6 @@ replace = '({ _tag: "NoThread" } as const),'
 catcher = { test = 'plugins/aside/src/ask.test.ts', title = 'answers ask and share NoSession for a session pico/loop never made and NoThread for a thread the session has no exchange in, refuses a thread that is not a ULID, and calls no model' }
 
 [[mutant]]
-id = 'aside: a failed model call is answered as empty'
-file = 'plugins/aside/src/index.ts'
-find = '''
-    if (answer._tag === "Error")
-      return yield* ActionFailed.failed(`the model call failed: ${answer.error.message}`);
-    return answer;
-'''
-replace = '''
-    if (answer._tag === "Error")
-      return { ...answer, _tag: "Reply", content: [], stop: "end", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } } as const;
-    return answer;
-'''
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = 'fails and writes nothing when the model call fails' }
-
-[[mutant]]
 id = 'aside: share leaves out the note'
 file = 'plugins/aside/src/prompt.ts'
 find = '...(note === undefined ? [] : ["", `The user wants this stressed: ${note}`]),'
@@ -295,19 +245,6 @@ replace = ''
 catcher = { test = 'plugins/aside/src/ask.test.ts', title = 'answers ask and share NoSession for a session pico/loop never made and NoThread for a thread the session has no exchange in, refuses a thread that is not a ULID, and calls no model' }
 
 [[mutant]]
-id = 'aside: share records no token usage'
-file = 'plugins/aside/src/index.ts'
-find = '''
-                  input,
-                  usage,
-'''
-replace = '''
-                  input,
-                  usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-'''
-catcher = { test = 'plugins/aside/src/share.test.ts', title = "asks the model for a message with the render, the thread and the note, sends its text with notify, and the session's next run reads it after [from pico/aside]" }
-
-[[mutant]]
 id = 'aside: a delete leaves the asks and shares of the session running'
 file = 'plugins/aside/src/index.ts'
 find = '(deleted) => Effect.as(work.stop(deleted.session), deleted),'
@@ -331,7 +268,7 @@ find = '''
 replace = '''
                   return { _tag: "Answered", thread, answer: text } as const;
 '''
-catcher = { test = 'plugins/aside/src/delete.test.ts', title = 'answers NoSession when the session is gone by the time ask or share writes' }
+catcher = { test = 'plugins/aside/src/delete.test.ts', title = 'answers NoSession when the session is deleted after the reply was recorded and before the aside is written' }
 
 [[mutant]]
 id = 'aside: share answers Shared when the session was gone for its write'
@@ -343,7 +280,7 @@ find = '''
 replace = '''
                 return { _tag: "Shared", text, input } as const;
 '''
-catcher = { test = 'plugins/aside/src/delete.test.ts', title = 'answers NoSession when the session is gone by the time ask or share writes' }
+catcher = { test = 'plugins/aside/src/delete.test.ts', title = 'answers NoSession when the session is deleted after the reply was recorded and before the share is written' }
 
 [[mutant]]
 id = 'aside: a share does not wait for an ask on its thread'
@@ -381,3 +318,17 @@ file = 'plugins/aside/src/session-work.ts'
 find = '      fibers.add(fiber);'
 replace = ''
 catcher = { test = 'plugins/aside/src/delete.test.ts', title = 'stops an ask and a share waiting on the model when the session is deleted, so a session created again with its id gets no aside and no notice' }
+
+[[mutant]]
+id = 'aside: the request is sent for another purpose'
+file = 'plugins/aside/src/index.ts'
+find = 'purpose: "aside",'
+replace = 'purpose: "ask",'
+catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer and render's through, and one completion entry with the reply's usage" }
+
+[[mutant]]
+id = 'aside: the refusal does not say that tools are not available'
+file = 'plugins/aside/src/prompt.ts'
+find = 'Tools are not available in an aside, so this call did not run.'
+replace = 'This call did not run.'
+catcher = { test = 'plugins/aside/src/ask.test.ts', title = "runs no tool the aside's reply calls: it answers each call with a failed result, asks once more, and stores only the question and the final answer, which is empty when that reply calls tools too" }

@@ -1,10 +1,4 @@
-import {
-  assistantMessage,
-  callsOf,
-  type Message,
-  type ModelRef,
-  type Reply,
-} from "@usepico/models/api";
+import type { Message, ModelRef } from "@usepico/models/api";
 import type { Asked } from "./entry.ts";
 
 export const askText = (question: string) =>
@@ -15,7 +9,7 @@ export const askText = (question: string) =>
     question,
   ].join("\n");
 
-const refusalText =
+export const refusalText =
   "Tools are not available in an aside, so this call did not run. Answer in text from the conversation above.";
 
 export const shareText = (note: string | undefined) =>
@@ -37,13 +31,3 @@ export const exchangeMessages = (
     userMessage(askText(question)),
     { role: "assistant", model, parts: [{ type: "text", text: answer }] },
   ]);
-
-export const refused = (reply: Reply): ReadonlyArray<Message> => [
-  assistantMessage(reply),
-  ...callsOf(reply.content).map(({ id }): Message => ({
-    role: "result",
-    call: id,
-    failed: true,
-    parts: [{ type: "text", text: refusalText }],
-  })),
-];

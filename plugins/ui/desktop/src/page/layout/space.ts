@@ -5,12 +5,14 @@ import {
   type IDockviewPanel,
   type SerializedDockview,
   themeLight,
+  type DockviewTheme,
 } from "dockview";
 import * as Option from "effect/Option";
 import { element } from "@usepico/ui-page/element";
 import type { TabRoots } from "@usepico/ui-page/roots";
 import { decodeTab, identityOf, type Tab } from "@usepico/ui-page/tab";
-import { hidSidebar, sidebarComponent, sidebarContent } from "./sidebar.ts";
+import { icon } from "@usepico/ui-page/icons";
+import { hidSidebar, showedSidebar, sidebarComponent, sidebarContent } from "./sidebar.ts";
 
 // A Space is a dockview of Panels, which dockview calls groups, each holding tabs, which it calls
 // panels. A tab's dockview panel id is the tab's id and its params are the tab.
@@ -28,6 +30,9 @@ export interface Space {
 export const tabComponent = "tab";
 
 export const tabOf = (panel: IDockviewPanel) => decodeTab(panel.params);
+
+// Panels sit 8 px apart, which is the gap between the Panels and the sidebar too.
+const theme: DockviewTheme = { ...themeLight, gap: 8, dndPanelOverlay: "group" };
 
 const isPanel = (group: DockviewGroupPanel) => group.api.location.type === "grid";
 
@@ -87,6 +92,7 @@ export const makeSpace = ({
 }): Space => {
   // Shown until the Spaces are shown, so that dockview lays it out at its real size.
   const holder = element("div", "pico-space-dock");
+  holder.classList.toggle("pico-no-sidebar", saved === undefined || !showedSidebar(saved.dock));
   parent.append(holder);
   const space: Space = {
     id,
@@ -95,7 +101,7 @@ export const makeSpace = ({
     recent: [],
     sidebarHidden: saved !== undefined && hidSidebar(saved.dock),
     api: createDockview(holder, {
-      theme: themeLight,
+      theme,
       defaultRenderer: "always",
       closeEmptyGroups: false,
       disableFloatingGroups: true,
@@ -114,14 +120,16 @@ export const makeSpace = ({
               },
             },
       createLeftHeaderActionComponent: (group) => {
-        const add = element("button", "pico-panel-add", "+");
+        const add = element("button", "pico-panel-add");
+        add.append(icon("plus"));
         add.setAttribute("aria-label", "Open a tab");
         add.setAttribute("aria-haspopup", "menu");
         add.addEventListener("click", () => menu(space, group, add));
         return { element: add, init: () => {}, dispose: () => {} };
       },
       createRightHeaderActionComponent: (group) => {
-        const close = element("button", "pico-panel-close", "×");
+        const close = element("button", "pico-panel-close");
+        close.append(icon("x"));
         close.setAttribute("aria-label", "Close Panel");
         close.addEventListener("click", () => {
           if (groupsOf(space).length > 1) space.api.removeGroup(group);

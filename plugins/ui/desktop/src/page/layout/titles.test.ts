@@ -142,17 +142,16 @@ describe("the titles of the window's tabs", () => {
         expect(entriesIn(container)).toStrictEqual(["Todos", hello]);
         pick(container, hello);
         const header = (window: HTMLElement) =>
-          window.querySelector(".pico-sidebar > button")?.textContent;
+          window.querySelector(".pico-sidebar button.pico-sidebar-name")?.textContent;
         expect(header(container)).toBe(hello);
-        container.querySelector<HTMLElement>(".pico-sidebar > button")?.click();
+        container.querySelector<HTMLElement>(".pico-sidebar button.pico-sidebar-name")?.click();
         pick(container, "Todos");
         expect(header(container)).toBe("Todos");
         yield* stored((json) => json.includes('"Todos"'));
         yield* first.close;
 
         const second = yield* titled;
-        yield* settled(() => header(second.container) !== undefined);
-        expect(header(second.container)).toBe("Todos");
+        yield* settled(() => header(second.container) === "Todos");
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });

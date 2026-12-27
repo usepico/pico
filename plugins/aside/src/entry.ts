@@ -1,6 +1,5 @@
 import * as Schema from "effect/Schema";
 import { LoopApi } from "@usepico/loop/api";
-import { Usage } from "@usepico/models/api";
 import { Seq } from "@usepico/transcript/api";
 import { ThreadId } from "./thread-id.ts";
 
@@ -11,7 +10,6 @@ export const Asked = Schema.TaggedStruct("Asked", {
   question: Schema.String,
   answer: Schema.String,
   through: Seq,
-  usage: Usage,
 });
 export type Asked = typeof Asked.Type;
 
@@ -20,7 +18,6 @@ export const Shared = Schema.TaggedStruct("Shared", {
   note: Schema.optionalKey(Schema.String),
   text: Schema.String,
   input: LoopApi.actions.notify.output,
-  usage: Usage,
 });
 export type Shared = typeof Shared.Type;
 

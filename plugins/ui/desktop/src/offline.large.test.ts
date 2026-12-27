@@ -19,6 +19,7 @@ import {
   promise,
   sessionRow,
   settled,
+  statusOf,
 } from "../test/layout-window.ts";
 import {
   FirstParty,
@@ -173,7 +174,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         const checkOffline = Effect.fn(function* (window: Window) {
           const again = conversationOf(window, s1);
-          yield* shows(window.page.locator("#root"), "Disconnected");
+          yield* settled(statusOf(window), (status) => status === "Disconnected");
           for (const session of [s1, s2])
             yield* promise(() => sessionRow(window, session).waitFor({ timeout: 15_000 }));
           expect(yield* promise(() => sessionRow(window, s2).innerText())).toBe(reading(read));

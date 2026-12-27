@@ -124,7 +124,7 @@ export const showWith = (
     yield* Stream.runForEach(Stream.fromPubSub(tabs), (each) =>
       Effect.sync(() => told.push(each)),
     ).pipe(Effect.forkScoped);
-    yield* showLayout(container, requests, tabs).pipe(
+    yield* showLayout(container, requests, tabs, document.createElement("div")).pipe(
       Effect.provideService(
         Plugins,
         Plugins.of({
@@ -181,7 +181,18 @@ export const deviceStore = LayoutStore.layer(home).pipe(
   Layer.provideMerge(KeyValueStore.layerMemory),
 );
 
-// happy-dom has no popover; the menu only needs the calls to exist.
-HTMLElement.prototype.showPopover = () => {};
-HTMLElement.prototype.hidePopover = () => {};
+// happy-dom has no popover: the calls keep which elements are open, which :popover-open reads.
+const open = new WeakSet<Element>();
+HTMLElement.prototype.showPopover = function () {
+  open.add(this);
+};
+HTMLElement.prototype.hidePopover = function () {
+  open.delete(this);
+};
+const matches: unknown = Reflect.get(Element.prototype, "matches");
+Element.prototype.matches = function (this: Element, selector: string) {
+  return selector === ":popover-open"
+    ? open.has(this)
+    : Reflect.apply(matches as Element["matches"], this, [selector]);
+} as Element["matches"];
 Object.assign(navigator, { userActivation: { isActive: false } });

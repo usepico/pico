@@ -5,7 +5,7 @@ import * as Option from "effect/Option";
 import type * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import type { ShownTab, ShownTabs } from "@usepico/ui/client";
+import type { ShownTabs } from "@usepico/ui/client";
 import { element } from "@usepico/ui-page/element";
 import { type OpenRequest, Plugins, tellTabs } from "@usepico/ui-page/front-end";
 import { makeMenu, offersOf } from "@usepico/ui-page/menu";
@@ -14,16 +14,11 @@ import { identityOf, type Tab } from "@usepico/ui-page/tab";
 import { makeTabTitles } from "@usepico/ui-page/titles";
 import { LayoutStore, type Saved } from "../service/layout-store.ts";
 import { focusOpened } from "./focus.ts";
-import { decide, inOrder } from "./open.ts";
+import { decide, shownIn } from "./open.ts";
 import { savedDock } from "./sidebar.ts";
 import { makeSidebarControls } from "./sidebar-controls.ts";
 import { makeSpace, panelsOf, type Space, tabComponent, tabOf } from "./space.ts";
 import { showStrip } from "./strip.ts";
-
-const shownIn = (
-  panels: ReadonlyArray<NonNullable<ReturnType<typeof panelsOf>>[number]>,
-): ReadonlyArray<ShownTab> =>
-  panels.flatMap(inOrder).map(({ feature, props }) => ({ feature, props }));
 
 const firstFree = (titles: ReadonlyArray<string>) => {
   let n = 1;
@@ -31,14 +26,15 @@ const firstFree = (titles: ReadonlyArray<string>) => {
   return `Space ${n}`;
 };
 
-// The window's Spaces, a strip to switch, add, close and drop tabs on them, the controls of their
-// sidebars, and the Layout.open requests of plugin components carried out in the current Space, in
-// order. Every change is saved to the device database, and the saved layout is shown at start. shown gets
-// the tabs from then on.
+// The window's Spaces, a strip to switch, add, close and drop tabs on them, with status at its end,
+// the controls of their sidebars, and the Layout.open requests of plugin components carried out in
+// the current Space, in order. Every change is saved to the device database, and the saved layout is
+// shown at start. shown gets the tabs from then on.
 export const showLayout = (
   container: HTMLElement,
   requests: Queue.Dequeue<OpenRequest>,
   shown: PubSub.PubSub<ShownTabs>,
+  status: HTMLElement,
 ) =>
   Effect.gen(function* () {
     const roots = yield* makeTabRoots;
@@ -97,7 +93,7 @@ export const showLayout = (
       newId: () => newId("tab"),
       changed: save,
     });
-    bar.append(sidebars.button, strip);
+    bar.append(sidebars.button, strip, status);
 
     // A tab's content leaves with the last Space that holds it; a tab moved between Spaces is held
     // again by the time this runs.

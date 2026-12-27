@@ -143,6 +143,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* click(window.page.locator(".pico-space-dock:not([hidden])"), `Close ${title}`);
         yield* settled(kept(window), (all) => all.drafts.length === 0);
 
+        yield* promise(() =>
+          window.page.getByRole("button", { name: "Space 2", exact: true }).hover(),
+        );
         yield* click(window.page.locator("body"), "Close Space 2");
         yield* pressNew(window);
         yield* promise(() => page.field.fill("cleared"));

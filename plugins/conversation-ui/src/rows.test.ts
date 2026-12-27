@@ -92,6 +92,31 @@ describe("pico/conversation-ui's init handler", () => {
     ]);
   });
 
+  it("shows no row for a completion entry, and keeps the steps row open across one written between a call and its result", () => {
+    const rows = folded([
+      input(1, 1000, "go"),
+      reply(2, 2000, [{ type: "call", id: "call-1", name: "bash", input: {} }]),
+      entry(3, 2500, "completion", { purpose: "guard", model, usage }),
+      entry(4, 3000, "tool-result", { call: "call-1", failed: false, text: "ok" }),
+      entry(5, 3500, "completion", { purpose: "guard", model, usage }),
+    ]);
+    expect(rows).toStrictEqual([
+      row("1", "pico/conversation-ui/user", [1], { text: "go" }),
+      row("2:0", "pico/conversation-ui/steps", [2, 4], {
+        items: [
+          row("2:0", "pico/conversation-ui/tool-call", [2, 4], {
+            id: "call-1",
+            name: "bash",
+            input: {},
+            result: { failed: false, text: "ok" },
+          }),
+        ],
+        openedAt: 1000,
+        closedAt: null,
+      }),
+    ]);
+  });
+
   it("folds the outline's entries into the same rows, where the text, input and result that did not cross are absent, while an empty text that was fetched is there", () => {
     const entries = [
       input(1, 1000, "go"),

@@ -111,18 +111,19 @@ export const unread = Plugin.define(UnreadApi, {
       return {
         read: {
           run: ({ session, through }) =>
-            writes.withPermit(
-              Effect.gen(function* () {
-                const { origin } = yield* Deferred.await(ready);
-                const newest = yield* newestOf(session);
-                if (newest === null) return { _tag: "NoSession" } as const;
-                const now = yield* Effect.orDie(
-                  store.move(session, Seq.make(Math.min(through, newest))),
-                );
-                positions.set(session, now);
-                yield* PubSub.publish(changed, undefined);
-                return { _tag: "Read", through: readThrough(now, origin) } as const;
-              }),
+            Effect.flatMap(Deferred.await(ready), ({ origin }) =>
+              writes.withPermit(
+                Effect.gen(function* () {
+                  const newest = yield* newestOf(session);
+                  if (newest === null) return { _tag: "NoSession" } as const;
+                  const now = yield* Effect.orDie(
+                    store.move(session, Seq.make(Math.min(through, newest))),
+                  );
+                  positions.set(session, now);
+                  yield* PubSub.publish(changed, undefined);
+                  return { _tag: "Read", through: readThrough(now, origin) } as const;
+                }),
+              ),
             ),
         },
         list: { run: () => Effect.map(Deferred.await(ready), ({ lists }) => lists) },

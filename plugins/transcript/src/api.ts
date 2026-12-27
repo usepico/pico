@@ -70,7 +70,7 @@ export const TranscriptApi = Plugin.api("pico/transcript", {
     }),
     newest: Action.define({
       description:
-        "Read the newest entry of each of several kinds for many sessions at once, such as each session's newest run-end. entries holds, for each session in the order of sessions, the newest entry of each kind in the order of kinds, leaving out a kind a session has no entry of and a session that does not exist; head is the seq of the newest entry of any session, taken at the same moment as entries, so an entry that the tail brings with a higher seq is newer than this answer, and one at or below it is already in entries when it is of a kind asked for. For one session's entries in order, use read.",
+        "Read the newest entry of each of several kinds for many sessions at once, such as each session's newest run-end. entries holds, for each session in the order of sessions, the newest entry of each kind in the order of kinds, leaving out a kind a session has no entry of and a session that does not exist; head is the seq of the newest entry of any session, taken at the same moment as entries, so an entry that the tail brings with a higher seq is newer than this answer, and an entry at or below it is no newer than the one in entries of its kind. For one session's entries in order, use read.",
       input: Schema.Struct({
         sessions: Schema.Array(SessionId),
         kinds: Schema.NonEmptyArray(Kind),

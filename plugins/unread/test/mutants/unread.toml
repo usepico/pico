@@ -96,10 +96,12 @@ catcher = { test = 'plugins/unread/src/delete.test.ts', title = "drops the row o
 [[mutant]]
 id = 'unread: a position is read after the delete dropped the row'
 file = 'plugins/unread/src/index.ts'
-find = '''run: ({ session, through }) =>
-            writes.withPermit('''
-replace = '''run: ({ session, through }) =>
-            ((effect) => effect)('''
+find = '''              writes.withPermit(
+                Effect.gen(function* () {
+                  const newest'''
+replace = '''              ((effect) => effect)(
+                Effect.gen(function* () {
+                  const newest'''
 catcher = { test = 'plugins/unread/src/delete.test.ts', title = "keeps no row for a report that read the session before the delete began and writes after the delete dropped its row" }
 
 [[mutant]]
@@ -114,9 +116,9 @@ catcher = { test = 'plugins/unread/src/delete.test.ts', title = "keeps no row fo
 [[mutant]]
 id = 'unread: a report does not reach the clients'
 file = 'plugins/unread/src/index.ts'
-find = '''                positions.set(session, now);
-                yield* PubSub.publish(changed, undefined);'''
-replace = '                positions.set(session, now);'
+find = '''                  positions.set(session, now);
+                  yield* PubSub.publish(changed, undefined);'''
+replace = '                  positions.set(session, now);'
 catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a session running while its run is open, unread when it ends Done, for every client at once, and clears it for all of them when one reports through the run's end, which a later older report does not undo" }
 
 [[mutant]]
@@ -174,3 +176,12 @@ file = 'plugins/unread/src/index.ts'
 find = 'Effect.retry(Schedule.spaced(Duration.seconds(1))),'
 replace = 'Effect.orDie,'
 catcher = { test = 'plugins/unread/src/start.test.ts', title = "starts again when it cannot read where it starts, and lists and answers once it can, still marking a run that ends after the start" }
+
+[[mutant]]
+id = 'unread: a report waiting for the first read holds the permit a delete needs'
+file = 'plugins/unread/src/index.ts'
+find = '''            Effect.flatMap(Deferred.await(ready), ({ origin }) =>
+              writes.withPermit('''
+replace = '''            writes.withPermit(
+              Effect.flatMap(Deferred.await(ready), ({ origin }) =>'''
+catcher = { test = 'plugins/unread/src/start.test.ts', title = "deletes a session while a report waits for the start that cannot read where it starts yet" }

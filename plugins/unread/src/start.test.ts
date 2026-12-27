@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
@@ -136,6 +138,46 @@ describe("pico/unread when it starts", () => {
           { transcript: flaky },
         );
         expect(answers).toMatchObject({ early: { _tag: "Read" }, failures: -1 });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "deletes a session while a report waits for the start that cannot read where it starts yet",
+    () =>
+      Effect.gen(function* () {
+        const unreadable: typeof transcript = {
+          ...transcript,
+          setup: (settings) =>
+            Effect.map(transcript.setup(settings), (handlers) => ({
+              ...handlers,
+              head: { run: () => Effect.die("head failed") },
+            })),
+        };
+        const deleted = yield* asUnread(
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
+            const reader = yield* Effect.forkChild(
+              Actions.call(
+                UnreadApi.actions.read,
+                { session: S1, through: Seq.make(1) },
+                { timeout: Duration.seconds(30) },
+              ),
+            );
+            yield* settle;
+            const deleting = yield* Effect.forkChild(
+              Actions.call(LoopApi.actions.delete, { session: S1 }),
+            );
+            yield* settle;
+            yield* TestClock.adjust("11 seconds");
+            const result = yield* Fiber.join(deleting);
+            yield* Fiber.interrupt(reader);
+            return result;
+          }),
+          { transcript: unreadable },
+        );
+        expect(deleted).toStrictEqual({ _tag: "Deleted" });
       }).pipe(Effect.scoped),
   );
 

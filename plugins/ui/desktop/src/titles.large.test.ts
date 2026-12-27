@@ -14,12 +14,10 @@ import { FirstParty, scriptOn, startDaemon } from "../test/pico.ts";
 const model = { provider: "anthropic", model: "claude-fable-5" };
 const id = (n: number) => `01KDVDNA006WS0A7AS7VS1T4S${n}`;
 const input = (n: number) => `01KDVDNAZ9GMVY4WD7SY5WV00${n}`;
-const asTitle = (body: unknown) => JSON.stringify(body).includes("You write the title");
 
 // Anthropic's endpoint as a fake: the conversation says "Let me check the log" and calls bash, then
-// ends with "The connection pool is full"; a request that asks for a title answers it.
+// ends with "The connection pool is full"; the fake answers a title request with the title.
 const scripted = (body: unknown) => {
-  if (asTitle(body)) return [said("**Login timeouts**")];
   const sent = JSON.stringify(body);
   return sent.includes("tool_result")
     ? [said("The connection pool is full")]
@@ -48,7 +46,7 @@ const homeOf = (wait = 0, settings = "") =>
     const release = yield* FirstParty;
     const dir = yield* tempDir;
     const home = `${dir}/home`;
-    const fake = fakeAnthropic(scripted);
+    const fake = fakeAnthropic(scripted, { titles: () => [said("**Login timeouts**")] });
     const base = yield* serve(slowFirst(fake, wait));
     const auth = yield* authFile(`${dir}/agent.db`, "sk-ant-test-0123456789");
     yield* (yield* FileSystem.FileSystem).makeDirectory(`${home}/user`, { recursive: true });
@@ -97,7 +95,7 @@ layer(FirstParty.layer, { excludeTestServices: true, timeout: "5 minutes" })(
             entries = yield* titleEntries(script, id(1));
           }
           expect(entries).toMatchObject([{ key: "title", data: { title: "Login timeouts" } }]);
-          const asked = fake.bodies.filter(asTitle).map((body) => JSON.stringify(body));
+          const asked = fake.titleRequests.map(({ body }) => JSON.stringify(body));
           expect(asked).toHaveLength(1);
           expect(asked[0]).toContain("Why does login time out?");
           expect(asked[0]).toContain("The connection pool is full");

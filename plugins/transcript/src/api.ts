@@ -35,7 +35,7 @@ export const TranscriptApi = Plugin.api("pico/transcript", {
     }),
     list: Action.define({
       description:
-        "List every session's id, working directory and createdAt, ordered by id. createdAt is the time in milliseconds the session was made: it is higher for each session made after another by this pico, so a session deleted and made again under its id has a createdAt its old self never had.",
+        "List every session's id, working directory and createdAt, ordered by id. createdAt is the time in milliseconds the session was made. While one pico runs, each session made after another has a higher createdAt, so a session deleted and made again under its id has a createdAt its old self never had.",
       output: Schema.Array(Listed),
     }),
     sessions: Action.define({

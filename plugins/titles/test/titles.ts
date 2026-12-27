@@ -19,7 +19,7 @@ import { TitlesApi } from "@usepico/titles/api";
 import type { ModelRef } from "@usepico/models/api";
 import { ServerApi } from "@usepico/server/api";
 import { transcript } from "@usepico/transcript";
-import { SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { type Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 
 export { tempDir } from "@usepico/kernel/testing";
 export { scriptedModels } from "@usepico/models/testing";
@@ -93,31 +93,49 @@ export const client = (session: SessionId, text: string, from: string = ServerAp
 
 type RunEnd = "Done" | "Interrupted";
 
+export const lastSeq = (session: SessionId) =>
+  Effect.map(
+    Actions.call(TranscriptApi.actions.read, { session, limit: 1 }),
+    ({ last }) => last as Seq,
+  );
+
+// Replies that saw everything before them, or the entries up to seen.
 export const run = (
   session: SessionId,
   replies: ReadonlyArray<string | null>,
   end: RunEnd = "Done",
+  seen?: Seq,
 ) =>
+  Effect.gen(function* () {
+    const { last } = yield* Actions.call(TranscriptApi.actions.read, { session, limit: 1 });
+    return yield* Actions.call(TranscriptApi.actions.write, {
+      session,
+      entries: [
+        { kind: "run-start", data: {} },
+        ...replies.map((said) => ({
+          kind: "model-result",
+          data: {
+            _tag: "Reply",
+            model: fable,
+            content:
+              said === null
+                ? [{ type: "call", id: "call_1", name: "shell", input: {} }]
+                : [{ type: "text", text: said }],
+            stop: "end",
+            usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+            seen: seen ?? last ?? 0,
+          },
+        })),
+        { kind: "run-end", data: { _tag: end } },
+      ],
+    });
+  });
+
+// What pico/rewind writes: every entry from the input at seq up to this entry is hidden.
+export const rewind = (session: SessionId, input: Seq) =>
   Actions.call(TranscriptApi.actions.write, {
     session,
-    entries: [
-      { kind: "run-start", data: {} },
-      ...replies.map((said) => ({
-        kind: "model-result",
-        data: {
-          _tag: "Reply",
-          model: fable,
-          content:
-            said === null
-              ? [{ type: "call", id: "call_1", name: "shell", input: {} }]
-              : [{ type: "text", text: said }],
-          stop: "end",
-          usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
-          seen: 1,
-        },
-      })),
-      { kind: "run-end", data: { _tag: end } },
-    ],
+    entries: [{ kind: "rewind", data: { input } }],
   });
 
 export const storedTitles = (session: SessionId) =>

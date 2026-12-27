@@ -108,15 +108,31 @@ export const anthropicEvents = (blocks: ReadonlyArray<Block>, usage: Usage = usa
     ["message_stop", { type: "message_stop" }],
   ]);
 
-export const fakeAnthropic = (script: Script) => {
+// Whether a request asks pico/titles for the title of a session, by the first line of its prompt.
+export const asksTitle = (body: unknown) =>
+  JSON.stringify(body).includes("You write the title of a conversation");
+
+// A request that asks for a title is no request of the script: it goes to titleRequests, and the fake
+// answers it with titles, else with no text, so that a session a client sent keeps its first line and
+// the script's indexes count only the requests of the session.
+export const fakeAnthropic = (
+  script: Script,
+  options: { readonly titles?: (body: unknown) => Reply } = {},
+) => {
   const requests: Array<Seen> = [];
+  const titleRequests: Array<Seen> = [];
   const fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const request = input instanceof Request ? input : new Request(input.toString(), init);
     const raw = new Uint8Array(await request.arrayBuffer());
     const bytes = request.headers.get("content-encoding") === "gzip" ? Bun.gunzipSync(raw) : raw;
     const body: unknown = JSON.parse(new TextDecoder().decode(bytes));
-    const at = requests.push({ headers: request.headers, body }) - 1;
-    const reply = typeof script === "function" ? script(body, at) : script[at];
+    const titled = asksTitle(body);
+    const at = (titled ? titleRequests : requests).push({ headers: request.headers, body }) - 1;
+    const reply = titled
+      ? (options.titles?.(body) ?? [said("")])
+      : typeof script === "function"
+        ? script(body, at)
+        : script[at];
     if (reply !== undefined && "status" in reply)
       return Response.json(
         { type: "error", error: { type: "overloaded_error", message: "Overloaded" } },
@@ -135,6 +151,7 @@ export const fakeAnthropic = (script: Script) => {
   return {
     fetch,
     requests,
+    titleRequests,
     get bodies() {
       return requests.map(({ body }) => body);
     },

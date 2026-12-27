@@ -8,9 +8,9 @@ const longest = 1_000;
 const characters = new Intl.Segmenter();
 
 // At most longest UTF-16 units, so also at most that many code points and graphemes, cut between graphemes.
-export const bounded = (line: string, longest: number) => {
-  if (line.length <= longest) return line;
-  const end = characters.segment(line).containing(longest)?.index || longest;
+export const bounded = (line: string, limit: number) => {
+  if (line.length <= limit) return line;
+  const end = characters.segment(line).containing(limit)?.index || limit;
   return line.slice(0, end).replace(/\p{Surrogate}$/u, "");
 };
 

@@ -1,5 +1,18 @@
 import { describe, expect, it } from "@effect/vitest";
-import { requestText, titleFrom } from "./api.ts";
+import * as Effect from "effect/Effect";
+import { Actions } from "@usepico/kernel-api";
+import { nextRequest, reply, text } from "@usepico/models/testing";
+import { TranscriptApi } from "@usepico/transcript/api";
+import {
+  asTitles,
+  client,
+  made,
+  run,
+  S1,
+  scriptedModels,
+  settle,
+  storedTitles,
+} from "../test/titles.ts";
 
 const lengths = (title: string) => [
   title.length,
@@ -7,56 +20,133 @@ const lengths = (title: string) => [
   [...new Intl.Segmenter().segment(title)].length,
 ];
 
-describe("titleFrom", () => {
-  it("is the first line with text once quotes and Markdown around it are gone", () => {
-    expect(titleFrom('"Login timeouts"')).toBe("Login timeouts");
-    expect(titleFrom("「登录超时」")).toBe("登录超时");
-    expect(titleFrom("\n  \n## Login timeouts\nsecond line")).toBe("Login timeouts");
-    expect(titleFrom("**Login timeouts**")).toBe("Login timeouts");
-    expect(titleFrom("- Login timeouts")).toBe("Login timeouts");
-    expect(titleFrom("> 1. Login timeouts")).toBe("Login timeouts");
-    expect(titleFrom("```\nLogin timeouts\n```")).toBe("Login timeouts");
-    expect(titleFrom("`Login timeouts`")).toBe("Login timeouts");
-  });
+// The title that is stored when the model answers with answer, or null when none is.
+const titleFor = (answer: string) =>
+  Effect.gen(function* () {
+    const models = yield* scriptedModels;
+    return yield* asTitles(
+      models,
+      Effect.gen(function* () {
+        yield* made(S1);
+        yield* client(S1, "Why does login time out?");
+        yield* run(S1, ["The pool is full"]);
+        yield* reply(yield* nextRequest(models), text(answer));
+        yield* settle;
+        const [entry] = yield* storedTitles(S1);
+        return entry === undefined ? null : (entry.data as { title: string }).title;
+      }),
+    );
+  }).pipe(Effect.scoped);
 
-  it("leaves what is inside the line alone", () => {
-    expect(titleFrom("Why `snake_case` and *args* fail")).toBe("Why `snake_case` and *args* fail");
-    expect(titleFrom("`a` and `b`")).toBe("`a` and `b`");
-    expect(titleFrom("Fix __init__ of user_name")).toBe("Fix __init__ of user_name");
-  });
+const requestFor = (message: string, answer: string, images = 0) =>
+  Effect.gen(function* () {
+    const models = yield* scriptedModels;
+    return yield* asTitles(
+      models,
+      Effect.gen(function* () {
+        yield* made(S1);
+        yield* Actions.call(TranscriptApi.actions.write, {
+          session: S1,
+          entries: [
+            {
+              kind: "input",
+              key: "01KDVDNC000000000000000095",
+              data: {
+                from: "pico/server",
+                text: message,
+                ...(images === 0
+                  ? {}
+                  : {
+                      images: Array.from({ length: images }, () => ({
+                        session: S1,
+                        hash: "a".repeat(64),
+                        mime: "image/png",
+                        width: 1,
+                        height: 1,
+                      })),
+                    }),
+              },
+            },
+          ],
+        });
+        yield* run(S1, [answer]);
+        const [sent] = (yield* nextRequest(models)).input.messages;
+        const [part] = sent?.parts ?? [];
+        return part?.type === "text" ? part.text : "";
+      }),
+    );
+  }).pipe(Effect.scoped);
 
-  it("is null for an answer without text", () => {
-    expect(titleFrom("  \n\t")).toBeNull();
-    expect(titleFrom('""\n```\n```')).toBeNull();
-  });
+describe("the title a model's answer becomes", () => {
+  it.effect("is the first line with text once quotes and Markdown around it are gone", () =>
+    Effect.gen(function* () {
+      for (const [answer, title] of [
+        ['"Login timeouts"', "Login timeouts"],
+        ["「登录超时」", "登录超时"],
+        ["\n  \n## Login timeouts\nsecond line", "Login timeouts"],
+        ["**Login timeouts**", "Login timeouts"],
+        ["- Login timeouts", "Login timeouts"],
+        ["> 1. Login timeouts", "Login timeouts"],
+        ["```\nLogin timeouts\n```", "Login timeouts"],
+        ["`Login timeouts`", "Login timeouts"],
+        ['"# Login timeouts', "Login timeouts"],
+        ['## "Login timeouts"', "Login timeouts"],
+      ] as const)
+        expect(yield* titleFor(answer), answer).toBe(title);
+    }),
+  );
 
-  it("is at most 60 characters however they are counted, and never ends in half an emoji", () => {
-    for (const unit of ["a", "登", "🔑", "👨‍👩‍👧‍👦", "e\u0301"]) {
-      const title = titleFrom(`${unit.repeat(300)}\nsecond line`) ?? "";
-      expect(Math.max(...lengths(title))).toBeLessThanOrEqual(60);
-      expect(title.isWellFormed()).toBe(true);
-      expect(title.replaceAll(unit, "")).toBe("");
-    }
-    expect(titleFrom("a".repeat(60))).toBe("a".repeat(60));
-  });
+  it.effect("leaves what is inside the line alone", () =>
+    Effect.gen(function* () {
+      for (const line of [
+        "Why `snake_case` and *args* fail",
+        "`a` and `b`",
+        "Fix __init__ of user_name",
+      ])
+        expect(yield* titleFor(line)).toBe(line);
+    }),
+  );
+
+  it.effect("is null for an answer without text", () =>
+    Effect.gen(function* () {
+      expect(yield* titleFor("  \n\t")).toBeNull();
+      expect(yield* titleFor('""\n```\n```')).toBeNull();
+    }),
+  );
+
+  it.effect(
+    "is at most 60 characters however they are counted, and never ends in half an emoji",
+    () =>
+      Effect.gen(function* () {
+        for (const unit of ["a", "登", "🔑", "👨‍👩‍👧‍👦", "e\u0301"]) {
+          const title = (yield* titleFor(`${unit.repeat(300)}\nsecond line`)) ?? "";
+          expect(Math.max(...lengths(title))).toBeLessThanOrEqual(60);
+          expect(title.isWellFormed()).toBe(true);
+          expect(title.replaceAll(unit, "")).toBe("");
+        }
+        expect(yield* titleFor("a".repeat(60))).toBe("a".repeat(60));
+      }),
+  );
 });
 
-describe("requestText", () => {
-  it("holds 2,000 characters of each message, cut between characters", () => {
-    const sent = requestText({ text: "🔑".repeat(3_000), images: 0 }, "x".repeat(5_000));
-    const [user, assistant] = [
-      /<user-message>\n(.*)\n<\/user-message>/su,
-      /<assistant-message>\n(.*)\n<\/assistant-message>/su,
-    ].map((tag) => tag.exec(sent)?.[1] ?? "");
-    expect(user?.length).toBe(2_000);
-    expect(user?.isWellFormed()).toBe(true);
-    expect(assistant?.length).toBe(2_000);
-  });
+describe("the request for a title", () => {
+  it.effect("holds 2,000 characters of each message, cut between characters", () =>
+    Effect.gen(function* () {
+      const sent = yield* requestFor("🔑".repeat(3_000), "x".repeat(5_000));
+      const [user, assistant] = [
+        /<user-message>\n(.*)\n<\/user-message>/su,
+        /<assistant-message>\n(.*)\n<\/assistant-message>/su,
+      ].map((tag) => tag.exec(sent)?.[1] ?? "");
+      expect(user?.length).toBe(2_000);
+      expect(user?.isWellFormed()).toBe(true);
+      expect(assistant?.length).toBe(2_000);
+    }),
+  );
 
-  it("says that a message of images only was one", () => {
-    expect(requestText({ text: " \n", images: 1 }, "Done")).toContain(
-      "[The message was an image.]",
-    );
-    expect(requestText({ text: "", images: 3 }, "Done")).toContain("[The message was 3 images.]");
-  });
+  it.effect("says that a message of images only was one", () =>
+    Effect.gen(function* () {
+      expect(yield* requestFor(" \n", "Done", 1)).toContain("[The message was an image.]");
+      expect(yield* requestFor("", "Done", 3)).toContain("[The message was 3 images.]");
+    }),
+  );
 });

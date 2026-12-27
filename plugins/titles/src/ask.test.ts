@@ -395,6 +395,7 @@ describe("titles written by a model", () => {
           yield* made(S1);
           yield* client(S1, "Why does login time out?");
           yield* run(S1, ["Half an answer"], "Interrupted");
+          yield* run(S1, []);
           yield* run(S1, [null]);
           yield* settle;
           expect(models.seen).toHaveLength(0);

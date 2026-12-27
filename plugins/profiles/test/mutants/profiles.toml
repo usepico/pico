@@ -52,21 +52,21 @@ id = 'profiles: a profile that is not defined shows every tool'
 file = 'plugins/profiles/src/index.ts'
 find = 'profile !== undefined && visible(profile, action)'
 replace = 'profile === undefined || visible(profile, action)'
-catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'filters like a pico.toml profile while the plugin that appends it is on, and leaves the session no tools and a notice while it is off' }
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'filters like a profile while the plugin that appends it is on, and leaves the session no tools and a notice while it is off' }
 
 [[mutant]]
 id = 'profiles: a profile that is not defined gets no notice'
 file = 'plugins/profiles/src/index.ts'
 find = 'if (profile !== undefined) return request;'
 replace = 'return request;'
-catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'filters like a pico.toml profile while the plugin that appends it is on, and leaves the session no tools and a notice while it is off' }
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'filters like a profile while the plugin that appends it is on, and leaves the session no tools and a notice while it is off' }
 
 [[mutant]]
 id = 'profiles: the notice comes after the deferred tools'
 file = 'plugins/profiles/src/index.ts'
 find = 'const noticePriority = 160;'
 replace = 'const noticePriority = 350;'
-catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'filters like a pico.toml profile while the plugin that appends it is on, and leaves the session no tools and a notice while it is off' }
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'filters like a profile while the plugin that appends it is on, and leaves the session no tools and a notice while it is off' }
 
 [[mutant]]
 id = 'profiles: the last of two profiles with one name wins'
@@ -81,13 +81,6 @@ file = 'plugins/profiles/src/index.ts'
 find = 'const defineWithin = Duration.seconds(3);'
 replace = 'const defineWithin = Duration.seconds(30);'
 catcher = { test = 'plugins/profiles/src/once.test.ts', title = 'again after they did not arrive within 3 seconds, which ends the run of a session with a profile Failed before a request goes out, while a session without one runs' }
-
-[[mutant]]
-id = 'profiles: pico.toml profiles are not defined'
-file = 'plugins/profiles/src/index.ts'
-find = '(all) => Effect.succeed([...all, ...own])'
-replace = '(all) => Effect.succeed(all)'
-catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'leaves out the tools whose action a deny pattern matches, eager and deferred, and shows a session with no profile every tool; a call to a tool it leaves out, by its name or through tool_run, fails and runs no action' }
 
 [[mutant]]
 id = 'profiles: assign takes a profile that is not defined'
@@ -125,25 +118,18 @@ replace = 'const assigned = new Map<SessionId, string>();'
 catcher = { test = 'plugins/profiles/src/assign.test.ts', title = "a later assign replaces the session's profile, and the profile it answers and the tools it filters survive a restart" }
 
 [[mutant]]
-id = 'profiles: a pico.toml profile name may hold /'
-file = 'plugins/profiles/src/settings.ts'
-find = 'name === "" || name.includes("/")'
-replace = 'name === ""'
-catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'define each valid profile beside an unknown key and profiles with a bad name, pattern or plugin name, and warn once of each of those with every reason' }
-
-[[mutant]]
 id = 'profiles: a pattern may end in * anywhere'
 file = 'plugins/profiles/src/api.ts'
 find = '(pattern.endsWith("/*") && isPlugin(pattern.slice(0, -2)))'
 replace = 'pattern.endsWith("*")'
-catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'define each valid profile beside an unknown key and profiles with a bad name, pattern or plugin name, and warn once of each of those with every reason' }
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'keeps the profiles of the other handlers when a define handler answers a profile with an invalid pattern, and drops only its own' }
 
 [[mutant]]
 id = 'profiles: the notice does not ask the model to tell the user'
 file = 'plugins/profiles/src/model-text.ts'
 find = ' Tell the user.`'
 replace = '`'
-catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'filters like a pico.toml profile while the plugin that appends it is on, and leaves the session no tools and a notice while it is off' }
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'filters like a profile while the plugin that appends it is on, and leaves the session no tools and a notice while it is off' }
 
 [[mutant]]
 id = 'profiles: a session can hold two assignments'
@@ -195,7 +181,7 @@ id = "profiles: a define handler that fails drops every profile"
 file = 'plugins/profiles/src/api.ts'
 find = 'onFailure: "skip",'
 replace = 'onFailure: "fail",'
-catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'keeps the pico.toml profiles when a define handler fails, and drops only its own' }
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'keeps the profiles of the other handlers when a define handler answers a profile with an invalid pattern, and drops only its own' }
 
 [[mutant]]
 id = "profiles: an action pattern matches every action whose name it starts"
@@ -216,7 +202,7 @@ id = "profiles: pico/profiles stays on while pico/tools is off"
 file = 'plugins/profiles/src/index.ts'
 find = 'requires: [LoopApi, ToolsApi],'
 replace = 'requires: [LoopApi],'
-catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'is off while pico/loop and pico/tools are off' }
+catcher = { test = 'plugins/profiles/src/requires.test.ts', title = 'is off while pico/loop and pico/tools are off' }
 
 [[mutant]]
 id = "profiles: final handlers of session-tools see the tools a profile leaves out"
@@ -232,15 +218,6 @@ replace = '''
       yield* Hooks.on(
         LoopApi.hooks.request,'''
 catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'hands the final handlers of session-tools only the tools the profile keeps' }
-
-[[mutant]]
-id = "profiles: pico.toml profiles arrive after the filter handlers of define"
-file = 'plugins/profiles/src/index.ts'
-find = 'stage: "extend",'
-replace = 'stage: "filter",'
-catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'lets a filter handler remove a pico.toml profile' }
-
-# off: mutants of the plugins a profile turns off
 
 [[mutant]]
 id = "profiles: a profile's off turns no plugin off"
@@ -262,13 +239,6 @@ file = 'plugins/profiles/src/index.ts'
 find = 'if (!assigned.has(session)) return Effect.succeed(value);'
 replace = ''
 catcher = { test = 'plugins/profiles/src/once.test.ts', title = 'once in the life of a pico, for every assign, request, tool call, render and search, and not at all for a session with no profile' }
-
-[[mutant]]
-id = "profiles: a pico.toml profile may turn pico/profiles off"
-file = 'plugins/profiles/src/api.ts'
-find = 'plugin !== profilesName'
-replace = 'true'
-catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'with an off that names pico/profiles in one profile leave its session no tools, a notice with the reason and one warning, and the session of another profile, one without a profile and a later corrected table as they should be' }
 
 [[mutant]]
 id = "profiles: a define handler's profile may turn pico/profiles off"
@@ -342,89 +312,3 @@ replace = '''
         const name = assigned.get(session);
         return Effect.map(collected, (profiles) => {'''
 catcher = { test = 'plugins/profiles/src/once.test.ts', title = 'once, and a call that waits for them goes by no profile when its session is deleted meanwhile' }
-
-# invalid: mutants of a table in pico.toml that is written wrong
-
-[[mutant]]
-id = 'profiles: the host turns pico/profiles off for a key it does not know'
-file = 'plugins/profiles/src/settings.ts'
-find = 'Schema.Record(Schema.String, Schema.Unknown)'
-replace = 'Schema.Struct({ profiles: Schema.optionalKey(Schema.Unknown) })'
-catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'decode as the host decodes them, whatever the table holds' }
-
-[[mutant]]
-id = 'profiles: one invalid profile takes the valid ones with it'
-file = 'plugins/profiles/src/settings.ts'
-find = 'key === "profiles" && Predicate.isObject(value)'
-replace = 'false'
-catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'with a pattern that is no pattern in one profile leave its session no tools, a notice with the reason and one warning, and the session of another profile, one without a profile and a later corrected table as they should be' }
-
-[[mutant]]
-id = 'profiles: an unknown key in a profile is dropped and the profile defined'
-file = 'plugins/profiles/src/settings.ts'
-find = 'onExcessProperty: "error",'
-replace = 'onExcessProperty: "ignore",'
-catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'with an unknown key in one profile leave its session no tools, a notice with the reason and one warning, and the session of another profile, one without a profile and a later corrected table as they should be' }
-
-[[mutant]]
-id = 'profiles: only the first fault of a profile is reported'
-file = 'plugins/profiles/src/settings.ts'
-find = 'errors: "all",'
-replace = 'errors: "first",'
-catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'define each valid profile beside an unknown key and profiles with a bad name, pattern or plugin name, and warn once of each of those with every reason' }
-
-[[mutant]]
-id = 'profiles: a date in place of a profile defines one that hides nothing'
-file = 'plugins/profiles/src/settings.ts'
-find = 'undated(rules)'
-replace = 'rules'
-catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'with a date for its table in one profile leave its session no tools, a notice with the reason and one warning, and the session of another profile, one without a profile and a later corrected table as they should be' }
-
-[[mutant]]
-id = 'profiles: a date in place of the profiles goes unnoticed'
-file = 'plugins/profiles/src/settings.ts'
-find = 'undated(given)'
-replace = 'given'
-catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'with a date for profiles leave every session with a profile no tools and log one warning that names the key' }
-
-[[mutant]]
-id = 'profiles: a pico.toml profile may have an empty name'
-file = 'plugins/profiles/src/settings.ts'
-find = 'name === "" || name.includes("/")'
-replace = 'name.includes("/")'
-catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'define each valid profile beside an unknown key and profiles with a bad name, pattern or plugin name, and warn once of each of those with every reason' }
-
-[[mutant]]
-id = 'profiles: an invalid profile is not logged'
-file = 'plugins/profiles/src/index.ts'
-find = '...[...invalid].map(([profile, reason]) => invalidWarning(profile, reason)),'
-replace = ''
-catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'with a pattern that is no pattern in one profile leave its session no tools, a notice with the reason and one warning, and the session of another profile, one without a profile and a later corrected table as they should be' }
-
-[[mutant]]
-id = 'profiles: an unknown key or a profiles that is no table is not logged'
-file = 'plugins/profiles/src/index.ts'
-find = '...ignored.map(ignoredWarning),'
-replace = ''
-catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'with a misspelled profiles leave every session with a profile no tools and log one warning that names the key' }
-
-[[mutant]]
-id = 'profiles: the notice of an invalid profile leaves out why'
-file = 'plugins/profiles/src/index.ts'
-find = 'const reason = invalid.get(name);'
-replace = 'const reason = undefined;'
-catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'with a pattern that is no pattern in one profile leave its session no tools, a notice with the reason and one warning, and the session of another profile, one without a profile and a later corrected table as they should be' }
-
-[[mutant]]
-id = 'profiles: the notice of an invalid profile does not ask the model to tell the user'
-file = 'plugins/profiles/src/model-text.ts'
-find = ' Tell the user; a fix takes effect when pico restarts.`'
-replace = '`'
-catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'with a pattern that is no pattern in one profile leave its session no tools, a notice with the reason and one warning, and the session of another profile, one without a profile and a later corrected table as they should be' }
-
-[[mutant]]
-id = 'profiles: a plugin may define a name whose pico.toml profile is invalid'
-file = 'plugins/profiles/src/rules.ts'
-find = ', ...invalid.keys()]'
-replace = ']'
-catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'defines no profile of a name whose pico.toml profile is invalid, though a plugin defines one with that name' }

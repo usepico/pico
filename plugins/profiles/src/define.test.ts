@@ -36,11 +36,11 @@ const withTools = [notesPlugin, shellPlugin().definition];
 const waitingFor = <A>(call: Script<A>) =>
   Effect.gen(function* () {
     const dir = yield* tempDir;
-    const settings = { profiles: { worker: { deny: ["acme/shell/*"] } } };
+    const defined = [{ name: "worker", deny: ["acme/shell/*"] }];
     yield* withKernel(
       dir,
       [[said("好")]],
-      settings,
+      defined,
       withTools,
       Effect.andThen(turn(S1, 1), assign(S1, "worker")),
     );
@@ -57,7 +57,7 @@ const waitingFor = <A>(call: Script<A>) =>
     return yield* withKernel(
       dir,
       [],
-      settings,
+      defined,
       [slow, ...withTools],
       Effect.flatMap(Effect.forkChild(call), (answer) =>
         Effect.raceFirst(Fiber.join(answer), Effect.forever(passing)),
@@ -67,7 +67,7 @@ const waitingFor = <A>(call: Script<A>) =>
 
 describe("the profiles plugins define", () => {
   it.effect(
-    "filters like a pico.toml profile while the plugin that appends it is on, and leaves the session no tools and a notice while it is off",
+    "filters like a profile while the plugin that appends it is on, and leaves the session no tools and a notice while it is off",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -75,16 +75,16 @@ describe("the profiles plugins define", () => {
         const on = yield* withKernel(
           dir,
           [[said("好")]],
-          {},
+          [],
           [kit, ...withTools],
           Effect.andThen(assign(S1, "acme/ro"), turn(S1, 1)),
         );
         expect(toolNamesIn(on.bodies[0])).toStrictEqual(["notes_read"]);
         expect(on.requests[0]?.system).toStrictEqual([]);
-        const off = yield* withKernel(dir, [[said("好")]], {}, withTools, turn(S1, 2));
+        const off = yield* withKernel(dir, [[said("好")]], [], withTools, turn(S1, 2));
         expect(toolNamesIn(off.bodies[0])).toStrictEqual([]);
         expect(off.requests[0]?.system).toStrictEqual([notice("acme/ro")]);
-        const back = yield* withKernel(dir, [[said("好")]], {}, [kit, ...withTools], turn(S1, 3));
+        const back = yield* withKernel(dir, [[said("好")]], [], [kit, ...withTools], turn(S1, 3));
         expect(toolNamesIn(back.bodies[0])).toStrictEqual(["notes_read"]);
       }).pipe(Effect.scoped),
   );
@@ -94,13 +94,13 @@ describe("the profiles plugins define", () => {
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
-        const settings = { profiles: { worker: { deny: ["acme/shell/*"] } } };
-        yield* withKernel(dir, [], settings, [], assign(S1, "worker"));
+        const defined = [{ name: "worker", deny: ["acme/shell/*"] }];
+        yield* withKernel(dir, [], defined, [], assign(S1, "worker"));
         const warnings: Array<string> = [];
         const { result, bodies, requests } = yield* withKernel(
           dir,
           [[said("好")], [said("好")]],
-          settings,
+          defined,
           [kitPlugin(appending({ name: "worker" }, readOnly)), ...withTools],
           Effect.gen(function* () {
             const answer = yield* assign(S2, "worker");
@@ -153,43 +153,26 @@ describe("the profiles plugins define", () => {
   );
 
   it.effect(
-    "keeps the pico.toml profiles when a define handler fails, and drops only its own",
+    "keeps the profiles of the other handlers when a define handler answers a profile with an invalid pattern, and drops only its own",
     () =>
       Effect.gen(function* () {
-        const { result } = yield* withKernel(
-          yield* tempDir,
-          [],
-          { profiles: { worker: {} } },
-          [kitPlugin(appending({ name: "acme/bad", deny: ["shell"] }))],
-          Effect.all([assign(S1, "worker"), assign(S2, "acme/bad")]),
-        );
-        expect(result).toStrictEqual([
-          { _tag: "Assigned" },
-          { _tag: "ProfileNotFound", profile: "acme/bad", known: ["worker"] },
-        ]);
+        for (const pattern of ["shell", "acme/notes*"]) {
+          const { result } = yield* withKernel(
+            yield* tempDir,
+            [],
+            [{ name: "worker" }],
+            [kitPlugin(appending({ name: "acme/bad", deny: [pattern] }))],
+            Effect.all([assign(S1, "worker"), assign(S2, "acme/bad")]),
+          );
+          expect(result).toStrictEqual([
+            { _tag: "Assigned" },
+            { _tag: "ProfileNotFound", profile: "acme/bad", known: ["worker"] },
+          ]);
+        }
       }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "defines no profile of a name whose pico.toml profile is invalid, though a plugin defines one with that name",
-    () =>
-      Effect.gen(function* () {
-        const { result } = yield* withKernel(
-          yield* tempDir,
-          [],
-          { profiles: { reader: { deny: ["acme/shell"] } } },
-          [kitPlugin(appending({ name: "reader" }, readOnly))],
-          assign(S1, "reader"),
-        );
-        expect(result).toStrictEqual({
-          _tag: "ProfileNotFound",
-          profile: "reader",
-          known: ["acme/ro"],
-        });
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect("lets a filter handler remove a pico.toml profile", () =>
+  it.effect("lets a filter handler remove a profile another handler defined", () =>
     Effect.gen(function* () {
       const remover = kitPlugin(
         (all) => Effect.succeed(all.filter(({ name }) => name !== "worker")),
@@ -198,7 +181,7 @@ describe("the profiles plugins define", () => {
       const { result } = yield* withKernel(
         yield* tempDir,
         [],
-        { profiles: { worker: {} } },
+        [{ name: "worker" }],
         [remover],
         assign(S1, "worker"),
       );

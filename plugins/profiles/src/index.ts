@@ -7,16 +7,8 @@ import { LoopApi } from "@usepico/loop/api";
 import { ToolsApi } from "@usepico/tools/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { type Profile, ProfilesApi } from "./api.ts";
-import {
-  ignoredWarning,
-  invalidNotice,
-  invalidWarning,
-  lateError,
-  sharedWarning,
-  undefinedNotice,
-} from "./model-text.ts";
+import { lateError, sharedWarning, undefinedNotice } from "./model-text.ts";
 import { definedOf, visible } from "./rules.ts";
-import { readSettings, Settings } from "./settings.ts";
 import { openStore } from "./store.ts";
 
 const defineWithin = Duration.seconds(3);
@@ -27,28 +19,15 @@ type SessionTools = (typeof ToolsApi.hooks)["session-tools"]["value"]["Type"];
 
 export const profiles = Plugin.define(ProfilesApi, {
   requires: [LoopApi, ToolsApi],
-  settings: Settings,
-  setup: (settings) =>
+  setup: () =>
     Effect.gen(function* () {
       const store = yield* openStore(yield* Paths.data);
       const assigned: Map<SessionId, string> = yield* Effect.orDie(store.all);
       const writes = yield* Semaphore.make(1);
-      const { profiles: own, invalid, ignored } = readSettings(settings);
-      yield* Effect.forEach(
-        [
-          ...[...invalid].map(([profile, reason]) => invalidWarning(profile, reason)),
-          ...ignored.map(ignoredWarning),
-        ],
-        (warning) => Effect.logWarning(warning),
-        { discard: true },
-      );
-      yield* Hooks.on(ProfilesApi.hooks.define, (all) => Effect.succeed([...all, ...own]), {
-        stage: "extend",
-      });
       // Hooks.run in a handler runs define under that handler's call, which may end before define does.
       const hooks = yield* Hooks;
       const collected = yield* hooks.run(ProfilesApi.hooks.define, [], { plugins: "all" }).pipe(
-        Effect.map((all) => definedOf(all, invalid)),
+        Effect.map((all) => definedOf(all)),
         Effect.tap(({ shared }) =>
           Effect.forEach(shared, (name) => Effect.logWarning(sharedWarning(name)), {
             discard: true,
@@ -107,8 +86,7 @@ export const profiles = Plugin.define(ProfilesApi, {
         (request) =>
           withProfile(request.session, request, (name, profile) => {
             if (profile !== undefined) return request;
-            const reason = invalid.get(name);
-            const text = reason === undefined ? undefinedNotice(name) : invalidNotice(name, reason);
+            const text = undefinedNotice(name);
             return { ...request, system: [...request.system, { priority: noticePriority, text }] };
           }),
         { stage: "extend" },

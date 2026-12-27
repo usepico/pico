@@ -17,7 +17,7 @@ import {
   tempDir,
 } from "../test/sessions.ts";
 
-const worker = { profiles: { worker: { deny: ["pico/sessions/*"] } } };
+const worker = [{ name: "worker", deny: ["pico/sessions/*"] }];
 
 describe("the answers of session_spawn and session_send the model can act on", () => {
   it.effect(

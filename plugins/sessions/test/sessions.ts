@@ -19,6 +19,7 @@ import { readAll, toolResults, until } from "@usepico/loop/testing";
 import { type ModelRef, ModelsApi } from "@usepico/models/api";
 import { calls, type ReplyInput, type ReplyOutput } from "@usepico/models/testing";
 import { profiles } from "@usepico/profiles";
+import { type Profile, ProfilesApi } from "@usepico/profiles/api";
 import { sessions } from "@usepico/sessions";
 import { SessionsApi } from "@usepico/sessions/api";
 import { tools } from "@usepico/tools";
@@ -134,9 +135,18 @@ const work = Plugin.define(WorkApi, {
 
 type Definition = Kernel.Enabled["definition"];
 
+const defining = (defined: ReadonlyArray<Profile>) =>
+  Plugin.define(Plugin.api("acme/defining", {}), {
+    requires: [ProfilesApi],
+    setup: () =>
+      Hooks.on(ProfilesApi.hooks.define, (all) => Effect.succeed([...all, ...defined]), {
+        stage: "extend",
+      }),
+  });
+
 export interface Options {
   readonly base?: boolean;
-  readonly profiles?: Parameters<typeof profiles.setup>[0];
+  readonly profiles?: ReadonlyArray<Profile>;
   readonly workspaces?: boolean;
   readonly sessions?: boolean;
   readonly loop?: Definition;
@@ -160,10 +170,10 @@ export const asUi = <A>(
       ["tools", tools],
       ["jobs", options.jobs ?? jobs],
       ...(options.sessions === false ? [] : [["sessions", sessions] as const]),
-      ...(options.base === true ? [["base", base, { os: false }] as const] : []),
+      ...(options.base === true ? [["base", base] as const] : []),
       ...(options.profiles === undefined
         ? []
-        : [["profiles", profiles, options.profiles] as const]),
+        : [["profiles", profiles] as const, ["defining", defining(options.profiles)] as const]),
       ...(options.workspaces === true ? [["workspaces", workspaces] as const] : []),
       ["work", work],
       ...(options.more ?? []).map((definition, at) => [`more-${at}`, definition] as const),

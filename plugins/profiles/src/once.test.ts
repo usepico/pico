@@ -30,7 +30,7 @@ import {
 } from "../test/profiles.ts";
 
 const withTools = [notesPlugin, shellPlugin().definition];
-const settings = { profiles: { worker: { off: [ShellApi.name] } } };
+const defined = [{ name: "worker", off: [ShellApi.name] }];
 const workerTools = ["notes_read", "notes_write"];
 const every = [...workerTools, "shell_run", "tool_search", "tool_run"];
 
@@ -42,7 +42,7 @@ const assignedBefore = Effect.gen(function* () {
   yield* withKernel(
     dir,
     [],
-    settings,
+    defined,
     [],
     Effect.andThen(assign(S1, "worker"), assign(S2, "worker")),
   );
@@ -60,7 +60,7 @@ const asking = Effect.tap(Effect.forkChild(pluginsOn(S1)), () => untilSleeping(1
 const whileArriving = <A>(had: string, script: (arrive: Effect.Effect<unknown>) => Script<A>) =>
   Effect.gen(function* () {
     const dir = yield* tempDir;
-    const table = { profiles: { ...settings.profiles, open: {} } };
+    const table = [...defined, { name: "open" }];
     yield* withKernel(
       dir,
       [],
@@ -113,7 +113,7 @@ describe("the profiles are collected", () => {
         const { result, bodies } = yield* withKernel(
           dir,
           [...reading, ...reading, ...reading],
-          settings,
+          defined,
           [kit.definition, ...withTools],
           Effect.gen(function* () {
             yield* turn(S3, 1);
@@ -139,7 +139,7 @@ describe("the profiles are collected", () => {
           ...reading.map(() => ["notes_read"]),
         ]);
         const next = countingKit();
-        yield* withKernel(dir, reading, settings, [next.definition, ...withTools], turn(S1, 3));
+        yield* withKernel(dir, reading, defined, [next.definition, ...withTools], turn(S1, 3));
         expect(next.runs()).toBe(1);
       }).pipe(Effect.scoped),
   );
@@ -159,7 +159,7 @@ describe("the profiles are collected", () => {
           withKernel(
             dir,
             [[said("好")], [said("好")]],
-            settings,
+            defined,
             [kit.definition, ...withTools],
             Effect.gen(function* () {
               yield* turn(S3, 1);
@@ -197,7 +197,7 @@ describe("the profiles are collected", () => {
           withKernel(
             yield* tempDir,
             [],
-            settings,
+            defined,
             [kit.definition],
             Effect.gen(function* () {
               const late = yield* answerOf(assign(S1, "worker"));
@@ -231,7 +231,7 @@ describe("the profiles are collected", () => {
         const { result, bodies } = yield* withKernel(
           dir,
           [[said("好")], [said("好")]],
-          settings,
+          defined,
           [kit.definition, ...withTools],
           Effect.gen(function* () {
             const first = yield* Effect.forkChild(turn(S1, 1));
@@ -296,7 +296,7 @@ describe("the profiles are collected", () => {
       const { result } = yield* withKernel(
         yield* tempDir,
         [],
-        settings,
+        defined,
         [kit.definition],
         Effect.gen(function* () {
           const only = yield* Effect.forkChild(
@@ -367,7 +367,7 @@ describe("a define handler that calls an action", () => {
         const { result } = yield* withKernel(
           yield* tempDir,
           [],
-          {},
+          [],
           [loader],
           Effect.gen(function* () {
             const first = yield* Effect.forkChild(

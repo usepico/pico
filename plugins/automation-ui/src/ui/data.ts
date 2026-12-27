@@ -28,7 +28,8 @@ const Link = Schema.Struct({
 
 // A subscription sends nothing while pico is not connected, but a call says so at once. So a cheap call,
 // repeated, tells that pico is gone, and the automations, which cost pico a JSON Schema each, are asked for once
-// on each connection.
+// on each connection. The window's connection waits a second before it opens again, so a connection that was lost
+// is gone for more than a second, and a call every half second finds it gone.
 export class Registry extends Query.StreamService<Registry>()("pico/automation-ui/Registry", {
   success: Link,
   idleTimeToLive,
@@ -107,7 +108,7 @@ const sources = Layer.mergeAll(
     Daemon.useSync(
       (daemon) => () =>
         Stream.fromEffect(Effect.void).pipe(
-          Stream.repeat(Schedule.spaced("1 second")),
+          Stream.repeat(Schedule.spaced("500 millis")),
           Stream.scanEffect(
             () => first,
             (state) => polled(daemon)(state),

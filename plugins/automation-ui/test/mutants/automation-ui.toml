@@ -17,8 +17,8 @@ catcher = { test = 'plugins/automation-ui/src/list.test.ts', title = "groups aut
 [[mutant]]
 id = 'automation-ui: the last failure is not shown in the list'
 file = 'plugins/automation-ui/src/ui/list.ts'
-find = 'last?.status === "failed" && running.length === 0'
-replace = 'false'
+find = '''const failed = last?.status === "failed";'''
+replace = '''const failed = false;'''
 catcher = { test = 'plugins/automation-ui/src/list.test.ts', title = "groups automations by plugin, shows when each is due, what runs now, and the last failure" }
 
 [[mutant]]
@@ -31,8 +31,8 @@ catcher = { test = 'plugins/automation-ui/src/list.test.ts', title = "says how t
 [[mutant]]
 id = 'automation-ui: an execution opens in place of the open one although none is open'
 file = 'plugins/automation-ui/src/ui/open.ts'
-find = '[...near, ...others].some('
-replace = '[...near, ...others].every('
+find = '''near.some('''
+replace = '''near.every('''
 catcher = { test = 'plugins/automation-ui/src/list.test.ts', title = "counts the elapsed time of a running execution on its own, and opens an execution in the place of the open one" }
 
 [[mutant]]
@@ -114,21 +114,21 @@ id = 'automation-ui: Start is not marked as not pressable while pico is away'
 file = 'plugins/automation-ui/src/ui/form/form.ts'
 find = 'model.sending || !connected ? "true" : "false"'
 replace = 'model.sending ? "true" : "false"'
-catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "is marked as not pressable while pico is away, and a press then answers that pico is not connected and keeps the text" }
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "is marked as not pressable while pico is away, and a press then starts nothing and keeps the text" }
 
 [[mutant]]
 id = 'automation-ui: the absence of pico is noticed late'
 file = 'plugins/automation-ui/src/ui/data.ts'
-find = 'Stream.repeat(Schedule.spaced("1 second")),'
+find = '''Schedule.spaced("500 millis")'''
 replace = 'Stream.repeat(Schedule.spaced("1 hour")),'
-catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "is marked as not pressable while pico is away, and a press then answers that pico is not connected and keeps the text" }
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "is marked as not pressable while pico is away, and a press then starts nothing and keeps the text" }
 
 [[mutant]]
 id = 'automation-ui: the page does not say pico is away'
 file = 'plugins/automation-ui/src/ui/connection.ts'
 find = '"pico is not connected. This page'
 replace = '"This page'
-catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "is marked as not pressable while pico is away, and a press then answers that pico is not connected and keeps the text" }
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "is marked as not pressable while pico is away, and a press then starts nothing and keeps the text" }
 
 [[mutant]]
 id = 'automation-ui: the child row opens in a tab beside'
@@ -219,7 +219,7 @@ id = 'automation-ui: the automations are asked for each second and not once on e
 file = 'plugins/automation-ui/src/ui/data.ts'
 find = '''if (state.listed)'''
 replace = '''if (false)'''
-catcher = { test = 'plugins/automation-ui/src/automation-page.test.ts', title = "asks for the automations once on each connection, and for a cheap answer each second" }
+catcher = { test = 'plugins/automation-ui/src/automation-page.test.ts', title = "asks for the automations once on each connection, and for a cheap answer twice a second" }
 
 [[mutant]]
 id = 'automation-ui: the tab that is open is not marked in the list'
@@ -310,14 +310,14 @@ id = 'automation-ui: a long wait is drawn as long as it was'
 file = 'plugins/automation-ui/src/ui/execution/scale.ts'
 find = '''gap.b - gap.a > longest * 1.4'''
 replace = '''gap.b - gap.a > longest * 1400'''
-catcher = { test = 'plugins/automation-ui/src/scale.test.ts', title = "draws a long wait short and says how long it was" }
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "draws a long wait short and says how long it was, and a short wait as it is" }
 
 [[mutant]]
 id = 'automation-ui: a log that the user scrolled up is pulled to its end'
 file = 'plugins/automation-ui/src/ui/execution/scrolling.ts'
-find = '''if (atEnd) log.scrollTop'''
-replace = '''if (true) log.scrollTop'''
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "follows the newest line only while the log is scrolled to its end" }
+find = '''if (row !== null) log.scrollTop = row.offsetTop - held.offset;'''
+replace = '''if (row !== null) log.scrollTop = 0;'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "follows the newest line only while the log is at its end" }
 
 [[mutant]]
 id = 'automation-ui: a moved enum choice is no message'
@@ -329,9 +329,9 @@ catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "chooses a
 [[mutant]]
 id = 'automation-ui: Start again hands over a payload that a page takes again on a reload'
 file = 'plugins/automation-ui/src/ui/handover.ts'
-find = '''waiting.delete(automation);'''
+find = '''waiting.delete(id);'''
 replace = ''''''
-catcher = { test = 'plugins/automation-ui/src/handover.test.ts', title = "gives the payload of Start again to the first page of the automation that takes it, and to no later one" }
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "gives the payload of Start again to the page it opened, and to no other page of the automation" }
 
 [[mutant]]
 id = 'automation-ui: an icon is read out by assistive technology'
@@ -359,4 +359,218 @@ id = 'automation-ui: a due time of tomorrow is named as yesterday'
 file = 'plugins/automation-ui/src/ui/time.ts'
 find = '''case 1:'''
 replace = '''case 2:'''
-catcher = { test = 'plugins/automation-ui/src/time.test.ts', title = "name a time of today by its clock, and any other day by its day" }
+catcher = { test = 'plugins/automation-ui/src/automation-page.test.ts', title = "tells when the next execution is due by its clock, or by its day when it is not today" }
+
+[[mutant]]
+id = 'automation-ui: a failure is hidden while its automation runs again'
+file = 'plugins/automation-ui/src/ui/list.ts'
+find = '''const failed = last?.status === "failed";'''
+replace = '''const failed = last?.status === "failed" && running.length === 0;'''
+catcher = { test = 'plugins/automation-ui/src/list.test.ts', title = "keeps the failure of an automation in view while another execution of it runs" }
+
+[[mutant]]
+id = 'automation-ui: the mark of an execution in another Space is shown'
+file = 'plugins/automation-ui/src/ui/shown.ts'
+find = '''Stream.map(({ near: tabs }): Shown => {'''
+replace = '''Stream.map(({ near, others }): Shown => {
+        const tabs = [...near, ...others];'''
+catcher = { test = 'plugins/automation-ui/src/list.test.ts', title = "goes by the tabs of its own Space, not those of the others" }
+
+[[mutant]]
+id = 'automation-ui: the tabs of other Spaces decide where an execution opens'
+file = 'plugins/automation-ui/src/ui/open.ts'
+find = '''Option.exists(shown, ({ near }) =>
+                near.some('''
+replace = '''Option.exists(shown, ({ others }) =>
+                others.some('''
+catcher = { test = 'plugins/automation-ui/src/list.test.ts', title = "goes by the tabs of its own Space, not those of the others" }
+
+[[mutant]]
+id = 'automation-ui: pico that is gone for a second is not noticed'
+file = 'plugins/automation-ui/src/ui/data.ts'
+find = '''Schedule.spaced("500 millis")'''
+replace = '''Schedule.spaced("2 seconds")'''
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "reads the automations again when pico was gone for a second and came back changed" }
+
+[[mutant]]
+id = 'automation-ui: the payload of Start again goes to no page'
+file = 'plugins/automation-ui/src/ui/execution/execution.ts'
+find = '''{ automation: state.automation, handover },'''
+replace = '''{ automation: state.automation },'''
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "gives the payload of Start again to the page it opened, and to no other page of the automation" }
+
+[[mutant]]
+id = 'automation-ui: an enum of numbers is a text field'
+file = 'plugins/automation-ui/src/ui/form/fields.ts'
+find = '''values.every(isChoice)'''
+replace = '''values.every((each) => typeof each === "string")'''
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "chooses among numbers and sends the one chosen as a number" }
+
+[[mutant]]
+id = 'automation-ui: a number chosen is sent as text'
+file = 'plugins/automation-ui/src/ui/form/fields.ts'
+find = '''? { value: chosen.value }'''
+replace = '''? { value: chosen.label }'''
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "chooses among numbers and sends the one chosen as a number" }
+
+[[mutant]]
+id = 'automation-ui: the first field of an enum takes no focus on its own'
+file = 'plugins/automation-ui/src/ui/form/field-view.ts'
+find = '''return first && option === reach ? radio.onMount(TakeFocus()) : radio;'''
+replace = '''return radio;'''
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "puts the focus on an option of an enum that is not chosen yet, where the arrow keys work" }
+
+[[mutant]]
+id = 'automation-ui: a missing enum focuses the group, not an option'
+file = 'plugins/automation-ui/src/ui/form/field-view.ts'
+find = '''return HtmlCommand.focus(OptionRef.at(`${field.name}/${reachOf(field, draft)}`), none);'''
+replace = '''return HtmlCommand.focus(TextRef.at(field.name), none);'''
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "puts the focus on an option of an enum that is not chosen yet, where the arrow keys work" }
+
+[[mutant]]
+id = 'automation-ui: the form sends while pico is away'
+file = 'plugins/automation-ui/src/ui/form/form.ts'
+find = '''if (isAway($.queries.registry)) return model;'''
+replace = ''''''
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "is marked as not pressable while pico is away, and a press then starts nothing and keeps the text" }
+
+[[mutant]]
+id = 'automation-ui: the form opens while pico is away'
+file = 'plugins/automation-ui/src/ui/automation/automation.ts'
+find = '''$.model.form === null && isAway($.queries.registry)'''
+replace = '''false'''
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "does not open the form while pico is away" }
+
+[[mutant]]
+id = 'automation-ui: a log scrolled up is not told to the page'
+file = 'plugins/automation-ui/src/ui/execution/scrolling.ts'
+find = '''if (follows() && !atEnd())'''
+replace = '''if (follows() && atEnd())'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "follows the newest line only while the log is at its end" }
+
+[[mutant]]
+id = 'automation-ui: a log scrolled back to its end is not told to the page'
+file = 'plugins/automation-ui/src/ui/execution/scrolling.ts'
+find = '''if (!follows() && atEnd())'''
+replace = '''if (!follows() && !atEnd())'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "follows the newest line only while the log is at its end" }
+
+[[mutant]]
+id = 'automation-ui: a log that is scrolled up still follows'
+file = 'plugins/automation-ui/src/ui/execution/log-view.ts'
+find = '''"data-follow": model.anchor === null ? "true" : "false",'''
+replace = '''"data-follow": "true",'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "leaves the lines a reader scrolled up to where they are while new lines come, and offers the newer ones" }
+
+[[mutant]]
+id = 'automation-ui: leaving the end anchors nothing'
+file = 'plugins/automation-ui/src/ui/execution/execution.ts'
+find = '''$.evolve({ anchor: () => ({ first, last }) })'''
+replace = '''$.model'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "leaves the lines a reader scrolled up to where they are while new lines come, and offers the newer ones" }
+
+[[mutant]]
+id = 'automation-ui: a log back at its newest line does not follow again'
+file = 'plugins/automation-ui/src/ui/execution/execution.ts'
+find = '''? $.evolve({ anchor: () => null })
+          :'''
+replace = '''? $.model
+          :'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "follows the newest line only while the log is at its end" }
+
+[[mutant]]
+id = 'automation-ui: earlier lines come one at a time'
+file = 'plugins/automation-ui/src/ui/execution/log.ts'
+find = '''Math.max(0, start - drawnMore)'''
+replace = '''Math.max(0, start - 1)'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "draws the newest lines of a long log, and the earlier ones when asked" }
+
+[[mutant]]
+id = 'automation-ui: newer lines are not added'
+file = 'plugins/automation-ui/src/ui/execution/log.ts'
+find = '''Math.min(lines.length - 1, end - 1 + drawnMore)'''
+replace = '''Math.min(lines.length - 1, end - 1)'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "leaves the lines a reader scrolled up to where they are while new lines come, and offers the newer ones" }
+
+[[mutant]]
+id = 'automation-ui: a stretch around a time is the whole log'
+file = 'plugins/automation-ui/src/ui/execution/log.ts'
+find = '''const after = 199;'''
+replace = '''const after = 20000;'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "draws a bounded stretch around the time the pointer is on, however long the log is" }
+
+[[mutant]]
+id = 'automation-ui: pointing at a time outside what is drawn draws nothing new'
+file = 'plugins/automation-ui/src/ui/execution/execution.ts'
+find = '''nth < 0 || isDrawn(drawn, nth) ? anchor : anchorAround(lines, nth)'''
+replace = '''anchor'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "draws a bounded stretch around the time the pointer is on, however long the log is" }
+
+[[mutant]]
+id = 'automation-ui: Home marks the second line'
+file = 'plugins/automation-ui/src/ui/execution/execution.ts'
+find = '''Home: 0,'''
+replace = '''Home: 1,'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "moves the marked line with the arrow keys, Home and End, and the timeline with it" }
+
+[[mutant]]
+id = 'automation-ui: End does not follow the newest line'
+file = 'plugins/automation-ui/src/ui/execution/execution.ts'
+find = '''key === "End" ? null'''
+replace = '''key === "End" ? anchor'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "moves the marked line with the arrow keys, Home and End, and the timeline with it" }
+
+[[mutant]]
+id = 'automation-ui: the marked line stays when the log loses focus'
+file = 'plugins/automation-ui/src/ui/execution/log-view.ts'
+find = '''.on("blur", Message.LeftPointer())'''
+replace = ''''''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "moves the marked line with the arrow keys, Home and End, and the timeline with it" }
+
+[[mutant]]
+id = 'automation-ui: the arrow keys scroll the log as well'
+file = 'plugins/automation-ui/src/ui/execution/log-view.ts'
+find = '''{ preventDefault: true },
+        )
+        .children(
+          lines.length'''
+replace = '''{ preventDefault: false },
+        )
+        .children(
+          lines.length'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "moves the marked line with the arrow keys, Home and End, and the timeline with it" }
+
+[[mutant]]
+id = 'automation-ui: a step that began after the clock is drawn backwards'
+file = 'plugins/automation-ui/src/ui/execution/execution.ts'
+find = '''now: Math.max(page.now, latestOf(state))'''
+replace = '''now: page.now'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "draws the timeline up to the newest time an item carries, though the page's clock is up to a second behind it" }
+
+[[mutant]]
+id = 'automation-ui: a folded line is known by its newest execution'
+file = 'plugins/automation-ui/src/ui/automation/executions.ts'
+find = '''`fold-below-${above}`'''
+replace = '''`fold-below-${row.executions[0]?.id}`'''
+catcher = { test = 'plugins/automation-ui/src/automation-page.test.ts', title = "keeps the buttons of its folded lines when the oldest execution leaves the list and a new one comes" }
+
+[[mutant]]
+id = 'automation-ui: a log scrolled up follows again only when the newest line is reached exactly'
+file = 'plugins/automation-ui/src/ui/execution/execution.ts'
+find = '''<= drawnMore'''
+replace = '''<= 0'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "adds 500 newer lines when the reader reaches the end of what is drawn, and follows once the newest is within 500" }
+
+[[mutant]]
+id = 'automation-ui: the marked line is not brought into view'
+file = 'plugins/automation-ui/src/ui/execution/scrolling.ts'
+find = '''log.scrollTop = row.offsetTop - log.clientHeight / 2;'''
+replace = '''void 0;'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "moves the marked line with the arrow keys, Home and End, and the timeline with it" }
+
+[[mutant]]
+id = 'automation-ui: a log that gets the focus marks no line'
+file = 'plugins/automation-ui/src/ui/execution/log-view.ts'
+find = '''return Message.FocusedLog({ seq: scroll.seq });'''
+replace = '''return Message.ReachedEnd();'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "marks a line of the log box when the log gets the focus, so that the arrow keys go on from it" }

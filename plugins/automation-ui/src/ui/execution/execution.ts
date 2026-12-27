@@ -15,9 +15,20 @@ import { Followed, Lines, Overviews, Registry } from "../data.ts";
 import { words } from "../marks.ts";
 import { callout, header } from "./calls.ts";
 import { commands, GiveBack, Interrupt } from "./commands.ts";
-import { drawnMore, indexAt, startOf, stepLines } from "./log.ts";
+import {
+  anchorAround,
+  drawnMore,
+  drawnOf,
+  earlier,
+  indexAt,
+  isDrawn,
+  markedIndex,
+  newer,
+  stepLines,
+} from "./log.ts";
 import { factsView, logHead, logView } from "./log-view.ts";
 import {
+  Anchor,
   Box,
   type Around,
   Cursor,
@@ -38,8 +49,9 @@ export const ExecutionView = Html.component({
     now: Schema.Int,
     // The step whose lines and result the page shows alone.
     only: Schema.NullOr(Schema.String),
-    // The seq of the first line drawn once the user asked for earlier ones.
-    from: Schema.NullOr(Schema.Int),
+    // The seqs of the first and last line drawn once the user left the end of the log, which new lines do not
+    // change. Null while the log follows its newest lines.
+    anchor: Anchor,
     // The time and the line the user points at, on the timeline or in the log.
     cursor: Cursor,
     lane: Box,
@@ -59,7 +71,7 @@ export const ExecutionView = Html.component({
     init: () => ({
       now: 0,
       only: null,
-      from: null,
+      anchor: null,
       cursor: null,
       lane: null,
       sure: false,
@@ -70,13 +82,53 @@ export const ExecutionView = Html.component({
       PickedStep: ($, { step }) =>
         $.evolve({
           only: (only) => (only === step ? null : step),
-          from: () => null,
+          anchor: () => null,
           cursor: () => null,
         }),
       ShownEarlier: ($) => {
         const lines = stepLines(linesOf($.queries.lines), $.model.only);
-        const start = startOf(lines, $.model.from);
-        return $.evolve({ from: () => lines[Math.max(0, start - drawnMore)]?.seq ?? 0 });
+        return $.evolve({ anchor: (anchor) => earlier(lines, anchor) });
+      },
+      ShownLater: ($) => {
+        const lines = stepLines(linesOf($.queries.lines), $.model.only);
+        return $.evolve({ anchor: (anchor) => newer(lines, anchor) });
+      },
+      ShownNewest: ($) => $.evolve({ anchor: () => null }),
+      ScrolledAway: ($, { first, last }) =>
+        $.model.anchor === null ? $.evolve({ anchor: () => ({ first, last }) }) : $.model,
+      ReachedEnd: ($) => {
+        if ($.model.anchor === null) return $.model;
+        const lines = stepLines(linesOf($.queries.lines), $.model.only);
+        return lines.length - drawnOf(lines, $.model.anchor).end <= drawnMore
+          ? $.evolve({ anchor: () => null })
+          : $.evolve({ anchor: (anchor) => newer(lines, anchor) });
+      },
+      FocusedLog: ($, { seq }) => {
+        const lines = stepLines(linesOf($.queries.lines), $.model.only);
+        const line = lines.find((each) => each.seq === seq);
+        return line === undefined || $.model.cursor !== null
+          ? $.model
+          : $.evolve({ cursor: () => ({ time: line.at, seq: line.seq }) });
+      },
+      KeyedLog: ($, { key }) => {
+        const lines = stepLines(linesOf($.queries.lines), $.model.only);
+        const drawn = drawnOf(lines, $.model.anchor);
+        const current = markedIndex(lines, $.model.cursor);
+        const last = lines.length - 1;
+        const nth = {
+          ArrowUp: current < 0 ? drawn.end - 1 : current - 1,
+          ArrowDown: current < 0 ? drawn.start : current + 1,
+          Home: 0,
+          End: last,
+        }[key];
+        const line = nth === undefined ? undefined : lines[Math.min(last, Math.max(0, nth))];
+        if (nth === undefined || line === undefined) return $.model;
+        const at = Math.min(last, Math.max(0, nth));
+        return $.evolve({
+          cursor: () => ({ time: line.at, seq: line.seq }),
+          anchor: (anchor) =>
+            key === "End" ? null : isDrawn(drawn, at) ? anchor : anchorAround(lines, at),
+        });
       },
       EnteredTimeline: ($) =>
         $.run(
@@ -100,11 +152,10 @@ export const ExecutionView = Html.component({
         const lines = stepLines(linesOf($.queries.lines), $.model.only);
         const nth = indexAt(lines, time);
         const seq = lines[nth]?.seq ?? null;
-        const start = startOf(lines, $.model.from);
+        const drawn = drawnOf(lines, $.model.anchor);
         return $.evolve({
           cursor: () => ({ time, seq }),
-          from: (from) =>
-            nth >= 0 && nth < start ? (lines[Math.max(0, nth - 20)]?.seq ?? 0) : from,
+          anchor: (anchor) => (nth < 0 || isDrawn(drawn, nth) ? anchor : anchorAround(lines, nth)),
         });
       },
       PointedLine: ($, { seq, at }) => $.evolve({ cursor: () => ({ time: at, seq }) }),
@@ -135,14 +186,18 @@ export const ExecutionView = Html.component({
       PressedAgain: ($) => {
         const state = Option.getOrNull(AsyncResult.value($.queries.followed));
         if (state === null || !isConnected($.queries.registry)) return $.model;
-        return $.run(GiveBack.make({ automation: state.automation, payload: state.payload }));
+        return $.run(GiveBack.make({ payload: state.payload }));
       },
-      GaveBack: ($) => {
+      GaveBack: ($, { handover }) => {
         const state = Option.getOrNull(AsyncResult.value($.queries.followed));
         return state === null
           ? $.model
           : $.run(
-              Layout.open(AutomationPage, { automation: state.automation }, { where: "reuse" }),
+              Layout.open(
+                AutomationPage,
+                { automation: state.automation, handover },
+                { where: "reuse" },
+              ),
             );
       },
     },
@@ -163,42 +218,56 @@ export const ExecutionView = Html.component({
       ];
     },
     view: (h, model) =>
-      h.div.class(styles.page).children(
-        away(h, h.queries.registry),
-        AsyncResult.match(h.queries.followed, {
-          onInitial: () => h.p.class(styles.muted).children("Loading…"),
-          onFailure: () =>
-            h.p
-              .class(styles.alert)
-              .attr("role", "alert")
-              .children("The execution could not be read."),
-          onSuccess: ({ value }) =>
-            value === null
-              ? h.p
-                  .attr("role", "status")
-                  .class(styles.muted)
-                  .children(
-                    "This execution is not there. It never existed, or pico has deleted it.",
-                  )
-              : stateView(h, value, model, {
-                  lines: h.queries.lines,
-                  running: Option.match(AsyncResult.value(h.queries.overviews), {
-                    onNone: () => [],
-                    onSome: (all) => all.flatMap(({ running }) => running),
+      h.div.class(styles.scroll).children(
+        h.div.class(styles.page).children(
+          away(h, h.queries.registry),
+          AsyncResult.match(h.queries.followed, {
+            onInitial: () => h.p.class(styles.muted).children("Loading…"),
+            onFailure: () =>
+              h.p
+                .class(styles.alert)
+                .attr("role", "alert")
+                .children("The execution could not be read."),
+            onSuccess: ({ value }) =>
+              value === null
+                ? h.p
+                    .attr("role", "status")
+                    .class(styles.muted)
+                    .children(
+                      "This execution is not there. It never existed, or pico has deleted it.",
+                    )
+                : stateView(h, value, model, {
+                    lines: h.queries.lines,
+                    running: Option.match(AsyncResult.value(h.queries.overviews), {
+                      onNone: () => [],
+                      onSome: (all) => all.flatMap(({ running }) => running),
+                    }),
+                    connected: isConnected(h.queries.registry),
+                    registered:
+                      AsyncResult.isSuccess(h.queries.registry) &&
+                      h.queries.registry.value.automations.some(
+                        ({ name }) => name === value.automation,
+                      ),
                   }),
-                  connected: isConnected(h.queries.registry),
-                  registered:
-                    AsyncResult.isSuccess(h.queries.registry) &&
-                    h.queries.registry.value.automations.some(
-                      ({ name }) => name === value.automation,
-                    ),
-                }),
-        }),
+          }),
+        ),
       ),
   })
   .pipe(commands);
 
-const stateView = (h: H, state: State, model: Model, around: Around) => {
+// The page's clock is up to a second old, so an item that arrives can carry a later time than it has. Nothing is
+// drawn after the clock, so the clock is never behind what the item says.
+const latestOf = (state: State) =>
+  Math.max(
+    state.started,
+    state.ended ?? 0,
+    ...state.steps.flatMap(({ started, ended }) => [started, ended ?? 0]),
+    ...state.children.flatMap(({ started, ended }) => [started, ended ?? 0]),
+    ...state.slots.map(({ since }) => since),
+  );
+
+const stateView = (h: H, state: State, page: Model, around: Around) => {
+  const model = { ...page, now: Math.max(page.now, latestOf(state)) };
   const { now } = model;
   const status = markOfState(state);
   return [

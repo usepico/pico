@@ -5,15 +5,23 @@ type Node = { readonly [key: string]: Json };
 
 type Kind = "string" | "number" | "integer" | "boolean" | "enum" | "json";
 
+// A value of an enum. Its key is its JSON text, which is what a draft holds, so that "1" and 1 are two choices.
+interface Choice {
+  readonly key: string;
+  readonly label: string;
+  readonly value: string | number;
+}
+
 export interface Field {
   readonly name: string;
   readonly kind: Kind;
   readonly required: boolean;
   readonly description: string | null;
-  readonly options: ReadonlyArray<string>;
+  readonly options: ReadonlyArray<Choice>;
 }
 
-// What the user typed or chose: a string, a boolean for a checkbox, or null where nothing is chosen yet.
+// What the user typed or chose: a string, the key of a choice, a boolean for a checkbox, or null where nothing is
+// chosen yet.
 export type Draft = string | boolean | null;
 
 export const wholeName = "payload";
@@ -43,12 +51,31 @@ const isNonFinite = (member: Json) =>
   Array.isArray(member["enum"]) &&
   member["enum"].every((each) => typeof each === "string" && nonFinite.has(each));
 
+const choiceOf = (value: string | number): Choice => ({
+  key: JSON.stringify(value),
+  label: String(value),
+  value,
+});
+
+const isChoice = (value: Json | undefined): value is string | number =>
+  typeof value === "string" || (typeof value === "number" && Number.isFinite(value));
+
+// The values an enum, a const, or a union of them lists, or null when the schema lists none.
+const listed = (schema: Json | undefined): ReadonlyArray<Json | undefined> | null => {
+  if (!isNode(schema)) return null;
+  const { anyOf } = schema;
+  if (Array.isArray(schema["enum"])) return schema["enum"];
+  if (schema["const"] !== undefined) return [schema["const"]];
+  if (!Array.isArray(anyOf)) return null;
+  const members = anyOf.map(listed);
+  return members.every((member) => member !== null) ? members.flat() : null;
+};
+
 const kindOf = (schema: Node): Pick<Field, "kind" | "options"> => {
   const { type, anyOf } = schema;
-  const options =
-    schema["enum"] ?? (typeof schema["const"] === "string" ? [schema["const"]] : null);
-  if (Array.isArray(options) && options.every((each) => typeof each === "string"))
-    return { kind: "enum", options: options as ReadonlyArray<string> };
+  const values = listed(schema);
+  if (values !== null && values.length > 0 && values.every(isChoice))
+    return { kind: "enum", options: values.map(choiceOf) };
   if (type === "string" || type === "boolean" || type === "integer" || type === "number")
     return { kind: type, options: [] };
   if (Array.isArray(anyOf) && anyOf.length === 2) {
@@ -105,6 +132,10 @@ const draftOf = (field: Field, value: Json | undefined): Draft => {
   if (value === undefined) return field.kind === "boolean" || field.kind === "enum" ? null : "";
   if (field.kind === "boolean") return typeof value === "boolean" ? value : null;
   if (field.kind === "json") return json(value);
+  if (field.kind === "enum") {
+    const key = JSON.stringify(value);
+    return field.options.some((choice) => choice.key === key) ? key : null;
+  }
   return typeof value === "string" ? value : json(value);
 };
 
@@ -147,12 +178,14 @@ const read = (field: Field, draft: Draft): Read => {
         : field.required
           ? { value: false }
           : empty;
-    case "enum":
-      return typeof draft === "string" && draft !== ""
-        ? { value: draft }
+    case "enum": {
+      const chosen = field.options.find(({ key }) => key === draft);
+      return chosen !== undefined
+        ? { value: chosen.value }
         : field.required
           ? { problem: words.choose }
           : empty;
+    }
     case "string":
       return typeof draft === "string" && draft !== "" ? { value: draft } : missing;
     case "number":

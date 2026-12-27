@@ -37,14 +37,9 @@ const groupsOf = (overviews: ReadonlyArray<Overview>) => {
   return [...groups];
 };
 
-const row = (
-  h: H,
-  { automation, next, running, last }: Overview,
-  now: number,
-  shown: typeof Shown.Type,
-) => {
+const row = (h: H, { automation, next, running, last }: Overview, now: number, shown: Shown) => {
   const own = running.filter(({ parent }) => parent === null);
-  const failed = last?.status === "failed" && running.length === 0;
+  const failed = last?.status === "failed";
   return h.li.key(automation).children(
     h.button
       .class(styles.automationRow)
@@ -60,7 +55,7 @@ const row = (
         h.span
           .class(styles.automationLine)
           .children(
-            mark(h, failed ? "failed" : running.length > 0 ? "running" : "none"),
+            mark(h, running.length > 0 ? "running" : failed ? "failed" : "none"),
             h.span.class(styles.name).children(shortName(automation)),
             next !== null && h.span.class(styles.due).children(until(next, now)),
           ),
@@ -75,7 +70,7 @@ const row = (
   );
 };
 
-const liveRow = (h: H, execution: Running, now: number, shown: typeof Shown.Type) =>
+const liveRow = (h: H, execution: Running, now: number, shown: Shown) =>
   h.button
     .key(execution.id)
     .class(styles.liveRow)

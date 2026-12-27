@@ -33,10 +33,8 @@ const places = PlaceExecution.toLayer(
         ? Effect.succeed(where)
         : Stream.runHead(tabs.all).pipe(
             Effect.map((shown) =>
-              Option.exists(shown, ({ near, others }) =>
-                [...near, ...others].some(
-                  (tab) => tab.feature === ExecutionPage[Feature.TypeId].name,
-                ),
+              Option.exists(shown, ({ near }) =>
+                near.some((tab) => tab.feature === ExecutionPage[Feature.TypeId].name),
               )
                 ? ("reuse" as const)
                 : ("beside" as const),

@@ -23,8 +23,7 @@ const propOf = (props: unknown, name: string) =>
 export const shownTabs = Stream.unwrap(
   Effect.map(Effect.service(Tabs), ({ all }) =>
     all.pipe(
-      Stream.map(({ near, others }): Shown => {
-        const tabs = [...near, ...others];
+      Stream.map(({ near: tabs }): Shown => {
         const named = (feature: string, prop: string) =>
           tabs
             .filter((tab) => tab.feature === feature)

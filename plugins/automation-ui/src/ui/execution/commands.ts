@@ -13,7 +13,7 @@ export class Interrupt extends Command.Service<Interrupt>()("pico/automation-ui/
   success: Message,
 }) {}
 export class GiveBack extends Command.Service<GiveBack>()("pico/automation-ui/GiveBack", {
-  args: { automation: Schema.String, payload: Schema.Json },
+  args: { payload: Schema.Json },
   success: Message,
 }) {}
 
@@ -42,8 +42,8 @@ export const commands = Component.provide(
     GiveBack.toLayer(
       Handover.useSync(
         (handover) =>
-          ({ automation, payload }) =>
-            Effect.as(handover.give(automation, payload), Message.GaveBack()),
+          ({ payload }) =>
+            Effect.map(handover.give(payload), (id) => Message.GaveBack({ handover: id })),
       ),
     ),
   ),

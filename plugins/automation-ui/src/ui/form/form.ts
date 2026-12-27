@@ -11,7 +11,7 @@ import { AutomationApi } from "@usepico/automation/api";
 import { Daemon } from "@usepico/ui/client";
 import { newUlid } from "@usepico/ulid";
 import styles from "../automation.module.css";
-import { isConnected } from "../connection.ts";
+import { isAway, isConnected } from "../connection.ts";
 import { type LinkState, Registry } from "../data.ts";
 import { check, draftsOf, fieldsOf, problemOf, wholeName } from "./fields.ts";
 import { fieldView, focusOf, OptionRef } from "./field-view.ts";
@@ -102,6 +102,7 @@ export const StartForm = Html.component({
         const { model, props } = $;
         if (model.sending) return model;
         const registered = registeredOf($.queries.registry, props.automation);
+        if (isAway($.queries.registry)) return model;
         if (registered === null) return $.evolve({ general: () => notConnected });
         const shape = fieldsOf(registered);
         const drafts = { ...draftsOf(shape, props.payload), ...model.drafts };
@@ -109,7 +110,7 @@ export const StartForm = Html.component({
         if (checked._tag === "Invalid") {
           const first = shape.fields.find(({ name }) => name in checked.problems);
           const next = $.evolve({ problems: () => checked.problems, general: () => null });
-          return first === undefined ? next : next.run(focusOf(first));
+          return first === undefined ? next : next.run(focusOf(first, drafts[first.name]));
         }
         return $.evolve({ problems: () => ({}), general: () => null, sending: () => true }).run(
           model.id === null

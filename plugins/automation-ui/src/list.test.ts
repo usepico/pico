@@ -166,4 +166,53 @@ describe("the list of automations", () => {
       expect(page.all("[aria-current]")).toHaveLength(2);
     }).pipe(Effect.scoped),
   );
+  it.effect("keeps the failure of an automation in view while another execution of it runs", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(now);
+      const pico = picoDouble();
+      const page = yield* show(Automations, {}, pico.layer);
+      const running = {
+        ...summary("01RUN", "acme/ops/nightly", { status: "running", ended: null, started: now }),
+        doing: null,
+      };
+      yield* pico.overview([
+        {
+          automation: "acme/ops/nightly",
+          next: null,
+          running: [running],
+          last: summary("01F", "acme/ops/nightly", { status: "failed", errorLine: "disk full" }),
+        },
+      ]);
+      yield* settled();
+      expect(page.text()).toMatch(/Failed \d\d:\d\d/);
+      expect(page.one('[aria-label="Running"]')).toBeDefined();
+      expect(page.one('[aria-label="Failed"]')).toBeUndefined();
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("goes by the tabs of its own Space, not those of the others", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(now);
+      const pico = picoDouble(
+        [],
+        [],
+        [
+          { feature: "pico/automation-ui/automation", props: { automation: "acme/ci/merge" } },
+          { feature: "pico/automation-ui/execution", props: { execution: "01RUN" } },
+        ],
+      );
+      const page = yield* show(Automations, {}, pico.layer);
+      const running = {
+        ...summary("01RUN", "acme/ci/merge", { status: "running", ended: null, started: now }),
+        doing: null,
+      };
+      yield* pico.overview([
+        { automation: "acme/ci/merge", next: null, running: [running], last: null },
+      ]);
+      yield* settled();
+      expect(page.all("[aria-current]")).toHaveLength(0);
+      yield* page.click(page.one("[class*=liveRow]"));
+      expect(pico.state.opened.at(-1)).toMatchObject({ where: "beside" });
+    }).pipe(Effect.scoped),
+  );
 });

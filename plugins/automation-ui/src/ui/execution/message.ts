@@ -14,12 +14,19 @@ export type State = NonNullable<typeof AutomationApi.actions.follow.output.Type>
 export const Cursor = Schema.NullOr(
   Schema.Struct({ time: Schema.Int, seq: Schema.NullOr(Schema.Int) }),
 );
+export const Anchor = Schema.NullOr(Schema.Struct({ first: Schema.Int, last: Schema.Int }));
 export const Box = Schema.NullOr(Schema.Struct({ left: Schema.Finite, width: Schema.Finite }));
 
 export const Message = UiSchema.TaggedEnum({
   Ticked: { now: Schema.Int },
   PickedStep: { step: Schema.String },
   ShownEarlier: {},
+  ShownLater: {},
+  ShownNewest: {},
+  ScrolledAway: { first: Schema.Int, last: Schema.Int },
+  ReachedEnd: {},
+  KeyedLog: { key: Schema.String },
+  FocusedLog: { seq: Schema.Int },
   EnteredTimeline: {},
   MeasuredLane: { box: Box },
   PointedTimeline: { x: Schema.Finite },
@@ -31,7 +38,7 @@ export const Message = UiSchema.TaggedEnum({
   Relented: {},
   Interrupted: { text: Schema.NullOr(Schema.String) },
   PressedAgain: {},
-  GaveBack: {},
+  GaveBack: { handover: Schema.String },
 });
 
 export const Pointed = Html.ref("Lane", "div");
@@ -41,7 +48,7 @@ export type H = Html.H<typeof Message.Type>;
 export type Model = {
   readonly now: number;
   readonly only: string | null;
-  readonly from: number | null;
+  readonly anchor: { readonly first: number; readonly last: number } | null;
   readonly cursor: { readonly time: number; readonly seq: number | null } | null;
   readonly lane: { readonly left: number; readonly width: number } | null;
   readonly sure: boolean;

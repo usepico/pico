@@ -1,8 +1,9 @@
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Mount from "effect/ui/Mount";
 import type { Line } from "@usepico/automation/api";
 import styles from "../automation.module.css";
 import { logged } from "../time.ts";
-import { indexAt, startOf, stepLines } from "./log.ts";
+import { drawnOf, markedIndex, stepLines } from "./log.ts";
 import {
   type Around,
   type H,
@@ -12,7 +13,7 @@ import {
   type State,
   textOf,
 } from "./message.ts";
-import { LogScroll } from "./scrolling.ts";
+import { LogScroll, type Scrolled } from "./scrolling.ts";
 
 const logRow = (h: H, line: Line, marked: boolean, step: boolean, started: number) =>
   h.li
@@ -26,9 +27,21 @@ const logRow = (h: H, line: Line, marked: boolean, step: boolean, started: numbe
       step && line.step !== null && h.em.children(line.step),
     );
 
+const more = (h: H, text: string, button: string, message: typeof Message.Type) =>
+  h.span
+    .class(styles.only)
+    .children(
+      text,
+      h.button.class(styles.link).attr("type", "button").on("click", message).children(button),
+    );
+
+const notDrawn = (count: number, which: "earlier" | "newer") =>
+  `${count} ${which} ${count === 1 ? "line is" : "lines are"} not drawn`;
+
 export const logHead = (h: H, model: Model, around: Around) => {
-  const lines = stepLines(linesOf(around.lines), model.only);
-  const start = startOf(lines, model.from);
+  const all = stepLines(linesOf(around.lines), model.only);
+  const { start, end } = drawnOf(all, model.anchor);
+  const later = all.length - end;
   return h.div
     .key("log head")
     .class(styles.logHead)
@@ -44,17 +57,30 @@ export const logHead = (h: H, model: Model, around: Around) => {
             .children("Show the whole log"),
         ),
       start > 0 &&
+        more(h, notDrawn(start, "earlier"), "Show earlier lines", Message.ShownEarlier()),
+      later > 0 && more(h, notDrawn(later, "newer"), "Show newer lines", Message.ShownLater()),
+      model.anchor !== null &&
         h.span
           .class(styles.only)
           .children(
-            `${start} earlier ${start === 1 ? "line is" : "lines are"} not drawn`,
             h.button
               .class(styles.link)
               .attr("type", "button")
-              .on("click", Message.ShownEarlier())
-              .children("Show earlier lines"),
+              .on("click", Message.ShownNewest())
+              .children("Follow the newest line"),
           ),
     );
+};
+
+const scrolled = (scroll: Scrolled) => {
+  switch (scroll._tag) {
+    case "Away":
+      return Message.ScrolledAway({ first: scroll.first, last: scroll.last });
+    case "End":
+      return Message.ReachedEnd();
+    case "Focused":
+      return Message.FocusedLog({ seq: scroll.seq });
+  }
 };
 
 export const logView = (h: H, state: State, model: Model, around: Around) =>
@@ -68,22 +94,34 @@ export const logView = (h: H, state: State, model: Model, around: Around) =>
         .children("The log could not be read."),
     onSuccess: ({ value }) => {
       const lines = stepLines(value, model.only);
-      const { cursor } = model;
-      const marked =
-        cursor === null ? null : (cursor.seq ?? lines[indexAt(lines, cursor.time)]?.seq ?? null);
+      const marked = lines[markedIndex(lines, model.cursor)]?.seq ?? null;
+      const drawn = drawnOf(lines, model.anchor);
       return h.ol
         .key("log")
         .class(styles.log)
-        .attrs({ tabindex: "0", "aria-label": "Log" })
-        .onMount(LogScroll({ marked }))
+        .attrs({
+          tabindex: "0",
+          "aria-label": "Log",
+          "data-follow": model.anchor === null ? "true" : "false",
+        })
+        .onMount(LogScroll({ marked }).pipe(Mount.map(scrolled)))
         .on("pointerleave", Message.LeftPointer())
+        .on("blur", Message.LeftPointer())
+        .on(
+          "keydown",
+          (press) =>
+            ["ArrowUp", "ArrowDown", "Home", "End"].includes(press.key)
+              ? Message.KeyedLog({ key: press.key })
+              : undefined,
+          { preventDefault: true },
+        )
         .children(
           lines.length === 0
             ? h.li
                 .class(styles.muted)
                 .children(model.only === null ? "Nothing logged." : "This step logged nothing.")
             : lines
-                .slice(startOf(lines, model.from))
+                .slice(drawn.start, drawn.end)
                 .map((line) =>
                   h.lazy(logRow, line, line.seq === marked, model.only === null, state.started),
                 ),

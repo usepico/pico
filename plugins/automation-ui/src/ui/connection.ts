@@ -10,8 +10,12 @@ type Heard = AsyncResult.AsyncResult<LinkState, never>;
 export const isConnected = (result: Heard) =>
   Option.exists(AsyncResult.value(result), ({ connected }) => connected);
 
+// Whether the page has heard that pico is gone. Start and Stop cannot be pressed then.
+export const isAway = (result: Heard) =>
+  Option.exists(AsyncResult.value(result), ({ connected }) => !connected);
+
 export const away = <Msg>(h: Html.H<Msg>, result: Heard) =>
-  Option.exists(AsyncResult.value(result), ({ connected }) => !connected) &&
+  isAway(result) &&
   h.p
     .class(styles.away)
     .attr("role", "status")

@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
-import { AutomationPage } from "@usepico/automation-ui/api";
+import { AutomationPage, ExecutionPage } from "@usepico/automation-ui/api";
 import { type Page, picoDouble, settled, show, wait } from "../test/automation.ts";
 
 const now = 1_700_000_000_000;
@@ -251,7 +252,7 @@ describe("the form that starts an execution", () => {
   );
 
   it.effect(
-    "is marked as not pressable while pico is away, and a press then answers that pico is not connected and keeps the text",
+    "is marked as not pressable while pico is away, and a press then starts nothing and keeps the text",
     () =>
       Effect.gen(function* () {
         const pico = picoDouble([check]);
@@ -266,9 +267,135 @@ describe("the form that starts an execution", () => {
         expect(start?.getAttribute("aria-disabled")).toBe("true");
         yield* page.click(start);
         expect(pico.state.starts).toStrictEqual([]);
-        expect(page.alerts()).toStrictEqual(["pico is not connected."]);
+        expect(page.alerts()).toStrictEqual([]);
         expect((field(page, "repo") as unknown as HTMLInputElement).value).toBe("acme/shop");
         yield* settled();
+      }).pipe(Effect.scoped),
+  );
+  it.effect("chooses among numbers and sends the one chosen as a number", () =>
+    Effect.gen(function* () {
+      const pico = picoDouble([
+        {
+          ...check,
+          payload: {
+            type: "object",
+            properties: { level: { type: "number", enum: [1, 2] } },
+            required: ["level"],
+          },
+        },
+      ]);
+      const page = yield* open(pico);
+      expect(field(page, "level")?.getAttribute("role")).toBe("radiogroup");
+      yield* page.click(radio(page, "level", "2"));
+      yield* page.click(page.all("button").findLast((button) => button.textContent === "Start"));
+      expect(pico.state.starts[0]?.["payload"]).toStrictEqual({ level: 2 });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "puts the focus on an option of an enum that is not chosen yet, where the arrow keys work",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble([
+          {
+            ...check,
+            payload: {
+              type: "object",
+              properties: { mode: { type: "string", enum: ["quick", "full"] } },
+              required: ["mode"],
+            },
+          },
+        ]);
+        const page = yield* open(pico);
+        expect(globalThis.document.activeElement?.textContent).toBe("quick");
+        (globalThis.document.activeElement as HTMLElement).blur();
+        yield* page.click(page.all("button").findLast((button) => button.textContent === "Start"));
+        expect(globalThis.document.activeElement?.getAttribute("role")).toBe("radio");
+        expect(globalThis.document.activeElement?.textContent).toBe("quick");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("does not open the form while pico is away", () =>
+    Effect.gen(function* () {
+      const pico = picoDouble([check]);
+      yield* TestClock.setTime(now);
+      const page = yield* show(AutomationPage, { automation: "acme/ci/check" }, pico.layer);
+      yield* pico.executions("acme/ci/check", []);
+      yield* wait("1 second");
+      pico.state.connected = false;
+      yield* wait("2 seconds");
+      yield* page.click(page.byText("button", "Start"));
+      expect(page.all("form")).toHaveLength(0);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "reads the automations again when pico was gone for a second and came back changed",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble([check]);
+        const page = yield* open(pico);
+        expect(field(page, "repo")).toBeDefined();
+        yield* wait("300 millis");
+        pico.state.connected = false;
+        yield* wait("1 second");
+        pico.state.registered = [
+          { ...check, payload: { type: "object", properties: { branch: { type: "string" } } } },
+        ];
+        pico.state.connected = true;
+        yield* wait("1 second");
+        yield* page.click(page.all("button").findLast((button) => button.textContent === "Cancel"));
+        yield* page.click(page.byText("button", "Start"));
+        expect(field(page, "branch")).toBeDefined();
+        expect(field(page, "repo")).toBeUndefined();
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "gives the payload of Start again to the page it opened, and to no other page of the automation",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble([check]);
+        yield* TestClock.setTime(now);
+        // The pages share one window, so one Handover.
+        const window = Layer.succeedContext(yield* Layer.build(pico.layer));
+        const id = "01EXEC";
+        const from = yield* show(ExecutionPage, { execution: id }, window);
+        yield* pico.follow(id, {
+          id,
+          automation: "acme/ci/check",
+          parent: null,
+          label: null,
+          status: "succeeded",
+          errorLine: null,
+          started: now - 60_000,
+          ended: now,
+          result: null,
+          error: null,
+          payload: { repo: "acme/shop", pr: 9 },
+          steps: [],
+          slots: [],
+          startedBy: null,
+          children: [],
+          holders: [],
+        });
+        yield* pico.lines(id, []);
+        yield* pico.executions("acme/ci/check", []);
+        yield* wait("1 second");
+        // A page of the automation that is open somewhere else, and the one Start again opens.
+        const hidden = yield* show(AutomationPage, { automation: "acme/ci/check" }, window);
+        yield* from.click(from.byText("button", "Start again"));
+        const opened = pico.state.opened.at(-1);
+        expect(opened).toMatchObject({ feature: "pico/automation-ui/automation", where: "reuse" });
+        const props = opened?.props as { automation: string; handover: string };
+        const landed = yield* show(AutomationPage, props, window);
+        yield* wait("1 second");
+        expect(landed.all("form")).toHaveLength(1);
+        expect((field(landed, "repo") as unknown as HTMLInputElement).value).toBe("acme/shop");
+        expect(hidden.all("form")).toHaveLength(0);
+        const reloaded = yield* show(AutomationPage, props, window);
+        yield* wait("1 second");
+        expect(reloaded.all("form")).toHaveLength(0);
       }).pipe(Effect.scoped),
   );
 });

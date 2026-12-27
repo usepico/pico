@@ -35,6 +35,8 @@ export const picoDouble = (
   registered: ReadonlyArray<Registered> = [],
   // The tabs the window has open.
   shown: ReadonlyArray<{ readonly feature: string; readonly props: unknown }> = [],
+  // The tabs of the other Spaces.
+  elsewhere: ReadonlyArray<{ readonly feature: string; readonly props: unknown }> = [],
 ) => {
   const channels = new Map<string, { current: Schema.Json | undefined; readers: Set<Reader> }>();
   const channel = (key: string) => {
@@ -168,7 +170,9 @@ export const picoDouble = (
           Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
           noEntries,
           memoryDrafts(),
-          memoryTabs(Stream.concat(Stream.succeed({ near: shown, others: [] }), Stream.never)),
+          memoryTabs(
+            Stream.concat(Stream.succeed({ near: shown, others: elsewhere }), Stream.never),
+          ),
         ),
       ),
     ),
@@ -176,6 +180,8 @@ export const picoDouble = (
 };
 
 const dom = globalThis as unknown as Window;
+
+let mounted = 0;
 
 // Lets the page's fibers run, and the test clock move 5 ms, until check holds, or a hundred times.
 export const settled = (check: () => boolean = () => false, times = 100) =>
@@ -215,9 +221,10 @@ export const show = <F extends { readonly props: Schema.Codec<unknown, unknown> 
           fallback: () => h.p("Loading the Feature"),
         }),
     });
-    yield* BrowserHost.mountEffect(Root, {}, element as never, { head: false }).pipe(
-      Effect.provideContext(context),
-    );
+    yield* BrowserHost.mountEffect(Root, {}, element as never, {
+      head: false,
+      key: `page-${(mounted += 1)}`,
+    }).pipe(Effect.provideContext(context));
     yield* settled();
     const all = (selector: string) =>
       [...element.querySelectorAll(selector)] as unknown as Array<HTMLElement>;

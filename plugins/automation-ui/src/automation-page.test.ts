@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import { AutomationPage } from "@usepico/automation-ui/api";
@@ -135,16 +136,68 @@ describe("the page of an automation", () => {
   );
 
   it.effect(
-    "asks for the automations once on each connection, and for a cheap answer each second",
+    "tells when the next execution is due by its clock, or by its day when it is not today",
+    () =>
+      Effect.gen(function* () {
+        const local = (day: number, hour: number, minute: number, month = 3) =>
+          DateTime.toEpochMillis(
+            DateTime.makeZonedUnsafe(
+              { year: 2024, month, day, hour, minute },
+              { timeZone: DateTime.zoneMakeLocal(), adjustForTimeZone: true },
+            ),
+          );
+        const today = local(15, 9, 30);
+        const nextAt = (next: number) =>
+          Effect.gen(function* () {
+            yield* TestClock.setTime(today);
+            const pico = picoDouble([tick]);
+            const page = yield* show(AutomationPage, { automation: name }, pico.layer);
+            yield* pico.executions(name, []);
+            yield* pico.overview([{ automation: name, next, running: [], last: null }]);
+            yield* wait("1 second");
+            return page.one("[class*=meta] b")?.parentElement?.textContent;
+          });
+        expect(yield* nextAt(today + 30_000)).toBe("Next 09:30 (in <1m)");
+        expect(yield* nextAt(today + 8 * 60_000 + 59_000)).toBe("Next 09:38 (in 8m)");
+        expect(yield* nextAt(local(15, 23, 0))).toBe("Next 23:00 (at 23:00)");
+        expect(yield* nextAt(local(16, 3, 0))).toBe("Next Tomorrow 03:00 (Tomorrow 03:00)");
+        expect(yield* nextAt(local(20, 7, 0))).toBe("Next Mar 20 07:00 (Mar 20 07:00)");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "asks for the automations once on each connection, and for a cheap answer twice a second",
     () =>
       Effect.gen(function* () {
         const { pico } = yield* open([run(1)]);
         yield* wait("5 seconds");
         expect(pico.state.calls.get("pico/automation/automations")).toBe(1);
-        expect(pico.state.calls.get("pico/automation/get")).toBeGreaterThanOrEqual(5);
+        expect(pico.state.calls.get("pico/automation/get")).toBeGreaterThanOrEqual(10);
         yield* pico.restart;
         yield* wait("3 seconds");
         expect(pico.state.calls.get("pico/automation/automations")).toBe(2);
+      }).pipe(Effect.scoped),
+  );
+  it.effect(
+    "keeps the buttons of its folded lines when the oldest execution leaves the list and a new one comes",
+    () =>
+      Effect.gen(function* () {
+        const failed = (n: number) => run(n, { status: "failed", errorLine: "disk full" });
+        const quiet = (from: number) => [run(from), run(from + 1), run(from + 2)];
+        const { page, pico } = yield* open([
+          ...quiet(1),
+          failed(4),
+          ...quiet(5),
+          { ...run(8), id: "01HAND" },
+        ]);
+        const folds = () => page.all("ol button[aria-expanded]");
+        expect(folds()).toHaveLength(2);
+        const [top, lower] = folds();
+        yield* pico.executions(name, [run(0), ...quiet(1), failed(4), ...quiet(5)] as never);
+        yield* wait("1 second");
+        expect(folds()).toHaveLength(2);
+        expect(folds()[0]).toBe(top);
+        expect(folds()[1]).toBe(lower);
       }).pipe(Effect.scoped),
   );
 });

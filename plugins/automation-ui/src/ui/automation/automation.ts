@@ -11,7 +11,7 @@ import { Layout } from "@usepico/ui/client";
 import { AutomationPage, ExecutionPage } from "../../api.ts";
 import styles from "../automation.module.css";
 import { type Period, ticks } from "../clock.ts";
-import { away, isConnected } from "../connection.ts";
+import { away, isAway, isConnected } from "../connection.ts";
 import { Executions, Overviews, Registry } from "../data.ts";
 import { executionsView } from "./executions.ts";
 import { BarRef, Form, Message, StartRef, type H } from "./message.ts";
@@ -49,9 +49,11 @@ export const AutomationView = Html.component({
     Ticked: ($, { now }) => $.evolve({ now }),
     Shown: ($, { shown }) => $.evolve({ shown: () => shown }),
     OpenedForm: ($) =>
-      $.model.form === null
-        ? $.evolve({ form: () => ({ no: 1, payload: null }) })
-        : $.evolve({ form: () => null }).run(HtmlCommand.focus(StartRef, () => Component.noop)),
+      $.model.form === null && isAway($.queries.registry)
+        ? $.model
+        : $.model.form === null
+          ? $.evolve({ form: () => ({ no: 1, payload: null }) })
+          : $.evolve({ form: () => null }).run(HtmlCommand.focus(StartRef, () => Component.noop)),
     HandedOver: ($, { payload }) =>
       $.evolve({ form: (form) => ({ no: (form?.no ?? 0) + 1, payload }) }),
     ClosedForm: ($) =>
@@ -97,8 +99,8 @@ export const AutomationView = Html.component({
     return [
       ...ticks(period, (now) => Message.Ticked({ now })),
       Subscription.make("tabs", shownTabs.pipe(Stream.map((shown) => Message.Shown({ shown })))),
-      Subscription.make("handover", props.automation, (automation) =>
-        Stream.unwrap(Handover.useSync((handover) => handover.taken(automation))).pipe(
+      Subscription.make("handover", props.handover ?? "", (id) =>
+        Stream.unwrap(Handover.useSync((handover) => handover.taken(id))).pipe(
           Stream.map((payload) => Message.HandedOver({ payload })),
         ),
       ),
@@ -113,52 +115,54 @@ export const AutomationView = Html.component({
     const overview = Option.flatMap(AsyncResult.value(h.queries.overviews), (all) =>
       Option.fromNullishOr(all.find((each) => each.automation === automation)),
     );
-    return h.div.class(styles.page).children(
-      away(h, link),
-      h.header.class(styles.title).children(
-        h.div.children(
-          h.h2.children(h.span.children(`${pluginOf(automation)}/`), shortName(automation)),
-          Option.isSome(registered) && h.p.children(registered.value.description),
+    return h.div.class(styles.scroll).children(
+      h.div.class(styles.page).children(
+        away(h, link),
+        h.header.class(styles.title).children(
+          h.div.children(
+            h.h2.children(h.span.children(`${pluginOf(automation)}/`), shortName(automation)),
+            Option.isSome(registered) && h.p.children(registered.value.description),
+          ),
+          registered._tag === "Some" &&
+            h.div.class(styles.acts).children(
+              h.button
+                .ref(StartRef)
+                .class(styles.button)
+                .attrs({
+                  type: "button",
+                  "aria-expanded": model.form === null ? "false" : "true",
+                  "aria-disabled": isConnected(link) ? "false" : "true",
+                })
+                .on("click", Message.OpenedForm())
+                .children(icon(h, "play"), "Start"),
+            ),
         ),
-        registered._tag === "Some" &&
-          h.div.class(styles.acts).children(
-            h.button
-              .ref(StartRef)
-              .class(styles.button)
-              .attrs({
-                type: "button",
-                "aria-expanded": model.form === null ? "false" : "true",
-                "aria-disabled": isConnected(link) ? "false" : "true",
-              })
-              .on("click", Message.OpenedForm())
-              .children(icon(h, "play"), "Start"),
-          ),
+        Option.isSome(registered) && schedule(h, registered.value.crons, overview, model.now),
+        model.form !== null &&
+          h.div
+            .key("form")
+            .class(styles.formBox)
+            .children(
+              StartForm(h, {
+                key: `form-${model.form.no}`,
+                props: { automation, payload: model.form.payload },
+                onEmit: {
+                  Started: ({ execution }) => Message.StartedExecution({ execution }),
+                  Closed: () => Message.ClosedForm(),
+                },
+                fallback: () => h.p.class(styles.alert).children("The form is not available"),
+              }),
+            ),
+        AsyncResult.match(h.queries.executions, {
+          onInitial: () => h.p.class(styles.muted).children("Loading…"),
+          onFailure: () =>
+            h.p
+              .class(styles.alert)
+              .attr("role", "alert")
+              .children("The executions could not be read."),
+          onSuccess: ({ value }) => executionsView(h, value, overview, model),
+        }),
       ),
-      Option.isSome(registered) && schedule(h, registered.value.crons, overview, model.now),
-      model.form !== null &&
-        h.div
-          .key("form")
-          .class(styles.formBox)
-          .children(
-            StartForm(h, {
-              key: `form-${model.form.no}`,
-              props: { automation, payload: model.form.payload },
-              onEmit: {
-                Started: ({ execution }) => Message.StartedExecution({ execution }),
-                Closed: () => Message.ClosedForm(),
-              },
-              fallback: () => h.p.class(styles.alert).children("The form is not available"),
-            }),
-          ),
-      AsyncResult.match(h.queries.executions, {
-        onInitial: () => h.p.class(styles.muted).children("Loading…"),
-        onFailure: () =>
-          h.p
-            .class(styles.alert)
-            .attr("role", "alert")
-            .children("The executions could not be read."),
-        onSuccess: ({ value }) => executionsView(h, value, overview, model),
-      }),
     );
   },
 });

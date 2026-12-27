@@ -55,8 +55,7 @@ export const executionsView = (
       .attrs({ role: "group", "aria-label": "The newest executions, oldest first" })
       .on("pointerleave", Message.Pointed({ execution: null }))
       .children(
-        bars.map(({ execution, height }) => {
-          const nth = ids.indexOf(execution.id);
+        bars.map(({ execution, height }, nth) => {
           const state = markOf({
             status: execution.status,
             doing: doing.get(execution.id)?.doing ?? null,
@@ -111,19 +110,28 @@ export const executionsView = (
       ),
     executions.length === 0
       ? h.p.class(styles.muted).children("No execution yet.")
-      : h.ol.class(styles.list).children(
-          rowsOf(executions).map((row, at, rows) =>
-            // Counted from the oldest end, so that a new execution at the top does not change a line's key.
-            rowView(h, row, rows.length - at, doing, model),
+      : h.ol
+          .class(styles.list)
+          .children(
+            keyedRows(executions).map(({ row, key }) => rowView(h, row, key, doing, model)),
           ),
-        ),
   ];
+};
+
+// A line is known by the execution above it that is not in a line, which stays while the line grows at its
+// newest end, shrinks at its oldest, or has its first execution leave the list. The first line is "top".
+const keyedRows = (executions: ReadonlyArray<Summary>) => {
+  let above = "top";
+  return rowsOf(executions).map((row) => {
+    if (row._tag === "One") above = row.execution.id;
+    return { row, key: row._tag === "One" ? row.execution.id : `fold-below-${above}` };
+  });
 };
 
 const rowView = (
   h: H,
   row: Row,
-  fromOldest: number,
+  key: string,
   doing: ReadonlyMap<string, Overview["running"][number]>,
   {
     now,
@@ -135,7 +143,7 @@ const rowView = (
     const { execution } = row;
     const live = doing.get(execution.id);
     const state = markOf({ status: execution.status, doing: live?.doing ?? null });
-    return h.li.key(execution.id).children(
+    return h.li.key(key).children(
       h.button
         .class(styles.exec)
         .attrs({
@@ -172,7 +180,7 @@ const rowView = (
   const ids = executions.map(({ id }) => id);
   const open = ids.some((id) => opened.includes(id));
   const oldest = executions.at(-1);
-  return h.li.key(`fold-${fromOldest}`).children(
+  return h.li.key(key).children(
     h.button
       .class(styles.exec, styles.quiet)
       .attrs({ type: "button", "aria-expanded": open ? "true" : "false" })

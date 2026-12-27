@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import { ExecutionPage } from "@usepico/automation-ui/api";
-import { picoDouble, settled, show, wait } from "../test/automation.ts";
+import { type Page, picoDouble, settled, show, wait } from "../test/automation.ts";
 
 const now = 1_700_000_000_000;
 const minute = 60_000;
@@ -83,6 +84,26 @@ const merge = {
   crons: [],
   payload: { type: "object", properties: {} },
 };
+
+const longLog = (count: number) =>
+  Array.from({ length: count }, (_, k) => line(k + 1, now - 13 * minute + k * 10, `line ${k + 1}`));
+
+// The log's box, with the size a browser would give it, so that scrolling it means something.
+const scrollable = (page: Page) =>
+  Effect.gen(function* () {
+    const log = page.one("ol[aria-label=Log]");
+    if (log === undefined) return yield* Effect.die("no log");
+    Object.defineProperty(log, "scrollHeight", { get: () => 1000 });
+    Object.defineProperty(log, "clientHeight", { get: () => 100 });
+    return log;
+  });
+
+const scrolledTo = (log: HTMLElement, top: number) =>
+  Effect.suspend(() => {
+    log.scrollTop = top;
+    log.dispatchEvent(new (globalThis as never as { Event: typeof Event }).Event("scroll"));
+    return settled();
+  });
 
 const open = (follow: unknown, lines: ReadonlyArray<object> = [], registered = [merge]) =>
   Effect.gen(function* () {
@@ -277,10 +298,7 @@ describe("the page of an execution", () => {
 
   it.effect("draws the newest lines of a long log, and the earlier ones when asked", () =>
     Effect.gen(function* () {
-      const lines = Array.from({ length: 1000 }, (_, n) =>
-        line(n + 1, now - 13 * minute + n, `line ${n}`),
-      );
-      const { page } = yield* open(state(), lines);
+      const { page } = yield* open(state(), longLog(1000));
       expect(page.all("ol[aria-label=Log] li")).toHaveLength(300);
       expect(page.text()).toContain("700 earlier lines are not drawn");
       yield* page.click(page.byText("button", "Show earlier lines"));
@@ -288,28 +306,181 @@ describe("the page of an execution", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("follows the newest line only while the log is scrolled to its end", () =>
+  it.effect("follows the newest line only while the log is at its end", () =>
     Effect.gen(function* () {
-      const lines = (n: number) =>
-        Array.from({ length: n }, (_, k) => line(k + 1, now - minute + k, `line ${k + 1}`));
-      const { page, pico } = yield* open(state({ status: "running", ended: null }), lines(3));
-      const log = page.one("ol[aria-label=Log]");
-      if (log === undefined) return yield* Effect.die("no log");
-      Object.defineProperty(log, "scrollHeight", { get: () => 1000 });
-      Object.defineProperty(log, "clientHeight", { get: () => 100 });
-      const scrolledTo = (top: number) => {
-        log.scrollTop = top;
-        log.dispatchEvent(new (globalThis as never as { Event: typeof Event }).Event("scroll"));
-      };
-      scrolledTo(200);
-      yield* pico.lines(id, lines(4));
+      const { page, pico } = yield* open(state({ status: "running", ended: null }), longLog(3));
+      const log = yield* scrollable(page);
+      const texts = () => page.texts("ol[aria-label=Log] li span:nth-of-type(1)");
+      expect(log.dataset["follow"]).toBe("true");
+      yield* scrolledTo(log, 200);
+      expect(log.dataset["follow"]).toBe("false");
+      yield* pico.lines(id, longLog(4));
       yield* wait("1 second");
       expect(log.scrollTop).toBe(200);
-      scrolledTo(900);
-      yield* pico.lines(id, lines(5));
+      expect(texts()).toStrictEqual(["line 1", "line 2", "line 3"]);
+      yield* scrolledTo(log, 900);
+      expect(log.dataset["follow"]).toBe("true");
+      expect(texts()).toStrictEqual(["line 1", "line 2", "line 3", "line 4"]);
+      yield* pico.lines(id, longLog(5));
       yield* wait("1 second");
       expect(log.scrollTop).toBe(1000);
+      expect(texts().at(-1)).toBe("line 5");
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "leaves the lines a reader scrolled up to where they are while new lines come, and offers the newer ones",
+    () =>
+      Effect.gen(function* () {
+        const { page, pico } = yield* open(
+          state({ status: "running", ended: null }),
+          longLog(1000),
+        );
+        const log = yield* scrollable(page);
+        const texts = () => page.texts("ol[aria-label=Log] li span:nth-of-type(1)");
+        const before = texts();
+        expect(before[0]).toBe("line 701");
+        yield* scrolledTo(log, 100);
+        yield* pico.lines(id, longLog(1400));
+        yield* wait("1 second");
+        expect(texts()).toStrictEqual(before);
+        expect(log.dataset["follow"]).toBe("false");
+        expect(page.text()).toContain("400 newer lines are not drawn");
+        yield* page.click(page.byText("button", "Show newer lines"));
+        expect(texts()).toHaveLength(700);
+        expect(texts()[0]).toBe("line 701");
+        yield* page.click(page.byText("button", "Follow the newest line"));
+        expect(texts()).toHaveLength(300);
+        expect(texts().at(-1)).toBe("line 1400");
+        expect(log.dataset["follow"]).toBe("true");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "marks a line of the log box when the log gets the focus, so that the arrow keys go on from it",
+    () =>
+      Effect.gen(function* () {
+        const { page } = yield* open(state(), longLog(1000));
+        const log = yield* scrollable(page);
+        const marked = () =>
+          page.all("ol[aria-label=Log] li").filter((row) => row.className.includes("marked"));
+        expect(marked()).toHaveLength(0);
+        yield* Effect.sync(() =>
+          log.dispatchEvent(new (globalThis as never as { Event: typeof Event }).Event("focus")),
+        );
+        yield* settled();
+        expect(marked()).toHaveLength(1);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "adds 500 newer lines when the reader reaches the end of what is drawn, and follows once the newest is within 500",
+    () =>
+      Effect.gen(function* () {
+        const { page, pico } = yield* open(
+          state({ status: "running", ended: null }),
+          longLog(1000),
+        );
+        const log = yield* scrollable(page);
+        const rows = () => page.all("ol[aria-label=Log] li").length;
+        yield* scrolledTo(log, 100);
+        yield* pico.lines(id, longLog(1700));
+        yield* wait("1 second");
+        expect(rows()).toBe(300);
+        yield* scrolledTo(log, 900);
+        expect(rows()).toBe(800);
+        expect(log.dataset["follow"]).toBe("false");
+        yield* scrolledTo(log, 100);
+        yield* scrolledTo(log, 900);
+        expect(log.dataset["follow"]).toBe("true");
+        expect(rows()).toBe(300);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "draws a bounded stretch around the time the pointer is on, however long the log is",
+    () =>
+      Effect.gen(function* () {
+        const lines = longLog(20_000);
+        const { page } = yield* open(state(), lines);
+        const lane = page.one("[class*=underLanes]");
+        if (lane === undefined) return yield* Effect.die("no timeline");
+        lane.getBoundingClientRect = () => ({ left: 0, width: 1000 }) as DOMRect;
+        const rows = page.one("[class*=rows]");
+        const pointer = (type: string, x: number) =>
+          Effect.suspend(() => {
+            rows?.dispatchEvent(
+              new (globalThis as never as { PointerEvent: typeof PointerEvent }).PointerEvent(
+                type,
+                {
+                  bubbles: true,
+                  clientX: x,
+                },
+              ),
+            );
+            return settled();
+          });
+        yield* pointer("pointerenter", 0);
+        const drawn = new Array<number>();
+        for (let x = 1000; x >= 0; x -= 50) {
+          yield* pointer("pointermove", x);
+          drawn.push(page.all("ol[aria-label=Log] li").length);
+        }
+        expect(Math.max(...drawn)).toBeLessThanOrEqual(300);
+        const first = page.texts("ol[aria-label=Log] li span:nth-of-type(1)")[0];
+        expect(Number(first?.replace("line ", ""))).toBeLessThan(1000);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "moves the marked line with the arrow keys, Home and End, and the timeline with it",
+    () =>
+      Effect.gen(function* () {
+        const { page } = yield* open(state(), longLog(1000));
+        const log = yield* scrollable(page);
+        const marked = () =>
+          page
+            .all("ol[aria-label=Log] li")
+            .filter((row) => row.className.includes("marked"))
+            .map((row) => row.querySelector("span")?.textContent);
+        const pressed = new Array<boolean>();
+        const press = (key: string) =>
+          Effect.suspend(() => {
+            const event = new (
+              globalThis as never as { KeyboardEvent: typeof KeyboardEvent }
+            ).KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+            log.dispatchEvent(event);
+            pressed.push(event.defaultPrevented);
+            return settled();
+          });
+        expect(marked()).toStrictEqual([]);
+        yield* press("ArrowDown");
+        expect(marked()).toStrictEqual(["line 701"]);
+        yield* press("ArrowDown");
+        expect(marked()).toStrictEqual(["line 702"]);
+        yield* press("ArrowUp");
+        yield* press("ArrowUp");
+        expect(marked()).toStrictEqual(["line 700"]);
+        expect(page.one("[class*=chip]")).toBeDefined();
+        yield* Effect.sync(() => {
+          log.scrollTop = 500;
+        });
+        yield* press("Home");
+        expect(marked()).toStrictEqual(["line 1"]);
+        // The first line is brought into view, though it was not in the box when Home was pressed.
+        expect(log.scrollTop).toBeLessThanOrEqual(0);
+        expect(page.all("ol[aria-label=Log] li").length).toBeLessThanOrEqual(300);
+        yield* press("End");
+        expect(marked()).toStrictEqual(["line 1000"]);
+        expect(log.dataset["follow"]).toBe("true");
+        // The log does not scroll by itself as well.
+        expect(pressed).toStrictEqual([true, true, true, true, true, true]);
+        yield* Effect.sync(() =>
+          log.dispatchEvent(new (globalThis as never as { Event: typeof Event }).Event("blur")),
+        );
+        yield* settled();
+        expect(marked()).toStrictEqual([]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("goes on with the lines after pico restarted, without any of them twice", () =>
@@ -330,6 +501,123 @@ describe("the page of an execution", () => {
         "line 4",
         "line 5",
       ]);
+    }).pipe(Effect.scoped),
+  );
+  it.effect(
+    "draws the timeline up to the newest time an item carries, though the page's clock is up to a second behind it",
+    () =>
+      Effect.gen(function* () {
+        // The page's clock is a few seconds after now at most; the item says a step began 10 seconds after now.
+        const { page } = yield* open(
+          state({
+            status: "running",
+            ended: null,
+            started: now - 4000,
+            steps: [
+              step("start", 1, "succeeded", now - 4000, now - 3000),
+              step("late", 1, "running", now + 10_000, null),
+            ],
+            children: [],
+          }),
+        );
+        const width = Number.parseFloat(
+          page.one('section button[aria-label^="start,"] [class*=lane] i')?.style.width ?? "NaN",
+        );
+        // 1 second of the 14 seconds the execution is known to have run.
+        expect(width).toBeCloseTo(7.14, 1);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("draws a long wait short and says how long it was, and a short wait as it is", () =>
+    Effect.gen(function* () {
+      const waiting = (wait: number) => {
+        // A step of a minute, a wait, and a step of 3 minutes.
+        const start = now - 20 * minute;
+        return state({
+          started: start,
+          ended: start + 4 * minute + wait,
+          steps: [
+            step("one", 1, "succeeded", start, start + minute),
+            step("wait for slot merge", 1, "succeeded", start + minute, start + minute + wait),
+            step("two", 1, "succeeded", start + minute + wait, start + 4 * minute + wait),
+          ],
+          children: [],
+        });
+      };
+      const long = yield* open(waiting(4 * minute));
+      const width = (page: Page, name: string) =>
+        Number.parseFloat(
+          page.one(`section button[aria-label^="${name},"] [class*=lane] i`)?.style.width ?? "NaN",
+        );
+      expect(width(long.page, "wait for slot merge")).toBeLessThan(15);
+      expect(long.page.texts("[class*=ticks] span")).toContain("4m 0s");
+      const short = yield* open(waiting(5000));
+      expect(width(short.page, "wait for slot merge")).toBeGreaterThan(1);
+      expect(short.page.texts("[class*=ticks] span")).not.toContain("5s");
+      expect(width(short.page, "two")).toBeGreaterThan(width(short.page, "one"));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "names a time of today by its clock and any other day by its day, also of another year",
+    () =>
+      Effect.gen(function* () {
+        const local = (year: number, month: number, day: number, hour: number, minute: number) =>
+          DateTime.toEpochMillis(
+            DateTime.makeZonedUnsafe(
+              { year, month, day, hour, minute },
+              { timeZone: DateTime.zoneMakeLocal(), adjustForTimeZone: true },
+            ),
+          );
+        const today = local(2024, 3, 15, 9, 30);
+        const startedAt = (started: number) =>
+          Effect.gen(function* () {
+            yield* TestClock.setTime(today);
+            const pico = picoDouble([merge]);
+            const page = yield* show(ExecutionPage, { execution: id }, pico.layer);
+            yield* pico.follow(
+              id,
+              state({
+                started,
+                ended: started + 1000,
+                label: null,
+                steps: [],
+                children: [],
+              }) as never,
+            );
+            yield* pico.lines(id, []);
+            yield* wait("1 second");
+            return page.texts("[class*=meta] > span")[2];
+          });
+        expect(yield* startedAt(local(2024, 3, 15, 8, 5))).toBe("08:05");
+        expect(yield* startedAt(local(2024, 3, 14, 23, 59))).toBe("Yesterday 23:59");
+        expect(yield* startedAt(local(2024, 3, 1, 7, 0))).toBe("Mar 1 07:00");
+        expect(yield* startedAt(local(2023, 12, 30, 7, 0))).toBe("2023 Dec 30 07:00");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("writes how long it ran to the second below an hour and to the minute above it", () =>
+    Effect.gen(function* () {
+      const ranFor = (ms: number) =>
+        Effect.gen(function* () {
+          yield* TestClock.setTime(now);
+          const pico = picoDouble([merge]);
+          const page = yield* show(ExecutionPage, { execution: id }, pico.layer);
+          yield* pico.follow(
+            id,
+            state({ started: now - ms, ended: now, steps: [], children: [] }) as never,
+          );
+          yield* pico.lines(id, [line(1, now - ms + 4500, "a"), line(2, now - ms + 61_000, "b")]);
+          yield* wait("1 second");
+          return [
+            page.texts("[class*=meta] > span")[1],
+            ...page.texts("ol[aria-label=Log] li time"),
+          ];
+        });
+      expect(yield* ranFor(70_000)).toStrictEqual(["1m 10s", "4.5s", "1m 1s"]);
+      expect((yield* ranFor(59_999))[0]).toBe("59s");
+      expect((yield* ranFor(3_600_000))[0]).toBe("1h");
+      expect((yield* ranFor(3_719_000))[0]).toBe("1h 1m");
     }).pipe(Effect.scoped),
   );
 });

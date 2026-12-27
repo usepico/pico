@@ -10,10 +10,13 @@ import { type H, Message } from "./message.ts";
 const TextRef = Html.ref("Text", "input");
 const AreaRef = Html.ref("Area", "textarea");
 const CheckRef = Html.ref("Check", "input");
-const GroupRef = Html.ref("Group", "div");
 export const OptionRef = Html.ref("Option", "button");
 
-export const focusOf = (field: Field) => {
+// The option of a group that a Tab reaches: the chosen one, else the first.
+const reachOf = (field: Field, draft: Draft | undefined) =>
+  (field.options.find(({ key }) => key === draft) ?? field.options[0])?.key;
+
+export const focusOf = (field: Field, draft: Draft | undefined) => {
   const none = () => Component.noop;
   switch (field.kind) {
     case "json":
@@ -21,7 +24,7 @@ export const focusOf = (field: Field) => {
     case "boolean":
       return HtmlCommand.focus(CheckRef.at(field.name), none);
     case "enum":
-      return HtmlCommand.focus(GroupRef.at(field.name), none);
+      return HtmlCommand.focus(OptionRef.at(`${field.name}/${reachOf(field, draft)}`), none);
     default:
       return HtmlCommand.focus(TextRef.at(field.name), none);
   }
@@ -63,22 +66,20 @@ export const fieldView = (
           .on("change", ({ checked }) => edited(checked));
       case "enum": {
         const options = field.options;
-        const chosen = typeof draft === "string" && options.includes(draft) ? draft : null;
-        const reach = chosen ?? options[0];
+        const reach = reachOf(field, draft);
+        const chosen = options.find(({ key }) => key === draft)?.key ?? null;
         return h.div
-          .ref(GroupRef.at(name))
           .class(styles.pick)
           .attrs({
             id,
             role: "radiogroup",
-            tabindex: "-1",
             "aria-labelledby": `${id}#label`,
             "aria-describedby": describedBy["aria-describedby"],
             "aria-invalid": describedBy["aria-invalid"],
           })
           .children(
-            options.map((option, nth) =>
-              h.button
+            options.map(({ key: option, label }, nth) => {
+              const radio = h.button
                 .key(option)
                 .ref(OptionRef.at(`${name}/${option}`))
                 .attrs({
@@ -98,13 +99,14 @@ export const fieldView = (
                       ArrowUp: options[nth - 1] ?? options.at(-1),
                       Home: options[0],
                       End: options.at(-1),
-                    }[press.key];
+                    }[press.key]?.key;
                     return to === undefined ? undefined : Message.Moved({ name, option: to });
                   },
                   { preventDefault: true },
                 )
-                .children(option),
-            ),
+                .children(label);
+              return first && option === reach ? radio.onMount(TakeFocus()) : radio;
+            }),
           );
       }
       case "json":
@@ -140,7 +142,7 @@ export const fieldView = (
               .children(kind === "boolean" && control, name),
         hint !== "" && h.small.attr("id", `${id}#hint`).children(hint),
       ),
-      kind !== "boolean" && (first ? control.onMount(TakeFocus()) : control),
+      kind !== "boolean" && (first && kind !== "enum" ? control.onMount(TakeFocus()) : control),
       h.span
         .class(styles.problem)
         .attrs({ id: `${id}#problem`, role: "alert" })

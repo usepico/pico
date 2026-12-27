@@ -11,7 +11,12 @@ export class Automations extends Feature.Service<Automations>()("pico/automation
 
 export class AutomationPage extends Feature.Service<AutomationPage>()(
   "pico/automation-ui/automation",
-  { props: Schema.Struct({ automation: Schema.String }) },
+  {
+    props: Schema.Struct({
+      automation: Schema.String,
+      handover: Schema.optionalKey(Schema.String),
+    }),
+  },
 ) {}
 
 export class ExecutionPage extends Feature.Service<ExecutionPage>()(

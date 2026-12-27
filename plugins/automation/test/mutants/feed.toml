@@ -258,3 +258,10 @@ file = 'plugins/automation/src/migrations/0001-automation.ts'
 find = 'error_line TEXT,'
 replace = ''
 catcher = { test = 'plugins/automation/src/label/label.test.ts', title = 'is one bounded line for a declared error and a thrown one, while get has all of it' }
+
+[[mutant]]
+id = 'automation feed: a Summary must have a label'
+file = 'plugins/automation/src/shapes.ts'
+find = 'label: Schema.NullOr(Schema.String).annotate({'
+replace = 'label: Schema.String.annotate({'
+catcher = { test = 'plugins/automation/src/label/label.test.ts', title = 'is null with one log line, and an execution that succeeds, when the label function throws or answers no text' }

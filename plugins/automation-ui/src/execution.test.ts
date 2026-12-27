@@ -306,6 +306,23 @@ describe("the page of an execution", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "never draws more than 2,000 lines however often earlier lines are asked for, and the same for newer ones",
+    () =>
+      Effect.gen(function* () {
+        const { page } = yield* open(state(), longLog(6000));
+        const rows = () => page.all("ol[aria-label=Log] li").length;
+        while (page.byText("button", "Show earlier lines") !== undefined)
+          yield* page.click(page.byText("button", "Show earlier lines"));
+        expect(rows()).toBe(2000);
+        expect(page.texts("ol[aria-label=Log] li span:nth-of-type(1)")[0]).toBe("line 1");
+        while (page.byText("button", "Show newer lines") !== undefined)
+          yield* page.click(page.byText("button", "Show newer lines"));
+        expect(rows()).toBe(2000);
+        expect(page.texts("ol[aria-label=Log] li span:nth-of-type(1)").at(-1)).toBe("line 6000");
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("follows the newest line only while the log is at its end", () =>
     Effect.gen(function* () {
       const { page, pico } = yield* open(state({ status: "running", ended: null }), longLog(3));
@@ -483,6 +500,27 @@ describe("the page of an execution", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "shows no line twice when the connection came back before the page noticed it was gone",
+    () =>
+      Effect.gen(function* () {
+        const lines = (n: number) =>
+          Array.from({ length: n }, (_, k) => line(k + 1, now - minute + k, `line ${k + 1}`));
+        const { page, pico } = yield* open(state({ status: "running", ended: null }), lines(3));
+        yield* pico.restartFor("100 millis");
+        yield* wait("3 seconds");
+        yield* pico.lines(id, lines(5));
+        yield* wait("1 second");
+        expect(page.texts("ol[aria-label=Log] li span:nth-of-type(1)")).toStrictEqual([
+          "line 1",
+          "line 2",
+          "line 3",
+          "line 4",
+          "line 5",
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("goes on with the lines after pico restarted, without any of them twice", () =>
     Effect.gen(function* () {
       const lines = (n: number) =>
@@ -491,7 +529,7 @@ describe("the page of an execution", () => {
       expect(page.all("ol[aria-label=Log] li")).toHaveLength(3);
       yield* pico.restart;
       yield* wait("3 seconds");
-      expect(pico.state.tails.at(-1)).toBe(3);
+      expect(pico.state.tails).toStrictEqual([0, 3]);
       yield* pico.lines(id, lines(5));
       yield* wait("1 second");
       expect(page.texts("ol[aria-label=Log] li span:nth-of-type(1)")).toStrictEqual([

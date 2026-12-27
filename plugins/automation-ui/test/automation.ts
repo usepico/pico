@@ -132,6 +132,20 @@ export const picoDouble = (
         { discard: true },
       );
     });
+  // The connection ends for this long, and a new one sends each reader what it has.
+  const restartFor = (gap: Duration.Input) =>
+    Effect.gen(function* () {
+      state.connected = false;
+      yield* wait(gap);
+      state.connected = true;
+      for (const [key, { current, readers }] of channels)
+        if (current !== undefined)
+          for (const reader of readers) {
+            // A subscription still open when the connection is back begins again with the seq it began with.
+            if (key.startsWith("pico/automation/tail ")) state.tails.push(reader.after);
+            yield* Queue.offer(reader.queue, fresh(key.split(" ")[0] ?? "", current, reader.after));
+          }
+    });
   return {
     state,
     overview: (value: Schema.Json) => push("pico/automation/overview", {}, value),
@@ -143,15 +157,8 @@ export const picoDouble = (
     lines: (execution: string, all: ReadonlyArray<Line>) =>
       push("pico/automation/tail", { execution }, all as never),
     // The connection ends, and a new one sends each reader what it has.
-    restart: Effect.gen(function* () {
-      state.connected = false;
-      yield* wait("2 seconds");
-      state.connected = true;
-      for (const [key, { current, readers }] of channels)
-        if (current !== undefined)
-          for (const reader of readers)
-            yield* Queue.offer(reader.queue, fresh(key.split(" ")[0] ?? "", current, reader.after));
-    }),
+    restart: restartFor("2 seconds"),
+    restartFor,
     layer: automationUi.features.pipe(
       Layer.provide(
         Layer.mergeAll(

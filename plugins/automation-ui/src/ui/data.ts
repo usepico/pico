@@ -10,6 +10,7 @@ import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
 import { AutomationApi, type Line } from "@usepico/automation/api";
 import { Daemon, type DaemonFailed } from "@usepico/ui/client";
+import { whilePressed } from "./press.ts";
 
 const { actions } = AutomationApi;
 
@@ -22,8 +23,6 @@ const idleTimeToLive = "0 seconds";
 const Link = Schema.Struct({
   automations: actions.automations.output,
   connected: Schema.Boolean,
-  // Counts the connections to pico that were lost and are back.
-  reconnects: Schema.Int,
 });
 
 // A subscription sends nothing while pico is not connected, but a call says so at once. So a cheap call,
@@ -66,21 +65,17 @@ export type LinkState = typeof Link.Type;
 
 interface Polled {
   readonly link: typeof Link.Type;
-  // Whether a call failed for want of a connection since the last one that was answered.
-  readonly lost: boolean;
   // Whether the automations of this connection are in the link.
   readonly listed: boolean;
 }
 
 const first: Polled = {
-  link: { automations: [], connected: false, reconnects: 0 },
-  lost: false,
+  link: { automations: [], connected: false },
   listed: false,
 };
 
 const away = (state: Polled): Polled => ({
   link: { ...state.link, connected: false },
-  lost: true,
   listed: false,
 });
 
@@ -91,16 +86,12 @@ const polled = (daemon: Context.Service.Shape<typeof Daemon>) => (state: Polled)
   Effect.gen(function* () {
     const alive = yield* Effect.result(daemon.call(actions.get, probe));
     if (Result.isFailure(alive) && alive.failure._tag === "Offline") return away(state);
-    const link = {
-      ...state.link,
-      connected: true,
-      reconnects: state.link.reconnects + (state.lost ? 1 : 0),
-    };
-    if (state.listed) return { ...state, link, lost: false };
+    const link = { ...state.link, connected: true };
+    if (state.listed) return { ...state, link };
     const listed = yield* Effect.result(daemon.call(actions.automations, {}));
     if (Result.isSuccess(listed))
-      return { link: { ...link, automations: listed.success }, lost: false, listed: true };
-    return listed.failure._tag === "Offline" ? away(state) : { ...state, link, lost: false };
+      return { link: { ...link, automations: listed.success }, listed: true };
+    return listed.failure._tag === "Offline" ? away(state) : { ...state, link };
   });
 
 const sources = Layer.mergeAll(
@@ -121,21 +112,26 @@ const sources = Layer.mergeAll(
   ),
   Overviews.toLayer(
     Daemon.useSync(
-      (daemon) => () => daemon.subscribe(actions.overview, {}).pipe(Stream.mapError(failedText)),
+      (daemon) => () =>
+        daemon.subscribe(actions.overview, {}).pipe(Stream.mapError(failedText), whilePressed),
     ),
   ),
   Executions.toLayer(
     Daemon.useSync(
       (daemon) =>
         ({ automation }) =>
-          daemon.subscribe(actions.watch, { automation }).pipe(Stream.mapError(failedText)),
+          daemon
+            .subscribe(actions.watch, { automation })
+            .pipe(Stream.mapError(failedText), whilePressed),
     ),
   ),
   Followed.toLayer(
     Daemon.useSync(
       (daemon) =>
         ({ execution }) =>
-          daemon.subscribe(actions.follow, { execution }).pipe(Stream.mapError(failedText)),
+          daemon
+            .subscribe(actions.follow, { execution })
+            .pipe(Stream.mapError(failedText), whilePressed),
     ),
   ),
 );
@@ -156,7 +152,8 @@ export const queries = Lines.toLayer(
                   return held.lines;
                 }),
               );
-            // A pico that restarted sends the lines again from where the subscription began.
+            // A connection that is lost ends the subscription, and the one after it goes on from the last line held,
+            // so that pico does not send the lines again.
             return Registry.changes({}).pipe(
               Stream.filterMap((result) =>
                 Option.match(AsyncResult.value(result), {
@@ -164,10 +161,11 @@ export const queries = Lines.toLayer(
                   onSome: Result.succeed,
                 }),
               ),
-              Stream.map(({ reconnects }) => reconnects),
+              Stream.map(({ connected }) => connected),
               Stream.changes,
-              Stream.switchMap(follow),
+              Stream.switchMap((connected) => (connected ? follow() : Stream.empty)),
               Stream.mapError(failedText),
+              whilePressed,
             );
           }),
         ),

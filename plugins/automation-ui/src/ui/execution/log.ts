@@ -5,6 +5,8 @@ import type { Line } from "@usepico/automation/api";
 // an anchor: the lines from one seq to another, which new lines never change.
 const drawnFirst = 300;
 export const drawnMore = 500;
+// More lines than this are never drawn at once: what is added at one end is taken from the other.
+const drawnMost = 2000;
 const before = 100;
 const after = 199;
 
@@ -48,19 +50,22 @@ export const anchorAround = (lines: ReadonlyArray<Line>, nth: number): Anchor | 
 
 export const isDrawn = ({ start, end }: Drawn, nth: number) => nth >= start && nth < end;
 
-// The anchor that adds up to drawnMore earlier lines to what is drawn.
+// The anchor that adds up to drawnMore earlier lines to what is drawn, and drops the newest of what would
+// pass drawnMost.
 export const earlier = (lines: ReadonlyArray<Line>, anchor: Anchor | null): Anchor | null => {
   const { start, end } = drawnOf(lines, anchor);
-  const first = lines[Math.max(0, start - drawnMore)];
-  const last = lines[end - 1];
+  const from = Math.max(0, start - drawnMore);
+  const first = lines[from];
+  const last = lines[Math.min(end, from + drawnMost) - 1];
   return first === undefined || last === undefined ? anchor : { first: first.seq, last: last.seq };
 };
 
-// The anchor that adds up to drawnMore newer lines.
+// The anchor that adds up to drawnMore newer lines, and drops the oldest of what would pass drawnMost.
 export const newer = (lines: ReadonlyArray<Line>, anchor: Anchor | null): Anchor | null => {
   const { start, end } = drawnOf(lines, anchor);
-  const first = lines[start];
-  const last = lines[Math.min(lines.length - 1, end - 1 + drawnMore)];
+  const to = Math.min(lines.length, end + drawnMore);
+  const first = lines[Math.max(start, to - drawnMost)];
+  const last = lines[to - 1];
   return first === undefined || last === undefined ? anchor : { first: first.seq, last: last.seq };
 };
 

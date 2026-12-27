@@ -1,7 +1,18 @@
 .side,
+.scroll,
 .page {
-  --quiet: color-mix(in oklab, var(--muted-foreground) 90%, var(--background));
+  --quiet: color-mix(in oklab, var(--muted-foreground) 84%, var(--background));
+  --quiet-bar: color-mix(in oklab, var(--muted-foreground) 76%, var(--background));
   --thumb: var(--input);
+}
+
+@media (prefers-color-scheme: dark) {
+  .side,
+  .scroll,
+  .page {
+    --quiet: color-mix(in oklab, var(--muted-foreground) 70%, var(--background));
+    --quiet-bar: color-mix(in oklab, var(--muted-foreground) 62%, var(--background));
+  }
 }
 
 .side {
@@ -250,16 +261,6 @@
 @keyframes spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mark[data-status="running"] i {
-    animation: none;
-  }
-
-  .chevron .icon {
-    transition: none;
   }
 }
 
@@ -568,7 +569,7 @@
   height: var(--tall);
   min-height: 3px;
   border-radius: 2px;
-  background: var(--quiet);
+  background: var(--quiet-bar);
   transform-origin: bottom;
   animation: rise 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
@@ -576,12 +577,6 @@
 @keyframes rise {
   from {
     transform: scaleY(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bar::before {
-    animation: none;
   }
 }
 
@@ -624,7 +619,7 @@
 
 .bar[data-status="interrupted"]::before {
   background: none;
-  box-shadow: inset 0 0 0 1.4px var(--quiet);
+  box-shadow: inset 0 0 0 1.4px var(--quiet-bar);
 }
 
 .bar[data-status="running"]::before {
@@ -1046,7 +1041,7 @@
   height: 12px;
   min-width: 3px;
   border-radius: 3px;
-  background: var(--quiet);
+  background: var(--quiet-bar);
 }
 
 .lane i[data-status="failed"] {
@@ -1059,12 +1054,12 @@
 
 .lane i[data-status="interrupted"] {
   background: none;
-  box-shadow: inset 0 0 0 1.4px var(--quiet);
+  box-shadow: inset 0 0 0 1.4px var(--quiet-bar);
 }
 
 .lane i[data-wait] {
   background: none;
-  box-shadow: inset 0 0 0 1.4px var(--quiet);
+  box-shadow: inset 0 0 0 1.4px var(--quiet-bar);
 }
 
 .lane i[data-child] {
@@ -1293,5 +1288,16 @@
 
   .log li time {
     width: 46px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark[data-status="running"] i,
+  .bar::before {
+    animation: none;
+  }
+
+  .chevron .icon {
+    transition: none;
   }
 }

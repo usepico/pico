@@ -177,14 +177,7 @@ id = 'automation-ui: lines come twice after pico restarted'
 file = 'plugins/automation-ui/src/ui/data.ts'
 find = 'seq > lastSeq(held.lines)'
 replace = 'seq >= 0'
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "goes on with the lines after pico restarted, without any of them twice" }
-
-[[mutant]]
-id = 'automation-ui: a log goes on from its first line after pico restarted'
-file = 'plugins/automation-ui/src/ui/data.ts'
-find = 'reconnects: state.link.reconnects + (state.lost ? 1 : 0)'
-replace = 'reconnects: state.link.reconnects'
-catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "goes on with the lines after pico restarted, without any of them twice" }
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "shows no line twice when the connection came back before the page noticed it was gone" }
 
 [[mutant]]
 id = 'automation-ui: a folded line closes when a new execution pushes its oldest one out'
@@ -488,8 +481,8 @@ catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "draws
 [[mutant]]
 id = 'automation-ui: newer lines are not added'
 file = 'plugins/automation-ui/src/ui/execution/log.ts'
-find = '''Math.min(lines.length - 1, end - 1 + drawnMore)'''
-replace = '''Math.min(lines.length - 1, end - 1)'''
+find = '''Math.min(lines.length, end + drawnMore)'''
+replace = '''Math.min(lines.length, end)'''
 catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "leaves the lines a reader scrolled up to where they are while new lines come, and offers the newer ones" }
 
 [[mutant]]
@@ -548,10 +541,10 @@ replace = '''now: page.now'''
 catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "draws the timeline up to the newest time an item carries, though the page's clock is up to a second behind it" }
 
 [[mutant]]
-id = 'automation-ui: a folded line is known by its newest execution'
+id = 'automation-ui: a folded line is known by its newest execution, so that a new one above it replaces its button'
 file = 'plugins/automation-ui/src/ui/automation/executions.ts'
-find = '''`fold-below-${above}`'''
-replace = '''`fold-below-${row.executions[0]?.id}`'''
+find = '''`fold-above-${below}`'''
+replace = '''`fold-above-${row.executions[0]?.id}`'''
 catcher = { test = 'plugins/automation-ui/src/automation-page.test.ts', title = "keeps the buttons of its folded lines when the oldest execution leaves the list and a new one comes" }
 
 [[mutant]]
@@ -574,3 +567,52 @@ file = 'plugins/automation-ui/src/ui/execution/log-view.ts'
 find = '''return Message.FocusedLog({ seq: scroll.seq });'''
 replace = '''return Message.ReachedEnd();'''
 catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "marks a line of the log box when the log gets the focus, so that the arrow keys go on from it" }
+
+[[mutant]]
+id = 'automation-ui: what pico sends is shown while a press on a button is under way'
+file = 'plugins/automation-ui/src/ui/press.ts'
+find = '''if (!state.pressed) return resume(Effect.void);'''
+replace = '''return resume(Effect.void);'''
+catcher = { test = 'plugins/automation-ui/src/automation-page.test.ts', title = "holds what pico sends while a press on a button is under way, and shows it at the release, a cancel or a lost focus" }
+
+[[mutant]]
+id = 'automation-ui: a cancelled press leaves the page as it was'
+file = 'plugins/automation-ui/src/ui/press.ts'
+find = '''window.addEventListener("pointercancel", release, true);'''
+replace = '''void 0;'''
+catcher = { test = 'plugins/automation-ui/src/automation-page.test.ts', title = "holds what pico sends while a press on a button is under way, and shows it at the release, a cancel or a lost focus" }
+
+[[mutant]]
+id = 'automation-ui: a lost window focus leaves the page as it was'
+file = 'plugins/automation-ui/src/ui/press.ts'
+find = '''window.addEventListener("blur", release);'''
+replace = '''void 0;'''
+catcher = { test = 'plugins/automation-ui/src/automation-page.test.ts', title = "holds what pico sends while a press on a button is under way, and shows it at the release, a cancel or a lost focus" }
+
+[[mutant]]
+id = 'automation-ui: a press on something that is no button holds the page'
+file = 'plugins/automation-ui/src/ui/press.ts'
+find = '''target.closest("button, a, [role=button]") === null'''
+replace = '''false'''
+catcher = { test = 'plugins/automation-ui/src/automation-page.test.ts', title = "holds what pico sends while a press on a button is under way, and shows it at the release, a cancel or a lost focus" }
+
+[[mutant]]
+id = 'automation-ui: a log subscription stays open when the connection is lost'
+file = 'plugins/automation-ui/src/ui/data.ts'
+find = '''connected ? follow() : Stream.empty'''
+replace = '''follow()'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "goes on with the lines after pico restarted, without any of them twice" }
+
+[[mutant]]
+id = 'automation-ui: earlier lines are added without dropping the newest ones past the most drawn'
+file = 'plugins/automation-ui/src/ui/execution/log.ts'
+find = '''lines[Math.min(end, from + drawnMost) - 1]'''
+replace = '''lines[end - 1]'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "never draws more than 2,000 lines however often earlier lines are asked for, and the same for newer ones" }
+
+[[mutant]]
+id = 'automation-ui: newer lines are added without dropping the oldest ones past the most drawn'
+file = 'plugins/automation-ui/src/ui/execution/log.ts'
+find = '''lines[Math.max(start, to - drawnMost)]'''
+replace = '''lines[start]'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "never draws more than 2,000 lines however often earlier lines are asked for, and the same for newer ones" }

@@ -184,12 +184,7 @@ describe("the page of an automation", () => {
       Effect.gen(function* () {
         const failed = (n: number) => run(n, { status: "failed", errorLine: "disk full" });
         const quiet = (from: number) => [run(from), run(from + 1), run(from + 2)];
-        const { page, pico } = yield* open([
-          ...quiet(1),
-          failed(4),
-          ...quiet(5),
-          { ...run(8), id: "01HAND" },
-        ]);
+        const { page, pico } = yield* open([...quiet(1), failed(4), ...quiet(5), run(8)]);
         const folds = () => page.all("ol button[aria-expanded]");
         expect(folds()).toHaveLength(2);
         const [top, lower] = folds();
@@ -198,6 +193,51 @@ describe("the page of an automation", () => {
         expect(folds()).toHaveLength(2);
         expect(folds()[0]).toBe(top);
         expect(folds()[1]).toBe(lower);
+        yield* pico.executions(name, [
+          { ...run(0), id: "01HAND" },
+          run(0),
+          ...quiet(1),
+          failed(4),
+          ...quiet(5),
+        ] as never);
+        yield* wait("1 second");
+        expect(folds()).toHaveLength(2);
+        expect(folds()[0]).toBe(top);
+        expect(folds()[1]).toBe(lower);
+      }).pipe(Effect.scoped),
+  );
+  it.effect(
+    "holds what pico sends while a press on a button is under way, and shows it at the release, a cancel or a lost focus",
+    () =>
+      Effect.gen(function* () {
+        const { page, pico } = yield* open([run(1), run(2)]);
+        const rows = () => page.all("ol > li > button");
+        const fire = (type: string, target: EventTarget = rows()[0] as HTMLElement) =>
+          Effect.suspend(() => {
+            target.dispatchEvent(new Event(type, { bubbles: true }));
+            // The release is let go one browser task later, which the test clock does not move.
+            return Effect.promise(() => new Promise((done) => setTimeout(done, 5))).pipe(
+              Effect.andThen(wait("1 second")),
+            );
+          });
+        const hand = { ...run(0), id: "01HAND" };
+        const before = rows()[0];
+        for (const end of ["pointerup", "pointercancel", "blur"]) {
+          yield* fire("pointerdown");
+          yield* pico.executions(name, [hand, run(1), run(2)] as never);
+          yield* wait("1 second");
+          expect(rows()).toHaveLength(2);
+          expect(rows()[0]).toBe(before);
+          yield* fire(end, end === "blur" ? (globalThis as unknown as EventTarget) : before);
+          expect(rows()).toHaveLength(3);
+          yield* pico.executions(name, [run(1), run(2)] as never);
+          yield* wait("1 second");
+          expect(rows()).toHaveLength(2);
+        }
+        yield* fire("pointerdown", page.element.querySelector("p") as HTMLElement);
+        yield* pico.executions(name, [hand, run(1), run(2)] as never);
+        yield* wait("1 second");
+        expect(rows()).toHaveLength(3);
       }).pipe(Effect.scoped),
   );
 });

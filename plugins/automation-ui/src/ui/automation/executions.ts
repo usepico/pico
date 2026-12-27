@@ -118,14 +118,19 @@ export const executionsView = (
   ];
 };
 
-// A line is known by the execution above it that is not in a line, which stays while the line grows at its
-// newest end, shrinks at its oldest, or has its first execution leave the list. The first line is "top".
+// A line is known by the execution below it that is not in a line, or by "last" when none is, which stays
+// while the line grows or shrinks at either end, or a new execution comes above it.
 const keyedRows = (executions: ReadonlyArray<Summary>) => {
-  let above = "top";
-  return rowsOf(executions).map((row) => {
-    if (row._tag === "One") above = row.execution.id;
-    return { row, key: row._tag === "One" ? row.execution.id : `fold-below-${above}` };
+  const rows = rowsOf(executions);
+  let below = "last";
+  const keys = rows.toReversed().map((row) => {
+    if (row._tag === "One") {
+      below = row.execution.id;
+      return row.execution.id;
+    }
+    return `fold-above-${below}`;
   });
+  return rows.map((row, nth) => ({ row, key: keys[rows.length - 1 - nth] ?? "" }));
 };
 
 const rowView = (

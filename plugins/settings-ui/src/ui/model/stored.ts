@@ -2,7 +2,8 @@ import * as Schema from "effect/Schema";
 import { Draft } from "./draft.ts";
 
 // What a window keeps in its sessionStorage, which a reload and a closed tab leave and a closed window
-// takes: the changes not saved yet on both pages, and whether a restart of pico was asked for.
+// takes: the changes not saved yet on both pages, and whether a restart of pico was asked for. Every
+// Settings tab of the window reads and writes this one record.
 export const Stored = Schema.Struct({
   drafts: Schema.Record(Schema.String, Draft),
   chosen: Schema.Record(Schema.String, Schema.Boolean),
@@ -10,9 +11,14 @@ export const Stored = Schema.Struct({
 });
 export type Stored = typeof Stored.Type;
 
+export type Unsaved = Pick<Stored, "drafts" | "chosen">;
+
 const empty: Stored = { drafts: {}, chosen: {}, restarting: false };
 
 const storageKey = "pico/settings-ui/unsaved";
+
+// Dispatched on the window each time the record changes, so that every Settings tab reads it again.
+export const changedEvent = "pico/settings-ui/unsaved-changed";
 
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(Stored));
 const encode = Schema.encodeSync(Schema.fromJsonString(Stored));
@@ -32,8 +38,9 @@ export const load = (): Stored => {
   return stored?._tag === "Some" ? stored.value : empty;
 };
 
-// Keeps what is unsaved, and nothing when there is none.
-export const save = (stored: Stored): void => {
+// Writes the record at once, and nothing when there is none to keep. A record that is already there as it
+// is leaves no trace, so that a tab told of a change does not tell the others again.
+const write = (stored: Stored): void => {
   const store = storage();
   if (store === null) return;
   const isEmpty =
@@ -41,9 +48,16 @@ export const save = (stored: Stored): void => {
     Object.keys(stored.chosen).length === 0 &&
     !stored.restarting;
   try {
+    const before = store.getItem(storageKey);
     if (isEmpty) store.removeItem(storageKey);
     else store.setItem(storageKey, encode(stored));
+    if (before !== (isEmpty ? null : encode(stored)))
+      globalThis.dispatchEvent(new Event(changedEvent));
   } catch {
     // A full or refused storage only loses the memory of the changes.
   }
 };
+
+export const keep = (unsaved: Unsaved): void => write({ ...load(), ...unsaved });
+
+export const keepRestarting = (restarting: boolean): void => write({ ...load(), restarting });

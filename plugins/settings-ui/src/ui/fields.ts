@@ -7,15 +7,19 @@ import { type H, Message } from "./state.ts";
 import styles from "./settings.module.css";
 
 export interface Ids {
+  readonly control: string;
   readonly label: string;
   readonly hint: string;
   readonly error: string;
 }
 
-export const idsOf = (key: string): Ids => ({
-  label: `set:${key}:label`,
-  hint: `set:${key}:hint`,
-  error: `set:${key}:error`,
+// The ids of a row's elements, which start with the page's own so that two Settings pages in one document
+// share none.
+export const idsOf = (scope: string, key: string): Ids => ({
+  control: `${scope}:${key}`,
+  label: `${scope}:set:${key}:label`,
+  hint: `${scope}:set:${key}:hint`,
+  error: `${scope}:set:${key}:error`,
 });
 
 const Json = JSON;
@@ -33,6 +37,7 @@ const valueOfText = (text: string) => {
 
 interface Place {
   readonly field: string;
+  readonly id: string;
   readonly describedBy: string;
   readonly labelledBy: string;
   readonly invalid: boolean;
@@ -59,7 +64,7 @@ const json = (
     .class(styles.input)
     .attrs({
       ...common(place),
-      id: place.field,
+      id: place.id,
       spellcheck: "false",
       autocomplete: "off",
       rows: "4",
@@ -81,13 +86,13 @@ const scalarView = (
     case "flag":
       return h.input
         .class(styles.switch)
-        .attrs({ ...common(place), type: "checkbox", role: "switch", id: place.field })
+        .attrs({ ...common(place), type: "checkbox", role: "switch", id: place.id })
         .checked(draft?.t === "flag" && draft.on)
         .on("change", ({ checked }) => edit({ t: "flag", on: checked }));
     case "pick":
       return h.select
         .class(styles.input)
-        .attrs({ ...common(place), id: place.field })
+        .attrs({ ...common(place), id: place.id })
         .value(pickText(draft))
         .on("change", ({ value }) => edit({ t: "pick", key: value === "" ? null : value }))
         .children(
@@ -101,7 +106,7 @@ const scalarView = (
         .class(styles.input)
         .attrs({
           ...common(place),
-          id: place.field,
+          id: place.id,
           type: "text",
           spellcheck: "false",
           autocomplete: "off",
@@ -114,7 +119,7 @@ const scalarView = (
         .class(styles.input, styles.number)
         .attrs({
           ...common(place),
-          id: place.field,
+          id: place.id,
           type: "text",
           inputmode: scalar.integer ? "numeric" : "decimal",
           autocomplete: "off",
@@ -184,6 +189,7 @@ export const controlView = (
             const edit = (next: ScalarDraft) => Message.Edited({ key, item: each.id, draft: next });
             const place: Place = {
               field: `${key}#${each.id}`,
+              id: `${ids.control}#${each.id}`,
               describedBy,
               labelledBy: ids.label,
               invalid: hasProblem(problems, each.id, "value"),
@@ -203,6 +209,7 @@ export const controlView = (
                 Message.Edited({ key, item: each.id, draft: next });
               const place: Place = {
                 field: `${key}#${each.id}`,
+                id: `${ids.control}#${each.id}`,
                 describedBy,
                 labelledBy: ids.label,
                 invalid: hasProblem(problems, each.id, "value"),
@@ -250,6 +257,7 @@ export const controlView = (
   }
   const place: Place = {
     field: key,
+    id: ids.control,
     describedBy,
     labelledBy: ids.label,
     invalid: hasProblem(problems, null, "value"),

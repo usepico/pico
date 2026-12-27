@@ -82,7 +82,7 @@ export const barView = (h: H, model: Model, shown: Shown) => {
     .children(
       h.ul
         .class(styles.diff)
-        .attrs({ id: "bar:changes", "aria-label": "Unsaved changes" })
+        .attrs({ id: `${model.id}:bar:changes`, "aria-label": "Unsaved changes" })
         .children(
           open
             ? model.page === "settings"
@@ -96,7 +96,7 @@ export const barView = (h: H, model: Model, shown: Shown) => {
           h.button
             .attrs({
               type: "button",
-              "aria-controls": "bar:changes",
+              "aria-controls": `${model.id}:bar:changes`,
               "aria-expanded": open ? "true" : "false",
               "data-field": "bar:review",
             })

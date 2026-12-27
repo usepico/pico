@@ -16,6 +16,11 @@ const rowsOf = (model: Model): ReadonlyArray<Row> =>
 export const switchesOf = (model: Model): ReadonlyArray<Switch> =>
   model.plugins._tag === "Listed" ? model.plugins.switches : [];
 
+// How many changes wait for a restart, of the settings pico listed and of the plugins in pico.toml.
+export const pendingRestarts = (model: Model): number =>
+  rowsOf(model).filter((row) => row.needsRestart).length +
+  waitingForRestart(switchesOf(model)).length;
+
 // The plugin the page is part of, whose requirements it needs to run.
 const selfName = "pico/settings-ui";
 
@@ -29,8 +34,7 @@ export const shownOf = (model: Model, supplied: Readonly<Record<string, string>>
   const changed = changedEntries(entries, model.drafts);
   const changedSwitches = changedPackages(switches, model.chosen);
   const turned = alsoTurned(switches, model.chosen);
-  const waiting =
-    entries.filter(({ row }) => row.needsRestart).length + waitingForRestart(switches).length;
+  const waiting = pendingRestarts(model);
   const onSettings = model.page === "settings";
   const bar = barOf({
     changes: onSettings ? changed.length : changedSwitches.length,

@@ -1,7 +1,7 @@
 import type * as Schema from "effect/Schema";
 import { type Entry, entriesOf } from "../derive.ts";
 import type { Rows } from "../state.ts";
-import { type Draft, equal, fits, itemAt, type Problem, read } from "../model/draft.ts";
+import { type Draft, equal, fits, isChanged, itemAt, type Problem, read } from "../model/draft.ts";
 import { matches } from "../model/search.ts";
 import { sectionsOf, searchTextOf } from "../model/rows.ts";
 import type { Shown } from "../shown.ts";
@@ -25,17 +25,25 @@ export const edited = (
   outcome: calm(model.outcome, "settings"),
 });
 
-// The rows pico lists, and the drafts that still fit them: a row that is gone takes its draft with it.
+// The rows pico lists, and the drafts that still fit them: a row that is gone takes its draft with it, and
+// so does a draft that read as the value the row had when that value changed since.
 export const listed = (
   model: Model,
   rows: typeof Rows.Type,
   supplied: Readonly<Record<string, string>>,
 ): Model => {
   const fresh = entriesOf(rows, supplied);
+  const before = model.rows._tag === "Listed" ? model.rows.rows : [];
   const drafts = Object.fromEntries(
     Object.entries(model.drafts).filter(([key, draft]) => {
       const entry = fresh.find(({ row }) => row.key === key);
-      return entry !== undefined && fits(entry.control, draft);
+      if (entry === undefined || !fits(entry.control, draft)) return false;
+      const was = before.find((row) => row.key === key);
+      return (
+        was === undefined ||
+        equal(was.value, entry.row.value) ||
+        isChanged(entry.control, draft, was.value)
+      );
     }),
   );
   return { ...model, rows: RowsState.Listed({ rows }), drafts };

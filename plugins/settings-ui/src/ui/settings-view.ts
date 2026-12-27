@@ -41,7 +41,7 @@ export const nothingFound = (h: H, page: "settings" | "plugins", thing: string, 
 const row = (h: H, model: Model, entry: Entry) => {
   const { row: setting, control } = entry;
   const { key, title } = setting;
-  const ids = idsOf(key);
+  const ids = idsOf(model.id, key);
   const draft = draftFor(entry, model.drafts);
   const problems = model.problems[key] ?? [];
   const changed = isChangedEntry(entry, model.drafts);
@@ -61,7 +61,7 @@ const row = (h: H, model: Model, entry: Entry) => {
       h.div.children(
         h.div.class(styles.name).children(
           single
-            ? h.label.class(styles.label).attrs({ id: ids.label, for: key }).children(title)
+            ? h.label.class(styles.label).attrs({ id: ids.label, for: ids.control }).children(title)
             : h.span.class(styles.label).attr("id", ids.label).children(title),
           changed
             ? h.button
@@ -110,7 +110,7 @@ export const settingsPane = (h: H, model: Model, shown: Shown) => {
   const byKey = new Map(shown.entries.map((entry) => [entry.row.key, entry]));
   return h.div
     .class(styles.pane)
-    .attrs({ role: "tabpanel", id: "pane:settings", "aria-labelledby": "tab:settings" })
+    .attrs({ role: "tabpanel", id: `${model.id}:pane:settings`, "aria-labelledby": `${model.id}:tab:settings` })
     .children(
       findBox(h, "settings", find, "Find a setting"),
       rows._tag === "Loading" && h.p.class(styles.muted).children("Loading the settings…"),
@@ -126,9 +126,9 @@ export const settingsPane = (h: H, model: Model, shown: Shown) => {
         h.section
           .key(owner)
           .class(styles.section)
-          .attr("aria-labelledby", `section:${owner}`)
+          .attr("aria-labelledby", `${model.id}:section:${owner}`)
           .children(
-            h.h2.class(styles.sectionTitle).attr("id", `section:${owner}`).children(owner),
+            h.h2.class(styles.sectionTitle).attr("id", `${model.id}:section:${owner}`).children(owner),
             h.div.children(
               inSection.map((each) => {
                 const entry = byKey.get(each.key);

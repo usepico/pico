@@ -72,7 +72,7 @@ export const pluginsPane = (h: H, model: Model, shown: Shown) => {
             : !unsaved && !locked && one.enabled !== one.enabledAtStart
               ? "Applies after a restart."
               : "";
-    const hintId = `plugin:${one.package}:hint`;
+    const hintId = `${model.id}:plugin:${one.package}:hint`;
     const description = [
       one.description ?? "",
       locked ? (one.enabled ? "You can turn it off in pico.toml." : "pico.toml turns it off.") : "",
@@ -113,7 +113,7 @@ export const pluginsPane = (h: H, model: Model, shown: Shown) => {
   };
   return h.div
     .class(styles.pane)
-    .attrs({ role: "tabpanel", id: "pane:plugins", "aria-labelledby": "tab:plugins" })
+    .attrs({ role: "tabpanel", id: `${model.id}:pane:plugins`, "aria-labelledby": `${model.id}:tab:plugins` })
     .children(
       findBox(h, "plugins", find, "Find a plugin"),
       plugins._tag === "Loading" && h.p.class(styles.muted).children("Loading the plugins…"),
@@ -137,9 +137,9 @@ export const pluginsPane = (h: H, model: Model, shown: Shown) => {
           h.section
             .key(id)
             .class(styles.section)
-            .attr("aria-labelledby", `section:${id}`)
+            .attr("aria-labelledby", `${model.id}:section:${id}`)
             .children(
-              h.h2.class(styles.sectionTitle).attr("id", `section:${id}`).children(title),
+              h.h2.class(styles.sectionTitle).attr("id", `${model.id}:section:${id}`).children(title),
               h.div.children(inSection.map(row)),
             )
         );

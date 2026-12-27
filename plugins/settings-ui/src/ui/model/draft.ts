@@ -135,8 +135,6 @@ const readScalar = (control: Scalar, draft: ScalarDraft): Read => {
   }
 };
 
-const nameOf = (item: DictItem) => item.name.trim();
-
 // The Json a draft makes, or every problem at once. A dict's names come out as own properties, also __proto__.
 export const read = (control: Control, draft: Draft): Read => {
   if (control.kind === "list") {
@@ -165,15 +163,15 @@ export const read = (control: Control, draft: Draft): Read => {
         problems: [{ item: null, field: "value", message: "Add the entries again." }],
       };
     const counts = new Map<string, number>();
-    for (const each of draft.items) counts.set(nameOf(each), (counts.get(nameOf(each)) ?? 0) + 1);
+    for (const each of draft.items) counts.set(each.name, (counts.get(each.name) ?? 0) + 1);
     const problems = draft.items.flatMap((each): ReadonlyArray<Problem> => {
-      const name = nameOf(each);
+      const name = each.name;
       const got = readScalar(control.item, each.draft);
       return [
-        ...(name === ""
+        ...(name.trim() === ""
           ? [{ item: each.id, field: "name" as const, message: "Name this entry." }]
           : []),
-        ...((counts.get(name) ?? 0) > 1 && name !== ""
+        ...((counts.get(name) ?? 0) > 1 && name.trim() !== ""
           ? [{ item: each.id, field: "name" as const, message: `Two entries are named ${name}.` }]
           : []),
         ...(got.ok
@@ -188,7 +186,7 @@ export const read = (control: Control, draft: Draft): Read => {
     if (problems.length > 0) return { ok: false, problems };
     const entries = draft.items.map((each): [string, Json] => {
       const got = readScalar(control.item, each.draft);
-      return [nameOf(each), got.ok ? got.value : null];
+      return [each.name, got.ok ? got.value : null];
     });
     return { ok: true, value: Object.fromEntries(entries) };
   }
@@ -254,7 +252,7 @@ export const itemAt = (draft: Draft, path: ReadonlyArray<string | number>): numb
   if (first === undefined) return null;
   if (draft.t === "list") return draft.items[Number(first)]?.id ?? null;
   if (draft.t === "dict")
-    return draft.items.find(({ name }) => name.trim() === String(first))?.id ?? null;
+    return draft.items.find(({ name }) => name === String(first))?.id ?? null;
   return null;
 };
 

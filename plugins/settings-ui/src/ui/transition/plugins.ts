@@ -1,21 +1,27 @@
 import { changedPackages } from "../model/plugins.ts";
 import { PluginsState, type Model } from "../state.ts";
 import type { Shown } from "../shown.ts";
-import { switchesOf } from "../shown.ts";
+import { pendingRestarts, switchesOf } from "../shown.ts";
 import type { Statuses, Switches } from "../state.ts";
-import { settled } from "./outcome.ts";
+import { calm, settled } from "./outcome.ts";
 import { without } from "../model/keyed.ts";
 
-// A restart is given up on after this many polls that find pico there without ever having seen it gone.
-const giveUpAfter = 15;
+// A restart that no poll has seen pico go for, or answered for, is given up on after these polls.
+const giveUpUnseen = 15;
+const giveUpGone = 60;
 
-// The changes still different from what pico.toml chooses.
+// The changes still different from what pico.toml chooses. A plugin whose save is in flight keeps its change
+// until the answer, which says what pico.toml chose.
 const prunedChoices = (model: Model) =>
-  Object.fromEntries(
-    Object.entries(model.chosen).filter(([pkg, on]) =>
-      switchesOf(model).some((one) => one.package === pkg && one.enabled !== on),
-    ),
-  );
+  model.plugins._tag !== "Listed"
+    ? model.chosen
+    : Object.fromEntries(
+        Object.entries(model.chosen).filter(
+          ([pkg, on]) =>
+            Object.hasOwn(model.sentPlugins, pkg) ||
+            switchesOf(model).some((one) => one.package === pkg && one.enabled !== on),
+        ),
+      );
 
 interface Polled {
   readonly connected: boolean;
@@ -44,17 +50,48 @@ export const polled = (
     model = { ...model, plugins: PluginsState.Failed({ text: heard.failed }) };
   }
   if (model.restart !== "restarting") return { model, back: false };
-  if (!heard.connected) return { model: { ...model, sawDown: true, waited: 0 }, back: false };
-  if (model.sawDown || model.waited + 1 >= giveUpAfter)
+  const waited = model.waited + 1;
+  if (!heard.connected) {
+    if (waited >= giveUpGone) return { model: { ...model, restart: "none", waited: 0 }, back: false };
+    return { model: { ...model, sawDown: true, waited }, back: false };
+  }
+  // A restart that applied what waited for it has no change left that waits.
+  if (model.sawDown || pendingRestarts(model) === 0)
     return { model: { ...model, restart: "back", sawDown: false, waited: 0 }, back: true };
-  return { model: { ...model, waited: model.waited + 1 }, back: false };
+  if (waited >= giveUpUnseen)
+    return {
+      model: {
+        ...model,
+        restart: "none",
+        waited: 0,
+        outcome: settled(model.outcome, model.page, {
+          _tag: "Refused",
+          message: "pico did not restart. Press Restart pico to try again.",
+        }),
+      },
+      back: false,
+    };
+  return { model: { ...model, waited }, back: false };
 };
 
-export const flipped = (model: Model, pkg: string, on: boolean): Model | null => {
+// What the plugin will be in pico.toml once the save in flight is answered, or is now when none is.
+const baselineOf = (model: Model, one: { readonly package: string; readonly enabled: boolean }) =>
+  Object.hasOwn(model.sentPlugins, one.package)
+    ? model.sentPlugins[one.package] === true
+    : one.enabled;
+
+// The user's choice for a plugin. A choice that is the baseline is no change; a save in flight stays in flight.
+export const chose = (model: Model, pkg: string, on: boolean): Model | null => {
   const one = switchesOf(model).find((each) => each.package === pkg);
   if (one === undefined) return null;
-  const chosen = on === one.enabled ? without(model.chosen, pkg) : { ...model.chosen, [pkg]: on };
-  return { ...model, chosen, outcome: settled(model.outcome, "plugins", { _tag: "None" }) };
+  const chosen = on === baselineOf(model, one) ? without(model.chosen, pkg) : { ...model.chosen, [pkg]: on };
+  return { ...model, chosen, outcome: calm(model.outcome, "plugins") };
+};
+
+// Undo puts the plugin back as pico.toml has it now, which during a save is a change from what the save sets.
+export const undone = (model: Model, pkg: string): Model | null => {
+  const one = switchesOf(model).find((each) => each.package === pkg);
+  return one === undefined ? null : chose(model, pkg, one.enabled);
 };
 
 // The packages to switch, as the user chose them, or null when nothing changed.

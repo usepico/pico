@@ -13,9 +13,9 @@ export const tabs = (h: H, model: Model, shown: Shown) => {
       .attrs({
         type: "button",
         role: "tab",
-        id: `tab:${page}`,
+        id: `${model.id}:tab:${page}`,
         "aria-selected": model.page === page ? "true" : "false",
-        "aria-controls": `pane:${page}`,
+        "aria-controls": `${model.id}:pane:${page}`,
         tabindex: model.page === page ? "0" : "-1",
         "data-field": `tab:${page}`,
       })

@@ -59,7 +59,7 @@ describe("the Settings page", () => {
         expect(page.bar()).toContain("3 unsaved changes");
         yield* page.click(page.field("bar:review"));
         expect(
-          page.texts("#bar\\:changes li").map((text) => text.replace(/\s+/gu, " ")),
+          page.texts('[aria-label="Unsaved changes"] li').map((text) => text.replace(/\s+/gu, " ")),
         ).toStrictEqual([
           "pico/automation: Days to keep executions90 → 30Undo pico/automation: Days to keep executions".replace(
             "Undo pico/automation: Days to keep executions",

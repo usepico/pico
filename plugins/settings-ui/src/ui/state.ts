@@ -26,6 +26,8 @@ export const Message = UiSchema.TaggedEnum({
     failed: Schema.NullOr(Schema.String),
   },
   Listed: { rows: Rows },
+  // Another Settings tab of the window changed what is unsaved, or began a restart.
+  Kept: {},
   ListFailed: { text: Schema.String },
   ChoseTab: { page: Page },
   Found: { page: Page, text: Schema.String },
@@ -75,6 +77,8 @@ const PluginsState = UiSchema.TaggedEnum({
 });
 
 export const Model = Schema.Struct({
+  // Tells this page's elements from those of another Settings tab in the same document.
+  id: Schema.String,
   page: Page,
   // Whether pico answered the last poll; unknown until the first.
   link: Schema.Literals(["unknown", "up", "down"]),
@@ -98,9 +102,13 @@ export const Model = Schema.Struct({
 });
 export type Model = typeof Model.Type;
 
+let opened = 0;
+
 export const initial = (): Model => {
   const stored = load();
+  opened += 1;
   return {
+    id: `settings-ui-${opened}`,
     page: "settings",
     link: "unknown",
     rows: RowsState.Loading(),

@@ -101,8 +101,8 @@ it("reads a dict with the names it has, also __proto__, and names the items of t
       t: "dict",
       items: [
         { id: 4, name: "ci", draft: { t: "text", text: "2" } },
-        { id: 7, name: " ci", draft: { t: "text", text: "x" } },
-        { id: 9, name: "", draft: { t: "text", text: "1" } },
+        { id: 7, name: "ci", draft: { t: "text", text: "x" } },
+        { id: 9, name: "  ", draft: { t: "text", text: "1" } },
       ],
     }),
   ).toStrictEqual([
@@ -111,6 +111,16 @@ it("reads a dict with the names it has, also __proto__, and names the items of t
     { item: 7, field: "value", message: "Enter a whole number." },
     { item: 9, field: "name", message: "Name this entry." },
   ]);
+});
+
+it("sends the names of a dict as they are, so that saving a value does not rename a key", () => {
+  const saved = { " ci ": 2, "a b": 1 };
+  const same = draftOf(dict, saved);
+  expect(isChanged(dict, same, saved)).toBe(false);
+  const next = itemEdited(same, 0, { t: "text", text: "3" });
+  expect(valueOf(dict, next)).toStrictEqual({ " ci ": 3, "a b": 1 });
+  expect(itemAt(next, [" ci "])).toBe(0);
+  expect(valueOf(dict, { t: "dict", items: [...same.items, { id: 5, name: "ci", draft: { t: "text", text: "1" } }] } as never)).toStrictEqual({ " ci ": 2, "a b": 1, ci: 1 });
 });
 
 it("compares a saved value with the one a draft reads as, so that a change someone saved to the typed value is no change", () => {

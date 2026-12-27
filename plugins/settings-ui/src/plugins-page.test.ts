@@ -67,10 +67,10 @@ describe("the Plugins page", () => {
         expect(page.text()).toContain("Off while pico/models is off.");
         expect(pico.state.switchCalls).toStrictEqual([]);
         yield* page.click(page.field("bar:review"));
-        const lines = page.texts("#bar\\:changes li").map((text) => text.replace(/\s+/gu, " "));
+        const lines = page.texts('[aria-label="Unsaved changes"] li').map((text) => text.replace(/\s+/gu, " "));
         expect(lines[0]).toContain("on → off");
         expect(lines[1]).toBe("Also offpico/loop, pico/aside, acme/notes");
-        yield* page.click(page.one('#bar\\:changes button[aria-label="Undo pico/models"]'));
+        yield* page.click(page.one('[aria-label="Unsaved changes"] button[aria-label="Undo pico/models"]'));
         expect(page.barState()).toBe("Clean");
         expect(page.text()).not.toContain("Off while");
       }).pipe(Effect.scoped),

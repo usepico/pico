@@ -10,6 +10,7 @@ import * as Component from "effect/ui/Component";
 import { DaemonApi } from "@usepico/daemon/api";
 import { SettingsApi } from "@usepico/settings/api";
 import type { Daemon, DaemonFailed } from "@usepico/ui/client";
+import { changedEvent } from "./model/stored.ts";
 import { Message, type Page } from "./state.ts";
 
 type Link = Context.Service.Shape<typeof Daemon>;
@@ -55,14 +56,36 @@ const listed = (link: Link) =>
     Effect.catch((failed) => Effect.succeed(Message.ListFailed({ text: textOf(failed) }))),
   );
 
+// Asks for the rows until pico answers, a second apart. A call that fails says so, and the next watch item
+// cancels the wait.
+const untilListed = (link: Link): Stream.Stream<typeof Message.Type> =>
+  Stream.unwrap(
+    Effect.map(listed(link), (message) =>
+      message._tag === "Listed"
+        ? Stream.make(message)
+        : Stream.make(message).pipe(
+            Stream.concat(
+              Stream.fromEffect(Effect.sleep("1 second")).pipe(
+                Stream.flatMap(() => untilListed(link)),
+              ),
+            ),
+          ),
+    ),
+  );
+
 // The settings, listed again at each save anywhere and each time a connection opens, which also tells of
 // a pico that came back with other settings.
 export const rows = (link: Link) =>
   link.subscribe(settings.watch, { keys: null }).pipe(
-    Stream.mapEffect(() => listed(link)),
+    Stream.switchMap(() => untilListed(link)),
     Stream.catch(() => Stream.empty),
     Stream.repeat(Schedule.spaced("1 second")),
   );
+
+// What another Settings tab of this window did to the unsaved changes.
+export const kept = Stream.fromEventListener(globalThis, changedEvent).pipe(
+  Stream.map(() => Message.Kept()),
+);
 
 export const Wait = Command.make(
   "pico/settings-ui/Wait",
@@ -121,15 +144,18 @@ export const commandsOver = (link: Link) => ({
 
 const focusable = "input, select, textarea, button, [tabindex]";
 
-// The element that carries data-field with this name, or what is focusable inside it. Looks for a moment,
-// because the update that asks for the focus may still be drawing the field.
+// The element of this page that carries data-field with this name, or what is focusable inside it. Looks for
+// a moment, because the update that asks for the focus may still be drawing the field.
 export const Focus = Command.make(
   "pico/settings-ui/Focus",
-  { args: { field: Schema.String } },
-  ({ field }) =>
+  { args: { root: Schema.String, field: Schema.String } },
+  ({ root, field }) =>
     Effect.gen(function* () {
       for (let tries = 0; tries < 20; tries += 1) {
-        const found = [...document.querySelectorAll("[data-field]")].find(
+        const page = [...document.querySelectorAll("[data-settings-ui]")].find(
+          (each) => each.getAttribute("data-settings-ui") === root,
+        );
+        const found = [...(page?.querySelectorAll("[data-field]") ?? [])].find(
           (each) => each.getAttribute("data-field") === field,
         );
         if (found !== undefined) {

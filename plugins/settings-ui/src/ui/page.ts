@@ -10,12 +10,12 @@ import * as Subscription from "effect/ui/Subscription";
 import { Daemon } from "@usepico/ui/client";
 import { Settings, SettingsUi } from "../api.ts";
 import { barView } from "./bar-view.ts";
-import { commandsOver, Focus, poll, rows, Wait } from "./data.ts";
+import { commandsOver, Focus, kept, poll, rows, Wait } from "./data.ts";
 import { draftFor } from "./derive.ts";
 import { Message } from "./state.ts";
 import type { Outcome } from "./model/bar.ts";
 import { added, afterEdit, draftOf, itemEdited, removed, renamed } from "./model/draft.ts";
-import { save as keep } from "./model/stored.ts";
+import { keep, keepRestarting, load, type Unsaved } from "./model/stored.ts";
 import { pluginsPane } from "./plugins-view.ts";
 import { settingsPane } from "./settings-view.ts";
 import styles from "./settings.module.css";
@@ -24,7 +24,7 @@ import { initial, Model } from "./state.ts";
 import { tabs } from "./tabs-view.ts";
 import { calm, settled } from "./transition/outcome.ts";
 import { without } from "./model/keyed.ts";
-import { flipped, polled, switched, toSwitch } from "./transition/plugins.ts";
+import { chose, polled, switched, toSwitch, undone } from "./transition/plugins.ts";
 import { edited, listed, refused, saved, send } from "./transition/settings.ts";
 
 class ControlMap extends Query.StreamService<ControlMap>()("pico/settings-ui/Controls", {
@@ -46,11 +46,7 @@ type Supplied = Readonly<Record<string, string>>;
 const suppliedOf = (result: AsyncResult.AsyncResult<Supplied, never>) =>
   Option.getOrElse(AsyncResult.value(result), (): Supplied => ({}));
 
-const keptOf = (model: Model) => ({
-  drafts: model.drafts,
-  chosen: model.chosen,
-  restarting: model.restart === "restarting",
-});
+const unsavedOf = (model: Model): Unsaved => ({ drafts: model.drafts, chosen: model.chosen });
 
 interface Stepping {
   readonly model: Model;
@@ -63,6 +59,22 @@ const entryOf = ($: Stepping, key: string) =>
   shownNow($).entries.find(({ row }) => row.key === key);
 
 const gone = (outcome: Outcome): Outcome => (outcome._tag === "Saved" ? { _tag: "None" } : outcome);
+
+const focus = (model: Model, field: string) => Focus.make({ root: model.id, field });
+
+// Sets the next model, and keeps what it changes in what is unsaved or in the restart at once, in the update
+// that made the change, so that a reload right after an edit finds it, and so that every Settings tab of the
+// window shows the same changes.
+const put = <S>(
+  $: { readonly model: Model; readonly set: (model: Model) => S },
+  next: Model,
+): S => {
+  const { model } = $;
+  if (JSON.stringify(unsavedOf(next)) !== JSON.stringify(unsavedOf(model))) keep(unsavedOf(next));
+  if ((next.restart === "restarting") !== (model.restart === "restarting"))
+    keepRestarting(next.restart === "restarting");
+  return $.set(next);
+};
 
 const viewOver = (link: Daemon["Service"]) => {
   const { SaveSettings, SavePlugins, Restart } = commandsOver(link);
@@ -78,20 +90,41 @@ const viewOver = (link: Daemon["Service"]) => {
     update: {
       Polled: ($, heard) => {
         const { model, back } = polled($.model, heard);
-        return back ? $.set(model).run(Wait.make({ what: "back" })) : $.set(model);
+        return back ? put($, model).run(Wait.make({ what: "back" })) : put($, model);
       },
-      Listed: ($, { rows: fresh }) => $.set(listed($.model, fresh, suppliedOf($.queries.controls))),
+      Kept: ($) => {
+        const stored = load();
+        const model = $.model;
+        const restarting = stored.restarting && model.restart === "none";
+        if (
+          !restarting &&
+          JSON.stringify(unsavedOf(model)) === JSON.stringify({ drafts: stored.drafts, chosen: stored.chosen })
+        )
+          return model;
+        return $.set({
+          ...model,
+          drafts: stored.drafts,
+          chosen: stored.chosen,
+          problems: Object.fromEntries(
+            Object.entries(model.problems).filter(([key]) => Object.hasOwn(stored.drafts, key)),
+          ),
+          restart: restarting ? "restarting" : model.restart,
+          sawDown: restarting ? false : model.sawDown,
+          waited: restarting ? 0 : model.waited,
+        });
+      },
+      Listed: ($, { rows: fresh }) => put($, listed($.model, fresh, suppliedOf($.queries.controls))),
       ListFailed: ($, { text }) =>
         $.model.rows._tag === "Listed"
           ? $.model
           : $.evolve({ rows: () => ({ _tag: "Failed" as const, text }) }),
       ChoseTab: ($, { page }) =>
-        $.set({ ...$.model, page, review: false }).run(Focus.make({ field: `tab:${page}` })),
+        put($, { ...$.model, page, review: false }).run(focus($.model, `tab:${page}`)),
       Found: ($, { page, text }) =>
-        $.set({ ...$.model, finds: { ...$.model.finds, [page]: text } }),
+        put($, { ...$.model, finds: { ...$.model.finds, [page]: text } }),
       ClearedFind: ($, { page }) =>
-        $.set({ ...$.model, finds: { ...$.model.finds, [page]: "" } }).run(
-          Focus.make({ field: `find:${page}` }),
+        put($, { ...$.model, finds: { ...$.model.finds, [page]: "" } }).run(
+          focus($.model, `find:${page}`),
         ),
       Edited: ($, { key, item, draft }) => {
         const entry = entryOf($, key);
@@ -103,7 +136,7 @@ const viewOver = (link: Daemon["Service"]) => {
             : draft.t === "list" || draft.t === "dict"
               ? current
               : itemEdited(current, item, draft);
-        return $.set(edited($.model, key, next, afterEdit($.model.problems[key] ?? [], item)));
+        return put($, edited($.model, key, next, afterEdit($.model.problems[key] ?? [], item)));
       },
       Added: ($, { key }) => {
         const entry = entryOf($, key);
@@ -112,53 +145,61 @@ const viewOver = (link: Daemon["Service"]) => {
         const last = next.t === "list" || next.t === "dict" ? next.items.at(-1) : undefined;
         const field =
           last === undefined ? key : `${key}#${last.id}${next.t === "dict" ? ":name" : ""}`;
-        return $.set(edited($.model, key, next, $.model.problems[key] ?? [])).run(
-          Focus.make({ field }),
+        return put($, edited($.model, key, next, $.model.problems[key] ?? [])).run(
+          focus($.model, field),
         );
       },
       Removed: ($, { key, id }) => {
         const entry = entryOf($, key);
         if (entry === undefined) return $.model;
         const next = removed(draftFor(entry, $.model.drafts), id);
-        return $.set(edited($.model, key, next, afterEdit($.model.problems[key] ?? [], id))).run(
-          Focus.make({ field: `${key}#add` }),
+        return put($, edited($.model, key, next, afterEdit($.model.problems[key] ?? [], id))).run(
+          focus($.model, `${key}#add`),
         );
       },
       Renamed: ($, { key, id, name }) => {
         const entry = entryOf($, key);
         if (entry === undefined) return $.model;
-        return $.set(edited($.model, key, renamed(draftFor(entry, $.model.drafts), id, name), []));
+        return put($, edited($.model, key, renamed(draftFor(entry, $.model.drafts), id, name), []));
       },
-      Undone: ($, { key }) =>
-        $.set({
+      Undone: ($, { key }) => {
+        const entry = entryOf($, key);
+        // A value the save in flight sets is a change from what pico has until it answers.
+        const draft =
+          entry !== undefined && Object.hasOwn($.model.sent, key)
+            ? draftOf(entry.control, entry.row.value)
+            : undefined;
+        return put($, {
           ...$.model,
-          drafts: without($.model.drafts, key),
+          drafts: draft === undefined ? without($.model.drafts, key) : { ...$.model.drafts, [key]: draft },
           problems: without($.model.problems, key),
           outcome: calm($.model.outcome, "settings"),
-        }).run(Focus.make({ field: $.model.review ? "bar:review" : key })),
+        }).run(focus($.model, $.model.review ? "bar:review" : key));
+      },
       Reset: ($, { key }) => {
         const entry = entryOf($, key);
         if (entry === undefined) return $.model;
-        return $.set({
+        return put($, {
           ...$.model,
           drafts: { ...$.model.drafts, [key]: draftOf(entry.control, entry.row.default) },
           problems: without($.model.problems, key),
           outcome: calm($.model.outcome, "settings"),
-        }).run(Focus.make({ field: key }));
+        }).run(focus($.model, key));
       },
       Flipped: ($, { package: pkg, on }) => {
-        const model = flipped($.model, pkg, on);
-        return model === null ? $.model : $.set(model);
+        const model = chose($.model, pkg, on);
+        return model === null ? $.model : put($, model);
       },
-      UndonePlugin: ($, { package: pkg }) =>
-        $.set({
-          ...$.model,
-          chosen: without($.model.chosen, pkg),
-          outcome: calm($.model.outcome, "plugins"),
-        }).run(Focus.make({ field: $.model.review ? "bar:review" : `plugin:${pkg}` })),
-      ToggledReview: ($) => $.set({ ...$.model, review: !$.model.review }),
+      UndonePlugin: ($, { package: pkg }) => {
+        const model = undone($.model, pkg);
+        return model === null
+          ? $.model
+          : put($, model).run(focus($.model, $.model.review ? "bar:review" : `plugin:${pkg}`));
+      },
+      ToggledReview: ($) => put($, { ...$.model, review: !$.model.review }),
       PressedDiscard: ($) => {
         const model = $.model;
+        if (model.outcome[model.page]._tag === "Saving") return model;
         const next: Model =
           model.page === "settings"
             ? {
@@ -169,7 +210,7 @@ const viewOver = (link: Daemon["Service"]) => {
                 review: false,
               }
             : { ...model, chosen: {}, outcome: calm(model.outcome, "plugins"), review: false };
-        return $.set(next).run(Focus.make({ field: `tab:${model.page}` }));
+        return put($, next).run(focus($.model, `tab:${model.page}`));
       },
       PressedSave: ($) => {
         const model = $.model;
@@ -179,7 +220,7 @@ const viewOver = (link: Daemon["Service"]) => {
         if (model.page === "plugins") {
           const sentPlugins = toSwitch(model, shown);
           if (sentPlugins === null) return model;
-          return $.set({
+          return put($, {
             ...model,
             sentPlugins,
             review: false,
@@ -190,23 +231,23 @@ const viewOver = (link: Daemon["Service"]) => {
         const outgoing = send(model, shown);
         if (outgoing.refused !== undefined) {
           const { model: next, field } = outgoing.refused;
-          const step = $.set(next);
-          return field === null ? step : step.run(Focus.make({ field }));
+          const step = put($, next);
+          return field === null ? step : step.run(focus($.model, field));
         }
         const { model: next, set, reset } = outgoing.sending;
-        return $.set(next).run(SaveSettings.make({ set, reset }));
+        return put($, next).run(SaveSettings.make({ set, reset }));
       },
       SavedSettings: ($, { rows: fresh }) =>
-        $.set(saved($.model, fresh, shownNow($))).run(Wait.make({ what: "saved" })),
+        put($, saved($.model, fresh, shownNow($))).run(Wait.make({ what: "saved" })),
       RefusedSettings: ($, { problems }) => {
         const { model, field } = refused($.model, problems, shownNow($));
-        const step = $.set(model);
-        return field === null ? step : step.run(Focus.make({ field }));
+        const step = put($, model);
+        return field === null ? step : step.run(focus($.model, field));
       },
       SwitchedPlugins: ($, { switches }) =>
-        $.set(switched($.model, switches)).run(Wait.make({ what: "saved" })),
+        put($, switched($.model, switches)).run(Wait.make({ what: "saved" })),
       RefusedSwitch: ($, { message }) =>
-        $.set({
+        put($, {
           ...$.model,
           sentPlugins: {},
           outcome: settled($.model.outcome, "plugins", {
@@ -215,7 +256,7 @@ const viewOver = (link: Daemon["Service"]) => {
           }),
         }),
       SaveFailed: ($, { page, text, unanswered }) =>
-        $.set({
+        put($, {
           ...$.model,
           sent: page === "settings" ? {} : $.model.sent,
           sentPlugins: page === "plugins" ? {} : $.model.sentPlugins,
@@ -234,7 +275,7 @@ const viewOver = (link: Daemon["Service"]) => {
         const changes =
           model.page === "settings" ? shown.changed.length : shown.changedSwitches.length;
         if (changes > 0) return model;
-        return $.set({
+        return put($, {
           ...model,
           restart: "restarting",
           sawDown: false,
@@ -243,7 +284,7 @@ const viewOver = (link: Daemon["Service"]) => {
         }).run(Restart.make({}));
       },
       RestartFailed: ($, { text }) =>
-        $.set({
+        put($, {
           ...$.model,
           restart: "none",
           outcome: settled($.model.outcome, $.model.page, {
@@ -253,8 +294,8 @@ const viewOver = (link: Daemon["Service"]) => {
         }),
       NoticeEnded: ($, { what }) =>
         what === "back"
-          ? $.set({ ...$.model, restart: $.model.restart === "back" ? "none" : $.model.restart })
-          : $.set({
+          ? put($, { ...$.model, restart: $.model.restart === "back" ? "none" : $.model.restart })
+          : put($, {
               ...$.model,
               outcome: {
                 settings: gone($.model.outcome.settings),
@@ -262,18 +303,16 @@ const viewOver = (link: Daemon["Service"]) => {
               },
             }),
     },
-    subscriptions: ({ model }) => [
+    subscriptions: () => [
       Subscription.make("poll", poll(link)),
       Subscription.make("rows", rows(link)),
-      Subscription.make("keep", JSON.stringify(keptOf(model)), () =>
-        Stream.fromEffect(Effect.sync(() => keep(keptOf(model)))).pipe(Stream.drain),
-      ),
+      Subscription.make("kept", kept),
     ],
     view: (h, model) => {
       const shown = shownOf(model, suppliedOf(h.queries.controls));
       return h.div
         .class(styles.root)
-        .attr("data-settings-ui", "")
+        .attr("data-settings-ui", model.id)
         .on(
           "keydown",
           (press) => {

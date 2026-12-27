@@ -77,5 +77,12 @@ it("says it is restarting, then that pico is back, with the changes kept out of 
   expect(textOf(restarting)).toBe("Restarting. Running sessions pick up where they were.");
   expect(mainOf(restarting).enabled).toBe(false);
   expect(textOf(bar({ restart: "back" }))).toBe("pico is back.");
-  expect(textOf(bar({ restart: "back", changes: 1 }))).toBe("1 unsaved change");
+  const back = bar({ restart: "back", changes: 1 });
+  expect(textOf(back)).toBe("pico is back. 1 unsaved change.");
+  expect(mainOf(back)).toStrictEqual({ action: "save", label: "Save", enabled: true });
+  expect(changesOf(back)).toBe(1);
+  expect(textOf(bar({ restart: "restarting", changes: 2 }))).toBe(
+    "Restarting. 2 unsaved changes stay here.",
+  );
+  expect(mainOf(bar({ restart: "restarting", changes: 2 })).enabled).toBe(false);
 });

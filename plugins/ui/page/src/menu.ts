@@ -5,6 +5,7 @@ import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import type { UiPlugin } from "@usepico/ui/client";
 import { element } from "./element.ts";
+import { icon } from "./icons.ts";
 import { chooseFeatures } from "./service/chosen.ts";
 import type { OfferedFeature, Plugin } from "./service/plugins.ts";
 import type { Tab } from "./tab.ts";
@@ -143,7 +144,7 @@ export const makeMenu = (parent: HTMLElement) => {
     menu.style.left = "0px";
     menu.style.top = "0px";
     const at = anchor.getBoundingClientRect();
-    const { width, height } = menu.getBoundingClientRect();
+    const { offsetWidth: width, offsetHeight: height } = menu;
     const below = at.bottom + 2;
     const above = at.top - 2 - height;
     menu.style.left = `${Math.max(margin, Math.min(at.left, innerWidth - width - margin))}px`;
@@ -163,6 +164,7 @@ export const makeMenu = (parent: HTMLElement) => {
         const item = element("button", "pico-menu-item", row.label);
         item.setAttribute("role", row.checked === undefined ? "menuitem" : "menuitemradio");
         if (row.checked !== undefined) item.setAttribute("aria-checked", String(row.checked));
+        if (row.checked === true) item.append(icon("check"));
         item.addEventListener("click", () => {
           menu.hidePopover();
           row.choose();
@@ -198,5 +200,6 @@ export const makeMenu = (parent: HTMLElement) => {
       open(button, (offered) => tabRows(offered, chosen)),
     showRows: (button: HTMLElement, rows: () => ReadonlyArray<Row>) => open(button, rows),
     hide: () => menu.hidePopover(),
+    anchor: () => (menu.matches(":popover-open") ? anchor : undefined),
   };
 };

@@ -11,7 +11,7 @@ import * as Option from "effect/Option";
 import { element } from "@usepico/ui-page/element";
 import type { TabRoots } from "@usepico/ui-page/roots";
 import { decodeTab, identityOf, type Tab } from "@usepico/ui-page/tab";
-import { icon } from "./icons.ts";
+import { icon } from "@usepico/ui-page/icons";
 import { hidSidebar, showedSidebar, sidebarComponent, sidebarContent } from "./sidebar.ts";
 
 // A Space is a dockview of Panels, which dockview calls groups, each holding tabs, which it calls
@@ -32,7 +32,7 @@ export const tabComponent = "tab";
 export const tabOf = (panel: IDockviewPanel) => decodeTab(panel.params);
 
 // Panels sit 8 px apart, which is the gap between the Panels and the sidebar too.
-const theme: DockviewTheme = { ...themeLight, gap: 8 };
+const theme: DockviewTheme = { ...themeLight, gap: 8, dndPanelOverlay: "group" };
 
 const isPanel = (group: DockviewGroupPanel) => group.api.location.type === "grid";
 

@@ -3,6 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
+import { Theme } from "@usepico/ui/client";
 import { picoHome, picoHomeAt, startServer } from "@usepico/ui-page/testing";
 import { exists, occupy } from "../test/daemon.ts";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
@@ -105,6 +106,24 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
             )
             .waitFor({ timeout: 15_000 }),
         );
+        yield* Effect.promise(() =>
+          second.evaluate(() => document.documentElement.setAttribute("data-title-bar", "overlay")),
+        );
+        expect(
+          yield* Effect.promise(() =>
+            second.evaluate(() => {
+              const band = document.querySelector(".pico-bar")?.getBoundingClientRect();
+              const text = document.querySelector(".pico-failure")?.getBoundingClientRect();
+              return {
+                bandHeight: band?.height,
+                textTop: text?.top,
+                region: getComputedStyle(
+                  document.querySelector(".pico-bar") ?? document.body,
+                ).getPropertyValue("-webkit-app-region"),
+              };
+            }),
+          ),
+        ).toStrictEqual({ bandHeight: 44, textTop: 60, region: "drag" });
       }).pipe(Effect.scoped),
     120_000,
   );
@@ -134,6 +153,47 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
           `Disconnected: pico/server is not running: ${serverDir}/server.json does not exist`,
           launched,
         );
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.effect(
+    "shows the page that waits on the canvas color, with its text below a band as high as the strip that drags the window",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* picoHome;
+        const window = yield* launch(["--home", home]);
+        yield* Effect.promise(() => window.page.locator("#why").waitFor());
+        yield* Effect.promise(() => window.page.emulateMedia({ colorScheme: "dark" }));
+        yield* Effect.promise(() =>
+          window.page.evaluate(() =>
+            document.documentElement.setAttribute("data-title-bar", "overlay"),
+          ),
+        );
+        const { sidebar } = Theme.defaults;
+        const [r = 0, g = 0, b = 0] = (sidebar?.dark.match(/[0-9a-f]{2}/gu) ?? []).map((hex) =>
+          Number.parseInt(hex, 16),
+        );
+        expect(
+          yield* Effect.promise(() =>
+            window.page.evaluate(() => {
+              const band = document.getElementById("drag");
+              return {
+                background: getComputedStyle(document.body).backgroundColor,
+                bandHeight: band?.getBoundingClientRect().height,
+                region: getComputedStyle(band ?? document.body).getPropertyValue(
+                  "-webkit-app-region",
+                ),
+                textTop: (document.getElementById("why")?.getBoundingClientRect().top ?? 0) >= 44,
+              };
+            }),
+          ),
+        ).toStrictEqual({
+          background: `rgb(${r}, ${g}, ${b})`,
+          bandHeight: 44,
+          region: "drag",
+          textTop: true,
+        });
       }).pipe(Effect.scoped),
     120_000,
   );

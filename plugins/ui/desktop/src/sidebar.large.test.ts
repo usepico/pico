@@ -187,6 +187,30 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
   );
 
   it.effect(
+    "closes the menu of its name, and gives the focus to its button, when the sidebars offered drop from two to one",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        const { ui, todo, swatchUi } = yield* Fixtures;
+        const server = yield* startPico(home, serverDir, [ui, todo, swatchUi]);
+        const window = yield* launch(home, yield* tempDir);
+        yield* pickSidebar(window, list);
+        const menu = window.page.getByRole("menu");
+        yield* promise(() => sidebar(window).getByRole("button", { name: list }).click());
+        yield* promise(() => menu.waitFor());
+        yield* server.stop;
+        yield* startPico(home, serverDir, [ui, todo]);
+        yield* settled(
+          promise(() => sidebar(window).getByRole("button", { name: list }).count()),
+          (n) => n === 0,
+        );
+        expect(yield* promise(() => menu.isVisible())).toBe(false);
+        expect(yield* onToggle(window)).toBe(true);
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.effect(
     "takes no dragged tab, though a click has just been in it, counts as no Panel, and stays while its Feature opens from a Panel's + menu as a tab that drags like any other",
     () =>
       Effect.gen(function* () {

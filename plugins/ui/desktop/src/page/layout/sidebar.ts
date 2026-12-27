@@ -2,7 +2,7 @@ import type { IContentRenderer, IDockviewPanel, SerializedDockview } from "dockv
 import * as Option from "effect/Option";
 import { element } from "@usepico/ui-page/element";
 import { decodeTab, type Tab } from "@usepico/ui-page/tab";
-import { icon } from "./icons.ts";
+import { icon } from "@usepico/ui-page/icons";
 import type { Space } from "./space.ts";
 
 // A Space's sidebar is dockview's left edge group, which keeps its width in pixels. It holds one
@@ -104,9 +104,9 @@ export const sidebarContent = ({
   return {
     element: sidebar,
     init: ({ api, params }) => {
-      label.textContent = api.title;
+      label.textContent = api.title ?? "";
       api.onDidTitleChange((changed) => {
-        label.textContent = changed.title;
+        label.textContent = changed.title ?? "";
       });
       update({ params });
     },

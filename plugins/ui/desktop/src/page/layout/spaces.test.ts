@@ -458,6 +458,25 @@ describe("a Space's sidebar", () => {
   );
 
   it.effect(
+    "draws the check of the sidebar shown as an icon after its name, and no check on the others",
+    () =>
+      Effect.gen(function* () {
+        const { container } = yield* show;
+        yield* settled(() => !toggleIn(container).hidden);
+        toggleIn(container).click();
+        pick(container, hello);
+        nameIn(container)?.click();
+        const items = [...container.querySelectorAll<HTMLElement>('[role="menu"] button')];
+        expect(
+          items.map((item) => [item.textContent, item.lastElementChild?.tagName ?? null]),
+        ).toStrictEqual([
+          [todoList, null],
+          [hello, "svg"],
+        ]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
     "stays when its own plugin is gone but another offers one, says that no plugin provides it, and its menu checks none",
     () =>
       Effect.gen(function* () {

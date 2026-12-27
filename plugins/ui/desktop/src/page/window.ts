@@ -63,7 +63,9 @@ export const launchWindow = ({
         failure.className = "pico-failure";
         failure.setAttribute("role", "alert");
         failure.textContent = `pico could not start: ${Cause.pretty(cause)}`;
-        layout.replaceChildren(failure);
+        const bar = document.createElement("div");
+        bar.className = "pico-bar";
+        layout.replaceChildren(bar, failure);
       }),
     ),
     Effect.runFork,

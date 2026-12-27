@@ -6,7 +6,7 @@ import type { Plugin } from "@usepico/ui-page/front-end";
 import { type makeMenu, sidebarsOf } from "@usepico/ui-page/menu";
 import { identityOf, type Tab } from "@usepico/ui-page/tab";
 import { nameOf } from "@usepico/ui-page/titles";
-import { icon } from "./icons.ts";
+import { icon } from "@usepico/ui-page/icons";
 import { addSidebar, setSidebarMenu, setSidebarShown, sidebarOf } from "./sidebar.ts";
 import { type Space, tabOf } from "./space.ts";
 
@@ -59,7 +59,9 @@ export const makeSidebarControls = ({
       button.setAttribute("aria-pressed", String(has && !space.sidebarHidden));
       button.setAttribute("aria-haspopup", has ? "false" : "menu");
       const chip = document.querySelector<HTMLElement>('.pico-spaces [aria-pressed="true"]');
-      if (tookFocus.includes(true)) (button.hidden ? chip : button)?.focus();
+      const stranded = menu.anchor()?.isConnected === false;
+      if (stranded) menu.hide();
+      if (tookFocus.includes(true) || stranded) (button.hidden ? chip : button)?.focus();
     };
 
     const setHidden = (space: Space, hidden: boolean) => {

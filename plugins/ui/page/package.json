@@ -11,6 +11,7 @@
     "./element": "./src/element.ts",
     "./front-end": "./src/service/front-end.ts",
     "./home": "./src/home.ts",
+    "./icons": "./src/icons.ts",
     "./launch": "./src/launch.ts",
     "./menu": "./src/menu.ts",
     "./roots": "./src/roots.ts",

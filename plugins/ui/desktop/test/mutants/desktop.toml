@@ -571,8 +571,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 [[mutant]]
 id = "desktop sidebar: it keeps the name of the one it replaced"
 file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
-find = '        label.textContent = changed.title;'
-replace = '        label.textContent ||= changed.title;'
+find = '        label.textContent = changed.title ?? "";'
+replace = '        label.textContent ||= changed.title ?? "";'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "is picked from the button's menu among the Features plugins offer that need no props, shows apart from the Panels, and changes to another from the menu of its name, which checks the one shown" }
 
 [[mutant]]
@@ -615,7 +615,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 [[mutant]]
 id = "desktop sidebar: focus is lost when it hides"
 file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
-find = '      if (tookFocus.includes(true)) (button.hidden ? chip : button)?.focus();'
+find = '      if (tookFocus.includes(true) || stranded) (button.hidden ? chip : button)?.focus();'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
 
@@ -1148,20 +1148,13 @@ id = 'desktop preload: the title bar mark is set on the other platforms'
 file = 'plugins/ui/desktop/src/main/preload.ts'
 find = 'if (hasOverlayTitleBar(process.platform))'
 replace = 'if (!hasOverlayTitleBar(process.platform))'
-catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "marks its page for a title bar drawn over it on macOS alone, and drags the window by the strip's empty part there" }
-
-[[mutant]]
-id = 'desktop icons: an icon is read out by assistive technology'
-file = 'plugins/ui/desktop/src/page/layout/icons.ts'
-find = 'svg.setAttribute("aria-hidden", "true");'
-replace = 'svg.setAttribute("aria-hidden", "false");'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 'draws its icons in the color of their buttons and hides them from assistive technology' }
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "marks its page for a title bar drawn over it on macOS alone, and drags the window by the strip's empty part there and nowhere else" }
 
 [[mutant]]
 id = 'desktop layout: Panels sit against each other'
 file = 'plugins/ui/desktop/src/page/layout/space.ts'
-find = 'const theme: DockviewTheme = { ...themeLight, gap: 8 };'
-replace = 'const theme: DockviewTheme = { ...themeLight, gap: 0 };'
+find = 'const theme: DockviewTheme = { ...themeLight, gap: 8, dndPanelOverlay: "group" };'
+replace = 'const theme: DockviewTheme = { ...themeLight, gap: 0, dndPanelOverlay: "group" };'
 catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = 'draws Panels as cards with the radius of a control plus 4 px, 8 px apart and 8 px from the window, on the sidebar token, with a plain title for a lone tab' }
 
 [[mutant]]
@@ -1170,3 +1163,150 @@ file = 'plugins/ui/desktop/src/page/layout/space.ts'
 find = 'saved === undefined || !showedSidebar(saved.dock)'
 replace = 'saved === undefined'
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'shows after a quit and relaunch the same Spaces, Panels, sizes, tabs and current Space, and sends pico/server no layout' }
+
+[[mutant]]
+id = 'desktop shell: the title bar drag rules apply on every platform'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''[data-title-bar="overlay"] :is(.pico-sidebar-toggle'''
+replace = '''body :is(.pico-sidebar-toggle'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "marks its page for a title bar drawn over it on macOS alone, and drags the window by the strip's empty part there and nowhere else" }
+
+[[mutant]]
+id = 'desktop shell: the strip keeps no room to drag by'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''align-items: center; padding-right: 40px; }'''
+replace = '''align-items: center; padding-right: 0px; }'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = 'keeps the connection line in view and 40 px of the strip to drag the window by, with 12 Spaces at 800 x 600, connected or not' }
+
+[[mutant]]
+id = 'desktop shell: the connection line shares what the Spaces leave'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''.pico-connection { flex: none;'''
+replace = '''.pico-connection { flex: 1;'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = 'keeps the connection line in view and 40 px of the strip to drag the window by, with 12 Spaces at 800 x 600, connected or not' }
+
+[[mutant]]
+id = 'desktop shell: the whole connection area refuses to drag the window'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''.pico-space-add, .pico-connection-line) { -webkit-app-region: no-drag; }'''
+replace = '''.pico-space-add, .pico-connection) { -webkit-app-region: no-drag; }'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = 'keeps the connection line in view and 40 px of the strip to drag the window by, with 12 Spaces at 800 x 600, connected or not' }
+
+[[mutant]]
+id = 'desktop shell: a close button stays after a click on its Space'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''.pico-space:has(:focus-visible) .pico-space-close'''
+replace = '''.pico-space:focus-within .pico-space-close'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "shows a Space's or a tab's close button on hover or keyboard focus and not after a click, and a Panel's on the hover of its head alone, with a cross on a tab as large as the one on a Space" }
+
+[[mutant]]
+id = 'desktop shell: the cross of a tab is dockview size'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''.dv-svg { width: 15.1667px; height: 15.1667px;'''
+replace = '''.dv-svg { width: 28px; height: 28px;'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "shows a Space's or a tab's close button on hover or keyboard focus and not after a click, and a Panel's on the hover of its head alone, with a cross on a tab as large as the one on a Space" }
+
+[[mutant]]
+id = 'desktop shell: a tab does not shrink'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''.pico-docks .dv-tab { flex: 0 1 auto;'''
+replace = '''.pico-docks .dv-tab { flex: 0 0 auto;'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "shrinks the tabs of a Panel, the active one last, to 44 px each before cutting one or offering dockview's menu of tabs, at 800 x 600" }
+
+[[mutant]]
+id = 'desktop shell: the active tab shrinks as fast as the others'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''.dv-tab.dv-active-tab { flex-shrink: 0.15; }'''
+replace = '''.dv-tab.dv-active-tab { flex-shrink: 1; }'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "shrinks the tabs of a Panel, the active one last, to 44 px each before cutting one or offering dockview's menu of tabs, at 800 x 600" }
+
+[[mutant]]
+id = 'desktop shell: the menu glows white in dark'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''light-dark(transparent, rgb(0 0 0 / 0.75))'''
+replace = '''light-dark(transparent, rgb(255 255 255 / 0.75))'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "draws the menu and the Panels with the prototype's shadow in each appearance, the chosen sidebar's check at the end of its row, and the menu popping in unless motion is reduced" }
+
+[[mutant]]
+id = 'desktop shell: a Panel has a drop shadow in dark'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''inset 0 0 0 1px light-dark(transparent, rgb(255 255 255 / 0.05))'''
+replace = '''0 1px 3px light-dark(transparent, rgb(255 255 255 / 0.05))'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "draws the menu and the Panels with the prototype's shadow in each appearance, the chosen sidebar's check at the end of its row, and the menu popping in unless motion is reduced" }
+
+[[mutant]]
+id = 'desktop shell: a menu row has a fixed height'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''min-height: 32px; padding: 6px 9px;'''
+replace = '''height: 32px; padding: 6px 9px;'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "draws the menu and the Panels with the prototype's shadow in each appearance, the chosen sidebar's check at the end of its row, and the menu popping in unless motion is reduced" }
+
+[[mutant]]
+id = 'desktop shell: the menu does not pop in'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''.pico-menu:popover-open { animation: pico-pop 0.16s var(--pico-ease); }'''
+replace = '''.pico-menu:popover-open { animation: none; }'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "draws the menu and the Panels with the prototype's shadow in each appearance, the chosen sidebar's check at the end of its row, and the menu popping in unless motion is reduced" }
+
+[[mutant]]
+id = 'desktop shell: the menu pops in under prefers-reduced-motion'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''animation-duration: 0.01ms !important;'''
+replace = '''animation-duration: 0.16s !important;'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "draws the menu and the Panels with the prototype's shadow in each appearance, the chosen sidebar's check at the end of its row, and the menu popping in unless motion is reduced" }
+
+[[mutant]]
+id = 'desktop shell: the drop area has square corners'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''.pico-docks .dv-drop-target-dropzone { border-radius: var(--pico-panel-radius); overflow: hidden; }'''
+replace = '''.pico-docks .dv-drop-target-dropzone { border-radius: 0; overflow: hidden; }'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "draws the area where a dragged tab lands over the whole Panel, its head included, with the Panel's corners" }
+
+[[mutant]]
+id = 'desktop layout: the drop area covers the content of a Panel alone'
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = '''dndPanelOverlay: "group"'''
+replace = '''dndPanelOverlay: "content"'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "draws the area where a dragged tab lands over the whole Panel, its head included, with the Panel's corners" }
+
+[[mutant]]
+id = 'desktop shell: box sizing reaches the content of every plugin'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''  :is(.pico-bar, .pico-sidebar-head, .pico-menu, .pico-tab), :is(.pico-bar, .pico-sidebar-head, .pico-menu) * { box-sizing: border-box; }'''
+replace = '''  *, *::before, *::after { box-sizing: border-box; }'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = 'draws Panels as cards with the radius of a control plus 4 px, 8 px apart and 8 px from the window, on the sidebar token, with a plain title for a lone tab' }
+
+[[mutant]]
+id = 'desktop waiting page: no band at the top to drag the window by'
+file = 'plugins/ui/desktop/src/main/waiting.ts'
+find = '''#drag { position: fixed; inset: 0 0 auto; height: 44px; }'''
+replace = '''#drag { position: fixed; inset: 0 0 auto; height: 0px; }'''
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows the page that waits on the canvas color, with its text below a band as high as the strip that drags the window' }
+
+[[mutant]]
+id = 'desktop waiting page: the colors are not the canvas'
+file = 'plugins/ui/desktop/src/main/waiting.ts'
+find = '''background: ${color("sidebar")};'''
+replace = '''background: ${color("background")};'''
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows the page that waits on the canvas color, with its text below a band as high as the strip that drags the window' }
+
+[[mutant]]
+id = 'desktop page: the start failure has no band at its top'
+file = 'plugins/ui/desktop/src/page/window.ts'
+find = '''bar.className = "pico-bar";'''
+replace = '''bar.className = "";'''
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'says the device database could not open, rather than staying blank, when another window of the app holds it' }
+
+[[mutant]]
+id = 'desktop sidebar controls: the menu of a name that left stays open'
+file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+find = '''if (stranded) menu.hide();'''
+replace = '''if (stranded) void 0;'''
+catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = 'closes the menu of its name, and gives the focus to its button, when the sidebars offered drop from two to one' }
+
+[[mutant]]
+id = 'desktop sidebar controls: focus is lost with the menu of a name'
+file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+find = '''tookFocus.includes(true) || stranded'''
+replace = '''tookFocus.includes(true)'''
+catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = 'closes the menu of its name, and gives the focus to its button, when the sidebars offered drop from two to one' }

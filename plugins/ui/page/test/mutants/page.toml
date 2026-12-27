@@ -2253,3 +2253,17 @@ file = 'plugins/ui/page/src/menu.ts'
 find = 'return items[(at + 1) % items.length];'
 replace = 'return items[at];'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 'moves focus in a menu with the arrow keys, wrapping, and to its first and last entry with Home and End' }
+
+[[mutant]]
+id = 'page icons: an icon is read out by assistive technology'
+file = 'plugins/ui/page/src/icons.ts'
+find = 'svg.setAttribute("aria-hidden", "true");'
+replace = 'svg.setAttribute("aria-hidden", "false");'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 'draws its icons in the color of their buttons and hides them from assistive technology' }
+
+[[mutant]]
+id = 'page menu: the sidebar shown has no check'
+file = 'plugins/ui/page/src/menu.ts'
+find = 'if (row.checked === true) item.append(icon("check"));'
+replace = 'if (row.checked === false) item.append(icon("check"));'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 'draws the check of the sidebar shown as an icon after its name, and no check on the others' }

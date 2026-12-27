@@ -1,6 +1,6 @@
 import { getPanelData } from "dockview";
 import { element } from "@usepico/ui-page/element";
-import { icon } from "./icons.ts";
+import { icon } from "@usepico/ui-page/icons";
 
 export interface StripActions {
   readonly switchTo: (space: string) => void;
@@ -9,12 +9,6 @@ export interface StripActions {
   // Moves a tab dragged out of a Panel to the Space, or to a new Space of its own.
   readonly drop: (tab: string, to: { readonly space: string } | "new") => void;
 }
-
-export const firstFree = (titles: ReadonlyArray<string>) => {
-  let n = 1;
-  while (titles.includes(`Space ${n}`)) n += 1;
-  return `Space ${n}`;
-};
 
 const acceptTabs = (target: HTMLElement, drop: (tab: string) => void) => {
   const dragged = () => getPanelData()?.panelId ?? null;
@@ -35,10 +29,10 @@ const acceptTabs = (target: HTMLElement, drop: (tab: string) => void) => {
 
 // The strip above the Spaces: a chip for each Space, the current one pressed and scrolled into view,
 // a close button on each while there is more than one, and a button that adds a Space. The chips
-// scroll sideways with a mouse wheel too, as browsers' tab strips do, and keep the current Space in view when
-// they get narrower. A tab dropped on a chip moves
-// to that Space, and one dropped on the add button to a Space of its own. Focus stays on the control
-// it was on, or moves to the current Space when its own Space is gone.
+// scroll sideways with a mouse wheel too, as browsers' tab strips do, and keep the current Space in
+// view when they get narrower. A tab dropped on a chip moves to that Space, and one dropped on the
+// add button to a Space of its own. Focus stays on the control it was on, or moves to the current
+// Space when its own Space is gone.
 export const showStrip = (
   strip: HTMLElement,
   spaces: ReadonlyArray<{ readonly id: string; readonly title: string }>,

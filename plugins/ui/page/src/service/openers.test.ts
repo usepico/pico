@@ -78,7 +78,9 @@ it.effect(
           ]),
         ),
       });
-      const { until, reconnect } = yield* pluginsWith(serverDir, yield* deviceStore, importBundle);
+      const source = listing(importBundle);
+      source.set([{ plugin: "acme/todo", text: textA }]);
+      const { until, reconnect } = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
       const list = yield* until(loaded("acme/todo", sha256Of(textA)));
       const { openers } = yield* offersOf(Stream.succeed(list)).pipe(
         Stream.filter((offer) => offer.openers.length > 0),
@@ -89,7 +91,8 @@ it.effect(
       const first = yield* press;
       yield* settled(() => events.length === 1);
       yield* server.stop;
-      yield* reconnect(startServer(home, serverDir, [withUi]));
+      source.set([]);
+      yield* reconnect(startServer(home, serverDir, []));
       yield* until((plugins) => plugins.length === 0);
       const late = yield* press;
       yield* settled(() => false);

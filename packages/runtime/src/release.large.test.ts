@@ -4,6 +4,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { everyCase, everyCaseReport, servesEveryCase } from "../test/plugin-fixtures.ts";
+import { seedSettings } from "@usepico/settings/testing";
 import { authFile, fakeAnthropic, said, serve } from "@usepico/pi/testing";
 import {
   clientOf,
@@ -225,10 +226,7 @@ describe("a release", () => {
         const runtime = runtimeOf(shared());
         const home = `${root}/home`;
         const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
-        yield* writeFile(
-          `${home}/user/pico.toml`,
-          `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n`,
-        );
+        yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
         const provider = fakeAnthropic(() => [said("Hello from the fake model.")]);
         const skill = `${root}/.agents/skills/greet/SKILL.md`;
         yield* writeFile(skill, "---\nname: greet\ndescription: Greets the user.\n---\n");
@@ -293,6 +291,7 @@ describe("a release", () => {
                   "Deferred tools (tool_search finds, tool_run calls):",
                   "- automations (automation_executions, automation_get, automation_interrupt, automation_list, automation_start): List, start, read and interrupt automations: workflows plugins define, such as a CI check.",
                   "- history (history_read, history_search): Search and read what users and the assistant wrote in every session.",
+                  "- settings (settings_list, settings_save): List and change pico's settings, such as how long automations are kept.",
                 ].join("\n"),
               },
               { text: expect.stringMatching(/^# Ended runs\n/u) },
@@ -310,7 +309,7 @@ describe("a release", () => {
   );
 
   it.live(
-    "loads the plugins in user/plugins/ beside its own, one with its pico.toml setting decoded, reports why each other one is off, serves their actions and streams to a client, and writes nothing outside the home",
+    "loads the plugins in user/plugins/ beside its own, reports why each other one is off, serves their actions and streams to a client, and writes nothing outside the home",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -399,11 +398,12 @@ describe("a release", () => {
         const listed = yield* called(home, "pico/ui/list", {});
         if (listed._tag !== "Success") return yield* Effect.die(listed);
         const bundles = yield* Schema.decodeUnknownEffect(Bundles)(listed.output);
-        expect(bundles.map(({ plugin }) => plugin).toSorted()).toStrictEqual(
-          "composer conversation images markdown mermaid models relay tree workspaces"
+        expect(bundles.map(({ plugin }) => plugin).toSorted()).toStrictEqual([
+          "pico/ask",
+          ..."automation composer conversation images markdown mermaid models relay tree workspaces"
             .split(" ")
             .map((name) => `pico/${name}-ui`),
-        );
+        ]);
         for (const { plugin, sha256 } of bundles)
           expect(yield* called(home, "pico/ui/source", { sha256 })).toStrictEqual({
             _tag: "Success",

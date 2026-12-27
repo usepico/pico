@@ -194,6 +194,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => window.page.getByRole("menuitem", { name: "New session" }).waitFor());
         expect(yield* texts(window.page.getByRole("menuitem"))).toStrictEqual([
           "New session",
+          "Automations",
           "Phones",
           tree,
         ]);

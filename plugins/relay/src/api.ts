@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import { Action, Plugin } from "@usepico/kernel-api";
 
 export { OfferLink, type PairingOffer } from "./offer-link.ts";
+export { RelayUrl } from "./relay-url.ts";
 
 export const DeviceId = Schema.String.check(
   Schema.isPattern(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/u, {

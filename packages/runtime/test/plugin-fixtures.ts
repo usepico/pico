@@ -4,8 +4,9 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Stream from "effect/Stream";
+import { seedSettings } from "@usepico/settings/testing";
 import { picoRows, row } from "./first-party.ts";
-import { clientOf, writeFile } from "./runtime-process.ts";
+import { clientOf } from "./runtime-process.ts";
 
 const fixtures = `${import.meta.dirname}/../../host/test/fixtures`;
 // Copies each fixture into the home's user/plugins/, where one imports another by its relative path.
@@ -17,7 +18,7 @@ export const inHome = (home: string, plugins: ReadonlyArray<string>) =>
       yield* fs.copy(`${fixtures}/plugin-${plugin}`, `${home}/user/plugins/plugin-${plugin}`);
   }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
 
-// A home with the todo and audit plugins, todo set up with limit = "3", beside one plugin for each
+// A home with the todo and audit plugins, todo with its limit setting saved as 3, beside one plugin for each
 // way a plugin fails to load without waiting for an import timeout.
 export const everyCase = (home: string) =>
   Effect.gen(function* () {
@@ -33,7 +34,7 @@ export const everyCase = (home: string) =>
       "refuse",
       "quiet",
     ]);
-    yield* writeFile(`${home}/user/pico.toml`, '[plugins."@acme/plugin-todo"]\nlimit = "3"\n');
+    yield* seedSettings(`${home}/data/@usepico/settings`, { "acme/todo/limit": 3 });
   });
 
 // The lines the daemon prints for the home everyCase wrote, up to and with its ready line.
@@ -54,7 +55,7 @@ export const everyCaseReport = [
   row(
     "@acme/plugin-not-plugin",
     "-",
-    "off  its default export is not a plugin definition: requires: Missing key; setup: Missing key; defaultEnabled: Missing key; settings: Missing key",
+    "off  its default export is not a plugin definition: requires: Missing key; setup: Missing key; defaultEnabled: Missing key",
   ),
   row("@acme/plugin-quiet", "acme/quiet", "on"),
   row("@acme/plugin-refuse", "acme/refuse", "on"),
@@ -74,7 +75,7 @@ const S1 = "01KDVDNA006WS0A7AS7VS1T4TR";
 const success = (output: unknown) => ({ _tag: "Success", output });
 
 // A client of the daemon on the home everyCase wrote calls the plugins' actions and stream: a
-// hook runs from todo into audit, audit calls one of pico's own, todo gets its setting decoded, that
+// hook runs from todo into audit, audit calls one of pico's own, todo reads its setting, that
 // plugin keeps its own action names, and refuse's failures keep their messages. A hook handler's
 // failure reaches the plugin that ran the hook as the kernel's HookFailed, whose message points at
 // pico's log.

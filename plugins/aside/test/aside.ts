@@ -220,8 +220,8 @@ export const withKernel = <A>(
     });
     const replying: typeof models.definition = {
       ...models.definition,
-      setup: (settings) =>
-        Effect.map(models.definition.setup(settings), (handlers) => ({
+      setup: () =>
+        Effect.map(models.definition.setup(), (handlers) => ({
           ...handlers,
           reply: { run: (input, call) => Effect.andThen(onReply, handlers.reply.run(input, call)) },
         })),

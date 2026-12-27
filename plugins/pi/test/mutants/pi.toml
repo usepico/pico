@@ -53,25 +53,18 @@ replace = 'called?.at(-1)'
 catcher = { test = 'plugins/pi/src/model-call/provider.test.ts', title = 'names the results of calls that share an id after each call in order' }
 
 [[mutant]]
-id = 'pi: settings take roles'
-file = 'plugins/pi/src/settings.ts'
-find = 'Schema.Struct({ authFile: Schema.optionalKey(Schema.String) })'
-replace = 'Schema.Struct({ authFile: Schema.optionalKey(Schema.String), roles: Schema.optionalKey(Schema.Unknown) })'
-catcher = { test = 'plugins/pi/src/settings.test.ts', title = 'take authFile alone, and refuse roles' }
-
-[[mutant]]
 id = "pi: omp's agent.db is looked for outside its agent directory"
 file = 'plugins/pi/src/index.ts'
 find = '/.omp/agent/agent.db`'
 replace = '/.omp/agent.db`'
-catcher = { test = 'plugins/pi/src/settings.test.ts', title = "read omp's agent.db under the homedir, not under HOME, when authFile is not set, and authFile when it is" }
+catcher = { test = 'plugins/pi/src/auth-file.test.ts', title = 'reads the login file again for each reply, so a saved file is used by the next one, and null goes back to the default place' }
 
 [[mutant]]
 id = "pi: omp's agent.db is looked for under HOME"
 file = 'plugins/pi/src/index.ts'
 find = '`${homedir}/.omp/agent/agent.db`'
 replace = '`${Bun.env.HOME}/.omp/agent/agent.db`'
-catcher = { test = 'plugins/pi/src/settings.test.ts', title = "read omp's agent.db under the homedir, not under HOME, when authFile is not set, and authFile when it is" }
+catcher = { test = 'plugins/pi/src/auth-file.test.ts', title = 'reads the login file again for each reply, so a saved file is used by the next one, and null goes back to the default place' }
 
 [[mutant]]
 id = "pi: setup leaves a copy of omp's logins a crash left"
@@ -618,8 +611,8 @@ catcher = { test = 'plugins/pi/src/model-call/images.test.ts', title = 'whose fi
 [[mutant]]
 id = 'pi: pico/pi may not call pico/images'
 file = 'plugins/pi/src/index.ts'
-find = 'requires: [ModelsApi, ImagesApi],'
-replace = 'requires: [ModelsApi],'
+find = 'requires: [ModelsApi, ImagesApi, SettingsApi],'
+replace = 'requires: [ModelsApi, SettingsApi],'
 catcher = { test = 'plugins/pi/src/model-call/images.test.ts', title = 'reaches the model as the image it refers to, beside the text of its message' }
 
 [[mutant]]
@@ -628,3 +621,10 @@ file = 'plugins/pi/src/model-call/call-model.ts'
 find = 'streamSimple(target, context, {'
 replace = 'streamSimple(target, { ...context, messages: context.messages.slice(0, 1) }, {'
 catcher = { test = 'plugins/pi/src/model-call/images.test.ts', title = 'reaches the model as the image it refers to, beside the text of its message' }
+
+[[mutant]]
+id = 'pi: the saved login file is ignored'
+file = 'plugins/pi/src/index.ts'
+find = 'Effect.map((chosen) => chosen ?? `${homedir}/.omp/agent/agent.db`),'
+replace = 'Effect.map(() => `${homedir}/.omp/agent/agent.db`),'
+catcher = { test = 'plugins/pi/src/auth-file.test.ts', title = 'reads the login file again for each reply, so a saved file is used by the next one, and null goes back to the default place' }

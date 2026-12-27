@@ -25,6 +25,7 @@ import { SessionsApi } from "@usepico/sessions/api";
 import { tools } from "@usepico/tools";
 import { transcript } from "@usepico/transcript";
 import { type Entry, SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { settingsMount } from "@usepico/settings/testing";
 import { workspaces } from "@usepico/workspaces";
 
 export { tempDir } from "@usepico/kernel/testing";
@@ -149,6 +150,7 @@ export interface Options {
   readonly profiles?: ReadonlyArray<Profile>;
   readonly workspaces?: boolean;
   readonly sessions?: boolean;
+  readonly transcript?: Definition;
   readonly loop?: Definition;
   readonly jobs?: Definition;
   readonly more?: ReadonlyArray<Definition>;
@@ -164,7 +166,7 @@ export const asUi = <A>(
 ) =>
   withKernel(
     [
-      ["transcript", transcript],
+      ["transcript", options.transcript ?? transcript],
       ["models", models.definition],
       ["loop", options.loop ?? loop],
       ["tools", tools],
@@ -174,7 +176,7 @@ export const asUi = <A>(
       ...(options.profiles === undefined
         ? []
         : [["profiles", profiles] as const, ["defining", defining(options.profiles)] as const]),
-      ...(options.workspaces === true ? [["workspaces", workspaces] as const] : []),
+      ...(options.workspaces === true ? [settingsMount, ["workspaces", workspaces] as const] : []),
       ["work", work],
       ...(options.more ?? []).map((definition, at) => [`more-${at}`, definition] as const),
     ],
@@ -269,8 +271,8 @@ export const toolNames = (request: Request) => (request.input.tools ?? []).map((
 // when the daemon stops between a plugin's step before a message and the message.
 export const failingSend = (plugin: string): typeof loop => ({
   ...loop,
-  setup: (settings) =>
-    Effect.map(loop.setup(settings), (handlers) => ({
+  setup: () =>
+    Effect.map(loop.setup(), (handlers) => ({
       ...handlers,
       send: {
         run: (input, call) =>
@@ -285,8 +287,8 @@ export const failingSend = (plugin: string): typeof loop => ({
 // daemon stops between the message and a plugin's next step.
 export const stopAfterSend = (plugin: string): typeof loop => ({
   ...loop,
-  setup: (settings) =>
-    Effect.map(loop.setup(settings), (handlers) => ({
+  setup: () =>
+    Effect.map(loop.setup(), (handlers) => ({
       ...handlers,
       send: {
         run: (input, call) =>
@@ -304,8 +306,8 @@ export const stopAfterSend = (plugin: string): typeof loop => ({
 // stops between finish and the plugin's next step.
 export const stopAfterFinish = (plugin: string): typeof jobs => ({
   ...jobs,
-  setup: (settings) =>
-    Effect.map(jobs.setup(settings), (handlers) => ({
+  setup: () =>
+    Effect.map(jobs.setup(), (handlers) => ({
       ...handlers,
       finish: {
         run: (input, call) =>
@@ -354,8 +356,8 @@ export const gatedLoop = (
 ): typeof loop => {
   return {
     ...loop,
-    setup: (settings) =>
-      Effect.map(loop.setup(settings), (handlers) => ({
+    setup: () =>
+      Effect.map(loop.setup(), (handlers) => ({
         ...handlers,
         send: {
           run: (input, call) =>
@@ -384,8 +386,8 @@ export const gatedLoop = (
 // test completes release before it runs.
 export const gatedJobs = (plugin: string, gate: Gate): typeof jobs => ({
   ...jobs,
-  setup: (settings) =>
-    Effect.map(jobs.setup(settings), (handlers) => ({
+  setup: () =>
+    Effect.map(jobs.setup(), (handlers) => ({
       ...handlers,
       finish: {
         run: (input, call) => through(gate, plugin)(call.by, handlers.finish.run(input, call)),

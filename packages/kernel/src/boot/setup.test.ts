@@ -81,21 +81,16 @@ const services = Effect.gen(function* () {
 
 describe("a setup", () => {
   it.effect(
-    "gets the settings and the paths the host handed over, Paths, Hooks and its own Scope, and no Kernel or Actions, even when the caller provides them, while a started handler gets Actions and, with KernelApi required, Kernel, without a Scope, and a plugin that does not require KernelApi no Kernel",
+    "gets the paths the host handed over, Paths, Hooks and its own Scope, and no Kernel or Actions, even when the caller provides them, while a started handler gets Actions and, with KernelApi required, Kernel, without a Scope, and a plugin that does not require KernelApi no Kernel",
     () =>
       Effect.gen(function* () {
         const seen: Array<unknown> = [];
         const Seen = Plugin.api("test/seen", {});
-        const settings = { greeting: "hello", nested: { count: 2 } };
         const definition = Plugin.define(Seen, {
           requires: [KernelApi],
-          settings: Schema.Struct({
-            greeting: Schema.String,
-            nested: Schema.Struct({ count: Schema.Finite }),
-          }),
-          setup: (given) =>
+          setup: () =>
             Effect.gen(function* () {
-              seen.push({ setup: yield* services, settings: given });
+              seen.push({ setup: yield* services });
               yield* Hooks.on(
                 KernelApi.hooks.started,
                 () =>
@@ -117,7 +112,6 @@ describe("a setup", () => {
         const statuses = yield* callerServices(
           statusesOf([
             entry(definition, {
-              settings,
               paths: { data: "/home/data/@acme/seen", user: "/home/user", homedir: "/users/ada" },
             }),
             entry(plain, {
@@ -136,7 +130,7 @@ describe("a setup", () => {
           kernel: false,
         };
         expect(seen).toStrictEqual([
-          { setup: { ...own, scope: true }, settings },
+          { setup: { ...own, scope: true } },
           {
             started: {
               ...own,
@@ -147,7 +141,6 @@ describe("a setup", () => {
           },
           { started: { ...own, actions: true, kernel: true, scope: false } },
         ]);
-        expect((seen[0] as { readonly settings: unknown }).settings).toBe(settings);
       }),
   );
 

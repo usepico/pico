@@ -181,8 +181,8 @@ describe("titles", () => {
         const held = door();
         const slow: typeof transcript = {
           ...transcript,
-          setup: (settings) =>
-            Effect.map(transcript.setup(settings), (handlers) => ({
+          setup: () =>
+            Effect.map(transcript.setup(), (handlers) => ({
               ...handlers,
               first: {
                 run: (request, call) =>
@@ -323,8 +323,8 @@ describe("titles", () => {
         });
       return {
         ...transcript,
-        setup: (settings) =>
-          Effect.map(transcript.setup(settings), (handlers) => ({
+        setup: () =>
+          Effect.map(transcript.setup(), (handlers) => ({
             ...handlers,
             first: { run: (request, call) => unless("first", handlers.first.run(request, call)) },
             read: { run: (request, call) => unless("read", handlers.read.run(request, call)) },
@@ -455,8 +455,8 @@ describe("titles", () => {
                   : stream;
               const ending: typeof transcript = {
                 ...transcript,
-                setup: (settings) =>
-                  Effect.map(transcript.setup(settings), (handlers) => ({
+                setup: () =>
+                  Effect.map(transcript.setup(), (handlers) => ({
                     ...handlers,
                     sessions: {
                       run: (request, call) =>

@@ -2,6 +2,7 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
+import { seedSettings } from "@usepico/settings/testing";
 import { readFile, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
 import { openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
@@ -13,8 +14,8 @@ const phones = "Phones";
 const relayOn = `
 [plugins."@usepico/relay"]
 enabled = true
-url = "ws://127.0.0.1:9"
 `;
+const relayAddress = "ws://127.0.0.1:9";
 
 // The links pico/relay answered the window and how often the window asked for one.
 const offersOf = ({ page }: Window) =>
@@ -77,6 +78,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* first.stop;
         const toml = `${home.home}/user/pico.toml`;
         yield* writeFile(toml, `${yield* readFile(toml)}${relayOn}`);
+        yield* seedSettings(`${home.home}/data/@usepico/settings`, {
+          "pico/relay/url": relayAddress,
+        });
         const second = yield* startDaemon(home);
         const newCode = page.getByRole("button", { name: "New code" });
         const code = page.getByRole("img", { name: "Pairing QR code" });

@@ -2,7 +2,7 @@
 // scripted, beside a test plugin that calls their actions.
 import * as Effect from "effect/Effect";
 import type * as Kernel from "@usepico/kernel";
-import { type Script, withKernel } from "@usepico/kernel/testing";
+import { type Script, tempDir, withKernel } from "@usepico/kernel/testing";
 import {
   Actions,
   type HandlerServices,
@@ -12,6 +12,7 @@ import {
   type Uses,
 } from "@usepico/kernel-api";
 import { completion } from "@usepico/completion";
+import { seedSettings, settingsMount } from "@usepico/settings/testing";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { fable } from "@usepico/models/testing";
@@ -33,7 +34,7 @@ export const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
 export const I3 = InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QT");
 
-type Models = Pick<Kernel.Enabled, "definition" | "settings">;
+type Models = Pick<Kernel.Enabled, "definition">;
 
 export interface Options {
   readonly dir?: string;
@@ -49,20 +50,26 @@ export interface Options {
 // Runs script on a kernel with pico/transcript, models, pico/loop and pico/titles, in dir or a temp
 // directory, once every plugin is up.
 export const asTitles = <A>(models: Models, script: Script<A>, options: Options = {}) =>
-  withKernel(
-    [
-      ["transcript", options.transcript ?? transcript],
-      ["models", models.definition, models.settings],
-      ["completion", completion],
-      ["loop", loop],
-      ["titles", titles, options.settings ?? {}],
-    ],
-    script,
-    {
-      ...(options.dir === undefined ? {} : { dir: options.dir }),
-      ...(options.more === undefined ? {} : { handlers: options.more() }),
-    },
-  );
+  Effect.gen(function* () {
+    const dir = options.dir ?? (yield* tempDir);
+    if (options.settings?.model !== undefined)
+      yield* seedSettings(`${dir}/settings`, { "pico/titles/model": options.settings.model });
+    return yield* withKernel(
+      [
+        settingsMount,
+        ["transcript", options.transcript ?? transcript],
+        ["models", models.definition],
+        ["completion", completion],
+        ["loop", loop],
+        ["titles", titles],
+      ],
+      script,
+      {
+        dir,
+        ...(options.more === undefined ? {} : { handlers: options.more() }),
+      },
+    );
+  });
 
 // Lets every other fiber take many turns, for a check that something did not happen.
 export const settle = Effect.repeat(Effect.yieldNow, { times: 100 });

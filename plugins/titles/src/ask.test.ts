@@ -329,8 +329,8 @@ describe("titles written by a model", () => {
         let broken = true;
         const breaking: typeof transcript = {
           ...transcript,
-          setup: (settings) =>
-            Effect.map(transcript.setup(settings), (handlers) => ({
+          setup: () =>
+            Effect.map(transcript.setup(), (handlers) => ({
               ...handlers,
               tail: {
                 run: (request, call) =>

@@ -3,7 +3,8 @@ import * as Effect from "effect/Effect";
 import { Actions } from "@usepico/kernel-api";
 import { ToolsApi } from "@usepico/tools/api";
 import { WorkspacesApi } from "./api.ts";
-import { asUi, S1, type Settings, tempDir } from "../test/workspaces.ts";
+import { SettingsApi } from "@usepico/settings/api";
+import { asUi, S1, type Seen, type Settings, tempDir } from "../test/workspaces.ts";
 
 const offeredWith = (settings: Settings) =>
   Effect.gen(function* () {
@@ -47,6 +48,46 @@ describe("the workspaces tools", () => {
           [[]],
           [[]],
         ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "are not offered until the setting is saved and pico restarts, and the setting says so",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const state = ({ offered }: Seen) =>
+          Effect.gen(function* () {
+            yield* Actions.call(ToolsApi.actions.search, {
+              session: S1,
+              cwd: "/w",
+              query: "workspace",
+            });
+            const rows = yield* Actions.call(SettingsApi.actions.list, {});
+            return {
+              groups: offered.at(-1)?.groups.map(({ group }) => group),
+              row: rows.filter(({ key }) => key === "pico/workspaces/tools"),
+            };
+          });
+        const first = yield* asUi(dir, (seen) =>
+          Effect.gen(function* () {
+            yield* Actions.call(SettingsApi.actions.save, {
+              set: { "pico/workspaces/tools": true },
+              reset: [],
+            });
+            return yield* state(seen);
+          }),
+        );
+        const second = yield* asUi(dir, state);
+        expect([first.groups, first.row.map(({ needsRestart }) => needsRestart)]).toStrictEqual([
+          [],
+          [true],
+        ]);
+        expect([second.groups, second.row.map(({ needsRestart }) => needsRestart)]).toStrictEqual([
+          ["workspaces"],
+          [false],
+        ]);
+        expect(first.row[0]).toMatchObject({ owner: "pico/workspaces", default: false });
       }).pipe(Effect.scoped),
   );
 });

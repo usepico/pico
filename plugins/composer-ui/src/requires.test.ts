@@ -12,7 +12,6 @@ const statusOnKernelWith = (others: ReadonlyArray<Enabled["definition"]>) =>
     const dir = yield* tempDir;
     const plugins = [composerUi, ...others].map((definition) => ({
       definition,
-      settings: {},
       paths: { data: dir, user: dir, homedir: dir },
     }));
     const statuses = Context.get(yield* Layer.build(layer({ plugins })), PluginStatuses);

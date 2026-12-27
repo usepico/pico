@@ -306,7 +306,7 @@ id = 'kernel: every plugin gets Kernel'
 file = 'packages/kernel/src/calls/caller.ts'
 find = '  return plugin.requires.includes(KernelApi.name)'
 replace = '  return true'
-catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the paths the host handed over' }
 
 [[mutant]]
 id = "kernel: Kernel.call drops the caller's options"
@@ -520,14 +520,14 @@ id = 'kernel: hook handlers get no Actions or Kernel'
 file = 'packages/kernel/src/hooks/hooks.ts'
 find = '          services: owner.services,'
 replace = '          services: (current) => Context.pick(Hooks)(owner.services(current)),'
-catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the paths the host handed over' }
 
 [[mutant]]
 id = "kernel: hook handlers run without their plugin's services"
 file = 'packages/kernel/src/hooks/hooks.ts'
 find = '          services: owner.services,'
 replace = '          services: () => Context.empty(),'
-catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the paths the host handed over' }
 
 [[mutant]]
 id = 'kernel: no hook handler is registered'

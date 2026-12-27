@@ -114,7 +114,7 @@ export const withInstructions = <A>(
         ["transcript", transcript],
         ["images", images],
         ["models", models],
-        ["pi", pi.definition, pi.settings],
+        ...pi.mounts,
         ["loop", loop],
         ["tools", tools],
         ["files", files],

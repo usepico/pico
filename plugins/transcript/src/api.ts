@@ -72,6 +72,15 @@ export const TranscriptApi = Plugin.api("pico/transcript", {
       input: Schema.Struct({ sessions: Schema.Array(SessionId), kind: Kind }),
       output: Schema.Array(Entry),
     }),
+    newest: Action.define({
+      description:
+        "Read the newest entry of each of several kinds for many sessions at once, such as each session's newest run-end. entries holds, for each session in the order of sessions, the newest entry of each kind in the order of kinds, leaving out a kind a session has no entry of and a session that does not exist; head is the seq of the newest entry of any session, taken at the same moment as entries, so an entry that the tail brings with a higher seq is newer than this answer, and an entry at or below it is no newer than the one in entries of its kind. For one session's entries in order, use read.",
+      input: Schema.Struct({
+        sessions: Schema.Array(SessionId),
+        kinds: Schema.NonEmptyArray(Kind),
+      }),
+      output: Schema.Struct({ entries: Schema.Array(Entry), head: Seq }),
+    }),
     across: Action.define({
       description:
         "Read the entries of one kind from every session, in seq order, each with its session's cwd. after is an exclusive seq bound; limit counts from the oldest entry after it. Answers [] when no entry of the kind follows after. A deleted session's entries are gone, so a reader that must keep what they say reads them before the delete. For one session, use read with where.",
@@ -81,6 +90,11 @@ export const TranscriptApi = Plugin.api("pico/transcript", {
         limit: Limit,
       }),
       output: Schema.Array(Schema.Struct({ ...Entry.fields, cwd: Schema.String })),
+    }),
+    head: Action.define({
+      description:
+        "Answer the seq of the newest entry of any session now, 0 when there is none. Every entry written later has a higher seq, also when the newest entry's session is deleted before that.",
+      output: Seq,
     }),
     tail: Action.define({
       description:

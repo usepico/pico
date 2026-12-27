@@ -15,6 +15,7 @@ export {
   isForeign,
   LoopEntry,
   ModelResult,
+  type OwnEntry,
   ReplyImage,
   Resume,
   RunEnd,
@@ -23,6 +24,7 @@ export {
   ToolResult,
 } from "./entry.ts";
 export { InputId } from "./input-id.ts";
+export { noTurn, type Turn, turnAfter } from "./turn.ts";
 
 const Created = Schema.TaggedStruct("Created", {});
 const Exists = Schema.TaggedStruct("Exists", {});
@@ -41,6 +43,18 @@ const Archived = Schema.TaggedStruct("Archived", { seq: Seq });
 const Set = Schema.TaggedStruct("Set", { seq: Seq });
 const Unchanged = Schema.TaggedStruct("Unchanged", {});
 const NotArchived = Schema.TaggedStruct("NotArchived", {});
+const SessionState = Schema.Struct({
+  session: SessionId,
+  archived: Schema.Boolean,
+  running: Schema.Boolean,
+  needsUser: Schema.Boolean,
+  end: Schema.NullOr(
+    Schema.Struct({
+      seq: Seq,
+      tag: Schema.Literals(["Done", "WaitingForUser", "Interrupted", "Failed"]),
+    }),
+  ),
+});
 const Rendered = Schema.Struct({
   model: ModelRef,
   system: Schema.Array(Schema.String),
@@ -141,6 +155,12 @@ export const LoopApi = Plugin.api("pico/loop", {
         unchangedSince: Schema.optionalKey(Seq),
       }),
       output: Schema.Union([Archived, Unchanged, NoSession]),
+    }),
+    states: Action.define({
+      description:
+        "Stream the state of every session, children included, in no set order. The first item is the current list; after a run starts or ends, a session asks or is answered, a session is archived or unarchived, or a session is made or deleted, the next item is the whole new list, and a change that leaves every row as it was sends none. A reader that falls behind gets the newest list, not each list in between. Each row is derived from the session's entries as they are now, so nothing is stored: running is true from a run-start until its run-end; end is the newest run-end's seq and tag, null before the first; archived is true from an archive entry that archives, also once a delete has begun; needsUser is true when a tool called pico/loop/wait-for-user, its run ended WaitingForUser, and no input that is not a notice has followed, so it stays true while a notice runs and after it, and it does not depend on a client having looked. The rows read the transcript as it is, so entries a plugin hides from the model, as pico/rewind does, still count.",
+      stream: true,
+      output: Schema.Array(SessionState),
     }),
     usage: readUsage,
     delete: Action.define({

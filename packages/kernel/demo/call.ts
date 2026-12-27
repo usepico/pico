@@ -301,7 +301,6 @@ const main = Effect.gen(function* () {
             demo(batchChild, inFlight),
           ].map((definition) => ({
             definition,
-            settings: {},
             paths: { data: `/data/${definition.api.name}`, user: "/user", homedir: "/home/me" },
           })),
         }),

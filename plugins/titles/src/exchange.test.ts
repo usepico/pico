@@ -26,8 +26,8 @@ const asked = (request: { readonly input: { readonly messages: ReadonlyArray<unk
 
 const pausing = (gate: Deferred.Deferred<void>, armed: { on: boolean }): typeof transcript => ({
   ...transcript,
-  setup: (settings) =>
-    Effect.map(transcript.setup(settings), (handlers) => ({
+  setup: () =>
+    Effect.map(transcript.setup(), (handlers) => ({
       ...handlers,
       read: {
         run: (request, call) =>
@@ -205,8 +205,8 @@ describe("which exchange of a session is titled", () => {
       const gate = yield* Deferred.make<void>();
       const slow: typeof transcript = {
         ...transcript,
-        setup: (settings) =>
-          Effect.map(transcript.setup(settings), (handlers) => ({
+        setup: () =>
+          Effect.map(transcript.setup(), (handlers) => ({
             ...handlers,
             read: {
               run: (request, call) =>
@@ -334,8 +334,8 @@ describe("which exchange of a session is titled", () => {
       const gate = yield* Deferred.make<void>();
       const slow: typeof transcript = {
         ...transcript,
-        setup: (settings) =>
-          Effect.map(transcript.setup(settings), (handlers) => ({
+        setup: () =>
+          Effect.map(transcript.setup(), (handlers) => ({
             ...handlers,
             read: {
               run: (request, call) =>

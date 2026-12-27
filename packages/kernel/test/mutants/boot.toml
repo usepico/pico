@@ -140,21 +140,21 @@ id = "kernel: the host's paths are ignored"
 file = 'packages/kernel/src/boot/boot.ts'
 find = '      const paths = pathsOf(plugin.entry.paths);'
 replace = '      const paths = pathsOf({ data: `/data/${plugin.name}`, user: "/user", homedir: "/home" });'
-catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the paths the host handed over' }
 
 [[mutant]]
 id = 'kernel: Paths are empty'
 file = 'packages/kernel/src/boot/paths.ts'
 find = 'Paths.of(given)'
 replace = 'Paths.of({ data: "", user: "", homedir: "" })'
-catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the paths the host handed over' }
 
 [[mutant]]
 id = "kernel: a setup sees the caller's services"
 file = 'packages/kernel/src/boot/boot.ts'
 find = 'plugin.setup.pipe(Scope.provide(scope), withOwnServices(services))'
 replace = 'plugin.setup.pipe(Scope.provide(scope), Effect.provide(services))'
-catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the paths the host handed over' }
 
 [[mutant]]
 id = 'kernel: plugin code sees every service of the caller'
@@ -189,13 +189,6 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = "runs, with its finalizers and started handlers, without the caller's services" }
-
-[[mutant]]
-id = "kernel: a setup gets other settings than the host's"
-file = 'packages/kernel/src/boot/plugin.ts'
-find = 'entry.definition.setup(entry.settings as never)'
-replace = 'entry.definition.setup(structuredClone(entry.settings) as never)'
-catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
 
 [[mutant]]
 id = "kernel: a failed setup's scope closes at shutdown"

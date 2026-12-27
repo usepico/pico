@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import { completionKind } from "@usepico/completion/api";
 import { ActionName } from "@usepico/kernel-api";
-import { isForeign, LoopEntry } from "@usepico/loop/api";
+import { isForeign, LoopEntry, noTurn, turnAfter } from "@usepico/loop/api";
 import { titleKind } from "@usepico/titles/api";
 import type { Entry, Seq } from "@usepico/transcript/api";
 import { type Row, rowTypes } from "./api.ts";
@@ -81,7 +81,7 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
   const out: Array<Row | Steps> = [];
   let open: Steps | undefined;
   let previousAt: number | undefined;
-  let asked = false;
+  let turn = noTurn;
   let waitingRow: Row | undefined;
   const waiting = new Map<string, Array<Call>>();
   const close = (at: number | undefined) => {
@@ -115,10 +115,10 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
     if (seed.kind === titleKind) continue;
     const at = seed.at;
     const entry = loopEntryOf(seq, seed);
+    if (entry !== undefined) turn = turnAfter(turn, entry);
     if (entry === undefined) shown(each, at);
     else if (entry.kind === "input") {
       if (entry.data.notice !== true) {
-        asked = false;
         if (waitingRow !== undefined) out.splice(out.indexOf(waitingRow), 1);
         waitingRow = undefined;
       }
@@ -128,8 +128,7 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
           : row(rowTypes.user, each.key, each.seqs, Struct.pick(entry.data, ["text", "images"])),
         at,
       );
-    } else if (entry.kind === "wait-for-user") asked = true;
-    else if (entry.kind === "model") {
+    } else if (entry.kind === "model") {
       if (seed.key === null) shown(row(rowTypes.modelSwitch, each.key, each.seqs, entry.data), at);
     } else if (entry.kind === "model-result") {
       if (entry.data._tag === "Reply") {
@@ -172,7 +171,7 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
     } else if (entry.kind === "run-end") {
       close(at);
       if (entry.data._tag === "WaitingForUser") {
-        if (asked) {
+        if (turn.waiting === seq) {
           if (waitingRow !== undefined) out.splice(out.indexOf(waitingRow), 1);
           waitingRow = row(rowTypes.runEnd, each.key, each.seqs, { end: "WaitingForUser" });
           out.push(waitingRow);

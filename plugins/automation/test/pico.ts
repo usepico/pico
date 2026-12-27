@@ -23,6 +23,8 @@ import {
   type Uses,
 } from "@usepico/kernel-api";
 import { automation } from "@usepico/automation";
+import { settings } from "@usepico/settings";
+import { seedSettings } from "@usepico/settings/testing";
 import { AutomationApi, type Execution } from "@usepico/automation/api";
 import { ci, type CiOptions, tests } from "./acme.ts";
 import { handClock } from "./hand-clock.ts";
@@ -242,17 +244,17 @@ export const booted = (
           for (let n = 0; n < stuck; n++) yield* add(Effect.never);
         }),
     });
-    const all = { automation, tests, odd: strange, ci: ci(options), caller };
+    yield* seedSettings(`${dir}/settings`, {
+      "pico/automation/groups": groups,
+      ...(retentionDays === undefined ? {} : { "pico/automation/retentionDays": retentionDays }),
+    });
+    const all = { settings, automation, tests, odd: strange, ci: ci(options), caller };
     const plugins = yield* Effect.forEach(
       Object.entries(all).filter(([name]) => !off.some((each) => each === name)),
       ([name, definition]) =>
         files((fs) =>
           Effect.as(fs.makeDirectory(`${dir}/${name}`, { recursive: true }), {
             definition,
-            settings:
-              name === "automation"
-                ? { groups, ...(retentionDays === undefined ? {} : { retentionDays }) }
-                : {},
             paths: { data: `${dir}/${name}`, user: dir, homedir: dir },
           }),
         ),
@@ -264,6 +266,9 @@ export const booted = (
       Effect.provideContext(Kernel.subscribe(action, input), own);
     return { call, subscribe };
   });
+
+const waitFor = (tick: Effect.Effect<void>, holds: () => boolean): Effect.Effect<void> =>
+  Effect.suspend(() => (holds() ? Effect.void : Effect.andThen(tick, waitFor(tick, holds))));
 
 // A directory to run pico on, one after another, on a clock the test moves.
 export const world = (from = newYear) =>
@@ -285,6 +290,10 @@ export const world = (from = newYear) =>
       sleeping,
       // Time for what should not happen to happen.
       quiet: Effect.repeat(tick, { times: 30 }),
+      tick,
+      // Answers once the state holds: wait on what has to have happened, such as the items a reader
+      // was given, and use quiet only for what should not happen.
+      waitFor: (holds: () => boolean): Effect.Effect<void> => waitFor(tick, holds),
       sql: sqlIn(dir),
       query: queryIn(dir),
       rows: rowsIn(dir),

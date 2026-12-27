@@ -13,6 +13,24 @@ const relayEntry: string = "@usepico/relay";
 const relayPlugin = Effect.promise(
   () => import(relayEntry) as Promise<{ readonly default: Beside["definition"] }>,
 );
+const settingsEntry: string = "@usepico/settings";
+const settingsPlugin = Effect.promise(
+  () => import(settingsEntry) as Promise<{ readonly default: Beside["definition"] }>,
+);
+const seedEntry: string = "@usepico/settings/testing";
+const seedSettings = (data: string, values: Readonly<Record<string, string>>) =>
+  Effect.flatMap(
+    Effect.promise(
+      () =>
+        import(seedEntry) as Promise<{
+          readonly seedSettings: (
+            data: string,
+            values: Readonly<Record<string, string>>,
+          ) => Effect.Effect<void>;
+        }>,
+    ),
+    (testing) => testing.seedSettings(data, values),
+  );
 
 // A relay, which stop ends as it would end with its process. dialed names each connection a device sent
 // something on.
@@ -31,8 +49,10 @@ export const picoBehind = (url: string) =>
   Effect.gen(function* () {
     const { home, serverDir } = yield* picoHome;
     yield* makeDirectory(`${home}/data/@usepico/relay`);
+    yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/relay/url": url });
     const start = startServer(home, serverDir, [
-      { name: "@usepico/relay", definition: (yield* relayPlugin).default, settings: { url } },
+      { name: "@usepico/settings", definition: (yield* settingsPlugin).default },
+      { name: "@usepico/relay", definition: (yield* relayPlugin).default },
     ]);
     let server = yield* start;
     const call = (action: string, input: Schema.Json) =>

@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@usepico/base": "workspace:*",
-    "@usepico/kernel": "workspace:*"
+    "@usepico/kernel": "workspace:*",
+    "@usepico/settings": "workspace:*"
   }
 }

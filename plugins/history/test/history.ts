@@ -138,7 +138,6 @@ const run = <A>(
     for (const [name] of enabled) yield* fs.makeDirectory(`${root}/${name}`, { recursive: true });
     const plugins = enabled.map(([name, definition]) => ({
       definition,
-      settings: {},
       paths: { data: `${root}/${name}`, user: `${root}/user`, homedir: `${root}/home` },
     }));
     return yield* Effect.scoped(
@@ -352,8 +351,8 @@ const held = <A, E, R>(hold: Hold, action: Held, input: unknown, answer: Effect.
 // pico/transcript, whose read and list answers the hold can keep back.
 export const heldTranscript = (hold: Hold) =>
   Plugin.define(TranscriptApi, {
-    setup: (settings) =>
-      Effect.map(transcript.setup(settings), (handlers) => ({
+    setup: () =>
+      Effect.map(transcript.setup(), (handlers) => ({
         ...handlers,
         read: {
           run: (range: typeof TranscriptApi.actions.read.input.Type, call: Call) =>
@@ -369,8 +368,8 @@ export const heldTranscript = (hold: Hold) =>
 // pico/transcript whose tail streams fail once fail is done; a stream subscribed after that runs on.
 export const breakingTranscript = (fail: Deferred.Deferred<void>) =>
   Plugin.define(TranscriptApi, {
-    setup: (settings) =>
-      Effect.map(transcript.setup(settings), (handlers) => ({
+    setup: () =>
+      Effect.map(transcript.setup(), (handlers) => ({
         ...handlers,
         tail: {
           run: (input: typeof TranscriptApi.actions.tail.input.Type, call: Call) =>

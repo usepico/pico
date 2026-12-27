@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import { Actions, ActionFailed, Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { SessionsApi } from "@usepico/sessions/api";
+import { Setting, SettingsApi } from "@usepico/settings/api";
 import { type ToolDefinition, type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import { newUlid } from "@usepico/ulid";
@@ -12,7 +13,15 @@ import { WorkspaceId, WorkspacesApi } from "./api.ts";
 import { groupDescription, workspacePart } from "./model-text.ts";
 import { openStore } from "./store.ts";
 
-const Settings = Schema.Struct({ tools: Schema.optionalKey(Schema.Boolean) });
+const toolsSetting = {
+  key: "pico/workspaces/tools",
+  title: "Workspace tools",
+  description:
+    "Give the model the tools workspace_create, workspace_list and workspace_patch. They are registered once, when pico starts.",
+  schema: Schema.Boolean,
+  default: false,
+  restart: true,
+} as const;
 
 const tool = (name: string, action: "create" | "list" | "patch"): ToolDefinition => ({
   tool: name,
@@ -38,10 +47,10 @@ const workspacesGroup: ToolGroup = {
 };
 
 export const workspaces = Plugin.define(WorkspacesApi, {
-  settings: Settings,
-  requires: [TranscriptApi],
-  setup: (settings) =>
+  requires: [SettingsApi, TranscriptApi],
+  setup: () =>
     Effect.gen(function* () {
+      yield* Setting.define(toolsSetting);
       const data = yield* Paths.data;
       const store = yield* openStore(data);
       // The sessions whose delete passed this plugin's hook: pico/transcript marks one only after every
@@ -85,12 +94,14 @@ export const workspaces = Plugin.define(WorkspacesApi, {
           ),
         { stage: "extend" },
       );
-      if (settings.tools === true)
-        yield* Hooks.on(
-          ToolsApi.hooks.register,
-          (groups) => Effect.succeed([...groups, workspacesGroup]),
-          { stage: "extend" },
-        );
+      yield* Hooks.on(
+        ToolsApi.hooks.register,
+        (groups) =>
+          Effect.map(Setting.get(toolsSetting), (on) =>
+            on ? [...groups, workspacesGroup] : groups,
+          ),
+        { stage: "extend" },
+      );
       return {
         create: {
           run: ({ name, projects }) =>

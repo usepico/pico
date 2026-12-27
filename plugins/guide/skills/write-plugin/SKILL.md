@@ -104,7 +104,8 @@ export default Plugin.define(CommitsApi, {
 - `context: ["cwd"]` has pico fill `cwd` in, and the model does not see the field. Resolve a relative path the model gives against it: the process's own directory is not the session's.
 - A tool's name must differ from every other tool's: those you have, the deferred ones your system prompt names, and those of the user's other plugins. When the user asks for a name that is taken, give the tool another one and tell the user which.
 - Import `effect` and `@usepico/*` without listing them in `package.json`: they come from the release. `node:` modules and `Bun` are there too. List any other npm package in `dependencies` and run `<home>/bin/pico --home <home> plugins install`.
-- `../../../../packages/host/README.md` has the rules for names, settings in `pico.toml` and what the start checks.
+- `../../../../packages/host/README.md` has the rules for names, the `enabled` key in `pico.toml` and what the start checks.
+- A value the user may change is a setting: require `SettingsApi` from `@usepico/settings/api`, declare it with `Setting.define` in setup, read it with `Setting.get`, and check a new value with `Setting.check`. Keep a constant in your own code instead of a setting. A plugin that reads a value once, such as in a `pico/kernel/started` handler, declares it with `restart: true`. Never keep a secret in a setting: every client can list them.
 
 ### Bring a skill
 
@@ -140,7 +141,7 @@ Run both in one command:
 - Exit 1 lists each plugin that fails the check, with the reason. Fix yours. When only plugins you did not touch are listed, tell the user and run the restart alone.
 - Exit 78 means `<home>/user/pico.toml` is broken. Fix it first: a restart would leave pico stopped.
 
-A clean check is not a running plugin. It runs no plugin code, so it misses settings the plugin refuses, an error thrown while the plugin loads, code that ends the daemon, and a tool name that is taken. Only the restart shows those.
+A clean check is not a running plugin. It runs no plugin code, so it misses an error thrown while the plugin loads, code that ends the daemon, and a tool name that is taken. Only the restart shows those.
 
 When this pico is the one you run in, the restart stops you too, and your run goes on by itself once pico is back:
 

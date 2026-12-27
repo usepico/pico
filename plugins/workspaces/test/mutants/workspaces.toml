@@ -336,16 +336,23 @@ catcher = { test = 'plugins/workspaces/src/request.test.ts', title = "names the 
 [[mutant]]
 id = 'workspaces: the tools are on by default'
 file = 'plugins/workspaces/src/index.ts'
-find = 'if (settings.tools === true)'
-replace = 'if (settings.tools !== false)'
+find = 'on ? [...groups, workspacesGroup] : groups,'
+replace = '[...groups, workspacesGroup],'
+catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are not offered until the setting is saved and pico restarts' }
+
+[[mutant]]
+id = 'workspaces: the tools setting registers nothing'
+file = 'plugins/workspaces/src/index.ts'
+find = 'on ? [...groups, workspacesGroup] : groups,'
+replace = 'groups,'
 catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are one workspaces group of deferred tools' }
 
 [[mutant]]
-id = 'workspaces: tools = true registers nothing'
+id = 'workspaces: the tools setting needs no restart'
 file = 'plugins/workspaces/src/index.ts'
-find = 'if (settings.tools === true)'
-replace = 'if (false)'
-catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are one workspaces group of deferred tools' }
+find = 'restart: true,'
+replace = ''
+catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are not offered until the setting is saved and pico restarts' }
 
 [[mutant]]
 id = 'workspaces: the tools are eager'

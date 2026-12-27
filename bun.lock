@@ -49,6 +49,7 @@
       },
       "devDependencies": {
         "@effect/platform-bun": "catalog:",
+        "@usepico/settings": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "@usepico/ui": "workspace:*",
       },
@@ -112,6 +113,7 @@
         "@usepico/host": "workspace:*",
         "@usepico/pi": "workspace:*",
         "@usepico/server": "workspace:*",
+        "@usepico/settings": "workspace:*",
       },
     },
     "packages/sqlite": {
@@ -175,6 +177,7 @@
       "name": "@usepico/automation",
       "dependencies": {
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/settings": "workspace:*",
         "@usepico/sqlite": "workspace:*",
         "effect": "catalog:",
       },
@@ -200,6 +203,22 @@
         "@usepico/kernel": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/models": "workspace:*",
+        "@usepico/settings": "workspace:*",
+      },
+    },
+    "plugins/automation-ui": {
+      "name": "@usepico/automation-ui",
+      "dependencies": {
+        "@usepico/automation": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "@usepico/ulid": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "@usepico/settings": "workspace:*",
+        "happy-dom": "catalog:",
       },
     },
     "plugins/base": {
@@ -548,6 +567,7 @@
         "@usepico/images": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/models": "workspace:*",
+        "@usepico/settings": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -581,6 +601,7 @@
         "@usepico/kernel-api": "workspace:*",
         "@usepico/relay-channel": "workspace:*",
         "@usepico/server": "workspace:*",
+        "@usepico/settings": "workspace:*",
         "@usepico/sqlite": "workspace:*",
         "@usepico/ulid": "workspace:*",
         "effect": "catalog:",
@@ -684,6 +705,38 @@
       "devDependencies": {
         "@usepico/base": "workspace:*",
         "@usepico/kernel": "workspace:*",
+        "@usepico/settings": "workspace:*",
+      },
+    },
+    "plugins/settings": {
+      "name": "@usepico/settings",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/sqlite": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+      },
+    },
+    "plugins/settings-tools": {
+      "name": "@usepico/settings-tools",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/settings": "workspace:*",
+        "@usepico/tools": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@usepico/images": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/pi": "workspace:*",
+        "@usepico/profiles": "workspace:*",
+        "@usepico/transcript": "workspace:*",
       },
     },
     "plugins/shell": {
@@ -728,6 +781,7 @@
         "@usepico/loop": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/server": "workspace:*",
+        "@usepico/settings": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "effect": "catalog:",
       },
@@ -812,6 +866,7 @@
         "@usepico/images": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/pi": "workspace:*",
+        "@usepico/settings": "workspace:*",
         "electron": "catalog:",
         "happy-dom": "catalog:",
         "playwright": "catalog:",
@@ -868,8 +923,17 @@
         "@usepico/kernel": "workspace:*",
         "@usepico/relay": "workspace:*",
         "@usepico/relay-service": "workspace:*",
+        "@usepico/settings": "workspace:*",
         "@usepico/workspaces": "workspace:*",
         "happy-dom": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/automations": {
+      "name": "@acme/automations",
+      "dependencies": {
+        "@usepico/automation": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "effect": "catalog:",
       },
     },
     "plugins/ui/test/fixtures/bad-ui": {
@@ -1089,6 +1153,20 @@
         "effect": "catalog:",
       },
     },
+    "plugins/unread": {
+      "name": "@usepico/unread",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/sqlite": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "@usepico/models": "workspace:*",
+      },
+    },
     "plugins/usage": {
       "name": "@usepico/usage",
       "dependencies": {
@@ -1112,6 +1190,7 @@
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/sessions": "workspace:*",
+        "@usepico/settings": "workspace:*",
         "@usepico/sqlite": "workspace:*",
         "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
@@ -1191,6 +1270,8 @@
     "vitest": "5.1.2",
   },
   "packages": {
+    "@acme/automations": ["@acme/automations@workspace:plugins/ui/test/fixtures/automations"],
+
     "@acme/bad-ui": ["@acme/bad-ui@workspace:plugins/ui/test/fixtures/bad-ui"],
 
     "@acme/bare-ui": ["@acme/bare-ui@workspace:plugins/ui/test/fixtures/bare-ui"],
@@ -1773,6 +1854,8 @@
 
     "@usepico/automation-tools": ["@usepico/automation-tools@workspace:plugins/automation-tools"],
 
+    "@usepico/automation-ui": ["@usepico/automation-ui@workspace:plugins/automation-ui"],
+
     "@usepico/base": ["@usepico/base@workspace:plugins/base"],
 
     "@usepico/catchwire": ["@usepico/catchwire@https://github.com/usepico/catchwire/releases/download/v0.1.5/usepico-catchwire-0.1.5.tgz", { "bin": { "catchwire": "bin/catchwire.js", "catchwire-command": "bin/catchwire-command.js" } }, "sha512-EWkpkTdUGt+CHJbirw2L5RzcHoMdrXY8fRvS85I+VXmzR6I87G/z0zc31L5MUGWUgG5AUiJWj5UqsMwxpcvZpg=="],
@@ -1849,6 +1932,10 @@
 
     "@usepico/sessions": ["@usepico/sessions@workspace:plugins/sessions"],
 
+    "@usepico/settings": ["@usepico/settings@workspace:plugins/settings"],
+
+    "@usepico/settings-tools": ["@usepico/settings-tools@workspace:plugins/settings-tools"],
+
     "@usepico/shell": ["@usepico/shell@workspace:plugins/shell"],
 
     "@usepico/skills": ["@usepico/skills@workspace:plugins/skills"],
@@ -1874,6 +1961,8 @@
     "@usepico/ui-page": ["@usepico/ui-page@workspace:plugins/ui/page"],
 
     "@usepico/ulid": ["@usepico/ulid@workspace:packages/ulid"],
+
+    "@usepico/unread": ["@usepico/unread@workspace:plugins/unread"],
 
     "@usepico/usage": ["@usepico/usage@workspace:plugins/usage"],
 

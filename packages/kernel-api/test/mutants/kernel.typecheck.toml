@@ -114,8 +114,8 @@ catcher = { test = 'packages/kernel-api/test/types/kernel.type-test.ts', harness
 [[mutant]]
 id = 'kernel-api: (setup, Kernel required) a setup that requires pico/kernel reaches Kernel'
 file = 'packages/kernel-api/src/plugin.ts'
-find = '  ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Uses<Allowed>>;'
-replace = '  ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Granted<Allowed>>;'
+find = '  readonly setup: () => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Uses<Allowed>>;'
+replace = '  readonly setup: () => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Granted<Allowed>>;'
 catcher = { test = 'packages/kernel-api/test/types/kernel.type-test.ts', harness = 'typecheck', lines = [
   '    // @ts-expect-error setup: requiring pico/kernel, a call by name',
 ] }

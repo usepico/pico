@@ -4,6 +4,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
+import { seedSettings } from "@usepico/settings/testing";
 import * as Host from "@usepico/host";
 import { authFile, fakeAnthropic, runCommands, serve } from "@usepico/pi/testing";
 import { built, leftRunning, pico } from "../../test/lifecycle-process.ts";
@@ -78,10 +79,7 @@ describe("pico/shell in a release under pico start, restart and stop", () => {
           expect(stage.exitCode).toBe(0);
           yield* Effect.addFinalizer(() => leftRunning(binaries, home));
           const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
-          yield* writeFile(
-            `${home}/user/pico.toml`,
-            `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n`,
-          );
+          yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
           const env = { ANTHROPIC_BASE_URL: yield* serve(fakeAnthropic(runCommands)) };
           const lifecycle = (command: string) =>
             Effect.gen(function* () {

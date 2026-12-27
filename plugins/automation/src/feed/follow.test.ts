@@ -36,6 +36,8 @@ const shown = (state: Followed | null) =>
     ? "none"
     : `${state.status}: ${state.steps.map((step) => `${step.name}#${step.attempt} ${step.status}`).join(", ")}`;
 
+const lastOf = (reader: { readonly items: Array<Schema.Json> }) => states(reader.items).at(-1);
+
 // Whether the wanted states are among the seen ones, in that order.
 const inOrder = (seen: ReadonlyArray<string>, wanted: ReadonlyArray<string>) => {
   let at = 0;
@@ -48,7 +50,7 @@ describe("pico/automation/follow", () => {
     "names who holds the slot an execution waits for, and shows that it holds it once the first ends",
     () =>
       Effect.gen(function* () {
-        const { pico, quiet } = yield* world();
+        const { pico, quiet, waitFor } = yield* world();
         const { reader, start, hold, release, until, slotted } = yield* pico();
         yield* hold("work-a");
         yield* hold("work-c");
@@ -57,8 +59,8 @@ describe("pico/automation/follow", () => {
         const follow = yield* reader("pico/automation/follow", { execution: nth(2) });
         yield* start(nth(2), "acme/ci/queued", { name: "b", group: "G" });
         yield* slotted(nth(2), "waiting");
-        yield* quiet;
-        const waiting = states(follow.items).at(-1);
+        yield* waitFor(() => lastOf(follow)?.holders[0]?.executions.length === 1);
+        const waiting = lastOf(follow);
         expect(waiting?.slots).toMatchObject([{ group: "G", state: "waiting" }]);
         expect(waiting?.holders).toEqual([
           {
@@ -71,6 +73,13 @@ describe("pico/automation/follow", () => {
         yield* quiet;
         yield* release("work-a");
         yield* until("work-c starts");
+        yield* waitFor(() =>
+          states(follow.items).some(
+            (state) =>
+              state?.slots[0]?.state === "waiting" &&
+              state.holders[0]?.executions.map(({ id }) => id).join() === nth(3),
+          ),
+        );
         yield* quiet;
         expect(
           states(follow.items).some(
@@ -90,8 +99,9 @@ describe("pico/automation/follow", () => {
         ).toBe(true);
         yield* release("work-c");
         yield* until("work-b ends");
+        yield* waitFor(() => lastOf(follow)?.status === "succeeded");
         yield* quiet;
-        const done = states(follow.items).at(-1);
+        const done = lastOf(follow);
         expect(done?.status).toBe("succeeded");
         expect(states(follow.items).some((state) => state?.slots[0]?.state === "held")).toBe(true);
         expect(
@@ -105,13 +115,13 @@ describe("pico/automation/follow", () => {
     "names an execution that holds a slot and waits for a second one of the group as its own holder",
     () =>
       Effect.gen(function* () {
-        const { pico, quiet } = yield* world();
+        const { pico, waitFor } = yield* world();
         const { reader, start, slotted } = yield* pico();
         const follow = yield* reader("pico/automation/follow", { execution: nth(1) });
         yield* start(nth(1), "acme/ci/nests", { name: "a", group: "G" });
         yield* slotted(nth(1), "waiting");
-        yield* quiet;
-        expect(states(follow.items).at(-1)?.holders).toEqual([
+        yield* waitFor(() => lastOf(follow)?.holders[0]?.executions.length === 1);
+        expect(lastOf(follow)?.holders).toEqual([
           { group: "G", executions: [{ id: nth(1), automation: "acme/ci/nests", label: null }] },
         ]);
         yield* follow.close;
@@ -120,7 +130,7 @@ describe("pico/automation/follow", () => {
 
   it.effect("names an execution once when it holds two slots of the group", () =>
     Effect.gen(function* () {
-      const { pico, quiet } = yield* world();
+      const { pico, waitFor } = yield* world();
       const { reader, start, hold, release, until, slotted } = yield* pico({ groups: { G: 2 } });
       yield* hold("work-a");
       yield* start(nth(1), "acme/ci/nests", { name: "a", group: "G" });
@@ -128,8 +138,8 @@ describe("pico/automation/follow", () => {
       const follow = yield* reader("pico/automation/follow", { execution: nth(2) });
       yield* start(nth(2), "acme/ci/queued", { name: "b", group: "G" });
       yield* slotted(nth(2), "waiting");
-      yield* quiet;
-      expect(states(follow.items).at(-1)?.holders).toEqual([
+      yield* waitFor(() => lastOf(follow)?.holders[0]?.executions.length === 1);
+      expect(lastOf(follow)?.holders).toEqual([
         { group: "G", executions: [{ id: nth(1), automation: "acme/ci/nests", label: null }] },
       ]);
       yield* release("work-a");
@@ -141,18 +151,23 @@ describe("pico/automation/follow", () => {
     "shows each state of an execution with two steps, the second failing once, in order",
     () =>
       Effect.gen(function* () {
-        const { pico, quiet } = yield* world();
+        const { pico, quiet, waitFor } = yield* world();
         const { reader, start, hold, release, until } = yield* pico();
         yield* hold("pair-one");
         yield* hold("pair-two");
         yield* start(nth(1), "acme/ci/pair", { name: "p" });
         const follow = yield* reader("pico/automation/follow", { execution: nth(1) });
         yield* until("pair-one starts");
-        yield* quiet;
+        yield* waitFor(() => shown(lastOf(follow) ?? null) === "running: pair-one#1 running");
         yield* release("pair-one");
         yield* until("pair-one ends");
-        yield* quiet;
+        yield* waitFor(
+          () =>
+            shown(lastOf(follow) ?? null) ===
+            "running: pair-one#1 succeeded, two#1 failed, two#2 running",
+        );
         yield* release("pair-two");
+        yield* waitFor(() => lastOf(follow)?.status === "succeeded");
         yield* quiet;
         const seen = states(follow.items).map(shown);
         expect(
@@ -174,18 +189,19 @@ describe("pico/automation/follow", () => {
     "lists the children with their label and status, changes when one starts and ends, and names the parent for a child",
     () =>
       Effect.gen(function* () {
-        const { pico, quiet } = yield* world();
+        const { pico, waitFor } = yield* world();
         const { reader, start, hold, release, until, childOf } = yield* pico();
         yield* hold("run-tests");
         const follow = yield* reader("pico/automation/follow", { execution: nth(1) });
         yield* start(nth(1), "acme/ci/fanout", { name: "f" });
         yield* until("run-tests f-1 starts");
-        yield* quiet;
+        yield* waitFor(() => lastOf(follow)?.children[0]?.status === "running");
         const first = yield* childOf(nth(1));
         const asChild = yield* reader("pico/automation/follow", { execution: first });
         yield* release("run-tests");
         yield* until("run-tests f-2 ends");
-        yield* quiet;
+        yield* waitFor(() => lastOf(follow)?.status === "succeeded");
+        yield* waitFor(() => lastOf(asChild)?.startedBy != null);
         const seen = states(follow.items).map((state) =>
           (state?.children ?? []).map(({ label, status }) => `${label} ${status}`).join(", "),
         );
@@ -213,21 +229,21 @@ describe("pico/automation/follow", () => {
     () =>
       Effect.gen(function* () {
         const its = yield* world();
-        const { pico, quiet, moveTo, now } = its;
+        const { pico, moveTo, now, waitFor } = its;
         const { reader, start, ended } = yield* pico({ retentionDays: 2 });
         const follow = yield* reader("pico/automation/follow", { execution: nth(1) });
-        yield* quiet;
+        yield* waitFor(() => follow.items.length === 1);
         expect(follow.items).toEqual([null]);
         yield* start(nth(1), "acme/tests/run", { sha: "a" });
         yield* ended(nth(1));
-        yield* quiet;
+        yield* waitFor(() => lastOf(follow)?.status === "succeeded");
         expect(
           states(follow.items)
             .map((state) => state?.status ?? null)
             .filter((status, n, all) => status !== all[n - 1]),
         ).toEqual([null, "running", "succeeded"]);
         yield* moveTo(now() + 3 * 86_400_000);
-        yield* Effect.repeat(quiet, { until: () => Effect.succeed(follow.items.at(-1) === null) });
+        yield* waitFor(() => follow.items.at(-1) === null);
         expect(follow.items.at(-1)).toBeNull();
         yield* follow.close;
       }).pipe(Effect.scoped),
@@ -237,28 +253,34 @@ describe("pico/automation/follow", () => {
     "drops the parent of a child that stays when the parent is deleted, in follow and in watch of the child's automation",
     () =>
       Effect.gen(function* () {
-        const { pico, quiet, moveTo, now } = yield* world();
+        const { pico, moveTo, now, waitFor } = yield* world();
         const { reader, start, ended } = yield* pico({ retentionDays: 2 });
         yield* start(nth(1), "acme/ci/beside", { name: "f-1" });
         yield* ended(nth(1));
         const parent = yield* reader("pico/automation/follow", { execution: nth(1) });
-        yield* quiet;
-        const child = states(parent.items).at(-1)?.children[0]?.id ?? "";
+        yield* waitFor(() => lastOf(parent)?.children[0] !== undefined);
+        const child = lastOf(parent)?.children[0]?.id ?? "";
         const asChild = yield* reader("pico/automation/follow", { execution: child });
         const listed = yield* reader("pico/automation/watch", { automation: "acme/tests/run" });
-        yield* quiet;
-        expect(states(asChild.items).at(-1)?.startedBy?.id).toBe(nth(1));
+        yield* waitFor(() => lastOf(asChild)?.startedBy?.id === nth(1) && listed.items.length > 0);
+        expect(lastOf(asChild)?.startedBy?.id).toBe(nth(1));
         yield* moveTo(now() + 1.5 * 86_400_000);
         yield* start(nth(9), "acme/ci/fanout", { name: "f" });
         yield* ended(nth(9));
         yield* moveTo(now() + 1.5 * 86_400_000);
-        yield* Effect.repeat(quiet, { until: () => Effect.succeed(parent.items.at(-1) === null) });
-        yield* quiet;
-        expect(states(asChild.items).at(-1)?.startedBy).toBeNull();
-        const kept = listed.items.at(-1) as unknown as ReadonlyArray<{
-          readonly id: string;
-          readonly parent: string | null;
-        }>;
+        const keptOf = () =>
+          listed.items.at(-1) as unknown as ReadonlyArray<{
+            readonly id: string;
+            readonly parent: string | null;
+          }>;
+        yield* waitFor(
+          () =>
+            parent.items.at(-1) === null &&
+            lastOf(asChild)?.startedBy === null &&
+            keptOf().find((item) => item.id === child)?.parent === null,
+        );
+        expect(lastOf(asChild)?.startedBy).toBeNull();
+        const kept = keptOf();
         expect(kept.find((item) => item.id === child)?.parent).toBeNull();
         yield* parent.close;
         yield* asChild.close;
@@ -279,10 +301,11 @@ describe("pico/automation/follow", () => {
       );
       const { reader, release, until } = yield* its.pico();
       const follow = yield* reader("pico/automation/follow", { execution: nth(1) });
-      yield* its.quiet;
-      expect(shown(states(follow.items).at(-1) ?? null)).toBe("running: pair-one#1 running");
+      yield* its.waitFor(() => follow.items.length > 0);
+      expect(shown(lastOf(follow) ?? null)).toBe("running: pair-one#1 running");
       yield* release("pair-one");
       yield* until("pair-one ends");
+      yield* its.waitFor(() => lastOf(follow)?.status === "succeeded");
       yield* its.quiet;
       expect(
         states(follow.items)

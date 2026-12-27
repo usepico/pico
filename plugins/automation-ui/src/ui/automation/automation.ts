@@ -1,0 +1,197 @@
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as Command from "effect/ui/Command";
+import * as Component from "effect/ui/Component";
+import * as Subscription from "effect/ui/Subscription";
+import * as Html from "effect/ui/html/Html";
+import * as HtmlCommand from "effect/ui/html/HtmlCommand";
+import { Layout } from "@usepico/ui/client";
+import { AutomationPage, ExecutionPage } from "../../api.ts";
+import styles from "../automation.module.css";
+import { type Period, ticks } from "../clock.ts";
+import { away, isAway, isConnected } from "../connection.ts";
+import { Executions, Notice, Overviews, Registry } from "../data.ts";
+import { executionsView } from "./executions.ts";
+import { BarRef, Form, Message, StartRef, type H } from "./message.ts";
+import { StartForm } from "../form/form.ts";
+import { Handover } from "../handover.ts";
+import { pluginOf, shortName } from "../names.ts";
+import { PlaceExecution } from "../open.ts";
+import type { Overview } from "../runs.ts";
+import { icon } from "../icons.ts";
+import { noneShown, Shown, shownTabs } from "../shown.ts";
+import { until, when } from "../time.ts";
+
+export const AutomationView = Html.component({
+  name: "Automation",
+  props: AutomationPage.props,
+  model: Schema.Struct({
+    now: Schema.Int,
+    shown: Shown,
+    form: Form,
+    // The executions of the folded lines that are open: a line stays open while one of them is in it.
+    opened: Schema.Array(Schema.String),
+    // The bar the pointer is over or that has the focus, and the one a Tab reaches.
+    pointed: Schema.NullOr(Schema.String),
+    reach: Schema.NullOr(Schema.String),
+  }),
+  message: Message,
+  queries: {
+    registry: { query: Registry, args: () => ({}) },
+    notice: { query: Notice, args: () => ({}) },
+    overviews: { query: Overviews, args: () => ({}) },
+    executions: { query: Executions, args: ({ props }) => ({ automation: props.automation }) },
+  },
+}).make({
+  init: () => ({ now: 0, shown: noneShown, form: null, opened: [], pointed: null, reach: null }),
+  update: {
+    Ticked: ($, { now }) => $.evolve({ now }),
+    Shown: ($, { shown }) => $.evolve({ shown: () => shown }),
+    OpenedForm: ($) =>
+      $.model.form === null && isAway($.queries.registry)
+        ? $.model
+        : $.model.form === null
+          ? $.evolve({ form: () => ({ no: 1, payload: null }) })
+          : $.evolve({ form: () => null }).run(HtmlCommand.focus(StartRef, () => Component.noop)),
+    HandedOver: ($, { payload }) =>
+      $.evolve({ form: (form) => ({ no: (form?.no ?? 0) + 1, payload }) }),
+    ClosedForm: ($) =>
+      $.evolve({ form: () => null }).run(HtmlCommand.focus(StartRef, () => Component.noop)),
+    StartedExecution: ($, { execution }) =>
+      $.evolve({ form: () => null }).run(
+        PlaceExecution.make({ where: "reuse" }).pipe(
+          Command.map((where) => Message.PlacedExecution({ execution, where })),
+        ),
+      ),
+    ClickedExecution: ($, { execution, where }) =>
+      $.run(
+        PlaceExecution.make({ where }).pipe(
+          Command.map((placed) => Message.PlacedExecution({ execution, where: placed })),
+        ),
+      ),
+    PlacedExecution: ($, { execution, where }) =>
+      $.run(Layout.open(ExecutionPage, { execution }, { where })),
+    ToggledFold: ($, { executions }) =>
+      $.evolve({
+        opened: (all) =>
+          executions.some((id) => all.includes(id))
+            ? all.filter((id) => !executions.includes(id))
+            : [...all, ...executions],
+      }),
+    Pointed: ($, { execution }) => $.evolve({ pointed: execution }),
+    Focused: ($, { execution }) => $.evolve({ pointed: execution, reach: execution }),
+    Moved: ($, { to }) =>
+      $.evolve({ reach: to, pointed: to }).run(
+        HtmlCommand.focus(BarRef.at(to), () => Component.noop),
+      ),
+  },
+  subscriptions: ({ props, queries }) => {
+    const listed = Option.getOrElse(AsyncResult.value(queries.executions), () => []);
+    const overview = Option.getOrUndefined(AsyncResult.value(queries.overviews))?.find(
+      ({ automation }) => automation === props.automation,
+    );
+    const period: Period | null = listed.some(({ status }) => status === "running")
+      ? "1 second"
+      : overview?.next != null
+        ? "10 seconds"
+        : null;
+    return [
+      ...ticks(period, (now) => Message.Ticked({ now })),
+      Subscription.make("tabs", shownTabs.pipe(Stream.map((shown) => Message.Shown({ shown })))),
+      Subscription.make("handover", props.handover ?? "", (id) =>
+        Stream.unwrap(Handover.useSync((handover) => handover.taken(id))).pipe(
+          Stream.map((payload) => Message.HandedOver({ payload })),
+        ),
+      ),
+    ];
+  },
+  view: (h, model) => {
+    const { automation } = h.props;
+    const link = h.queries.registry;
+    const registered = Option.flatMap(AsyncResult.value(link), ({ automations }) =>
+      Option.fromNullishOr(automations.find(({ name }) => name === automation)),
+    );
+    const overview = Option.flatMap(AsyncResult.value(h.queries.overviews), (all) =>
+      Option.fromNullishOr(all.find((each) => each.automation === automation)),
+    );
+    return h.div.class(styles.scroll).children(
+      h.div.class(styles.page).children(
+        away(h, h.queries.notice),
+        h.header.class(styles.title).children(
+          h.div.children(
+            h.h2.children(h.span.children(`${pluginOf(automation)}/`), shortName(automation)),
+            Option.isSome(registered) && h.p.children(registered.value.description),
+          ),
+          registered._tag === "Some" &&
+            h.div.class(styles.acts).children(
+              h.button
+                .ref(StartRef)
+                .class(styles.button)
+                .attrs({
+                  type: "button",
+                  "aria-expanded": model.form === null ? "false" : "true",
+                  "aria-disabled": isConnected(link) ? "false" : "true",
+                })
+                .on("click", Message.OpenedForm())
+                .children(icon(h, "play"), "Start"),
+            ),
+        ),
+        Option.isSome(registered) && schedule(h, registered.value.crons, overview, model.now),
+        model.form !== null &&
+          h.div
+            .key("form")
+            .class(styles.formBox)
+            .children(
+              StartForm(h, {
+                key: `form-${model.form.no}`,
+                props: { automation, payload: model.form.payload },
+                onEmit: {
+                  Started: ({ execution }) => Message.StartedExecution({ execution }),
+                  Closed: () => Message.ClosedForm(),
+                },
+                fallback: () => h.p.class(styles.alert).children("The form is not available"),
+              }),
+            ),
+        AsyncResult.match(h.queries.executions, {
+          onInitial: () => h.p.class(styles.muted).children("Loading…"),
+          onFailure: () =>
+            h.p
+              .class(styles.alert)
+              .attr("role", "alert")
+              .children("The executions could not be read."),
+          onSuccess: ({ value }) => executionsView(h, value, overview, model),
+        }),
+      ),
+    );
+  },
+});
+
+const schedule = (
+  h: H,
+  crons: ReadonlyArray<string>,
+  overview: Option.Option<Overview>,
+  now: number,
+) => {
+  const next = Option.flatMap(overview, ({ next }) => Option.fromNullishOr(next));
+  return h.div.class(styles.meta).children(
+    crons.length === 0
+      ? h.span.children(
+          icon(h, "zap"),
+          "Starts when a session, another automation or you ask for it",
+        )
+      : [
+          h.span.children(
+            icon(h, "clock"),
+            crons.flatMap((cron, nth) => [nth > 0 && "and", h.code.children(cron)]),
+          ),
+          Option.isSome(next) &&
+            h.span.children(
+              "Next ",
+              h.b.children(when(next.value, now)),
+              ` (${until(next.value, now)})`,
+            ),
+        ],
+  );
+};

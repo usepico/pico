@@ -12,7 +12,7 @@ describe("pico/profiles", () => {
       const dir = yield* tempDir;
       const paths = { data: dir, user: dir, homedir: dir };
       const booted = yield* Layer.build(
-        Kernel.layer({ plugins: [{ definition: profiles, settings: {}, paths }] }),
+        Kernel.layer({ plugins: [{ definition: profiles, paths }] }),
       );
       expect(Context.get(booted, Kernel.PluginStatuses).map(({ status }) => status)).toStrictEqual([
         { _tag: "Off", reason: { _tag: "Requires", plugins: ["pico/loop", "pico/tools"] } },

@@ -286,8 +286,7 @@ export class DraftStore extends Context.Service<
         const move = (from: SessionId, to: SessionId) =>
           mover.withPermits(1)(
             Effect.gen(function* () {
-              const head = resolve(from);
-              if (head !== from || held.get(from)?.discarded !== false) return head;
+              if (held.get(from)?.discarded !== false) return resolve(from);
               yield* written;
               const before = held.get(from);
               if (before === undefined) return from;

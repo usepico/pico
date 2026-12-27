@@ -2283,7 +2283,7 @@ id = "page drafts: an image not read yet is stored under the old id of a moved d
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = 'files.set(id, { ...image, session: to })'
 replace = 'files.set(id, image)'
-catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "stores an image whose bytes were not read yet under the new id" }
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "stores an image attached while the move waits for the database under the new id" }
 
 [[mutant]]
 id = "page tab: a tab follows its draft to the id it had"
@@ -2301,8 +2301,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = 
 [[mutant]]
 id = "page drafts: a second move of a draft gives it another id"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
-find = 'head !== from || '
-replace = ''
+find = 'held.get(from)?.discarded !== false'
+replace = 'false'
 catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "is held by the new id alone with its text, start and images, stored in the device database, and answers to the old id" }
 
 [[mutant]]
@@ -2344,7 +2344,7 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "i
 id = "page drafts: the moves of a draft before the window started are told to no one"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = 'PubSub.publishUnsafe(moves, { from, to: draft.session });'
-replace = ''
+replace = 'void from;'
 catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "keeps every id it had, so each of them reaches the draft after two moves and a restart" }
 
 [[mutant]]

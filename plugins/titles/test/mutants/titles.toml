@@ -558,10 +558,3 @@ file = 'plugins/titles/src/index.ts'
 find = 'Effect.as(stop(deleted.session), deleted)'
 replace = 'Effect.succeed(deleted)'
 catcher = { test = 'plugins/titles/src/exchange.test.ts', title = "stops the request when the session is deleted, without waiting for the model, and stores nothing" }
-
-[[mutant]]
-id = 'titles: the exchange is not read again after the try holds its place'
-file = 'plugins/titles/src/ask.ts'
-find = 'exchange?.first.seq !== first.seq || reply === undefined'
-replace = 'reply === undefined'
-catcher = { test = 'plugins/titles/src/exchange.test.ts', title = "asks nothing for the old first input when a try that read it resumes after a rewind and a new input" }

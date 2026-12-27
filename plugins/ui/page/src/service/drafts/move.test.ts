@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
@@ -149,12 +150,21 @@ describe("a draft that moves to another id", () => {
       const window = yield* openDrafts(yield* deviceFile);
       const { drafts } = window;
       const ids = [4, 5, 6].map((n) => SessionId.make(`01KDVDNA006WS0A7AS7VS1T4T${n}`));
-      const reading = yield* Effect.forkChild(Stream.runCollect(Stream.take(drafts.moves, 3)));
+      const gate = yield* Deferred.make<void>();
+      const reading = yield* Effect.forkChild(
+        Stream.runCollect(
+          drafts.moves.pipe(
+            Stream.take(3),
+            Stream.tap(() => Deferred.await(gate)),
+          ),
+        ),
+      );
       yield* Effect.yieldNow;
       for (const [at, from] of [s1, s2, s3].entries()) {
         yield* drafts.begin(from, workspace);
         yield* drafts.move(from, ids[at] ?? s1);
       }
+      yield* Deferred.succeed(gate, undefined);
       expect(yield* Fiber.join(reading)).toStrictEqual([
         { from: s1, to: ids[0] },
         { from: s2, to: ids[1] },
@@ -163,18 +173,23 @@ describe("a draft that moves to another id", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("stores an image whose bytes were not read yet under the new id", () =>
+  it.effect("stores an image attached while the move waits for the database under the new id", () =>
     Effect.gen(function* () {
       const file = yield* deviceFile;
       const window = yield* openDrafts(file);
       yield* window.drafts.begin(s1, workspace);
+      yield* window.written;
+      const busy = yield* Deferred.make<void>();
+      yield* window.sql.withTransaction(Deferred.await(busy)).pipe(Effect.forkScoped);
+      yield* Effect.yieldNow;
+      const moving = yield* Effect.forkChild(window.drafts.move(s1, s2));
+      yield* window.stored;
       const slow = Promise.withResolvers<ArrayBuffer>();
       const image = Object.assign(png("a.png", ""), { arrayBuffer: () => slow.promise });
       const [a] = yield* window.drafts.attach(s1, [image]);
-      const moving = yield* Effect.forkChild(window.drafts.move(s1, s2));
-      yield* window.stored;
-      slow.resolve(new TextEncoder().encode("image a").buffer);
+      yield* Deferred.succeed(busy, undefined);
       expect(yield* Fiber.join(moving)).toBe(s2);
+      slow.resolve(new TextEncoder().encode("image a").buffer);
       yield* window.written;
       yield* window.close;
       const next = yield* openDrafts(file);

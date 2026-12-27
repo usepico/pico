@@ -45,6 +45,10 @@ describe("the Settings page", () => {
           "pico/relay",
           "pico/workspaces",
         ]);
+        expect(page.all("svg").length).toBeGreaterThan(0);
+        expect(
+          page.all("svg").filter((each) => each.getAttribute("aria-hidden") !== "true"),
+        ).toStrictEqual([]);
         expect(page.text()).toContain("Days to keep executions");
         yield* page.type(page.field(retention.key), "30");
         yield* page.click(page.field(`${groups.key}#add`));
@@ -82,6 +86,7 @@ describe("the Settings page", () => {
         yield* page.click(page.field("bar:main"));
         expect(pico.state.saves).toStrictEqual([{ set: {}, reset: [retention.key] }]);
         expect(page.barState()).toBe("Saved");
+        expect(globalThis.sessionStorage.getItem("pico/settings-ui/unsaved")).toBeNull();
         yield* page.type(page.field(retention.key), "5");
         yield* page.click(page.one('button[aria-label^="Undo"]'));
         expect(page.barState()).not.toBe("Unsaved");
@@ -184,6 +189,7 @@ describe("the Settings page", () => {
         yield* page.click(page.field("bar:main"));
         expect(page.barState()).toBe("Saving");
         yield* page.type(page.field(retention.key), "31");
+        expect(page.barState()).toBe("Saving");
         release();
         yield* settled();
         expect((page.field(retention.key) as HTMLInputElement).value).toBe("31");

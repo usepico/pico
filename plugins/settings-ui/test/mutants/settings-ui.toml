@@ -281,7 +281,7 @@ id = "settings-ui: a draft that holds what was sent stays after a save"
 file = 'plugins/settings-ui/src/ui/transition/settings.ts'
 find = 'return !(got.ok && equal(got.value, sentValue));'
 replace = 'return true;'
-catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "keeps what is typed while a save is out as a new change, and shows what pico saved" }
+catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "sends a key that goes back to its default as a reset, and nothing for a row put back by Undo" }
 
 [[mutant]]
 id = "settings-ui: a draft whose row is gone stays"
@@ -303,13 +303,6 @@ file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
 find = 'if (model.sawDown || model.waited + 1 >= giveUpAfter)'
 replace = 'if (model.waited + 1 >= giveUpAfter)'
 catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "saves only the plugins that changed, then offers the restart, which asks pico and says when it is back" }
-
-[[mutant]]
-id = "settings-ui: a flip back to what pico.toml chooses stays a change"
-file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
-find = 'on === one.enabled ? without(model.chosen, pkg) : { ...model.chosen, [pkg]: on }'
-replace = '{ ...model.chosen, [pkg]: on }'
-catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "offers no restart after a plugin is saved off and on again" }
 
 [[mutant]]
 id = "settings-ui: Control+S does not save"

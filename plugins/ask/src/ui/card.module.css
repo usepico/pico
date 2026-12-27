@@ -27,6 +27,7 @@
 
 .count {
   flex: 1;
+  white-space: nowrap;
   text-align: center;
 }
 
@@ -163,13 +164,14 @@
 
 .type {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 8px;
 }
 
 .text {
-  flex: 1;
+  flex: 1 1 9em;
   min-width: 0;
   min-height: 44px;
   padding: 0 6px;
@@ -184,12 +186,13 @@
 }
 
 .hint {
-  flex: 1;
+  flex: 1 1 9em;
   padding: 0 6px;
   font-size: 13px;
 }
 
 .go {
+  margin-left: auto;
   min-width: 44px;
   min-height: 44px;
   padding: 0 14px;

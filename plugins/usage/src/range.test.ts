@@ -13,8 +13,13 @@ import {
 
 const at = (iso: string) => Date.parse(iso);
 
-const days = (rows: ReadonlyArray<{ readonly day?: string; readonly requests: number }>) =>
-  rows.map(({ day, requests }) => [day, requests]);
+const days = (
+  rows: ReadonlyArray<{
+    readonly day?: string;
+    readonly requests: number;
+    readonly usage: { readonly input: number };
+  }>,
+) => rows.map(({ day, requests, usage }) => [day, requests, usage.input]);
 
 describe("pico/usage/report", () => {
   it.effect(
@@ -51,12 +56,12 @@ describe("pico/usage/report", () => {
           }),
         );
         expect(days(answers.vancouver.rows)).toStrictEqual([
-          ["2026-07-15", 1],
-          ["2026-07-16", 3],
+          ["2026-07-15", 1, 1],
+          ["2026-07-16", 3, 14],
         ]);
-        expect(days(answers.utc.rows)).toStrictEqual([["2026-07-16", 4]]);
+        expect(days(answers.utc.rows)).toStrictEqual([["2026-07-16", 4, 15]]);
         expect(answers.defaulted).toStrictEqual(answers.utc);
-        expect(days(answers.fromAtLate.rows)).toStrictEqual([["2026-07-15", 1]]);
+        expect(days(answers.fromAtLate.rows)).toStrictEqual([["2026-07-15", 1, 1]]);
         expect(answers.toAtEarly.rows).toStrictEqual([{ requests: 1, usage: used(1, 0) }]);
         expect(answers.beforeAll.rows).toStrictEqual([]);
       }).pipe(Effect.scoped),

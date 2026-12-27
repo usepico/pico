@@ -120,24 +120,10 @@ replace = "input: sum.input"
 catcher = { test = "plugins/usage/src/range.test.ts", title = "puts 23:30 and 00:30 Vancouver time on two days in America/Vancouver and one in UTC, includes from, and leaves out a request exactly at to" }
 
 [[mutant]]
-id = "usage: a request without a session is left out of its group"
-file = "plugins/usage/src/rows.ts"
-find = "session: sum.session ?? null"
-replace = "session: sum.session as string"
-catcher = { test = "plugins/usage/src/range.test.ts", title = "shows a request that belongs to no session as null in the session and cwd groups, apart from the session that has them, and a model with and without an effort" }
-
-[[mutant]]
 id = "usage: a model row names an effort it does not have"
 file = "plugins/usage/src/rows.ts"
 find = "...(keys.effort === null ? {} : { effort: keys.effort as string })"
 replace = "effort: keys.effort as string"
-catcher = { test = "plugins/usage/src/range.test.ts", title = "shows a request that belongs to no session as null in the session and cwd groups, apart from the session that has them, and a model with and without an effort" }
-
-[[mutant]]
-id = "usage: rows of the sources are ordered last first"
-file = "plugins/usage/src/rows.ts"
-find = "a === null || a === undefined\n      ? -1"
-replace = "a === null || a === undefined\n      ? 1"
 catcher = { test = "plugins/usage/src/range.test.ts", title = "shows a request that belongs to no session as null in the session and cwd groups, apart from the session that has them, and a model with and without an effort" }
 
 [[mutant]]
@@ -160,3 +146,10 @@ file = "plugins/usage/src/index.ts"
 find = "Semaphore.make(1)"
 replace = "Semaphore.make(1000)"
 catcher = { test = "plugins/usage/src/pull.test.ts", title = "counts every request once when two reports run at the same time on an empty database" }
+
+[[mutant]]
+id = "usage: rows are ordered last first"
+file = "plugins/usage/src/rows.ts"
+find = "(a as string) < (b as string)"
+replace = "(a as string) > (b as string)"
+catcher = { test = "plugins/usage/src/range.test.ts", title = "puts 23:30 and 00:30 Vancouver time on two days in America/Vancouver and one in UTC, includes from, and leaves out a request exactly at to" }

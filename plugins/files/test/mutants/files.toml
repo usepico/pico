@@ -1007,3 +1007,17 @@ file = 'plugins/files/src/index.ts'
 find = 'resume: FilesApi.actions.read.name, '
 replace = ''
 catcher = { test = 'plugins/files/src/resume.test.ts', title = 'let a resumed run read again, and never edit or write again' }
+
+[[mutant]]
+id = "files: the readers' text replaces the description the handler received"
+file = 'plugins/files/src/index.ts'
+find = 'each.description ?? FilesApi.actions.read.description,'
+replace = 'FilesApi.actions.read.description,'
+catcher = { test = 'plugins/files/src/readers.test.ts', title = "adds what the readers read to the description it received and leaves edit and write as they came" }
+
+[[mutant]]
+id = "files: the readers' text is added to every tool"
+file = 'plugins/files/src/index.ts'
+find = 'each.tool === "read" && readers.length > 0'
+replace = 'readers.length > 0'
+catcher = { test = 'plugins/files/src/readers.test.ts', title = "adds what the readers read to the description it received and leaves edit and write as they came" }

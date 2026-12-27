@@ -17,7 +17,7 @@ import {
   PluginName,
 } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { called, resultsIn, said, systemIn, toolNamesIn } from "@usepico/pi/testing";
+import { called, resultsIn, said, systemIn, toolNamesIn, toolSchemasIn } from "@usepico/pi/testing";
 import { type ToolDefinition, type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { ask, runEnds, S1, until, untilSleeping, warningsInto, withKernel } from "../test/tools.ts";
 
@@ -445,32 +445,61 @@ describe("the session-tools hook", () => {
     "drops a tool a handler leaves out, and a changed description reaches the request, search and tool_search",
     () =>
       Effect.gen(function* () {
-        const { result, bodies } = yield* withKernel(
-          [[called("call_1", "tool_search", { query: "other" })], [said("好")]],
-          [read.definition, providing("acme/other", ["other"], { mode: "deferred" }).definition],
-          Effect.andThen(ask("find"), until(S1, runEnds(1))),
+        let registered = 0;
+        const { result: found, bodies } = yield* withKernel(
+          [[called("call_1", "tool_search", { query: "deep" })], [said("好")]],
+          [
+            read.definition,
+            providing("acme/keep", ["keep"]).definition,
+            providing("acme/deep", ["deep"], { mode: "deferred" }).definition,
+          ],
+          Effect.gen(function* () {
+            yield* ask("find");
+            yield* until(S1, runEnds(1));
+            return yield* Actions.call(ToolsApi.actions.search, {
+              session: S1,
+              cwd,
+              query: "deep",
+            });
+          }),
           {
-            more: Hooks.on(
-              ToolsApi.hooks["session-tools"],
-              (value) =>
-                Effect.succeed({
-                  ...value,
-                  groups: value.groups.map((group) => ({
-                    ...group,
-                    tools: group.tools.flatMap((tool) =>
-                      tool.tool === "read"
-                        ? []
-                        : [{ ...tool, description: `${tool.description} Edited.` }],
-                    ),
-                  })),
-                }),
-              { stage: "extend" },
+            more: Effect.andThen(
+              Hooks.on(
+                ToolsApi.hooks.register,
+                (groups) => Effect.sync(() => (registered++, groups)),
+                { stage: "extend" },
+              ),
+              Hooks.on(
+                ToolsApi.hooks["session-tools"],
+                (value) =>
+                  Effect.succeed({
+                    ...value,
+                    groups: value.groups.map((group) => ({
+                      ...group,
+                      tools: group.tools.flatMap((tool) =>
+                        tool.tool === "read"
+                          ? []
+                          : [{ ...tool, description: `${tool.description} Edited.` }],
+                      ),
+                    })),
+                  }),
+                { stage: "extend" },
+              ),
             ),
           },
         );
-        expect(result.at(-1)?.kind).toBe("run-end");
-        expect(toolNamesIn(bodies[0])).toStrictEqual(["tool_search", "tool_run"]);
-        expect(resultsIn(bodies[1])[0]?.text).toContain("Runs acme/other. Edited.");
+        expect(
+          toolSchemasIn(bodies[0]).map(({ name, description }) => [name, description]),
+        ).toStrictEqual([
+          ["keep", "Runs acme/keep. Edited."],
+          ["tool_search", expect.any(String)],
+          ["tool_run", expect.any(String)],
+        ]);
+        expect(registered).toBe(1);
+        expect(resultsIn(bodies[1])[0]?.text).toContain("Runs acme/deep. Edited.");
+        expect(found.map(({ name, description }) => [name, description])).toStrictEqual([
+          ["deep", "Runs acme/deep. Edited."],
+        ]);
       }).pipe(Effect.scoped),
   );
 

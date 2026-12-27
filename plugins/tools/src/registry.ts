@@ -196,12 +196,12 @@ export const registryOf = (
         kept.set(tool, { ...registration, text: description ?? registration.tool.description });
     }
   const ordered = [...kept.values()].toSorted((a, b) => byText(a.tool.tool, b.tool.tool));
-  const tools = ordered.map(({ tool, text }): RegisteredTool => ({ ...tool, description: text }));
   const groups = new Map<ToolGroup, Array<RegisteredTool>>();
-  for (const [index, { group }] of ordered.entries()) {
-    const member = tools[index];
-    if (member !== undefined) groups.set(group, [...(groups.get(group) ?? []), member]);
-  }
+  const tools = ordered.map(({ tool, text, group }): RegisteredTool => {
+    const member = { ...tool, description: text };
+    groups.set(group, [...(groups.get(group) ?? []), member]);
+    return member;
+  });
   return {
     registry: {
       tools,

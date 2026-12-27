@@ -827,3 +827,10 @@ file = 'plugins/tools/src/index.ts'
 find = 'Effect.catchTag("HookFailed", () => Effect.succeed([])),'
 replace = ''
 catcher = { test = 'plugins/tools/src/register.test.ts', title = "leaves out only its own tools, with a warning that names it, and the conflict of two other plugins is still found" }
+
+[[mutant]]
+id = 'tools: the register hook runs again for every plugin'
+file = 'plugins/tools/src/index.ts'
+find = 'Effect.forEach(plugins, collect, { concurrency: "unbounded" })'
+replace = 'Effect.forEach([...plugins, ...plugins], collect, { concurrency: "unbounded" })'
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "drops a tool a handler leaves out, and a changed description reaches the request, search and tool_search" }

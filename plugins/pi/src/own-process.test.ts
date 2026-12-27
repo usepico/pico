@@ -316,6 +316,7 @@ describe("pico/pi in a process of its own", () => {
           statuses: [
             { plugin: "pico/images", status: "On" },
             { plugin: "pico/models", status: "On" },
+            { plugin: "pico/settings", status: "On" },
             { plugin: "pico/pi", status: "On" },
             { plugin: "test/later", status: "On" },
           ],

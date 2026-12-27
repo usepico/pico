@@ -85,8 +85,8 @@ type Notify = Effect.Success<ReturnType<typeof loop.setup>>["notify"]["run"];
 // pico/loop, whose notify is what replaced makes of the real one.
 export const replacedNotify = (replaced: (notify: Notify) => Notify): typeof loop => ({
   ...loop,
-  setup: (settings) =>
-    Effect.map(loop.setup(settings), (handlers) => ({
+  setup: () =>
+    Effect.map(loop.setup(), (handlers) => ({
       ...handlers,
       notify: { run: replaced(handlers.notify.run) },
     })),

@@ -139,7 +139,6 @@ type HandlerCheck<Api extends AnyPluginApi, Result> = [keyof Api["actions"]] ext
       };
     };
 
-type SettingsCodec = Schema.Codec<unknown, unknown>;
 type Requires = ReadonlyArray<AnyPluginApi>;
 type IsUnion<T, U = T> = true extends (T extends unknown ? ([U] extends [T] ? false : true) : never)
   ? true
@@ -171,31 +170,17 @@ type RequiresCheck<Req extends Requires> = number extends Req["length"]
 
 type AllowedOf<Api extends AnyPluginApi, Req extends Requires> = Api["name"] | Req[number]["name"];
 
-interface DefineOptions<
-  Settings extends SettingsCodec,
-  Req extends Requires,
-  Allowed extends string,
-  Result,
-> {
+interface DefineOptions<Req extends Requires, Allowed extends string, Result> {
   readonly defaultEnabled?: boolean;
-  readonly settings?: Settings;
   readonly requires?: Req & RequiresCheck<Req>;
-  readonly setup: (
-    settings: Settings["Type"],
-  ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Uses<Allowed>>;
+  readonly setup: () => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Uses<Allowed>>;
 }
 
-interface PluginDefinition<
-  Api extends AnyPluginApi,
-  Settings extends SettingsCodec,
-  Req extends Requires,
-> {
+interface PluginDefinition<Api extends AnyPluginApi, Req extends Requires> {
   readonly api: Api;
   readonly defaultEnabled: boolean;
-  readonly settings: Settings | undefined;
   readonly requires: Req | readonly [];
   readonly setup: DefineOptions<
-    Settings,
     Req,
     AllowedOf<Api, Req>,
     SetupResult<Api, AllowedOf<Api, Req>>
@@ -248,24 +233,21 @@ export const Plugin = {
   },
   define: <
     Api extends AnyPluginApi,
-    Settings extends SettingsCodec = Schema.Struct<{}>,
     const Req extends Requires = readonly [],
     Result extends SetupResult<Api, AllowedOf<Api, Req>> = SetupResult<Api, AllowedOf<Api, Req>>,
   >(
     api: Api & ApiCheck<Api>,
     options: DefineOptions<
-      Settings,
       Req,
       AllowedOf<Api, Req>,
       Result & ExtraCheck<Api, Result> & HandlerCheck<Api, Result>
     >,
-  ): PluginDefinition<Api, Settings, Req> => {
+  ): PluginDefinition<Api, Req> => {
     if (api.name === kernelName)
       throw new Error(`${kernelName} is the kernel's own plugin name; no plugin can define it`);
     return {
       api,
       defaultEnabled: options.defaultEnabled ?? true,
-      settings: options.settings,
       requires: options.requires ?? [],
       setup: options.setup,
     };

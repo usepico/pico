@@ -27,7 +27,7 @@ const success = (output: unknown) => ({ _tag: "Success", output });
 
 describe("pico-runtime daemon with plugins in user/plugins/", () => {
   it.live(
-    "never imports a plugin that pico.toml disables, turns off one whose setting its schema rejects, naming the key, and the plugins that require each, and serves the rest",
+    "never imports a plugin that pico.toml disables or gives a key besides enabled, naming the key, turns off the plugins that require each, and serves the rest",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -45,8 +45,8 @@ describe("pico-runtime daemon with plugins in user/plugins/", () => {
             'limit = "x"',
             row(
               "@acme/plugin-todo",
-              "acme/todo",
-              "off  bad settings: limit: Expected a finite number",
+              "-",
+              "off  unknown key limit: a plugin's table takes only enabled",
             ),
           ],
         ] as const) {
@@ -59,7 +59,7 @@ describe("pico-runtime daemon with plugins in user/plugins/", () => {
             "pico-daemon ready",
             "",
           ]);
-          expect(yield* exists(imported)).toBe(table === 'limit = "x"');
+          expect(yield* exists(imported)).toBe(false);
           const client = yield* clientOf(home);
           expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(success([]));
           yield* daemon.signal("SIGTERM");

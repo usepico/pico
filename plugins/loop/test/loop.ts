@@ -64,8 +64,8 @@ export const watchedModels = Effect.gen(function* () {
   const interrupted = yield* Queue.unbounded<string | undefined>();
   const definition: typeof models.definition = {
     ...models.definition,
-    setup: (settings) =>
-      Effect.map(models.definition.setup(settings), (handlers) => ({
+    setup: () =>
+      Effect.map(models.definition.setup(), (handlers) => ({
         ...handlers,
         reply: {
           run: (input, call) =>
@@ -80,7 +80,7 @@ export const watchedModels = Effect.gen(function* () {
   return { ...models, definition, stubborn, interrupted };
 });
 
-type Models = Pick<Kernel.Enabled, "definition" | "settings">;
+type Models = Pick<Kernel.Enabled, "definition">;
 
 export interface Options {
   readonly dir?: string;
@@ -99,11 +99,9 @@ export const asUi = <A>(models: Models, script: Script<A>, options: Options = {}
   withKernel(
     [
       ["transcript", options.transcript ?? transcript],
-      ["models", models.definition, models.settings],
+      ["models", models.definition],
       ["loop", loop],
-      ...(options.acme === undefined
-        ? []
-        : [["acme", options.acme.definition, options.acme.settings] as const]),
+      ...(options.acme === undefined ? [] : [["acme", options.acme.definition] as const]),
     ],
     script,
     {
@@ -151,7 +149,7 @@ export const acmeNotifier = Effect.gen(function* () {
       );
       return yield* Deferred.await(done);
     });
-  return { plugin: { definition, settings: {} }, as };
+  return { plugin: { definition }, as };
 });
 
 // pico/transcript, except that each read of input entries puts its session in inputReads once it
@@ -164,8 +162,8 @@ export const watchedTranscript = (hold?: InputId) =>
     const release = yield* Deferred.make<void>();
     const definition: typeof transcript = {
       ...transcript,
-      setup: (settings) =>
-        Effect.map(transcript.setup(settings), (handlers) => ({
+      setup: () =>
+        Effect.map(transcript.setup(), (handlers) => ({
           ...handlers,
           read: {
             run: (read, call) =>
@@ -203,8 +201,8 @@ export const holdingTranscript = (
   release: Deferred.Deferred<void>,
 ): typeof transcript => ({
   ...transcript,
-  setup: (settings) =>
-    Effect.map(transcript.setup(settings), (handlers) => ({
+  setup: () =>
+    Effect.map(transcript.setup(), (handlers) => ({
       ...handlers,
       write: {
         run: (write, call) =>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import { seedSettings } from "@usepico/settings/testing";
 import { authFile, fakeAnthropic, said, serve, systemIn } from "@usepico/pi/testing";
 import { built, homeWith } from "../test/lifecycle-process.ts";
 import { sharedRelease } from "../test/release.ts";
@@ -40,8 +41,7 @@ describe("the skill write-plugin in a release", () => {
       Effect.gen(function* () {
         const { home, root, run, status } = yield* homeWith(built, "plain", shared());
         const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
-        const toml = `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n`;
-        yield* writeFile(`${home}/user/pico.toml`, toml);
+        yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
         const provider = fakeAnthropic(() => [said("ok")]);
         const env = { ANTHROPIC_BASE_URL: yield* serve(provider) };
         const release = `${home}/versions/${status().current}`;
@@ -134,10 +134,7 @@ describe("the skill write-plugin in a release", () => {
           ),
         ]);
 
-        yield* writeFile(
-          `${home}/user/pico.toml`,
-          `${toml}[plugins."@usepico/guide"]\nenabled = false\n`,
-        );
+        yield* writeFile(`${home}/user/pico.toml`, `[plugins."@usepico/guide"]\nenabled = false\n`);
         expect((yield* run(["restart"], env)).code).toBe(0);
         expect(yield* skillsIn(1, I2)).toEqual([review]);
       }).pipe(Effect.scoped),

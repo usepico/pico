@@ -4,6 +4,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { AuthStorage } from "@oh-my-pi/pi-ai/auth-storage";
+import { seedSettings, settingsMount } from "@usepico/settings/testing";
 import { piPlugin } from "../index.ts";
 
 export type Block =
@@ -269,9 +270,12 @@ export const authFile = (file: string, key: string, provider = "anthropic") =>
     return file;
   });
 
-// pico/pi, whose requests the fake answers, with an Anthropic API key in dir/agent.db.
+// pico/pi, whose requests the fake answers, with an Anthropic API key in dir/agent.db, mounted
+// with the pico/settings that gives it that file, for a kernel whose directory is dir.
 export const anthropicPi = (fake: ReturnType<typeof fakeAnthropic>, dir: string) =>
-  Effect.map(authFile(`${dir}/agent.db`, "sk-ant-test-0123456789"), (file) => ({
-    definition: piPlugin({ fetch: fake.fetch }),
-    settings: { authFile: file },
-  }));
+  Effect.gen(function* () {
+    const file = yield* authFile(`${dir}/agent.db`, "sk-ant-test-0123456789");
+    yield* seedSettings(`${dir}/settings`, { "pico/pi/authFile": file });
+    const definition = piPlugin({ fetch: fake.fetch });
+    return { definition, mounts: [settingsMount, ["pi", definition]] as const };
+  });

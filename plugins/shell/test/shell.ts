@@ -69,8 +69,8 @@ export const failingFinish = (failures: number) => {
   let left = failures;
   const definition: typeof jobs = {
     ...jobs,
-    setup: (settings) =>
-      Effect.map(jobs.setup(settings), (handlers) => ({
+    setup: () =>
+      Effect.map(jobs.setup(), (handlers) => ({
         ...handlers,
         finish: {
           run: (input, call) =>
@@ -91,8 +91,8 @@ export const lostStart = (losses: number) => {
   let left = losses;
   const definition: typeof jobs = {
     ...jobs,
-    setup: (settings) =>
-      Effect.map(jobs.setup(settings), (handlers) => ({
+    setup: () =>
+      Effect.map(jobs.setup(), (handlers) => ({
         ...handlers,
         start: {
           run: (input, call) =>
@@ -111,8 +111,8 @@ export const lostStart = (losses: number) => {
 export const hangingStart = Effect.map(Deferred.make<void>(), (called) => {
   const definition: typeof jobs = {
     ...jobs,
-    setup: (settings) =>
-      Effect.map(jobs.setup(settings), (handlers) => ({
+    setup: () =>
+      Effect.map(jobs.setup(), (handlers) => ({
         ...handlers,
         start: { run: () => Effect.andThen(Deferred.succeed(called, undefined), Effect.never) },
       })),

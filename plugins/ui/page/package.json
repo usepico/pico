@@ -42,6 +42,7 @@
     "@usepico/kernel": "workspace:*",
     "@usepico/relay": "workspace:*",
     "@usepico/relay-service": "workspace:*",
+    "@usepico/settings": "workspace:*",
     "@usepico/workspaces": "workspace:*",
     "happy-dom": "catalog:"
   }

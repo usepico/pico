@@ -30,7 +30,6 @@ const statusWithout = (missing?: string) =>
     const plugins = [ask, transcript, models, ...beside].map(
       (definition: Enabled["definition"]) => ({
         definition,
-        settings: {},
         paths: { data: dir, user: dir, homedir: dir },
       }),
     );

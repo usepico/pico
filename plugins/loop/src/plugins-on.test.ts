@@ -81,7 +81,7 @@ const printPlugin = () => {
         );
       }),
   });
-  return { plugin: { definition, settings: {} }, cleaned };
+  return { plugin: { definition }, cleaned };
 };
 
 type TakenOut = Effect.Effect<ReadonlyArray<PluginName>, string>;

@@ -63,6 +63,27 @@ describe("switching plugins in pico.toml", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("answers what pico.toml chooses for a table that also holds a stray key", () =>
+    Effect.gen(function* () {
+      const home = yield* tempHome;
+      yield* writeToml(home, `[plugins."${P}"]\nenabled = true\nurl = "x"\n`);
+      const rowOf = (rows: ReadonlyArray<{ readonly package: string }>) =>
+        rows.find((row) => row.package === P);
+      const report = yield* reportOf(home, plugins);
+      expect(statuses(report)[P]).toMatchObject({ _tag: "Off", problem: true });
+      expect(rowOf(report.switches)).toMatchObject({ enabledAtStart: true });
+      const switching = yield* switchingFor(home);
+      expect(rowOf([...(yield* switching.switches)])).toMatchObject({ enabled: true });
+      yield* writeToml(home, `[plugins."${P}"]\nenabled = false\nurl = "x"\n`);
+      const off = yield* switchingFor(home);
+      yield* off.switch({ [P]: true });
+      expect(rowOf([...(yield* off.switches)])).toMatchObject({
+        enabled: true,
+        enabledAtStart: false,
+      });
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("creates pico.toml, and the user folder, with mode 0600 when there is none", () =>
     Effect.gen(function* () {
       const home = yield* tempHome;

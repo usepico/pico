@@ -10,16 +10,23 @@ catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title =
 [[mutant]]
 id = 'automation: the setting retentionDays is ignored'
 file = 'plugins/automation/src/index.ts'
-find = 'runRetention(store, engine, retentionDays)'
-replace = 'runRetention(store, engine, defaultRetentionDays)'
+find = 'Ref.set(days, changed)'
+replace = 'Ref.set(days, defaultRetentionDays)'
+catcher = { test = 'plugins/automation/src/live.test.ts', title = 'retentionDays: deletes nothing when it is saved, and the next daily clean uses it' }
+
+[[mutant]]
+id = 'automation: the setting retentionDays is read once at the start'
+file = 'plugins/automation/src/index.ts'
+find = 'runRetention(store, engine, Ref.get(days))'
+replace = 'runRetention(store, engine, Effect.succeed(defaultRetentionDays))'
 catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'is deleted after as many days as the setting says, while pico runs on' }
 
 [[mutant]]
 id = 'automation: a retention may be 0 or a fraction'
 file = 'plugins/automation/src/index.ts'
-find = 'retentionDays: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0)))'
-replace = 'retentionDays: Schema.optionalKey(Schema.Finite)'
-catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'is a whole number of days above 0' }
+find = 'schema: Schema.Int.check(Schema.isGreaterThan(0)),'
+replace = 'schema: Schema.Finite,'
+catcher = { test = 'plugins/automation/src/live.test.ts', title = 'retentionDays: refuses a number of days that is not a whole number above 0' }
 
 [[mutant]]
 id = 'automation: old executions are deleted only once after a start'
@@ -174,3 +181,17 @@ file = 'plugins/automation/src/retention/store.ts'
 find = 'yield* more;'
 replace = 'yield* more; yield* sql`DELETE FROM cluster_replies`;'
 catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'is deleted once it ended longer ago than the retention, with all that is kept of it' }
+
+[[mutant]]
+id = 'automation: a slot is asked for with the groups of the start'
+file = 'plugins/automation/src/line.ts'
+find = 'store.enterSlot(asked, yield* groups, automations, at)'
+replace = 'store.enterSlot(asked, new Map(), automations, at)'
+catcher = { test = 'plugins/automation/src/live.test.ts', title = 'groups: raised lets waiting executions in at once, lowered takes none away' }
+
+[[mutant]]
+id = 'automation: a raised group does not wake the executions that wait'
+file = 'plugins/automation/src/engine.ts'
+find = 'slotsChanged: freeing(Effect.void),'
+replace = 'slotsChanged: Effect.void,'
+catcher = { test = 'plugins/automation/src/live.test.ts', title = 'groups: raised lets waiting executions in at once, lowered takes none away' }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
+import { seedSettings } from "@usepico/settings/testing";
 import { authFile, called as calling, fakeAnthropic, said, serve } from "@usepico/pi/testing";
 import { row } from "../test/first-party.ts";
 import { runtimeOf, sharedRelease } from "../test/release.ts";
@@ -194,7 +195,7 @@ describe("a user's plugins in user/plugins/", () => {
           off("f", "-", "its module failed to load: boom at load"),
           off("g", "me/g", "its setup failed: no luck"),
           off("h", "-", "loading its module took longer than 10s"),
-          off("i", "me/i", "bad settings: colour: Expected no excess property"),
+          off("i", "-", "unknown key colour: a plugin's table takes only enabled"),
           row("@me/when", "me/when", "on"),
         ]);
         expect(asked).toEqual([]);
@@ -263,10 +264,7 @@ describe("a user's plugins in user/plugins/", () => {
         const home = `${root}/home`;
         yield* written(home, { notes });
         const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
-        yield* writeFile(
-          `${home}/user/pico.toml`,
-          `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n`,
-        );
+        yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
         const provider = fakeAnthropic([
           [calling("toolu_1", "count_sessions", {})],
           [said("There is one.")],

@@ -5,6 +5,8 @@ import * as Option from "effect/Option";
 import type * as PlatformError from "effect/PlatformError";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
+import type { Actions, Uses } from "@usepico/kernel-api";
+import type { SettingsApi } from "@usepico/settings/api";
 import { providerTypeKey } from "@oh-my-pi/pi-ai/auth/blocks";
 import type { ApiKeyResolution, ApiKeyResolver, ResolvedApiKey } from "@oh-my-pi/pi-ai/auth-retry";
 import {
@@ -13,26 +15,30 @@ import {
   SqliteAuthCredentialStore,
 } from "@oh-my-pi/pi-ai/auth-storage";
 import { getOAuthApiKey } from "@oh-my-pi/pi-ai/registry/oauth";
-import packageJson from "../package.json" with { type: "json" };
 import { clear, ownDir } from "./copy-dir.ts";
-
-export const settingsHint = `[plugins."${packageJson.name}"]`;
 
 export type Refusal = "NoCredentials" | "Sealed" | "Expired";
 
 export interface Key {
+  readonly file: string;
   readonly apiKey: ApiKeyResolver;
   readonly refusal: () => Refusal | undefined;
   readonly sent: () => ReadonlyArray<string>;
 }
 
+// The file of the setting authFile, read whenever a call takes its credentials.
+export type AuthFile = Effect.Effect<string, string, Actions | Uses<typeof SettingsApi.name>>;
+
 export interface Credentials {
-  readonly file: string;
-  readonly ready: Effect.Effect<ReadonlySet<string>, string>;
+  readonly ready: Effect.Effect<
+    ReadonlySet<string>,
+    string,
+    Actions | Uses<typeof SettingsApi.name>
+  >;
   readonly key: (
     provider: string,
     options: { readonly sessionId?: string; readonly modelId: string },
-  ) => Effect.Effect<Key, string, Scope.Scope>;
+  ) => Effect.Effect<Key, string, Scope.Scope | Actions | Uses<typeof SettingsApi.name>>;
 }
 
 interface Snapshot {
@@ -154,6 +160,7 @@ const stored = (resolved: ApiKeyResolution): ResolvedApiKey | undefined =>
 // a call that fails for another reason keeps its own failure.
 const keyOf = (
   { storage, refreshes, sealed }: Snapshot,
+  file: string,
   provider: string,
   options: { readonly sessionId?: string; readonly modelId: string },
 ): Key => {
@@ -172,7 +179,7 @@ const keyOf = (
     sent.add(key.apiKey);
     return key;
   };
-  return { apiKey, refusal: () => refusal, sent: () => [...sent] };
+  return { file, apiKey, refusal: () => refusal, sent: () => [...sent] };
 };
 
 // pi-ai's resolver renews an expired login and rotates among keys as it answers, so this reads the
@@ -209,7 +216,7 @@ const readyIn = async ({ storage }: Snapshot): Promise<ReadonlySet<string>> => {
 const missing = "the file does not exist";
 
 export const credentials = (
-  file: string,
+  authFile: AuthFile,
   dir: string,
 ): Effect.Effect<Credentials, PlatformError.PlatformError, Scope.Scope | FileSystem.FileSystem> =>
   Effect.gen(function* () {
@@ -224,25 +231,26 @@ export const credentials = (
       if (!snapshot.latest && snapshot.users === 0) snapshot.storage.close();
     };
 
-    const take = lock.withPermits(1)(
-      Effect.gen(function* () {
-        if (!(yield* fs.exists(file))) return yield* Effect.fail(missing);
-        const bytes = yield* consistentBytes(fs, file);
-        const digest = digestOf(bytes);
-        if (latest?.digest !== digest) {
-          const copy = yield* memoryCopy(fs, bytes, dir);
-          const made = yield* Effect.tryPromise({ try: () => opened(copy), catch: reason });
-          const replaced = latest;
-          latest = { digest, ...made, users: 0, latest: true };
-          if (replaced !== undefined) {
-            replaced.latest = false;
-            retire(replaced);
+    const take = (file: string) =>
+      lock.withPermits(1)(
+        Effect.gen(function* () {
+          if (!(yield* fs.exists(file))) return yield* Effect.fail(missing);
+          const bytes = yield* consistentBytes(fs, file);
+          const digest = digestOf(bytes);
+          if (latest?.digest !== digest) {
+            const copy = yield* memoryCopy(fs, bytes, dir);
+            const made = yield* Effect.tryPromise({ try: () => opened(copy), catch: reason });
+            const replaced = latest;
+            latest = { digest, ...made, users: 0, latest: true };
+            if (replaced !== undefined) {
+              replaced.latest = false;
+              retire(replaced);
+            }
           }
-        }
-        latest.users++;
-        return latest;
-      }).pipe(Effect.mapError((error) => (typeof error === "string" ? error : error.message))),
-    );
+          latest.users++;
+          return latest;
+        }).pipe(Effect.mapError((error) => (typeof error === "string" ? error : error.message))),
+      );
 
     const give = (snapshot: Snapshot) =>
       Effect.sync(() => {
@@ -251,18 +259,21 @@ export const credentials = (
       });
 
     return {
-      file,
-      ready: Effect.acquireUseRelease(
-        take,
-        (snapshot) => Effect.tryPromise({ try: () => readyIn(snapshot), catch: reason }),
-        give,
+      ready: Effect.flatMap(authFile, (file) =>
+        Effect.acquireUseRelease(
+          take(file),
+          (snapshot) => Effect.tryPromise({ try: () => readyIn(snapshot), catch: reason }),
+          give,
+        ),
       ),
       key: (provider, options) =>
-        Effect.acquireRelease(take, give).pipe(
-          Effect.map((snapshot) => keyOf(snapshot, provider, options)),
-          Effect.mapError(
-            (error) =>
-              `cannot read the credentials for ${provider} from ${file}: ${error}${error === missing ? `; log in to ${provider} with omp, or set authFile in ${settingsHint}` : ""}`,
+        Effect.flatMap(authFile, (file) =>
+          Effect.acquireRelease(take(file), give).pipe(
+            Effect.map((snapshot) => keyOf(snapshot, file, provider, options)),
+            Effect.mapError(
+              (error) =>
+                `cannot read the credentials for ${provider} from ${file}: ${error}${error === missing ? `; log in to ${provider} with omp, or set pico/pi/authFile, the path of a login file, in pico's settings` : ""}`,
+            ),
           ),
         ),
     };

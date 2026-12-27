@@ -14,7 +14,7 @@ export const openLine = (
   scope: Scope.Scope,
   store: Store,
   retried: Retried,
-  groups: ReadonlyMap<string, number>,
+  groups: Effect.Effect<ReadonlyMap<string, number>>,
   automations: ReadonlyArray<string>,
 ) => {
   let freed = Deferred.makeUnsafe<void>();
@@ -35,9 +35,10 @@ export const openLine = (
       const { executionId: execution } = instance;
       const attempt = yield* Activity.CurrentAttempt;
       const asked = { execution, name, attempt, group, priority };
-      const enter = Effect.flatMap(Clock.currentTimeMillis, (at) =>
-        store.enterSlot(asked, groups, automations, at),
-      );
+      const enter = Effect.gen(function* () {
+        const at = yield* Clock.currentTimeMillis;
+        return yield* store.enterSlot(asked, yield* groups, automations, at);
+      });
       // After a stop of pico or a suspension the body asks again and needs its place, unless its
       // execution is interrupted: that one is replayed only to undo its steps.
       const leaveLine = Effect.gen(function* () {

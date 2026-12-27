@@ -23,6 +23,8 @@ import {
   type Uses,
 } from "@usepico/kernel-api";
 import { automation } from "@usepico/automation";
+import { settings } from "@usepico/settings";
+import { seedSettings } from "@usepico/settings/testing";
 import { AutomationApi, type Execution } from "@usepico/automation/api";
 import { ci, type CiOptions, tests } from "./acme.ts";
 import { handClock } from "./hand-clock.ts";
@@ -242,17 +244,17 @@ export const booted = (
           for (let n = 0; n < stuck; n++) yield* add(Effect.never);
         }),
     });
-    const all = { automation, tests, odd: strange, ci: ci(options), caller };
+    yield* seedSettings(`${dir}/settings`, {
+      "pico/automation/groups": groups,
+      ...(retentionDays === undefined ? {} : { "pico/automation/retentionDays": retentionDays }),
+    });
+    const all = { settings, automation, tests, odd: strange, ci: ci(options), caller };
     const plugins = yield* Effect.forEach(
       Object.entries(all).filter(([name]) => !off.some((each) => each === name)),
       ([name, definition]) =>
         files((fs) =>
           Effect.as(fs.makeDirectory(`${dir}/${name}`, { recursive: true }), {
             definition,
-            settings:
-              name === "automation"
-                ? { groups, ...(retentionDays === undefined ? {} : { retentionDays }) }
-                : {},
             paths: { data: `${dir}/${name}`, user: dir, homedir: dir },
           }),
         ),

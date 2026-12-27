@@ -50,8 +50,8 @@ const transcriptWith = ({
   afterLookup = Effect.void,
 }: Around): typeof transcript => ({
   ...transcript,
-  setup: (settings) =>
-    Effect.map(transcript.setup(settings), (handlers) => ({
+  setup: () =>
+    Effect.map(transcript.setup(), (handlers) => ({
       ...handlers,
       session: {
         run: (input, call) =>

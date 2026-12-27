@@ -1,4 +1,7 @@
 // Runs pico/models and pico/pi on a real kernel beside a test plugin that calls their actions.
+import { settings } from "@usepico/settings";
+import { SettingsApi } from "@usepico/settings/api";
+import { seedSettings } from "@usepico/settings/testing";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { vi } from "@effect/vitest";
 import { Database } from "bun:sqlite";
@@ -7,7 +10,6 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import { AuthStorage, type OAuthCredential } from "@oh-my-pi/pi-ai/auth-storage";
 import * as Kernel from "@usepico/kernel";
@@ -90,13 +92,19 @@ export interface Started {
   // The providers pico/models collects for a call.
   readonly providers: Effect.Effect<ReadonlyArray<Provider>>;
   readonly piReply: (input: ReplyInput) => Effect.Effect<ReplyOutput, ActionFailed>;
+  // Saves the login file while pico runs, null for the default place.
+  readonly saveAuthFile: (file: string | null) => Effect.Effect<unknown, ActionFailed>;
   // Adds an image to pico/images and answers its reference as an image part.
   readonly keep: (
     data: Uint8Array,
   ) => Effect.Effect<ImageRef & { readonly type: "image" }, ActionFailed>;
 }
 
-type Caller = Actions | Uses<typeof ModelsApi.name | typeof PiApi.name | typeof ImagesApi.name>;
+type Caller =
+  | Actions
+  | Uses<
+      typeof ModelsApi.name | typeof PiApi.name | typeof ImagesApi.name | typeof SettingsApi.name
+    >;
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 
@@ -106,7 +114,7 @@ export const imagesIn = (dir: string) => `${dir}-images/${S1}`;
 const CallerApi = Plugin.api("test/caller", {});
 
 export const startModels = (
-  table: unknown,
+  table: { readonly authFile?: string },
   options: PiOptions & {
     readonly fakeUrl?: string;
     readonly dir?: string;
@@ -119,12 +127,11 @@ export const startModels = (
       ...(options.fakeUrl === undefined ? {} : { fetch: redirectTo(options.fakeUrl) }),
       ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     });
-    const schema = definition.settings;
-    if (schema === undefined) return yield* Effect.die("pico/pi declares no settings");
-    const settings = yield* Schema.decodeUnknownEffect(schema, { onExcessProperty: "error" })(
-      table,
-    );
     const dir = options.dir ?? `${yield* tempDir}/pi`;
+    yield* seedSettings(
+      `${dir}-settings`,
+      Object.fromEntries(Object.entries(table).map(([key, value]) => [`pico/pi/${key}`, value])),
+    );
     const paths = (data: string) => ({
       data,
       user: `${dir}-user`,
@@ -137,7 +144,7 @@ export const startModels = (
     const ready = yield* Deferred.make<Context.Context<Caller>>();
     let collected: ReadonlyArray<Provider> = [];
     const caller = Plugin.define(CallerApi, {
-      requires: [ModelsApi, PiApi, ImagesApi, KernelApi],
+      requires: [ModelsApi, PiApi, ImagesApi, KernelApi, SettingsApi],
       setup: () =>
         Effect.andThen(
           Hooks.on(
@@ -158,13 +165,14 @@ export const startModels = (
     yield* Layer.build(
       Kernel.layer({
         plugins: [
-          { definition: images, settings: {}, paths: paths(`${dir}-images`) },
-          { definition: models, settings: {}, paths: paths(`${dir}-models`) },
-          { definition, settings, paths: paths(dir) },
-          { definition: caller, settings: {}, paths: paths(`${dir}-caller`) },
+          { definition: images, paths: paths(`${dir}-images`) },
+          { definition: models, paths: paths(`${dir}-models`) },
+          { definition: settings, paths: paths(`${dir}-settings`) },
+          { definition, paths: paths(dir) },
+          { definition: caller, paths: paths(`${dir}-caller`) },
           ...(options.beside === undefined
             ? []
-            : [{ definition: options.beside, settings: {}, paths: paths(`${dir}-beside`) }]),
+            : [{ definition: options.beside, paths: paths(`${dir}-beside`) }]),
         ],
       }),
     );
@@ -181,6 +189,11 @@ export const startModels = (
       ),
       reply: (input) =>
         Actions.call(ModelsApi.actions.reply, input).pipe(Effect.provideContext(context)),
+      saveAuthFile: (file) =>
+        Actions.call(SettingsApi.actions.save, {
+          set: { "pico/pi/authFile": file },
+          reset: [],
+        }).pipe(Effect.provideContext(context)),
       piReply: (input) =>
         Actions.call(PiApi.actions.reply, input).pipe(Effect.provideContext(context)),
       keep: (data) =>

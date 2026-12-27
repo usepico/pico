@@ -13,7 +13,7 @@ describe("with the real pico/models", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const seen = yield* asUi(
-          { definition: models, settings: {} },
+          { definition: models },
           Effect.gen(function* () {
             const refused = yield* Effect.result(
               Actions.call(LoopApi.actions.create, {
@@ -50,7 +50,7 @@ describe("with the real pico/models", () => {
           { dir },
         );
         const seen = yield* asUi(
-          { definition: models, settings: {} },
+          { definition: models },
           Effect.gen(function* () {
             const refused = (session: typeof S1) =>
               Effect.map(

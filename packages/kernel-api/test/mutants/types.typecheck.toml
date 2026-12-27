@@ -350,8 +350,8 @@ catcher = { test = 'packages/kernel-api/test/types/requires.type-test.ts', harne
 [[mutant]]
 id = "kernel-api: (setup) setup's services are the handler services [define ignores SetupServices]"
 file = 'packages/kernel-api/src/plugin.ts'
-find = '  ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Uses<Allowed>>;'
-replace = '  ) => Effect.Effect<Result, unknown, import("./handler-services.ts").HandlerServices | Scope.Scope | Uses<Allowed>>;'
+find = '  readonly setup: () => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Uses<Allowed>>;'
+replace = '  readonly setup: () => Effect.Effect<Result, unknown, import("./handler-services.ts").HandlerServices | Scope.Scope | Uses<Allowed>>;'
 catcher = { test = 'packages/kernel-api/test/types/requires.type-test.ts', harness = 'typecheck', lines = [
   '  // @ts-expect-error setup: a call to a declared plugin',
 ] }

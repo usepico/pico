@@ -8,6 +8,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { tempDir } from "@usepico/kernel/testing";
+import { seedSettings } from "@usepico/settings/testing";
 import { authFile, called, fakeAnthropic, type Reply, said, serve } from "@usepico/pi/testing";
 import { connectWith } from "@usepico/server/protocol";
 import { EndpointJson, readFile, writeFile } from "@usepico/ui-page/testing";
@@ -100,8 +101,9 @@ const scripted = (body: unknown, at: number): Reply => {
   return [said(text === "" ? toolDone : replyTo(text))];
 };
 
-// A home of the release, whose pico/pi calls the fake, with extraToml after pico/pi's own table in
-// pico.toml and each fixture that extraToml names in user/plugins/. requests holds what the fake was asked.
+// A home of the release, whose pico/pi calls the fake through the login file saved for it, with
+// extraToml as pico.toml and each fixture that extraToml names in user/plugins/. requests holds what
+// the fake was asked.
 export const picoHomeWith = (extraToml = "") =>
   Effect.gen(function* () {
     const release = yield* FirstParty;
@@ -117,10 +119,8 @@ export const picoHomeWith = (extraToml = "") =>
       for (const each of ["package.json", "src"])
         yield* fs.copy(`${fixtures}/${folder}/${each}`, `${home}/user/plugins/${folder}/${each}`);
     }
-    yield* writeFile(
-      `${home}/user/pico.toml`,
-      `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n${extraToml}`,
-    );
+    yield* writeFile(`${home}/user/pico.toml`, extraToml);
+    yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
     return {
       dir,
       home,

@@ -51,13 +51,13 @@ const main = Effect.gen(function* () {
   yield* Layer.build(
     Kernel.layer({
       plugins: [
-        { definition: transcript, settings: {}, paths: pathsIn(data, "transcript") },
-        { definition: models.definition, settings: {}, paths: pathsIn(data, "models") },
-        { definition: loop, settings: {}, paths: pathsIn(data, "loop") },
-        { definition: tools, settings: {}, paths: pathsIn(data, "tools") },
-        { definition: images, settings: {}, paths: pathsIn(data, "images") },
-        { definition: files, settings: {}, paths: pathsIn(data, "files") },
-        { definition: caller, settings: {}, paths: pathsIn(data, "caller") },
+        { definition: transcript, paths: pathsIn(data, "transcript") },
+        { definition: models.definition, paths: pathsIn(data, "models") },
+        { definition: loop, paths: pathsIn(data, "loop") },
+        { definition: tools, paths: pathsIn(data, "tools") },
+        { definition: images, paths: pathsIn(data, "images") },
+        { definition: files, paths: pathsIn(data, "files") },
+        { definition: caller, paths: pathsIn(data, "caller") },
       ],
     }),
   );

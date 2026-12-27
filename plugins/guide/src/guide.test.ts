@@ -29,7 +29,7 @@ describe("pico/guide", () => {
           ["transcript", transcript],
           ["images", images],
           ["models", models],
-          ["pi", pi.definition, pi.settings],
+          ...pi.mounts,
           ["loop", loop],
           ["tools", tools],
           ["skills", skills],

@@ -4,9 +4,6 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
-import * as Schema from "effect/Schema";
-import * as SchemaIssue from "effect/SchemaIssue";
-import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Host from "@usepico/host";
 import {
   counted,
@@ -55,115 +52,20 @@ describe("pico.toml", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("decodes settings through a codec whose transformation is an effect", () =>
-    Effect.gen(function* () {
-      const Loud = Schema.String.pipe(
-        Schema.decodeTo(
-          Schema.String,
-          SchemaTransformation.transformEffect({
-            decode: (text: string) =>
-              text === ""
-                ? Effect.fail(new SchemaIssue.InvalidValue({ message: "empty" }, text))
-                : Effect.promise(async () => text.toUpperCase()),
-            encode: (text: string) => Effect.succeed(text.toLowerCase()),
-          }),
-        ),
-      );
-      const settings = Schema.Struct({ greeting: Loud });
-      const good = counted({ settings });
-      const { report: goodReport } = yield* reportFor(
-        '[plugins."@usepico/test-counted"]\ngreeting = "hi"\n',
-        [good.plugin],
-      );
-      const bad = counted({ settings });
-      const { report: badReport } = yield* reportFor(
-        '[plugins."@usepico/test-counted"]\ngreeting = ""\n',
-        [bad.plugin],
-      );
-      expect({
-        good: statuses(goodReport),
-        received: good.received(),
-        bad: statuses(badReport),
-      }).toStrictEqual({
-        good: { "@usepico/test-counted": on },
-        received: { greeting: "HI" },
-        bad: { "@usepico/test-counted": off("bad settings: greeting: empty") },
-      });
-    }).pipe(Effect.scoped),
-  );
-
   it.effect(
-    "turns off a plugin whose empty settings struct meets a key without running a codec that never ends",
+    "turns off a plugin whose table has a key besides enabled, naming it, and starts one whose table has enabled alone",
     () =>
       Effect.gen(function* () {
-        const Endless = Schema.String.pipe(
-          Schema.decodeTo(
-            Schema.String,
-            SchemaTransformation.transformEffect({
-              decode: () => Effect.never,
-              encode: (text: string) => Effect.succeed(text),
-            }),
-          ),
-        );
-        const plugin = counted({
-          settings: Schema.Struct({
-            nested: Schema.optionalKey(Schema.Struct({})),
-            endless: Endless,
-          }),
-        });
+        const withUrl = counted();
         const { report } = yield* reportFor(
-          '[plugins."@usepico/test-counted"]\nendless = "x"\n\n[plugins."@usepico/test-counted".nested]\nextra = 1\n',
-          [plugin.plugin],
+          '[plugins."@usepico/test-counted"]\nurl = "wss://x"\n\n[plugins."@usepico/test-plain"]\nenabled = true\n',
+          [withUrl.plugin, plain],
         );
         expect(statuses(report)).toStrictEqual({
-          "@usepico/test-counted": off("bad settings: nested.extra: Expected no excess property"),
-        });
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "turns off a plugin whose settings codec dies, naming the defect, and boots the others",
-    () =>
-      Effect.gen(function* () {
-        const Dying = Schema.String.pipe(
-          Schema.decodeTo(
-            Schema.String,
-            SchemaTransformation.transformEffect({
-              decode: () => Effect.die("decoder died"),
-              encode: (text: string) => Effect.succeed(text),
-            }),
-          ),
-        );
-        const plugin = counted({ settings: Schema.Struct({ greeting: Dying }) });
-        const { report } = yield* reportFor(
-          '[plugins."@usepico/test-counted"]\ngreeting = "hi"\n',
-          [plain, plugin.plugin],
-        );
-        expect(statuses(report)).toStrictEqual({
+          "@usepico/test-counted": off("unknown key url: a plugin's table takes only enabled"),
           "@usepico/test-plain": on,
-          "@usepico/test-counted": off("bad settings: decoder died"),
         });
-        expect(plugin.setups()).toBe(0);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "turns off a plugin whose settings schema throws when it is built, and boots the others",
-    () =>
-      Effect.gen(function* () {
-        const Throwing = Schema.suspend((): Schema.Codec<string> => {
-          throw new Error("schema thunk threw");
-        });
-        const plugin = counted({ settings: Schema.Struct({ greeting: Throwing }) });
-        const { report } = yield* reportFor(
-          '[plugins."@usepico/test-counted"]\ngreeting = "hi"\n',
-          [plain, plugin.plugin],
-        );
-        expect(statuses(report)).toStrictEqual({
-          "@usepico/test-plain": on,
-          "@usepico/test-counted": off("bad settings: schema thunk threw"),
-        });
-        expect(plugin.setups()).toBe(0);
+        expect(withUrl.setups()).toBe(0);
       }).pipe(Effect.scoped),
   );
 

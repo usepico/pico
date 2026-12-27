@@ -99,8 +99,8 @@ describe("a child session", () => {
       const models = yield* scriptedModels;
       const failing: typeof sessions = {
         ...sessions,
-        setup: (settings) =>
-          Effect.map(sessions.setup(settings), (handlers) => ({
+        setup: () =>
+          Effect.map(sessions.setup(), (handlers) => ({
             ...handlers,
             parent: { run: () => ActionFailed.failed("sessions.db is locked") },
           })),

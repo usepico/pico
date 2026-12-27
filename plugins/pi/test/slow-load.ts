@@ -14,6 +14,8 @@ import { Plugin } from "@usepico/kernel-api";
 import { images } from "@usepico/images";
 import { models } from "@usepico/models";
 import { piPlugin } from "@usepico/pi";
+import { settings } from "@usepico/settings";
+import { seedSettings } from "@usepico/settings/testing";
 import { PiApi } from "@usepico/pi/api";
 
 const data = Bun.env.PICO_TEST_DATA_DIR ?? "";
@@ -27,6 +29,7 @@ const later = Plugin.define(LaterApi, {
 });
 
 const main = Effect.gen(function* () {
+  yield* seedSettings(`${data}/settings`, {});
   const loading = yield* Deferred.make<void>();
   const blocked = yield* Deferred.make<void>();
   const pi = piPlugin({
@@ -41,22 +44,22 @@ const main = Effect.gen(function* () {
       plugins: [
         {
           definition: images,
-          settings: {},
           paths: { data: `${data}/images`, user: `${data}/user`, homedir: `${data}/home` },
         },
         {
           definition: models,
-          settings: {},
           paths: { data: `${data}/models`, user: `${data}/user`, homedir: `${data}/home` },
         },
         {
+          definition: settings,
+          paths: { data: `${data}/settings`, user: `${data}/user`, homedir: `${data}/home` },
+        },
+        {
           definition: pi,
-          settings: {},
           paths: { data: `${data}/pi`, user: `${data}/user`, homedir: `${data}/home` },
         },
         {
           definition: later,
-          settings: {},
           paths: { data: `${data}/later`, user: `${data}/user`, homedir: `${data}/home` },
         },
       ],

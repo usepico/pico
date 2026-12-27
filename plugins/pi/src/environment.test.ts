@@ -11,6 +11,8 @@ import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@usepico/kernel-ap
 import { images } from "@usepico/images";
 import { models } from "@usepico/models";
 import { ModelsApi } from "@usepico/models/api";
+import { settings } from "@usepico/settings";
+import { seedSettings } from "@usepico/settings/testing";
 import { piPlugin } from "@usepico/pi";
 import { treeOf } from "../test/tree.ts";
 
@@ -76,27 +78,28 @@ describe("pico/pi", () => {
             ),
         });
         const authFile = `${logins}/agent.db`;
+        yield* seedSettings(`${data}/settings`, { "pico/pi/authFile": authFile });
         yield* Layer.build(
           Kernel.layer({
             plugins: [
               {
                 definition: images,
-                settings: {},
                 paths: { data: `${data}/images`, user: `${data}/user`, homedir: `${data}/home` },
               },
               {
                 definition: models,
-                settings: {},
                 paths: { data: `${data}/models`, user: `${data}/user`, homedir: `${data}/home` },
               },
               {
+                definition: settings,
+                paths: { data: `${data}/settings`, user: `${data}/user`, homedir: `${data}/home` },
+              },
+              {
                 definition: piPlugin({ fetch: (input, init) => send(input, init) }),
-                settings: { authFile },
                 paths: { data: `${data}/pi`, user: `${data}/user`, homedir: `${data}/home` },
               },
               {
                 definition: caller,
-                settings: {},
                 paths: { data: `${data}/caller`, user: `${data}/user`, homedir: `${data}/home` },
               },
             ],

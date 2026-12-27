@@ -14,7 +14,12 @@ describe("settings_list", () => {
   it.effect("lists the settings of every plugin that is on, in order", () =>
     Effect.gen(function* () {
       const seen = yield* calling([["settings_list", {}]]);
-      expect(keys(seen.answers[0]?.text ?? "")).toStrictEqual(["KEYS"]);
+      expect(keys(seen.answers[0]?.text ?? "")).toStrictEqual([
+        "acme/dial/volume",
+        "acme/dial/groups",
+        "acme/dial/tuner",
+        "pico/pi/authFile",
+      ]);
     }).pipe(Effect.scoped),
   );
 

@@ -25,6 +25,54 @@ describe("the page of an execution", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("keeps what earlier lines added when the reader was at the end of the log", () =>
+    Effect.gen(function* () {
+      const { page } = yield* open(state({ status: "running", ended: null }), longLog(1000));
+      const log = page.one("ol[aria-label=Log]") as HTMLElement;
+      const rows = () => page.all("ol[aria-label=Log] li").length;
+      // A browser's layout: each row is 10px high, and the box shows 100px.
+      const proto = (globalThis as unknown as { HTMLElement: { prototype: object } }).HTMLElement
+        .prototype;
+      const index = (row: Element) =>
+        Array.prototype.indexOf.call(row.parentElement?.children, row);
+      const names = ["offsetTop", "offsetHeight", "scrollHeight", "clientHeight"];
+      const originals = names.map((name) => Object.getOwnPropertyDescriptor(proto, name));
+      Object.defineProperties(proto, {
+        offsetTop: {
+          configurable: true,
+          get: function (this: Element) {
+            return index(this) * 10;
+          },
+        },
+        offsetHeight: { configurable: true, get: () => 10 },
+        scrollHeight: {
+          configurable: true,
+          get: function (this: Element) {
+            return this.children.length * 10;
+          },
+        },
+        clientHeight: { configurable: true, get: () => 100 },
+      });
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          names.forEach((name, n) => {
+            const original = originals[n];
+            if (original === undefined) Reflect.deleteProperty(proto, name);
+            else Object.defineProperty(proto, name, original);
+          });
+        }),
+      );
+      yield* scrolledTo(log, 2900);
+      yield* page.click(page.byText("button", "Show earlier lines"));
+      expect(rows()).toBe(800);
+      yield* wait("1 second");
+      yield* scrolledTo(log, log.scrollTop);
+      yield* wait("1 second");
+      expect(rows()).toBe(800);
+      expect(log.dataset["follow"]).toBe("false");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "never draws more than 2,000 lines however often earlier lines are asked for, and the same for newer ones",
     () =>

@@ -308,8 +308,8 @@ catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "draws
 [[mutant]]
 id = 'automation-ui: a log that the user scrolled up is pulled to its end'
 file = 'plugins/automation-ui/src/ui/execution/scrolling.ts'
-find = '''if (row !== null) log.scrollTop = row.offsetTop - held.offset;'''
-replace = '''if (row !== null) log.scrollTop = 0;'''
+find = '''row.offsetTop - held.offset'''
+replace = '''0'''
 catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "follows the newest line only while the log is at its end" }
 
 [[mutant]]
@@ -444,8 +444,8 @@ catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "follows the
 [[mutant]]
 id = 'automation-ui: a log scrolled back to its end is not told to the page'
 file = 'plugins/automation-ui/src/ui/execution/scrolling.ts'
-find = '''if (!follows() && atEnd())'''
-replace = '''if (!follows() && !atEnd())'''
+find = '''if (!follows() && atEnd() && !back)'''
+replace = '''if (!follows() && !atEnd() && !back)'''
 catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "follows the newest line only while the log is at its end" }
 
 [[mutant]]
@@ -646,3 +646,10 @@ file = 'plugins/automation-ui/src/ui/form/fields.ts'
 find = 'const schema = resolve(given, root);'
 replace = 'const schema = given;'
 catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "makes a field for each property whatever $ref and Effect's number make of the schema, and one JSON field for a payload that is no object" }
+
+[[mutant]]
+id = 'automation-ui: a box put back on its line by the page is taken as the reader coming to the end'
+file = 'plugins/automation-ui/src/ui/execution/scrolling.ts'
+find = '''if (!follows() && atEnd() && !back)'''
+replace = '''if (!follows() && atEnd())'''
+catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "keeps what earlier lines added when the reader was at the end" }

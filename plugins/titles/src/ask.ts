@@ -1,5 +1,6 @@
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
@@ -32,7 +33,6 @@ const isDone = ({ kind, data }: Entry) =>
 
 const isRewind = Schema.is(Schema.Struct({ input: Seq }));
 
-// The entries pico/rewind hides: from the input a rewind entry names up to that entry.
 const hiddenIn = (session: SessionId) =>
   Effect.gen(function* () {
     const ranges: Array<{ readonly from: Seq; readonly to: Seq }> = [];
@@ -56,7 +56,6 @@ const hiddenIn = (session: SessionId) =>
 
 type Hidden = Effect.Success<ReturnType<typeof hiddenIn>>;
 
-// The first input that is not a notice and that no rewind hides, which is what the title is of.
 const firstInput = (session: SessionId, hidden: Hidden) =>
   Effect.gen(function* () {
     let after: Seq | undefined;
@@ -78,8 +77,6 @@ const firstInput = (session: SessionId, hidden: Hidden) =>
     }
   });
 
-// The text of the last reply between two seqs, which is what ends a run. It answers the input at seq
-// only when its request saw that input.
 const lastText = (session: SessionId, input: Seq, after: Seq, end: Seq) =>
   Effect.gen(function* () {
     const {
@@ -96,11 +93,9 @@ const lastText = (session: SessionId, input: Seq, after: Seq, end: Seq) =>
     const result = Option.getOrUndefined(decodeResult(last.data));
     if (result?._tag !== "Reply" || result.seen < input) return undefined;
     const text = textOf(result.content);
-    return text.trim() === "" ? undefined : text;
+    return text.trim() === "" ? undefined : { seq: last.seq, text };
   });
 
-// The last reply of the first run after the first input that ended Done, is not hidden and answered it
-// with text.
 const finalReply = (session: SessionId, input: Seq, hidden: Hidden) =>
   Effect.gen(function* () {
     let previous = input;
@@ -114,8 +109,8 @@ const finalReply = (session: SessionId, input: Seq, hidden: Hidden) =>
       });
       for (const end of entries) {
         if (isDone(end) && !hidden(end.seq)) {
-          const text = yield* lastText(session, input, previous, end.seq);
-          if (text !== undefined) return text;
+          const reply = yield* lastText(session, input, previous, end.seq);
+          if (reply !== undefined) return reply;
         }
         previous = end.seq;
       }
@@ -132,14 +127,20 @@ const modelOf = (session: SessionId, settings: Settings) =>
     return "model" in own ? own.model : undefined;
   });
 
-// Writes the title unless the session it was written for is gone: a session made again under its id, or
-// a first input a rewind hides, has another first input, and a write after a Conflict reads the session
-// again.
-const store = (session: SessionId, origin: Seq, title: string) =>
+const exchangeOf = (session: SessionId) =>
+  Effect.gen(function* () {
+    const hidden = yield* hiddenIn(session);
+    const first = yield* firstInput(session, hidden);
+    if (first === undefined) return undefined;
+    return { first, reply: yield* finalReply(session, first.seq, hidden) };
+  });
+
+const store = (session: SessionId, reply: Seq, title: string) =>
   Effect.gen(function* () {
     for (;;) {
       const { last } = yield* read({ session, order: "desc", limit: 1 });
-      if ((yield* firstInput(session, yield* hiddenIn(session)))?.seq !== origin) return;
+      const now = yield* exchangeOf(session);
+      if (now?.reply?.seq !== reply) return;
       const written = yield* Actions.call(TranscriptApi.actions.write, {
         session,
         entries: [newTitle(title)],
@@ -154,17 +155,22 @@ const message = (cause: Cause.Cause<unknown>) => {
   return error instanceof Error ? error.message : String(error);
 };
 
-// A session whose first input a client sent, with no title yet, gets one from its first exchange each
-// time a run ends Done, until one is stored. inflight holds the first input of each session that has a
-// request on its way, so that a second run ending meanwhile asks nothing.
-const attempt = (settings: Settings, inflight: Map<SessionId, Seq>, session: SessionId) =>
+interface Request {
+  readonly first: Seq;
+  readonly fiber: Fiber.Fiber<unknown, unknown>;
+}
+
+const attempt = (settings: Settings, requests: Map<SessionId, Request>, session: SessionId) =>
   Effect.gen(function* () {
     const hidden = yield* hiddenIn(session);
     const first = yield* firstInput(session, hidden);
     const input = first?.input;
     if (first === undefined || input?.from !== ServerApi.name) return;
-    if (inflight.get(session) === first.seq) return;
-    inflight.set(session, first.seq);
+    const self = yield* Effect.fiber;
+    const old = requests.get(session);
+    if (old?.first === first.seq) return;
+    requests.set(session, { first: first.seq, fiber: self });
+    if (old !== undefined) yield* Fiber.interrupt(old.fiber);
     yield* Effect.gen(function* () {
       const {
         entries: [stored],
@@ -184,7 +190,10 @@ const attempt = (settings: Settings, inflight: Map<SessionId, Seq>, session: Ses
             parts: [
               {
                 type: "text",
-                text: requestText({ text: input.text, images: input.images?.length ?? 0 }, reply),
+                text: requestText(
+                  { text: input.text, images: input.images?.length ?? 0 },
+                  reply.text,
+                ),
               },
             ],
           },
@@ -200,11 +209,11 @@ const attempt = (settings: Settings, inflight: Map<SessionId, Seq>, session: Ses
         return yield* Effect.logWarning(
           `pico/titles could not title session ${session}: the model wrote no title`,
         );
-      yield* store(session, first.seq, title);
+      yield* store(session, reply.seq, title);
     }).pipe(
       Effect.ensuring(
         Effect.sync(() => {
-          if (inflight.get(session) === first.seq) inflight.delete(session);
+          if (requests.get(session)?.fiber === self) requests.delete(session);
         }),
       ),
     );
@@ -216,20 +225,18 @@ const attempt = (settings: Settings, inflight: Map<SessionId, Seq>, session: Ses
     ),
   );
 
-// Follows the transcript for as long as pico runs, whatever fails, and gives each run that ends Done its
-// own fiber, so that no request delays another session or a run.
-export const asking = (settings: Settings, scope: Scope.Scope) => {
-  const inflight = new Map<SessionId, Seq>();
+export const titling = (settings: Settings, scope: Scope.Scope) => {
+  const requests = new Map<SessionId, Request>();
   const round = Effect.gen(function* () {
     const tail = yield* Actions.subscribe(TranscriptApi.actions.tail, {});
     yield* tail.pipe(
       Stream.filter(isDone),
       Stream.runForEach(({ session }) =>
-        Effect.forkIn(attempt(settings, inflight, session), scope),
+        Effect.forkIn(attempt(settings, requests, session), scope),
       ),
     );
   }).pipe(Effect.scoped);
-  return round.pipe(
+  const asking = round.pipe(
     Effect.catchCauseIf(
       (cause) => !Cause.hasInterruptsOnly(cause),
       (cause) => Effect.logError(`pico/titles stopped following the transcript: ${message(cause)}`),
@@ -237,4 +244,10 @@ export const asking = (settings: Settings, scope: Scope.Scope) => {
     Effect.andThen(Effect.sleep(everySecond)),
     Effect.forever,
   );
+  const stop = (session: SessionId) =>
+    Effect.suspend(() => {
+      const request = requests.get(session);
+      return request === undefined ? Effect.void : Fiber.interrupt(request.fiber);
+    });
+  return { asking, stop };
 };

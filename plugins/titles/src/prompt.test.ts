@@ -102,6 +102,9 @@ describe("the title a model's answer becomes", () => {
         "Why `snake_case` and *args* fail",
         "`a` and `b`",
         "Fix __init__ of user_name",
+        'Rename "report"',
+        "修复「登录」",
+        '"a" and "b"',
       ])
         expect(yield* titleFor(line)).toBe(line);
     }),

@@ -23,18 +23,37 @@ export const requestText = (
 const fence = /^(```|~~~)/u;
 const marks = /^(?:#{1,6}\s+|[-*+>]\s+|\d+[.)]\s+)/u;
 const around = /^(\*\*|\*|`|~~)((?:(?!\1).)+)\1$/u;
-const quotes = /^["'“”‘’「」『』]+|["'“”‘’「」『』]+$/gu;
+const pairs: ReadonlyArray<readonly [string, string]> = [
+  ['"', '"'],
+  ["'", "'"],
+  ["“", "”"],
+  ["‘", "’"],
+  ["「", "」"],
+  ["『", "』"],
+];
+
+const unquoted = (text: string) => {
+  for (const [open, close] of pairs) {
+    if (!text.startsWith(open)) continue;
+    const rest = text.slice(open.length);
+    if (rest.endsWith(close)) {
+      const inner = rest.slice(0, -close.length);
+      if (!inner.includes(open) && !inner.includes(close)) return inner;
+    }
+    if (!rest.includes(open) && !rest.includes(close)) return rest;
+  }
+  return text;
+};
 
 const lineOf = (line: string) => {
   let text = line.trim();
   for (let stripped = ""; stripped !== text;) {
     stripped = text;
-    text = text.replace(marks, "").replace(around, "$2").replace(quotes, "").trim();
+    text = unquoted(text.replace(marks, "").replace(around, "$2").trim()).trim();
   }
   return text;
 };
 
-// The first line of the model's answer that has text once its Markdown is gone, cut to the title length.
 export const titleFrom = (answer: string): string | null => {
   for (const line of answer.split(/\r\n|[\n\r\u2028\u2029]/u)) {
     if (fence.test(line.trim())) continue;

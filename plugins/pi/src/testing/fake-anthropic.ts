@@ -108,9 +108,12 @@ export const anthropicEvents = (blocks: ReadonlyArray<Block>, usage: Usage = usa
     ["message_stop", { type: "message_stop" }],
   ]);
 
-// Whether a request asks pico/titles for the title of a session, by the first line of its prompt.
+// Whether a request asks pico/titles for the title of a session, by the first line of its system prompt.
 export const asksTitle = (body: unknown) =>
-  JSON.stringify(body).includes("You write the title of a conversation");
+  typeof body === "object" &&
+  body !== null &&
+  "system" in body &&
+  JSON.stringify(body.system).includes("You write the title of a conversation");
 
 // A request that asks for a title is no request of the script: it goes to titleRequests, and the fake
 // answers it with titles, else with no text, so that a session a client sent keeps its first line and

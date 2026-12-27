@@ -24,30 +24,37 @@ const scripted = (body: unknown) => {
     : [said("Let me check the log"), called("toolu_1", "bash", { command: "true" })];
 };
 
-// The conversation's first request waits a while, so that the first line shows before its answer.
-const slowFirst = (fake: ReturnType<typeof fakeAnthropic>, wait: number) => {
-  let first = wait > 0;
+// The conversation's first request waits until open is called, so that the first line shows before its
+// answer.
+const heldFirst = (fake: ReturnType<typeof fakeAnthropic>, held: boolean) => {
+  const gate = Promise.withResolvers<void>();
+  if (!held) gate.resolve();
+  let first = true;
   return {
-    ...fake,
-    fetch: async (...args: Parameters<typeof fake.fetch>) => {
-      if (first) {
-        first = false;
-        await Bun.sleep(wait);
-      }
-      return fake.fetch(...args);
+    fake: {
+      ...fake,
+      fetch: async (...args: Parameters<typeof fake.fetch>) => {
+        if (first) {
+          first = false;
+          await gate.promise;
+        }
+        return fake.fetch(...args);
+      },
     },
+    open: () => gate.resolve(),
   };
 };
 
 const tabTexts = ({ page }: Window) => promise(() => page.locator(".dv-tab").allTextContents());
 
-const homeOf = (wait = 0, settings = "") =>
+const homeOf = (held = false, settings = "") =>
   Effect.gen(function* () {
     const release = yield* FirstParty;
     const dir = yield* tempDir;
     const home = `${dir}/home`;
     const fake = fakeAnthropic(scripted, { titles: () => [said("**Login timeouts**")] });
-    const base = yield* serve(slowFirst(fake, wait));
+    const gate = heldFirst(fake, held);
+    const base = yield* serve(gate.fake);
     const auth = yield* authFile(`${dir}/agent.db`, "sk-ant-test-0123456789");
     yield* (yield* FileSystem.FileSystem).makeDirectory(`${home}/user`, { recursive: true });
     yield* writeFile(
@@ -59,7 +66,7 @@ const homeOf = (wait = 0, settings = "") =>
     const script = yield* scriptOn(home);
     const project = `${dir}/demo`;
     yield* makeDirectory(project);
-    return { home, release, env, daemon, script, project, fake };
+    return { home, release, env, daemon, script, project, fake, open: gate.open };
   }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
 
 const titleEntries = (
@@ -119,7 +126,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "show the first line until the answer, then the model's title, which stays when pico is gone",
     () =>
       Effect.gen(function* () {
-        const { home, daemon, script, project } = yield* homeOf(6_000);
+        const { home, daemon, script, project, open } = yield* homeOf(true);
         const { id: workspace } = (yield* script("pico/workspaces/create", {
           name: "demo",
           projects: [project],
@@ -149,6 +156,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const shots = process.env["TITLES_SHOTS"];
         if (shots !== undefined)
           yield* promise(() => window.page.screenshot({ path: `${shots}/before.png` }));
+        open();
         yield* settled(rowsOf(window), ([demo]) => demo?.[1] === "Login timeouts");
         yield* settled(tabTexts(window), (tabs) =>
           tabs.some((tab) => tab.includes("Login timeouts")),

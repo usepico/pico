@@ -172,14 +172,14 @@ catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'leave their first 
 [[mutant]]
 id = 'titles: a second run that ends while the request is open asks again'
 file = 'plugins/titles/src/ask.ts'
-find = 'if (inflight.get(session) === first.seq) return;'
+find = 'if (old?.first === first.seq) return;'
 replace = ''
 catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'asks once for a session a client started, with its first input and the last text of the run that ended, and stores the answer as the title that every list shows' }
 
 [[mutant]]
 id = 'titles: a try that ended leaves the session blocked'
 file = 'plugins/titles/src/ask.ts'
-find = 'if (inflight.get(session) === first.seq) inflight.delete(session);'
+find = 'if (requests.get(session)?.fiber === self) requests.delete(session);'
 replace = ''
 catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'keeps the first line, logs one line for each try that fails or gets no title, and asks again after the next run that ends Done' }
 
@@ -234,7 +234,7 @@ catcher = { test = 'plugins/titles/src/ask.test.ts', title = "is the session's o
 [[mutant]]
 id = 'titles: a title goes to a session made again under the id'
 file = 'plugins/titles/src/ask.ts'
-find = '(yield* firstInput(session, yield* hiddenIn(session)))?.seq !== origin'
+find = 'now?.reply?.seq !== reply'
 replace = 'false'
 catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'stores nothing in a session made again under the id' }
 
@@ -295,8 +295,8 @@ catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'follows it again a
 [[mutant]]
 id = 'titles: one request holds up the asking for every session'
 file = 'plugins/titles/src/ask.ts'
-find = 'Effect.forkIn(attempt(settings, inflight, session), scope)'
-replace = 'attempt(settings, inflight, session)'
+find = 'Effect.forkIn(attempt(settings, requests, session), scope)'
+replace = 'attempt(settings, requests, session)'
 catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'asks for one session while the request of another is still open' }
 
 [[mutant]]
@@ -351,8 +351,8 @@ catcher = { test = 'plugins/titles/src/prompt.test.ts', title = 'is the first li
 [[mutant]]
 id = 'titles: quotes stay in the title'
 file = 'plugins/titles/src/prompt.ts'
-find = '.replace(around, "$2").replace(quotes, "")'
-replace = '.replace(around, "$2")'
+find = 'text = unquoted(text.replace(marks, "").replace(around, "$2").trim()).trim();'
+replace = 'text = text.replace(marks, "").replace(around, "$2").trim();'
 catcher = { test = 'plugins/titles/src/prompt.test.ts', title = 'is the first line with text once quotes and Markdown around it are gone' }
 
 [[mutant]]
@@ -407,8 +407,8 @@ catcher = { test = 'plugins/titles/src/list.test.ts', title = 'streams a stored 
 [[mutant]]
 id = 'titles: a reply with no text ends the run with no text'
 file = 'plugins/titles/src/ask.ts'
-find = 'return text.trim() === "" ? undefined : text;'
-replace = 'return text;'
+find = 'return text.trim() === "" ? undefined : { seq: last.seq, text };'
+replace = 'return { seq: last.seq, text };'
 catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'does not take the text before a tool call for the final message when the last reply of the run has none' }
 
 [[mutant]]
@@ -433,21 +433,62 @@ replace = 'if (isDone(end)) {'
 catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'takes a run that a rewind of a later input hid as gone, though it ended Done' }
 
 [[mutant]]
-id = 'titles: a title is stored for a first input a rewind hid'
+id = 'titles: a title is stored for a reply that a rewind hid'
 file = 'plugins/titles/src/ask.ts'
-find = 'if ((yield* firstInput(session, yield* hiddenIn(session)))?.seq !== origin) return;'
-replace = 'if ((yield* firstInput(session, () => false))?.seq !== origin) return;'
-catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'stores nothing when the first input is rewound while the request is open' }
+find = 'now?.reply?.seq !== reply'
+replace = 'now === undefined'
+catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'stores nothing when a rewind of a later input hides the run that gave the reply' }
+
+[[mutant]]
+id = 'titles: a new first input leaves the old request on'
+file = 'plugins/titles/src/ask.ts'
+find = 'if (old !== undefined) yield* Fiber.interrupt(old.fiber);'
+replace = ''
+catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'stops the request of a first input a rewind hid when another run ends, so a session has one request' }
+
+[[mutant]]
+id = 'titles: a deleted session keeps its request'
+file = 'plugins/titles/src/index.ts'
+find = 'Effect.as(stop(deleted.session), deleted)'
+replace = 'Effect.succeed(deleted)'
+catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'stops the request when the session is deleted, without waiting for the model, so a session made again under its id gets nothing' }
+
+[[mutant]]
+id = 'titles: a delete waits for the model'
+file = 'plugins/titles/src/ask.ts'
+find = 'return request === undefined ? Effect.void : Fiber.interrupt(request.fiber);'
+replace = 'return request === undefined ? Effect.void : Fiber.await(request.fiber);'
+catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'stops the request when the session is deleted, without waiting for the model, so a session made again under its id gets nothing' }
+
+[[mutant]]
+id = 'titles: a quote that is no pair around the line is taken off'
+file = 'plugins/titles/src/prompt.ts'
+find = 'if (!inner.includes(open) && !inner.includes(close)) return inner;'
+replace = 'return inner;'
+catcher = { test = 'plugins/titles/src/prompt.test.ts', title = 'leaves what is inside the line alone' }
+
+[[mutant]]
+id = 'titles: a lone opening quote stays in the title'
+file = 'plugins/titles/src/prompt.ts'
+find = 'if (!rest.includes(open) && !rest.includes(close)) return rest;'
+replace = ''
+catcher = { test = 'plugins/titles/src/prompt.test.ts', title = 'is the first line with text once quotes and Markdown around it are gone' }
+
+[[mutant]]
+id = 'titles: an opening quote with its partner in the line is taken off'
+file = 'plugins/titles/src/prompt.ts'
+find = 'if (!rest.includes(open) && !rest.includes(close)) return rest;'
+replace = 'return rest;'
+catcher = { test = 'plugins/titles/src/prompt.test.ts', title = 'leaves what is inside the line alone' }
 
 [[mutant]]
 id = 'titles: a stored title is read before the request is claimed'
 file = 'plugins/titles/src/ask.ts'
 find = '''
-    const first = yield* firstInput(session, hidden);
-    const input = first?.input;
-    if (first === undefined || input?.from !== ServerApi.name) return;
-    if (inflight.get(session) === first.seq) return;
-    inflight.set(session, first.seq);
+    const old = requests.get(session);
+    if (old?.first === first.seq) return;
+    requests.set(session, { first: first.seq, fiber: self });
+    if (old !== undefined) yield* Fiber.interrupt(old.fiber);
     yield* Effect.gen(function* () {
       const {
         entries: [stored],
@@ -459,34 +500,33 @@ replace = '''
       entries: [stored],
     } = yield* read({ session, where: kinds(titleKind), limit: 1 });
     if (stored !== undefined) return;
-    const first = yield* firstInput(session, hidden);
-    const input = first?.input;
-    if (first === undefined || input?.from !== ServerApi.name) return;
-    if (inflight.get(session) === first.seq) return;
-    inflight.set(session, first.seq);
+    const old = requests.get(session);
+    if (old?.first === first.seq) return;
+    requests.set(session, { first: first.seq, fiber: self });
+    if (old !== undefined) yield* Fiber.interrupt(old.fiber);
     yield* Effect.gen(function* () {
 '''
-catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'asks once when a second run ends while the first request is on its way' }
+catcher = { test = 'plugins/titles/src/exchange.test.ts', title = "reads the stored title only once it holds the session's request" }
 
 [[mutant]]
 id = 'titles: quotes come off after the Markdown only'
 file = 'plugins/titles/src/prompt.ts'
 find = '''
-    text = text.replace(marks, "").replace(around, "$2").replace(quotes, "").trim();
+    text = unquoted(text.replace(marks, "").replace(around, "$2").trim()).trim();
   }
   return text;
 '''
 replace = '''
     text = text.replace(marks, "").replace(around, "$2").trim();
   }
-  return text.replace(quotes, "").trim();
+  return unquoted(text).trim();
 '''
 catcher = { test = 'plugins/titles/src/prompt.test.ts', title = 'is the first line with text once quotes and Markdown around it are gone' }
 
 [[mutant]]
 id = 'titles: no one asks for a title'
 file = 'plugins/titles/src/index.ts'
-find = '() => Effect.asVoid(Effect.forkIn(asking(settings, scope), scope)),'
+find = '() => Effect.asVoid(Effect.forkIn(asking, scope)),'
 replace = '() => Effect.void,'
 catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'asks once for a session a client started, with its first input and the last text of the run that ended, and stores the answer as the title that every list shows' }
 

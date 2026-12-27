@@ -1,6 +1,7 @@
 {
   "name": "@usepico/base",
   "private": true,
+  "description": "Gives the model pico's base instructions, your working folder and your platform.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

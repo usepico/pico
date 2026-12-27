@@ -1,6 +1,7 @@
 {
   "name": "@usepico/composer-ui",
   "private": true,
+  "description": "Shows the field where you type a message and attach images.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

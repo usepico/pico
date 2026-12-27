@@ -116,8 +116,9 @@ describe("pico/daemon/switch", () => {
           requires: null,
           enabled: false,
           enabledAtStart: false,
+          description: "Shortens what later requests send and keeps notes the model can search.",
         });
-        expect(after[todo]).toMatchObject({ name: null, requires: null });
+        expect(after[todo]).toMatchObject({ name: null, requires: null, description: null });
       }).pipe(Effect.scoped),
     180_000,
   );

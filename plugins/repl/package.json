@@ -1,6 +1,7 @@
 {
   "name": "@usepico/repl",
   "private": true,
+  "description": "Lets the model run TypeScript and keep its variables between runs.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

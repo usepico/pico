@@ -1,6 +1,7 @@
 {
   "name": "@usepico/workspaces",
   "private": true,
+  "description": "Groups sessions by project folder.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

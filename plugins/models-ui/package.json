@@ -1,6 +1,7 @@
 {
   "name": "@usepico/models-ui",
   "private": true,
+  "description": "Shows a session's model and lets you switch it.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

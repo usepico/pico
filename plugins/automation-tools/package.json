@@ -1,6 +1,7 @@
 {
   "name": "@usepico/automation-tools",
   "private": true,
+  "description": "Lets the model list, start, read and stop automations.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

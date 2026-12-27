@@ -1,6 +1,7 @@
 {
   "name": "@usepico/tools",
   "private": true,
+  "description": "Puts the tools of every plugin in front of the model.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

@@ -1,6 +1,7 @@
 {
   "name": "@usepico/tree-ui",
   "private": true,
+  "description": "Shows trees in replies with branches that open and close.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

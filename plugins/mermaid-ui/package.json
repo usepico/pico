@@ -1,6 +1,7 @@
 {
   "name": "@usepico/mermaid-ui",
   "private": true,
+  "description": "Shows mermaid diagrams in replies as pictures.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

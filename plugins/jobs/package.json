@@ -1,6 +1,7 @@
 {
   "name": "@usepico/jobs",
   "private": true,
+  "description": "Runs work in the background and reports back when it ends.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

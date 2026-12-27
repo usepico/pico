@@ -1,6 +1,7 @@
 {
   "name": "@usepico/transcript",
   "private": true,
+  "description": "Stores every session.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

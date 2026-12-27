@@ -1,6 +1,7 @@
 {
   "name": "@usepico/titles",
   "private": true,
+  "description": "Gives each session a short title.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

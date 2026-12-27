@@ -1,6 +1,7 @@
 {
   "name": "@usepico/usage",
   "private": true,
+  "description": "Counts what each model request used.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

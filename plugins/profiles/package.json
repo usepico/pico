@@ -1,6 +1,7 @@
 {
   "name": "@usepico/profiles",
   "private": true,
+  "description": "Limits which tools and plugins a session may use.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

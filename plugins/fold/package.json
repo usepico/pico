@@ -1,6 +1,7 @@
 {
   "name": "@usepico/fold",
   "private": true,
+  "description": "Shortens what later requests send and keeps notes the model can search.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

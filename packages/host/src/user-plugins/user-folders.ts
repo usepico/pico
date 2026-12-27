@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaParser from "effect/SchemaParser";
 import { messageOf } from "../issue-message.ts";
 import { isPackageName } from "../package-name.ts";
+import { describedAs } from "../own-plugins.ts";
 import { parsedJson } from "../parsed-json.ts";
 
 export const userPluginsDir = "user/plugins";
@@ -24,10 +25,14 @@ export interface UserFolder {
   readonly folder: string;
   // The folder again, when its package.json gives no name.
   readonly package: string;
+  readonly description: string | undefined;
   readonly plugin: Result.Result<UserPlugin, string>;
 }
 
-const Named = Schema.Struct({ name: Schema.String });
+const Named = Schema.Struct({
+  name: Schema.String,
+  description: Schema.optionalKey(Schema.Unknown),
+});
 
 const Exports = Schema.Struct({ exports: Schema.Record(Schema.String, Schema.Unknown) });
 
@@ -71,6 +76,7 @@ const readFolder = (path: string, folder: string) =>
     const unnamed = (reason: string): UserFolder => ({
       folder,
       package: folder,
+      description: undefined,
       plugin: Result.fail(reason),
     });
     return yield* Effect.gen(function* () {
@@ -91,12 +97,17 @@ const readFolder = (path: string, folder: string) =>
       if (Result.isFailure(json)) return unnamed(`package.json: ${json.failure}`);
       const named = SchemaParser.decodeUnknownResult(Named)(json.success);
       if (Result.isFailure(named)) return unnamed(`package.json: ${messageOf(named.failure)}`);
-      const { name } = named.success;
+      const { name, description } = named.success;
       if (!isPackageName(name))
         return unnamed(`package.json: "${name}" is not a valid npm package name`);
       const dir = yield* fs.realPath(path).pipe(Effect.mapError((error) => error.message));
       const plugin = yield* Effect.result(pluginIn(dir, json.success));
-      return { folder, package: name, plugin } satisfies UserFolder;
+      return {
+        folder,
+        package: name,
+        description: describedAs(description),
+        plugin,
+      } satisfies UserFolder;
     }).pipe(Effect.catch((reason) => Effect.succeed(unnamed(reason))));
   });
 
@@ -110,6 +121,7 @@ export const userFolders = (home: string) =>
       const row: UserFolder = {
         folder: userPluginsDir,
         package: userPluginsDir,
+        description: undefined,
         plugin: Result.fail(names.failure.message),
       };
       return [row];

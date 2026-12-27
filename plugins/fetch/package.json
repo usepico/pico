@@ -1,6 +1,7 @@
 {
   "name": "@usepico/fetch",
   "private": true,
+  "description": "Lets the model read web pages and other files from the internet.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

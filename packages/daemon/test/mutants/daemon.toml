@@ -489,3 +489,17 @@ file = 'packages/daemon/src/api.ts'
 find = 'input: Schema.Record(Schema.String, Schema.Boolean),'
 replace = 'input: Schema.Record(Schema.String, Schema.String),'
 catcher = { test = 'packages/runtime/src/switch.large.test.ts', harness = 'vitest-large', title = "turns three plugins off in pico.toml with the comments kept, shows each as waiting for a restart until switched back, and the next start has them off as a choice" }
+
+[[mutant]]
+id = 'daemon: switches answers no description'
+file = 'packages/daemon/src/restart.ts'
+find = 'description: row.description ?? null,'
+replace = 'description: null,'
+catcher = { test = 'packages/runtime/src/switch.large.test.ts', harness = 'vitest-large', title = "turns three plugins off in pico.toml with the comments kept, shows each as waiting for a restart until switched back, and the next start has them off as a choice" }
+
+[[mutant]]
+id = 'daemon: switches answers a description that is not a text or null'
+file = 'packages/daemon/src/api.ts'
+find = 'description: Schema.NullOr(Schema.String),'
+replace = 'description: Schema.NullOr(Schema.Number),'
+catcher = { test = 'packages/runtime/src/switch.large.test.ts', harness = 'vitest-large', title = "turns three plugins off in pico.toml with the comments kept, shows each as waiting for a restart until switched back, and the next start has them off as a choice" }

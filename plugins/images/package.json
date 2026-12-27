@@ -1,6 +1,7 @@
 {
   "name": "@usepico/images",
   "private": true,
+  "description": "Keeps the images of a session and lets the model see them.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

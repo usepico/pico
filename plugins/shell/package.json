@@ -1,6 +1,7 @@
 {
   "name": "@usepico/shell",
   "private": true,
+  "description": "Lets the model run shell commands.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

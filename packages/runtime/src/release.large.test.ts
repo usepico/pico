@@ -400,7 +400,7 @@ describe("a release", () => {
         const bundles = yield* Schema.decodeUnknownEffect(Bundles)(listed.output);
         expect(bundles.map(({ plugin }) => plugin).toSorted()).toStrictEqual([
           "pico/ask",
-          ..."automation composer conversation images markdown mermaid models relay tree workspaces"
+          ..."automation composer conversation images markdown mermaid models relay settings tree workspaces"
             .split(" ")
             .map((name) => `pico/${name}-ui`),
         ]);

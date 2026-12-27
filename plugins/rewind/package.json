@@ -1,6 +1,7 @@
 {
   "name": "@usepico/rewind",
   "private": true,
+  "description": "Takes a session back to before one of your messages.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

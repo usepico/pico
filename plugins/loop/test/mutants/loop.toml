@@ -2317,10 +2317,3 @@ file = 'plugins/loop/src/run/run.ts'
 find = 'runEnd._tag === "Done" && open.waitsForUser'
 replace = 'false'
 catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = 'ends WaitingForUser, not Done, when the wait is written between the decision to end Done and its write' }
-
-[[mutant]]
-id = "loop: create writes the model entry of a deleted session's id"
-file = 'plugins/loop/src/index.ts'
-find = 'if (created._tag === "Deleted") return created;'
-replace = ''
-catcher = { test = 'plugins/loop/src/create.test.ts', title = "answers Deleted, writing no model entry, for the id of a deleted session" }

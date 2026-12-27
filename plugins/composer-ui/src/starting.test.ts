@@ -367,6 +367,25 @@ describe("the draft of a session that pico deleted before its first message got 
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "moves the draft when pico deletes the session between the two calls that make it, and sends its message to the new one",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* picoWith([newDraft(s, "hello")]);
+        const { field } = yield* pico.window.show(s);
+        const create = yield* pico.hold("create");
+        pressEnter(field, {});
+        yield* settled(() => pico.calls.includes("create"));
+        yield* pico.remove(s);
+        yield* create;
+        yield* settled(() => pico.sent.length === 1);
+        yield* idle;
+        expect([...pico.sessions.keys()]).toStrictEqual([pico.sent[0]?.session]);
+        expect(pico.sent[0]?.session).not.toBe(s);
+        expect(pico.sent.map(({ text }) => text)).toStrictEqual(["hello"]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("is not sent, and keeps its id, when pico lists no session for it", () =>
     Effect.gen(function* () {
       const id = InputId.make("01KDVDNAZ9GMVY4WD7SY5WV001");

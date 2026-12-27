@@ -3,13 +3,22 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import { SessionId } from "@usepico/transcript/api";
 import { Drafts } from "@usepico/ui/client";
 import { memoryDrafts } from "@usepico/ui/testing";
 import { WorkspaceId } from "@usepico/workspaces/api";
-import { deviceStore, hello, settled, shownIn, showWith, stored } from "../../../test/spaces.ts";
+import {
+  deviceStore,
+  hello,
+  layoutKey,
+  settled,
+  shownIn,
+  showWith,
+  stored,
+} from "../../../test/spaces.ts";
 
 const [old, fresh] = [
   SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1"),
@@ -46,6 +55,10 @@ describe("a tab of a draft that moved to another id", () => {
         ]);
         expect(shownIn(window.container).panels).toStrictEqual([[hello, hello]]);
         yield* stored((json) => json.includes(fresh) && !json.includes(old));
+        const layout = yield* Effect.flatMap(KeyValueStore.KeyValueStore, (store) =>
+          store.get(layoutKey),
+        );
+        expect([layout?.includes(fresh), layout?.includes(old)]).toStrictEqual([true, false]);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

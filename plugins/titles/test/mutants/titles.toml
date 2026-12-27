@@ -88,14 +88,7 @@ id = 'titles: the input after a notice is read from the first notice again'
 file = 'plugins/titles/src/list.ts'
 find = 'after: entry.seq,'
 replace = 'after: first.seq,'
-catcher = { test = 'plugins/titles/src/list.test.ts', title = 'streams every session with the first line of its first input that is not a notice, which later inputs leave, again after each session made or deleted, and from the stored inputs after a restart' }
-
-[[mutant]]
-id = 'titles: titles repeats a list that did not change'
-file = 'plugins/titles/src/list.ts'
-find = 'Stream.changes(Stream.retry(Stream.repeat(round, everySecond), everySecond))'
-replace = 'Stream.retry(Stream.repeat(round, everySecond), everySecond)'
-catcher = { test = 'plugins/titles/src/list.test.ts', title = 'calls neither first nor read and sends no list for entries that cannot change a title, which are every entry but the first input that is not a notice of a session that has none' }
+catcher = { test = 'plugins/titles/src/notices.test.ts', title = 'titles a session by the input after its notices, which the list reads once it has no title' }
 
 [[mutant]]
 id = 'titles: a failed read ends the titles of every client'

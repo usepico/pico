@@ -817,7 +817,7 @@ id = "composer-ui: a Retry after create answered Deleted does not move the draft
 file = 'plugins/composer-ui/src/ui/starting.ts'
 find = 'if (created._tag === "Deleted") return yield* again;'
 replace = ''
-catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "is sent by one Retry as one message of a new session with its image, model and workspace, and the tab that showed it shows it, with nothing about a deletion" }
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "moves the draft when pico deletes the session between the two calls that make it, and sends its message to the new one" }
 
 [[mutant]]
 id = "composer-ui: a Retry after open answered SessionDeleted does not move the draft"

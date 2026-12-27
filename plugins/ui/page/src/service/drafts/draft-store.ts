@@ -293,8 +293,7 @@ export class DraftStore extends Context.Service<
           move: (from, to) =>
             Effect.gen(function* () {
               const each = held.get(from);
-              if (resolve(from) !== from || each === undefined || each.discarded)
-                return resolve(from);
+              if (each === undefined || each.discarded) return resolve(from);
               const moved = { draft: { ...each.draft, session: to, from }, discarded: false };
               held.delete(from);
               held.set(to, moved);

@@ -2269,13 +2269,6 @@ replace = 'if (row.checked === false) item.append(icon("check"));'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 'draws the check of the sidebar shown as an icon after its name, and no check on the others' }
 
 [[mutant]]
-id = "page drafts: a second move of a draft gives it another id"
-file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
-find = 'resolve(from) !== from || '
-replace = ''
-catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "is held by the new id alone with its text, start and images, stored in the device database, and answers to the old id" }
-
-[[mutant]]
 id = "page drafts: a moved draft is stored without the statement that moves it"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = 'unmoved.set(to, unmoved.get(from) ?? from);'

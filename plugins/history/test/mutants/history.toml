@@ -212,7 +212,7 @@ id = 'history: a dropped session keeps its messages'
 file = 'plugins/history/src/store.ts'
 find = 'sql`DELETE FROM messages WHERE session = ${session} AND seq <= ${through} RETURNING seq`,'
 replace = 'sql`SELECT seq FROM messages WHERE session = ${session} AND seq <= ${through}`,'
-catcher = { test = 'plugins/history/src/deleted.test.ts', title = "forgets the messages of a deleted session in search, and read fails for it" }
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "keeps a forgotten session's words in neither index-1.db nor its -wal once a search answers" }
 
 [[mutant]]
 id = 'history: read pages in the opposite order'

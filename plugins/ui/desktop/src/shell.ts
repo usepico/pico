@@ -8,85 +8,132 @@ const contentSecurityPolicy = [
   "connect-src 'self' ws://127.0.0.1:*",
   "style-src 'unsafe-inline'",
   "img-src blob:",
+  "font-src 'self'",
 ].join("; ");
 
-const styles = `
-  :root { color-scheme: light dark; }
+const styles = (id: string) => `
+  @font-face { font-family: "Onest"; src: url("/${id}/onest.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+  @font-face { font-family: "Geist Mono"; src: url("/${id}/geist-mono.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+  :root { color-scheme: light dark; --pico-hover: color-mix(in oklab, var(--foreground) 5%, transparent); --pico-panel-radius: calc(var(--radius) + 4px); --pico-ease: cubic-bezier(0.32, 0.72, 0, 1); --pico-strip: 44px; }
+  *, *::before, *::after { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; overflow: hidden; }
-  body { font: 13px/1.5 var(--font-sans); background: var(--background); color: var(--foreground); display: flex; flex-direction: column; }
+  body { font: 13.5px/1.5 var(--font-sans); -webkit-font-smoothing: antialiased; background: var(--sidebar); color: var(--foreground); display: flex; flex-direction: column; }
   button, input, textarea { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
   #layout { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  #root { border-top: 1px solid var(--border); padding: 2px 8px; font-size: 12px; color: var(--muted-foreground); background: var(--muted); }
-  #root main, #root section { display: flex; gap: 12px; align-items: center; }
-  #root p { margin: 0; }
-  #root button { border: 1px solid var(--border); border-radius: calc(var(--radius) - 2px); background: var(--background); padding: 0 6px; cursor: pointer; }
-  #root [role="alert"] { color: var(--destructive); }
-  .pico-bar { display: flex; gap: 4px; align-items: center; padding: 6px 8px; background: var(--muted); border-bottom: 1px solid var(--border); }
-  .pico-spaces { flex: 1; min-width: 0; display: flex; gap: 4px; align-items: center; }
-  .pico-sidebar-toggle { flex: none; display: flex; padding: 6px; border: 0; background: none; border-radius: calc(var(--radius) - 2px); color: var(--muted-foreground); cursor: pointer; }
-  .pico-sidebar-toggle[hidden] { display: none; }
-  .pico-sidebar-toggle:hover, .pico-sidebar-toggle[aria-pressed="true"] { color: var(--foreground); }
-  .pico-sidebar-toggle::before { content: ""; width: 16px; height: 13px; box-sizing: border-box; border: 1.5px solid; border-radius: 3px; background: linear-gradient(currentColor, currentColor) 3px 0 / 1.5px 100% no-repeat; }
-  .pico-sidebar { height: 100%; display: flex; flex-direction: column; }
-  .pico-sidebar[hidden] { display: none; }
-  .pico-sidebar > .pico-tab { flex: 1; min-height: 0; }
-  .pico-sidebar-name { flex: none; position: relative; box-sizing: border-box; height: var(--dv-tabs-and-actions-container-height); padding: 0 28px 0 12px; border: 0; border-bottom: 1px solid var(--border); background: var(--muted); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-  .pico-sidebar-name::after { content: ""; position: absolute; right: 14px; top: calc(50% - 5px); width: 5px; height: 5px; border: solid var(--muted-foreground); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
-  .pico-space-chips { display: flex; gap: 4px; align-items: center; min-width: 0; padding: 2px; overflow-x: auto; scrollbar-width: none; }
-  .pico-space { flex: none; display: flex; align-items: center; border: 1px solid transparent; border-radius: calc(var(--radius) - 2px); color: var(--muted-foreground); }
-  .pico-space-title, .pico-space-close, .pico-space-add { border: 1px solid transparent; background: none; border-radius: calc(var(--radius) - 2px); padding: 3px 10px; cursor: pointer; }
-  .pico-space-title:hover, .pico-space-close:hover, .pico-space-add:hover { color: var(--foreground); }
-  .pico-space-close { padding: 3px 6px; }
-  .pico-space:has([aria-pressed="true"]) { background: var(--background); border-color: var(--border); color: var(--foreground); }
-  .pico-space-add { flex: none; border: 1px dashed var(--border); padding: 3px 8px; color: var(--muted-foreground); }
-  .pico-drop { outline: 2px dashed var(--ring); outline-offset: 1px; }
-  .pico-docks { flex: 1; min-height: 0; position: relative; }
+  .pico-failure { margin: 16px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--destructive); }
+  .pico-bar { flex: none; height: var(--pico-strip); display: flex; gap: 4px; align-items: center; padding: 0 10px 0 16px; user-select: none; }
+  [data-title-bar="overlay"] .pico-bar { padding-left: env(titlebar-area-x, 16px); -webkit-app-region: drag; }
+  .pico-bar button, .pico-bar .pico-space-chips, .pico-bar .pico-connection { -webkit-app-region: no-drag; }
+  .pico-spaces { min-width: 0; display: flex; gap: 2px; align-items: center; }
+  .pico-icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; display: block; }
+  .pico-sidebar-toggle, .pico-space-add, .pico-panel-add, .pico-panel-close, .pico-space-close { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: calc(var(--radius) - 1px); background: none; color: var(--muted-foreground); cursor: pointer; transition: background-color 0.16s var(--pico-ease), color 0.16s var(--pico-ease), transform 0.16s var(--pico-ease); }
+  .pico-sidebar-toggle:hover, .pico-space-add:hover, .pico-panel-add:hover, .pico-panel-close:hover, .pico-space-close:hover { background: var(--pico-hover); color: var(--foreground); }
+  .pico-sidebar-toggle:active, .pico-space-add:active, .pico-panel-add:active { transform: scale(0.96); }
+  .pico-sidebar-toggle { margin-right: 8px; }
+  .pico-space-chips { min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+  .pico-space { position: relative; flex: none; display: flex; align-items: center; height: 28px; border-radius: var(--radius); color: var(--muted-foreground); font-weight: 500; transition: background-color 0.16s, color 0.16s; }
+  .pico-space:hover { background: var(--pico-hover); color: var(--foreground); }
+  .pico-space:has([aria-pressed="true"]) { background: var(--accent); color: var(--foreground); }
+  .pico-space-title { height: 100%; padding: 0 12px; border: 0; background: none; border-radius: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+  .pico-space-close { position: absolute; right: 2px; top: 4px; width: 20px; height: 20px; border-radius: calc(var(--radius) - 3px); background: color-mix(in oklab, var(--foreground) 9%, var(--sidebar)); opacity: 0; pointer-events: none; }
+  .pico-space-close .pico-icon { width: 13px; height: 13px; }
+  .pico-space:hover .pico-space-close, .pico-space:focus-within .pico-space-close { opacity: 1; pointer-events: auto; }
+  .pico-space-add { margin-left: 2px; }
+  .pico-connection { flex: 1; min-width: 0; margin-left: 12px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--muted-foreground); }
+  .pico-connection-line { display: block; overflow: hidden; text-overflow: ellipsis; animation: pico-late 0s linear 1s backwards; }
+  @keyframes pico-late { from { visibility: hidden; } to { visibility: visible; } }
+  .pico-drop { box-shadow: 0 0 0 2px var(--ring); }
+  .pico-docks { flex: 1; min-height: 0; position: relative; padding: 0 8px 8px 0; }
+  .pico-space-dock { position: absolute; inset: 0 8px 8px 0; }
+  .pico-space-dock[hidden] { display: none; }
   .pico-docks .dockview-theme-light {
     color-scheme: inherit;
     --dv-group-view-background-color: var(--background);
-    --dv-tabs-and-actions-container-background-color: var(--muted);
-    --dv-activegroup-visiblepanel-tab-background-color: var(--background);
-    --dv-activegroup-hiddenpanel-tab-background-color: var(--muted);
-    --dv-inactivegroup-visiblepanel-tab-background-color: var(--background);
-    --dv-inactivegroup-hiddenpanel-tab-background-color: var(--muted);
-    --dv-tab-divider-color: var(--border);
+    --dv-tabs-and-actions-container-background-color: var(--background);
+    --dv-tabs-and-actions-container-height: var(--pico-strip);
+    --dv-tabs-and-actions-container-font-size: 13px;
+    --dv-activegroup-visiblepanel-tab-background-color: var(--accent);
+    --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+    --dv-inactivegroup-visiblepanel-tab-background-color: var(--accent);
+    --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+    --dv-tab-divider-color: transparent;
     --dv-activegroup-visiblepanel-tab-color: var(--foreground);
     --dv-activegroup-hiddenpanel-tab-color: var(--muted-foreground);
-    --dv-inactivegroup-visiblepanel-tab-color: var(--muted-foreground);
+    --dv-inactivegroup-visiblepanel-tab-color: var(--foreground);
     --dv-inactivegroup-hiddenpanel-tab-color: var(--muted-foreground);
-    --dv-separator-border: var(--border);
+    --dv-separator-border: transparent;
     --dv-paneview-header-border-color: var(--border);
     --dv-paneview-active-outline-color: var(--ring);
     --dv-tabs-container-scrollbar-color: var(--muted-foreground);
     --dv-scrollbar-background-color: color-mix(in oklab, var(--foreground) 25%, transparent);
-    --dv-icon-hover-background-color: color-mix(in oklab, var(--foreground) 10%, transparent);
-    --dv-drag-over-background-color: color-mix(in oklab, var(--primary) 20%, transparent);
-    --dv-edge-dock-indicator-color: var(--primary);
+    --dv-icon-hover-background-color: var(--pico-hover);
+    --dv-drag-over-background-color: color-mix(in oklab, var(--ring) 16%, transparent);
+    --dv-drag-over-border-color: var(--ring);
+    --dv-drag-over-border: 1.5px solid var(--ring);
+    --dv-edge-dock-indicator-color: var(--ring);
+    --dv-sash-color: transparent;
+    --dv-active-sash-color: var(--ring);
+    --dv-active-sash-transition-duration: 0.16s;
+    --dv-active-sash-transition-delay: 0.08s;
+    --dv-border-radius: var(--pico-panel-radius);
     --dv-floating-border: 1px solid var(--border);
     --dv-floating-box-shadow: 0 8px 32px color-mix(in oklab, var(--foreground) 12%, transparent);
   }
-  .pico-docks .dv-groupview.dv-active-group > .dv-tabs-and-actions-container .dv-tab.dv-active-tab { box-shadow: inset 0 -2px var(--primary); }
-  .pico-docks .dv-tab { max-width: 220px; }
+  .pico-docks .dv-dockview, .pico-docks .dv-grid-view, .pico-docks .dv-branch-node { background: transparent; }
+  .pico-docks .dv-groupview { background: var(--background); border-radius: var(--pico-panel-radius); overflow: hidden; box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 6%, transparent), 0 1px 3px color-mix(in oklab, var(--foreground) 6%, transparent); }
+  .pico-docks .dv-groupview.dv-edge-group, .pico-docks .dv-groupview.dv-edge-group .dv-content-container { background: transparent; box-shadow: none; border-radius: 0; }
+  .pico-docks .dv-tabs-and-actions-container { padding: 0 8px; height: var(--pico-strip); border: 0; }
+  .pico-docks .dv-tabs-container { gap: 2px; align-items: center; }
+  .pico-docks .dv-tab { height: 30px; max-width: 220px; padding: 0 10px; border-radius: var(--radius); font-size: 13px; transition: color 0.16s, background-color 0.16s; }
+  .pico-docks .dv-groupview:not(.dv-active-group) { --dv-inactivegroup-visiblepanel-tab-color: color-mix(in oklab, var(--foreground) 60%, var(--muted-foreground)); }
+  .pico-docks .dv-tab:hover:not(.dv-active-tab) { background: var(--pico-hover); color: var(--foreground); }
+  .pico-docks .dv-single-tab { --dv-activegroup-visiblepanel-tab-background-color: transparent; --dv-inactivegroup-visiblepanel-tab-background-color: transparent; }
+  .pico-docks .dv-single-tab .dv-tab { max-width: none; font-weight: 500; }
+  .pico-docks .dv-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .pico-docks .dv-default-tab { gap: 7px; }
   .pico-docks .dv-default-tab-content { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .pico-docks .dv-tabs-and-actions-container { border-bottom: 1px solid var(--border); box-sizing: border-box; }
+  .pico-docks .dv-default-tab-action { opacity: 0; width: 20px; height: 20px; margin-right: -4px; display: grid; place-items: center; border-radius: calc(var(--radius) - 3px); transition: opacity 0.16s; }
+  .pico-docks .dv-default-tab-action .dv-svg { width: 13px; height: 13px; }
+  .pico-docks .dv-tab:hover .dv-default-tab-action, .pico-docks .dv-tab:focus-within .dv-default-tab-action { opacity: 1; }
   .pico-docks .dv-view:not(.visible) + .dv-view::before { content: none; }
-  .pico-space-dock { position: absolute; inset: 0; }
-  .pico-space-dock[hidden] { display: none; }
-  .pico-panel-add, .pico-panel-close { border: 0; background: none; height: 100%; padding: 0 8px; cursor: pointer; color: var(--muted-foreground); }
-  .pico-panel-add:hover, .pico-panel-close:hover { color: var(--foreground); }
-  .pico-panel-close[hidden] { display: none; }
-  .pico-tab { height: 100%; overflow: auto; padding: 8px 12px; box-sizing: border-box; }
-  .pico-menu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 200px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; box-sizing: border-box; background: var(--popover); color: var(--popover-foreground); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 4px 16px color-mix(in oklab, var(--foreground) 12%, transparent); }
-  .pico-menu-item { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 5px 8px; border-radius: calc(var(--radius) - 2px); cursor: pointer; }
-  .pico-menu-item:hover, .pico-menu-item:focus { background: var(--accent); color: var(--accent-foreground); outline: none; }
+  .pico-docks .dv-left-actions-container, .pico-docks .dv-right-actions-container { display: flex; align-items: center; height: 100%; }
+  .pico-docks .dv-right-actions-container { position: relative; }
+  .pico-panel-add { margin-left: 4px; }
+  .pico-panel-close { position: absolute; right: 0; top: 50%; translate: 0 -50%; opacity: 0; pointer-events: none; background: var(--background); }
+  .pico-docks .dv-groupview:hover .pico-panel-close, .pico-panel-close:focus-visible { opacity: 1; pointer-events: auto; }
+  .pico-sidebar { height: 100%; display: flex; flex-direction: column; }
+  .pico-sidebar[hidden] { display: none; }
+  .pico-sidebar > .pico-tab { flex: 1; min-height: 0; }
+  .pico-sidebar-head { flex: none; height: var(--pico-strip); display: flex; align-items: center; padding: 0 8px; min-width: 0; }
+  .pico-sidebar-name { display: flex; align-items: center; gap: 5px; max-width: 100%; height: 30px; padding: 0 9px; margin: 0; border: 0; border-radius: var(--radius); background: none; font: inherit; font-weight: 600; text-align: left; white-space: nowrap; }
+  button.pico-sidebar-name { cursor: pointer; transition: background-color 0.16s; }
+  button.pico-sidebar-name:hover, button.pico-sidebar-name[aria-expanded="true"] { background: var(--pico-hover); }
+  .pico-sidebar-name > span { overflow: hidden; text-overflow: ellipsis; }
+  .pico-sidebar-name .pico-icon { width: 14px; height: 14px; color: var(--muted-foreground); }
+  .pico-tab { height: 100%; overflow: auto; padding: 8px 12px; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .pico-menu { position: fixed; inset: auto; margin: 0; padding: 5px; min-width: 200px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; background: var(--popover); color: var(--popover-foreground); border: 0; border-radius: var(--pico-panel-radius); box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent), 0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent); }
+  .pico-menu-item { display: block; width: 100%; text-align: left; border: 0; background: none; height: 32px; padding: 0 9px; border-radius: var(--radius); cursor: pointer; }
+  .pico-menu-item:hover, .pico-menu-item:focus { background: var(--pico-hover); outline: none; }
+  .pico-menu-item:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   .pico-menu-item[role="menuitemradio"] { position: relative; padding-left: 26px; }
   .pico-menu-item[aria-checked="true"]::before { content: "✓"; position: absolute; left: 9px; }
   .pico-menu-problem, .pico-menu-notice, .pico-menu-empty { margin: 4px 8px; max-width: 320px; font-size: 12px; }
   .pico-menu-notice, .pico-menu-empty { color: var(--muted-foreground); }
   .pico-menu-problem { color: var(--destructive); }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; } }
 `;
 
 const here = import.meta.dirname;
+
+const onest = Bun.resolveSync("@fontsource-variable/onest/files/onest-latin-wght-normal.woff2", here);
+const onestLicence = Bun.resolveSync("@fontsource-variable/onest/LICENSE", here);
+const geistMono = Bun.resolveSync(
+  "@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2",
+  here,
+);
+const geistMonoLicence = Bun.resolveSync("@fontsource-variable/geist-mono/LICENSE", here);
 
 const dockviewCss = Bun.resolveSync("dockview/dist/styles/dockview.css", here);
 
@@ -95,7 +142,13 @@ const dockviewCss = Bun.resolveSync("dockview/dist/styles/dockview.css", here);
 export default {
   page: `${here}/page/page.ts`,
   worker,
-  files: { "wa-sqlite.wasm": wasm },
+  files: {
+    "wa-sqlite.wasm": wasm,
+    "onest.woff2": onest,
+    "onest-LICENSE.txt": onestLicence,
+    "geist-mono.woff2": geistMono,
+    "geist-mono-LICENSE.txt": geistMonoLicence,
+  },
   html: async (content) => `<!doctype html>
 <html>
   <head>
@@ -103,11 +156,11 @@ export default {
     <meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy}" />
     <title>pico</title>
     <style>${await Bun.file(dockviewCss).text()}</style>
-    <style>${styles}</style>
+    <style>${styles(content.id)}</style>
 ${content.plugins.map(({ entry }) => `    <link rel="modulepreload" href="/${content.id}/${entry}" />\n`).join("")}  </head>
   <body>
     <div id="layout"></div>
-    <div id="root"></div>
+    <div id="root" class="pico-connection" role="status"></div>
     <script type="application/json" id="content">${JSON.stringify(content).replaceAll("<", "\\u003c")}</script>
     <script type="module" src="/${content.id}/page.js"></script>
   </body>

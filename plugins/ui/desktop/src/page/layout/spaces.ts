@@ -31,14 +31,15 @@ const firstFree = (titles: ReadonlyArray<string>) => {
   return `Space ${n}`;
 };
 
-// The window's Spaces, a strip to switch, add, close and drop tabs on them, the controls of their
-// sidebars, and the Layout.open requests of plugin components carried out in the current Space, in
+// The window's Spaces, a strip to switch, add, close and drop tabs on them, with status at its end, the
+// controls of their sidebars, and the Layout.open requests of plugin components carried out in the current Space, in
 // order. Every change is saved to the device database, and the saved layout is shown at start. shown gets
 // the tabs from then on.
 export const showLayout = (
   container: HTMLElement,
   requests: Queue.Dequeue<OpenRequest>,
   shown: PubSub.PubSub<ShownTabs>,
+  status: HTMLElement,
 ) =>
   Effect.gen(function* () {
     const roots = yield* makeTabRoots;
@@ -97,7 +98,7 @@ export const showLayout = (
       newId: () => newId("tab"),
       changed: save,
     });
-    bar.append(sidebars.button, strip);
+    bar.append(sidebars.button, strip, status);
 
     // A tab's content leaves with the last Space that holds it; a tab moved between Spaces is held
     // again by the time this runs.

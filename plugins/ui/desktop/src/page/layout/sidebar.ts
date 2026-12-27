@@ -2,6 +2,7 @@ import type { IContentRenderer, IDockviewPanel, SerializedDockview } from "dockv
 import * as Option from "effect/Option";
 import { element } from "@usepico/ui-page/element";
 import { decodeTab, type Tab } from "@usepico/ui-page/tab";
+import { icon } from "./icons.ts";
 import type { Space } from "./space.ts";
 
 // A Space's sidebar is dockview's left edge group, which keeps its width in pixels. It holds one
@@ -15,7 +16,7 @@ export const sidebarOf = ({ api }: Space): IDockviewPanel | undefined =>
   api.groups.find((group) => group.id === groupId)?.activePanel;
 
 export const addSidebar = ({ api }: Space, id: string, tab: Tab, title: string) => {
-  api.addEdgeGroup(edge, { id: groupId, initialSize: 264, minimumSize: 220, maximumSize: 420 });
+  api.addEdgeGroup(edge, { id: groupId, initialSize: 268, minimumSize: 224, maximumSize: 424 });
   const { group } = api.addPanel({
     id,
     component: sidebarComponent,
@@ -48,7 +49,17 @@ export const savedDock = ({ api, sidebarHidden }: Space): SerializedDockview => 
     : { ...dock, edgeGroups: { [edge]: { ...sidebar, visible: !sidebarHidden } } };
 };
 
-// The title of its dockview panel, a button that calls menu, above its content.
+const naming = new WeakMap<HTMLElement, (menu: boolean) => void>();
+
+// Makes the sidebar's name a button that opens the menu of sidebars, or a plain title while there is
+// only one sidebar to choose.
+export const setSidebarMenu = (space: Space, menu: boolean) => {
+  const content = sidebarOf(space)?.view.content.element;
+  if (content !== undefined) naming.get(content)?.(menu);
+};
+
+// The title of its dockview panel above its content, which is a button that calls menu while
+// setSidebarMenu says there is a menu to open.
 export const sidebarContent = ({
   content,
   show,
@@ -60,18 +71,38 @@ export const sidebarContent = ({
 }): IContentRenderer => {
   const sidebar = element("section", "pico-sidebar");
   sidebar.setAttribute("aria-label", "Sidebar");
-  const name = element("button", "pico-sidebar-name");
-  name.setAttribute("aria-haspopup", "menu");
-  name.addEventListener("click", () => menu(name));
-  sidebar.append(name, content);
+  const head = element("div", "pico-sidebar-head");
+  const label = element("span", "");
+  let hasMenu = false;
+  const draw = () => {
+    if (!hasMenu) {
+      const plain = element("h2", "pico-sidebar-name");
+      plain.append(label);
+      head.replaceChildren(plain);
+      return;
+    }
+    const name = element("button", "pico-sidebar-name");
+    name.setAttribute("aria-haspopup", "menu");
+    name.addEventListener("click", () => menu(name));
+    name.append(label, icon("chevron-down"));
+    head.replaceChildren(name);
+  };
+  naming.set(sidebar, (next) => {
+    if (next === hasMenu) return;
+    hasMenu = next;
+    draw();
+  });
+  draw();
+  sidebar.append(head, content);
   const update = ({ params }: { readonly params: unknown }) => {
     Option.map(decodeTab(params), show);
   };
   return {
     element: sidebar,
     init: ({ api, params }) => {
+      label.textContent = api.title;
       api.onDidTitleChange((changed) => {
-        name.textContent = changed.title;
+        label.textContent = changed.title;
       });
       update({ params });
     },

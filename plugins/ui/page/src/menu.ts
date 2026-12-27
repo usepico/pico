@@ -113,6 +113,27 @@ export const makeMenu = (parent: HTMLElement) => {
   menu.setAttribute("role", "menu");
   menu.popover = "auto";
   parent.append(menu);
+  menu.addEventListener("keydown", (event) => {
+    const items = [...menu.querySelectorAll("button")];
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const target = (() => {
+      switch (event.key) {
+        case "ArrowDown":
+          return items[(at + 1) % items.length];
+        case "ArrowUp":
+          return items[(at - 1 + items.length) % items.length];
+        case "Home":
+          return items[0];
+        case "End":
+          return items.at(-1);
+        default:
+          return undefined;
+      }
+    })();
+    if (target === undefined) return;
+    event.preventDefault();
+    target.focus();
+  });
   let offer: Offer = { plugins: [], openers: [] };
   let rowsOf: (offer: Offer) => ReadonlyArray<Row> = () => [];
   let anchor: HTMLElement | undefined;

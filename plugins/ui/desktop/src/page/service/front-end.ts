@@ -1,15 +1,12 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import type * as PubSub from "effect/PubSub";
 import type * as Queue from "effect/Queue";
-import * as Random from "effect/Random";
 import { FolderDialog, type ShownTabs } from "@usepico/ui/client";
 import * as Page from "@usepico/ui-page/front-end";
 import { homeKeys, type Launch } from "@usepico/ui-page/launch";
 import type { PageContent } from "@usepico/page-build/page";
 import { bridge } from "../../bridge.ts";
-import { Probe, probeKey, WriteProbe } from "../api.ts";
 import { Closing } from "./closing.ts";
 import { LayoutStore } from "./layout-store.ts";
 import { folderDialogOver } from "./folder-dialog.ts";
@@ -21,28 +18,6 @@ export { folderDialogOver } from "./folder-dialog.ts";
 export { LayoutStore, type Saved } from "./layout-store.ts";
 export { importBeside, type ImportEntry, pagePlugins } from "./plugin-source.ts";
 export { fromServerJson } from "./server-file.ts";
-
-const probe = Probe.toLayer(
-  Effect.gen(function* () {
-    const store = yield* KeyValueStore.KeyValueStore;
-    return () =>
-      store.get(probeKey).pipe(
-        Effect.map((value) => value ?? null),
-        Effect.mapError((error) => error.message),
-      );
-  }),
-);
-
-const writeProbe = WriteProbe.toLayer(
-  Effect.gen(function* () {
-    const store = yield* KeyValueStore.KeyValueStore;
-    return () =>
-      Random.nextIntBetween(0, 0xffffffff).pipe(
-        Effect.flatMap((n) => store.set(probeKey, n.toString(16).padStart(8, "0"))),
-        Effect.mapError((error) => error.message),
-      );
-  }),
-);
 
 export const FrontEnd = ({
   launch,
@@ -63,7 +38,7 @@ export const FrontEnd = ({
   readonly requests: Queue.Enqueue<Page.OpenRequest>;
   readonly tabs: PubSub.PubSub<ShownTabs>;
 }) =>
-  Layer.mergeAll(probe, writeProbe, Closing).pipe(
+  Closing.pipe(
     Layer.provideMerge(
       Page.FrontEnd({
         source: fromServerJson(launch, origin),

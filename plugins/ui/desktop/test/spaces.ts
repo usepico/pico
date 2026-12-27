@@ -124,7 +124,7 @@ export const showWith = (
     yield* Stream.runForEach(Stream.fromPubSub(tabs), (each) =>
       Effect.sync(() => told.push(each)),
     ).pipe(Effect.forkScoped);
-    yield* showLayout(container, requests, tabs).pipe(
+    yield* showLayout(container, requests, tabs, document.createElement("div")).pipe(
       Effect.provideService(
         Plugins,
         Plugins.of({

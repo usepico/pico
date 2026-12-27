@@ -751,6 +751,8 @@
     "plugins/ui/desktop": {
       "name": "@usepico/ui-desktop",
       "dependencies": {
+        "@fontsource-variable/geist-mono": "catalog:",
+        "@fontsource-variable/onest": "catalog:",
         "@usepico/daemon": "workspace:*",
         "@usepico/page-build": "workspace:*",
         "@usepico/server": "workspace:*",
@@ -1098,6 +1100,8 @@
     "@effect/tsgo": "0.74.4",
     "@effect/vitest": "4.2.0",
     "@effect/wa-sqlite": "0.1.2",
+    "@fontsource-variable/geist-mono": "6.0.0",
+    "@fontsource-variable/onest": "6.0.0",
     "@mozilla/readability": "0.6.0",
     "@noble/ciphers": "2.4.0",
     "@noble/curves": "2.4.0",
@@ -1301,6 +1305,10 @@
     "@esbuild/win32-ia32": ["@esbuild/win32-ia32@0.28.2", "", { "os": "win32", "cpu": "ia32" }, "sha512-YmJbfTlvU7Sdn9BB+4PRES4oB6pxgS37MAONj+hBr/cpXS1aBPKXxNnDbu+QCWPj0o9dgyxeq79g6c5P8KeuYA=="],
 
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.28.2", "", { "os": "win32", "cpu": "x64" }, "sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g=="],
+
+    "@fontsource-variable/geist-mono": ["@fontsource-variable/geist-mono@6.0.0", "", {}, "sha512-xdi6aauEbw+BpLHJbgjR3Q1nV1cuCeXMmYW+UWIGYGjFFPd4/dRkLJsQrRS5i2Oz/8wpGs+He7+KM2KcvAWMQw=="],
+
+    "@fontsource-variable/onest": ["@fontsource-variable/onest@6.0.0", "", {}, "sha512-C6z7s2ppDb5LswVFjhdGD5tfd39xLfPnLLTKo9fG6ZaLdGjPt7CZde/bfDOFJnHNScr9klWuMW0GwN9bodgw6Q=="],
 
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 

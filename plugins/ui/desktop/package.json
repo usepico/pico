@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./api": "./src/page/api.ts",
     "./build": "./scripts/build.ts",
     "./front-end": "./src/page/service/front-end.ts",
     "./install-electron": "./scripts/install-electron.ts",
@@ -19,6 +18,8 @@
     "postinstall": "bun scripts/install-electron.ts"
   },
   "dependencies": {
+    "@fontsource-variable/geist-mono": "catalog:",
+    "@fontsource-variable/onest": "catalog:",
     "@usepico/daemon": "workspace:*",
     "@usepico/page-build": "workspace:*",
     "@usepico/server": "workspace:*",

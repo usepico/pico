@@ -2,7 +2,7 @@ import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import type * as Electron from "electron";
 import { homeFrom, launchOf } from "@usepico/ui-page/home";
-import { chooseFolderChannel } from "../bridge.ts";
+import { chooseFolderChannel, hasOverlayTitleBar } from "../bridge.ts";
 import { pageUrl, pageWritten, scheme, writeLimit } from "../launch.ts";
 import { folderDialog, type ShowFolderDialog } from "./folder-dialog.ts";
 import { respond } from "./routes.ts";
@@ -118,6 +118,9 @@ export const start = <W extends AppWindow>(
       width: 1024,
       height: 680,
       title: "pico",
+      ...(hasOverlayTitleBar(platform)
+        ? { titleBarStyle: "hidden", titleBarOverlay: true, trafficLightPosition: { x: 16, y: 14 } }
+        : {}),
       // Electron's spellchecker downloads its dictionaries from Google on Windows and Linux.
       webPreferences: {
         preload: join(dir, "preload.cjs"),

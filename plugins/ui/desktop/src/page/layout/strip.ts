@@ -1,5 +1,6 @@
 import { getPanelData } from "dockview";
 import { element } from "@usepico/ui-page/element";
+import { icon } from "./icons.ts";
 
 export interface StripActions {
   readonly switchTo: (space: string) => void;
@@ -40,7 +41,8 @@ export const showStrip = (
   const focused = document.activeElement;
   const refocus =
     focused instanceof HTMLElement && strip.contains(focused) ? focused.dataset["key"] : undefined;
-  const add = element("button", "pico-space-add", "+");
+  const add = element("button", "pico-space-add");
+  add.append(icon("plus"));
   add.dataset["key"] = "add";
   add.setAttribute("aria-label", "New Space");
   add.addEventListener("click", actions.add);
@@ -62,7 +64,8 @@ export const showStrip = (
       title.addEventListener("click", () => actions.switchTo(space.id));
       chip.append(title);
       if (spaces.length > 1) {
-        const close = element("button", "pico-space-close", "×");
+        const close = element("button", "pico-space-close");
+        close.append(icon("x"));
         close.dataset["key"] = `close ${space.id}`;
         close.setAttribute("aria-label", `Close ${space.title}`);
         close.addEventListener("click", () => actions.close(space.id));

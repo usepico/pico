@@ -6,7 +6,8 @@ import type { Plugin } from "@usepico/ui-page/front-end";
 import { type makeMenu, sidebarsOf } from "@usepico/ui-page/menu";
 import { identityOf, type Tab } from "@usepico/ui-page/tab";
 import { nameOf } from "@usepico/ui-page/titles";
-import { addSidebar, setSidebarShown, sidebarOf } from "./sidebar.ts";
+import { icon } from "./icons.ts";
+import { addSidebar, setSidebarMenu, setSidebarShown, sidebarOf } from "./sidebar.ts";
 import { type Space, tabOf } from "./space.ts";
 
 const isShortcut = (event: KeyboardEvent) =>
@@ -44,11 +45,13 @@ export const makeSidebarControls = ({
 
     const button = element("button", "pico-sidebar-toggle");
     button.setAttribute("aria-label", "Toggle sidebar");
+    button.append(icon("panel-left"));
 
     const refresh = () => {
       const tookFocus = spaces().map((space) =>
         setSidebarShown(space, canShow(space) && !space.sidebarHidden),
       );
+      for (const space of spaces()) setSidebarMenu(space, (offered?.length ?? 0) > 1);
       const space = current();
       if (space === undefined) return;
       const has = sidebarOf(space) !== undefined;

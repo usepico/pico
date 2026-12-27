@@ -172,16 +172,22 @@ type Services = Kernel | Uses<typeof KernelApi.name>;
 export const booted = (
   dir: string,
   { off = [], groups = {}, retentionDays, odd, stuck = 0, ...options }: PicoOptions = {},
+  setupsDone: Effect.Effect<void> = Effect.void,
 ) =>
   Effect.gen(function* () {
     const ready = yield* Deferred.make<Context.Context<Services>>();
     const caller = Plugin.define(Plugin.api("acme/caller", {}), {
       requires: [KernelApi],
       setup: () =>
-        Hooks.on(
-          KernelApi.hooks.started,
-          () => Effect.flatMap(Effect.context<Services>(), (own) => Deferred.succeed(ready, own)),
-          { stage: "extend" },
+        Effect.andThen(
+          Hooks.on(KernelApi.hooks["start-check"], (checked) => Effect.as(setupsDone, checked), {
+            stage: "extend",
+          }),
+          Hooks.on(
+            KernelApi.hooks.started,
+            () => Effect.flatMap(Effect.context<Services>(), (own) => Deferred.succeed(ready, own)),
+            { stage: "extend" },
+          ),
         ),
     });
     const strange = Plugin.define(Plugin.api("acme/odd", {}), {
@@ -225,11 +231,13 @@ export const world = (from = newYear) =>
   Effect.gen(function* () {
     const dir = yield* tempDir;
     const { clock, moveTo, now, sleeping } = handClock(from);
-    // Reading the disk lets the work that pico has under way get on.
+    // The kernel ends a plugin whose setup takes over a second of its clock, so the clock stands
+    // still while pico sets its plugins up. Reading the disk lets the work under way get on.
+    let settingUp = false;
     const pass = (millis: number) =>
       Effect.andThen(
         files((fs) => fs.exists(dir)),
-        Effect.suspend(() => moveTo(now() + millis)),
+        Effect.suspend(() => (settingUp ? Effect.void : moveTo(now() + millis))),
       );
     const tick = pass(10);
     return {
@@ -253,9 +261,21 @@ export const world = (from = newYear) =>
               Effect.interruptible(Effect.forever(pass(100))),
             ),
           );
-          const call = yield* booted(dir, options).pipe(
+          settingUp = true;
+          const call = yield* booted(
+            dir,
+            options,
+            Effect.sync(() => {
+              settingUp = false;
+            }),
+          ).pipe(
             Scope.provide(scope),
             Effect.provideService(Clock.Clock, clock),
+            Effect.ensuring(
+              Effect.sync(() => {
+                settingUp = false;
+              }),
+            ),
           );
           const client = clientOf(dir, call, tick);
           yield* Effect.repeat(

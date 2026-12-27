@@ -95,12 +95,19 @@ export const livePico = <A>(
 
 const newYear = 1_767_283_200_000;
 
-// The same on a TestClock, which moves while the script runs. Reading the disk lets the work under
-// way get on.
+// The same on a TestClock. It stands still until the kernel is up, since the kernel ends a plugin
+// whose setup takes over a second of it, and then moves until pico has stopped. Reading the disk lets
+// the work under way get on.
 export const pico = <A>(dir: string, script: Script<A>, options: Options = {}) =>
-  ticking(livePico(dir, script, options));
+  Effect.gen(function* () {
+    const up = yield* Deferred.make<void>();
+    return yield* ticking(
+      up,
+      livePico(dir, Effect.andThen(Deferred.succeed(up, undefined), script), options),
+    );
+  });
 
-const ticking = <A, E, R>(script: Effect.Effect<A, E, R>) =>
+const ticking = <A, E, R>(up: Deferred.Deferred<void>, run: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const clock = yield* TestClock.testClockWith(Effect.succeed);
     if (clock.currentTimeMillisUnsafe() < newYear) yield* TestClock.setTime(newYear);
@@ -110,7 +117,7 @@ const ticking = <A, E, R>(script: Effect.Effect<A, E, R>) =>
     );
     // Effect numbers its messages by the millisecond, from 0 in each process.
     yield* tick;
-    return yield* Effect.raceFirst(script, Effect.forever(tick));
+    return yield* Effect.raceFirst(run, Effect.andThen(Deferred.await(up), Effect.forever(tick)));
   });
 
 export const create = (session: SessionId = S1) =>

@@ -9,7 +9,8 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { AutomationApi, defaultRetentionDays, logLimit } from "./api.ts";
-import { runCrons } from "./crons.ts";
+import { nextDue, runCrons, wakeAtDue } from "./crons.ts";
+import { labelOf } from "./label.ts";
 import { type Engine, openEngine } from "./engine.ts";
 import type { Registration } from "./registration.ts";
 import { accepted } from "./accepted.ts";
@@ -100,6 +101,7 @@ export const automation = Plugin.define(AutomationApi, {
                 id,
                 automation: name,
                 parent: null,
+                label: yield* labelOf(registration, checked.success, id),
                 compensates: false,
                 payload,
                 started,
@@ -114,6 +116,28 @@ export const automation = Plugin.define(AutomationApi, {
         },
         get: { run: ({ execution }) => store.get(execution) },
         list: { run: ({ automation: name }) => store.list(name) },
+        overview: {
+          run: () =>
+            Effect.gen(function* () {
+              const pico = yield* Deferred.await(running);
+              if (pico === undefined) return Stream.concat(Stream.succeed([]), Stream.never);
+              const timed = [...pico.registrations.values()].filter(
+                ({ crons }) => crons.length > 0,
+              );
+              return Stream.unwrap(
+                Effect.as(
+                  // Only while a reader is there, so that nothing runs for nobody.
+                  Effect.forkScoped(wakeAtDue(timed, store.due)),
+                  store.watchOverview([...pico.registrations.keys()], (name, now) =>
+                    nextDue(pico.registrations.get(name)?.crons ?? [], now),
+                  ),
+                ),
+              );
+            }),
+        },
+        watch: { run: ({ automation: name }) => Effect.succeed(store.watchList(name)) },
+        follow: { run: ({ execution }) => Effect.succeed(store.follow(execution)) },
+        tail: { run: ({ execution, after = 0 }) => Effect.succeed(store.tail(execution, after)) },
         wait: {
           timeout: ({ timeout }) => Duration.seconds(timeout + 5),
           run: ({ execution, timeout }) =>

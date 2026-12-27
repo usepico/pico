@@ -2,8 +2,9 @@ import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type { Atomically, Open } from "../store.ts";
 import { timeOf } from "./id-time.ts";
+import { keys, type Wake, wakeKeys } from "../wake.ts";
 
-export const retentionStore = (sql: SqlClient.SqlClient, atomically: Atomically) => {
+export const retentionStore = (sql: SqlClient.SqlClient, atomically: Atomically, wake: Wake) => {
   // Whether an execution ended before the cutoff, with each one it used and each one that used it: an
   // open user replays and needs what it used, and what still runs wakes its users when it ends.
   const isOver = (cutoff: number) => sql`
@@ -30,19 +31,31 @@ export const retentionStore = (sql: SqlClient.SqlClient, atomically: Atomically)
     remove: (id: string, cutoff: number, more: Effect.Effect<void, unknown>) =>
       atomically(
         Effect.gen(function* () {
-          const [deleted] = yield* sql`
-            DELETE FROM executions WHERE id = ${id} AND ${isOver(cutoff)} RETURNING id
+          const children = yield* sql<Pick<Open, "id">>`SELECT id FROM executions WHERE parent = ${id}`;
+          const [deleted] = yield* sql<Omit<Open, "id"> & { readonly parent: string | null }>`
+            DELETE FROM executions WHERE id = ${id} AND ${isOver(cutoff)}
+            RETURNING automation, parent
           `;
-          if (deleted === undefined) return;
+          if (deleted === undefined) return undefined;
           yield* more;
           const time = timeOf(id);
-          if (time === null) return;
-          yield* sql`
-            INSERT INTO retention (id, newest_deleted) VALUES (1, ${time})
-            ON CONFLICT (id) DO UPDATE
-            SET newest_deleted = max(newest_deleted, excluded.newest_deleted)
-          `;
+          if (time !== null)
+            yield* sql`
+              INSERT INTO retention (id, newest_deleted) VALUES (1, ${time})
+              ON CONFLICT (id) DO UPDATE
+              SET newest_deleted = max(newest_deleted, excluded.newest_deleted)
+            `;
+          return { deleted, children };
         }),
+      ).pipe(
+        Effect.flatMap((removed) =>
+          removed === undefined
+            ? Effect.void
+            : wake([
+                ...wakeKeys.execution({ id, ...removed.deleted }),
+                ...removed.children.map((child) => keys.execution(child.id)),
+              ]),
+        ),
       ),
   };
 };

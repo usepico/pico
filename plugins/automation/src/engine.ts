@@ -18,6 +18,7 @@ import * as Workflow from "effect/workflow/Workflow";
 import * as WorkflowEngine from "effect/workflow/WorkflowEngine";
 import { cluster, messagesIn } from "./cluster.ts";
 import { encode, endOf } from "./end.ts";
+import { labelOf } from "./label.ts";
 import { openLine } from "./line.ts";
 import { openLog } from "./log/log.ts";
 import type { AnyWorkflow, PlainSchema, Registration } from "./registration.ts";
@@ -174,6 +175,10 @@ export const openEngine = (
           id,
           automation: workflow._tag,
           parent: detached ? null : parent.executionId,
+          label:
+            (yield* retried(store.find(id))) === undefined
+              ? yield* labelOf(registrations.get(workflow._tag), payload, id)
+              : null,
           compensates: compensating,
           payload: yield* encode(workflow.payloadSchema, payload),
           started: yield* Clock.currentTimeMillis,

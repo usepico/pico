@@ -14,6 +14,9 @@ import {
 } from "./api.ts";
 import { logStore } from "./log/store.ts";
 import { retentionStore } from "./retention/store.ts";
+import { errorLine } from "./text.ts";
+import { summary, viewStore } from "./views.ts";
+import { type Wake, keys, wakeKeys } from "./wake.ts";
 import automationTables from "./migrations/0001-automation.ts";
 
 export interface Open {
@@ -27,6 +30,7 @@ export interface Saved extends Open {
 
 interface NewExecution extends Saved {
   readonly parent: string | null;
+  readonly label: string | null;
   // Started to undo a step of its parent.
   readonly compensates: boolean;
   readonly started: number;
@@ -51,7 +55,6 @@ interface AskedSlot extends StepKey {
 
 type AsText<A, K extends keyof A> = Omit<A, K> & { readonly [Key in K]: string };
 
-const summary = "id, automation, parent, status, started, ended";
 const encoded = (value: Schema.Json) => JSON.stringify(value);
 const decoded = (text: string): Schema.Json => JSON.parse(text);
 const some = (rows: ReadonlyArray<unknown>) => rows.length > 0;
@@ -59,30 +62,49 @@ const some = (rows: ReadonlyArray<unknown>) => rows.length > 0;
 export type Atomically = <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A>;
 
 const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
+  const wake: Wake = (woken) => ends.invalidate(woken);
   const insert = (
-    { id, automation, parent, compensates, payload, started }: NewExecution,
+    { id, automation, parent, label, compensates, payload, started }: NewExecution,
     unless: Statement.Fragment,
   ) =>
     Effect.map(
       sql`
-        INSERT INTO executions (id, automation, parent, compensates, payload, started)
+        INSERT INTO executions (id, automation, parent, label, compensates, payload, started)
         SELECT
-          ${id}, ${automation}, ${parent}, ${Number(compensates)}, ${encoded(payload)}, ${started}
+          ${id}, ${automation}, ${parent}, ${label}, ${Number(compensates)}, ${encoded(payload)},
+          ${started}
         WHERE NOT EXISTS (${unless})
         ON CONFLICT (id) DO NOTHING
         RETURNING id
       `,
       some,
     );
+  const left = (execution: string) => (rows: ReadonlyArray<{ readonly group: string }>) =>
+    some(rows)
+      ? wake(
+          wakeKeys.slots(
+            execution,
+            rows.map(({ group }) => group),
+          ),
+        )
+      : Effect.void;
+  const wakeIfNew =
+    ({ id, automation, parent }: NewExecution) =>
+    (isNew: boolean) =>
+      isNew ? wake(wakeKeys.execution({ id, automation, parent })) : Effect.void;
   const recordDue = (automation: string, due: number) => sql`
     INSERT INTO crons (automation, due) VALUES (${automation}, ${due})
     ON CONFLICT (automation) DO UPDATE SET due = excluded.due
   `;
   const atomically: Atomically = (effect) => Effect.orDie(sql.withTransaction(effect));
   return {
-    ...logStore(sql, atomically),
-    ...retentionStore(sql, atomically),
-    insert: (execution: NewExecution) => Effect.orDie(insert(execution, sql`SELECT 1 WHERE 0`)),
+    ...logStore(sql, atomically, wake),
+    ...retentionStore(sql, atomically, wake),
+    ...viewStore(sql, atomically, ends),
+    insert: (execution: NewExecution) =>
+      Effect.orDie(insert(execution, sql`SELECT 1 WHERE 0`)).pipe(
+        Effect.tap(wakeIfNew(execution)),
+      ),
     // Records that user uses the child, also one that exists already. An interrupted user starts no child
     // but to undo a step.
     insertChild: (child: NewExecution, user: string) =>
@@ -100,7 +122,7 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
             SELECT ${user}, id FROM executions WHERE id = ${child.id}
           `,
         ),
-      ),
+      ).pipe(Effect.tap(wakeIfNew(child))),
     // Answers false when the cron run before it still runs.
     insertDue: (execution: NewExecution, due: number) =>
       atomically(
@@ -114,7 +136,7 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
             `,
           ),
         ),
-      ),
+      ).pipe(Effect.tap(wakeIfNew(execution))),
     recordDue: (automation: string, due: number) => Effect.orDie(recordDue(automation, due)),
     // A cron counts from the last due time recorded, and before that from when it was first seen.
     countsFrom: (automation: string, now: number) =>
@@ -134,37 +156,6 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
           ([row]) => row,
         ),
       ),
-    get: (id: string) =>
-      atomically(
-        Effect.gen(function* () {
-          const [row] = yield* sql<
-            AsText<Omit<Execution, "steps" | "slots">, "payload" | "result" | "error">
-          >`
-            SELECT ${sql.literal(summary)}, payload, result, error FROM executions WHERE id = ${id}
-          `;
-          if (row === undefined) return null;
-          const steps = yield* sql<AsText<Step, "result" | "error">>`
-            SELECT name, attempt, status, result, error, started, ended FROM steps
-            WHERE execution = ${id} ORDER BY rowid
-          `;
-          const slots = yield* sql<Slot>`
-            SELECT name, "group", priority, state, since FROM slots
-            WHERE execution = ${id} ORDER BY rowid
-          `;
-          return {
-            ...row,
-            payload: decoded(row.payload),
-            result: decoded(row.result),
-            error: decoded(row.error),
-            steps: steps.map((step) => ({
-              ...step,
-              result: decoded(step.result),
-              error: decoded(step.error),
-            })),
-            slots,
-          };
-        }),
-      ),
     // How the execution stands now, and again once its end is saved; undefined when there is none.
     outcomes: (id: string) =>
       ends.stream(
@@ -178,12 +169,6 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
           ),
         ),
       ),
-    list: (automation: string | undefined) =>
-      Effect.orDie(sql<Summary>`
-        SELECT ${sql.literal(summary)} FROM executions
-        ${automation === undefined ? sql.literal("") : sql`WHERE automation = ${automation}`}
-        ORDER BY rowid DESC LIMIT ${listLimit}
-      `),
     running: Effect.orDie(
       Effect.map(
         sql<AsText<Saved, "payload">>`
@@ -221,32 +206,46 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
       ),
     end: (id: string, { status, result, error }: End, at: number) =>
       atomically(
-        Effect.all([
-          sql`
+        Effect.gen(function* () {
+          const [ended] = yield* sql<Pick<NewExecution, "automation" | "parent">>`
             UPDATE executions
-            SET status = ${status}, result = ${encoded(result)}, error = ${encoded(error)}, ended = ${at}
+            SET status = ${status}, result = ${encoded(result)}, error = ${encoded(error)},
+              error_line = ${status === "failed" ? errorLine(error) : null}, ended = ${at}
             WHERE id = ${id}
-          `,
-          sql`
+            RETURNING automation, parent
+          `;
+          yield* sql`
             UPDATE steps SET status = 'interrupted', ended = ${at}
             WHERE execution = ${id} AND status = 'running'
-          `,
-          sql`DELETE FROM slots WHERE execution = ${id}`,
-        ]),
-      ).pipe((saved) => ends.mutation([id], saved)),
+          `;
+          const freed = yield* sql<{ readonly group: string }>`
+            DELETE FROM slots WHERE execution = ${id} RETURNING "group"
+          `;
+          return { ended, groups: freed.map(({ group }) => group) };
+        }),
+      ).pipe(
+        Effect.tap(({ ended, groups }) =>
+          ended === undefined
+            ? Effect.void
+            : wake([...wakeKeys.execution({ id, ...ended }), ...wakeKeys.slots(id, groups)]),
+        ),
+        (saved) => ends.mutation([id], saved),
+      ),
     startStep: ({ execution, name, attempt }: StepKey, at: number) =>
       Effect.orDie(sql`
         INSERT INTO steps (execution, name, attempt, started)
         VALUES (${execution}, ${name}, ${attempt}, ${at})
         ON CONFLICT (execution, name, attempt) DO NOTHING
-      `),
+        RETURNING name
+      `).pipe(Effect.tap((rows) => (some(rows) ? wake(wakeKeys.step(execution)) : Effect.void))),
     endStep: ({ execution, name, attempt }: StepKey, { status, result, error }: End, at: number) =>
       Effect.orDie(sql`
         UPDATE steps
         SET status = ${status}, result = ${encoded(result)}, error = ${encoded(error)}, ended = ${at}
         WHERE execution = ${execution} AND name = ${name} AND attempt = ${attempt}
           AND status = 'running'
-      `),
+        RETURNING name
+      `).pipe(Effect.tap((rows) => (some(rows) ? wake(wakeKeys.step(execution)) : Effect.void))),
     // Answers whether the execution holds the slot. One that asks again keeps its place in the line,
     // with the group and the priority it asked for first.
     enterSlot: (
@@ -258,13 +257,16 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
       atomically(
         Effect.gen(function* () {
           const { execution, name, attempt } = asked;
+          const known = some(
+            yield* sql`SELECT 1 FROM slots WHERE execution = ${execution} AND name = ${name}`,
+          );
           const [{ group } = asked] = yield* sql<Pick<AskedSlot, "group">>`
             INSERT INTO slots (execution, name, attempt, "group", priority, since)
             VALUES (${execution}, ${name}, ${attempt}, ${asked.group}, ${asked.priority}, ${at})
             ON CONFLICT (execution, name) DO UPDATE SET attempt = excluded.attempt
             RETURNING "group"
           `;
-          yield* sql`
+          const taken = yield* sql<{ readonly execution: string }>`
             UPDATE slots SET state = 'held', since = ${at}
             WHERE execution = ${execution} AND name = ${name} AND state = 'waiting' AND rowid IN (
               SELECT slots.rowid FROM slots JOIN executions ON id = execution
@@ -274,26 +276,36 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
                 SELECT count(*) FROM slots WHERE "group" = ${group} AND state = 'held'
               ))
             )
+            RETURNING execution
           `;
-          return yield* Effect.map(
-            sql`
+          const held = some(
+            yield* sql`
               SELECT 1 FROM slots
               WHERE execution = ${execution} AND name = ${name} AND state = 'held'
             `,
-            some,
           );
+          return { held, group, changed: [...(known ? [] : [execution]), ...taken.map((row) => row.execution)] };
         }),
+      ).pipe(
+        Effect.tap(({ group, changed }) =>
+          Effect.forEach(new Set(changed), (id) => wake(wakeKeys.slots(id, [group])), {
+            discard: true,
+          }),
+        ),
+        Effect.map(({ held }) => held),
       ),
     leaveLine: ({ execution, name }: AskedSlot) =>
-      Effect.orDie(sql`
+      Effect.orDie(sql<{ readonly group: string }>`
         DELETE FROM slots WHERE execution = ${execution} AND name = ${name} AND state = 'waiting'
-      `),
+        RETURNING "group"
+      `).pipe(Effect.tap(left(execution))),
     // A replay gives the slot of an earlier attempt back again, while a later attempt may hold it.
     leaveSlot: ({ execution, name, attempt }: StepKey) =>
-      Effect.orDie(sql`
+      Effect.orDie(sql<{ readonly group: string }>`
         DELETE FROM slots
         WHERE execution = ${execution} AND name = ${name} AND attempt = ${attempt}
-      `),
+        RETURNING "group"
+      `).pipe(Effect.tap(left(execution))),
   };
 };
 

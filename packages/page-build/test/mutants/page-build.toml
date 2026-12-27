@@ -315,3 +315,52 @@ file = 'packages/page-build/src/index.ts'
 find = 'out: `${yield* fs.realPath(options.dir)}/build`'
 replace = 'out: `${yield* fs.realPath(options.dir)}/../build`'
 catcher = { test = 'packages/host/src/check.test.ts', title = 'names the plugins a start turns off with the reason the start gives, and only them, runs none of their code and writes nothing the start reads' }
+
+[[mutant]]
+id = "page-build: page.json lists no file of the phone"
+file = 'packages/page-build/src/written.ts'
+find = 'phone: yield* shellFiles("phone")'
+replace = 'phone: []'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "has a directory for the phone beside the desktop's, as whole as that one, listed in page.json, with the same plugins in its index.html and each plugin's module beside it" }
+
+[[mutant]]
+id = "page-build: a kept page is whole without its phone files"
+file = 'packages/page-build/src/index.ts'
+find = 'shellNames.flatMap((shell) => page.shells[shell].map((file) => ({ shell, file }))),'
+replace = 'page.shells.desktop.map((file) => ({ shell: "desktop" as const, file })),'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is made whole: one without the phone's page.js" }
+
+[[mutant]]
+id = "phone page: a file is read from where the caller says"
+file = 'packages/page-build/src/phone-page.ts'
+find = 'const listed = page.files.find((file) => file.path === path);'
+replace = 'const listed = { path };'
+catcher = { test = 'packages/page-build/src/phone-page.test.ts', title = 'are refused with a type when the path climbs out of the page, is absolute or is not listed, and nothing outside the page is read' }
+
+[[mutant]]
+id = "phone page: a page id that is not twelve hex digits names a directory"
+file = 'packages/page-build/src/phone-page.ts'
+find = 'if (!Schema.is(PageId)(id)) return undefined;'
+replace = ''
+catcher = { test = 'packages/page-build/src/phone-page.test.ts', title = 'are refused with a type when the path climbs out of the page, is absolute or is not listed, and nothing outside the page is read' }
+
+[[mutant]]
+id = "page-build: a page has one shell"
+file = 'packages/page-build/src/page.ts'
+find = 'export const shellNames = ["desktop", "phone"] as const;'
+replace = 'export const shellNames = ["desktop"] as const;'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is made whole: one without the phone's page.js" }
+
+[[mutant]]
+id = "page-build: the desktop's page is built from the phone's shell"
+file = 'packages/page-build/src/child.ts'
+find = 'written({ ...request, plugins }, { shells, bundle: pages.success })'
+replace = 'written({ ...request, plugins }, { shells: { desktop: shells.phone, phone: shells.phone }, bundle: pages.success })'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "has a directory for the phone beside the desktop's, as whole as that one, listed in page.json, with the same plugins in its index.html and each plugin's module beside it" }
+
+[[mutant]]
+id = "page-build: a shell lacks the chunks its page reaches"
+file = 'packages/page-build/src/bundle.ts'
+find = '...shared.filter(({ path: file }) => reach.has(file) || !file.endsWith(".js")),'
+replace = '...shared.filter(({ path: file }) => !file.endsWith(".js")),'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "builds the desktop's page and the phone's in one build: a plugin's module is the same file in both, and each shell has every file its page.js imports" }

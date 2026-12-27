@@ -8,14 +8,11 @@ import { InputId, LoopApi } from "@usepico/loop/api";
 import { SessionsApi } from "@usepico/sessions/api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { type Entry, Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { AbsolutePath, UiApi } from "@usepico/ui/api";
+import { UiApi } from "@usepico/ui/api";
 import { newUlid } from "@usepico/ulid";
 import { AskApi, AskData, askKind, type Question } from "./api.ts";
 import { kindsRead, newestRewind, openAsk, standing } from "./open.ts";
 import { answerInvalid, answerMessage, asked, invalid, refusals } from "./text.ts";
-
-// scripts/release.ts writes ui.js beside this file, for the phone app.
-const file = AbsolutePath.make(Bun.fileURLToPath(new URL("./ui.js", import.meta.url)));
 
 const group: ToolGroup = {
   group: "ask",
@@ -118,11 +115,6 @@ export const ask = Plugin.define(AskApi, {
   requires: [LoopApi, ToolsApi, TranscriptApi, UiApi, ConversationUiApi, ComposerUiApi],
   setup: () =>
     Effect.gen(function* () {
-      yield* Hooks.on(
-        UiApi.hooks.bundles,
-        (bundles) => Effect.succeed([...bundles, { plugin: AskApi.name, file }]),
-        { stage: "extend" },
-      );
       yield* Hooks.on(ToolsApi.hooks.register, (groups) => Effect.succeed([...groups, group]), {
         stage: "extend",
       });

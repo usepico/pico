@@ -148,13 +148,6 @@ replace = '...blockViews.slice(1)'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "skips a handler that adds a block of markdown-ui's type and draws the rest" }
 
 [[mutant]]
-id = 'markdown-ui: the daemon offers no bundle'
-file = 'plugins/markdown-ui/src/index.ts'
-find = '(bundles) => Effect.succeed([...bundles, { plugin: MarkdownUiApi.name, file }]),'
-replace = '(bundles) => Effect.succeed(bundles),'
-catcher = { test = 'packages/runtime/src/release.large.test.ts', harness = 'vitest-large', title = 'gives the phone app the front end of each of its own UI plugins, as one module of its own' }
-
-[[mutant]]
 id = "markdown-ui: a table column ignores its alignment"
 file = 'plugins/markdown-ui/src/ui/markdown.module.css'
 find = '.table .right {'

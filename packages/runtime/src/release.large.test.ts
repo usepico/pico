@@ -75,7 +75,12 @@ const Transcript = Schema.Struct({
 });
 type Transcript = typeof Transcript.Type;
 
-const Bundles = Schema.Array(Schema.Struct({ plugin: Schema.String, sha256: Schema.String }));
+const PhonePage = Schema.Struct({
+  id: Schema.String,
+  files: Schema.Array(
+    Schema.Struct({ path: Schema.String, sha256: Schema.String, size: Schema.Finite }),
+  ),
+});
 
 const shared = sharedRelease();
 
@@ -383,7 +388,7 @@ describe("a release", () => {
   );
 
   it.live(
-    "gives the phone app the front end of each of its own UI plugins, as one module of its own",
+    "gives the phone app the front end of each of its own UI plugins, as one file of the page it fetches from the daemon",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -395,20 +400,31 @@ describe("a release", () => {
           env: cacheIn(home),
         });
         yield* daemon.ready;
-        const listed = yield* called(home, "pico/ui/list", {});
+        const listed = yield* called(home, "pico/daemon/page", {});
         if (listed._tag !== "Success") return yield* Effect.die(listed);
-        const bundles = yield* Schema.decodeUnknownEffect(Bundles)(listed.output);
-        expect(bundles.map(({ plugin }) => plugin).toSorted()).toStrictEqual([
-          "pico/ask",
-          ..."automation composer conversation images markdown mermaid models relay tree workspaces"
+        const page = yield* Schema.decodeUnknownEffect(PhonePage)(listed.output);
+        const packages = [
+          ..."composer conversation images markdown mermaid models relay tree workspaces"
             .split(" ")
-            .map((name) => `pico/${name}-ui`),
-        ]);
-        for (const { plugin, sha256 } of bundles)
-          expect(yield* called(home, "pico/ui/source", { sha256 })).toStrictEqual({
-            _tag: "Success",
-            output: expect.stringContaining(`"${plugin}`),
-          });
+            .map((name) => `${name}-ui`),
+          "ask",
+          "automation-ui",
+        ];
+        for (const name of packages) {
+          const path = `plugin.@usepico+${name}.js`;
+          const entry = page.files.find((file) => file.path === path);
+          expect(entry?.size).toBeGreaterThan(0);
+          const given = yield* called(home, "pico/daemon/page-file", { id: page.id, path });
+          if (given._tag !== "Success") return yield* Effect.die(given);
+          const { base64 } = yield* Schema.decodeUnknownEffect(
+            Schema.Struct({ base64: Schema.String }),
+          )(given.output);
+          const bytes = Buffer.from(base64, "base64");
+          expect([
+            bytes.length,
+            new Bun.CryptoHasher("sha256").update(bytes).digest("hex"),
+          ]).toStrictEqual([entry?.size, entry?.sha256]);
+        }
       }).pipe(Effect.scoped),
     120_000,
   );

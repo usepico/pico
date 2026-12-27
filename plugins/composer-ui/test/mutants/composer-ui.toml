@@ -87,13 +87,6 @@ replace = 'InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QA")'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
 
 [[mutant]]
-id = 'composer-ui: pico/composer-ui offers no bundle'
-file = 'plugins/composer-ui/src/index.ts'
-find = '(bundles) => Effect.succeed([...bundles, { plugin: ComposerUiApi.name, file }]),'
-replace = '(bundles) => Effect.succeed(bundles),'
-catcher = { test = 'packages/runtime/src/release.large.test.ts', harness = 'vitest-large', title = 'gives the phone app the front end of each of its own UI plugins, as one module of its own' }
-
-[[mutant]]
 id = 'composer-ui: pico/composer-ui stays on without pico/ui'
 file = 'plugins/composer-ui/src/index.ts'
 find = '  requires: [UiApi],'

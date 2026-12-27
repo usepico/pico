@@ -480,10 +480,10 @@ id = 'layer table: the phone app may import the desktop app'
 file = 'scripts/check-deps.ts'
 find = '''
     dir: "plugins/ui/mobile",
-    imports: ["page", "plugin", "relay-channel"],'''
+    imports: ["page", "plugin", "relay-channel", "page-build", "daemon"],'''
 replace = '''
     dir: "plugins/ui/mobile",
-    imports: ["page", "plugin", "relay-channel", "desktop"],'''
+    imports: ["page", "plugin", "relay-channel", "page-build", "daemon", "desktop"],'''
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails the phone app importing the desktop app or the kernel, and the desktop app importing the phone app" }
 
 [[mutant]]
@@ -635,14 +635,14 @@ id = 'layer table: plugins/ui/page reads as the plugin plugins/ui'
 file = 'scripts/check-deps.ts'
 find = '''  page: {
     dir: "plugins/ui/page",
-    imports: ["plugin", "relay-channel"],
+    imports: ["plugin", "relay-channel", "page-build"],
     testImports: ["kernel", "relay-service"],
     pluginEntries: "exported",
   },
 '''
 replace = '''  page: {
     dir: "plugins/ui/none",
-    imports: ["plugin", "relay-channel"],
+    imports: ["plugin", "relay-channel", "page-build"],
     testImports: ["kernel", "relay-service"],
     pluginEntries: "exported",
   },
@@ -654,7 +654,7 @@ id = 'layer table: the shared front end imports the desktop app'
 file = 'scripts/check-deps.ts'
 find = '''  page: {
     dir: "plugins/ui/page",
-    imports: ["plugin", "relay-channel"],
+    imports: ["plugin", "relay-channel", "page-build"],
     testImports: ["kernel", "relay-service"],
     pluginEntries: "exported",
   },
@@ -673,7 +673,7 @@ id = "layer table: the shared front end's code imports the kernel"
 file = 'scripts/check-deps.ts'
 find = '''  page: {
     dir: "plugins/ui/page",
-    imports: ["plugin", "relay-channel"],
+    imports: ["plugin", "relay-channel", "page-build"],
     testImports: ["kernel", "relay-service"],
     pluginEntries: "exported",
   },
@@ -713,10 +713,10 @@ id = "layer table: the shared front end may not import relay-channel"
 file = 'scripts/check-deps.ts'
 find = '''
     dir: "plugins/ui/page",
-    imports: ["plugin", "relay-channel"],'''
+    imports: ["plugin", "relay-channel", "page-build"],'''
 replace = '''
     dir: "plugins/ui/page",
-    imports: ["plugin"],'''
+    imports: ["plugin", "page-build"],'''
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes both importing @usepico/relay-channel, and their tests importing @usepico/relay-service, which their code may not, and fails the desktop app importing either" }
 
 [[mutant]]
@@ -724,11 +724,11 @@ id = "layer table: the shared front end's code may import relay-service"
 file = 'scripts/check-deps.ts'
 find = '''
     dir: "plugins/ui/page",
-    imports: ["plugin", "relay-channel"],
+    imports: ["plugin", "relay-channel", "page-build"],
     testImports: ["kernel", "relay-service"],'''
 replace = '''
     dir: "plugins/ui/page",
-    imports: ["plugin", "relay-channel", "relay-service"],
+    imports: ["plugin", "relay-channel", "page-build", "relay-service"],
     testImports: ["kernel"],'''
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes both importing @usepico/relay-channel, and their tests importing @usepico/relay-service, which their code may not, and fails the desktop app importing either" }
 
@@ -737,10 +737,10 @@ id = "layer table: the phone app may not import relay-channel"
 file = 'scripts/check-deps.ts'
 find = '''
     dir: "plugins/ui/mobile",
-    imports: ["page", "plugin", "relay-channel"],'''
+    imports: ["page", "plugin", "relay-channel", "page-build", "daemon"],'''
 replace = '''
     dir: "plugins/ui/mobile",
-    imports: ["page", "plugin"],'''
+    imports: ["page", "plugin", "page-build", "daemon"],'''
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes both importing @usepico/relay-channel, and their tests importing @usepico/relay-service, which their code may not, and fails the desktop app importing either" }
 
 [[mutant]]
@@ -748,10 +748,10 @@ id = "layer table: the phone app's code may import relay-service"
 file = 'scripts/check-deps.ts'
 find = '''
     dir: "plugins/ui/mobile",
-    imports: ["page", "plugin", "relay-channel"],
+    imports: ["page", "plugin", "relay-channel", "page-build", "daemon"],
     testImports: ["kernel", "relay-service"],'''
 replace = '''
     dir: "plugins/ui/mobile",
-    imports: ["page", "plugin", "relay-channel", "relay-service"],
+    imports: ["page", "plugin", "relay-channel", "page-build", "daemon", "relay-service"],
     testImports: ["kernel"],'''
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes both importing @usepico/relay-channel, and their tests importing @usepico/relay-service, which their code may not, and fails the desktop app importing either" }

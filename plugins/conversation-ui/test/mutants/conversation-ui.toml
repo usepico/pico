@@ -210,13 +210,6 @@ replace = 'return "";'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail with the whole tool result, and shows entries no plugin draws as one line" }
 
 [[mutant]]
-id = 'conversation-ui: pico/conversation-ui offers no bundle'
-file = 'plugins/conversation-ui/src/index.ts'
-find = '(bundles) => Effect.succeed([...bundles, { plugin: ConversationUiApi.name, file }]),'
-replace = '(bundles) => Effect.succeed(bundles),'
-catcher = { test = 'packages/runtime/src/release.large.test.ts', harness = 'vitest-large', title = 'gives the phone app the front end of each of its own UI plugins, as one module of its own' }
-
-[[mutant]]
 id = 'conversation-ui: pico/conversation-ui stays on without pico/ui'
 file = 'plugins/conversation-ui/src/index.ts'
 find = '  requires: [TranscriptApi, UiApi],'

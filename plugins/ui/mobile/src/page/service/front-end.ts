@@ -2,10 +2,12 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as PubSub from "effect/PubSub";
 import type * as Queue from "effect/Queue";
+import type { PageContent } from "@usepico/page-build/page";
 import type { ShownTabs } from "@usepico/ui/client";
 import * as Page from "@usepico/ui-page/front-end";
 import { homeKeys } from "@usepico/ui-page/launch";
 import { fromHomeFile } from "./home-file.ts";
+import { pagePlugins } from "./plugin-source.ts";
 import { StackStore } from "./stack-store.ts";
 import { type Pico, type Shell, WhichPico } from "./which-pico.ts";
 
@@ -32,7 +34,7 @@ const fromPairing = Effect.map(WhichPico, (which): Page.ConnectionSource =>
   }),
 );
 
-const connectionOf = (pico: ShownPico, shell: Shell) =>
+export const connectionOf = (pico: ShownPico, shell: Shell) =>
   pico._tag === "HomeFile"
     ? Effect.succeed({
         source: fromHomeFile(pico.launch, shell.readHomeFile),
@@ -44,14 +46,16 @@ export const FrontEnd = ({
   pico,
   shell,
   store,
-  importBundle,
+  content,
+  importEntry,
   requests,
   tabs,
 }: {
   readonly pico: ShownPico;
   readonly shell: Shell;
   readonly store: Page.DeviceStore;
-  readonly importBundle: Page.ImportBundle;
+  readonly content: PageContent;
+  readonly importEntry: Page.ImportEntry;
   readonly requests: Queue.Enqueue<Page.OpenRequest>;
   readonly tabs: PubSub.PubSub<ShownTabs>;
 }) =>
@@ -62,7 +66,7 @@ export const FrontEnd = ({
         Page.FrontEnd({
           source,
           keyPrefix,
-          plugins: Page.bundlesThrough(importBundle, keyPrefix),
+          plugins: pagePlugins({ content, importEntry, keyPrefix }),
           requests,
           tabs,
         }),

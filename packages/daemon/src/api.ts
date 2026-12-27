@@ -2,6 +2,7 @@ import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import { Action, Plugin } from "@usepico/kernel-api";
 import { Started } from "@usepico/page-build/page";
+import { PhonePage } from "@usepico/page-build/phone-page";
 
 // As long as pico-launcher gives a start to become ready.
 const startTimeout = Duration.seconds(90);
@@ -48,6 +49,23 @@ export const DaemonApi = Plugin.api("pico/daemon", {
         "Answers, for each package plugins lists, whether user/pico.toml chooses it on now (enabled) and whether it chose it on when this start read it (enabledAtStart); a plugin waits for a restart when the two differ. Both are what pico.toml chooses, not whether the plugin runs, so a plugin that is off for a problem, because one it requires is off, or in a restricted start does not wait while pico.toml says what it said at the start. Without an enabled key the plugin's own default decides, and the default of a plugin whose code did not load counts as on; a bad value of enabled is not on. requires lists the plugin names, such as pico/models, that the plugin requires, or is null when its code did not load; name is null only for a user plugin that did not load. Reads pico.toml at each call, and answers Unreadable with the reason, and no rows, when it does not parse. A call waits until every plugin has started, so a plugin's setup must not call this.",
       output: Schema.Union([Switches, Unreadable]),
       timeout: startTimeout,
+    }),
+    page: Action.define({
+      description:
+        "Answers the page the phone app shows for the page this start built, the one pico/daemon/plugins names: its id and each file of its phone shell with the sha256 and size of its bytes. The app fetches the files with pico/daemon/page-file and uses a file only when both match. Like pico/daemon/plugins, a call waits until the start is ready, so a plugin's setup must not call it.",
+      output: PhonePage,
+      timeout: startTimeout,
+    }),
+    "page-file": Action.define({
+      description:
+        "Answers the bytes, in base64, of one file of the phone shell of a page, by the id and path pico/daemon/page lists. Answers Refused instead of failing when this home has no page with that id, as after pico built another and removed it, or when the page lists no file at that path; the caller then asks pico/daemon/page again. Only the current page and the one before it are kept.",
+      input: Schema.Struct({ id: Schema.String, path: Schema.String }),
+      output: Schema.Union([
+        Schema.TaggedStruct("File", { base64: Schema.String }),
+        Schema.TaggedStruct("Refused", {
+          reason: Schema.Literals(["no such page", "no such file"]),
+        }),
+      ]),
     }),
   },
 });

@@ -25,13 +25,11 @@
     "packages/daemon": {
       "name": "@usepico/daemon",
       "dependencies": {
+        "@effect/platform-bun": "catalog:",
         "@usepico/host": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/page-build": "workspace:*",
         "effect": "catalog:",
-      },
-      "devDependencies": {
-        "@effect/platform-bun": "catalog:",
       },
     },
     "packages/fts": {
@@ -859,7 +857,6 @@
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@acme/naming": "workspace:*",
         "@acme/todo": "workspace:*",
         "@effect/platform-bun": "catalog:",
         "@usepico/conversation-ui": "workspace:*",
@@ -877,6 +874,8 @@
       "dependencies": {
         "@capacitor/core": "catalog:",
         "@capacitor/ios": "catalog:",
+        "@usepico/daemon": "workspace:*",
+        "@usepico/page-build": "workspace:*",
         "@usepico/relay": "workspace:*",
         "@usepico/relay-channel": "workspace:*",
         "@usepico/server": "workspace:*",
@@ -885,7 +884,6 @@
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@acme/naming": "workspace:*",
         "@acme/todo": "workspace:*",
         "@capacitor/cli": "catalog:",
         "@effect/platform-bun": "catalog:",
@@ -908,6 +906,7 @@
         "@effect/wa-sqlite": "catalog:",
         "@usepico/conversation-ui": "workspace:*",
         "@usepico/models": "workspace:*",
+        "@usepico/page-build": "workspace:*",
         "@usepico/relay-channel": "workspace:*",
         "@usepico/server": "workspace:*",
         "@usepico/transcript": "workspace:*",
@@ -915,7 +914,6 @@
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@acme/naming": "workspace:*",
         "@acme/todo": "workspace:*",
         "@effect/platform-bun": "catalog:",
         "@effect/sql-sqlite-bun": "catalog:",
@@ -1039,14 +1037,6 @@
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/transcript": "workspace:*",
-        "@usepico/ui": "workspace:*",
-        "effect": "catalog:",
-      },
-    },
-    "plugins/ui/test/fixtures/naming": {
-      "name": "@acme/naming",
-      "dependencies": {
-        "@usepico/kernel-api": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
       },
@@ -1295,8 +1285,6 @@
     "@acme/liar-ui": ["@acme/liar-ui@workspace:plugins/ui/test/fixtures/liar-ui"],
 
     "@acme/model-ui": ["@acme/model-ui@workspace:plugins/ui/test/fixtures/model-ui"],
-
-    "@acme/naming": ["@acme/naming@workspace:plugins/ui/test/fixtures/naming"],
 
     "@acme/notes-ui": ["@acme/notes-ui@workspace:plugins/ui/test/fixtures/notes-ui"],
 

@@ -35,6 +35,11 @@ export const builtPage = (options: {
     yield* writeFile(`${release}/tsconfig.json`, `{ "extends": "${root}tsconfig.json" }`);
     const fs = yield* FileSystem.FileSystem;
     yield* fs.makeDirectory(`${release}/plugins/ui/desktop/src`, { recursive: true });
+    yield* fs.makeDirectory(`${release}/plugins/ui/mobile/src`, { recursive: true });
+    yield* writeFile(
+      `${release}/plugins/ui/mobile/src/shell.ts`,
+      `export { default } from "${root}plugins/ui/mobile/src/shell.ts";\n`,
+    );
     yield* writeFile(
       `${release}/${shell}`,
       options.hooked ? hookedShell : `export { default } from "${root}${shell}";\n`,
@@ -73,7 +78,7 @@ export const putPage = (home: string, page: BuiltPage, plugins: Started["plugins
 // pico/daemon of a start that answers started.
 export const daemonOf = (started: Effect.Effect<Started>): Beside => ({
   name: "@usepico/daemon",
-  definition: daemonPlugin(Effect.never, started, Effect.never),
+  definition: daemonPlugin("/nowhere", Effect.never, started, Effect.never),
 });
 
 export const rowsOf = (plugins: ReadonlyArray<Beside>): Started["plugins"] =>

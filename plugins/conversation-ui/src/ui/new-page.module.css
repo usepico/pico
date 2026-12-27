@@ -1,20 +1,35 @@
 .heading {
-  margin: auto;
-  padding: 0 8px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(720px + 48px);
+  margin: 0 auto 24px;
+  padding: 0 24px;
   color: var(--foreground);
-  font-size: 20px;
-  font-weight: 600;
+  font-size: 25px;
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
   text-align: center;
+  text-wrap: balance;
   overflow-wrap: anywhere;
 }
 
+/* The workspace and its path under the message field, in the same 720 px column. */
 .choice {
+  --text2: color-mix(in oklab, var(--foreground) 72%, var(--muted-foreground));
+  --hover: color-mix(in oklab, var(--foreground) 5%, transparent);
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  max-width: calc(720px + 48px);
   min-width: 0;
   min-height: 28px;
-  margin: 0 0 4px;
+  margin: -10px auto 0;
+  padding: 0 30px;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
 }
 
 .chip {
@@ -22,19 +37,25 @@
   flex: none;
   align-items: center;
   gap: 6px;
-  max-width: 60%;
-  min-height: 28px;
-  padding: 2px 8px;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) - 2px);
-  background: var(--background);
-  color: var(--foreground);
+  max-width: 50%;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text2);
+  font: inherit;
+  font-size: 13px;
   cursor: pointer;
+  transition:
+    background-color 0.16s,
+    color 0.16s;
 }
 
 .chip:hover,
 .chip[aria-expanded="true"] {
-  background: var(--muted);
+  background: var(--hover);
+  color: var(--foreground);
 }
 
 .chip:focus-visible {
@@ -42,20 +63,55 @@
   outline-offset: 1px;
 }
 
-.chip::after {
-  content: "";
+.icon {
+  display: block;
   flex: none;
-  width: 5px;
-  height: 5px;
-  border: solid var(--muted-foreground);
-  border-width: 0 1.5px 1.5px 0;
-  transform: translateY(-2px) rotate(45deg);
+  width: 14px;
+  height: 14px;
+  color: var(--muted-foreground);
 }
 
 .label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.keys {
+  flex: none;
+  margin-left: auto;
+  font-size: 12.5px;
+}
+
+.keys kbd {
+  color: var(--text2);
+  font: 500 11px/1 var(--font-sans);
+}
+
+@container (max-width: 520px) {
+  .keys {
+    display: none;
+  }
+}
+
+@media (pointer: coarse), (hover: none) {
+  .keys {
+    display: none;
+  }
+}
+
+/* Above the message field, which is at the bottom of a phone's page. */
+@media (pointer: coarse) {
+  .choice {
+    order: -1;
+    margin: 0 auto 6px;
+  }
+
+  .chip {
+    height: 40px;
+    font-size: 14px;
+  }
 }
 
 .positioner {
@@ -66,25 +122,32 @@
 }
 
 .menu {
+  --text2: color-mix(in oklab, var(--foreground) 72%, var(--muted-foreground));
+  --hover: color-mix(in oklab, var(--foreground) 5%, transparent);
   box-sizing: border-box;
-  min-width: 180px;
+  min-width: 226px;
   max-width: calc(100vw - 24px);
   max-height: var(--available-height, 100vh);
-  padding: 4px;
+  padding: 5px;
   overflow: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border: 0;
+  border-radius: 12px;
   outline: 0;
   background: var(--popover);
   color: var(--popover-foreground);
-  box-shadow: 0 4px 16px color-mix(in oklab, var(--foreground) 12%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
+    0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent);
 }
 
 .item {
   position: relative;
-  padding: 5px 8px 5px 26px;
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 9px 0 28px;
   overflow: hidden;
-  border-radius: calc(var(--radius) - 2px);
+  border-radius: 7px;
   outline: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -92,8 +155,7 @@
 }
 
 .item[data-highlighted] {
-  background: var(--accent);
-  color: var(--accent-foreground);
+  background: var(--hover);
 }
 
 .item[aria-checked="true"]::before {
@@ -104,15 +166,35 @@
 
 .separator {
   height: 1px;
-  margin: 4px;
+  margin: 5px 9px;
   background: var(--border);
 }
 
 .path {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
-  color: var(--muted-foreground);
-  font-size: 12px;
+  font: 400 12px/1.4 var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .item {
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip {
+    transition: none;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .menu {
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
+      0 18px 48px -10px var(--sidebar);
+  }
 }

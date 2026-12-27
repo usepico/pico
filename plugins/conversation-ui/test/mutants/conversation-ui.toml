@@ -252,16 +252,10 @@ replace = 'h.p.class(styles.user).children(text)'
 catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the canvas, a Panel, the user's message and the session tree" }
 
 [[mutant]]
-id = "conversation-ui: the user's bubble is not on the card color"
+id = "conversation-ui: the user's bubble is not on a tint of the primary color"
 file = 'plugins/conversation-ui/src/ui/user-row.module.css'
-find = '''
-  border-radius: var(--radius);
-  background: var(--card);
-'''
-replace = '''
-  border-radius: var(--radius);
-  background: var(--muted);
-'''
+find = 'background: color-mix(in oklab, var(--primary) 11%, var(--background));'
+replace = 'background: var(--muted);'
 catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "applies the card color and the token of acme/solarized-ui, skips the handler of acme/token-thief-ui that adds --glow with a warning naming it, and brings back the default card once acme/solarized-ui is off and pico restarts" }
 
 [[mutant]]
@@ -1125,3 +1119,94 @@ file = 'plugins/conversation-ui/src/ui/page.ts'
 find = 'const head = headOf(drafts, session);'
 replace = 'const head = session;'
 catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "stays the page of the draft in a tab that still has the id the draft moved from, and never says that its session was deleted" }
+
+[[mutant]]
+id = 'conversation-ui: a tool call shows no argument'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = '.children(argumentOf(data.input))'
+replace = '.children(undefined)'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+
+[[mutant]]
+id = 'conversation-ui: a tool call shows its path before its command'
+file = 'plugins/conversation-ui/src/ui/tool-argument.ts'
+find = 'const preferred = ["command", "path", "url"] as const;'
+replace = 'const preferred = ["path", "command", "url"] as const;'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+
+[[mutant]]
+id = 'conversation-ui: a tool call shows no url'
+file = 'plugins/conversation-ui/src/ui/tool-argument.ts'
+find = 'const preferred = ["command", "path", "url"] as const;'
+replace = 'const preferred = ["command", "path"] as const;'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+
+[[mutant]]
+id = 'conversation-ui: a tool call shows no argument when its input has no command, path or url'
+file = 'plugins/conversation-ui/src/ui/tool-argument.ts'
+find = 'return Object.values(values).find((value): value is string => typeof value === "string");'
+replace = 'return undefined;'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+
+[[mutant]]
+id = 'conversation-ui: a tool call shows its argument before its content is loaded'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = '.children(argumentOf(data.input))'
+replace = '.children(argumentOf(data.input) ?? "…")'
+catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = "shows a tool's argument beside its name once the content of its batch is there, and nothing before" }
+
+[[mutant]]
+id = 'conversation-ui: a tool call button is named by its argument too'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = '"aria-label": data.name,'
+replace = '"aria-label": undefined,'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail with the whole tool result, and shows entries no plugin draws as one line" }
+
+[[mutant]]
+id = 'conversation-ui: a page does not say which page it is'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = '.attr("data-page", page._tag.toLowerCase())'
+replace = '.attr("data-page", undefined)'
+catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "asks what to do in the draft's workspace, says that the session starts once the message is on its way, and then is the conversation, all with one message field that keeps its focus and its text" }
+
+[[mutant]]
+id = 'conversation-ui: the blank page does not say how to send'
+file = 'plugins/conversation-ui/src/ui/new-page.ts'
+find = '.children(h.kbd.children("⏎"), " send · ", h.kbd.children("⇧⏎"), " newline"),'
+replace = '.children(),'
+catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "lets the user choose the workspace by its name, beside the folder of the chosen one, and asks for another one while the draft's is not open" }
+
+[[mutant]]
+id = 'conversation-ui: the blank page has no folder beside its workspace'
+file = 'plugins/conversation-ui/src/ui/new-page.ts'
+find = 'icon(h, "folder", styles.icon),'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "lets the user choose the workspace by its name, beside the folder of the chosen one, and asks for another one while the draft's is not open" }
+
+[[mutant]]
+id = 'conversation-ui: an icon is announced to assistive technology'
+file = 'plugins/conversation-ui/src/ui/icons.ts'
+find = '"aria-hidden": "true",'
+replace = '"aria-hidden": "false",'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'draws thinking and each tool with an icon of its own kind, wrench for a tool it does not know, and every icon hidden from assistive technology' }
+
+[[mutant]]
+id = 'conversation-ui: a bash call has the icon of a web fetch'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = 'bash: "terminal",'
+replace = 'bash: "globe",'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'draws thinking and each tool with an icon of its own kind, wrench for a tool it does not know, and every icon hidden from assistive technology' }
+
+[[mutant]]
+id = 'conversation-ui: an unknown tool has no wrench'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = '?? "wrench"'
+replace = '?? "terminal"'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'draws thinking and each tool with an icon of its own kind, wrench for a tool it does not know, and every icon hidden from assistive technology' }
+
+[[mutant]]
+id = 'conversation-ui: thinking has no sparkle'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = 'h.span.class(styles.kind).children(icon(h, "sparkle")),'
+replace = 'h.span.class(styles.kind).children(icon(h, "wrench")),'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'draws thinking and each tool with an icon of its own kind, wrench for a tool it does not know, and every icon hidden from assistive technology' }

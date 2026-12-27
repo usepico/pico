@@ -75,18 +75,27 @@ describe("the page of a session pico does not have", () => {
         const field = messageField(element);
         if (field === null) return yield* Effect.die("no message field");
         const label = () => element.querySelector("section")?.getAttribute("aria-label");
-        expect([text(), label()]).toStrictEqual(["What should we do in demo?", "New session"]);
+        const page = () => element.querySelector("section")?.getAttribute("data-page");
+        expect([text(), label(), page()]).toStrictEqual([
+          "What should we do in demo?",
+          "New session",
+          "new",
+        ]);
         field.focus();
         typeInto(field, "hello");
         yield* drafts.update(s1, sending);
         yield* settled(() => text() === "Starting the session…");
-        expect([text(), chosen()]).toStrictEqual(["Starting the session…", null]);
+        expect([text(), chosen(), page()]).toStrictEqual([
+          "Starting the session…",
+          null,
+          "starting",
+        ]);
         typeInto(field, "and then");
         yield* drafts.update(s1, (draft) => ({ ...draft, start: null }));
         yield* commit([said("hello", 1_000)]);
         yield* settled(() => rowsOf(element).length === 1);
         expect(rowsOf(element)).toStrictEqual(["pico/conversation-ui/user: User hello"]);
-        expect(label()).toBe(`Session ${s1}`);
+        expect([label(), page()]).toStrictEqual([`Session ${s1}`, "session"]);
         expect(messageField(element)).toBe(field);
         expect(dom.document.activeElement).toBe(field);
         expect(field.value).toBe("and then");
@@ -123,8 +132,10 @@ describe("the page of a session pico does not have", () => {
             press(element, `[role="menuitemradio"][data-menu-item="${id}"]`);
           });
         expect(chosen()).toBe("Workspace: demo");
+        expect(element.querySelectorAll('[aria-haspopup="menu"] svg')).toHaveLength(2);
         expect(items()).toStrictEqual(["demo true", "site false", "New workspace… entry"]);
         expect(element.textContent).toContain("/tmp/demo");
+        expect(element.textContent).toContain("⏎ send · ⇧⏎ newline");
         yield* drafts.update(s1, (draft) => ({ ...draft, text: "hello" }));
         yield* choose(site.id);
         yield* settled(() => text() === "What should we do in site?");

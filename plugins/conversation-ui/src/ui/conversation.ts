@@ -119,12 +119,16 @@ export const ConversationView = Html.component({
               ? status("This session was deleted.").attr("role", "status")
               : notLoaded(failed.message),
           onDefect: (defect) => notLoaded(String(defect)),
-          onSuccess: ({ value }) => RowListView(h, { key: "rows", props: { rows: value } }),
+          onSuccess: ({ value }) =>
+            h.div
+              .class(styles.column)
+              .children(RowListView(h, { key: "rows", props: { rows: value } })),
         }),
     });
     return h.section
       .class(styles.conversation)
       .attr("aria-label", page._tag === "Session" ? `Session ${session}` : "New session")
+      .attr("data-page", page._tag.toLowerCase())
       .children(
         h.div.class(styles.scroller).attr("aria-label", "Conversation").children(content),
         // One key under one parent on every page, or a letter typed as the session starts would be lost.

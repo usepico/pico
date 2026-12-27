@@ -9,58 +9,156 @@
 
 .assistant {
   margin: 0;
+  font-size: 15.5px;
+  line-height: 1.72;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
+.icon {
+  display: block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+/* The line of a run's steps: it opens a timeline, and a step opens its own detail. */
 .toggle {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 4px;
-  margin-left: -4px;
+  max-width: 100%;
+  height: 28px;
+  padding: 0;
   border: 0;
-  border-radius: calc(var(--radius) - 4px);
+  border-radius: 6px;
   background: none;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
   cursor: pointer;
-}
-
-.toggle::before {
-  content: "";
-  border-block: 4px solid transparent;
-  border-left: 5px solid currentColor;
-  transition: rotate 120ms ease-out;
-}
-
-.toggle[aria-expanded="true"]::before {
-  rotate: 90deg;
+  transition: color 0.16s;
 }
 
 .toggle:hover {
   color: var(--foreground);
 }
 
-.toggle:focus-visible {
+.chevron {
+  transition: transform 0.2s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.toggle[aria-expanded="true"] .chevron,
+.step[aria-expanded="true"] .chevron {
+  transform: rotate(90deg);
+}
+
+.steps {
+  position: relative;
+  padding: 2px 0 6px;
+}
+
+.steps::before {
+  content: "";
+  position: absolute;
+  top: 18px;
+  bottom: 22px;
+  left: 7px;
+  width: 1px;
+  background: var(--input);
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    color 0.16s,
+    background-color 0.16s;
+}
+
+.step:hover {
+  color: var(--foreground);
+}
+
+.kind {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 15px;
+  height: 22px;
+  background: var(--background);
+}
+
+.kind .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.step b {
+  flex: none;
+  color: var(--text2);
+  font: 500 12.5px/1 var(--font-mono);
+}
+
+.step[data-kind="thinking"] b {
+  color: inherit;
+  font: 400 13px/1 var(--font-sans);
+}
+
+.argument {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font: 400 12.5px/1.4 var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step .chevron {
+  margin-left: auto;
+  opacity: 0;
+}
+
+.step:hover .chevron,
+.step[aria-expanded="true"] .chevron,
+.step:focus-visible .chevron {
+  opacity: 1;
+}
+
+.toggle:focus-visible,
+.step:focus-visible,
+.retry:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
-.tool {
-  font-family: var(--font-mono);
-}
-
-.steps {
-  margin: 4px 0 4px 6px;
-  padding-left: 10px;
-  border-left: 1px solid var(--border);
+.step:focus-visible {
+  outline-offset: -2px;
 }
 
 .thought {
-  margin: 4px 0;
-  padding-left: 10px;
-  color: var(--muted-foreground);
+  margin: 0;
+  padding: 2px 0 10px 24px;
+  color: var(--text2);
+  font-size: 13.5px;
+  line-height: 1.65;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -69,26 +167,20 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin: 4px 0 6px;
+  margin: 2px 0 10px 24px;
 }
 
 .block {
+  max-height: 220px;
   margin: 0;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) - 2px);
-  background: var(--card);
-  color: var(--card-foreground);
-  font: 12px/1.45 var(--font-mono);
+  padding: 11px 13px;
+  overflow: auto;
+  border-radius: 9px;
+  background: var(--muted);
+  color: var(--text2);
+  font: 12px/1.65 var(--font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  max-height: 320px;
-  overflow: auto;
-}
-
-.missing {
-  color: var(--muted-foreground);
-  font-family: var(--font-sans);
 }
 
 .block::before {
@@ -97,6 +189,11 @@
   margin-bottom: 2px;
   color: var(--muted-foreground);
   font: 11px var(--font-sans);
+}
+
+.missing {
+  color: var(--muted-foreground);
+  font-family: var(--font-sans);
 }
 
 .failed {
@@ -108,7 +205,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin: 4px 0;
+  margin: 4px 0 4px 24px;
 }
 
 .problem p {
@@ -117,18 +214,15 @@
 }
 
 .retry {
-  padding: 1px 8px;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) - 2px);
-  background: var(--secondary);
-  color: var(--secondary-foreground);
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--foreground);
+  font: inherit;
   font-size: 12px;
   cursor: pointer;
-}
-
-.retry:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
 }
 
 .action {
@@ -137,12 +231,72 @@
   font-size: 12px;
 }
 
+/* How a run ended. A failed one and one that waits have a box of their own, an interrupted one is a quiet line. */
 .runEnd {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   margin: 0;
-  color: var(--muted-foreground);
-  font-size: 12px;
+  padding: 10px 8px 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--tone) 9%, var(--background));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone) 26%, transparent);
+  color: var(--foreground);
+}
+
+.runEnd .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--tone);
 }
 
 .runFailed {
-  color: var(--destructive);
+  --tone: var(--destructive);
+}
+
+.runWaiting {
+  --tone: var(--primary);
+}
+
+.runQuiet {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+@media (pointer: coarse) {
+  .toggle,
+  .step {
+    min-height: 40px;
+    font-size: 14px;
+  }
+
+  .icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .step .chevron {
+    opacity: 1;
+  }
+
+  .retry {
+    min-height: 40px;
+  }
+}
+
+@media (hover: none) {
+  .step .chevron {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle,
+  .step,
+  .chevron {
+    transition: none;
+  }
 }

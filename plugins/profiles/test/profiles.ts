@@ -1,12 +1,9 @@
 // Runs pico/profiles on a real kernel with the real pico/transcript, pico/models and pico/pi, whose
 // requests a fetch double of Anthropic's endpoint answers, pico/loop and pico/tools, beside test
 // plugins that register tools or define profiles, and a test plugin that calls the loop's and
-// profiles' actions. As the host does, it leaves pico/profiles out when its table in pico.toml does
-// not decode with the plugin's settings.
+// profiles' actions.
 import * as Effect from "effect/Effect";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import * as SchemaParser from "effect/SchemaParser";
 import type * as Kernel from "@usepico/kernel";
 import { type Script, withKernel as boot } from "@usepico/kernel/testing";
 import { Action, Actions, Hooks, Plugin, type Stage } from "@usepico/kernel-api";
@@ -128,19 +125,16 @@ type Request = typeof LoopApi.hooks.request.value.Type;
 
 type Definition = Kernel.Enabled["definition"];
 
-export type Table = Readonly<Record<string, unknown>>;
-
-// Decodes the plugin's table in pico.toml with the options the host decodes settings with.
-export const decodedAsHost = (table: Table) =>
-  SchemaParser.decodeResult(profiles.settings ?? Schema.Never, {
-    onExcessProperty: "error",
-    errors: "all",
-  })(table);
-
-const profilesWith = (table: Table) => {
-  const decoded = decodedAsHost(table);
-  return Result.isSuccess(decoded) ? [["profiles", profiles, decoded.success] as const] : [];
-};
+const profilesWith = (defined: ReadonlyArray<Profile>) => [
+  ["profiles", profiles] as const,
+  [
+    "defining",
+    Plugin.define(Plugin.api("acme/defining", {}), {
+      requires: [ProfilesApi],
+      setup: () => Hooks.on(ProfilesApi.hooks.define, appending(...defined), { stage: "extend" }),
+    }),
+  ] as const,
+];
 
 const keeping = (requests: Array<Request>) =>
   Hooks.on(
@@ -151,14 +145,14 @@ const keeping = (requests: Array<Request>) =>
     },
   );
 
-// Starts a kernel on dir with pico/transcript, pico/models, pico/loop, pico/tools, pico/profiles with
-// `table` as its table in pico.toml, and `plugins`, the model endpoint answering `replies`, runs
+// Starts a kernel on dir with pico/transcript, pico/models, pico/loop, pico/tools, pico/profiles, a
+// plugin that defines the profiles in `defined`, and `plugins`, the model endpoint answering `replies`, runs
 // script once every plugin is up, and stops the kernel when the script ends. Each request is kept as
 // the last handler of the request hook sees it.
 export const withKernel = <A>(
   dir: string,
   replies: ReadonlyArray<Reply>,
-  table: Table,
+  defined: ReadonlyArray<Profile>,
   plugins: ReadonlyArray<Definition>,
   script: Script<A>,
 ) =>
@@ -174,7 +168,7 @@ export const withKernel = <A>(
         ["pi", pi.definition, pi.settings],
         ["loop", loop],
         ["tools", tools],
-        ...profilesWith(table),
+        ...profilesWith(defined),
         ...plugins.map((plugin, at) => [`plugin-${at}`, plugin] as const),
       ],
       script,

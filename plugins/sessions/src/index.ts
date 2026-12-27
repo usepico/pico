@@ -15,7 +15,7 @@ import { childPairs } from "./children.ts";
 import { isDirectory } from "./cwd.ts";
 import { sessionsGroup } from "./group.ts";
 import { sessionLocks } from "./locks.ts";
-import { archivedAt, marksAfter, wroteInput } from "./marks.ts";
+import { archivedAt, hasInput, marksAfter, questionOf, wroteInput } from "./marks.ts";
 import {
   archivedReport,
   deletedReport,
@@ -53,15 +53,6 @@ export const sessions = Plugin.define(SessionsApi, {
           title: child,
           cancel: SessionsApi.actions.cancel.name,
         });
-      const hasInput = (child: SessionId) =>
-        Effect.map(
-          Actions.call(TranscriptApi.actions.read, {
-            session: child,
-            where: { _tag: "In", field: "kind", values: ["input"] },
-            limit: 1,
-          }),
-          ({ entries }) => entries.length > 0,
-        );
       const finish = (job: JobId, state: EndState, report: string) =>
         Actions.call(JobsApi.actions.finish, { id: job, state, report });
       const cancelled = (parent: SessionId, child: SessionId, report: string) =>
@@ -139,10 +130,11 @@ export const sessions = Plugin.define(SessionsApi, {
           )
             return false;
           const { closed, open } = periods(yield* marksAfter(child, row.reported));
+          const waiting = (yield* questionOf(child)) !== undefined;
           for (const period of closed) {
             const job = yield* Effect.orDie(store.ensureOpen(child, yield* freshJob, null));
             yield* startJob(row.parent, job);
-            yield* finish(job.job, endStateOf(period.end), reportText(child, period.runs));
+            yield* finish(job.job, endStateOf(period.end), reportText(child, period.runs, waiting));
             yield* Effect.orDie(store.reported(child, period.settled));
           }
           if (open)
@@ -273,6 +265,14 @@ export const sessions = Plugin.define(SessionsApi, {
             }),
         },
         children: { run: () => childPairs(store, rows) },
+        parent: {
+          run: ({ session }) =>
+            Effect.flatMap(rows.isChild(session), (child) =>
+              child
+                ? Effect.map(Effect.orDie(store.child(session)), (row) => row?.parent ?? null)
+                : Effect.succeed(null),
+            ),
+        },
         settled: {
           timeout: ({ timeout }) => Duration.seconds(timeout + 5),
           run: settling({

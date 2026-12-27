@@ -37,24 +37,35 @@ const markOf = (
     }
   });
 
-const entriesAfter = (session: SessionId, kinds: Arr.NonEmptyReadonlyArray<string>, after: Seq) =>
-  Stream.paginate(after, (from) =>
+const entriesIn = (
+  session: SessionId,
+  kinds: Arr.NonEmptyReadonlyArray<string>,
+  order: "asc" | "desc",
+  bounds: { readonly after?: Seq; readonly before?: Seq },
+) =>
+  Stream.paginate(bounds, (page) =>
     Effect.map(
       Actions.call(TranscriptApi.actions.read, {
         session,
-        after: from,
+        ...page,
         where: { _tag: "In", field: "kind", values: kinds },
+        order,
         limit: pageSize,
       }),
       ({ entries }) =>
         [
           entries,
           entries.length < pageSize
-            ? Option.none<Seq>()
-            : Option.map(Arr.last(entries), ({ seq }) => seq),
+            ? Option.none<typeof bounds>()
+            : Option.map(Arr.last(entries), ({ seq }) =>
+                order === "asc" ? { ...bounds, after: seq } : { ...bounds, before: seq },
+              ),
         ] as const,
     ),
   );
+
+const entriesAfter = (session: SessionId, kinds: Arr.NonEmptyReadonlyArray<string>, after: Seq) =>
+  entriesIn(session, kinds, "asc", { after });
 
 const hasAny = <A, E, R>(entries: Stream.Stream<A, E, R>) =>
   Effect.map(Stream.runHead(entries), Option.isSome);
@@ -111,11 +122,73 @@ export const newestRunMark = (session: SessionId) =>
     return { seq, end: kind === "run-end" ? yield* Effect.orDie(decodeEnd(data)) : undefined };
   });
 
+const textOf = (result: ModelResult) =>
+  result._tag !== "Reply"
+    ? ""
+    : result.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
+
+const replyOfRun = (session: SessionId, runEnd: Seq) =>
+  Effect.gen(function* () {
+    const start = yield* Stream.runHead(
+      entriesIn(session, ["run-start"], "desc", { before: runEnd }),
+    );
+    if (Option.isNone(start)) return undefined;
+    const texts = entriesIn(session, ["model-result"], "desc", {
+      before: runEnd,
+      after: start.value.seq,
+    }).pipe(
+      Stream.mapEffect(({ data }) => Effect.orDie(decodeResult(data))),
+      Stream.map(textOf),
+      Stream.filter((text) => text !== ""),
+    );
+    return Option.getOrUndefined(yield* Stream.runHead(texts));
+  });
+
+// The run that asked the user and is still unanswered: the newest run-end WaitingForUser whose
+// wait-for-user entry has no input but a notice after it. Interrupted, failed and open runs are
+// passed over. reply is the last text that run wrote.
+export const questionOf = (session: SessionId) =>
+  Effect.gen(function* () {
+    let ended: Seq | undefined;
+    const stop = yield* entriesIn(session, ["input", "run-end", "wait-for-user"], "desc", {}).pipe(
+      Stream.mapEffect((entry) =>
+        Effect.gen(function* () {
+          switch (entry.kind) {
+            case "run-end":
+              if (ended === undefined && (yield* decodeEnd(entry.data))._tag === "WaitingForUser")
+                ended = entry.seq;
+              return "go on" as const;
+            case "wait-for-user":
+              return ended === undefined ? ("go on" as const) : ("asked" as const);
+            default:
+              return (yield* decodeInput(entry.data)).notice === true
+                ? ("go on" as const)
+                : ("answered" as const);
+          }
+        }).pipe(Effect.orDie),
+      ),
+      Stream.filter((outcome) => outcome !== "go on"),
+      Stream.runHead,
+    );
+    if (ended === undefined || Option.getOrUndefined(stop) !== "asked") return undefined;
+    return { reply: yield* replyOfRun(session, ended) };
+  });
+
 export const holdsReport = (session: SessionId, after: Seq) =>
   entriesAfter(session, ["input"], after).pipe(
     Stream.mapEffect(({ data }) => Effect.orDie(decodeInput(data))),
     Stream.filter(({ from }) => from === JobsApi.name),
     hasAny,
+  );
+
+export const hasInput = (session: SessionId) =>
+  Effect.map(
+    Actions.call(TranscriptApi.actions.read, {
+      session,
+      where: { _tag: "In", field: "kind", values: ["input"] },
+      limit: 1,
+    }),
+    ({ entries }) => entries.length > 0,
   );
 
 export const wroteInput = (session: SessionId, key: string, after: Seq) =>

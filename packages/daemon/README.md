@@ -7,3 +7,4 @@ Owns: the `pico/daemon` plugin, with the page of the phone shell that the phone 
 Rules for other plugins:
 
 - The daemon exits 79 when a `pico/kernel/start-check` handler left a problem, and writes the problems to `state/start-refused.json`, with mode 0600, replaced by rename or else overwritten in place. `daemon --restricted` reads that file for the reason its user plugins are off, and starts no user plugin.
+- `pico/daemon/plugins` and `page/current.json` describe the start and never change while pico runs. What `pico/daemon/switch` writes to `user/pico.toml` shows only in `pico/daemon/switches` until the next start.

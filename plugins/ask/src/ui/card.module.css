@@ -1,0 +1,259 @@
+.root {
+  margin-bottom: 4px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+  overflow: hidden;
+}
+
+.card:focus-within {
+  border-color: var(--ring);
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  padding: 4px 8px 2px;
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.count {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.iconButton {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.iconButton:hover:not([aria-disabled="true"]) {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.iconButton[aria-disabled="true"] {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.icon {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pages {
+  display: grid;
+}
+
+.page {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.page[inert] {
+  visibility: hidden;
+}
+
+.question {
+  margin: 0;
+  padding: 8px 14px 8px;
+  background: var(--card);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.question:focus {
+  outline: none;
+}
+
+.option {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  align-items: start;
+  gap: 0 10px;
+  min-height: 44px;
+  margin: 0 6px;
+  padding: 10px 8px;
+  border-radius: calc(var(--radius) - 2px);
+  cursor: pointer;
+}
+
+.option:hover {
+  background: var(--accent);
+}
+
+.option:has(:checked) {
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
+}
+
+.option:has(:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.option input {
+  margin: 3px 0 0;
+  accent-color: var(--primary);
+}
+
+.option small,
+.reviewItem small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.review {
+  margin: 0;
+  padding: 0 6px;
+  list-style: none;
+}
+
+.reviewItem {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.reviewItem:hover {
+  background: var(--accent);
+}
+
+.reviewItem:focus-visible,
+.go:focus-visible,
+.link:focus-visible,
+.iconButton:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.none,
+.hint {
+  color: var(--muted-foreground);
+}
+
+.problem {
+  margin: 0;
+  padding: 0 14px;
+  color: var(--destructive);
+  overflow-wrap: anywhere;
+}
+
+.type {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+}
+
+.text {
+  flex: 1 1 9em;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--foreground);
+}
+
+.text::placeholder {
+  color: var(--muted-foreground);
+}
+
+.hint {
+  display: flex;
+  align-items: center;
+  flex: 1 1 9em;
+  min-height: 44px;
+  padding: 0 6px;
+  font-size: 13px;
+}
+
+.go {
+  margin-left: auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.go[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.quiet {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+
+.reopen {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  margin-bottom: 6px;
+  padding: 2px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  font-size: 13px;
+}
+
+.link {
+  min-height: 44px;
+  padding: 0 0 0 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

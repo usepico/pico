@@ -290,7 +290,7 @@ describe("pico-runtime daemon", () => {
   );
 
   it.live(
-    "runs with a plugin its settings turn off, and the report says why, while pico/profiles stays on with an invalid profile and an unknown key and logs why",
+    "runs with a plugin its settings turn off, and the report says why, also when pico.toml still holds a table of profiles or a setting of pico/base",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -300,22 +300,21 @@ describe("pico-runtime daemon", () => {
           [
             '[plugins."@usepico/pi"]',
             "authFile = 3",
-            '[plugins."@usepico/profiles".profiles."team/worker"]',
+            '[plugins."@usepico/profiles".profiles.reader]',
             'deny = ["pico/shell/*"]',
-            '[plugins."@usepico/profiles".profile.worker]',
-            'deny = ["pico/shell/*"]',
+            '[plugins."@usepico/base"]',
+            "cwd = false",
             "",
           ].join("\n"),
         );
         const daemon = yield* started(root, home);
         expect(daemon.stdout().split("\n")).toEqual(
-          report({ pi: ["pico/pi", "off  bad settings: authFile: Expected string"] }),
+          report({
+            pi: ["pico/pi", "off  bad settings: authFile: Expected string"],
+            profiles: ["pico/profiles", "off  bad settings: profiles: Expected no excess property"],
+            base: ["pico/base", "off  bad settings: cwd: Expected no excess property"],
+          }),
         );
-        for (const reason of [
-          "profiles.team/worker: Expected a profile name that is not empty and has no /",
-          "profile: Expected no excess property",
-        ])
-          expect(daemon.stderr().split(reason)).toHaveLength(2);
         const client = yield* clientOf(home);
         expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(listed);
       }),
@@ -334,7 +333,7 @@ describe("pico-runtime daemon", () => {
         );
         const daemon = yield* started(root, home);
         expect(daemon.stdout().split("\n")).toEqual(
-          report({ server: ["-", "off  disabled in pico.toml"] }),
+          report({ server: ["pico/server", "off  disabled in pico.toml"] }),
         );
         expect(yield* exists(serverDir(home))).toBe(false);
         expect((yield* notRunning(home)).reason).toStrictEqual({
@@ -360,7 +359,9 @@ describe("pico-runtime daemon", () => {
           '[plugins."@usepico/server"]\nenabled = false\n',
         );
         const daemon = yield* started(root, home);
-        expect(daemon.stdout()).toMatch(/^@usepico\/server +- +off +disabled in pico\.toml$/mu);
+        expect(daemon.stdout()).toMatch(
+          /^@usepico\/server +pico\/server +off +disabled in pico\.toml$/mu,
+        );
         expect(yield* readEndpoint(serverDir(home))).toStrictEqual(stale);
         // Another process may have taken the port since the kill.
         expect(["NothingListens", "TokenRefused"]).toContain((yield* notRunning(home)).reason._tag);

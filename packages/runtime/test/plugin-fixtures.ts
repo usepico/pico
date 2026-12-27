@@ -98,7 +98,7 @@ export const servesEveryCase = (home: string) =>
       success({ created: { _tag: "Created" }, found: { id: S1, cwd: "/tmp/w" } }),
     );
     expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(
-      success([{ id: S1, cwd: "/tmp/w" }]),
+      success([{ id: S1, cwd: "/tmp/w", createdAt: expect.any(Number) }]),
     );
     expect(yield* client.call("acme/refuse/add", {})).toStrictEqual({
       _tag: "Failure",

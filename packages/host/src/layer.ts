@@ -176,7 +176,7 @@ export const layer = (options: {
         { discard: true },
       );
       return Layer.provideMerge(
-        reportLayer({ page: checked.page, plan, started, own: ownPackages }),
+        reportLayer({ page: checked.page, plan, started, own: ownPackages, toml }),
         Kernel.layer({
           plugins: [...started.values()],
           onBootStep: (step) =>

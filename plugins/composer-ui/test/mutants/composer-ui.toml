@@ -103,7 +103,7 @@ catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness 
 [[mutant]]
 id = 'composer-ui: the plugin provides no composer'
 file = 'plugins/composer-ui/src/ui.ts'
-find = 'features: Composer.toLayer(ComposerView).pipe(Layer.provide(drafts)),'
+find = 'features: Composer.toLayer(ComposerView).pipe(Layer.provide([drafts, panels])),'
 replace = 'features: undefined as never,'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
 
@@ -407,18 +407,18 @@ catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = 'is no lo
 id = 'composer-ui: the entries of the session are read while nothing is unsent'
 file = 'plugins/composer-ui/src/ui/composer.ts'
 find = '''
-            .class(styles.composer)
-            .on("submit", ComposerMessage.Submitted())
+              .class(styles.composer)
+              .on("submit", ComposerMessage.Submitted())
 '''
 replace = '''
-            .class(styles.composer)
-            .onMount(
-              Recorded({
-                session: h.props.session,
-                id: InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QA"),
-              }).pipe(Mount.map(() => ComposerMessage.Submitted())),
-            )
-            .on("submit", ComposerMessage.Submitted())
+              .class(styles.composer)
+              .onMount(
+                Recorded({
+                  session: h.props.session,
+                  id: InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QA"),
+                }).pipe(Mount.map(() => ComposerMessage.Submitted())),
+              )
+              .on("submit", ComposerMessage.Submitted())
 '''
 catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = "has the composer read the session's entries only while it is unsent" }
 
@@ -459,12 +459,12 @@ catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = "stays un
 id = 'composer-ui: it shows no model picker'
 file = 'plugins/composer-ui/src/ui/composer.ts'
 find = '''
-                ModelPicker.render(h, {
-                  key: "model",
-                  props: { session },
-                  onEmit: ({ problem }) => ComposerMessage.ModelReported({ problem }),
-                  fallback: () => h.span(),
-                }),
+                  ModelPicker.render(h, {
+                    key: "model",
+                    props: { session },
+                    onEmit: ({ problem }) => ComposerMessage.ModelReported({ problem }),
+                    fallback: () => h.span(),
+                  }),
 '''
 replace = ''
 catcher = { test = 'plugins/composer-ui/src/model-picker.test.ts', title = "is the one a plugin shows, for the composer's session, and what it reports stands as an alert until it reports null, while the draft and the refused files stay and messages are sent" }
@@ -508,24 +508,33 @@ catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'is still t
 id = 'composer-ui: a composer given another session goes on showing the draft of the first'
 file = 'plugins/composer-ui/src/ui/composer.ts'
 find = '''
-  model: Schema.Struct({ modelProblem: Schema.NullOr(Schema.String) }),
+  model: Schema.Struct({
+    modelProblem: Schema.NullOr(Schema.String),
+    taking: Schema.Array(Schema.String),
+  }),
+  queries: { panels: { query: PanelList, args: () => ({}) } },
   message: ComposerMessage,
   reads: {
     draft: { owner: SessionDraft, select: (_model, { session }) => session },
     refusals: { owner: SessionRefusals, select: (_model, { session }) => session },
   },
 }).make({
-  init: () => ({ modelProblem: null }),
+  init: () => ({ modelProblem: null, taking: [] }),
 '''
 replace = '''
-  model: Schema.Struct({ modelProblem: Schema.NullOr(Schema.String), first: SessionId }),
+  model: Schema.Struct({
+    modelProblem: Schema.NullOr(Schema.String),
+    taking: Schema.Array(Schema.String),
+    first: SessionId,
+  }),
+  queries: { panels: { query: PanelList, args: () => ({}) } },
   message: ComposerMessage,
   reads: {
     draft: { owner: SessionDraft, select: ({ first }) => first },
     refusals: { owner: SessionRefusals, select: (_model, { session }) => session },
   },
 }).make({
-  init: ($) => $.set({ modelProblem: null, first: $.props.session }),
+  init: ($) => $.set({ modelProblem: null, taking: [], first: $.props.session }),
 '''
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'is the one a mounted composer shows once it is given the session, with a message whose sending failed meanwhile' }
 
@@ -670,11 +679,13 @@ catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "waits fo
 id = "composer-ui: the message field does not say why nothing is sent without a model"
 file = 'plugins/composer-ui/src/ui/composer.ts'
 find = '''
-                  "aria-label": "Message",
-                  "aria-describedby": noModel,
+                    "aria-label": "Message",
+                    "data-message-field": "",
+                    "aria-describedby": noModel,
 '''
 replace = '''
-                  "aria-label": "Message",
+                    "aria-label": "Message",
+                    "data-message-field": "",
 '''
 catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "waits for a model, on Send and on Enter, and both say so, which ends once one is chosen" }
 
@@ -737,3 +748,59 @@ file = 'plugins/composer-ui/src/ui/starting.ts'
 find = 'message.state._tag === "Sending" ? message : { ...message, state: inOther }'
 replace = '({ ...message, state: inOther })'
 catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "says so of the message it failed for, and not of one sent after it that is still on its way" }
+
+[[mutant]]
+id = 'composer-ui: the message field stays while a panel takes its place'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '          !takenOver &&'
+replace = '          true &&'
+catcher = { test = 'plugins/composer-ui/src/panels.test.ts', title = "shows a panel above the message field, hides the field while the panel takes its place, and brings it back with the draft and the unsent message it had" }
+
+[[mutant]]
+id = 'composer-ui: a panel that fails keeps the message field away'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'if (message._tag === "PanelFailed" || message._tag === "PanelGave") {'
+replace = 'if (message._tag === "PanelGave") {'
+catcher = { test = 'plugins/composer-ui/src/panels.test.ts', title = "gives the field back when the panel that took its place fails, and leaves the other panel as it was" }
+
+[[mutant]]
+id = 'composer-ui: the message field never gets the focus back'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'return message._tag === "PanelGave" && message.focus'
+replace = 'return message._tag === "PanelGave" && false'
+catcher = { test = 'plugins/composer-ui/src/panels.test.ts', title = "gives the focus to the message field only when the panel says so" }
+
+[[mutant]]
+id = 'composer-ui: the field returns when the first panel gives it back'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'taking: [...$.model.taking.filter((type) => type !== message.type), message.type],'
+replace = 'taking: [message.type],'
+catcher = { test = 'plugins/composer-ui/src/panels.test.ts', title = "keeps the field away until every panel that took its place has given it back" }
+
+[[mutant]]
+id = 'composer-ui: the message field cannot be found by a panel'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '"data-message-field": "",'
+replace = ''
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "moves the focus to the question when it takes the place of a message field that had it, takes none otherwise, and gives it to the field when the user closes the card" }
+
+[[mutant]]
+id = 'composer-ui: a handler may add a panel of another plugin'
+file = 'plugins/composer-ui/src/api.ts'
+find = '!known.has(type) && !type.startsWith(`${plugin}/`)'
+replace = '!known.has(type) && false'
+catcher = { test = 'plugins/composer-ui/src/panels.test.ts', title = "skips a handler that adds a panel outside its own plugin's types" }
+
+[[mutant]]
+id = 'composer-ui: a handler may list a panel type twice'
+file = 'plugins/composer-ui/src/api.ts'
+find = 'const repeated = output.find(({ type }, at) => output.findIndex((p) => p.type === type) !== at);'
+replace = 'const repeated = undefined;'
+catcher = { test = 'plugins/composer-ui/src/panels.test.ts', title = "skips a handler that lists a panel type twice" }
+
+[[mutant]]
+id = 'composer-ui: the panels hook starts with a panel'
+file = 'plugins/composer-ui/src/ui/panels.ts'
+find = 'Stream.succeed<ReadonlyArray<Panel>>([])'
+replace = 'Stream.succeed<ReadonlyArray<Panel>>([{ type: "acme/composer-ui/none" as never }])'
+catcher = { test = 'plugins/composer-ui/src/panels.test.ts', title = "starts the hook's value empty for the first handler" }

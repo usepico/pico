@@ -10,8 +10,8 @@ catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'create an
 [[mutant]]
 id = 'transcript: list answers sessions in the order they were stored'
 file = 'plugins/transcript/src/sessions.ts'
-find = 'SELECT id, cwd FROM sessions ORDER BY id'
-replace = 'SELECT id, cwd FROM sessions ORDER BY rowid'
+find = 'SELECT id, cwd, created_at AS createdAt FROM sessions ORDER BY id'
+replace = 'SELECT id, cwd, created_at AS createdAt FROM sessions ORDER BY rowid'
 catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'create answers Created, then Exists for the same id, and session answers its id and cwd, or null for an id never created' }
 
 [[mutant]]
@@ -535,11 +535,11 @@ id = 'transcript: sessions answers no cwd'
 file = 'plugins/transcript/src/api.ts'
 find = '''
       stream: true,
-      output: Schema.Array(Session),
+      output: Schema.Array(Listed),
 '''
 replace = '''
       stream: true,
-      output: Schema.Array(Schema.Struct({ id: SessionId })),
+      output: Schema.Array(Schema.Struct({ id: SessionId, createdAt: Schema.Int })),
 '''
 catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'sessions first delivers the list that list answers' }
 
@@ -591,6 +591,20 @@ file = 'plugins/transcript/src/index.ts'
 find = 'log.first(input)'
 replace = 'log.first({ ...input, sessions: [] })'
 catcher = { test = 'plugins/transcript/src/first.test.ts', title = 'answers the oldest entry of the kind of each session given that has one, in the order given' }
+
+[[mutant]]
+id = 'transcript: a session made after another in the same millisecond has the same createdAt'
+file = 'plugins/transcript/src/sessions.ts'
+find = 'newest = Math.max(yield* Clock.currentTimeMillis, newest + 1);'
+replace = 'newest = yield* Clock.currentTimeMillis;'
+catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'list gives each session made later a higher createdAt, also when a delete and a create fall in one millisecond' }
+
+[[mutant]]
+id = 'transcript: list answers no createdAt that varies'
+file = 'plugins/transcript/src/sessions.ts'
+find = 'created_at AS createdAt FROM sessions ORDER BY id'
+replace = '0 AS createdAt FROM sessions ORDER BY id'
+catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'list gives each session made later a higher createdAt, also when a delete and a create fall in one millisecond' }
 
 [[mutant]]
 id = "transcript: across answers entries of every kind"

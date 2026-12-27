@@ -39,7 +39,7 @@ export type PageContent = typeof PageContent.Type;
 
 const PluginRow = Schema.Struct({
   package: Schema.String,
-  // Null when the plugin did not load.
+  // Null for a user plugin that did not load. One of pico's own is named by its package also when it is off.
   name: Schema.NullOr(Schema.String),
   status: Schema.Union([
     Schema.TaggedStruct("On", {}),

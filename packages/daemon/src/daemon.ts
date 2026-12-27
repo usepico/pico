@@ -81,6 +81,7 @@ export const daemon = (
     );
     const serve = Effect.gen(function* () {
       const started = yield* Deferred.make<Started>();
+      const switching = yield* Deferred.make<Host.Switching>();
       const userPluginsOff = options.restricted ? yield* withoutUserPlugins(home) : undefined;
       const host = yield* Layer.build(
         Host.layer({
@@ -89,12 +90,18 @@ export const daemon = (
           release,
           version,
           launcher: startedBy,
-          plugins: builtins(home, Effect.asVoid(restart), Deferred.await(started)),
+          plugins: builtins(
+            home,
+            Effect.asVoid(restart),
+            Deferred.await(started),
+            Deferred.await(switching),
+          ),
           refuseStart: refuseStart(home, fs),
           ...(userPluginsOff === undefined ? {} : { userPluginsOff }),
         }),
       );
       const report = Context.get(host, Host.Report);
+      yield* Deferred.succeed(switching, yield* Host.switching(home, report));
       const { page, plugins } = report;
       const answer = {
         page,

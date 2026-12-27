@@ -55,6 +55,7 @@ export const periods = (marks: ReadonlyArray<Mark>): Periods => {
 export const endStateOf = (end: RunEnd): EndState => {
   switch (end._tag) {
     case "Done":
+    case "WaitingForUser":
       return "done";
     case "Failed":
       return "failed";

@@ -170,3 +170,10 @@ file = 'plugins/fold/src/index.ts'
 find = 'request.system.some(({ text }) => text === endedRunsRule)'
 replace = 'false'
 catcher = { test = 'plugins/fold/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
+
+[[mutant]]
+id = 'prune: a run that ended WaitingForUser is pruned like a run that ended Done'
+file = 'plugins/fold/src/pruned.ts'
+find = 'entry.data._tag === "Done"'
+replace = 'entry.data._tag !== "Interrupted"'
+catcher = { test = 'plugins/fold/src/prune.test.ts', title = 'keeps the work of a run that ended WaitingForUser in the next request, also when the tool that waited was called through pico/tools/run by another tool' }

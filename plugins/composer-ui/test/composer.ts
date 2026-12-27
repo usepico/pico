@@ -141,6 +141,7 @@ export const openWindow = (
   double: Effect.Success<typeof daemonDouble>,
   picker: Layer.Layer<ModelPicker> | Layer.Layer<never> = Layer.empty,
   drafts: Layer.Layer<Drafts> = memoryDrafts(),
+  others: ReadonlyArray<UiPlugin.Defined> = [],
 ) =>
   Effect.gen(function* () {
     const services = Layer.mergeAll(
@@ -149,13 +150,24 @@ export const openWindow = (
       drafts,
       memoryTabs(),
       Layout.toLayer(() => Effect.void),
-      Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+      Layer.effect(
+        UiPlugin.Loaded,
+        Effect.map(
+          SubscriptionRef.make<UiPlugin.Contributions>({
+            handlers: others.flatMap(({ api, hooks }) =>
+              hooks.map((handler) => ({ ...handler, plugin: api.name })),
+            ),
+          }),
+          (loaded) => ({ changes: SubscriptionRef.changes(loaded) }),
+        ),
+      ),
     );
     const plugin = yield* Scope.fork(yield* Effect.scope);
     const context = yield* Layer.buildWithScope(
-      Layer.merge(
+      Layer.mergeAll(
         composerUi.features.pipe(Layer.provide(services)) as Layer.Layer<Composer>,
         picker,
+        ...others.map((other) => other.features.pipe(Layer.provide(services))),
       ),
       plugin,
     );
@@ -188,9 +200,10 @@ export const show = (
   double: Effect.Success<typeof daemonDouble>,
   session: SessionId,
   picker?: Layer.Layer<ModelPicker>,
+  others?: ReadonlyArray<UiPlugin.Defined>,
 ) =>
   Effect.gen(function* () {
-    const { show, unload } = yield* openWindow(double, picker);
+    const { show, unload } = yield* openWindow(double, picker, undefined, others);
     return { ...(yield* show(session)), unload };
   });
 

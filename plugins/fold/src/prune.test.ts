@@ -1,8 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { Actions, Hooks, Plugin } from "@usepico/kernel-api";
+import * as Schema from "effect/Schema";
+import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi, type LoopEntry } from "@usepico/loop/api";
-import { TranscriptApi } from "@usepico/transcript/api";
+import { ToolName } from "@usepico/models/api";
+import { ToolsApi } from "@usepico/tools/api";
+import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import {
   assistant,
   call,
@@ -236,6 +239,110 @@ describe("pico/fold", () => {
           result("c1", false, "ok"),
           said("R1"),
           user("U2"),
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps the work of a run that ended WaitingForUser in the next request, also when the tool that waited was called through pico/tools/run by another tool",
+    () =>
+      Effect.gen(function* () {
+        const AskerApi = Plugin.api("acme/asker", {
+          actions: {
+            ask: Action.define({
+              description: "Ask the user.",
+              input: Schema.Struct({ session: SessionId }),
+              output: Schema.String,
+            }),
+            outer: Action.define({
+              description: "Ask the user through pico/tools/run.",
+              input: Schema.Struct({ session: SessionId }),
+              output: Schema.String,
+            }),
+          },
+        });
+        const asker = Plugin.define(AskerApi, {
+          requires: [ToolsApi, LoopApi],
+          setup: () =>
+            Effect.gen(function* () {
+              yield* Hooks.on(
+                ToolsApi.hooks.register,
+                (groups) =>
+                  Effect.succeed([
+                    ...groups,
+                    {
+                      group: "asker",
+                      description: "Ask the user",
+                      tools: [
+                        {
+                          tool: "ask",
+                          action: AskerApi.actions.ask.name,
+                          mode: "eager" as const,
+                          context: ["session" as const],
+                        },
+                        {
+                          tool: "outer",
+                          action: AskerApi.actions.outer.name,
+                          mode: "eager" as const,
+                          context: ["session" as const],
+                        },
+                      ],
+                    },
+                  ]),
+                { stage: "extend" },
+              );
+              return {
+                ask: {
+                  run: ({ session }) =>
+                    Effect.as(
+                      Actions.call(LoopApi.actions["wait-for-user"], { session }),
+                      "Asked.",
+                    ),
+                },
+                outer: {
+                  run: ({ session }) =>
+                    Effect.map(
+                      Actions.call(ToolsApi.actions.run, {
+                        session,
+                        cwd: "/tmp/w",
+                        name: "ask",
+                        input: {},
+                      }),
+                      String,
+                    ),
+                },
+              };
+            }),
+        });
+        const outer = { ...call("c9"), name: ToolName.make("outer") };
+        const { seen } = yield* withSession(
+          ({ answer }) =>
+            Effect.gen(function* () {
+              yield* start;
+              yield* sendText(1, "U1");
+              yield* answer(replyWith([call("c1"), outer]));
+              yield* untilRunEnds(S1, 1);
+              yield* sendText(2, "U2");
+              yield* answer(text("R2"));
+              yield* untilRunEnds(S1, 2);
+              yield* sendText(3, "U3");
+              yield* answer(text("R3"));
+              yield* untilRunEnds(S1, 3);
+            }),
+          {
+            plugins: [["asker", asker]],
+          },
+        );
+        const work = [
+          user("U1"),
+          assistant([call("c1"), outer]),
+          result("c1", false, "ok"),
+          result("c9", false, "Asked."),
+        ];
+        expect(seen.map(({ messages }) => messages)).toStrictEqual([
+          [user("U1")],
+          [...work, user("U2")],
+          [user("U1"), user("U2"), said("R2"), user("U3")],
         ]);
       }).pipe(Effect.scoped),
   );

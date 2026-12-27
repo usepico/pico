@@ -22,9 +22,10 @@ import {
   withKernel,
 } from "../test/profiles.ts";
 
-const settings = {
-  profiles: { worker: { deny: ["acme/shell/*"] }, reviewer: { allow: ["acme/notes/read"] } },
-};
+const defined = [
+  { name: "worker", deny: ["acme/shell/*"] },
+  { name: "reviewer", allow: ["acme/notes/read"] },
+];
 
 describe("assign and of", () => {
   it.effect(
@@ -34,7 +35,7 @@ describe("assign and of", () => {
         const { result } = yield* withKernel(
           yield* tempDir,
           [],
-          settings,
+          defined,
           [kitPlugin(appending({ name: "acme/ro", allow: [] }))],
           Effect.gen(function* () {
             const unknown = yield* assign(S1, "nope");
@@ -68,7 +69,7 @@ describe("assign and of", () => {
         const first = yield* withKernel(
           dir,
           [],
-          settings,
+          defined,
           [],
           Effect.gen(function* () {
             yield* assign(S1, "worker");
@@ -80,7 +81,7 @@ describe("assign and of", () => {
         const { result, bodies } = yield* withKernel(
           dir,
           [[said("好")]],
-          settings,
+          defined,
           [notesPlugin, shellPlugin().definition],
           Effect.andThen(turn(S1, 1), profileOf(S1)),
         );
@@ -131,7 +132,10 @@ describe("assign and of", () => {
         const { result } = yield* withKernel(
           yield* tempDir,
           [[called("call_1", "shell_run", {})], [said("好")]],
-          { profiles: { first, later } },
+          [
+            { name: "first", ...first },
+            { name: "later", ...later },
+          ],
           [gate, notesPlugin, shell.definition],
           Effect.gen(function* () {
             yield* assign(S1, "first");

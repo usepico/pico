@@ -33,7 +33,12 @@ const picoWith = (page: string) =>
     const server = yield* startServer(home, serverDir, [
       {
         name: "@usepico/daemon",
-        definition: daemonPlugin(home, Effect.void, Effect.succeed({ page, plugins: [] })),
+        definition: daemonPlugin(
+          home,
+          Effect.void,
+          Effect.succeed({ page, plugins: [] }),
+          Effect.never,
+        ),
       },
     ]);
     const { client } = yield* loopback(server).open;

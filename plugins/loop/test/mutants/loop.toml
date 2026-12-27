@@ -2212,3 +2212,24 @@ find = '''
 replace = '''
     const slot = [assistantMessage(result)];'''
 catcher = { test = 'plugins/loop/src/request/conversation.test.ts', title = 'keep the text of a call the run went on past when the run ends Done and a later input comes' }
+
+[[mutant]]
+id = "loop: a reply is recorded for another purpose"
+file = "plugins/loop/src/usage.ts"
+find = "purpose: \"chat\""
+replace = "purpose: \"model\""
+catcher = { test = "plugins/loop/src/usage.test.ts", title = "answers a record for each reply with usage, never one for a request that failed, however many failures come before it, and [] after the last" }
+
+[[mutant]]
+id = "loop: pico/loop is not a source of usage"
+file = "plugins/loop/src/index.ts"
+find = "[...all, LoopApi.actions.usage.name]"
+replace = "all"
+catcher = { test = "plugins/usage/src/report.test.ts", title = "reports by purpose every request made while pico/usage was off, with the exact counts, and the same again when asked again and after a restart" }
+
+[[mutant]]
+id = "loop: the usage read has another name"
+file = "plugins/loop/src/api.ts"
+find = "usage: readUsage,"
+replace = "usages: readUsage,"
+catcher = { test = "plugins/loop/src/usage.test.ts", title = "answers a record for each reply with usage, never one for a request that failed, however many failures come before it, and [] after the last" }

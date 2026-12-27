@@ -8,8 +8,10 @@ import { Seq, type SessionId } from "./ids.ts";
 import { pageSize } from "./page-size.ts";
 import type { WakeUps } from "./wake-ups.ts";
 
-const decodeRows = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ ...Entry.fields, data: Schema.fromJsonString(Schema.Json) })),
+const rowFields = { ...Entry.fields, data: Schema.fromJsonString(Schema.Json) };
+const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct(rowFields)));
+const decodeAcross = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ ...rowFields, cwd: Schema.String })),
 );
 const encodeData = Schema.encodeEffect(Schema.fromJsonString(Schema.Json));
 const encodeRows = Schema.encodeEffect(
@@ -26,6 +28,7 @@ const encodeRows = Schema.encodeEffect(
 const encodeValues = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
 
 type Range = typeof TranscriptApi.actions.read.input.Type;
+type Across = typeof TranscriptApi.actions.across.input.Type;
 type First = typeof TranscriptApi.actions.first.input.Type;
 type Write = typeof TranscriptApi.actions.write.input.Type;
 
@@ -34,6 +37,7 @@ export const entries = (sql: SqlClient.SqlClient, wakeUps: WakeUps) => {
     "SELECT seq, session_id AS session, created_at AS at, kind, key, data FROM entries",
   );
   const decoded = (rows: ReadonlyArray<unknown>) => Effect.orDie(decodeRows(rows));
+  const decodedWithCwd = (rows: ReadonlyArray<unknown>) => Effect.orDie(decodeAcross(rows));
   const lastOf = (session: SessionId) =>
     Effect.map(
       sql<{ readonly last: Seq | null }>`
@@ -87,6 +91,17 @@ export const entries = (sql: SqlClient.SqlClient, wakeUps: WakeUps) => {
           decoded,
         );
       }),
+    across: ({ kind, after, limit }: Across) =>
+      Effect.flatMap(
+        sql`
+          SELECT e.seq, e.session_id AS session, e.created_at AS at, e.kind, e.key, e.data, s.cwd
+          FROM entries AS e
+          JOIN sessions AS s ON s.id = e.session_id
+          WHERE e.kind = ${kind} AND e.seq > ${after}
+          ORDER BY e.seq LIMIT ${limit}
+        `,
+        decodedWithCwd,
+      ),
     head: Effect.map(
       sql<{ readonly head: number | null }>`SELECT MAX(seq) AS head FROM entries`,
       ([row]) => Seq.make(row?.head ?? 0),

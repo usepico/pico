@@ -1,0 +1,167 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
+import { replyWith } from "@usepico/models/testing";
+import { ToolsApi } from "@usepico/tools/api";
+import { SessionId } from "@usepico/transcript/api";
+import {
+  answer,
+  calls,
+  I3,
+  inputsFrom,
+  jobsOf,
+  R1,
+  runEnds,
+  scriptedModels,
+  spawnVia,
+  started,
+  tempDir,
+  text,
+  until,
+} from "../test/sessions.ts";
+import { asUi, begin, end, seqOf, settled } from "../test/settled.ts";
+
+const AskerApi = Plugin.api("acme/asker", {
+  actions: {
+    ask: Action.define({
+      description: "Ask the user.",
+      input: Schema.Struct({ session: SessionId }),
+      output: Schema.String,
+    }),
+  },
+});
+
+const asker = Plugin.define(AskerApi, {
+  requires: [ToolsApi, LoopApi],
+  setup: () =>
+    Effect.gen(function* () {
+      yield* Hooks.on(
+        ToolsApi.hooks.register,
+        (groups) =>
+          Effect.succeed([
+            ...groups,
+            {
+              group: "asker",
+              description: "Ask the user",
+              tools: [
+                {
+                  tool: "ask",
+                  action: AskerApi.actions.ask.name,
+                  mode: "eager" as const,
+                  context: ["session" as const],
+                },
+              ],
+            },
+          ]),
+        { stage: "extend" },
+      );
+      return {
+        ask: {
+          run: ({ session }) =>
+            Effect.as(Actions.call(LoopApi.actions["wait-for-user"], { session }), "Asked."),
+        },
+      };
+    }),
+});
+
+const asking = (question: string) =>
+  replyWith([...text(question).content, ...calls("ask", {}).content]);
+
+const waiting = (reply: string | null) => ({
+  _tag: "Settled",
+  end: { _tag: "WaitingForUser" },
+  reply,
+});
+
+describe("a session that waits for the user", () => {
+  it.effect(
+    "is settled at once while its job runs, and after a restart or a notice that ran another run to Done, until the user answers",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const before = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            const after = yield* seqOf(started(R1, dir));
+            yield* begin(R1);
+            yield* answer(models, R1, asking("Which printer?"));
+            yield* until(R1, runEnds(1));
+            const atOnce = yield* settled(after);
+            yield* end("scan finished");
+            yield* answer(models, R1, text("noted"));
+            yield* until(R1, runEnds(2));
+            return { after, atOnce, afterNotice: yield* settled(after) };
+          }),
+          { more: [asker] },
+        );
+        const again = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          again,
+          Effect.gen(function* () {
+            const afterRestart = yield* settled(before.after);
+            const answered = yield* seqOf(
+              Actions.call(LoopApi.actions.send, { session: R1, id: I3, text: "the cheap one" }),
+            );
+            yield* answer(again, R1, text("Using the cheap one."));
+            return { afterRestart, done: yield* settled(answered) };
+          }),
+          { more: [asker] },
+        );
+        expect([before.atOnce, before.afterNotice, seen.afterRestart]).toStrictEqual([
+          waiting("Which printer?"),
+          waiting("Which printer?"),
+          waiting("Which printer?"),
+        ]);
+        expect(seen.done).toStrictEqual({
+          _tag: "Settled",
+          end: { _tag: "Done" },
+          reply: "Using the cheap one.",
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is a child whose job ends done with a report that it waits and has not finished, and does not keep its parent unsettled",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            const after = yield* seqOf(started(R1, dir));
+            const { child } = yield* spawnVia(models, R1, { prompt: "Print it", cwd: dir });
+            if (child === undefined) return yield* Effect.die("no child");
+            yield* begin(child);
+            yield* answer(models, child, asking("Which printer?"));
+            yield* answer(models, R1, text("Waiting for the report."));
+            yield* answer(models, R1, text("The child asks which printer."));
+            const parent = yield* until(R1, runEnds(2));
+            const childAnswer = yield* settled(after, 60, child);
+            return {
+              child,
+              parent: yield* settled(after),
+              childAnswer,
+              reports: inputsFrom(parent, "pico/jobs"),
+              jobs: (yield* jobsOf(R1)).jobs.map(({ state }) => state),
+            };
+          }),
+          { more: [asker] },
+        );
+        expect(seen.reports.map(({ text }) => text)).toStrictEqual([
+          expect.stringContaining(
+            `Session ${seen.child} stopped after 1 run since its last report and is waiting for the user. It has not finished.\nRun 1 is waiting for the user, so the session has not finished. It goes on when the user answers in that session or when you send the answer with session_send, and it reports again then.\nIts last reply:\nWhich printer?`,
+          ),
+        ]);
+        expect(seen.jobs).toStrictEqual(["done"]);
+        expect(seen.parent).toMatchObject({ _tag: "Settled", end: { _tag: "Done" } });
+        expect(seen.childAnswer).toStrictEqual(waiting("Which printer?"));
+      }).pipe(Effect.scoped),
+  );
+});

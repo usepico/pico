@@ -167,6 +167,7 @@ export const messagesOf = (entries: ReadonlyArray<LoopEntry>): ReadonlyArray<Mes
         close("interrupted: the run ended");
         break;
       case "resume":
+      case "wait-for-user":
       case "model":
         break;
     }

@@ -111,6 +111,42 @@ export const newestRunMark = (session: SessionId) =>
     return { seq, end: kind === "run-end" ? yield* Effect.orDie(decodeEnd(data)) : undefined };
   });
 
+// The user's turn in a session: the newest wait-for-user entry, when the first run-end after it is
+// WaitingForUser and no input after it is anything but a notice. Its seq is that run-end's.
+export const questionOf = (session: SessionId) =>
+  Effect.gen(function* () {
+    const read = (
+      values: Arr.NonEmptyReadonlyArray<string>,
+      after: Seq | undefined,
+      order: "asc" | "desc" = "asc",
+    ) =>
+      Actions.call(TranscriptApi.actions.read, {
+        session,
+        ...(after === undefined ? {} : { after }),
+        where: { _tag: "In", field: "kind", values },
+        order,
+        limit: 1,
+      });
+    const {
+      entries: [asked],
+    } = yield* read(["wait-for-user"], undefined, "desc");
+    if (asked === undefined) return undefined;
+    const {
+      entries: [ended],
+    } = yield* read(["run-end"], asked.seq);
+    if (
+      ended === undefined ||
+      (yield* decodeEnd(ended.data).pipe(Effect.orDie))._tag !== "WaitingForUser"
+    )
+      return undefined;
+    const answered = yield* entriesAfter(session, ["input"], asked.seq).pipe(
+      Stream.mapEffect(({ data }) => Effect.orDie(decodeInput(data))),
+      Stream.filter(({ notice }) => notice !== true),
+      hasAny,
+    );
+    return answered ? undefined : ended.seq;
+  });
+
 export const holdsReport = (session: SessionId, after: Seq) =>
   entriesAfter(session, ["input"], after).pipe(
     Stream.mapEffect(({ data }) => Effect.orDie(decodeInput(data))),

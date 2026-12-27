@@ -27,8 +27,8 @@ describe("periods", () => {
       closed: [
         {
           runs: [
-            { end: done, reply: "Fixed 3 lint errors in a.ts, b.ts, c.ts" },
-            { end: done, reply: "Done, src/generated is now skipped." },
+            { seq: 11, end: done, reply: "Fixed 3 lint errors in a.ts, b.ts, c.ts" },
+            { seq: 19, end: done, reply: "Done, src/generated is now skipped." },
           ],
           end: done,
           settled: 19,
@@ -43,7 +43,11 @@ describe("periods", () => {
     const marks = [start(2), said(6, "Tests are running as job S1."), end(7), start(9)];
     expect(periods(marks)).toStrictEqual({
       closed: [
-        { runs: [{ end: done, reply: "Tests are running as job S1." }], end: done, settled: 7 },
+        {
+          runs: [{ seq: 7, end: done, reply: "Tests are running as job S1." }],
+          end: done,
+          settled: 7,
+        },
       ],
       open: true,
     });
@@ -52,7 +56,7 @@ describe("periods", () => {
     ).toStrictEqual({
       closed: [
         {
-          runs: [{ end: done, reply: "2 tests fail: a.test.ts, b.test.ts" }],
+          runs: [{ seq: 13, end: done, reply: "2 tests fail: a.test.ts, b.test.ts" }],
           end: done,
           settled: 13,
         },
@@ -80,12 +84,12 @@ describe("periods", () => {
       ]),
     ).toStrictEqual({
       closed: [
-        { runs: [{ end: interrupted, reply: "second" }], end: interrupted, settled: 6 },
-        { runs: [{ end: failed, reply: undefined }], end: failed, settled: 9 },
+        { runs: [{ seq: 6, end: interrupted, reply: "second" }], end: interrupted, settled: 6 },
+        { runs: [{ seq: 9, end: failed, reply: undefined }], end: failed, settled: 9 },
         {
           runs: [
-            { end: failed, reply: undefined },
-            { end: done, reply: "recovered" },
+            { seq: 12, end: failed, reply: undefined },
+            { seq: 15, end: done, reply: "recovered" },
           ],
           end: done,
           settled: 15,

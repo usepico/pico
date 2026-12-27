@@ -59,6 +59,11 @@ const runLines = (n: number, { end, reply }: Run): ReadonlyArray<string> => {
       return reply === undefined
         ? [`Run ${n} ended without a reply.`]
         : [`Run ${n} final reply:`, reply];
+    case "WaitingForUser":
+      return [
+        `Run ${n} is waiting for the user, so the session has not finished. It goes on when the user answers in that session or when you send the answer with session_send, and it reports again then.`,
+        ...last,
+      ];
     case "Interrupted":
       return [`Run ${n} was interrupted.`, ...last];
     case "Failed":
@@ -81,6 +86,8 @@ export const archivedReport = (child: SessionId, by: "parent" | "child") =>
 
 export const reportText = (child: SessionId, runs: ReadonlyArray<Run>) =>
   [
-    `Session ${child} finished ${runs.length === 1 ? "1 run" : `${runs.length} runs`} since its last report.`,
+    runs.at(-1)?.end._tag === "WaitingForUser"
+      ? `Session ${child} stopped after ${runs.length === 1 ? "1 run" : `${runs.length} runs`} since its last report and is waiting for the user. It has not finished.`
+      : `Session ${child} finished ${runs.length === 1 ? "1 run" : `${runs.length} runs`} since its last report.`,
     ...runs.flatMap((run, at) => runLines(at + 1, run)),
   ].join("\n");

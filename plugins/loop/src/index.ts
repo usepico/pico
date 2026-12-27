@@ -187,6 +187,22 @@ export const loop = Plugin.define(LoopApi, {
           timeout: ({ timeout }) => Duration.seconds(timeout + 5),
           run: awaitInput(changed),
         },
+        "wait-for-user": {
+          run: ({ session }) =>
+            Effect.gen(function* () {
+              while (true) {
+                const { start, last } = yield* openRunOf(session);
+                if (start === undefined) return { _tag: "Idle" } as const;
+                const answer = yield* Actions.call(TranscriptApi.actions.write, {
+                  session,
+                  entries: [newEntry.waitForUser],
+                  expect: { last },
+                });
+                if (answer._tag === "NoSession") return { _tag: "Idle" } as const;
+                if (answer._tag !== "Conflict") return { _tag: "WaitingForUser" } as const;
+              }
+            }),
+        },
         interrupt: {
           run: ({ session }) =>
             Effect.gen(function* () {

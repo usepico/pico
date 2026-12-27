@@ -802,8 +802,8 @@ catcher = { test = 'plugins/sessions/src/settled-family.test.ts', title = "waits
 [[mutant]]
 id = 'sessions: settled waits for the jobs of an interrupted child'
 file = 'plugins/sessions/src/settled.ts'
-find = 'if (last === undefined || last.end?._tag === "Interrupted") return "none";'
-replace = 'if (last === undefined) return "none";'
+find = 'last.end?._tag === "Interrupted" ||'
+replace = 'false ||'
 catcher = { test = 'plugins/sessions/src/settled-family.test.ts', title = 'does not wait for the job of a child that was archived or whose last run was interrupted' }
 
 [[mutant]]
@@ -872,10 +872,10 @@ catcher = { test = 'plugins/sessions/src/settled-archive.test.ts', title = "answ
 [[mutant]]
 id = 'sessions: settled waits for a message that the interrupted run had not read'
 file = 'plugins/sessions/src/periods.ts'
-find = '        runs.push({ end: mark.end, reply });'
+find = '        runs.push({ seq: mark.seq, end: mark.end, reply });'
 replace = '''
         if (!open) return;
-        runs.push({ end: mark.end, reply });
+        runs.push({ seq: mark.seq, end: mark.end, reply });
 '''
 catcher = { test = 'plugins/sessions/src/settled.test.ts', title = 'answers Interrupted when the run is interrupted before it read the message' }
 
@@ -906,3 +906,54 @@ file = 'plugins/sessions/src/locks.ts'
 find = 'return lock.withPermit(effect);'
 replace = 'return effect;'
 catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = "answers Deleted and starts no job when it is deleted while the message waits for pico/sessions' other work on it" }
+
+[[mutant]]
+id = 'sessions: settled leaves a session that waits for the user to its jobs'
+file = 'plugins/sessions/src/settled.ts'
+find = 'if (asked !== undefined)'
+replace = 'if (false)'
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = 'is settled at once while its job runs, and after a restart or a notice that ran another run to Done, until the user answers' }
+
+[[mutant]]
+id = 'sessions: settled answers a waiting session with the reply of its newest run'
+file = 'plugins/sessions/src/settled.ts'
+find = '.find(({ seq }) => seq === asked)?.reply'
+replace = '.findLast(() => true)?.reply'
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = 'is settled at once while its job runs, and after a restart or a notice that ran another run to Done, until the user answers' }
+
+[[mutant]]
+id = 'sessions: a notice answers the question of a session that waits for the user'
+file = 'plugins/sessions/src/marks.ts'
+find = 'Stream.filter(({ notice }) => notice !== true),'
+replace = 'Stream.filter(() => true),'
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = 'is settled at once while its job runs, and after a restart or a notice that ran another run to Done, until the user answers' }
+
+[[mutant]]
+id = 'sessions: an input that is not a notice leaves the question of a session open'
+file = 'plugins/sessions/src/marks.ts'
+find = 'Stream.filter(({ notice }) => notice !== true),'
+replace = 'Stream.filter(() => false),'
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = 'is settled at once while its job runs, and after a restart or a notice that ran another run to Done, until the user answers' }
+
+[[mutant]]
+id = 'sessions: a child that waits for the user keeps its parent unsettled'
+file = 'plugins/sessions/src/settled.ts'
+find = '(yield* questionOf(child)) !== undefined'
+replace = 'false'
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = 'is a child whose job ends done with a report that it waits and has not finished, and does not keep its parent unsettled' }
+
+[[mutant]]
+id = 'sessions: a report of a child that waits for the user says it finished'
+file = 'plugins/sessions/src/model-text.ts'
+find = 'runs.at(-1)?.end._tag === "WaitingForUser"'
+replace = 'false'
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = 'is a child whose job ends done with a report that it waits and has not finished, and does not keep its parent unsettled' }
+
+[[mutant]]
+id = 'sessions: a child that waits for the user ends its job cancelled'
+file = 'plugins/sessions/src/periods.ts'
+find = '''    case "WaitingForUser":
+      return "done";'''
+replace = '''    case "WaitingForUser":
+      return "cancelled";'''
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = 'is a child whose job ends done with a report that it waits and has not finished, and does not keep its parent unsettled' }

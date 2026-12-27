@@ -2233,3 +2233,76 @@ file = "plugins/loop/src/api.ts"
 find = "usage: readUsage,"
 replace = "usages: readUsage,"
 catcher = { test = "plugins/loop/src/usage.test.ts", title = "answers a record for each reply with usage, never one for a request that failed, however many failures come before it, and [] after the last" }
+
+[[mutant]]
+id = 'loop: a run that called wait-for-user ends Done'
+file = 'plugins/loop/src/run/next-step.ts'
+find = 'if (run.waitsForUser) return { _tag: "End", end: { _tag: "WaitingForUser" } };'
+replace = 'if (run.waitsForUser) return { _tag: "End", end: { _tag: "Done" } };'
+catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = 'ends the run WaitingForUser after the other calls of the reply have results, with one model request' }
+
+[[mutant]]
+id = 'loop: a run that called wait-for-user ends before the other calls of its reply have results'
+file = 'plugins/loop/src/run/next-step.ts'
+find = 'const [call] = run.unanswered;'
+replace = 'const [call] = run.waitsForUser ? [] : run.unanswered;'
+catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = 'ends the run WaitingForUser after the other calls of the reply have results, with one model request' }
+
+[[mutant]]
+id = 'loop: the wait-for-user entry does not mark its run'
+file = 'plugins/loop/src/request/fold.ts'
+find = 'return inRun(at, (run) => ({ ...run, waitsForUser: true }));'
+replace = 'return inRun(at, (run) => ({ ...run, waitsForUser: false }));'
+catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = 'ends the run WaitingForUser after the other calls of the reply have results, with one model request' }
+
+[[mutant]]
+id = 'loop: wait-for-user writes its entry when no run is open'
+file = 'plugins/loop/src/index.ts'
+find = 'if (start === undefined) return { _tag: "Idle" } as const;'
+replace = ''
+catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = 'answers Idle and writes nothing when no run is open' }
+
+[[mutant]]
+id = 'loop: wait-for-user answers WaitingForUser for a session that is gone'
+file = 'plugins/loop/src/index.ts'
+find = 'if (answer._tag === "NoSession") return { _tag: "Idle" } as const;'
+replace = ''
+catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = 'answers Idle when the session is gone by the time the wait is written' }
+
+[[mutant]]
+id = 'loop: the wait-for-user entry closes the open calls of the request'
+file = 'plugins/loop/src/request/messages.ts'
+find = '''
+      case "wait-for-user":
+'''
+replace = '''
+      case "wait-for-user":
+        close("interrupted: the run ended");
+        break;
+'''
+catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = 'lets the next send read the work of the run: the request holds the results and Asked., and no entry of the wait' }
+
+[[mutant]]
+id = 'loop: a run-end of a run that waits for the user is not a run-end'
+file = 'plugins/loop/src/entry.ts'
+find = '''
+  Schema.TaggedStruct("WaitingForUser", {}),
+'''
+replace = ''
+catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = 'starts a run for a notice that came in, reads it, and starts another for the next send' }
+
+[[mutant]]
+id = "loop: the wait-for-user entry is another plugin's kind"
+file = 'plugins/loop/src/entry.ts'
+find = '''
+  Schema.Struct({ seq: Seq, kind: Schema.Literal("wait-for-user"), data: WaitForUser }),
+'''
+replace = ''
+catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = 'ends the run WaitingForUser after the other calls of the reply have results, with one model request' }
+
+[[mutant]]
+id = 'loop: wait-for-user answers an output the action does not declare'
+file = 'plugins/loop/src/api.ts'
+find = 'Schema.Union([WaitingForUser, Idle])'
+replace = 'Schema.Union([Idle])'
+catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = 'ends the run WaitingForUser after the other calls of the reply have results, with one model request' }

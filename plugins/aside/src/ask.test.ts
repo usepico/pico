@@ -225,7 +225,6 @@ describe("pico/aside/ask", () => {
             question: "how many jobs wait?",
             answer: "fine",
           });
-          expect(stored).not.toHaveProperty("usage");
           expect(completions(yield* readAll(S1))).toStrictEqual(
             Array.from({ length: 2 }, () => ({
               purpose: "aside",

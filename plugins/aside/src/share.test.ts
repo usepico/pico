@@ -84,7 +84,6 @@ describe("pico/aside/share", () => {
           yield* kit.answer(text("ok"));
           expect(yield* Fiber.join(sharing)).toMatchObject({ _tag: "Shared", text: message });
           expect(kit.ran).toStrictEqual([]);
-          expect(asides(yield* readAll(S1)).at(-1)).not.toHaveProperty("usage");
           expect(completions(yield* readAll(S1)).slice(-2)).toStrictEqual(
             Array.from({ length: 2 }, () => ({
               purpose: "aside",

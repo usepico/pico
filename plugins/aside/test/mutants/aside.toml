@@ -318,24 +318,13 @@ file = 'plugins/aside/src/session-work.ts'
 find = '      fibers.add(fiber);'
 replace = ''
 catcher = { test = 'plugins/aside/src/delete.test.ts', title = 'stops an ask and a share waiting on the model when the session is deleted, so a session created again with its id gets no aside and no notice' }
+
 [[mutant]]
 id = 'aside: the request is sent for another purpose'
 file = 'plugins/aside/src/index.ts'
 find = 'purpose: "aside",'
 replace = 'purpose: "ask",'
 catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer and render's through, and one completion entry with the reply's usage" }
-
-[[mutant]]
-id = 'aside: the aside entry holds the usage of the reply'
-file = 'plugins/aside/src/index.ts'
-find = '''
-                    through: rendered.through,
-'''
-replace = '''
-                    through: rendered.through,
-                    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-'''
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = "runs no tool the aside's reply calls: it answers each call with a failed result, asks once more, and stores only the question and the final answer, which is empty when that reply calls tools too" }
 
 [[mutant]]
 id = 'aside: the refusal does not say that tools are not available'

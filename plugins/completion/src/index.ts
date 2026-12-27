@@ -3,8 +3,14 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Scope from "effect/Scope";
-import { Actions, type HandlerServices, KernelApi, Plugin, type Uses } from "@usepico/kernel-api";
-import { Hooks } from "@usepico/kernel-api";
+import {
+  Actions,
+  type HandlerServices,
+  Hooks,
+  KernelApi,
+  Plugin,
+  type Uses,
+} from "@usepico/kernel-api";
 import { ModelsApi } from "@usepico/models/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { CompletionApi } from "./api.ts";

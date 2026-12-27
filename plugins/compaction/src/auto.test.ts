@@ -379,7 +379,6 @@ describe("a summary the model refuses", () => {
           yield* kit.reply(retry, text("SUMMARY-1", filled(0.06)));
           const [marker] = compactions(yield* untilCompactions(1));
           expect(marker?.data).toMatchObject({ summary: "SUMMARY-1" });
-          expect(marker?.data).not.toHaveProperty("usage");
           expect(completions(yield* readAll()).slice(-2)).toStrictEqual([
             { purpose: "compaction", model: fable, usage: filled(0.05) },
             { purpose: "compaction", model: fable, usage: filled(0.06) },

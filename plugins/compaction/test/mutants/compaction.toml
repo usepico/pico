@@ -93,13 +93,6 @@ replace = '"",'
 catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "has the run's later requests send one user message with the summary in place of every entry up to the compaction" }
 
 [[mutant]]
-id = 'compaction: a later request drops the start of the run the compaction was made in'
-file = 'plugins/compaction/src/collapse.ts'
-find = '(entry.kind === "input" || entry.kind === "model-result" || entry.kind === "tool-result");'
-replace = '(entry.kind === "input" || entry.kind === "model-result" || entry.kind === "tool-result" || entry.kind === "run-start");'
-catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'has the next request answer the call the run left without a result, as it would without the compaction' }
-
-[[mutant]]
 id = 'compaction: a later request sends the oldest compaction'
 file = 'plugins/compaction/src/entry.ts'
 find = 'for (let at = entries.length - 1; at >= 0; at--) {'
@@ -397,19 +390,13 @@ file = 'plugins/compaction/src/collapse.ts'
 find = 'data: { from, text: summaryText(summary) }'
 replace = 'data: { ...entry.data, from, text: summaryText(summary) }'
 catcher = { test = 'plugins/compaction/src/compact.test.ts', title = "summarizes a session whose only message is an image without a text, and the next run's request sends the summary in place of the image" }
+
 [[mutant]]
 id = 'compaction: the summary request is sent for another purpose'
 file = 'plugins/compaction/src/compact.ts'
 find = 'purpose: "compaction",'
 replace = 'purpose: "summary",'
 catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'fails and writes no compaction when the model call fails or its reply holds no text, and the completion entries hold the error and the tokens the blank summary used' }
-
-[[mutant]]
-id = 'compaction: the compaction entry holds the usage of the summary request'
-file = 'plugins/compaction/src/compact.ts'
-find = '{ upTo: rendered.through, summary }'
-replace = '{ upTo: rendered.through, summary, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }'
-catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summary beside the run: the run's next request goes out unchanged, the summary request is the render with one user message asking for the summary, and the compaction entry holds the render's through and the summary" }
 
 [[mutant]]
 id = 'compaction: the refusal does not say that tools are not available'

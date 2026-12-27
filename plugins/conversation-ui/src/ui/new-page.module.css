@@ -141,16 +141,14 @@
 }
 
 .item {
-  position: relative;
   display: flex;
   align-items: center;
+  gap: 12px;
   height: 32px;
-  padding: 0 9px 0 28px;
+  padding: 0 9px;
   overflow: hidden;
   border-radius: 7px;
   outline: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   cursor: default;
 }
 
@@ -158,10 +156,24 @@
   background: var(--hover);
 }
 
-.item[aria-checked="true"]::before {
-  content: "✓";
-  position: absolute;
-  left: 9px;
+.item:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.itemLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.check {
+  display: block;
+  flex: none;
+  width: 14px;
+  height: 14px;
 }
 
 .separator {

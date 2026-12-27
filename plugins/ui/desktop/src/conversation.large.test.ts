@@ -83,7 +83,7 @@ const treeShown = ({ page }: Window) =>
     page
       .locator('nav[aria-label="Sessions"]')
       .evaluate((nav) =>
-        [...nav.querySelectorAll(":scope > section")].map((group) => [
+        [...nav.querySelectorAll(":scope > div > section")].map((group) => [
           group.querySelector("h2")?.textContent ?? "",
           ...[...group.querySelectorAll(":scope > ul > li > button")].map(
             (row) => row.getAttribute("title")?.split("\n").at(-1) ?? "",
@@ -96,7 +96,7 @@ const conversationOf = ({ page }: Window, session: string) =>
   page.locator(`section[aria-label="Session ${session}"]`);
 
 const rowsOf = (window: Window, session: string) =>
-  conversationOf(window, session).locator('[aria-label="Conversation"] > ol > li');
+  conversationOf(window, session).locator('[aria-label="Conversation"] > div > ol > li');
 
 // Each row of the session's conversation as its type and its text.
 // The rows, once each reply has its text, which its row shows a moment after it is there.
@@ -275,7 +275,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* promise(() => fold.getByRole("button", { name: /^Worked for/u }).click());
         yield* promise(() => fold.getByRole("button", { name: "bash" }).waitFor());
-        expect(yield* texts(fold.locator("ol > li"))).toStrictEqual(["Thinking", "bash"]);
+        expect(yield* promise(() => fold.locator("ol > li").count())).toBe(2);
+        expect(yield* texts(fold.locator("ol > li button b"))).toStrictEqual(["Thinking", "bash"]);
 
         yield* promise(() => fold.getByRole("button", { name: "bash" }).click());
         const input = fold.getByLabel("Input");
@@ -441,7 +442,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* promise(() => fold.getByRole("button", { name: /^Worked for/u }).click());
         yield* promise(() => fold.getByRole("button", { name: "bash" }).waitFor());
-        expect(yield* texts(fold.locator("ol > li"))).toStrictEqual(["Thinking", "bash"]);
+        expect(yield* promise(() => fold.locator("ol > li").count())).toBe(2);
+        expect(yield* texts(fold.locator("ol > li button b"))).toStrictEqual(["Thinking", "bash"]);
       }).pipe(Effect.scoped),
     180_000,
   );

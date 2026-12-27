@@ -114,13 +114,13 @@ const Thinking = Html.component({
   },
 });
 
-const toolIcons: Readonly<Record<string, IconName>> = {
-  bash: "terminal",
-  read: "file-text",
-  edit: "pencil-line",
-  write: "file-plus",
-  fetch: "globe",
-};
+const toolIcons: ReadonlyMap<string, IconName> = new Map([
+  ["bash", "terminal"],
+  ["read", "file-text"],
+  ["edit", "pencil-line"],
+  ["write", "file-plus"],
+  ["fetch", "globe"],
+]);
 
 type Result = (typeof ToolCall)["Type"]["result"];
 
@@ -157,7 +157,7 @@ const ToolCallView = Html.component({
         .attr("aria-expanded", model.open ? "true" : "false")
         .on("click", ToggleMessage.Toggled())
         .children(
-          h.span.class(styles.kind).children(icon(h, toolIcons[data.name] ?? "wrench")),
+          h.span.class(styles.kind).children(icon(h, toolIcons.get(data.name) ?? "wrench")),
           h.b.children(data.name),
           h.span.class(styles.argument).attr("id", argumentId).children(argumentOf(data.input)),
           icon(h, "chevron-right", styles.icon, styles.chevron),

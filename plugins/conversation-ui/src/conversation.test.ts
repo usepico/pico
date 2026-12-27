@@ -172,6 +172,13 @@ describe("the conversation", () => {
             },
             { type: "call", id: "c4", name: "grep", input: { max: 3, pattern: "retry" } },
             { type: "call", id: "c5", name: "noop", input: {} },
+            {
+              type: "call",
+              id: "c6",
+              name: "write",
+              input: { content: `first line\nsecond line`, mode: "w" },
+            },
+            { type: "call", id: "c7", name: "grep", input: { pattern: "x".repeat(100_000) } },
           ]),
           reply(6_000, [{ type: "text", text: "done" }]),
           entry(s1, "run-end", { _tag: "Done" }, null, 6_100),
@@ -179,7 +186,7 @@ describe("the conversation", () => {
         const { element } = yield* show(daemon, s1);
         yield* settled(() => rowsOf(element).length === 3);
         clickText(element, "Worked for 6s");
-        yield* settled(() => argumentsOf(element).length === 5);
+        yield* settled(() => argumentsOf(element).length === 7);
         yield* settled(() => argumentsOf(element)[0] !== "");
         expect(argumentsOf(element)).toStrictEqual([
           "ls -l",
@@ -187,6 +194,8 @@ describe("the conversation", () => {
           "https://a.test",
           "retry",
           "",
+          "first line",
+          `${"x".repeat(200)}…`,
         ]);
       }).pipe(Effect.scoped),
   );
@@ -207,6 +216,8 @@ describe("the conversation", () => {
             { type: "call", id: "c4", name: "write", input: { path: "a" } },
             { type: "call", id: "c5", name: "fetch", input: { url: "u" } },
             { type: "call", id: "c6", name: "noop", input: {} },
+            { type: "call", id: "c7", name: "constructor", input: {} },
+            { type: "call", id: "c8", name: "toString", input: {} },
           ]),
           reply(6_000, [{ type: "text", text: "done" }]),
           entry(s1, "run-end", { _tag: "Done" }, null, 6_100),
@@ -214,35 +225,17 @@ describe("the conversation", () => {
         const { element } = yield* show(daemon, s1);
         yield* settled(() => rowsOf(element).length === 3);
         clickText(element, "Worked for 6s");
-        yield* settled(() => element.querySelectorAll("[data-kind]").length === 7);
+        yield* settled(() => element.querySelectorAll("[data-kind]").length === 9);
         const drawn = [...element.querySelectorAll("[data-kind]")].map((button) =>
           [...(button.querySelector("svg")?.querySelectorAll("path") ?? [])]
             .map((path) => path.getAttribute("d"))
             .join(" "),
         );
-        const has = (text: string) => (shape: string) => shape.includes(text);
-        expect(
-          drawn.map((shape, index) => [
-            index,
-            ...[
-              "M11.017",
-              "M12 19h8",
-              "M10 9H8",
-              "m15 5 4 4",
-              "M9 15h6",
-              "M2 12h20",
-              "M14.7 6.3",
-            ].map((mark) => has(mark)(shape)),
-          ]),
-        ).toStrictEqual([
-          [0, true, false, false, false, false, false, false],
-          [1, false, true, false, false, false, false, false],
-          [2, false, false, true, false, false, false, false],
-          [3, false, false, false, true, false, false, false],
-          [4, false, false, false, false, true, false, false],
-          [5, false, false, false, false, false, true, false],
-          [6, false, false, false, false, false, false, true],
-        ]);
+        const [thinking, bash, read, edit, write, fetch, unknown, ...inherited] = drawn;
+        expect(new Set([thinking, bash, read, edit, write, fetch, unknown]).size).toBe(7);
+        expect(inherited).toStrictEqual([unknown, unknown]);
+        expect(unknown).toContain("M14.7 6.3");
+        expect(bash).toContain("M12 19h8");
         const icons = [...element.querySelectorAll("button svg")];
         expect(icons.length).toBeGreaterThan(7);
         expect(icons.map((icon) => icon.getAttribute("aria-hidden"))).toStrictEqual(

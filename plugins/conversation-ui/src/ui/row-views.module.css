@@ -111,7 +111,12 @@
 }
 
 .step b {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text2);
   font: 500 12.5px/1 var(--font-mono);
 }
@@ -209,8 +214,10 @@
 }
 
 .problem p {
+  min-width: 0;
   margin: 0;
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .retry {
@@ -242,6 +249,11 @@
   background: color-mix(in oklab, var(--tone) 9%, var(--background));
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone) 26%, transparent);
   color: var(--foreground);
+}
+
+.runEnd span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .runEnd .icon {

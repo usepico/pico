@@ -146,10 +146,8 @@ export const ModelPickerView = Html.component({
               .class(styles.label)
               .children(
                 current.model === null ? label : current.name,
-                current.model?.effort !== undefined && [
-                  h.span.class(styles.separator).children(" · "),
+                current.model?.effort !== undefined &&
                   h.em.class(styles.effort).children(effortLabel(current.model.effort)),
-                ],
               ),
             icon(h, "chevron-down"),
           ),

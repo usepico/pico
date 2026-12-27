@@ -237,7 +237,7 @@ const itemsOf = (list: DomElement | null): Outline =>
 
 // Each group of the tree as its heading and its sessions.
 export const treeOf = (element: DomElement): Outline =>
-  [...element.querySelectorAll("nav section")].map((group) => [
+  [...element.querySelectorAll("nav > div > section")].map((group) => [
     group.querySelector("h2")?.textContent ?? "",
     ...itemsOf(group.querySelector(":scope > ul")),
   ]);

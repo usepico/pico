@@ -40,6 +40,17 @@ const fieldOf = ({ page }: Window) => page.getByRole("textbox", { name: "Message
 const chipOf = ({ page }: Window) => page.getByRole("button", { name: /^Model: / });
 const popupOf = ({ page }: Window) => page.getByRole("dialog", { name: "Model" });
 
+// The picker's box once its opening animation, which scales it a little, is over.
+const restingBoxOf = (window: Window) =>
+  Effect.andThen(
+    promise(() =>
+      popupOf(window).evaluate((popup) =>
+        Promise.all(popup.getAnimations().map((animation) => animation.finished)),
+      ),
+    ),
+    boxOf(popupOf(window)),
+  );
+
 const openPicker = (window: Window) =>
   promise(async () => {
     await chipOf(window).click();
@@ -67,7 +78,7 @@ const isActiveShown = ({ page }: Window) =>
 // The picker's left edge and width, and how far its lower edge is below the top of the message box.
 const placeOf = (window: Window) =>
   Effect.gen(function* () {
-    const popup = yield* boxOf(popupOf(window));
+    const popup = yield* restingBoxOf(window);
     const box = yield* boxOf(window.page.locator("form", { has: chipOf(window) }));
     return {
       left: popup.x - box.x,
@@ -92,7 +103,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { home, window } = yield* opened;
         yield* chipSays(window, "Claude Fable 5");
         yield* openPicker(window);
-        expect(yield* placeOf(window)).toStrictEqual({ left: 0, width: 380, over: 4 });
+        expect(yield* placeOf(window)).toStrictEqual({ left: 0, width: 372, over: 4 });
         const list = window.page.getByRole("listbox", { name: "Models" });
         const [whole = 0, shown = 0] = yield* promise(() =>
           list.evaluate(({ scrollHeight, clientHeight }) => [scrollHeight, clientHeight]),
@@ -147,20 +158,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           window.app.evaluate(({ BrowserWindow }) => {
             const [shown] = BrowserWindow.getAllWindows();
             shown?.setMinimumSize(200, 200);
-            shown?.setContentSize(390, 780);
+            shown?.setContentSize(360, 780);
           }),
         );
         yield* settled(
           promise(() => window.page.evaluate(() => innerWidth)),
-          (width) => width === 390,
+          (width) => width === 360,
         );
         yield* openPicker(window);
-        const { x, width } = yield* boxOf(popupOf(window));
-        expect(width).toBe(366);
-        expect([x >= 0, x + width <= 390]).toStrictEqual([true, true]);
+        const { x, width } = yield* restingBoxOf(window);
+        expect(width).toBe(344);
+        expect([x >= 0, x + width <= 360]).toStrictEqual([true, true]);
         expect(
           yield* promise(() => window.page.evaluate(() => document.documentElement.scrollWidth)),
-        ).toBe(390);
+        ).toBe(360);
         yield* press(window, "Escape");
 
         yield* daemon.stop;

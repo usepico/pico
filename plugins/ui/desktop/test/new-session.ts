@@ -117,7 +117,7 @@ export const shownDraft = (window: Window) =>
     const { field, model, workspace, images } = newPage(window);
     return [
       await field.inputValue(),
-      await model.innerText(),
+      ((await model.getAttribute("aria-label")) ?? "").replace(/^Model: /u, ""),
       await workspace.innerText(),
       await images.count(),
     ];

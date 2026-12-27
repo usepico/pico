@@ -153,7 +153,10 @@ export const WorkspaceChoice = Html.component({
                           value: id,
                           closeOnClick: true,
                         })
-                        .children(name),
+                        .children(
+                          h.span.class(styles.itemLabel).children(name),
+                          id === chosen?.id && icon(h, "check", styles.check),
+                        ),
                     ),
                   ),
               list.length > 0 && parts.separator(h.div.class(styles.separator)),

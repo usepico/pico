@@ -89,7 +89,7 @@ const conversationOf = ({ page }: Window) => page.locator(`section[aria-label="S
 // The reply of s1's conversation that shows text, the last one when several do.
 const replyShowing = (window: Window, text: string) =>
   conversationOf(window)
-    .locator(`[aria-label="Conversation"] > ol > li[data-type="${assistant}"]`)
+    .locator(`[aria-label="Conversation"] > div > ol > li[data-type="${assistant}"]`)
     .filter({ hasText: text })
     .last();
 

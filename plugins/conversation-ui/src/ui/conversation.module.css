@@ -80,16 +80,25 @@
   outline-offset: 1px;
 }
 
-/* A new session's page is its heading and message field in the middle of the Panel. It has no
-   transition of its own, so the move to the bottom runs only when the page changes to another. */
+/* A new session's page is its heading and message field in the middle of the Panel, and the page
+   itself scrolls when they do not fit. The two spacers center it without leaving its top out of
+   reach, which a centered overflow would. It has no transition of its own, so the move to the
+   bottom runs only when the page changes to another. */
 .conversation[data-page="new"] {
-  justify-content: center;
+  overflow-y: auto;
   padding-bottom: 9vh;
   transition: none;
 }
 
+.conversation[data-page="new"]::before,
+.conversation[data-page="new"]::after {
+  content: "";
+  flex: 1 0 0;
+}
+
 .conversation[data-page="new"] .scroller {
-  flex: 0 1 auto;
+  flex: none;
+  min-height: auto;
   overflow: visible;
   transition: none;
 }
@@ -108,12 +117,17 @@
 
   /* Messages are at the bottom, as on a phone the keyboard takes the middle. */
   .conversation[data-page="new"] {
-    justify-content: flex-start;
     padding-bottom: 0;
+  }
+
+  .conversation[data-page="new"]::before,
+  .conversation[data-page="new"]::after {
+    display: none;
   }
 
   .conversation[data-page="new"] .scroller {
     flex: 1 1 auto;
+    min-height: 0;
     order: -2;
     overflow-y: auto;
     justify-content: flex-start;

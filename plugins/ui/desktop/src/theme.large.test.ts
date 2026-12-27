@@ -18,6 +18,7 @@ import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../tes
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
+const s2 = "01KDVDNA006WS0A7AS7VS1T4S2";
 
 const enabled = (name: string, on: boolean) => `[plugins."${name}"]\nenabled = ${on}\n`;
 
@@ -36,6 +37,9 @@ const demoHome = (extraToml = "") =>
     })) as { readonly id: string };
     yield* script("pico/loop/create", { id: s1, cwd: project, model });
     yield* script("pico/workspaces/open", { workspace: id, session: s1 });
+    // A second row, so that one is neither the current one nor hovered.
+    yield* script("pico/loop/create", { id: s2, cwd: project, model });
+    yield* script("pico/workspaces/open", { workspace: id, session: s2 });
     yield* script("pico/loop/send", {
       session: s1,
       id: "01KDVDNAZ9GMVY4WD7SY5WX001",
@@ -85,6 +89,22 @@ const computed = (window: Window, selector: string, property: string) =>
       .evaluate((element, name) => getComputedStyle(element).getPropertyValue(name), property),
   );
 
+// The color the browser computes for a CSS color expression of the page's tokens, such as a mix of two of them.
+const computedOf = ({ page }: Window, expression: string) =>
+  promise(() =>
+    page.evaluate((value) => {
+      const probe = document.createElement("div");
+      probe.style.backgroundColor = value;
+      document.body.append(probe);
+      const color = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return color;
+    }, expression),
+  );
+
+const bubbleMix = "color-mix(in oklab, var(--primary) 11%, var(--background))";
+const hoverMix = "color-mix(in oklab, var(--foreground) 5%, transparent)";
+
 const consoleOf = ({ page }: Window) =>
   Effect.sync(() => {
     const messages: Array<string> = [];
@@ -120,7 +140,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* appearance(window, "light");
         yield* openS1(window);
         const bubble = `[aria-label="User"] > p`;
-        const session = `nav[aria-label="Sessions"] li button`;
+        const session = `nav[aria-label="Sessions"] li button:not([aria-current])`;
 
         for (const scheme of ["light", "dark"] as const) {
           yield* appearance(window, scheme);
@@ -133,12 +153,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ).toBe(rgbOf(defaults["background"]?.[scheme] ?? ""));
           expect(yield* token(window, "card")).toBe(rgbOf(defaults["card"]?.[scheme] ?? ""));
           expect(yield* computed(window, bubble, "background-color")).toBe(
-            rgbOf(defaults["card"]?.[scheme] ?? ""),
+            yield* computedOf(window, bubbleMix),
           );
           yield* promise(() => window.page.locator(session).first().hover());
-          expect(yield* computed(window, session, "background-color")).toBe(
-            rgbOf(defaults["muted"]?.[scheme] ?? ""),
+          // The row's color moves to the hover tint over a moment.
+          const hovered = yield* computedOf(window, hoverMix);
+          yield* settled(
+            computed(window, session, "background-color"),
+            (color) => color === hovered,
           );
+          expect(yield* computed(window, session, "background-color")).toBe(hovered);
           yield* promise(() => window.page.mouse.move(0, 0));
         }
       }).pipe(Effect.scoped),
@@ -163,6 +187,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           computed(window, ".dv-groupview:not(.dv-edge-group)", "background-color");
         expect(yield* panelColor()).toBe(rgbOf("#fdf6e3"));
         expect(yield* computed(window, `[aria-label="User"] > p`, "background-color")).toBe(
+          yield* computedOf(window, bubbleMix),
+        );
+        expect(yield* computed(window, "form:has(textarea)", "background-color")).toBe(
           rgbOf("#eee8d5"),
         );
         expect(yield* token(window, "acme-solarized-ui-glow")).toBe("light-dark(#b58900, #cb4b16)");
@@ -288,7 +315,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "says in the muted color that the + menu has nothing to open",
     () =>
       Effect.gen(function* () {
-        const toml = ["@usepico/relay-ui", "@usepico/workspaces-ui"]
+        const toml = ["@usepico/relay-ui", "@usepico/workspaces-ui", "@usepico/automation-ui"]
           .map((name) => enabled(name, false))
           .join("");
         const { home } = yield* demoHome(toml);

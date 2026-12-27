@@ -53,7 +53,6 @@
   border-radius: 20px;
   background: var(--card);
   box-shadow: inset 0 0 0 1px var(--border);
-  cursor: text;
   transition: box-shadow 0.16s;
 }
 
@@ -118,6 +117,12 @@
   box-shadow: var(--pop-shadow);
   color: var(--foreground);
   cursor: pointer;
+}
+
+.remove::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
 }
 
 .remove .icon {
@@ -278,8 +283,15 @@
   }
 
   .send {
+    position: relative;
     width: 36px;
     height: 36px;
+  }
+
+  .send::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
   }
 
   .attach {

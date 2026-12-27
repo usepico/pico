@@ -57,11 +57,6 @@
   font-style: normal;
 }
 
-/* The text "name · effort" stays whole for assistive technology and copying, and the gap shows the split. */
-.separator {
-  font-size: 0;
-}
-
 .label,
 .name {
   overflow: hidden;
@@ -246,8 +241,22 @@
     height: 40px;
   }
 
-  .hint {
+  .hint:not(.asking) {
     display: none;
+  }
+}
+
+/* The efforts of the active model go under its name when the name would be cut to a few letters beside them. */
+@media (max-width: 360px) {
+  .option {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 44px;
+  }
+
+  .efforts {
+    flex-basis: 100%;
+    justify-content: flex-end;
   }
 }
 

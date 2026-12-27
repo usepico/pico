@@ -224,7 +224,10 @@ export const show = (pico: Effect.Success<typeof picoDouble>, session = s1) =>
       element,
       find,
       row,
-      chip: () => textOf(chip()),
+      chip: () =>
+        chip()
+          ?.getAttribute("aria-label")
+          ?.replace(/^Model: /u, "") ?? null,
       isOpen: () => popup() !== null,
       problem: () => textOf(element.querySelector('[role="alert"]')),
       // Closes the picker's panel and opens the one of the given session, if any.

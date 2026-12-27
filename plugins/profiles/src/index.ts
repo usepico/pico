@@ -27,7 +27,7 @@ export const profiles = Plugin.define(ProfilesApi, {
       // Hooks.run in a handler runs define under that handler's call, which may end before define does.
       const hooks = yield* Hooks;
       const collected = yield* hooks.run(ProfilesApi.hooks.define, [], { plugins: "all" }).pipe(
-        Effect.map((all) => definedOf(all)),
+        Effect.map(definedOf),
         Effect.tap(({ shared }) =>
           Effect.forEach(shared, (name) => Effect.logWarning(sharedWarning(name)), {
             discard: true,
@@ -86,8 +86,13 @@ export const profiles = Plugin.define(ProfilesApi, {
         (request) =>
           withProfile(request.session, request, (name, profile) => {
             if (profile !== undefined) return request;
-            const text = undefinedNotice(name);
-            return { ...request, system: [...request.system, { priority: noticePriority, text }] };
+            return {
+              ...request,
+              system: [
+                ...request.system,
+                { priority: noticePriority, text: undefinedNotice(name) },
+              ],
+            };
           }),
         { stage: "extend" },
       );

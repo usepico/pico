@@ -145,8 +145,8 @@ const keeping = (requests: Array<Request>) =>
     },
   );
 
-// Starts a kernel on dir with pico/transcript, pico/models, pico/loop, pico/tools, pico/profiles with
-// `plugins`, and a plugin that defines `defined`, the model endpoint answering `replies`, runs
+// Starts a kernel on dir with pico/transcript, pico/models, pico/loop, pico/tools, pico/profiles, a
+// plugin that defines the profiles in `defined`, and `plugins`, the model endpoint answering `replies`, runs
 // script once every plugin is up, and stops the kernel when the script ends. Each request is kept as
 // the last handler of the request hook sees it.
 export const withKernel = <A>(

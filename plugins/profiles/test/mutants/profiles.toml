@@ -52,21 +52,21 @@ id = 'profiles: a profile that is not defined shows every tool'
 file = 'plugins/profiles/src/index.ts'
 find = 'profile !== undefined && visible(profile, action)'
 replace = 'profile === undefined || visible(profile, action)'
-catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'filters like a profile while the plugin that appends it is on, and leaves the session no tools and a notice while it is off' }
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = "filters a session's tools while the plugin that appends its profile is on, and leaves the session no tools and a notice while it is off" }
 
 [[mutant]]
 id = 'profiles: a profile that is not defined gets no notice'
 file = 'plugins/profiles/src/index.ts'
 find = 'if (profile !== undefined) return request;'
 replace = 'return request;'
-catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'filters like a profile while the plugin that appends it is on, and leaves the session no tools and a notice while it is off' }
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = "filters a session's tools while the plugin that appends its profile is on, and leaves the session no tools and a notice while it is off" }
 
 [[mutant]]
 id = 'profiles: the notice comes after the deferred tools'
 file = 'plugins/profiles/src/index.ts'
 find = 'const noticePriority = 160;'
 replace = 'const noticePriority = 350;'
-catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'filters like a profile while the plugin that appends it is on, and leaves the session no tools and a notice while it is off' }
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = "filters a session's tools while the plugin that appends its profile is on, and leaves the session no tools and a notice while it is off" }
 
 [[mutant]]
 id = 'profiles: the last of two profiles with one name wins'
@@ -118,6 +118,13 @@ replace = 'const assigned = new Map<SessionId, string>();'
 catcher = { test = 'plugins/profiles/src/assign.test.ts', title = "a later assign replaces the session's profile, and the profile it answers and the tools it filters survive a restart" }
 
 [[mutant]]
+id = 'profiles: a pattern may have * in the middle'
+file = 'plugins/profiles/src/api.ts'
+find = 'isAction(pattern) ||'
+replace = 'isAction(pattern.replaceAll("*", "x")) ||'
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'keeps the profiles of the other handlers when a define handler answers a profile with an invalid pattern, and drops only its own' }
+
+[[mutant]]
 id = 'profiles: a pattern may end in * anywhere'
 file = 'plugins/profiles/src/api.ts'
 find = '(pattern.endsWith("/*") && isPlugin(pattern.slice(0, -2)))'
@@ -129,7 +136,7 @@ id = 'profiles: the notice does not ask the model to tell the user'
 file = 'plugins/profiles/src/model-text.ts'
 find = ' Tell the user.`'
 replace = '`'
-catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'filters like a profile while the plugin that appends it is on, and leaves the session no tools and a notice while it is off' }
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = "filters a session's tools while the plugin that appends its profile is on, and leaves the session no tools and a notice while it is off" }
 
 [[mutant]]
 id = 'profiles: a session can hold two assignments'
@@ -218,6 +225,8 @@ replace = '''
       yield* Hooks.on(
         LoopApi.hooks.request,'''
 catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'hands the final handlers of session-tools only the tools the profile keeps' }
+
+# off: mutants of the plugins a profile turns off
 
 [[mutant]]
 id = "profiles: a profile's off turns no plugin off"

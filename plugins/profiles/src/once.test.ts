@@ -60,11 +60,11 @@ const asking = Effect.tap(Effect.forkChild(pluginsOn(S1)), () => untilSleeping(1
 const whileArriving = <A>(had: string, script: (arrive: Effect.Effect<unknown>) => Script<A>) =>
   Effect.gen(function* () {
     const dir = yield* tempDir;
-    const table = [...defined, { name: "open" }];
+    const profilesDefined = [...defined, { name: "open" }];
     yield* withKernel(
       dir,
       [],
-      table,
+      profilesDefined,
       [],
       Effect.gen(function* () {
         yield* Actions.call(LoopApi.actions.create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -81,7 +81,7 @@ const whileArriving = <A>(had: string, script: (arrive: Effect.Effect<unknown>) 
     yield* withKernel(
       dir,
       [],
-      table,
+      profilesDefined,
       [kit.definition, ...withTools],
       Effect.gen(function* () {
         const first = yield* Effect.forkChild(pluginsOn(S2));

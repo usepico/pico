@@ -15,6 +15,13 @@ replace = '\n\n'
 catcher = { test = 'plugins/base/src/request.test.ts', title = 'sends the same first part to every request of a session' }
 
 [[mutant]]
+id = 'base: the environment leaves out the working directory'
+file = 'plugins/base/src/index.ts'
+find = 'Working directory: ${request.cwd}\n'
+replace = ''
+catcher = { test = 'plugins/base/src/request.test.ts', title = 'names the working directory of each session in the environment, with the platform' }
+
+[[mutant]]
 id = 'base: the platform line leaves out the architecture'
 file = 'plugins/base/src/index.ts'
 find = '`Platform: ${process.platform} ${process.arch}`'

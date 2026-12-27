@@ -67,7 +67,7 @@ const waitingFor = <A>(call: Script<A>) =>
 
 describe("the profiles plugins define", () => {
   it.effect(
-    "filters like a profile while the plugin that appends it is on, and leaves the session no tools and a notice while it is off",
+    "filters a session's tools while the plugin that appends its profile is on, and leaves the session no tools and a notice while it is off",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -156,7 +156,14 @@ describe("the profiles plugins define", () => {
     "keeps the profiles of the other handlers when a define handler answers a profile with an invalid pattern, and drops only its own",
     () =>
       Effect.gen(function* () {
-        for (const pattern of ["shell", "acme/notes*"]) {
+        for (const pattern of [
+          "shell",
+          "acme/notes*",
+          "pico/*/read",
+          "pico/*",
+          "*",
+          "pico/Files/read",
+        ]) {
           const { result } = yield* withKernel(
             yield* tempDir,
             [],

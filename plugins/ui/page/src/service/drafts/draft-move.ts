@@ -11,6 +11,10 @@ interface Parts {
   readonly held: Map<SessionId, Held>;
   readonly unwritten: Map<SessionId, Held>;
   readonly files: Map<DraftImageId, Unread>;
+  readonly moving: Map<
+    SessionId,
+    { readonly to: SessionId; readonly earlier: ReadonlyArray<SessionId> }
+  >;
   readonly moves: PubSub.PubSub<Move>;
   readonly resolve: (session: SessionId) => SessionId;
   readonly written: Effect.Effect<void>;
@@ -28,6 +32,7 @@ export const makeMove = ({
   held,
   unwritten,
   files,
+  moving,
   moves,
   resolve,
   written,
@@ -57,6 +62,7 @@ export const makeMove = ({
             wake();
             PubSub.publishUnsafe(moves, { from, to });
           };
+          moving.set(from, { to, earlier });
           const stored = yield* queued(
             table.move(from, { ...before.draft, session: to, earlier }).pipe(
               Effect.map((rows) => rows.length === 1),
@@ -64,6 +70,7 @@ export const makeMove = ({
                 Effect.as(Effect.logWarning("a draft could not be moved", cause), false),
               ),
               Effect.tap((done) => (done ? Effect.sync(switchTo) : Effect.void)),
+              Effect.ensuring(Effect.sync(() => void moving.delete(from))),
             ),
           );
           if (!stored) return from;

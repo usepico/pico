@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import { Actions, Decision, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { tempDir } from "@usepico/kernel/testing";
 import { LoopApi } from "@usepico/loop/api";
@@ -424,5 +426,59 @@ describe("a write made while its session is being deleted", () => {
       expect(answers).toStrictEqual([`no session has the id ${S1}`]);
       expect(yield* sessionsIn(dir)).toStrictEqual([]);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is refused when it passed its check of the session before the delete began and its read of the transcript ends after the deleted handler ran, so its text is not kept",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const held = {
+          on: false,
+          gate: Deferred.makeUnsafe<void>(),
+          entered: Deferred.makeUnsafe<void>(),
+        };
+        const holdingRead = Plugin.define(Plugin.api("acme/hold-read", {}), {
+          setup: () =>
+            Hooks.on(
+              KernelApi.hooks["action-call"],
+              (value) =>
+                Effect.gen(function* () {
+                  const { action, by } = value.call;
+                  if (held.on && by === "pico/fold" && action === TranscriptApi.actions.read.name) {
+                    held.on = false;
+                    yield* Deferred.succeed(held.entered, undefined);
+                    yield* Deferred.await(held.gate);
+                  }
+                  if (action === TranscriptApi.actions.delete.name) {
+                    yield* Deferred.succeed(held.gate, undefined);
+                    yield* Effect.repeat(Effect.yieldNow, { times: 200 });
+                  }
+                  return value;
+                }),
+              { stage: "init" },
+            ),
+        });
+        const message = yield* withLedger(
+          () =>
+            Effect.gen(function* () {
+              yield* create(S1);
+              held.on = true;
+              const writing = yield* Effect.forkChild(
+                Effect.result(
+                  Actions.call(write, { session: S1, key: "status/late", summary: "late text" }),
+                ),
+              );
+              yield* Deferred.await(held.entered);
+              yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
+              yield* Actions.call(LoopApi.actions.delete, { session: S1 });
+              const result = yield* Fiber.join(writing);
+              return result._tag === "Failure" ? result.failure.message : "written";
+            }),
+          { dir, plugins: [["hold-read", holdingRead]] },
+        );
+        expect(message).toBe(`no session has the id ${S1}`);
+        expect(yield* sessionsIn(dir)).toStrictEqual([]);
+      }).pipe(Effect.scoped),
   );
 });

@@ -601,6 +601,13 @@ catcher = { test = 'plugins/fold/src/search.test.ts', title = 'refuses as invali
 [[mutant]]
 id = "ledger: a write while the session is being deleted keeps its text"
 file = 'plugins/fold/src/index.ts'
-find = 'if (deleting.has(session))'
-replace = 'if (false)'
+find = 'last === null || deleting.has(session)'
+replace = 'last === null'
 catcher = { test = 'plugins/fold/src/deleted.test.ts', title = "is refused, so its text is not kept until the next start" }
+
+[[mutant]]
+id = "ledger: a write whose read of the transcript outlasts the start of a delete keeps its text"
+file = 'plugins/fold/src/index.ts'
+find = 'last === null || deleting.has(session)'
+replace = 'last === null'
+catcher = { test = 'plugins/fold/src/deleted.test.ts', title = "is refused when it passed its check of the session before the delete began and its read of the transcript ends after the deleted handler ran, so its text is not kept" }

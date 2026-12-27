@@ -6,7 +6,9 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
+import { InputId } from "@usepico/loop/api";
 import { SessionId } from "@usepico/transcript/api";
+import { DraftMessageState } from "@usepico/ui/client";
 import { deviceDbAt } from "@usepico/ui-page/testing";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import {
@@ -236,40 +238,70 @@ describe("a draft that moves to another id", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "leaves one draft after a restart when the page that goes stored the old id again beside the new one",
-    () =>
-      Effect.gen(function* () {
-        const file = yield* deviceFile;
-        const window = yield* openDrafts(file);
-        yield* window.drafts.begin(s1, workspace);
-        yield* window.drafts.update(s1, typed("hello"));
-        yield* window.written;
-        const busy = yield* Deferred.make<void>();
-        yield* window.sql.withTransaction(Deferred.await(busy)).pipe(Effect.forkScoped);
-        yield* Effect.yieldNow;
-        yield* Effect.forkChild(window.drafts.move(s1, s2));
-        yield* window.stored;
-        yield* window.drafts.update(s1, typed("hello!"));
-        yield* window.stored;
-        const handed = window.leave();
-        yield* Deferred.succeed(busy, undefined);
-        yield* window.written;
-        yield* window.close;
+  for (const when of [
+    "before the database ran the move",
+    "after it ran the move and before the window switched",
+    "after the window switched",
+  ] as const)
+    it.effect(
+      `keeps the newest text, the message and every image, under the new id alone, when the page goes ${when}, with a letter typed and an image attached while the move is under way`,
+      () =>
+        Effect.gen(function* () {
+          const file = yield* deviceFile;
+          const window = yield* openDrafts(file);
+          const { drafts } = window;
+          yield* drafts.begin(s1, workspace);
+          const [a] = yield* drafts.attach(s1, [png("a.png", "image a")]);
+          yield* drafts.update(s1, (draft) => ({
+            ...draft,
+            text: "hello",
+            images: [],
+            messages: [
+              {
+                id: InputId.make("01KDVDNAZ9GMVY4WD7SY5WV001"),
+                text: "sent one",
+                images: a === undefined ? [] : [a],
+                state: DraftMessageState.Sending(),
+              },
+            ],
+          }));
+          yield* window.written;
+          const during = Effect.gen(function* () {
+            yield* drafts.update(s1, typed("hello!"));
+            return yield* drafts.attach(s1, [png("b.png", "image b")]);
+          });
+          let b: Effect.Success<typeof during> | undefined;
+          const database = yield* Layer.build(Layer.orDie(deviceDbAt(file)));
+          const sql = Context.get(database, SqlClient.SqlClient);
+          if (when === "after the window switched") {
+            yield* drafts.move(s1, s2);
+            b = yield* during;
+            yield* window.written;
+            yield* window.close;
+          } else {
+            const busy = yield* Deferred.make<void>();
+            yield* window.sql.withTransaction(Deferred.await(busy)).pipe(Effect.forkScoped);
+            yield* Effect.yieldNow;
+            yield* Effect.forkChild(drafts.move(s1, s2));
+            yield* window.stored;
+            b = yield* during;
+            yield* window.stored;
+            const handed = window.leave();
+            yield* window.close;
+            if (when !== "before the database ran the move")
+              yield* sql`UPDATE device_drafts SET session = ${s2} WHERE session = ${s1}`;
+            for (const statement of handed) yield* sql.unsafe(...statement.compile());
+          }
 
-        const database = yield* Layer.build(Layer.orDie(deviceDbAt(file)));
-        const sql = Context.get(database, SqlClient.SqlClient);
-        // What the page handed over runs after the move, as the worker runs it once the move is done.
-        yield* sql`INSERT INTO device_drafts (pico, session, draft)
-          SELECT pico, ${s1}, draft FROM device_drafts WHERE session = ${s2}`;
-        for (const statement of handed) yield* sql.unsafe(...statement.compile());
-        expect(
-          (yield* sql<{ readonly session: string }>`SELECT session FROM device_drafts`).length,
-        ).toBe(2);
-
-        const next = yield* openDrafts(file);
-        expect(((yield* allOf(next)) ?? []).map(({ session }) => session)).toStrictEqual([s2]);
-        expect((yield* next.rows).map((row) => row.slice(0, 26))).toStrictEqual([s2]);
-      }).pipe(Effect.scoped),
-  );
+          const next = yield* openDrafts(file);
+          const all = (yield* allOf(next)) ?? [];
+          expect(all.map(({ session, text }) => [session, text])).toStrictEqual([[s2, "hello!"]]);
+          expect(all[0]?.messages.map(({ text, state }) => [text, state._tag])).toStrictEqual([
+            ["sent one", "Interrupted"],
+          ]);
+          expect(yield* textOf(next, s2, a)).toBe("image/png: image a");
+          expect(yield* textOf(next, s2, b?.[0])).toBe("image/png: image b");
+          expect((yield* next.rows).map((row) => row.slice(0, 26))).toStrictEqual([s2]);
+        }).pipe(Effect.scoped),
+    );
 });

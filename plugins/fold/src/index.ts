@@ -45,11 +45,10 @@ export const fold = Plugin.define(FoldApi, {
       const deleting = new Set<SessionId>();
       const add = (session: SessionId, version: NewVersion) =>
         Effect.gen(function* () {
-          if (deleting.has(session))
-            return yield* ActionFailed.failed(`no session has the id ${session}`);
           const { last } = yield* Actions.call(TranscriptApi.actions.read, { session, limit: 1 });
-          if (last === null) return yield* ActionFailed.failed(`no session has the id ${session}`);
           const at = yield* Clock.currentTimeMillis;
+          if (last === null || deleting.has(session))
+            return yield* ActionFailed.failed(`no session has the id ${session}`);
           return { version: yield* store.add(session, last, at, version) };
         });
       yield* Hooks.on(

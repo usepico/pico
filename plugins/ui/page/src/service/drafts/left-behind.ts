@@ -45,24 +45,14 @@ const leftBehind = ({
   };
 };
 
-// The drafts a window finds on the device: those a move superseded, which a page that went while the move
-// was under way may have stored again beside the new one, leave in strays and are not held.
+// The drafts a window finds on the device.
 export const found = (
   stored: ReadonlyArray<{
     readonly draft: Draft;
     readonly stored: ReadonlyArray<DraftImageId>;
   }>,
   isEmpty: (draft: Draft) => boolean,
-) => {
-  const superseded = new Set(stored.flatMap(({ draft }) => draft.earlier ?? []));
-  return {
-    strays: stored.flatMap(({ draft }) => (superseded.has(draft.session) ? [draft.session] : [])),
-    drafts: stored
-      .filter(({ draft }) => !superseded.has(draft.session))
-      .map(leftBehind)
-      .filter((draft) => !isEmpty(draft)),
-  };
-};
+) => stored.map(leftBehind).filter((draft) => !isEmpty(draft));
 
 // The bytes of an attached file, read as soon as it is attached.
 export const bytesOf = (file: File) =>

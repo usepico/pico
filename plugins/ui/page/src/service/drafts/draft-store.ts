@@ -53,13 +53,8 @@ export class DraftStore extends Context.Service<
         const stored = yield* Effect.catch(table.all, (error) =>
           Effect.as(Effect.logWarning("the stored drafts could not be read", error), []),
         );
-        const restored = found(stored, isEmpty);
-        if (restored.strays.length > 0)
-          yield* Effect.catch(table.forget(restored.strays), (error) =>
-            Effect.logWarning("a draft that was moved could not be removed", error),
-          );
         const held = new Map<SessionId, Held>(
-          restored.drafts.map((draft) => [draft.session, { draft, discarded: false }]),
+          found(stored, isEmpty).map((draft) => [draft.session, { draft, discarded: false }]),
         );
         let lastModel = yield* Effect.catch(table.lastModel, (error) =>
           Effect.as(Effect.logWarning("the last chosen model could not be read", error), null),
@@ -88,16 +83,38 @@ export class DraftStore extends Context.Service<
         // The images whose bytes the database does not hold yet, each read as soon as it is attached: a
         // page that goes has no time to read one.
         const files = new Map<DraftImageId, Unread>();
-        const texts = () => {
+        // The draft of each id that is moving, now: the move stores it in its own task, so the writes of the
+        // old id wait for it, except the statements a page that goes hands over, which store the newest
+        // state under the new id whichever of the move's steps the database has run.
+        const moving = new Map<
+          SessionId,
+          { readonly to: SessionId; readonly earlier: ReadonlyArray<SessionId> }
+        >();
+        const texts = (leaving = false) => {
           const chosen = unwrittenModel;
           return [
-            ...[...unwritten].map(([session, each]) => ({
-              key: each,
-              statements: [table.save(each)],
-              stored: () => {
-                if (unwritten.get(session) === each) unwritten.delete(session);
-              },
-            })),
+            ...[...unwritten].flatMap(([session, each]) => {
+              const move = moving.get(session);
+              if (move === undefined)
+                return [
+                  {
+                    key: each,
+                    statements: [table.save(each)],
+                    stored: () => {
+                      if (unwritten.get(session) === each) unwritten.delete(session);
+                    },
+                  },
+                ];
+              if (!leaving) return [];
+              const draft = { ...each.draft, session: move.to, earlier: move.earlier };
+              return [
+                {
+                  key: each,
+                  statements: [table.move(session, draft), table.save({ draft, discarded: false })],
+                  stored: () => {},
+                },
+              ];
+            }),
             ...(chosen === undefined
               ? []
               : [
@@ -111,9 +128,12 @@ export class DraftStore extends Context.Service<
                 ]),
           ];
         };
-        const readImages = () =>
-          [...files].flatMap(([id, { session, file, bytes }]) => {
+        const readImages = (leaving = false) =>
+          [...files].flatMap(([id, { session: asked, file, bytes }]) => {
             const read = bytes.pollUnsafe();
+            const move = moving.get(asked);
+            if (move !== undefined && !leaving) return [];
+            const session = move?.to ?? asked;
             return read !== undefined && Exit.isSuccess(read)
               ? [
                   {
@@ -165,7 +185,7 @@ export class DraftStore extends Context.Service<
           yield* written;
         });
         yield* leaving.run(() =>
-          [...texts(), ...readImages()].flatMap(({ statements }) => statements),
+          [...texts(true), ...readImages(true)].flatMap(({ statements }) => statements),
         );
 
         const hold = (each: Held) => {
@@ -274,6 +294,7 @@ export class DraftStore extends Context.Service<
           held,
           unwritten,
           files,
+          moving,
           moves,
           resolve,
           written,

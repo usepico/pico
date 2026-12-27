@@ -226,7 +226,7 @@ catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-
 id = 'daemon: pico/daemon is missing from the builtins'
 file = 'packages/daemon/src/builtins.ts'
 find = '''
-  { package: daemonPackage, definition: daemonPlugin(restart, started) },
+  { package: daemonPackage, definition: daemonPlugin(restart, started, switching) },
 '''
 replace = ''
 catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "boots an empty home with pico's own plugins: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp" }
@@ -444,3 +444,48 @@ file = 'packages/daemon/src/plugins-off-text.ts'
 find = '    heading(plugins.length),'
 replace = '    isOff(plugins.length),'
 catcher = { test = 'packages/daemon/src/plugins-off-text.test.ts', title = 'takes the heading from its caller, with the same rows under it' }
+
+[[mutant]]
+id = 'daemon: a refused switch fails the call'
+file = 'packages/daemon/src/restart.ts'
+find = '''
+              Effect.catchTag("SwitchRefused", ({ message }) =>
+                Effect.succeed({ _tag: "Refused", message } as const),
+              ),
+'''
+replace = ''
+catcher = { test = 'packages/runtime/src/switch.large.test.ts', harness = 'vitest-large', title = "refuses a package no plugin has, an enabled written as a dotted key and a pico.toml that does not parse, each with its reason and pico.toml as it was" }
+
+[[mutant]]
+id = 'daemon: an unreadable pico.toml fails switches'
+file = 'packages/daemon/src/restart.ts'
+find = '''
+              Effect.catchTag("BadConfig", ({ message }) =>
+                Effect.succeed({ _tag: "Unreadable", message } as const),
+              ),
+'''
+replace = ''
+catcher = { test = 'packages/runtime/src/switch.large.test.ts', harness = 'vitest-large', title = "refuses a package no plugin has, an enabled written as a dotted key and a pico.toml that does not parse, each with its reason and pico.toml as it was" }
+
+[[mutant]]
+id = 'daemon: switches answers undefined requirements as none'
+file = 'packages/daemon/src/restart.ts'
+find = 'requires: row.requires ?? null,'
+replace = 'requires: row.requires ?? [],'
+catcher = { test = 'packages/runtime/src/switch.large.test.ts', harness = 'vitest-large', title = "turns three plugins off in pico.toml with the comments kept, shows each as waiting for a restart until switched back, and the next start has them off as a choice" }
+
+[[mutant]]
+id = 'daemon: the host never hands its switching to the daemon plugin'
+file = 'packages/daemon/src/daemon.ts'
+find = '''
+      yield* Deferred.succeed(switching, yield* Host.switching(home, report));
+'''
+replace = ''
+catcher = { test = 'packages/runtime/src/switch.large.test.ts', harness = 'vitest-large', title = "turns three plugins off in pico.toml with the comments kept, shows each as waiting for a restart until switched back, and the next start has them off as a choice" }
+
+[[mutant]]
+id = 'daemon: switch takes any value for a package'
+file = 'packages/daemon/src/api.ts'
+find = 'input: Schema.Record(Schema.String, Schema.Boolean),'
+replace = 'input: Schema.Record(Schema.String, Schema.String),'
+catcher = { test = 'packages/runtime/src/switch.large.test.ts', harness = 'vitest-large', title = "turns three plugins off in pico.toml with the comments kept, shows each as waiting for a restart until switched back, and the next start has them off as a choice" }

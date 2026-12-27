@@ -84,14 +84,23 @@ export const switchedOff = (table: Table): Off | undefined => {
   return undefined;
 };
 
+// What a table chooses for a plugin whose own default is defaultEnabled. A bad enabled is not on.
+const offByChoice = (table: Table, defaultEnabled: boolean): Off | undefined => {
+  const switched = switchedOff(table);
+  if (switched !== undefined) return switched;
+  if (table.enabled === undefined && !defaultEnabled) return chosen("off by default");
+  return undefined;
+};
+
+export const isChosenOn = (table: Table, defaultEnabled: boolean): boolean =>
+  offByChoice(table, defaultEnabled) === undefined;
+
 const off = (why: Off): Decision => ({ _tag: "Off", ...why });
 
 const decide = ({ definition }: HostPlugin, table: Table): Effect.Effect<Decision> => {
-  const switched = switchedOff(table);
-  if (switched !== undefined) return Effect.succeed(off(switched));
-  const { enabled, ...settings } = table;
-  if (enabled === undefined && !definition.defaultEnabled)
-    return Effect.succeed(off(chosen("off by default")));
+  const unchosen = offByChoice(table, definition.defaultEnabled);
+  if (unchosen !== undefined) return Effect.succeed(off(unchosen));
+  const { enabled: _enabled, ...settings } = table;
   return settingsOf(definition.settings ?? NoSettings, settings).pipe(
     Effect.match({
       onFailure: (message) => off(problem(`bad settings: ${message}`)),

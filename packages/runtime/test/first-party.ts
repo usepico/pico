@@ -10,6 +10,7 @@ const plugins = [
   "aside",
   "automation",
   "automation-tools",
+  "automation-ui",
   "base",
   "compaction",
   "completion",

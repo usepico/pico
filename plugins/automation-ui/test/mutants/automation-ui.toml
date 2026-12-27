@@ -1,0 +1,362 @@
+select = ['plugins/automation-ui/**', '!plugins/automation-ui/test/mutants/**']
+
+[[mutant]]
+id = 'automation-ui: automations of a plugin are not grouped by its name'
+file = 'plugins/automation-ui/src/ui/names.ts'
+find = 'automation.lastIndexOf("/")));'
+replace = 'automation.indexOf("/")));'
+catcher = { test = 'plugins/automation-ui/src/list.test.ts', title = "groups automations by plugin, shows when each is due, what runs now, and the last failure" }
+
+[[mutant]]
+id = 'automation-ui: the next due time is not shown in the list'
+file = 'plugins/automation-ui/src/ui/list.ts'
+find = 'children(until(next, now))'
+replace = 'children("")'
+catcher = { test = 'plugins/automation-ui/src/list.test.ts', title = "groups automations by plugin, shows when each is due, what runs now, and the last failure" }
+
+[[mutant]]
+id = 'automation-ui: the last failure is not shown in the list'
+file = 'plugins/automation-ui/src/ui/list.ts'
+find = 'last?.status === "failed" && running.length === 0'
+replace = 'false'
+catcher = { test = 'plugins/automation-ui/src/list.test.ts', title = "groups automations by plugin, shows when each is due, what runs now, and the last failure" }
+
+[[mutant]]
+id = 'automation-ui: the empty list does not say how to add an automation'
+file = 'plugins/automation-ui/src/ui/list.ts'
+find = '"No automation yet"'
+replace = '"Nothing"'
+catcher = { test = 'plugins/automation-ui/src/list.test.ts', title = "says how to add an automation while no plugin registers one" }
+
+[[mutant]]
+id = 'automation-ui: an execution opens in place of the open one although none is open'
+file = 'plugins/automation-ui/src/ui/open.ts'
+find = '[...near, ...others].some('
+replace = '[...near, ...others].every('
+catcher = { test = 'plugins/automation-ui/src/list.test.ts', title = "counts the elapsed time of a running execution on its own, and opens an execution in the place of the open one" }
+
+[[mutant]]
+id = 'automation-ui: a running execution does not count on'
+file = 'plugins/automation-ui/src/ui/clock.ts'
+find = 'Stream.repeat(Schedule.spaced(every)),'
+replace = 'Stream.take(1),'
+catcher = { test = 'plugins/automation-ui/src/list.test.ts', title = "counts the elapsed time of a running execution on its own, and opens an execution in the place of the open one" }
+
+[[mutant]]
+id = 'automation-ui: a run of two scheduled successes is folded'
+file = 'plugins/automation-ui/src/ui/runs.ts'
+find = 'calm.length >= 3'
+replace = 'calm.length >= 2'
+catcher = { test = 'plugins/automation-ui/src/automation-page.test.ts', title = "shows three or more scheduled successes in a row as one line that opens to each, and a failure or a hand start alone" }
+
+[[mutant]]
+id = 'automation-ui: a bar does not say why its execution failed'
+file = 'plugins/automation-ui/src/ui/automation/executions.ts'
+find = '${why(execution)}, ${length'
+replace = '${length'
+catcher = { test = 'plugins/automation-ui/src/automation-page.test.ts', title = "draws a bar for each of the newest executions, marks the failed one by shape and says why it failed" }
+
+[[mutant]]
+id = 'automation-ui: a missing value is worded another way'
+file = 'plugins/automation-ui/src/ui/form/fields.ts'
+find = 'required: "Please fill out this field."'
+replace = 'required: "Required"'
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "names each missing value at once and starts nothing, and names a text that is no integer at its field" }
+
+[[mutant]]
+id = 'automation-ui: a text with a point is taken as an integer'
+file = 'plugins/automation-ui/src/ui/form/fields.ts'
+find = 'integerText.test(text) && Number.isSafeInteger(value)'
+replace = 'true'
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "names each missing value at once and starts nothing, and names a text that is no integer at its field" }
+
+[[mutant]]
+id = 'automation-ui: an untouched required boolean is left out'
+file = 'plugins/automation-ui/src/ui/form/fields.ts'
+find = '''
+? { value: false }
+          : empty;'''
+replace = '''
+? empty
+          : empty;'''
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "starts exactly the payload typed, with an untouched required boolean false and an empty optional field left out" }
+
+[[mutant]]
+id = 'automation-ui: the answer of pico is not put at the field its path names'
+file = 'plugins/automation-ui/src/ui/form/fields.ts'
+find = "field: key === undefined ? null : key.startsWith('\"') ? (JSON.parse(key) as string) : key,"
+replace = "field: null,"
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "puts pico's answer about a value at the field its path names, and keeps the text" }
+
+[[mutant]]
+id = 'automation-ui: a changed payload keeps the id'
+file = 'plugins/automation-ui/src/ui/form/form.ts'
+find = '''
+          general: () => null,
+          id: () => null,
+        }),
+      Moved'''
+replace = '''
+          general: () => null,
+        }),
+      Moved'''
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "asks with one id for the same payload again after pico was away, and for a new one once the payload changes" }
+
+[[mutant]]
+id = 'automation-ui: a second press before the answer starts again'
+file = 'plugins/automation-ui/src/ui/form/form.ts'
+find = 'if (model.sending) return model;'
+replace = ''
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "asks pico once when Start is pressed again before the answer came" }
+
+[[mutant]]
+id = 'automation-ui: Start is not marked as not pressable while pico is away'
+file = 'plugins/automation-ui/src/ui/form/form.ts'
+find = 'model.sending || !connected ? "true" : "false"'
+replace = 'model.sending ? "true" : "false"'
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "is marked as not pressable while pico is away, and a press then answers that pico is not connected and keeps the text" }
+
+[[mutant]]
+id = 'automation-ui: the absence of pico is noticed late'
+file = 'plugins/automation-ui/src/ui/data.ts'
+find = 'Stream.repeat(Schedule.spaced("1 second")),'
+replace = 'Stream.repeat(Schedule.spaced("1 hour")),'
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "is marked as not pressable while pico is away, and a press then answers that pico is not connected and keeps the text" }
+
+[[mutant]]
+id = 'automation-ui: the page does not say pico is away'
+file = 'plugins/automation-ui/src/ui/connection.ts'
+find = '"pico is not connected. This page'
+replace = '"This page'
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "is marked as not pressable while pico is away, and a press then answers that pico is not connected and keeps the text" }
+
+[[mutant]]
+id = 'automation-ui: the child row opens in a tab beside'
+file = 'plugins/automation-ui/src/ui/execution/execution.ts'
+find = '{ where: beside ? "beside" : "replace" }'
+replace = '{ where: "beside" }'
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "draws a row for each step with its attempts and one for the child, and the child's row opens the child" }
+
+[[mutant]]
+id = 'automation-ui: Stop stops at the first press'
+file = 'plugins/automation-ui/src/ui/execution/execution.ts'
+find = 'if (!$.model.sure) return'
+replace = 'if (false) return'
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "asks once more before it stops an execution, and forgets the first press after a while" }
+
+[[mutant]]
+id = 'automation-ui: the first press of Stop is never forgotten'
+file = 'plugins/automation-ui/src/ui/execution/execution.ts'
+find = 'Effect.sleep("4 seconds")'
+replace = 'Effect.sleep("4 days")'
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "asks once more before it stops an execution, and forgets the first press after a while" }
+
+[[mutant]]
+id = 'automation-ui: a missing execution is not said'
+file = 'plugins/automation-ui/src/ui/execution/execution.ts'
+find = 'This execution is not there.'
+replace = ''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "says an execution is not there when no execution has its id" }
+
+[[mutant]]
+id = 'automation-ui: Start again is offered for an automation that is gone'
+file = 'plugins/automation-ui/src/ui/execution/calls.ts'
+find = 'around.registered &&'
+replace = 'true &&'
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "does not offer Start again for an execution whose automation is not registered" }
+
+[[mutant]]
+id = 'automation-ui: a long log is drawn whole'
+file = 'plugins/automation-ui/src/ui/execution/log.ts'
+find = 'drawnFirst = 300'
+replace = 'drawnFirst = 3000'
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "draws the newest lines of a long log, and the earlier ones when asked" }
+
+[[mutant]]
+id = 'automation-ui: lines come twice after pico restarted'
+file = 'plugins/automation-ui/src/ui/data.ts'
+find = 'seq > lastSeq(held.lines)'
+replace = 'seq >= 0'
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "goes on with the lines after pico restarted, without any of them twice" }
+
+[[mutant]]
+id = 'automation-ui: a log goes on from its first line after pico restarted'
+file = 'plugins/automation-ui/src/ui/data.ts'
+find = 'reconnects: state.link.reconnects + (state.lost ? 1 : 0)'
+replace = 'reconnects: state.link.reconnects'
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "goes on with the lines after pico restarted, without any of them twice" }
+
+[[mutant]]
+id = 'automation-ui: a folded line closes when a new execution pushes its oldest one out'
+file = 'plugins/automation-ui/src/ui/automation/executions.ts'
+find = '''ids.some((id) => opened.includes(id))'''
+replace = '''ids.every((id) => opened.includes(id))'''
+catcher = { test = 'plugins/automation-ui/src/automation-page.test.ts', title = "keeps a folded line open when a new execution pushes the oldest one out of the list" }
+
+[[mutant]]
+id = 'automation-ui: a step that failed and then succeeded is named as the one that failed'
+file = 'plugins/automation-ui/src/ui/execution/calls.ts'
+find = '''other.attempt > attempt'''
+replace = '''other.attempt < attempt'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "offers Start again for a registered automation, not for one that is gone, and names why a failed execution failed" }
+
+[[mutant]]
+id = 'automation-ui: a reference to an execution is named by the time of the page it is on'
+file = 'plugins/automation-ui/src/ui/runs.ts'
+find = '''?? timeInId(ref)'''
+replace = '''?? null'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "names the execution that started this one by its own time, not this one's, or by its automation when none is known" }
+
+[[mutant]]
+id = 'automation-ui: the page opens the execution of the id that was started'
+file = 'plugins/automation-ui/src/ui/form/form.ts'
+find = '''Events.Started({ execution: id })'''
+replace = '''Events.Started({ execution: $.model.id ?? "" })'''
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "opens the page of the execution that was started even if a field was edited while the start was on its way" }
+
+[[mutant]]
+id = 'automation-ui: the automations are asked for each second and not once on each connection'
+file = 'plugins/automation-ui/src/ui/data.ts'
+find = '''if (state.listed)'''
+replace = '''if (false)'''
+catcher = { test = 'plugins/automation-ui/src/automation-page.test.ts', title = "asks for the automations once on each connection, and for a cheap answer each second" }
+
+[[mutant]]
+id = 'automation-ui: the tab that is open is not marked in the list'
+file = 'plugins/automation-ui/src/ui/list.ts'
+find = '''shown.automations.includes(automation)'''
+replace = '''false'''
+catcher = { test = 'plugins/automation-ui/src/list.test.ts', title = "marks the automation and the execution whose tab is open" }
+
+[[mutant]]
+id = 'automation-ui: the arrow keys do not move an enum choice'
+file = 'plugins/automation-ui/src/ui/form/field-view.ts'
+find = '''ArrowRight: options[nth + 1] ?? options[0],'''
+replace = '''ArrowRight: options[nth],'''
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "chooses an enum with the arrow keys and moves the focus with the choice" }
+
+[[mutant]]
+id = 'automation-ui: a required enum left empty is told as a missing text'
+file = 'plugins/automation-ui/src/ui/form/fields.ts'
+find = '''{ problem: words.choose }'''
+replace = '''{ problem: words.required }'''
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "names each missing value at once and starts nothing, and names a text that is no integer at its field" }
+
+[[mutant]]
+id = 'automation-ui: the time of a step is not shown beside its bar'
+file = 'plugins/automation-ui/src/ui/execution/trace.ts'
+find = '''room !== "none" &&'''
+replace = '''false &&'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "draws a row for each step with its attempts and one for the child, and the child's row opens the child" }
+
+[[mutant]]
+id = 'automation-ui: the page of an execution goes by another Feature name'
+file = 'plugins/automation-ui/src/api.ts'
+find = '''"pico/automation-ui/execution"'''
+replace = '''"pico/automation-ui/run"'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "draws a row for each step with its attempts and one for the child, and the child's row opens the child" }
+
+[[mutant]]
+id = 'automation-ui: the plugin is on without pico/automation'
+file = 'plugins/automation-ui/src/index.ts'
+find = '''requires: [UiApi, AutomationApi],'''
+replace = '''requires: [UiApi],'''
+catcher = { test = 'plugins/automation-ui/src/requires.test.ts', title = "is on beside pico/ui and pico/automation, and off without either" }
+
+[[mutant]]
+id = 'automation-ui: the list is offered as no sidebar'
+file = 'plugins/automation-ui/src/ui.ts'
+find = '''sidebars: [Automations],'''
+replace = '''sidebars: [],'''
+catcher = { test = 'plugins/automation-ui/src/ui.test.ts', title = "offers the list of automations as a sidebar and in the + menu, and no page that needs props" }
+
+[[mutant]]
+id = 'automation-ui: the next due time is called by another word'
+file = 'plugins/automation-ui/src/ui/automation/automation.ts'
+find = '''"Next "'''
+replace = '''"Due "'''
+catcher = { test = 'plugins/automation-ui/src/automation-page.test.ts', title = "shows the crons and when the next is due, and opens an execution in the place of the open one" }
+
+[[mutant]]
+id = 'automation-ui: a failed bar does not say why it failed'
+file = 'plugins/automation-ui/src/ui/automation/message.ts'
+find = '''execution.status === "failed" && execution.errorLine'''
+replace = '''execution.status === "succeeded" && execution.errorLine'''
+catcher = { test = 'plugins/automation-ui/src/automation-page.test.ts', title = "draws a bar for each of the newest executions, marks the failed one by shape and says why it failed" }
+
+[[mutant]]
+id = 'automation-ui: Stop interrupts no execution'
+file = 'plugins/automation-ui/src/ui/execution/commands.ts'
+find = '''daemon.call(AutomationApi.actions.interrupt, { execution })'''
+replace = '''daemon.call(AutomationApi.actions.interrupt, { execution: "" })'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "asks once more before it stops an execution, and forgets the first press after a while" }
+
+[[mutant]]
+id = 'automation-ui: earlier log lines cannot be asked for'
+file = 'plugins/automation-ui/src/ui/execution/log-view.ts'
+find = '''"Show earlier lines"'''
+replace = '''"More"'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "draws the newest lines of a long log, and the earlier ones when asked" }
+
+[[mutant]]
+id = 'automation-ui: an error that is a text is shown as JSON'
+file = 'plugins/automation-ui/src/ui/execution/message.ts'
+find = '''typeof value === "string" ? value :'''
+replace = '''false ? value :'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "offers Start again for a registered automation, not for one that is gone, and names why a failed execution failed" }
+
+[[mutant]]
+id = 'automation-ui: a long wait is drawn as long as it was'
+file = 'plugins/automation-ui/src/ui/execution/scale.ts'
+find = '''gap.b - gap.a > longest * 1.4'''
+replace = '''gap.b - gap.a > longest * 1400'''
+catcher = { test = 'plugins/automation-ui/src/scale.test.ts', title = "draws a long wait short and says how long it was" }
+
+[[mutant]]
+id = 'automation-ui: a log that the user scrolled up is pulled to its end'
+file = 'plugins/automation-ui/src/ui/execution/scrolling.ts'
+find = '''if (atEnd) log.scrollTop'''
+replace = '''if (true) log.scrollTop'''
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "follows the newest line only while the log is scrolled to its end" }
+
+[[mutant]]
+id = 'automation-ui: a moved enum choice is no message'
+file = 'plugins/automation-ui/src/ui/form/message.ts'
+find = '''Moved: { name: Schema.String, option: Schema.String },'''
+replace = '''Gone: { name: Schema.String, option: Schema.String },'''
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "chooses an enum with the arrow keys and moves the focus with the choice" }
+
+[[mutant]]
+id = 'automation-ui: Start again hands over a payload that a page takes again on a reload'
+file = 'plugins/automation-ui/src/ui/handover.ts'
+find = '''waiting.delete(automation);'''
+replace = ''''''
+catcher = { test = 'plugins/automation-ui/src/handover.test.ts', title = "gives the payload of Start again to the first page of the automation that takes it, and to no later one" }
+
+[[mutant]]
+id = 'automation-ui: an icon is read out by assistive technology'
+file = 'plugins/automation-ui/src/ui/icons.ts'
+find = '''"aria-hidden": "true"'''
+replace = '''"aria-hidden": "false"'''
+catcher = { test = 'plugins/automation-ui/src/automation-page.test.ts', title = "hides its icons from assistive technology, since the text beside each says what it is" }
+
+[[mutant]]
+id = 'automation-ui: a waiting execution is told as running'
+file = 'plugins/automation-ui/src/ui/marks.ts'
+find = '''waiting: "Waiting in line"'''
+replace = '''waiting: "Running"'''
+catcher = { test = 'plugins/automation-ui/src/list.test.ts', title = "counts the elapsed time of a running execution on its own, and opens an execution in the place of the open one" }
+
+[[mutant]]
+id = 'automation-ui: the tab of an execution is not seen'
+file = 'plugins/automation-ui/src/ui/shown.ts'
+find = '''named(ExecutionPage[Feature.TypeId].name, "execution")'''
+replace = '''named(ExecutionPage[Feature.TypeId].name, "id")'''
+catcher = { test = 'plugins/automation-ui/src/list.test.ts', title = "marks the automation and the execution whose tab is open" }
+
+[[mutant]]
+id = 'automation-ui: a due time of tomorrow is named as yesterday'
+file = 'plugins/automation-ui/src/ui/time.ts'
+find = '''case 1:'''
+replace = '''case 2:'''
+catcher = { test = 'plugins/automation-ui/src/time.test.ts', title = "name a time of today by its clock, and any other day by its day" }

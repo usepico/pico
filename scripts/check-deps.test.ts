@@ -256,12 +256,11 @@ describe("layer table", () => {
     ]);
   });
 
-  it("fails every other package importing the daemon, its tests among them", () => {
+  it("fails the host importing the daemon, its tests among them", () => {
     expect(
       check({
         "packages/host/src/layer.ts": 'import "@usepico/daemon";\n',
         "packages/host/src/boot.test.ts": 'import "@usepico/daemon";\n',
-        "plugins/loop/src/index.ts": 'import "../../../packages/daemon/src/daemon.ts";\n',
       }),
     ).toEqual([
       layer("packages/host/src/boot.test.ts", 1, "@usepico/daemon"),
@@ -272,7 +271,6 @@ describe("layer table", () => {
         specifier: "@usepico/daemon",
       },
       layer("packages/host/src/layer.ts", 1, "@usepico/daemon"),
-      layer("plugins/loop/src/index.ts", 1, "../../../packages/daemon/src/daemon.ts"),
     ]);
   });
 

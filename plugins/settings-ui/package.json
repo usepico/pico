@@ -1,0 +1,23 @@
+{
+  "name": "@usepico/settings-ui",
+  "private": true,
+  "description": "Shows the settings of every plugin and the plugins themselves in a window, to change several at once and save them together.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./model": "./src/model.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@usepico/daemon": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/settings": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*",
+    "happy-dom": "catalog:"
+  }
+}

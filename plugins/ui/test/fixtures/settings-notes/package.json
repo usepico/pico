@@ -1,0 +1,14 @@
+{
+  "name": "@acme/settings-notes",
+  "private": true,
+  "description": "Keeps notes settings: an enum, a list of strings, a struct and a color.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/settings": "workspace:*",
+    "effect": "catalog:"
+  }
+}

@@ -1,0 +1,148 @@
+import { icon } from "./icons.ts";
+import { type H, Message } from "./message.ts";
+import {
+  isChosenOn,
+  offBelow,
+  runningOf,
+  stopsWith,
+  type Switch,
+  titleOf,
+} from "./model/plugins.ts";
+import { matches } from "./model/search.ts";
+import { findBox, nothingFound } from "./settings-view.ts";
+import type { Shown } from "./shown.ts";
+import styles from "./settings.module.css";
+import type { Model } from "./state.ts";
+
+const names = (rows: ReadonlyArray<Switch>) => rows.map(titleOf);
+
+const stopsText = (stops: ReadonlyArray<Switch>) =>
+  stops.length < 3
+    ? `${names(stops).join(" and ")} ${stops.length === 1 ? "stops" : "stop"} with it.`
+    : `${stops.length} more plugins stop with it.`;
+
+const causeText = (causes: ReadonlyArray<Switch>) =>
+  causes.length < 2
+    ? `Off while ${causes[0] === undefined ? "a plugin it needs" : titleOf(causes[0])} is off.`
+    : `Off while ${causes.length} plugins it needs are off.`;
+
+const lockedText = (one: Switch) =>
+  one.enabled
+    ? one.enabledAtStart
+      ? "Always on"
+      : "On after a restart"
+    : one.enabledAtStart
+      ? "Off after a restart"
+      : "Off in pico.toml";
+
+const sectionOf = (one: Switch, locked: ReadonlySet<string>) =>
+  locked.has(one.package) ? "needed" : one.package.startsWith("@usepico/") ? "pico" : "yours";
+
+const sections = [
+  ["yours", "Yours"],
+  ["pico", "pico's"],
+  ["needed", "Needed by this page"],
+] as const;
+
+export const pluginsPane = (h: H, model: Model, shown: Shown) => {
+  const { plugins } = model;
+  const find = model.finds.plugins;
+  const all = shown.switches;
+  const statuses = plugins._tag === "Listed" ? plugins.statuses : [];
+  const running = runningOf(all, model.chosen);
+  const listed = all.filter((one) =>
+    matches(find, `${titleOf(one)} ${one.description ?? ""} ${one.package}`),
+  );
+  const row = (one: Switch) => {
+    const chosen = isChosenOn(one, model.chosen);
+    const locked = shown.locked.has(one.package);
+    const idle = chosen && !running.has(one.package);
+    const status = statuses.find((each) => each.package === one.package)?.status;
+    const crashed = chosen && status?._tag === "Off" && status.problem ? status.reason : null;
+    const stops = chosen ? [] : stopsWith(all, model.chosen, running, one);
+    const unsaved =
+      model.chosen[one.package] !== undefined && model.chosen[one.package] !== one.enabled;
+    const why =
+      crashed !== null
+        ? `Off: ${crashed}`
+        : stops.length > 0
+          ? stopsText(stops)
+          : idle
+            ? causeText(offBelow(all, model.chosen, one))
+            : !unsaved && !locked && one.enabled !== one.enabledAtStart
+              ? "Applies after a restart."
+              : "";
+    const hintId = `plugin:${one.package}:hint`;
+    const description = [
+      one.description ?? "",
+      locked ? (one.enabled ? "You can turn it off in pico.toml." : "pico.toml turns it off.") : "",
+    ]
+      .filter((text) => text !== "")
+      .join(" ");
+    return h.div
+      .key(one.package)
+      .class(styles.plug, (idle || crashed !== null) && styles.dark, unsaved && styles.changed)
+      .children(
+        h.div.children(
+          h.h3.children(titleOf(one)),
+          h.div.class(styles.note, why !== "" && styles.over).children(
+            h.p.class(styles.hint).attr("id", hintId).children(description),
+            why !== "" &&
+              h.p
+                .class(styles.why, crashed !== null && styles.problem)
+                .attr("title", why)
+                .children(why),
+          ),
+        ),
+        locked
+          ? h.span.class(styles.lock).children(icon(h, "lock"), lockedText(one))
+          : h.input
+              .class(styles.switch, (idle || crashed !== null) && styles.idle)
+              .attrs({
+                type: "checkbox",
+                role: "switch",
+                "aria-label": titleOf(one),
+                "aria-describedby": hintId,
+                "data-field": `plugin:${one.package}`,
+              })
+              .checked(chosen)
+              .on("change", ({ checked }) =>
+                Message.Flipped({ package: one.package, on: checked }),
+              ),
+      );
+  };
+  return h.div
+    .class(styles.pane)
+    .attrs({ role: "tabpanel", id: "pane:plugins", "aria-labelledby": "tab:plugins" })
+    .children(
+      findBox(h, "plugins", find, "Find a plugin"),
+      plugins._tag === "Loading" && h.p.class(styles.muted).children("Loading the plugins…"),
+      plugins._tag === "Failed" &&
+        h.p.class(styles.alert).attr("role", "alert").children(plugins.text),
+      plugins._tag === "Unreadable" &&
+        h.p
+          .class(styles.alert)
+          .attr("role", "alert")
+          .children(
+            `pico cannot read pico.toml, so the plugins cannot be changed here. ${plugins.message}`,
+          ),
+      plugins._tag === "Listed" &&
+        all.length > 0 &&
+        listed.length === 0 &&
+        nothingFound(h, "plugins", "plugin", find),
+      sections.map(([id, title]) => {
+        const inSection = listed.filter((one) => sectionOf(one, shown.locked) === id);
+        return (
+          inSection.length > 0 &&
+          h.section
+            .key(id)
+            .class(styles.section)
+            .attr("aria-labelledby", `section:${id}`)
+            .children(
+              h.h2.class(styles.sectionTitle).attr("id", `section:${id}`).children(title),
+              h.div.children(inSection.map(row)),
+            )
+        );
+      }),
+    );
+};

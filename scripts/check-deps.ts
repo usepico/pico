@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { type LayerName, layers } from "./imports/layers.ts";
 import { apiReaches } from "./imports/api-reaches.ts";
 import { pluginReaches } from "./imports/plugin-reaches.ts";
 import { type Reach, reaches } from "./imports/module-reaches.ts";
@@ -18,82 +19,6 @@ import {
   testFile,
   testImportProblem,
 } from "./imports/test-import-rules.ts";
-
-type LayerName =
-  | "kernel-api"
-  | "kernel"
-  | "sqlite"
-  | "fts"
-  | "time-text"
-  | "ulid"
-  | "relay-channel"
-  | "relay-service"
-  | "page"
-  | "desktop"
-  | "mobile"
-  | "plugin"
-  | "page-build"
-  | "host"
-  | "daemon"
-  | "runtime";
-
-interface Layer {
-  readonly dir: string;
-  readonly imports: ReadonlyArray<LayerName>;
-  readonly testImports?: ReadonlyArray<LayerName>;
-  // The entries of plugins and of the page layer this layer's code imports: each plugin's /api entry
-  // when unset, or any entry they export.
-  readonly pluginEntries?: "exported";
-}
-
-const layers: Readonly<Record<LayerName, Layer>> = {
-  "kernel-api": { dir: "packages/kernel-api", imports: [] },
-  kernel: { dir: "packages/kernel", imports: ["kernel-api"] },
-  sqlite: { dir: "packages/sqlite", imports: [] },
-  fts: { dir: "packages/fts", imports: [] },
-  "time-text": { dir: "packages/time-text", imports: [] },
-  ulid: { dir: "packages/ulid", imports: [] },
-  "relay-channel": { dir: "packages/relay-channel", imports: [] },
-  "relay-service": { dir: "packages/relay-service", imports: ["relay-channel"] },
-  // The front end that apps share, and the desktop and phone apps, clients of pico/server rather than plugins.
-  // They come before plugin, whose plugins/* would read them as plugins/ui.
-  page: {
-    dir: "plugins/ui/page",
-    imports: ["plugin", "relay-channel"],
-    testImports: ["kernel", "relay-service"],
-    pluginEntries: "exported",
-  },
-  desktop: {
-    dir: "plugins/ui/desktop",
-    imports: ["page", "plugin", "page-build", "daemon"],
-    testImports: ["kernel"],
-    pluginEntries: "exported",
-  },
-  mobile: {
-    dir: "plugins/ui/mobile",
-    imports: ["page", "plugin", "relay-channel"],
-    testImports: ["kernel", "relay-service"],
-    pluginEntries: "exported",
-  },
-  plugin: {
-    dir: "plugins/*",
-    imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "relay-channel", "plugin"],
-    testImports: ["kernel", "relay-service"],
-  },
-  "page-build": { dir: "packages/page-build", imports: [] },
-  host: {
-    dir: "packages/host",
-    imports: ["kernel-api", "kernel", "page-build"],
-    testImports: ["plugin"],
-  },
-  daemon: { dir: "packages/daemon", imports: ["host", "kernel-api", "page-build"] },
-  runtime: {
-    dir: "packages/runtime",
-    imports: ["daemon"],
-    testImports: ["host", "plugin"],
-    pluginEntries: "exported",
-  },
-};
 
 const layerNames = Object.keys(layers) as ReadonlyArray<LayerName>;
 const layerRoots = new Set(layerNames.map((layer) => layers[layer].dir.split("/")[0]));

@@ -1,0 +1,13 @@
+{
+  "name": "@acme/setup-throws",
+  "private": true,
+  "description": "Throws while it sets up.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "effect": "catalog:"
+  }
+}

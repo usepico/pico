@@ -1,6 +1,7 @@
 select = [
   'scripts/check-deps.test.ts',
   'scripts/check-deps.ts',
+  'scripts/imports/layers.ts',
   'scripts/desktop-deps.test.ts',
   'scripts/imports/package-owners.ts',
   'scripts/imports/plugin-reaches.ts',
@@ -15,28 +16,28 @@ select = [
 
 [[mutant]]
 id = 'layer table: kernel imports sqlite'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = 'kernel: { dir: "packages/kernel", imports: ["kernel-api"] }'
 replace = 'kernel: { dir: "packages/kernel", imports: ["kernel-api", "sqlite"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes kernel importing kernel-api and effect, and fails it importing any other pico package' }
 
 [[mutant]]
 id = 'layer table: kernel-api imports kernel'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = '"kernel-api": { dir: "packages/kernel-api", imports: [] }'
 replace = '"kernel-api": { dir: "packages/kernel-api", imports: ["kernel"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails kernel-api importing any other pico package' }
 
 [[mutant]]
 id = 'layer table: relay-channel imports relay-service'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = '"relay-channel": { dir: "packages/relay-channel", imports: [] }'
 replace = '"relay-channel": { dir: "packages/relay-channel", imports: ["relay-service"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails relay-channel importing packages/relay-channel/src/channel.ts' }
 
 [[mutant]]
 id = 'layer table: relay-service may not import relay-channel'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = '"relay-service": { dir: "packages/relay-service", imports: ["relay-channel"] }'
 replace = '"relay-service": { dir: "packages/relay-service", imports: [] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction the layer table allows' }
@@ -112,29 +113,36 @@ catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's test
 
 [[mutant]]
 id = 'layer table: plugin tests may not import kernel'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = '''
-    imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "relay-channel", "plugin"],
+    ],
     testImports: ["kernel", "relay-service"],
-'''
+  },
+  "page-build"'''
 replace = '''
-    imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "relay-channel", "plugin"],
+    ],
     testImports: ["relay-service"],
-'''
+  },
+  "page-build"'''
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's tests and test helpers importing @usepico/kernel, which the plugin's code may not" }
 
 [[mutant]]
 id = 'layer table: sqlite imports kernel'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = 'sqlite: { dir: "packages/sqlite", imports: [] }'
 replace = 'sqlite: { dir: "packages/sqlite", imports: ["kernel"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails sqlite importing any pico package, kernel and kernel-api among them' }
 
 [[mutant]]
 id = 'layer table: plugins may not import kernel-api'
-file = 'scripts/check-deps.ts'
-find = 'imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "relay-channel", "plugin"]'
-replace = 'imports: ["sqlite", "fts", "time-text", "ulid", "relay-channel", "plugin"]'
+file = 'scripts/imports/layers.ts'
+find = '''
+      "kernel-api",
+      "sqlite",
+      "fts",'''
+replace = '''
+      "sqlite",
+      "fts",'''
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction the layer table allows' }
 
 [[mutant]]
@@ -146,35 +154,35 @@ catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's test
 
 [[mutant]]
 id = 'layer table: host code imports plugins'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = 'imports: ["kernel-api", "kernel", "page-build"],'
 replace = 'imports: ["kernel-api", "kernel", "plugin"],'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes host importing kernel and kernel-api and its tests importing plugins, and fails host code importing a plugin' }
 
 [[mutant]]
 id = 'layer table: host tests may not import plugins'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = 'testImports: ["plugin"],'
 replace = 'testImports: [],'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes host importing kernel and kernel-api and its tests importing plugins, and fails host code importing a plugin' }
 
 [[mutant]]
 id = 'layer table: the daemon layer lives outside packages/daemon'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = 'dir: "packages/daemon",'
 replace = 'dir: "daemon",'
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host and kernel-api, and fails it importing kernel, sqlite or any entry of a plugin" }
 
 [[mutant]]
 id = 'layer table: the daemon imports plugins'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = 'daemon: { dir: "packages/daemon", imports: ["host", "kernel-api", "page-build"] },'
 replace = 'daemon: { dir: "packages/daemon", imports: ["host", "kernel-api", "plugin"], pluginEntries: "exported" },'
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host and kernel-api, and fails it importing kernel, sqlite or any entry of a plugin" }
 
 [[mutant]]
 id = 'layer table: the daemon imports kernel'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = 'imports: ["host", "kernel-api", "page-build"] },'
 replace = 'imports: ["host", "kernel-api", "kernel"] },'
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host and kernel-api, and fails it importing kernel, sqlite or any entry of a plugin" }
@@ -192,7 +200,7 @@ catcher = { test = 'scripts/check-deps.test.ts', title = "passes the runtime imp
 
 [[mutant]]
 id = 'layer table: host imports the daemon'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = 'imports: ["kernel-api", "kernel", "page-build"],'
 replace = 'imports: ["kernel-api", "kernel", "daemon"],'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails every other package importing the daemon, its tests among them' }
@@ -213,21 +221,21 @@ catcher = { test = 'scripts/check-deps.test.ts', title = "passes the runtime imp
 
 [[mutant]]
 id = 'layer table: the runtime imports host'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = 'imports: ["daemon"],'
 replace = 'imports: ["daemon", "host"],'
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes the runtime importing the daemon and its tests importing host and a plugin's exported entries, and fails runtime code importing host, kernel or a plugin" }
 
 [[mutant]]
 id = "layer table: the runtime's tests import no other layer"
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = 'testImports: ["host", "plugin"],'
 replace = 'testImports: [],'
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes the runtime importing the daemon and its tests importing host and a plugin's exported entries, and fails runtime code importing host, kernel or a plugin" }
 
 [[mutant]]
 id = "layer table: the runtime's tests reach plugins only through their /api entries"
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = '''
     testImports: ["host", "plugin"],
     pluginEntries: "exported",
@@ -239,7 +247,7 @@ catcher = { test = 'scripts/check-deps.test.ts', title = "passes the runtime imp
 
 [[mutant]]
 id = 'layer table: the daemon imports the runtime'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = 'imports: ["host", "kernel-api", "page-build"] },'
 replace = 'imports: ["host", "kernel-api", "runtime"] },'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails every other package importing the runtime, the daemon among them' }
@@ -437,7 +445,7 @@ catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's test
 
 [[mutant]]
 id = 'layer table: plugins/ui/desktop reads as the plugin plugins/ui'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = '''
   desktop: {
     dir: "plugins/ui/desktop",
@@ -451,7 +459,7 @@ catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails desktop code i
 
 [[mutant]]
 id = 'layer table: the desktop app reaches pico/server only through /api'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = '''
     testImports: ["kernel"],
     pluginEntries: "exported",
@@ -465,7 +473,7 @@ catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes the desktop a
 
 [[mutant]]
 id = 'layer table: the phone app reaches pico/server only through /api'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = '''
     pluginEntries: "exported",
   },
@@ -477,7 +485,7 @@ catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes the phone app
 
 [[mutant]]
 id = 'layer table: the phone app may import the desktop app'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = '''
     dir: "plugins/ui/mobile",
     imports: ["page", "plugin", "relay-channel"],'''
@@ -516,83 +524,107 @@ catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes the desktop a
 
 [[mutant]]
 id = 'layer table: plugins may not import fts'
-file = 'scripts/check-deps.ts'
-find = 'imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "relay-channel", "plugin"]'
-replace = 'imports: ["kernel-api", "sqlite", "time-text", "ulid", "relay-channel", "plugin"]'
+file = 'scripts/imports/layers.ts'
+find = '''
+      "sqlite",
+      "fts",
+      "time-text",'''
+replace = '''
+      "sqlite",
+      "time-text",'''
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction the layer table allows' }
 
 [[mutant]]
 id = 'layer table: plugins may not import time-text'
-file = 'scripts/check-deps.ts'
-find = 'imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "relay-channel", "plugin"]'
-replace = 'imports: ["kernel-api", "sqlite", "fts", "ulid", "relay-channel", "plugin"]'
+file = 'scripts/imports/layers.ts'
+find = '''
+      "fts",
+      "time-text",
+      "ulid",'''
+replace = '''
+      "fts",
+      "ulid",'''
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction the layer table allows' }
 
 [[mutant]]
 id = 'layer table: fts imports plugins'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = 'fts: { dir: "packages/fts", imports: [] }'
 replace = 'fts: { dir: "packages/fts", imports: ["plugin"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = "fails fts, time-text and ulid importing a plugin's /api entry" }
 
 [[mutant]]
 id = 'layer table: fts imports sqlite'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = 'fts: { dir: "packages/fts", imports: [] }'
 replace = 'fts: { dir: "packages/fts", imports: ["sqlite"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails fts importing' }
 
 [[mutant]]
 id = 'layer table: time-text imports plugins'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = '"time-text": { dir: "packages/time-text", imports: [] }'
 replace = '"time-text": { dir: "packages/time-text", imports: ["plugin"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = "fails fts, time-text and ulid importing a plugin's /api entry" }
 
 [[mutant]]
 id = 'layer table: time-text imports kernel-api'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = '"time-text": { dir: "packages/time-text", imports: [] }'
 replace = '"time-text": { dir: "packages/time-text", imports: ["kernel-api"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails time-text importing' }
 
 [[mutant]]
 id = 'layer table: plugins may not import ulid'
-file = 'scripts/check-deps.ts'
-find = 'imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "relay-channel", "plugin"]'
-replace = 'imports: ["kernel-api", "sqlite", "fts", "time-text", "relay-channel", "plugin"]'
+file = 'scripts/imports/layers.ts'
+find = '''
+      "time-text",
+      "ulid",
+      "relay-channel",'''
+replace = '''
+      "time-text",
+      "relay-channel",'''
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction the layer table allows' }
 
 [[mutant]]
 id = 'layer table: ulid imports plugins'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = 'ulid: { dir: "packages/ulid", imports: [] }'
 replace = 'ulid: { dir: "packages/ulid", imports: ["plugin"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = "fails fts, time-text and ulid importing a plugin's /api entry" }
 
 [[mutant]]
 id = 'layer table: ulid imports kernel-api'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = 'ulid: { dir: "packages/ulid", imports: [] }'
 replace = 'ulid: { dir: "packages/ulid", imports: ["kernel-api"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails ulid importing' }
 
 [[mutant]]
 id = 'layer table: plugins may not import relay-channel'
-file = 'scripts/check-deps.ts'
-find = '"ulid", "relay-channel", "plugin"]'
-replace = '"ulid", "plugin"]'
+file = 'scripts/imports/layers.ts'
+find = '''
+      "ulid",
+      "relay-channel",
+      "plugin",'''
+replace = '''
+      "ulid",
+      "plugin",'''
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction the layer table allows' }
 
 [[mutant]]
 id = 'layer table: plugin tests may not import relay-service'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = '''
-"relay-channel", "plugin"],
-    testImports: ["kernel", "relay-service"],'''
+    ],
+    testImports: ["kernel", "relay-service"],
+  },
+  "page-build"'''
 replace = '''
-"relay-channel", "plugin"],
-    testImports: ["kernel"],'''
+    ],
+    testImports: ["kernel"],
+  },
+  "page-build"'''
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's tests importing @usepico/relay-service, which the plugin's code may not" }
 
 [[mutant]]
@@ -632,7 +664,7 @@ catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails the desktop ap
 
 [[mutant]]
 id = 'layer table: plugins/ui/page reads as the plugin plugins/ui'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = '''  page: {
     dir: "plugins/ui/page",
     imports: ["plugin", "relay-channel"],
@@ -651,7 +683,7 @@ catcher = { test = 'scripts/desktop-deps.test.ts', title = 'passes the shared fr
 
 [[mutant]]
 id = 'layer table: the shared front end imports the desktop app'
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = '''  page: {
     dir: "plugins/ui/page",
     imports: ["plugin", "relay-channel"],
@@ -670,7 +702,7 @@ catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails the shared fro
 
 [[mutant]]
 id = "layer table: the shared front end's code imports the kernel"
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = '''  page: {
     dir: "plugins/ui/page",
     imports: ["plugin", "relay-channel"],
@@ -710,7 +742,7 @@ catcher = { test = 'scripts/imports/package-names.test.ts', title = 'holds the f
 
 [[mutant]]
 id = "layer table: the shared front end may not import relay-channel"
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = '''
     dir: "plugins/ui/page",
     imports: ["plugin", "relay-channel"],'''
@@ -721,7 +753,7 @@ catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes both importin
 
 [[mutant]]
 id = "layer table: the shared front end's code may import relay-service"
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = '''
     dir: "plugins/ui/page",
     imports: ["plugin", "relay-channel"],
@@ -734,7 +766,7 @@ catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes both importin
 
 [[mutant]]
 id = "layer table: the phone app may not import relay-channel"
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = '''
     dir: "plugins/ui/mobile",
     imports: ["page", "plugin", "relay-channel"],'''
@@ -745,7 +777,7 @@ catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes both importin
 
 [[mutant]]
 id = "layer table: the phone app's code may import relay-service"
-file = 'scripts/check-deps.ts'
+file = 'scripts/imports/layers.ts'
 find = '''
     dir: "plugins/ui/mobile",
     imports: ["page", "plugin", "relay-channel"],
@@ -755,3 +787,15 @@ replace = '''
     imports: ["page", "plugin", "relay-channel", "relay-service"],
     testImports: ["kernel"],'''
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes both importing @usepico/relay-channel, and their tests importing @usepico/relay-service, which their code may not, and fails the desktop app importing either" }
+
+[[mutant]]
+id = 'layer table: plugins may not import the daemon'
+file = 'scripts/imports/layers.ts'
+find = '''
+      "plugin",
+      "daemon",
+    ],'''
+replace = '''
+      "plugin",
+    ],'''
+catcher = { test = 'scripts/check-deps-daemon.test.ts', title = "passes a plugin importing the daemon's /api entry" }

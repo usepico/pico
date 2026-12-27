@@ -1,0 +1,16 @@
+{
+  "name": "@acme/color-ui",
+  "private": true,
+  "description": "Draws the type acme/notes/Color as three swatches.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/settings-ui": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  }
+}

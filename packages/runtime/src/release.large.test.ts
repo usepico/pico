@@ -409,6 +409,7 @@ describe("a release", () => {
             .split(" ")
             .map((name) => `${name}-ui`),
           "ask",
+          "automation-ui",
         ];
         for (const name of packages) {
           const path = `plugin.@usepico+${name}.js`;

@@ -16,7 +16,9 @@ private final class ShellViewController: CAPBridgeViewController {
         PageView.controller = self
         PageView.observeApp()
         // The page the app stored for its pico shows in place of the one it came with, and no page loads twice.
-        if let id = PageStore.shared.shownAtStart(PicoIdentity.current()) {
+        let id = PageStore.shared.shownAtStart(PicoIdentity.current())
+        PageStore.shared.setShowing(id)
+        if let id {
             bridge?.setServerBasePath(PageStore.shared.path(of: id))
         }
     }
@@ -58,6 +60,7 @@ enum PageView {
             let store = controller?.webView?.configuration.websiteDataStore ?? WKWebsiteDataStore.default()
             let caches: Set<String> = [WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeDiskCache]
             store.removeData(ofTypes: caches, modifiedSince: .distantPast) {
+                PageStore.shared.setShowing(PageStore.shared.pageToShow())
                 controller?.setServerBasePath(path: path())
                 elapsed = 0
                 watchTrial()

@@ -61,6 +61,10 @@ final class PageStore: @unchecked Sendable {
     private(set) var state = State()
     // The app shows its own page for pairing, from a page it has stored.
     private(set) var detour = false
+    // The page the web view shows now: a stored page, or nil for the app's own page.
+    private(set) var showing: String?
+    // The link that opened the app while a stored page was in front, kept for the app's own page.
+    private var heldLink: String?
     // The app is in front. The trial of a page counts only while the app is in front and shows that page.
     private var appFront = true
     var counting: Bool { lock.withLock { appFront && !detour } }
@@ -103,6 +107,27 @@ final class PageStore: @unchecked Sendable {
                   FileManager.default.fileExists(atPath: dir(shown).appending(path: "index.html").path) else { return nil }
             return shown
         }
+    }
+
+    func setShowing(_ id: String?) {
+        lock.withLock { showing = id }
+    }
+
+    // The link carries the pairing secret, so only the app's own page takes it.
+    func hold(_ link: String) {
+        lock.withLock { heldLink = link }
+    }
+
+    func takeLink() -> String? {
+        lock.withLock {
+            guard showing == nil else { return nil }
+            defer { heldLink = nil }
+            return heldLink
+        }
+    }
+
+    func dropLink() {
+        lock.withLock { heldLink = nil }
     }
 
     // Moves the whole files of the page id in .fetch into its directory. False when they are not whole.
@@ -199,6 +224,9 @@ final class PageStore: @unchecked Sendable {
                 drop(shown)
             }
             if state.trying == nil, let before = state.before, whole(dir(before)) == nil { state.before = nil }
+            // The pages the state does not name go before a page moves in, so a kill leaves at most two whole.
+            save()
+            prune()
             // A kill between naming the ready page and moving its files in leaves the files in .fetch.
             if let ready = state.ready, whole(dir(ready)) == nil, !complete(ready) { state.ready = nil }
             if let ready = state.ready { trial(ready) }
@@ -416,10 +444,11 @@ final class PageStore: @unchecked Sendable {
         }
     }
 
-    // The shown page cannot run: the one on trial, or after it started, one whose updater or swap died.
+    // The page the web view shows cannot run: the one on trial, or after it started, one whose updater or swap
+    // died. A failure of the app's own page says nothing about the stored one under it.
     func failed(_ reason: String) -> Bool {
         lock.withLock {
-            guard let shown = state.shown else { return false }
+            guard let shown = state.shown, showing == shown else { return false }
             return refuse(shown, reason)
         }
     }

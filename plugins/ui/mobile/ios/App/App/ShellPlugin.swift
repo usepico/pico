@@ -29,8 +29,6 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     private static let leaveLimit = 4.0
-    // The link that opened the app while a stored page was in front, kept for the app's own page.
-    private var heldLink: String?
     // The fallback that leaves a page that does not ask for the app's own page after a link.
     private var leaveTimer: DispatchWorkItem?
     private static let external: Set = ["http", "https", "mailto"]
@@ -156,7 +154,7 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func showStoredPage(_ call: CAPPluginCall) {
         leaveTimer?.cancel()
-        heldLink = nil
+        PageStore.shared.dropLink()
         PageStore.shared.setDetour(false)
         PageStore.shared.belong(to: PicoIdentity.current())
         PageView.show()
@@ -191,9 +189,7 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
     // The link that opened the app, which the app's own page takes once it has loaded. A link carries the pairing
     // secret, so a stored page, which is pico's own and the user's plugins, is told no more than that it is about to go.
     @objc func pendingLink(_ call: CAPPluginCall) {
-        let url = heldLink
-        heldLink = nil
-        if let url { call.resolve(["url": url]) } else { call.resolve() }
+        if let url = PageStore.shared.takeLink() { call.resolve(["url": url]) } else { call.resolve() }
     }
 
     // A link that opens the app arrives before the page listens, so it is kept until the page does.
@@ -204,7 +200,7 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
             notifyListeners("link", data: ["url": url.absoluteString], retainUntilConsumed: true)
             return
         }
-        heldLink = url.absoluteString
+        PageStore.shared.hold(url.absoluteString)
         // The page that is shown first writes what it keeps, and then asks for the app's own page. One that
         // does not ask in time is left all the same, unless the user already went on.
         notifyListeners("leaving", data: [:])

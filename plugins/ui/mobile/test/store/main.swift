@@ -10,7 +10,8 @@
 //   put <id> <path> <file>      keeps the bytes of file as the page's file path
 //   finish <id>                 answers whether the page is ready
 //   use <id> <front 0|1>
-//   started | failed <reason> | stopped <reason> | front <0|1> | detour <0|1> (answers the page to show then)
+//   link <link> <showing id|->...   holds the link and asks for it as each page that shows
+//   started | failed <reason> [showing id|-] | stopped <reason> | front <0|1> | detour <0|1> (answers the page to show then)
 //   show                        pageToShow
 //   status
 //   resolve <home> <pairing>    PicoIdentity.resolve, each as absent, failed or the text
@@ -64,7 +65,26 @@ do {
     case "finish": answer = try store.finish(id: arguments[3], who)
     case "use": try store.use(arguments[3], inFront: arguments[4] == "1")
     case "started": store.started()
-    case "failed": answer = store.failed(arguments[3])
+    case "failed":
+        // The page the web view shows: the shown one unless a fifth word names another, or "-" for the app's own.
+        store.setShowing(arguments.count > 4 ? (arguments[4] == "-" ? nil : arguments[4]) : store.state.shown)
+        answer = store.failed(arguments[3])
+    case "link":
+        // Holds the link, then asks for it once for each word after it, as the page that shows: an id, or "-".
+        store.hold(arguments[3])
+        answer = arguments.dropFirst(4).map { showing -> Any in
+            store.setShowing(showing == "-" ? nil : showing)
+            return store.takeLink() ?? NSNull()
+        }
+    case "started": store.started()
+    case "failed":
+        // The page the web view shows: the shown one unless a fifth word names another, or "-" for the app's own.
+        store.setShowing(arguments.count > 4 ? (arguments[4] == "-" ? nil : arguments[4]) : store.state.shown)
+        answer = store.failed(arguments[3])
+    case "hold": store.hold(arguments[3])
+    case "takelink":
+        store.setShowing(arguments[3] == "-" ? nil : arguments[3])
+        answer = store.takeLink() ?? NSNull()
     case "stopped": answer = store.shownStopped(arguments[3])
     case "front": store.front(arguments[3] == "1")
     case "detour":

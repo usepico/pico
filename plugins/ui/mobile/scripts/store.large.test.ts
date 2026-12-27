@@ -476,6 +476,29 @@ describe.skipIf(process.platform !== "darwin")("the pages the app stores", () =>
       expect(failed.status).toMatchObject({ shown: idOf("a"), refused: { id: idOf("b") } });
     });
 
+    it("does not refuse the stored page for a failure of the app's own page over it", async () => {
+      await fetched("one", "a");
+      await opened("one");
+      await fetched("one", "b");
+      await run("one", "use", idOf("b"), "1");
+      await run("one", "started");
+      const own = await run("one", "failed", "the app's own page broke", "-");
+      expect(own.answer).toBe(false);
+      expect(own.status).toMatchObject({ shown: idOf("b"), refused: null });
+      expect(own.dirs).toStrictEqual(paths(idOf("a"), idOf("b")));
+      const other = await run("one", "failed", "another page broke", idOf("a"));
+      expect(other.answer).toBe(false);
+      expect(other.status.shown).toBe(idOf("b"));
+    });
+
+    it("gives the link that opened the app only to the app's own page", async () => {
+      await fetched("one", "a");
+      await opened("one");
+      const asked = (await run("one", "link", "usepico://pair?offer=secret", idOf("a"), "-", "-"))
+        .answer;
+      expect(asked).toStrictEqual([null, "usepico://pair?offer=secret", null]);
+    });
+
     it("keeps the first page that works when it is the only one, and shows the app's own page when it fails", async () => {
       await fetched("one", "a");
       expect((await run("one", "start")).answer).toBe(idOf("a"));

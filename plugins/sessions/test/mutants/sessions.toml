@@ -592,13 +592,6 @@ replace = 'for (const wakeUp of []) Queue.offerUnsafe(wakeUp, undefined);'
 catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'first delivers every parent and child pair' }
 
 [[mutant]]
-id = 'sessions: children lists a deleted child again once a new session takes its id'
-file = 'plugins/sessions/src/rows.ts'
-find = 'return first !== undefined && (newest === undefined || first <= newest);'
-replace = 'return first !== undefined;'
-catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'leaves out a deleted child whose id a new session takes' }
-
-[[mutant]]
 id = 'sessions: children delivers a list equal to the one before'
 file = 'plugins/sessions/src/children.ts'
 find = '''

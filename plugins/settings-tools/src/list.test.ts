@@ -8,7 +8,16 @@ const rows = (text: string) =>
     .filter((row) => row.startsWith("acme/dial/"))
     .map((row) => row.split("\n"));
 
+const keys = (text: string) => text.split("\n\n").map((row) => row.split(":")[0]);
+
 describe("settings_list", () => {
+  it.effect("lists the settings of every plugin that is on, in order", () =>
+    Effect.gen(function* () {
+      const seen = yield* calling([["settings_list", {}]]);
+      expect(keys(seen.answers[0]?.text ?? "")).toStrictEqual(["KEYS"]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("shows each setting's text, value, default and the schema that accepts a value", () =>
     Effect.gen(function* () {
       const seen = yield* calling([["settings_list", {}]]);

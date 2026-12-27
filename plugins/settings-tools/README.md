@@ -1,6 +1,6 @@
 # @usepico/settings-tools
 
-Lets a session's model list the settings of the plugins that are on and save or reset their values, through the actions the settings page uses.
+Lets a session's model list the settings of the plugins that are on and save or reset their values, through pico/settings' own actions.
 
 Owns: the `settings` tool group.
 

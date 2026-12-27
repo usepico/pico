@@ -45,7 +45,11 @@ describe("settings_save", () => {
           [
             "settings_save",
             {
-              set: { [volume.key]: 3, "acme/dial/groups": { ci: 0, "ci.tests": 0 }, "acme/dial/nope": 1 },
+              set: {
+                [volume.key]: 3,
+                "acme/dial/groups": { ci: 0, "ci.tests": 0 },
+                "acme/dial/nope": 1,
+              },
             },
           ],
         ]);

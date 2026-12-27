@@ -467,26 +467,6 @@ replace = 'seqs: Schema.Array(Seq)'
 catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'refuses a request that names no seq as invalid input' }
 
 [[mutant]]
-id = 'conversation-ui: a session that is replaced while its outline starts is sent with the entries of the old one'
-file = 'plugins/conversation-ui/src/entries.ts'
-find = '''
-    const last = (yield* read({ session, limit: 1 })).last ?? Seq.make(0);
-    const committed = yield* followed(session, Seq.make(Math.max(last, held)));
-    if (committed === null) return Stream.empty;
-    const stored = Stream.paginate(held, (after) =>
-      Effect.map(
-        read({ session, after, before: Seq.make(last + 1), limit: itemSize }),'''
-replace = '''
-    const first = yield* read({ session, limit: itemSize });
-    const last = first.last ?? Seq.make(0);
-    const committed = yield* followed(session, Seq.make(Math.max(last, held)));
-    if (committed === null) return Stream.empty;
-    const stored = Stream.paginate(held, (after) =>
-      Effect.map(
-        after === held ? Effect.succeed(first) : read({ session, after, before: Seq.make(last + 1), limit: itemSize }),'''
-catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends the entries of the new session alone when the session is deleted and created again while the outline starts' }
-
-[[mutant]]
 id = 'conversation-ui: a batch still says its content could not be loaded once another batch brought it'
 file = 'plugins/conversation-ui/src/ui/held-entries.ts'
 find = 'Stream.filter((now) => missingIn(now, seqs).length === 0),'

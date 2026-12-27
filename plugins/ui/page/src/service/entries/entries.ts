@@ -120,10 +120,7 @@ export const EntriesLive = (pico: string) =>
             yield* Effect.matchEffect(forget(sessions), {
               onSuccess: () =>
                 Effect.sync(() => {
-                  for (const session of sessions) {
-                    known.delete(session);
-                    unremoved.delete(session);
-                  }
+                  for (const session of sessions) known.delete(session);
                 }),
               // They stay known, so the next connection answers them again.
               onFailure: (error) => {

@@ -300,12 +300,8 @@ catcher = { test = 'packages/runtime/src/user-plugins.large.test.ts', harness = 
 [[mutant]]
 id = 'host: userPluginsOff still checks and loads the user plugins'
 file = 'packages/host/src/layer.ts'
-find = '''
-options.userPluginsOff === undefined
-                ? yield* checkedPlugins'''
-replace = '''
-true
-                ? yield* checkedPlugins'''
+find = 'options.userPluginsOff === undefined'
+replace = 'true'
 catcher = { test = 'packages/host/src/user-plugins-off.test.ts', title = "starts only pico's own plugins: each user plugin is off for the reason, whatever its folder holds, none of its code runs, and pico.toml keeps its own reasons" }
 
 [[mutant]]

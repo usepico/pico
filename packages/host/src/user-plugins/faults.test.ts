@@ -410,10 +410,8 @@ describe("a restricted start", () => {
           record("77", null, [{ package: "@me/a", reason: "it ended pico earlier" }]),
         );
         const { scope } = yield* start(home, "77");
-        const code = yield* Effect.promise(
-          () =>
-            new Promise<number | undefined>((done) => setTimeout(() => done(exitedWith(79)), 1)),
-        );
+        yield* Effect.sleep("1 millis");
+        const code = exitedWith(79);
         expect(code).toBe(0);
         expect((yield* written(home)).off.map((one) => one.package)).toStrictEqual(["@me/a"]);
         yield* Scope.close(scope, Exit.void);

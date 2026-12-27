@@ -95,29 +95,40 @@ export const livePico = <A>(
 
 const newYear = 1_767_283_200_000;
 
-// The same on a TestClock. It stands still until the kernel is up, since the kernel ends a plugin
-// whose setup takes over a second of it, and then moves until pico has stopped. Reading the disk lets
-// the work under way get on.
+// The same on a TestClock. It stands still while any pico() on it sets its plugins up, since the
+// kernel ends a plugin whose setup takes over a second of it, and then moves until the script has
+// ended and the kernel has stopped. Reading the disk lets the work under way get on.
+const settingUp = new WeakMap<object, number>();
+
 export const pico = <A>(dir: string, script: Script<A>, options: Options = {}) =>
   Effect.gen(function* () {
-    const up = yield* Deferred.make<void>();
+    const clock = yield* TestClock.testClockWith(Effect.succeed);
+    const count = (by: number) => settingUp.set(clock, (settingUp.get(clock) ?? 0) + by);
+    let counted = true;
+    const begun = Effect.sync(() => {
+      if (counted) count(-1);
+      counted = false;
+    });
+    count(1);
     return yield* ticking(
-      up,
-      livePico(dir, Effect.andThen(Deferred.succeed(up, undefined), script), options),
+      clock,
+      Effect.ensuring(livePico(dir, Effect.andThen(begun, script), options), begun),
     );
   });
 
-const ticking = <A, E, R>(up: Deferred.Deferred<void>, run: Effect.Effect<A, E, R>) =>
+const ticking = <A, E, R>(clock: TestClock.TestClock, run: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
-    const clock = yield* TestClock.testClockWith(Effect.succeed);
     if (clock.currentTimeMillisUnsafe() < newYear) yield* TestClock.setTime(newYear);
+    const look = files((fs) => fs.exists("/"));
     const tick = Effect.andThen(
-      files((fs) => fs.exists("/")),
-      TestClock.adjust("10 millis"),
+      look,
+      Effect.suspend(() =>
+        (settingUp.get(clock) ?? 0) > 0 ? Effect.void : TestClock.adjust("10 millis"),
+      ),
     );
     // Effect numbers its messages by the millisecond, from 0 in each process.
-    yield* tick;
-    return yield* Effect.raceFirst(run, Effect.andThen(Deferred.await(up), Effect.forever(tick)));
+    yield* Effect.andThen(look, TestClock.adjust("10 millis"));
+    return yield* Effect.raceFirst(run, Effect.forever(tick));
   });
 
 export const create = (session: SessionId = S1) =>

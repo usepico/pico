@@ -18,7 +18,8 @@
     "./tab": "./src/tab.ts",
     "./testing": "./src/testing/index.ts",
     "./testing/relay": "./src/testing/relay.ts",
-    "./theme": "./src/theme.ts"
+    "./theme": "./src/theme.ts",
+    "./titles": "./src/titles.ts"
   },
   "dependencies": {
     "@effect/sql-sqlite-wasm": "catalog:",

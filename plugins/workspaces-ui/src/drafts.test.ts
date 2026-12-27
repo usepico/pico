@@ -3,22 +3,22 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { InputId } from "@usepico/loop/api";
-import { SessionId } from "@usepico/transcript/api";
+import type { SessionId } from "@usepico/transcript/api";
 import { type Draft, DraftImageId, DraftMessageState, type UiPlugin } from "@usepico/ui/client";
 import type { Workspace } from "@usepico/workspaces/api";
 import type { Element as DomElement, Window } from "happy-dom";
 import {
   click,
   daemonDouble,
-  formMaking,
   platform,
   send,
   sessionId,
+  sessionIn,
   settled,
   show,
+  titled,
   treeOf,
   workspace,
 } from "../test/tree.ts";
@@ -50,9 +50,6 @@ const withMessage = (tag: "Sending" | "Failed") => (draft: Draft) => ({
   ],
 });
 
-const decodeProps = Schema.decodeUnknownSync(Schema.Struct({ session: SessionId }));
-const sessionIn = (props: unknown) => decodeProps(props).session;
-
 const idle = settled(() => false);
 const dom = globalThis as unknown as Window;
 const focused = () => dom.document.activeElement?.textContent;
@@ -62,7 +59,7 @@ const tree = Effect.gen(function* () {
   const daemon = yield* daemonDouble;
   yield* daemon.set.workspaces([demo, site]);
   yield* daemon.set.members(demo.id, [s1]);
-  yield* daemon.set.sessions([{ id: s1, cwd: "/tmp/demo" }]);
+  yield* daemon.set.titles([titled(s1)]);
   const element = yield* show(daemon.layer);
   yield* settled(() => treeOf(element).length === 2);
   return { ...daemon, element };
@@ -74,7 +71,7 @@ const shows = (element: DomElement, wanted: ReturnType<typeof treeOf>) =>
     expect(treeOf(element)).toStrictEqual(wanted);
   });
 
-const own = `${s1} /tmp/demo`;
+const own = "Title 1";
 
 describe("a draft in the session tree", () => {
   it.effect(
@@ -110,6 +107,18 @@ describe("a draft in the session tree", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("has its whole name and the id of its session in the tooltip", () =>
+    Effect.gen(function* () {
+      const { element, drafts } = yield* tree;
+      yield* drafts.begin(s2, demo.id);
+      yield* drafts.update(s2, typed(`${"a long name ".repeat(20)}ends\nlater`));
+      yield* settled(() => element.querySelectorAll("nav li").length === 2);
+      expect(element.querySelector("nav li button")?.getAttribute("title")).toBe(
+        `${"a long name ".repeat(20)}ends\n${s2}`,
+      );
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "stays where it was while the lists do not have the workspace it moved to, and stands apart once they came without it",
     () =>
@@ -125,7 +134,7 @@ describe("a draft in the session tree", () => {
         yield* idle;
         yield* drafts.update(s2, typed("later"));
         yield* shows(element, [["demo", "later Draft", own], ["site"]]);
-        yield* set.sessions([{ id: s1, cwd: "/tmp/demo" }]);
+        yield* set.titles([titled(s1)]);
         yield* set.members(site.id, [s3]);
         yield* idle;
         expect(treeOf(element)).toStrictEqual([["demo", "later Draft", own], ["site"]]);
@@ -183,19 +192,144 @@ describe("a draft in the session tree", () => {
         yield* drafts.update(s2, (draft) => ({ ...draft, messages: [] }));
         yield* idle;
         expect(treeOf(element)[1]).toStrictEqual(["site", "hello Sending"]);
-        yield* set.sessions([
-          { id: s1, cwd: "/tmp/demo" },
-          { id: s2, cwd: "/tmp/site" },
-        ]);
+        yield* set.titles([titled(s1), titled(s2)]);
         yield* shows(element, [
           ["demo", own],
-          ["site", `${s2} /tmp/site`],
+          ["site", "Title 2"],
         ]);
         yield* idle;
         observer.disconnect();
-        expect([...new Set(rows)]).toStrictEqual(["site,hello Sending", `site,${s2} /tmp/site`]);
-        yield* set.sessions([{ id: s1, cwd: "/tmp/demo" }]);
+        expect([...new Set(rows)]).toStrictEqual(["site,hello Sending", "site,Title 2"]);
+        yield* set.titles([titled(s1)]);
         yield* shows(element, [["demo", own], ["site"]]);
+      }).pipe(Effect.scoped),
+  );
+
+  // Every order that keeps the order within each of the lists.
+  const interleaved = <A>(
+    lists: ReadonlyArray<ReadonlyArray<A>>,
+  ): ReadonlyArray<ReadonlyArray<A>> =>
+    lists.every((list) => list.length === 0)
+      ? [[]]
+      : lists.flatMap(([first, ...rest], at) =>
+          first === undefined
+            ? []
+            : interleaved(lists.with(at, rest)).map((order) => [first, ...order]),
+        );
+
+  // What the row of s2 says from the send of its first message on, whatever pico and this device tell in
+  // what order: that the workspace has the session, that the session is there and then its title, and what
+  // becomes of the draft, whose field has next in it by then.
+  const sentIn = (
+    order: ReadonlyArray<string>,
+    next: string,
+    changes: Readonly<
+      Record<string, (window: Effect.Success<typeof tree>) => Effect.Effect<unknown>>
+    >,
+  ) =>
+    Effect.gen(function* () {
+      const window = yield* tree;
+      const { element, drafts } = window;
+      yield* drafts.begin(s2, site.id);
+      yield* drafts.update(s2, typed("hello\nto you"));
+      yield* shows(element, [
+        ["demo", own],
+        ["site", "hello Draft"],
+      ]);
+      const seen = new Set<string>();
+      const observer = new dom.MutationObserver(() => {
+        seen.add(String(treeOf(element)[1]));
+      });
+      observer.observe(element as never, { subtree: true, childList: true, characterData: true });
+      yield* drafts.update(s2, withMessage("Sending"));
+      yield* drafts.update(s2, typed(next));
+      const turns = settled(() => false, 40);
+      yield* turns;
+      for (const each of order) {
+        yield* changes[each]?.(window) ?? Effect.die(each);
+        yield* turns;
+      }
+      observer.disconnect();
+      return { seen: [...seen], row: treeOf(element)[1] };
+    }).pipe(Effect.scoped);
+
+  const change = {
+    opened: ({ set }) => set.members(site.id, [s2]),
+    created: ({ set }) => set.titles([titled(s1), { session: s2, title: null }]),
+    named: ({ set }) => set.titles([titled(s1), { session: s2, title: "hello" }]),
+    started: ({ drafts }) => drafts.update(s2, (draft) => ({ ...draft, start: null })),
+    sent: ({ drafts }) => drafts.update(s2, (draft) => ({ ...draft, messages: [] })),
+    failed: ({ drafts }) =>
+      drafts.update(s2, (draft) => ({ ...withMessage("Failed")(draft), text: draft.text })),
+  } satisfies Parameters<typeof sentIn>[2];
+
+  it.effect(
+    "keeps its name as its message goes to pico, in every order of what pico and the device tell of it, until the session has its title, also when the send fails once the session is there",
+    () =>
+      Effect.gen(function* () {
+        const orders = [
+          ...interleaved([["opened"], ["created", "named"], ["started", "sent"]]),
+          ...interleaved([["opened"], ["created"], ["started", "failed"]]),
+        ];
+        expect(orders).toHaveLength(42);
+        const sends = orders.flatMap((order) =>
+          ["", "the next message"].map((next) => ({ order, next })),
+        );
+        for (const { order, next } of sends) {
+          const { seen, row } = yield* sentIn(order, next, change);
+          expect({
+            order,
+            next,
+            seen: new Set([...seen, "site,hello Sending", "site,hello"]),
+            row,
+          }).toStrictEqual({
+            order,
+            next,
+            seen: new Set(["site,hello Sending", "site,hello"]),
+            row: ["site", "hello"],
+          });
+        }
+      }),
+    30_000,
+  );
+
+  it.effect(
+    "lends its name to its session until that has a title or is deleted, so a later session with the same id gets none of it",
+    () =>
+      Effect.gen(function* () {
+        const { element, drafts, set } = yield* tree;
+        const listed = (session: SessionId, title: string | null) =>
+          set.titles([titled(s1), { session, title }]);
+        yield* set.members(demo.id, [s1, s2, s3]);
+        for (const id of [s2, s3]) {
+          yield* drafts.begin(id, demo.id);
+          yield* drafts.update(id, withMessage("Sending"));
+          yield* idle;
+          yield* drafts.update(id, (draft) => ({ ...draft, start: null, messages: [] }));
+          yield* listed(id, null);
+          yield* shows(element, [["demo", own, "hello"], ["site"]]);
+          if (id === s2) yield* listed(id, "hello");
+          else yield* set.titles([titled(s1)]);
+          yield* idle;
+          yield* listed(id, null);
+          yield* shows(element, [["demo", own, "New session"], ["site"]]);
+        }
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "names a session without a title, which is New session once nothing is in its draft, and leaves one with a title alone",
+    () =>
+      Effect.gen(function* () {
+        const { element, drafts, set } = yield* tree;
+        yield* set.members(demo.id, [s1, s2]);
+        yield* set.titles([titled(s1), { session: s2, title: null }]);
+        yield* shows(element, [["demo", own, "New session"], ["site"]]);
+        yield* drafts.update(s1, typed("another"));
+        yield* drafts.update(s2, typed("a line\nand more"));
+        yield* shows(element, [["demo", own, "a line"], ["site"]]);
+        yield* drafts.update(s2, typed(""));
+        yield* shows(element, [["demo", own, "New session"], ["site"]]);
       }).pipe(Effect.scoped),
   );
 
@@ -207,11 +341,8 @@ describe("a draft in the session tree", () => {
         yield* drafts.begin(s2, site.id);
         yield* drafts.update(s2, withMessage("Failed"));
         yield* set.members(demo.id, [s1, s2]);
-        yield* set.sessions([
-          { id: s1, cwd: "/tmp/demo" },
-          { id: s2, cwd: "/tmp/demo" },
-        ]);
-        yield* shows(element, [["demo", own, `${s2} /tmp/demo`], ["site"]]);
+        yield* set.titles([titled(s1), titled(s2)]);
+        yield* shows(element, [["demo", own, "Title 2"], ["site"]]);
 
         yield* drafts.begin(s3, site.id);
         yield* drafts.update(s3, withMessage("Sending"));
@@ -402,87 +533,6 @@ describe("New in the session tree", () => {
         expect(offered.at(-1)).toStrictEqual([]);
         expect(Exit.hasInterrupts(yield* Effect.exit(opener.open([])))).toBe(true);
       }).pipe(Effect.scoped),
-  );
-});
-
-describe("New workspace in the session tree", () => {
-  const withForm = Effect.gen(function* () {
-    const daemon = yield* daemonDouble;
-    const element = yield* show(daemon.layer, formMaking(shop));
-    const button = () => element.querySelector("nav > button")?.textContent;
-    yield* settled(() => button() !== undefined);
-    return { ...daemon, element, button };
-  });
-
-  it.effect(
-    "takes the place of New session while no workspace is open, and the workspace that its form made gets a new session at once",
-    () =>
-      Effect.gen(function* () {
-        const { element, button, opened, drafts, set } = yield* withForm;
-        expect(button()).toBe("New workspace");
-        expect(element.querySelector("form")).toBeNull();
-        click(element, "nav > button");
-        yield* settled(() => element.querySelector("form") !== null);
-        click(element, "form button:last-child");
-        yield* settled(() => element.querySelector("form") === null);
-        yield* idle;
-        expect([element.querySelector("form"), opened]).toStrictEqual([null, []]);
-
-        click(element, "nav > button");
-        yield* settled(() => element.querySelector("form") !== null);
-        click(element, "form button");
-        yield* settled(() => opened.length > 0);
-        expect(element.querySelector("form")).toBeNull();
-        expect(opened).toMatchObject([
-          { feature: "pico/conversation-ui/conversation", where: "reuse" },
-        ]);
-        expect((yield* drafts.of(sessionIn(opened[0]?.props))).start?.workspace).toBe(shop.id);
-        yield* set.workspaces([shop]);
-        yield* settled(() => button() === "New session");
-        expect(button()).toBe("New session");
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "opens the first session of the workspace beside the conversation in use when it was clicked with the key for that",
-    () =>
-      Effect.gen(function* () {
-        yield* platform("MacIntel");
-        const { element, opened } = yield* withForm;
-        send(element, "nav > button", "click", { metaKey: true });
-        yield* settled(() => element.querySelector("form") !== null);
-        click(element, "form button");
-        yield* settled(() => opened.length > 0);
-        expect(opened.map(({ where }) => where)).toStrictEqual(["beside"]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect("keeps its form when the first workspace comes from elsewhere meanwhile", () =>
-    Effect.gen(function* () {
-      const { element, button, set } = yield* withForm;
-      const first = element.querySelector("nav > button");
-      click(element, "nav > button");
-      yield* settled(() => element.querySelector("form") !== null);
-      const form = element.querySelector("form");
-      yield* set.workspaces([demo]);
-      yield* settled(() => button() === "New session");
-      expect(button()).toBe("New session");
-      expect(element.querySelector("form")).toBe(form);
-      expect(element.querySelector("nav > button")).toBe(first);
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("says that there is no form while no plugin provides one", () =>
-    Effect.gen(function* () {
-      const daemon = yield* daemonDouble;
-      const element = yield* show(daemon.layer);
-      yield* settled(() => element.querySelector("nav > button") !== null);
-      click(element, "nav > button");
-      yield* settled(() => element.querySelector('[role="alert"]') !== null);
-      expect(element.querySelector('[role="alert"]')?.textContent).toBe(
-        "The form for a new workspace is not available",
-      );
-    }).pipe(Effect.scoped),
   );
 });
 

@@ -9,6 +9,7 @@ import {
   panels,
   promise,
   requestsSent,
+  sessionRow,
   settled,
   texts,
 } from "../test/layout-window.ts";
@@ -65,9 +66,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const lists = () => sent.filter((each) => each === "Call pico/models/list").length;
         yield* promise(() => first.page.reload());
         yield* settled(panels(first), (layout) => layout.length === 1);
-        yield* openFromMenu(first, 0, "pico/workspaces-ui/tree");
-        const nav = first.page.locator('nav[aria-label="Sessions"]');
-        yield* promise(() => nav.getByRole("button", { name: s1 }).click());
+        yield* openFromMenu(first, 0, "Sessions");
+        yield* promise(() => sessionRow(first, s1).click());
         yield* shown(first, replyTo("first"));
         const before = ["User first", `Agent ${replyTo("first")}`];
         expect(yield* rowTexts(first)).toStrictEqual(before);

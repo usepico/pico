@@ -8,7 +8,15 @@ import { makeDirectory, readFile, writeFile } from "@usepico/ui-page/testing";
 import { exists } from "../test/daemon.ts";
 import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
 import { droppingProxy } from "../test/dropping-proxy.ts";
-import { boxOf, click, openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
+import {
+  boxOf,
+  click,
+  closeTab,
+  openFromTree,
+  panels,
+  promise,
+  settled,
+} from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -72,9 +80,7 @@ const launch = (home: string, userData: string) =>
 const openSession = (window: Window) =>
   Effect.gen(function* () {
     yield* settled(panels(window), (shown) => shown.length === 1);
-    yield* openFromMenu(window, 0, "pico/workspaces-ui/tree");
-    const nav = window.page.locator('nav[aria-label="Sessions"]');
-    yield* promise(() => nav.getByRole("button", { name: s1 }).click());
+    yield* openFromTree(window, s1);
     yield* promise(() => fieldOf(window).waitFor());
   });
 
@@ -317,7 +323,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* pick(window, [grain]);
         yield* settled(attached(window), (shown) => shown.length === 1);
         yield* click(window.page.locator("form"), "Send");
-        yield* click(window.page.locator("body"), "Close pico/conversation-ui/conversation");
+        yield* closeTab(window, fieldOf(window));
         yield* promise(() => fieldOf(window).waitFor({ state: "detached" }));
         yield* scaled(home.requests, 2);
         expect(yield* askedIn(home.requests, 1)).toStrictEqual(["and this?", "1568x1045"]);

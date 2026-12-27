@@ -8,6 +8,7 @@ import { element } from "./element.ts";
 import { chooseFeatures } from "./service/chosen.ts";
 import type { OfferedFeature, Plugin } from "./service/plugins.ts";
 import type { Tab } from "./tab.ts";
+import { nameOf } from "./titles.ts";
 
 export type Row =
   | {
@@ -92,7 +93,7 @@ const tabRows = (
       plugin._tag === "Broken"
         ? [{ _tag: "Note", tone: "problem", text: plugin.problem }]
         : offered(plugin.tabs).map((tab) =>
-            item({ label: tab.feature, open: () => Effect.succeed(tab) }),
+            item({ label: nameOf(plugins, tab.feature), open: () => Effect.succeed(tab) }),
           ),
     ),
   ];

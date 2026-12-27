@@ -118,7 +118,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
 
         const window = yield* launch(home.home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "pico/workspaces-ui/tree");
+        yield* openFromMenu(window, 0, "Sessions");
         yield* shows(yield* shownIn(window, 0), "demo");
         yield* openFromMenu(window, 0, "me/draws/panel");
         yield* shows(

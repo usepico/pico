@@ -857,6 +857,7 @@
       "name": "@acme/drafts-ui",
       "dependencies": {
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/transcript": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
       },
@@ -1031,6 +1032,7 @@
       "dependencies": {
         "@usepico/conversation-ui": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
         "@usepico/sessions": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "@usepico/ui": "workspace:*",
@@ -1040,7 +1042,6 @@
       },
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
-        "@usepico/loop": "workspace:*",
         "happy-dom": "catalog:",
       },
     },

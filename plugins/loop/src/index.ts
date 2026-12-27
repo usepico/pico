@@ -2,15 +2,15 @@ import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
-import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
 import { Actions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { ModelsApi } from "@usepico/models/api";
-import { type Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { LoopApi } from "./api.ts";
 import { archivedRuns } from "./archived-runs.ts";
+import { awaitInput } from "./await-input.ts";
 import { deletion, refusal } from "./deletion.ts";
 import { deliveryOf, entriesOf, notHeld, type Sender } from "./delivery.ts";
 import { type Input, interrupted, newEntry } from "./entry.ts";
@@ -20,17 +20,10 @@ import { recovery } from "./run/recover.ts";
 import { renderSession } from "./request/render.ts";
 import { driveRun } from "./run/run.ts";
 import { runFibers } from "./run/run-fibers.ts";
-import {
-  endOpenRun,
-  firstInputAfter,
-  newestArchiveSeq,
-  openRunOf,
-  seenBy,
-  sessionModel,
-  stateOf,
-} from "./run/run-marks.ts";
+import { endOpenRun, newestArchiveSeq, openRunOf, sessionModel, stateOf } from "./run/run-marks.ts";
 import { sentInput } from "./sent-input.ts";
 import { sessionGates } from "./session-gate.ts";
+import { sharedTitles } from "./titles.ts";
 
 export const loop = Plugin.define(LoopApi, {
   requires: [KernelApi, TranscriptApi, ModelsApi],
@@ -50,6 +43,7 @@ export const loop = Plugin.define(LoopApi, {
         ),
       );
       const changed = yield* PubSub.unbounded<SessionId>();
+      const titles = yield* Deferred.make<Effect.Success<ReturnType<typeof sharedTitles>>>();
       const deleted = deletion(changed);
       type Deletion = Effect.Effect<
         typeof LoopApi.actions.delete.output.Type,
@@ -82,6 +76,8 @@ export const loop = Plugin.define(LoopApi, {
               ),
               scope,
             );
+            const shared = yield* Scope.provide(sharedTitles(changed), scope);
+            yield* Deferred.succeed(titles, shared);
             yield* Effect.forkIn(recover, scope);
           }),
         { stage: "init" },
@@ -124,26 +120,6 @@ export const loop = Plugin.define(LoopApi, {
           Effect.onError(() => fibers.find(session)),
           Effect.ensuring(PubSub.publish(changed, session)),
         );
-      const firstLook = (session: SessionId) =>
-        Effect.gen(function* () {
-          const { last: start } = yield* Actions.call(TranscriptApi.actions.read, {
-            session,
-            order: "desc",
-            limit: 1,
-          });
-          const changes = yield* PubSub.subscribe(changed);
-          const seen = yield* Effect.catchTag(seenBy(session), "SchemaError", Effect.die);
-          const after =
-            seen === undefined || start === null ? undefined : seen < start ? seen : start;
-          return { changes, after };
-        });
-      const inputAfter = (session: SessionId, after: Seq | undefined) =>
-        Effect.gen(function* () {
-          if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
-            return { _tag: "NoSession" } as const;
-          const input = yield* firstInputAfter(session, after);
-          return input === undefined ? undefined : ({ _tag: "Arrived", seq: input } as const);
-        });
       return {
         create: {
           run: ({ id, cwd, model }) =>
@@ -157,6 +133,7 @@ export const loop = Plugin.define(LoopApi, {
               return created;
             }),
         },
+        titles: { run: () => Deferred.await(titles) },
         send: {
           run: ({ session, id, ...said }, call) =>
             Effect.flatMap(sentInput(session, { from: call.by, ...said }), (input) =>
@@ -203,26 +180,7 @@ export const loop = Plugin.define(LoopApi, {
         "plugins-on": { run: ({ session }) => pluginsOn(session) },
         "await-input": {
           timeout: ({ timeout }) => Duration.seconds(timeout + 5),
-          run: ({ session, timeout }) =>
-            Effect.scoped(
-              Effect.gen(function* () {
-                const looked = firstLook(session);
-                const arrival = Effect.gen(function* () {
-                  const { changes, after } = yield* looked;
-                  while (true) {
-                    const now = yield* inputAfter(session, after);
-                    if (now !== undefined) return now;
-                    yield* Effect.repeat(PubSub.take(changes), {
-                      until: (changedSession) => changedSession === session,
-                    });
-                  }
-                });
-                return Option.getOrElse(
-                  yield* Effect.timeoutOption(arrival, Duration.seconds(timeout)),
-                  () => ({ _tag: "TimedOut" }) as const,
-                );
-              }),
-            ),
+          run: awaitInput(changed),
         },
         interrupt: {
           run: ({ session }) =>

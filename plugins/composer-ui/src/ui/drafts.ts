@@ -136,7 +136,12 @@ export const drafts = ChangeDraft.toLayer(
           onFailure: (failed) =>
             Effect.gen(function* () {
               const kept = yield* take(session, (draft) => fail(draft, message.id, failed));
-              if (!kept) yield* refuse(session, (before) => [...before, failed.reason]);
+              if (kept) return;
+              yield* refuse(session, (before) => [...before, failed.reason]);
+              // A message that leaves while it is Sending is one pico has, and Drafts gives a reader only
+              // the newest drafts, so each gets the time to see it Failed first.
+              yield* Effect.sleep("1 second");
+              yield* update(session, (draft) => withoutMessage(draft, message.id));
             }),
         }),
         Effect.forkDetach({ startImmediately: true }),

@@ -10,8 +10,8 @@ import {
   openFromMenu,
   panels,
   promise,
+  sessionRow,
   settled,
-  shownIn,
   texts,
 } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
@@ -51,9 +51,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         yield* settled(panels(window), (shown) => shown.length === 1);
         const openSession = Effect.gen(function* () {
-          yield* openFromMenu(window, 0, "pico/workspaces-ui/tree");
-          const tree = yield* shownIn(window, 0);
-          yield* promise(() => tree.getByRole("button", { name: session }).click());
+          yield* openFromMenu(window, 0, "Sessions");
+          yield* promise(() => sessionRow(window, session).click());
         });
         yield* openSession;
         const conversations = window.page.locator('[aria-label="Conversation"]');
@@ -138,11 +137,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           env: envWith(yield* tempDir),
         });
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "pico/workspaces-ui/tree");
-        const tree = window.page.locator('nav[aria-label="Sessions"]');
+        yield* openFromMenu(window, 0, "Sessions");
         const opened = (session: string) =>
           Effect.as(
-            promise(() => tree.getByRole("button", { name: session }).click()),
+            promise(() => sessionRow(window, session).click()),
             window.page.locator(`section[aria-label="Session ${session}"]`),
           );
         const rowsOf = (shown: Locator) =>

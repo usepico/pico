@@ -22,6 +22,7 @@ export {
   ToolResult,
 } from "./entry.ts";
 export { InputId } from "./input-id.ts";
+export { titleOf } from "./title.ts";
 
 const Created = Schema.TaggedStruct("Created", {});
 const Exists = Schema.TaggedStruct("Exists", {});
@@ -63,6 +64,14 @@ export const LoopApi = Plugin.api("pico/loop", {
         "Create a session with an id you choose, its working directory, and the model its runs call, which pico/loop/set-model can change. A model pico/models/check refuses fails the call with check's message and creates nothing. Answers Exists when a session has this id already; that session keeps its model.",
       input: Schema.Struct({ id: SessionId, cwd: Schema.String, model: ModelRef }),
       output: Schema.Union([Created, Exists]),
+    }),
+    titles: Action.define({
+      description:
+        "Stream every session's title, ordered by session id. The first item is the current list; after a session is made or deleted, or gets its title, the next item is the whole new list. A reader that falls behind gets the newest list, not each list in between. A title is the first line with text of the session's first input that is not a notice, or how many images that input has when it has no text, and later inputs never change it. It is null until that input is written, and at most 1000 characters long.",
+      stream: true,
+      output: Schema.Array(
+        Schema.Struct({ session: SessionId, title: Schema.NullOr(Schema.String) }),
+      ),
     }),
     send: Action.define({
       description:

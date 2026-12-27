@@ -1603,7 +1603,7 @@ id = 'page front end: every home has the same drafts'
 file = 'plugins/ui/page/src/service/front-end.ts'
 find = 'DraftStore.layer(keyPrefix)'
 replace = 'DraftStore.layer("")'
-catcher = { test = 'plugins/ui/desktop/src/drafts-kept.large.test.ts', harness = 'vitest-large', title = "stays when the window loads another build of pico/composer-ui, is no other home's, and is read by a plugin beside the composer, which sees it come and go" }
+catcher = { test = 'plugins/ui/desktop/src/drafts-kept.large.test.ts', harness = 'vitest-large', title = "stays when the window loads another build of pico/composer-ui, is no other home's, and is read by a plugin beside the composer, which sees it come and go and names its own tabs, one by the draft it shows" }
 
 [[mutant]]
 id = "page device db: it does not open on a phone while the page before still writes"
@@ -1844,7 +1844,7 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/deleted.test.ts', title =
 [[mutant]]
 id = "page plugins: the openers of a plugin get none of its services"
 file = 'plugins/ui/page/src/service/plugins.ts'
-find = 'Stream.provideContext(ui.openers, Context.merge(services, queries))'
+find = 'Stream.provideContext(ui.openers, own)'
 replace = 'Stream.provideContext(ui.openers, queries as never)'
 catcher = { test = 'plugins/ui/page/src/service/openers.test.ts', title = "the openers of a loaded plugin read the window's services, and what they offer comes again after each change" }
 
@@ -2051,6 +2051,117 @@ file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'Context.add(FolderDialog, yield* FolderDialog)'
 replace = 'Context.add(FolderDialog, null)'
 catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a bundle's layer the folder dialog of the shell, and null in a shell without one" }
+
+[[mutant]]
+id = "ui page: the title of a closed tab is followed on"
+file = 'plugins/ui/page/src/titles.ts'
+find = '''
+            tabs.delete(id);
+            run(id, Effect.void);
+'''
+replace = '            tabs.delete(id);'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'is the newest of the stream its plugin makes from its decoded props, until it shows something else, closes or its plugin leaves, and stays when that is all' }
+
+[[mutant]]
+id = "ui page: a title is followed after its plugin left"
+file = 'plugins/ui/page/src/titles.ts'
+find = '''
+        run(id, Effect.void);
+        if (owner'''
+replace = '''
+        if (owner'''
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'is the newest of the stream its plugin makes from its decoded props, until it shows something else, closes or its plugin leaves, and stays when that is all' }
+
+[[mutant]]
+id = "ui page: a tab loses its title when its plugin leaves"
+file = 'plugins/ui/page/src/titles.ts'
+find = 'if (owner !== undefined || !entry.titled) tell('
+replace = 'if (owner !== undefined || entry.titled) tell('
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'says Loading… once its plugin took a while to load or to give one, unless the tab has one from the last window' }
+
+[[mutant]]
+id = "ui page: a title does not hold the layer of its plugin"
+file = 'plugins/ui/page/src/titles.ts'
+find = 'Effect.flatMap(owner.hold, (held) =>'
+replace = 'Effect.flatMap(Effect.succeed(true), (held) =>'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'is the newest of the stream its plugin makes from its decoded props, until it shows something else, closes or its plugin leaves, and stays when that is all' }
+
+[[mutant]]
+id = "ui page: a blank title is shown"
+file = 'plugins/ui/page/src/titles.ts'
+find = 'title.trim() === "" ? name : title'
+replace = 'title'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'is the name of the Feature when its plugin gives none, a blank one, one for props it cannot decode, or a stream that fails or ends before it gave one, while a later failure leaves the last, and no other tab hears of it' }
+
+[[mutant]]
+id = "ui page: a tab whose title never came has none"
+file = 'plugins/ui/page/src/titles.ts'
+find = '!told && tell(name)'
+replace = 'told && tell(name)'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'is the name of the Feature when its plugin gives none, a blank one, one for props it cannot decode, or a stream that fails or ends before it gave one, while a later failure leaves the last, and no other tab hears of it' }
+
+[[mutant]]
+id = "ui page: a later failure takes the title away"
+file = 'plugins/ui/page/src/titles.ts'
+find = '!told && tell(name)'
+replace = 'tell(name)'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'is the name of the Feature when its plugin gives none, a blank one, one for props it cannot decode, or a stream that fails or ends before it gave one, while a later failure leaves the last, and no other tab hears of it' }
+
+[[mutant]]
+id = "ui page: any plugin gives a title to a Feature"
+file = 'plugins/ui/page/src/titles.ts'
+find = 'plugin._tag === "Loaded" && feature.startsWith(`${plugin.plugin}/`) ? [plugin] : [],'
+replace = 'plugin._tag === "Loaded" ? [plugin] : [],'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'comes from the plugin that owns the Feature alone, and a string names the Feature in the menus too' }
+
+[[mutant]]
+id = "ui page: a string does not name its Feature in the menus"
+file = 'plugins/ui/page/src/titles.ts'
+find = 'return typeof title === "string" ? orElse(title, feature) : feature;'
+replace = 'return feature;'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'comes from the plugin that owns the Feature alone, and a string names the Feature in the menus too' }
+
+[[mutant]]
+id = "ui page: a tab waits for its title without a word"
+file = 'plugins/ui/page/src/titles.ts'
+find = '!entry.titled && show(id, loading)'
+replace = 'entry.titled && show(id, "")'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'says Loading… once its plugin took a while to load or to give one, unless the tab has one from the last window' }
+
+[[mutant]]
+id = "ui page: a tab with a title from the last window says that it loads"
+file = 'plugins/ui/page/src/titles.ts'
+find = '!entry.titled && show(id, loading)'
+replace = 'show(id, loading)'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'says Loading… once its plugin took a while to load or to give one, unless the tab has one from the last window' }
+
+[[mutant]]
+id = "ui page: a tab saved without a title has the blank one for good"
+file = 'plugins/ui/page/src/titles.ts'
+find = 'saved.trim() !== "" && saved !== loading'
+replace = 'saved !== loading'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = 'are the names of their Features once the plugins are there without theirs, when the last window saved them blank or as Loading…' }
+
+[[mutant]]
+id = "ui page: a tab saved as Loading… says so for good"
+file = 'plugins/ui/page/src/titles.ts'
+find = 'saved.trim() !== "" && saved !== loading'
+replace = 'saved.trim() !== ""'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = 'are the names of their Features once the plugins are there without theirs, when the last window saved them blank or as Loading…' }
+
+[[mutant]]
+id = "ui page: a title gets no service of the window"
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'Stream.provideContext(of(props), own)'
+replace = '(of(props) as Stream.Stream<string, unknown>)'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "of a loaded plugin reads the window's services" }
+
+[[mutant]]
+id = "ui page: the titles of a loaded plugin are dropped"
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'ui.titles.map('
+replace = 'ui.titles.slice(ui.titles.length).map('
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "of a loaded plugin reads the window's services" }
 
 [[mutant]]
 id = "page plugins: a window that connected to a pico which stopped before it answered shows no plugin"

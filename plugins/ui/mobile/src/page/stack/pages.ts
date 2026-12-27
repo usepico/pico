@@ -8,6 +8,7 @@ import type { ShownTabs } from "@usepico/ui/client";
 import { type OpenRequest, type Plugin, Plugins, tellTabs } from "@usepico/ui-page/front-end";
 import { makeMenu, offersOf } from "@usepico/ui-page/menu";
 import { makeTabRoots } from "@usepico/ui-page/roots";
+import { makeTabTitles } from "@usepico/ui-page/titles";
 import { StackStore } from "../service/stack-store.ts";
 import { makeBar } from "./bar.ts";
 import { down, goesBack, moved, none, type Point, progress, type Swipe } from "./edge-swipe.ts";
@@ -75,6 +76,16 @@ export const showStack = (
         ),
     });
 
+    const titles = new Map<string, string>();
+    const showBar = () => bar.show(stack, titles.get(topOf(stack).id) ?? "");
+    const tabTitles = yield* makeTabTitles(
+      (id, title) => {
+        titles.set(id, title);
+        showBar();
+      },
+      (feature) => feature.split("/").at(-1) ?? "",
+    );
+
     const giveTouchesToTop = (pages: Stack) => {
       const top = topOf(stack);
       for (const page of pages) elementOf(page).inert = page !== top;
@@ -94,7 +105,10 @@ export const showStack = (
       for (const element of container.querySelectorAll(".pico-tab"))
         if (!elements.has(element)) element.remove();
       for (const page of stack) elementOf(page).classList.toggle("pico-covered", page !== top);
-      run(roots.keepOnly((id) => [...stack, leaving].some((page) => page?.id === id)));
+      const live = (id: string) => [...stack, leaving].some((page) => page?.id === id);
+      run(roots.keepOnly(live));
+      tabTitles.keepOnly(live);
+      for (const id of titles.keys()) if (!live(id)) titles.delete(id);
       tell();
     };
 
@@ -114,11 +128,12 @@ export const showStack = (
         if (!before.includes(page)) {
           container.append(elementOf(page));
           run(roots.show(page.id, page.tab));
+          tabTitles.show(page.id, page.tab);
         }
       giveTouchesToTop(before);
       store.save(next.slice(1).map(({ tab }) => tab));
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      bar.show(next);
+      showBar();
       if (next.includes(old))
         slide.move(
           { top: elementOf(top), under: elementOf(old) },
@@ -184,8 +199,9 @@ export const showStack = (
     for (const page of stack) {
       container.append(elementOf(page));
       yield* roots.show(page.id, page.tab);
+      tabTitles.show(page.id, page.tab);
     }
-    bar.show(stack);
+    showBar();
     giveTouchesToTop(stack);
     settle();
 
@@ -199,7 +215,10 @@ export const showStack = (
     // Each list reaches the pages ahead of the openers, or a page would be built twice.
     const shownLists = Stream.tap(plugins, (list) =>
       Effect.andThen(
-        Effect.sync(() => showOffer({ plugins: list, openers: [] })),
+        Effect.sync(() => {
+          showOffer({ plugins: list, openers: [] });
+          tabTitles.showPlugins(list);
+        }),
         roots.showPlugins(list),
       ),
     );

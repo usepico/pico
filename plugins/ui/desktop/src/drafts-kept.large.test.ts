@@ -21,7 +21,16 @@ import {
 } from "../test/drafts.ts";
 import { droppingProxy } from "../test/dropping-proxy.ts";
 import { BuiltApp, quit, type Window } from "../test/electron.ts";
-import { click, launch, pickSidebar, promise, settled, texts } from "../test/layout-window.ts";
+import {
+  click,
+  launch,
+  pickSidebar,
+  promise,
+  settled,
+  showsPanels,
+  tabIn,
+  texts,
+} from "../test/layout-window.ts";
 import { FirstParty, scriptOn, startDaemon, updateUi } from "../test/pico.ts";
 
 const never = "01KDVDNA006WS0A7AS7VS1T4S9";
@@ -340,14 +349,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
   );
 
   it.effect(
-    "stays when the window loads another build of pico/composer-ui, is no other home's, and is read by a plugin beside the composer, which sees it come and go",
+    "stays when the window loads another build of pico/composer-ui, is no other home's, and is read by a plugin beside the composer, which sees it come and go and names its own tabs, one by the draft it shows",
     () =>
       Effect.gen(function* () {
         const { home, daemon } = yield* project('[plugins."@acme/drafts-ui"]\nenabled = true\n');
         const userData = yield* tempDir;
         const window = yield* launch(home.home, userData);
         yield* showTree(window);
-        yield* pickSidebar(window, "acme/drafts-ui/list");
+        yield* pickSidebar(window, "Drafts");
         const listed = texts(window.page.getByLabel("Drafts", { exact: true }).locator("li"));
         yield* type(window, b, "later\nsecond line");
         yield* settled(listed, (lines) => lines.length === 1);
@@ -356,8 +365,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* settled(listed, (lines) => lines.at(-1) === `${a}: hello [shelf.png]`);
         expect(yield* listed).toStrictEqual([`${b}: later`, `${a}: hello [shelf.png]`]);
         yield* open(window, b);
+        yield* promise(() => window.page.getByRole("button", { name: `${b}: later` }).click());
+        yield* showsPanels(window, [["Sessions", "later *"], ["later *"]]);
+        yield* promise(() => conversation(window, b).field.fill("tomorrow"));
+        yield* showsPanels(window, [["Sessions", "tomorrow *"], ["tomorrow *"]]);
         yield* promise(() => conversation(window, b).field.fill(""));
         yield* settled(listed, (lines) => lines.length === 1);
+        yield* showsPanels(window, [["Sessions", "No draft *"], ["New session *"]]);
+        yield* click(tabIn(window, 0, "No draft"), "Close No draft");
         yield* open(window, a);
 
         yield* daemon.stop;

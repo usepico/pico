@@ -563,3 +563,31 @@ file = 'plugins/transcript/src/sessions.ts'
 find = 'for (const instance of watching.get(id) ?? []) instance.replaced = true;'
 replace = ''
 catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'ends without an entry of a session created later with the same id' }
+
+[[mutant]]
+id = 'transcript: first answers the newest entry of the kind'
+file = 'plugins/transcript/src/entries.ts'
+find = 'SELECT MIN(seq) FROM entries INDEXED BY'
+replace = 'SELECT MAX(seq) FROM entries INDEXED BY'
+catcher = { test = 'plugins/transcript/src/first.test.ts', title = 'answers the oldest entry of the kind of each session given that has one, in the order given' }
+
+[[mutant]]
+id = 'transcript: first answers in the order of the entries'
+file = 'plugins/transcript/src/entries.ts'
+find = 'ORDER BY wanted.key'
+replace = 'ORDER BY e.seq'
+catcher = { test = 'plugins/transcript/src/first.test.ts', title = 'answers the oldest entry of the kind of each session given that has one, in the order given' }
+
+[[mutant]]
+id = 'transcript: first takes one session'
+file = 'plugins/transcript/src/api.ts'
+find = 'input: Schema.Struct({ sessions: Schema.Array(SessionId), kind: Kind }),'
+replace = 'input: Schema.Struct({ sessions: Schema.Array(SessionId).check(Schema.isMaxLength(1)), kind: Kind }),'
+catcher = { test = 'plugins/transcript/src/first.test.ts', title = 'answers the oldest entry of the kind of each session given that has one, in the order given' }
+
+[[mutant]]
+id = "transcript: first asks for no session"
+file = 'plugins/transcript/src/index.ts'
+find = 'log.first(input)'
+replace = 'log.first({ ...input, sessions: [] })'
+catcher = { test = 'plugins/transcript/src/first.test.ts', title = 'answers the oldest entry of the kind of each session given that has one, in the order given' }

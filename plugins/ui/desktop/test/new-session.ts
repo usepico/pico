@@ -8,7 +8,7 @@ import type { Window } from "./electron.ts";
 import { panels, pickSidebar, promise, settled } from "./layout-window.ts";
 import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
 
-const tree = "pico/workspaces-ui/tree";
+const tree = "Sessions";
 
 export const twoWorkspaces = Effect.gen(function* () {
   const home = yield* picoHomeWith();
@@ -84,8 +84,7 @@ export const showSidebarTree = (window: Window) =>
 export const treeShown = (window: Window) =>
   promise(() => sessionTree(window).locator("section").first().waitFor());
 
-// The tree's groups, each as its name and its rows. A session's row starts with its id, which a test
-// cannot know, so it shows as "session".
+// The tree's groups, each as its name and its rows.
 export const rowsOf = (window: Window) =>
   promise(() =>
     sessionTree(window)
@@ -93,9 +92,7 @@ export const rowsOf = (window: Window) =>
       .evaluateAll((groups) =>
         groups.map((group) => [
           group.getAttribute("aria-label"),
-          ...[...group.querySelectorAll("li > button:first-child")].map((row) =>
-            row.textContent.replace(/^[0-9A-HJKMNP-TV-Z]{26} .*$/u, "session"),
-          ),
+          ...[...group.querySelectorAll("li > button:first-child")].map((row) => row.textContent),
         ]),
       ),
   );
@@ -140,9 +137,12 @@ export const focusedName = ({ page }: Window) =>
     ),
   );
 
+// The button above the groups, as a session without a title is New session too.
+export const newButton = (window: Window) => sessionTree(window).locator("> button");
+
 export const pressNew = (window: Window) =>
   promise(async () => {
-    await sessionTree(window).getByRole("button", { name: "New session" }).click();
+    await newButton(window).click();
     await newPage(window).field.waitFor();
   });
 

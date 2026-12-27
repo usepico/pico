@@ -138,8 +138,14 @@ describe("the tools plugins register", () => {
           ["ls", "acme/solo/ls2"],
         ]),
       ],
+      [
+        "acme/split",
+        group("first", [["cat", "acme/split/cat"]]),
+        group("second", [["cat", "acme/split/cat2"]]),
+      ],
     );
     expect(registrationsOf(list, catalogFor(list)).problems).toStrictEqual([
+      { plugins: ["acme/split"], message: 'tool "cat" is in acme/split more than once' },
       { plugins: ["acme/solo"], message: 'tool "ls" is in acme/solo more than once' },
       {
         plugins: ["acme/notes", "zed/tools"],
@@ -172,7 +178,7 @@ describe("the tools plugins register", () => {
     ]);
   });
 
-  it("registers none of a conflicting name, and counts only a tool that is registered: not one left out for a missing action, a stream action or an invalid name", () => {
+  it("counts only a tool that is registered: not one left out for a missing action, a stream action or an invalid name", () => {
     const list = collected(
       [
         "acme/a",
@@ -201,11 +207,10 @@ describe("the tools plugins register", () => {
       entry("acme/a/bad"),
       entry("acme/b/bad"),
     ];
-    const { registrations, problems, warnings } = registrationsOf(list, catalog);
+    const { problems, warnings } = registrationsOf(list, catalog);
     expect(problems).toStrictEqual([
       { plugins: ["acme/a", "acme/b"], message: 'tool "read" is in both acme/a and acme/b' },
     ]);
-    expect(registrations).toStrictEqual([]);
     expect(warnings).toStrictEqual([
       "the tool bad name of the group a of acme/a is left out: it is not a valid tool name",
       "the tool bad name of the group b of acme/b is left out: it is not a valid tool name",
@@ -281,7 +286,6 @@ describe("the registry of a session", () => {
     expect(shape(reversed)).toStrictEqual(expected);
     const groupsOffered = (all: typeof registrations) =>
       offered(all, on).map(({ group, tools }) => [group, tools.map(({ tool }) => tool)]);
-    expect(groupsOffered(reversed)).toStrictEqual(groupsOffered(registrations));
     expect(groupsOffered(registrations).flatMap(([, names]) => names)).not.toContain("off_tool");
   });
 

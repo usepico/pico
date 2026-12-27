@@ -7,7 +7,15 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-import { Action, Actions, Hooks, KernelApi, Plugin, PluginName } from "@usepico/kernel-api";
+import {
+  Action,
+  ActionName,
+  Actions,
+  Hooks,
+  KernelApi,
+  Plugin,
+  PluginName,
+} from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { called, resultsIn, said, systemIn, toolNamesIn } from "@usepico/pi/testing";
 import { type ToolDefinition, type ToolGroup, ToolsApi } from "@usepico/tools/api";
@@ -24,6 +32,7 @@ const providing = (
       groups: ReadonlyArray<ToolGroup>,
     ) => Effect.Effect<ReadonlyArray<ToolGroup>>;
     readonly group?: string;
+    readonly later?: (groups: ReadonlyArray<ToolGroup>) => Effect.Effect<ReadonlyArray<ToolGroup>>;
     readonly sessionTools?: () => void;
     readonly mode?: ToolDefinition["mode"];
   } = {},
@@ -43,26 +52,31 @@ const providing = (
                 (value) => Effect.sync(() => (options.sessionTools?.(), value)),
                 { stage: "extend" },
               ),
-          Hooks.on(
-            ToolsApi.hooks.register,
-            options.register ??
-              ((groups) =>
-                Effect.succeed([
-                  ...groups,
-                  {
-                    group: options.group ?? name,
-                    description: `The ${name} tools.`,
-                    tools: tools.map((tool) => ({
-                      tool,
-                      action: Api.actions.run.name,
-                      mode: options.mode ?? "eager",
-                    })),
-                  },
-                ])),
-            {
-              stage: "extend",
-              ...(options.timeout === undefined ? {} : { timeout: options.timeout }),
-            },
+          Effect.andThen(
+            Hooks.on(
+              ToolsApi.hooks.register,
+              options.register ??
+                ((groups) =>
+                  Effect.succeed([
+                    ...groups,
+                    {
+                      group: options.group ?? name,
+                      description: `The ${name} tools.`,
+                      tools: tools.map((tool) => ({
+                        tool,
+                        action: Api.actions.run.name,
+                        mode: options.mode ?? "eager",
+                      })),
+                    },
+                  ])),
+              {
+                stage: "extend",
+                ...(options.timeout === undefined ? {} : { timeout: options.timeout }),
+              },
+            ),
+            options.later === undefined
+              ? Effect.void
+              : Hooks.on(ToolsApi.hooks.register, options.later, { stage: "filter" }),
           ),
         ),
         { run: { run: () => Effect.succeed(`${name} ran`) } },
@@ -175,7 +189,7 @@ describe("a plugin whose register handler fails", () => {
         ).pipe(Effect.provide(warningsInto(warnings)));
         expect(kept.result).toStrictEqual(["mail_list"]);
         expect(warnings).toStrictEqual([
-          "the pico/tools/register handler of acme/dies failed; the hook goes on without it",
+          "the pico/tools/register handler of acme/dies failed; the hook stops and fails",
         ]);
         const exit = yield* Effect.exit(
           withKernel(
@@ -192,6 +206,47 @@ describe("a plugin whose register handler fails", () => {
           problems: [{ plugins: ["acme/mail", "acme/todo"] }],
         });
       }).pipe(Effect.scoped),
+  );
+
+  const second = (groups: ReadonlyArray<ToolGroup>) =>
+    Effect.succeed([
+      ...groups,
+      {
+        group: "acme/two",
+        description: "A group.",
+        tools: [
+          { tool: "second", action: ActionName.make("acme/two/run"), mode: "eager" as const },
+        ],
+      },
+    ]);
+
+  const twoHandlers = (handlers: Parameters<typeof providing>[2]) =>
+    Effect.gen(function* () {
+      const warnings: Array<string> = [];
+      const { result } = yield* withKernel(
+        [],
+        [
+          providing("acme/two", ["read"], handlers).definition,
+          providing("acme/mail", ["read", "mail_list"]).definition,
+        ],
+        visible,
+      ).pipe(Effect.provide(warningsInto(warnings)));
+      expect(result).toStrictEqual(["mail_list", "read"]);
+      expect(warnings.filter((line) => line.includes("acme/two"))).toHaveLength(1);
+    }).pipe(Effect.scoped);
+
+  it.effect(
+    "gives a plugin whose first register handler returns a tool and whose second fails no tools, with one warning that names it",
+    () => twoHandlers({ later: () => Effect.die("the notebook is locked") }),
+  );
+
+  it.effect(
+    "gives a plugin whose first register handler fails and whose second returns a tool no tools, with one warning that names it",
+    () =>
+      twoHandlers({
+        register: () => Effect.die("the notebook is locked"),
+        later: second,
+      }),
   );
 
   it.effect.each([
@@ -293,7 +348,7 @@ describe("a plugin whose register handler fails", () => {
                           tools: [
                             {
                               tool: name.replace("/", "_"),
-                              action: `${name}/run` as never,
+                              action: ActionName.make(`${name}/run`),
                               mode: "eager" as const,
                             },
                           ],
@@ -495,9 +550,25 @@ describe("the session-tools hook", () => {
   );
 });
 
+const reversing = Plugin.define(Plugin.api("acme/reverse", {}), {
+  requires: [ToolsApi],
+  setup: () =>
+    Hooks.on(
+      ToolsApi.hooks["session-tools"],
+      (value) =>
+        Effect.succeed({
+          ...value,
+          groups: value.groups
+            .map((group) => ({ ...group, tools: group.tools.toReversed() }))
+            .toReversed(),
+        }),
+      { stage: "filter" },
+    ),
+});
+
 describe("the request", () => {
   it.effect(
-    "lists tools and groups in the same order whichever order the plugins are set up in",
+    "lists tools and groups in the same order whichever order the plugins are set up in and the session-tools handlers return them in",
     () =>
       Effect.gen(function* () {
         const plugins = () => [
@@ -505,6 +576,7 @@ describe("the request", () => {
             .definition,
           providing("acme/alpha", ["alpha_run", "beta_run"]).definition,
           providing("acme/mid", ["mid_run"], { group: "files", mode: "deferred" }).definition,
+          reversing,
         ];
         const requests = yield* Effect.forEach([plugins(), plugins().toReversed()], (order) =>
           withKernel([[said("好")]], order, Effect.andThen(ask("hi"), until(S1, runEnds(1)))),

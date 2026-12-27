@@ -1,11 +1,7 @@
-import * as BunServices from "@effect/platform-bun/BunServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import * as Host from "@usepico/host";
 import {
   authFile,
   called,
@@ -17,41 +13,37 @@ import {
 } from "@usepico/pi/testing";
 import { homeWith, launchLog, built } from "../test/lifecycle-process.ts";
 import { sharedRelease } from "../test/release.ts";
-import { clientOf, created, tempDir, writeFile } from "../test/runtime-process.ts";
+import { report } from "../test/first-party.ts";
+import {
+  clientOf,
+  created,
+  fileText,
+  spawned,
+  tempDir,
+  writeFile,
+} from "../test/runtime-process.ts";
 import { type Folder, manifest, written } from "../test/user-plugins.ts";
 
 const checkout = `${import.meta.dirname}/../../..`;
 
-// Boots every plugin in this checkout's plugins/, as the release lists them, with every setting that
-// adds tools on, and answers the problems that refused the start.
-const startProblems = (home: string) =>
-  Effect.gen(function* () {
-    const refused: Array<{ readonly plugins: ReadonlyArray<string>; readonly message: string }> =
-      [];
-    yield* writeFile(`${home}/user/pico.toml`, '[plugins."@usepico/workspaces"]\ntools = true\n');
-    const exit = yield* Effect.exit(
-      Layer.build(
-        Host.layer({
-          home,
-          homedir: `${home}/homedir`,
-          release: checkout,
-          version: "test",
-          plugins: [],
-          refuseStart: (problems) => Effect.sync(() => refused.push(...problems)),
-        }),
-      ),
-    );
-    return { refused, started: Exit.isSuccess(exit) };
-  }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
-
 describe("the tool names of pico's own plugins", () => {
   it.live(
-    "are all different, with every setting that adds tools on",
+    "are all different, with every setting that adds tools on, and every plugin but pico/relay, which is off by default and registers no tools, is on",
     () =>
       Effect.gen(function* () {
-        const home = yield* tempDir;
-        expect(yield* startProblems(home)).toStrictEqual({ refused: [], started: true });
-      }),
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        yield* writeFile(
+          `${home}/user/pico.toml`,
+          '[plugins."@usepico/workspaces"]\ntools = true\n',
+        );
+        const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
+        yield* daemon.ready;
+        expect(daemon.stdout().split("\n")).toEqual(report());
+        expect(yield* fileText(`${checkout}/plugins/relay/package.json`)).not.toContain(
+          "@usepico/tools",
+        );
+      }).pipe(Effect.scoped),
     300_000,
   );
 });

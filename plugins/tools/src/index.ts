@@ -36,6 +36,7 @@ export const tools = Plugin.define(ToolsApi, {
       const registered = yield* Ref.make<ReadonlyArray<Registration>>([]);
       const collect = (plugin: PluginName) =>
         Hooks.run(ToolsApi.hooks.register, [], { plugins: [plugin] }).pipe(
+          Effect.catchTag("HookFailed", () => Effect.succeed([])),
           Effect.map((groups): Collected => ({ plugin, groups })),
           Effect.timeoutOption(collectionCap),
           Effect.flatMap((collected) =>

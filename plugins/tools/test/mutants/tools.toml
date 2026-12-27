@@ -12,7 +12,7 @@ id = 'tools: a stream action becomes a tool'
 file = 'plugins/tools/src/registry.ts'
 find = 'else if (entry.stream)'
 replace = 'else if (false)'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = "registers none of a conflicting name, and counts only a tool that is registered: not one left out for a missing action, a stream action or an invalid name" }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "counts only a tool that is registered: not one left out for a missing action, a stream action or an invalid name" }
 
 [[mutant]]
 id = 'tools: BM25 drops idf and counts terms'
@@ -345,8 +345,8 @@ catcher = { test = 'plugins/tools/src/run.test.ts', title = "waits for a tool th
 [[mutant]]
 id = 'tools: a tool named tool_search is no conflict with pico/tools'
 file = 'plugins/tools/src/registry.ts'
-find = 'const ownTools = ["tool_search", "tool_run"];'
-replace = 'const ownTools = ["tool_run"];'
+find = 'const ownTools: ReadonlyArray<string> = [toolSearch.name, toolRun.name];'
+replace = 'const ownTools: ReadonlyArray<string> = [toolRun.name];'
 catcher = { test = 'plugins/tools/src/registry.test.ts', title = "takes tool_search and tool_run as pico/tools' own names, a conflict with the plugin that registers one" }
 
 [[mutant]]
@@ -687,10 +687,8 @@ catcher = { test = 'plugins/tools/src/registry.test.ts', title = "refuses a name
 [[mutant]]
 id = "tools: the problems are in the order the names come in"
 file = 'plugins/tools/src/registry.ts'
-find = '''
-.toSorted(byText)
-    .map((tool) => conflictOf(tool, claims.get(tool) ?? []));'''
-replace = '.map((tool) => conflictOf(tool, claims.get(tool) ?? []));'
+find = '.toSorted(([a], [b]) => byText(a, b))'
+replace = ''
 catcher = { test = 'plugins/tools/src/registry.test.ts', title = "refuses a name more than one tool registers, naming the plugins with pico's own first then by name, a plugin once however often it registers the name, and a plugin alone that registers it twice" }
 
 [[mutant]]
@@ -698,23 +696,7 @@ id = "tools: a tool with an invalid name is registered"
 file = 'plugins/tools/src/registry.ts'
 find = 'if (!isToolName(tool))'
 replace = 'if (false)'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = "registers none of a conflicting name, and counts only a tool that is registered: not one left out for a missing action, a stream action or an invalid name" }
-
-[[mutant]]
-id = "tools: a conflicting name is registered by one of its plugins"
-file = 'plugins/tools/src/registry.ts'
-find = 'const kept = callable.filter(({ tool }) => !conflicting.has(tool.tool));'
-replace = 'const kept = callable;'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = "registers none of a conflicting name, and counts only a tool that is registered: not one left out for a missing action, a stream action or an invalid name" }
-
-[[mutant]]
-id = "tools: the registrations are in the order the plugins come in"
-file = 'plugins/tools/src/registry.ts'
-find = '''
-byText(a[0]?.group.group ?? "", b[0]?.group.group ?? "") ||
-        byText(smallest(a), smallest(b)),'''
-replace = '0,'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = "keeps the registered groups, two with one name apart and unrenamed, whatever order the plugins registered in" }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "counts only a tool that is registered: not one left out for a missing action, a stream action or an invalid name" }
 
 [[mutant]]
 id = "tools: a session-tools handler can change a tool's description"
@@ -742,10 +724,8 @@ catcher = { test = 'plugins/tools/src/register.test.ts', title = "runs for the p
 [[mutant]]
 id = "tools: a session-tools handler starts with the tools of a plugin that is off"
 file = 'plugins/tools/src/registry.ts'
-find = '''
-    if (!plugins.includes(plugin)) continue;
-'''
-replace = ''
+find = 'if (plugins.includes(plugin)) groups.set('
+replace = 'if (true) groups.set('
 catcher = { test = 'plugins/tools/src/registry.test.ts', title = "keeps the registered groups, two with one name apart and unrenamed, whatever order the plugins registered in" }
 
 [[mutant]]
@@ -830,4 +810,20 @@ id = "tools: the tools of a request come in the order of the plugins"
 file = 'plugins/tools/src/registry.ts'
 find = 'const ordered = [...kept.values()].toSorted((a, b) => byText(a.tool.tool, b.tool.tool));'
 replace = 'const ordered = [...kept.values()];'
-catcher = { test = 'plugins/tools/src/register.test.ts', title = "lists tools and groups in the same order whichever order the plugins are set up in" }
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "lists tools and groups in the same order whichever order the plugins are set up in and the session-tools handlers return them in" }
+
+[[mutant]]
+id = "tools: a plugin whose second register handler fails keeps what the first returned"
+file = 'plugins/tools/src/api.ts'
+find = '''
+      onFailure: "fail",'''
+replace = '''
+      onFailure: "skip",'''
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "gives a plugin whose first register handler returns a tool and whose second fails no tools, with one warning that names it" }
+
+[[mutant]]
+id = "tools: a plugin whose register handler fails stops the start check"
+file = 'plugins/tools/src/index.ts'
+find = 'Effect.catchTag("HookFailed", () => Effect.succeed([])),'
+replace = ''
+catcher = { test = 'plugins/tools/src/register.test.ts', title = "leaves out only its own tools, with a warning that names it, and the conflict of two other plugins is still found" }

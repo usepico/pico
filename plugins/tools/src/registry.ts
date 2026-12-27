@@ -1,8 +1,9 @@
 import * as Schema from "effect/Schema";
 import type { ActionName, CatalogEntry, PluginName, StartProblem } from "@usepico/kernel-api";
 import { type Tool, ToolName } from "@usepico/models/api";
-import type { ToolDefinition, ToolGroup } from "./api.ts";
+import { type ToolDefinition, type ToolGroup, ToolsApi } from "./api.ts";
 import { isJsonObject } from "./json-object.ts";
+import { toolRun, toolSearch } from "./model-text.ts";
 
 type ContextField = NonNullable<ToolDefinition["context"]>[number];
 
@@ -32,7 +33,6 @@ export interface Registry {
 
 export interface Registration {
   readonly plugin: PluginName;
-  readonly at: number;
   readonly group: ToolGroup;
   readonly definition: ToolDefinition;
   readonly tool: RegisteredTool;
@@ -43,8 +43,7 @@ export interface Collected {
   readonly groups: ReadonlyArray<ToolGroup>;
 }
 
-const ownTools = ["tool_search", "tool_run"];
-const ownPlugin = "pico/tools" as PluginName;
+const ownTools: ReadonlyArray<string> = [toolSearch.name, toolRun.name];
 
 const isToolName = Schema.is(ToolName);
 
@@ -88,13 +87,6 @@ const conflictOf = (tool: string, claimed: ReadonlyArray<PluginName>): StartProb
   };
 };
 
-interface Callable {
-  readonly plugin: PluginName;
-  readonly group: ToolGroup;
-  readonly definition: ToolDefinition;
-  readonly tool: RegisteredTool;
-}
-
 export const registrationsOf = (
   collected: ReadonlyArray<Collected>,
   catalog: ReadonlyArray<CatalogEntry>,
@@ -105,7 +97,7 @@ export const registrationsOf = (
 } => {
   const actions = new Map(catalog.map((entry) => [entry.name, entry]));
   const warnings: Array<string> = [];
-  const callable: Array<Callable> = [];
+  const callable: Array<Registration> = [];
   for (const { plugin, groups } of collected)
     for (const group of groups)
       for (const each of group.tools) {
@@ -157,45 +149,28 @@ export const registrationsOf = (
           });
         }
       }
-  const claims = new Map<string, Array<PluginName>>(ownTools.map((tool) => [tool, [ownPlugin]]));
+  const claims = new Map<string, Array<PluginName>>(
+    ownTools.map((tool) => [tool, [ToolsApi.name]]),
+  );
   for (const { plugin, tool } of callable)
     claims.set(tool.tool, [...(claims.get(tool.tool) ?? []), plugin]);
-  const conflicting = new Set(
-    [...claims].filter(([, plugins]) => plugins.length > 1).map(([tool]) => tool),
-  );
-  const problems = [...conflicting]
-    .toSorted(byText)
-    .map((tool) => conflictOf(tool, claims.get(tool) ?? []));
-  const kept = callable.filter(({ tool }) => !conflicting.has(tool.tool));
-  const groups = new Map<ToolGroup, Array<Callable>>();
-  for (const each of kept) groups.set(each.group, [...(groups.get(each.group) ?? []), each]);
-  const smallest = (tools: ReadonlyArray<Callable>) =>
-    tools.reduce(
-      (first, { tool }) => (tool.tool < first ? tool.tool : first),
-      tools[0]?.tool.tool ?? "",
-    );
-  const registrations = [...groups.values()]
-    .toSorted(
-      (a, b) =>
-        byText(a[0]?.group.group ?? "", b[0]?.group.group ?? "") ||
-        byText(smallest(a), smallest(b)),
-    )
-    .flatMap((tools, at) => tools.map((each): Registration => ({ ...each, at })));
-  return { registrations, problems, warnings: warnings.toSorted(byText) };
+  const problems = [...claims]
+    .filter(([, plugins]) => plugins.length > 1)
+    .toSorted(([a], [b]) => byText(a, b))
+    .map(([tool, plugins]) => conflictOf(tool, plugins));
+  return { registrations: callable, problems, warnings: warnings.toSorted(byText) };
 };
 
 export const offered = (
   registrations: ReadonlyArray<Registration>,
   plugins: ReadonlyArray<PluginName>,
 ): ReadonlyArray<ToolGroup> => {
-  const groups = new Map<number, { readonly group: ToolGroup; tools: Array<ToolDefinition> }>();
-  for (const { plugin, at, group, definition } of registrations) {
-    if (!plugins.includes(plugin)) continue;
-    const entry = groups.get(at) ?? { group, tools: [] };
-    entry.tools.push(definition);
-    groups.set(at, entry);
-  }
-  return [...groups.values()].map(({ group, tools }) => ({ ...group, tools }));
+  const groups = new Map<ToolGroup, Array<ToolDefinition>>();
+  for (const { plugin, group, definition } of registrations)
+    if (plugins.includes(plugin)) groups.set(group, [...(groups.get(group) ?? []), definition]);
+  return [...groups]
+    .map(([group, tools]) => ({ ...group, tools }))
+    .toSorted((a, b) => byText(a.group, b.group));
 };
 
 export const registryOf = (
@@ -222,18 +197,16 @@ export const registryOf = (
     }
   const ordered = [...kept.values()].toSorted((a, b) => byText(a.tool.tool, b.tool.tool));
   const tools = ordered.map(({ tool, text }): RegisteredTool => ({ ...tool, description: text }));
-  const groups = new Map<number, { readonly group: ToolGroup; tools: Array<RegisteredTool> }>();
-  for (const [index, { at, group }] of ordered.entries()) {
-    const entry = groups.get(at) ?? { group, tools: [] };
+  const groups = new Map<ToolGroup, Array<RegisteredTool>>();
+  for (const [index, { group }] of ordered.entries()) {
     const member = tools[index];
-    if (member !== undefined) entry.tools.push(member);
-    groups.set(at, entry);
+    if (member !== undefined) groups.set(group, [...(groups.get(group) ?? []), member]);
   }
   return {
     registry: {
       tools,
-      groups: [...groups.values()]
-        .map(({ group, tools: members }) => ({
+      groups: [...groups]
+        .map(([group, members]) => ({
           group: group.group,
           description: group.description,
           tools: members,

@@ -387,6 +387,37 @@ describe("the card", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "keeps the answers in the card and logs a warning when the device refuses to store them",
+    () =>
+      Effect.gen(function* () {
+        const store = dom.localStorage;
+        const original = store.setItem.bind(store);
+        Object.defineProperty(store, "setItem", {
+          configurable: true,
+          value: () => {
+            throw new Error("quota");
+          },
+        });
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() =>
+            Object.defineProperty(store, "setItem", { configurable: true, value: original }),
+          ),
+        );
+        const double = yield* daemonDouble;
+        const warnings: Array<string> = [];
+        const { element } = yield* open(double, undefined, warnings);
+        yield* double.commit([asking(one)]);
+        yield* settled(() => cardOf(element) !== null);
+        pick(element, "The cheap one");
+        yield* settled(() => warnings.length > 0);
+        expect(warnings).toStrictEqual([expect.stringContaining("refused to keep the answers")]);
+        press(element, "Send");
+        yield* settled(() => double.answered.length === 1);
+        expect(double.answered[0]?.answers).toStrictEqual([{ pick: "The cheap one" }]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("gives the message field back when the entries of its session cannot be read", () =>
     Effect.gen(function* () {
       const double = yield* daemonDouble;

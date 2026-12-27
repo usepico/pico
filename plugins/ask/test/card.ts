@@ -11,6 +11,7 @@ import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
 import { Composer } from "@usepico/composer-ui/api";
 import { composerUi, sendDouble } from "@usepico/composer-ui/testing";
+import { warningsInto } from "@usepico/kernel/testing";
 import { Entry, SessionId } from "@usepico/transcript/api";
 import { Daemon, Entries, Layout, UiPlugin } from "@usepico/ui/client";
 import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
@@ -114,7 +115,11 @@ export const daemonDouble = Effect.gen(function* () {
 
 // The window with its composer and card; loaded holds the UI plugins' hook handlers, which a test
 // changes to list or drop a panel.
-export const open = (double: Effect.Success<typeof daemonDouble>, drafts = memoryDrafts()) =>
+export const open = (
+  double: Effect.Success<typeof daemonDouble>,
+  drafts = memoryDrafts(),
+  warnings: Array<string> = [],
+) =>
   Effect.gen(function* () {
     const all = [composerUi, askUi];
     const handlersOf = (plugins: typeof all) =>
@@ -126,6 +131,7 @@ export const open = (double: Effect.Success<typeof daemonDouble>, drafts = memor
     const loaded = yield* SubscriptionRef.make<UiPlugin.Contributions>({ handlers: allHandlers });
     const services = Layer.mergeAll(
       Query.layer(),
+      warningsInto(warnings),
       Layer.succeed(Daemon, double.daemon),
       Layer.succeed(Entries, double.entries),
       drafts,

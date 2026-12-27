@@ -314,8 +314,8 @@ catcher = { test = 'plugins/ask/src/card.test.ts', title = "closes on the close 
 [[mutant]]
 id = 'ask: the device keeps no answers'
 file = 'plugins/ask/src/ui/stored.ts'
-find = '    storage()?.setItem(`${prefix(session)}${ask}`, JSON.stringify(stored));'
-replace = '    void stored;'
+find = '  Effect.try(() => storage()?.setItem(`${prefix(session)}${ask}`, encode(stored))).pipe('
+replace = '  Effect.sync(() => void stored).pipe('
 catcher = { test = 'plugins/ask/src/card.test.ts', title = "keeps the unsent picks in a window that reloads halfway, and drops them once the ask is answered" }
 
 [[mutant]]
@@ -387,3 +387,23 @@ file = 'plugins/ask/src/ui/commands.ts'
 find = 'Stream.catch(() => Stream.make(Message.Opened({ ask: null, stored: null }))),'
 replace = 'Stream.catch(() => Stream.empty),'
 catcher = { test = 'plugins/ask/src/card.test.ts', title = "gives the message field back when the entries of its session cannot be read" }
+
+[[mutant]]
+id = 'ask: a later ask that reuses the id of an interrupted one is taken for its repeat'
+file = 'plugins/ask/src/index.ts'
+find = 'kind === "run-end" || Schema.is'
+replace = 'Schema.is'
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "stores its own questions and is not taken for a repeat" }
+
+[[mutant]]
+id = 'ask: a device that refuses the answers says nothing'
+file = 'plugins/ask/src/ui/stored.ts'
+find = '''
+    Effect.catch((cause) =>
+      Effect.logWarning(`the device refused to keep the answers: ${String(cause)}`),
+    ),
+'''
+replace = '''
+    Effect.catch(() => Effect.void),
+'''
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "keeps the answers in the card and logs a warning when the device refuses to store them" }

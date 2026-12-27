@@ -553,6 +553,36 @@ describe("a repeated ask call after a restart", () => {
   );
 });
 
+describe("a later ask that reuses the id of an interrupted one", () => {
+  it.effect("stores its own questions and is not taken for a repeat", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        models,
+        Effect.gen(function* () {
+          yield* started(S1, dir);
+          yield* Actions.call(TranscriptApi.actions.write, {
+            session: S1,
+            entries: [{ kind: "pico/ask/ask", key: "0:X", data: { questions, replaced: false } }],
+          });
+          yield* Actions.call(LoopApi.actions.interrupt, { session: S1 });
+          yield* Actions.call(LoopApi.actions.send, { session: S1, id: I2, text: "never mind" });
+          const result = yield* Actions.call(AskApi.actions.ask, {
+            session: S1,
+            questions: [{ question: "Second?" }] as never,
+            call: "X",
+          });
+          const entries = yield* readAll(S1);
+          return { result, entries, open: openAsk(entries) };
+        }),
+      );
+      expect(seen.entries.filter(({ kind }) => kind === "pico/ask/ask")).toHaveLength(2);
+      expect(seen.open?.questions).toMatchObject([{ question: "Second?" }]);
+    }).pipe(Effect.scoped),
+  );
+});
+
 describe("pico restarting", () => {
   it.effect("keeps the question open, and the answer works after the restart", () =>
     Effect.gen(function* () {

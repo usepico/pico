@@ -60,11 +60,7 @@ export const Probe = Command.make("pico/ask/Probe", {}, () =>
 export const Save = Command.make(
   "pico/ask/Save",
   { args: { session: SessionId, ask: Seq, stored: Stored } },
-  ({ session, ask, stored }) =>
-    Effect.sync(() => {
-      save(session, ask, stored);
-      return Component.noop;
-    }),
+  ({ session, ask, stored }) => save(session, ask, stored).pipe(Effect.as(Component.noop)),
 );
 
 const failedText = (failed: {

@@ -80,8 +80,9 @@ const answerId = (session: SessionId, ask: Seq, rewind: number) => {
 
 const decodeData = Schema.decodeUnknownOption(AskData);
 
-// The ask this call stored before pico stopped, when no result came after it. A later call that
-// reuses the id has a result of the earlier call between, and stores a new ask.
+// The ask this call stored before pico stopped, when neither its result nor the end of its run came
+// after it. pico resumes a cut-off call only in the same run, so a later call that reuses the id
+// stores a new ask.
 const storedBy = (session: SessionId, call: string, entries: ReadonlyArray<Entry>) =>
   Effect.gen(function* () {
     const own = entries.flatMap((entry) => {
@@ -96,10 +97,11 @@ const storedBy = (session: SessionId, call: string, entries: ReadonlyArray<Entry
     const { entries: later } = yield* Actions.call(TranscriptApi.actions.read, {
       session,
       after: latest.entry.seq,
-      where: { _tag: "In", field: "kind", values: ["tool-result"] },
+      where: { _tag: "In", field: "kind", values: ["tool-result", "run-end"] },
     });
-    const answered = later.some(({ data }) =>
-      Schema.is(Schema.Struct({ call: Schema.Literal(call) }))(data),
+    const answered = later.some(
+      ({ kind, data }) =>
+        kind === "run-end" || Schema.is(Schema.Struct({ call: Schema.Literal(call) }))(data),
     );
     return answered
       ? { next: latest.n + 1, stored: undefined }

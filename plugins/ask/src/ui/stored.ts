@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Seq, SessionId } from "@usepico/transcript/api";
 import { Answer } from "../api.ts";
@@ -9,6 +10,7 @@ export type Stored = typeof Stored.Type;
 
 const prefix = (session: SessionId) => `pico/ask/${session}/`;
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(Stored));
+const encode = Schema.encodeSync(Schema.fromJsonString(Stored));
 
 // The storage of the device, null where the browser gives none.
 const storage = () => {
@@ -25,13 +27,12 @@ export const load = (session: SessionId, ask: Seq): Stored | null => {
   return stored?._tag === "Some" ? stored.value : null;
 };
 
-export const save = (session: SessionId, ask: Seq, stored: Stored) => {
-  try {
-    storage()?.setItem(`${prefix(session)}${ask}`, JSON.stringify(stored));
-  } catch {
-    // A full or refused storage keeps the answers in the card only.
-  }
-};
+export const save = (session: SessionId, ask: Seq, stored: Stored) =>
+  Effect.try(() => storage()?.setItem(`${prefix(session)}${ask}`, encode(stored))).pipe(
+    Effect.catch((cause) =>
+      Effect.logWarning(`the device refused to keep the answers: ${String(cause)}`),
+    ),
+  );
 
 // Drops what the device holds for the asks of the session that the entries reach, but the open one,
 // if any. An ask the device has not loaded yet is newer than the entries and stays.

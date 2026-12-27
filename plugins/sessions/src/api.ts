@@ -71,6 +71,12 @@ export const SessionsApi = Plugin.api("pico/sessions", {
       }),
       output: Schema.Union([Settled, TimedOut, NoSession, Archived]),
     }),
+    parent: Action.define({
+      description:
+        "Answer the session that started this session with spawn, or null when it is not a child session, was never one, or is deleted or being deleted. Answers null for a session that does not exist.",
+      input: Schema.Struct({ session: SessionId }),
+      output: Schema.NullOr(SessionId),
+    }),
     children: Action.define({
       description:
         "Stream the parent and child of every child session that still exists, ordered by child. The first item is the current list; after a spawn or a child's delete, the next item is the whole new list. A reader that falls behind gets the newest list, not each list in between, and no item equals the one before it.",

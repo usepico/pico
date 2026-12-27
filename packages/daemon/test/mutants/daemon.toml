@@ -437,3 +437,10 @@ file = 'packages/daemon/src/plugins-off-text.ts'
 find = 'Map.groupBy(plugins, ({ reason }) => reason)'
 replace = 'Map.groupBy(plugins, ({ package: pkg }) => pkg)'
 catcher = { test = 'packages/daemon/src/plugins-off-text.test.ts', title = "names the plugins that share a reason on one line, with the reason indented below" }
+
+[[mutant]]
+id = 'daemon: the list of plugins off has one heading whatever its caller says'
+file = 'packages/daemon/src/plugins-off-text.ts'
+find = '    heading(plugins.length),'
+replace = '    isOff(plugins.length),'
+catcher = { test = 'packages/daemon/src/plugins-off-text.test.ts', title = 'takes the heading from its caller, with the same rows under it' }

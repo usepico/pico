@@ -21,6 +21,8 @@ import {
   runLifecycle,
 } from "./lifecycle/commands.ts";
 import { ExitWith, targetOf } from "./lifecycle/target.ts";
+import { check } from "./plugins/check.ts";
+import { install } from "./plugins/install.ts";
 import { release, versionOf } from "./release.ts";
 import { update } from "./update/update.ts";
 
@@ -53,6 +55,10 @@ const commands = <A, C, E, R>(
     readonly version: Effect.Effect<void, E, R>;
     readonly lifecycle: (command: Lifecycle, home: A) => Effect.Effect<void, E, R>;
     readonly update: (home: A, checkout: C) => Effect.Effect<void, E, R>;
+    readonly plugins: {
+      readonly check: (home: A) => Effect.Effect<void, E, R>;
+      readonly install: (home: A) => Effect.Effect<void, E, R>;
+    };
   },
 ) =>
   Command.make("pico-runtime").pipe(
@@ -75,6 +81,21 @@ const commands = <A, C, E, R>(
           "Build pico from a checkout, stage it, and restart pico for the home if it runs",
         ),
       ),
+      Command.make("plugins").pipe(
+        Command.withDescription("Check and install the user's plugins in the home's user/plugins/"),
+        Command.withSubcommands([
+          Command.make("check", {}, () => Home.use((home) => run.plugins.check(home))).pipe(
+            Command.withDescription(
+              "Type-check and build the user's plugins as a start does, without starting or changing pico",
+            ),
+          ),
+          Command.make("install", {}, () => Home.use((home) => run.plugins.install(home))).pipe(
+            Command.withDescription(
+              "Install the npm packages that the user's plugins list, with pico's Bun; pico keeps running as it is",
+            ),
+          ),
+        ]),
+      ),
     ]),
   );
 
@@ -96,6 +117,7 @@ const runtime = commands(Home, checkoutFlag, {
   lifecycle: runLifecycle,
   update: (home, checkout) =>
     Effect.flatMap(targetOf(home, "update"), (target) => update(target, checkout)),
+  plugins: { check, install },
 }).pipe(Command.withGlobalFlags([Home]));
 
 // Effect CLI answers --help before it reports a parse error, so `daemon --help --nope` would exit 0.
@@ -108,6 +130,7 @@ const parsed = commands(MaybeHome, Flag.optional(checkoutFlag), {
   version: Effect.void,
   lifecycle: () => Effect.void,
   update: () => Effect.void,
+  plugins: { check: () => Effect.void, install: () => Effect.void },
 }).pipe(
   Command.withGlobalFlags([GlobalFlag.Setting("help")({ flag: GlobalFlag.Help.flag }), MaybeHome]),
 );

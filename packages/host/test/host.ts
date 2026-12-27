@@ -212,3 +212,12 @@ export const reportOf = (
       (context) => Context.get(context, Host.Report),
     ),
   );
+
+// What Host.checkUserPlugins finds for the home, with the release that booted gives.
+export const checkedOf = (
+  home: string,
+  options: { readonly own?: Readonly<Record<string, string>>; readonly tsc?: string } = {},
+) =>
+  Effect.flatMap(releaseWith(options.own ?? {}, options.tsc), (release) =>
+    Host.checkUserPlugins({ home, release, version: "test", builtin: [] }),
+  ).pipe(Effect.scoped, Effect.provide(BunServices.layer));

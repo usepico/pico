@@ -6,7 +6,7 @@ import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Result from "effect/Result";
 import * as Kernel from "@usepico/kernel";
 import type { StartProblem } from "@usepico/kernel-api";
-import { buildPage, type PageFailed, type PagePlugin } from "@usepico/page-build";
+import { buildPage, type PageFailed } from "@usepico/page-build";
 import type { BadConfig } from "./bad-config.ts";
 import { dataDir, userDir } from "./home.ts";
 import type { HostPlugin } from "./host-plugin.ts";
@@ -19,7 +19,12 @@ import { imported } from "./plugin-module.ts";
 import { type Report, reportLayer } from "./report.ts";
 import { openFaults } from "./user-plugins/faults.ts";
 import { userFolders } from "./user-plugins/user-folders.ts";
-import { checkedPlugins, unchecked, writeEditorTsconfig } from "./user-plugins/user-plugins.ts";
+import {
+  checkedPlugins,
+  pagePlugins,
+  unchecked,
+  writeEditorTsconfig,
+} from "./user-plugins/user-plugins.ts";
 
 // None of these takes the plugin name of one of pico's own that is loaded.
 const withoutOwnNames = (
@@ -41,12 +46,6 @@ const withoutOwnNames = (
     ],
   };
 };
-
-const pageHalf = (
-  from: PagePlugin["from"],
-  pkg: string,
-  { dir, ui }: { readonly dir: string; readonly ui: string | undefined },
-): ReadonlyArray<PagePlugin> => (ui === undefined ? [] : [{ package: pkg, from, dir, ui }]);
 
 export const layer = (options: {
   readonly home: string;
@@ -112,7 +111,7 @@ export const layer = (options: {
             const user =
               options.userPluginsOff === undefined
                 ? (yield* checkedPlugins({
-                    home,
+                    typeCheckDir: `${home}/cache/type-check`,
                     release,
                     folders: folders ?? [],
                     ownPackages,
@@ -129,14 +128,7 @@ export const layer = (options: {
               home,
               release,
               version,
-              plugins: [
-                ...ownInRelease.flatMap((plugin) =>
-                  plugin.off === undefined ? pageHalf("pico", plugin.package, plugin) : [],
-                ),
-                ...user.flatMap(({ package: pkg, plugin }) =>
-                  Result.isSuccess(plugin) ? pageHalf("user", pkg, plugin.success) : [],
-                ),
-              ],
+              plugins: pagePlugins(ownInRelease, user),
             });
             const failed = new Map(page.failed.map(({ package: pkg, reason }) => [pkg, reason]));
             return {

@@ -9,7 +9,8 @@
     "./plugin": "./src/restart.ts",
     "./start-refused": "./src/start-refused.ts",
     "./plugins-off": "./src/plugins-off.ts",
-    "./plugins-off-text": "./src/plugins-off-text.ts"
+    "./plugins-off-text": "./src/plugins-off-text.ts",
+    "./user-plugins": "./src/user-plugins.ts"
   },
   "dependencies": {
     "@usepico/host": "workspace:*",

@@ -10,6 +10,9 @@ import { parsedJson } from "../parsed-json.ts";
 
 export const userPluginsDir = "user/plugins";
 
+export const folderNames = (names: ReadonlyArray<string>) =>
+  names.filter((name) => !name.startsWith(".") && name !== "node_modules").toSorted();
+
 export interface UserPlugin {
   readonly dir: string;
   readonly main: string;
@@ -33,7 +36,7 @@ const isEntryPath = (entry: unknown): entry is string =>
   /^\.\/.+(?<!\.d)\.tsx?$/u.test(entry) &&
   !entry.split("/").includes("..");
 
-const isNotFound = (error: PlatformError.PlatformError) => error.reason._tag === "NotFound";
+export const isNotFound = (error: PlatformError.PlatformError) => error.reason._tag === "NotFound";
 
 const entryOf = (dir: string, key: "." | "./ui", entry: unknown) =>
   Effect.gen(function* () {
@@ -111,12 +114,9 @@ export const userFolders = (home: string) =>
       };
       return [row];
     }
-    const folders = yield* Effect.forEach(
-      names.success.filter((name) => !name.startsWith(".") && name !== "node_modules").toSorted(),
-      (name) => {
-        const folder = `${userPluginsDir}/${name}`;
-        return readFolder(`${home}/${folder}`, folder);
-      },
-    );
+    const folders = yield* Effect.forEach(folderNames(names.success), (name) => {
+      const folder = `${userPluginsDir}/${name}`;
+      return readFolder(`${home}/${folder}`, folder);
+    });
     return folders.filter((folder) => folder !== undefined);
   });

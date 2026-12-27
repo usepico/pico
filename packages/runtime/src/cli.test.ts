@@ -13,6 +13,9 @@ describe("pico-runtime", () => {
           ["daemon", "--help"],
           ["-h", "version"],
           ["update", "--help"],
+          ["plugins", "--help"],
+          ["plugins", "check", "--help"],
+          ["plugins", "install", "--help"],
         ]) {
           const run = yield* finished({ args, root });
           expect(shown(run)).toEqual({ code: 0, helps: 1, stderr: "" });
@@ -25,6 +28,10 @@ describe("pico-runtime", () => {
         ]);
         expect(top.stdout).toMatch(/^ +daemon +\S/mu);
         expect(top.stdout).toMatch(/^ +version +\S/mu);
+        expect(top.stdout).toMatch(/^ +plugins +\S/mu);
+        const plugins = yield* finished({ args: ["plugins", "--help"], root });
+        expect(plugins.stdout).toMatch(/^ +check +\S/mu);
+        expect(plugins.stdout).toMatch(/^ +install +\S/mu);
       }),
     60_000,
   );

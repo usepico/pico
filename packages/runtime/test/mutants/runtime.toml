@@ -525,3 +525,115 @@ file = 'packages/runtime/src/main.ts'
 find = 'run.daemon(home, restricted)'
 replace = 'run.daemon(home, false)'
 catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = 'vitest-large', title = "runs again with only pico's own plugins, which lists the user plugins as off with the problem, loads none of them, and a restart after the fix starts them all, without a second restricted start" }
+
+[[mutant]]
+id = 'runtime: check exits 0 when a plugin would be off'
+file = 'packages/runtime/src/plugins/check.ts'
+find = 'return yield* new ExitWith({ code: ExitCode.failure });'
+replace = 'return;'
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'lists the plugins that a start would turn off, with exit 1, runs no plugin, and leaves nothing in the home but an empty cache/check' }
+
+[[mutant]]
+id = 'runtime: check names the plugins as off, not as would be off'
+file = 'packages/runtime/src/plugins/check.ts'
+find = 'count === 1 ? "1 plugin would be off:"'
+replace = 'count === 1 ? "1 plugin is off:"'
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'lists the plugins that a start would turn off, with exit 1, runs no plugin, and leaves nothing in the home but an empty cache/check' }
+
+[[mutant]]
+id = 'runtime: check claims the page build for a plugin that has no page half'
+file = 'packages/runtime/src/plugins/check.ts'
+find = 'paged === typed'
+replace = 'true'
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'lists the plugins that a start would turn off, with exit 1, runs no plugin, and leaves nothing in the home but an empty cache/check' }
+
+[[mutant]]
+id = 'runtime: check claims the page build for no plugin'
+file = 'packages/runtime/src/plugins/check.ts'
+find = 'paged === 0'
+replace = 'true'
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'lists a page half that imports a module of Node or one that is not there, with its file and line, as a start does' }
+
+[[mutant]]
+id = 'runtime: check counts zero plugins as passed'
+file = 'packages/runtime/src/plugins/check.ts'
+find = 'typed === 0'
+replace = 'false'
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'says there is nothing to check when the home has no user/plugins/, an empty one, or plugins that pico.toml turns off, and exits 0' }
+
+[[mutant]]
+id = 'runtime: check says nothing when pico.toml is broken'
+file = 'packages/runtime/src/plugins/check.ts'
+find = 'failure instanceof ExitWith || Cause.hasInterruptsOnly(cause)'
+replace = 'true'
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'exits 78 with the file and the reason when pico.toml is broken, as a start does' }
+
+[[mutant]]
+id = "runtime: check lets a plugin take the package of pico's daemon plugin"
+file = 'packages/daemon/src/builtins.ts'
+find = 'builtins(Effect.void, Effect.never).map(({ package: pkg }) => pkg)'
+replace = '[]'
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'lists the plugins that a start would turn off, with exit 1, runs no plugin, and leaves nothing in the home but an empty cache/check' }
+
+[[mutant]]
+id = 'runtime: install runs the Bun on the PATH'
+file = 'packages/runtime/src/plugins/install.ts'
+find = 'ChildProcess.make(process.execPath, ["install"]'
+replace = 'ChildProcess.make("bun", ["install"]'
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = "installs what a plugin lists with the release's Bun and no other on the PATH, which turns the plugin on at the next start, and a second run changes nothing" }
+
+[[mutant]]
+id = "runtime: install keeps Bun's cache outside the home"
+file = 'packages/runtime/src/plugins/install.ts'
+find = '`${home}/cache/bun-install`'
+replace = '"/tmp/pico-bun-install"'
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = "installs what a plugin lists with the release's Bun and no other on the PATH, which turns the plugin on at the next start, and a second run changes nothing" }
+
+[[mutant]]
+id = "runtime: install ignores the cache the user's environment names"
+file = 'packages/runtime/src/plugins/install.ts'
+find = 'Bun.env.BUN_INSTALL_CACHE_DIR ?? '
+replace = ''
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'installs the other plugins when one cannot be, names that one and exits 1, and says nothing is to install when none lists a package' }
+
+[[mutant]]
+id = 'runtime: a failed install stops the others'
+file = 'packages/runtime/src/plugins/install.ts'
+find = '        else failed += 1;'
+replace = '        else return yield* new ExitWith({ code: ExitCode.failure });'
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'installs the other plugins when one cannot be, names that one and exits 1, and says nothing is to install when none lists a package' }
+
+[[mutant]]
+id = 'runtime: install exits 0 after a failed install'
+file = 'packages/runtime/src/plugins/install.ts'
+find = 'if (failed > 0) return yield* new ExitWith({ code: ExitCode.failure });'
+replace = ''
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'installs the other plugins when one cannot be, names that one and exits 1, and says nothing is to install when none lists a package' }
+
+[[mutant]]
+id = 'runtime: install runs in a folder that lists no package'
+file = 'packages/runtime/src/plugins/install.ts'
+find = '} else if (folder.lists.success) {'
+replace = '} else {'
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'installs the other plugins when one cannot be, names that one and exits 1, and says nothing is to install when none lists a package' }
+
+[[mutant]]
+id = 'runtime: install does not name a folder whose package.json cannot be read'
+file = 'packages/runtime/src/plugins/install.ts'
+find = 'yield* Console.error(`${folder.folder}: ${folder.lists.failure}`);'
+replace = ''
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'does not run the install script of a package, and names a folder whose package.json cannot be read' }
+
+[[mutant]]
+id = 'runtime: pico plugins install runs the check'
+file = 'packages/runtime/src/main.ts'
+find = 'plugins: { check, install },'
+replace = 'plugins: { check, install: check },'
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = "installs what a plugin lists with the release's Bun and no other on the PATH, which turns the plugin on at the next start, and a second run changes nothing" }
+
+[[mutant]]
+id = "runtime: check lets a plugin take the package of pico's own plugin that the daemon brings"
+file = 'packages/daemon/src/user-plugins.ts'
+find = 'builtin: builtinPackages'
+replace = 'builtin: []'
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'lists the plugins that a start would turn off, with exit 1, runs no plugin, and leaves nothing in the home but an empty cache/check' }

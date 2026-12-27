@@ -30,7 +30,7 @@ const failureCode = (failure: unknown) =>
           ? ExitCode.startRefused
           : ExitCode.failure;
 
-const reason = (failure: unknown) =>
+export const reason = (failure: unknown) =>
   failure instanceof Host.BadConfig
     ? `${failure.file}: ${failure.message}`
     : failure instanceof Error

@@ -3,10 +3,12 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Result from "effect/Result";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Stream from "effect/Stream";
 import { endsWithParent } from "@usepico/page-build/ends-with-parent";
 import { isPackageName } from "../package-name.ts";
+import { parsedJson } from "../parsed-json.ts";
 import type { UserPlugin } from "./user-folders.ts";
 
 // For all checks together, so that however many hang, the start stays far inside the time
@@ -105,16 +107,46 @@ const firstOwn = (errors: ReadonlyArray<Diagnostic>, release: string, dir: strin
 // do not have.
 const notInPico = /^Module '(.+)' was resolved to '.*\/no-such-module\.d\.in-pico\.ts'/u;
 
-const described = ({ file, at, code, message }: Diagnostic, folder: string) => {
-  const [, lacking] = notInPico.exec(message) ?? [];
-  if (lacking !== undefined) {
-    const owner = lacking.startsWith("effect/") ? "pico's effect" : "pico";
-    return `${file}:${at}: ${owner} has no module '${lacking}' (${code})`;
-  }
-  const missing = missingPackage(code, message);
-  const hint = missing === undefined ? "" : `; run \`npm install ${missing}\` in ${folder}`;
-  return `${file}:${at}: ${message} (${code})${hint}`;
-};
+const dependencyFields = [
+  "dependencies",
+  "devDependencies",
+  "optionalDependencies",
+  "peerDependencies",
+];
+
+const listsPackage = (dir: string, name: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(`${dir}/package.json`)).pipe(
+    Effect.map((text) => {
+      const manifest = parsedJson(text);
+      return (
+        Result.isSuccess(manifest) &&
+        typeof manifest.success === "object" &&
+        manifest.success !== null &&
+        dependencyFields.some((field) => {
+          const listed: unknown = Reflect.get(manifest.success as object, field);
+          return typeof listed === "object" && listed !== null && Object.hasOwn(listed, name);
+        })
+      );
+    }),
+    Effect.orElseSucceed(() => false),
+  );
+
+const installHint = (check: Check, missing: string) =>
+  Effect.map(listsPackage(check.plugin.dir, missing), (listed) =>
+    listed ? "; run `pico plugins install`" : `; run \`npm install ${missing}\` in ${check.folder}`,
+  );
+
+const described = ({ file, at, code, message }: Diagnostic, check: Check) =>
+  Effect.gen(function* () {
+    const [, lacking] = notInPico.exec(message) ?? [];
+    if (lacking !== undefined) {
+      const owner = lacking.startsWith("effect/") ? "pico's effect" : "pico";
+      return `${file}:${at}: ${owner} has no module '${lacking}' (${code})`;
+    }
+    const missing = missingPackage(code, message);
+    const hint = missing === undefined ? "" : yield* installHint(check, missing);
+    return `${file}:${at}: ${message} (${code})${hint}`;
+  });
 
 const configOf = (release: string, { main, ui }: UserPlugin) =>
   JSON.stringify({
@@ -142,7 +174,7 @@ const problemOf = (tsc: string, config: string, release: string, check: Check) =
     if (status.code === 0) return undefined;
     const errors = diagnostics(out);
     const first = yield* firstOwn(errors, release, check.plugin.dir);
-    if (first !== undefined) return described(first, check.folder);
+    if (first !== undefined) return yield* described(first, check);
     if (errors.length > 0) return undefined;
     const [said = `tsc exited with code ${status.code}`] = `${out}\n${err}`
       .split("\n")
@@ -156,13 +188,13 @@ const problemOf = (tsc: string, config: string, release: string, check: Check) =
   );
 
 // Each folder whose plugin has a type error against the release's effect and packages, with the first
-// one, or with why its check gave no answer.
-export const typeProblems = (home: string, release: string, checks: ReadonlyArray<Check>) =>
+// one, or with why its check gave no answer. dir is emptied and removed again, so it must be the
+// caller's own.
+export const typeProblems = (dir: string, release: string, checks: ReadonlyArray<Check>) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const root = yield* fs.realPath(release);
     const tsc = yield* nativeTsc(root);
-    const dir = `${home}/cache/type-check`;
     const emptied = fs.remove(dir, { recursive: true, force: true });
     yield* Effect.acquireRelease(
       Effect.andThen(emptied, fs.makeDirectory(dir, { recursive: true })),

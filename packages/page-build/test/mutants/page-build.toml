@@ -308,3 +308,10 @@ file = 'packages/page-build/src/bundle.ts'
 find = 'versions.get(file) === (await versionOf(file))'
 replace = 'true'
 catcher = { test = 'packages/page-build/src/build.test.ts', title = "is in the page of the next start, whichever text this one got" }
+
+[[mutant]]
+id = 'page-build: a check builds its page beside its own directory'
+file = 'packages/page-build/src/index.ts'
+find = 'out: `${yield* fs.realPath(options.dir)}/build`'
+replace = 'out: `${yield* fs.realPath(options.dir)}/../build`'
+catcher = { test = 'packages/host/src/check.test.ts', title = 'names the plugins a start turns off with the reason the start gives, and only them, runs none of their code and writes nothing the start reads' }

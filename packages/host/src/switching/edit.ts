@@ -148,11 +148,15 @@ const withChange = (parsed: Record<string, unknown>, pkg: string, on: boolean) =
 // the first package after which the text would say anything but the wanted change.
 export const setEnabled = (
   text: string,
+  parsedText: Record<string, unknown>,
   changes: Readonly<Record<string, boolean>>,
 ): Result.Result<string, string> => {
   let current = text;
-  let wanted = parse(text) ?? {};
+  let wanted = parsedText;
   for (const [pkg, on] of Object.entries(changes)) {
+    const plugins = isTable(wanted.plugins) ? wanted.plugins : {};
+    const table = plugins[pkg];
+    if (isTable(table) && table.enabled === on) continue;
     wanted = withChange(wanted, pkg, on);
     const edited = setOne(current, pkg, on);
     const read = edited === undefined ? undefined : parse(edited);

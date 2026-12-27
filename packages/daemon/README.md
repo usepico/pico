@@ -2,7 +2,7 @@
 
 Runs pico on one home from the release it is in: holds the home's lock, starts the plugins through `@usepico/host`, and exits with a code `pico-launcher` acts on.
 
-Owns: the `pico/daemon` plugin and its `plugins`, `switch` and `switches` actions, the line `pico-daemon ready` it prints once the plugins have started, and `state/daemon.lock` and `state/start-refused.json` in the home, and exit code 79.
+Owns: the `pico/daemon` plugin, the line `pico-daemon ready` it prints once the plugins have started, and `state/daemon.lock` and `state/start-refused.json` in the home, and exit code 79.
 
 Rules for other plugins:
 

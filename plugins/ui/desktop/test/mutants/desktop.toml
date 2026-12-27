@@ -1072,8 +1072,8 @@ catcher = { test = 'plugins/ui/desktop/src/next-start.large.test.ts', harness = 
 [[mutant]]
 id = "daemon: pico/daemon/plugins gives up before a slow start is ready"
 file = 'packages/daemon/src/api.ts'
-find = '''timeout: Duration.seconds(90)'''
-replace = '''timeout: Duration.seconds(5)'''
+find = '''const startTimeout = Duration.seconds(90)'''
+replace = '''const startTimeout = Duration.seconds(5)'''
 catcher = { test = 'plugins/ui/desktop/src/page/service/plugin-source.test.ts', title = 'stay as they are while a pico that is not ready yet has no answer, and when it stops without one; a window opened meanwhile then shows those of the last ready start' }
 
 [[mutant]]

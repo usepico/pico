@@ -1,63 +1,22 @@
-import * as BunServices from "@effect/platform-bun/BunServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as PlatformError from "effect/PlatformError";
 import * as Host from "@usepico/host";
-import { Plugin } from "@usepico/kernel-api";
 import {
   chosenOff,
-  counted,
-  fixture,
   on,
-  plain,
   reportOf,
-  requirer,
   statuses,
   tempHome,
   tomlFile,
   writeFile,
   writeToml,
 } from "../../test/host.ts";
-import { manifest, named, plugin } from "../../test/user-plugins.ts";
-
-const notes = {
-  package: "@acme/notes",
-  definition: Plugin.define(Plugin.api("acme/notes", {}), { setup: () => Effect.void }),
-};
-const solo = {
-  package: "solo",
-  definition: Plugin.define(Plugin.api("acme/solo", {}), { setup: () => Effect.void }),
-};
-const shy = {
-  package: "@acme/shy",
-  definition: Plugin.define(Plugin.api("acme/shy", {}), {
-    defaultEnabled: false,
-    setup: () => Effect.void,
-  }),
-};
-const counter = counted();
-const plugins = [counter.plugin, plain, requirer, notes, solo, shy];
-
-const P = plain.package;
-const C = counter.plugin.package;
+import { C, P, plugins, switchingFor, withFs } from "../../test/switching.ts";
 
 const bytesOf = (text: string) => new TextEncoder().encode(text);
-
-const withFs = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem>) =>
-  effect.pipe(Effect.provide(BunServices.layer));
-
-const switchingFor = (
-  home: string,
-  onFile?: (fs: FileSystem.FileSystem) => FileSystem.FileSystem,
-) =>
-  Effect.gen(function* () {
-    const report = yield* reportOf(home, plugins);
-    const fs = yield* FileSystem.FileSystem;
-    return yield* Host.switching(home, report).pipe(
-      Effect.provideService(FileSystem.FileSystem, onFile === undefined ? fs : onFile(fs)),
-    );
-  }).pipe(Effect.provide(BunServices.layer));
 
 const readText = (path: string) =>
   withFs(Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(path)));
@@ -216,6 +175,12 @@ describe("switching plugins in pico.toml", () => {
       after: `[plugins."${P}"]\nfoo = 1\nenabled = false\nbar = 2\n`,
     },
     {
+      case: "an enabled that already has the wanted value, in a form it could not change, while another package changes",
+      before: `plugins."${P}".enabled = false\n`,
+      changes: { [C]: false, [P]: false },
+      after: `plugins."${P}".enabled = false\n\n[plugins."${C}"]\nenabled = false\n`,
+    },
+    {
       case: "a call that changes nothing",
       before: `[plugins."${P}"]\nenabled   =   false\n`,
       changes: { [P]: false },
@@ -267,6 +232,28 @@ describe("switching plugins in pico.toml", () => {
         0xbf,
         ...bytesOf(`[plugins."${P}"]\nenabled = false\n`),
       ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("refuses a pico.toml that starts with two byte order marks, and leaves its bytes", () =>
+    Effect.gen(function* () {
+      const home = yield* tempHome;
+      yield* writeToml(home, "");
+      const before = new Uint8Array([
+        0xef,
+        0xbb,
+        0xbf,
+        0xef,
+        0xbb,
+        0xbf,
+        ...bytesOf(`[plugins."${P}"]\nenabled = true\n`),
+      ]);
+      yield* withFs(
+        Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFile(tomlFile(home), before)),
+      );
+      const answer = yield* refusal((yield* switchingFor(home)).switch({ [P]: false }));
+      expect(answer).toContain(`failed to parse ${tomlFile(home)}`);
+      expect([...(yield* readBytes(tomlFile(home)))]).toEqual([...before]);
     }).pipe(Effect.scoped),
   );
 
@@ -412,6 +399,49 @@ describe("switching plugins in pico.toml", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "lands the change of a call that a client interrupts while its file is being renamed, before the next call reads, and leaves no temporary file",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        yield* writeToml(home, "# c\n");
+        const entered = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+        const run = Effect.runPromiseWith(yield* Effect.context<never>());
+        const enter = entered.resolve;
+        const released = release.promise;
+        let held = false;
+        const switching = yield* switchingFor(home, (fs) => ({
+          ...fs,
+          // A rename the operating system goes on with after its caller was interrupted.
+          rename: (from, to) => {
+            if (held) return fs.rename(from, to);
+            held = true;
+            return Effect.promise(async () => {
+              enter();
+              await released;
+              await run(fs.rename(from, to));
+            });
+          },
+        }));
+        const first = yield* Effect.forkChild(switching.switch({ [P]: false }));
+        yield* Effect.promise(() => entered.promise);
+        yield* Effect.forkChild(Fiber.interrupt(first));
+        const second = yield* Effect.forkChild(switching.switch({ [C]: false }));
+        yield* Effect.promise(() => Bun.sleep(150));
+        release.resolve();
+        yield* Fiber.join(second);
+        yield* Effect.promise(() => Bun.sleep(50));
+        const toml = yield* readText(tomlFile(home));
+        expect(toml).toContain(`[plugins."${P}"]\nenabled = false`);
+        expect(toml).toContain(`[plugins."${C}"]\nenabled = false`);
+        const files = yield* withFs(
+          Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readDirectory(`${home}/user`)),
+        );
+        expect(files).toEqual(["pico.toml"]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("answers a failed write with its reason and leaves no temporary file", () =>
     Effect.gen(function* () {
       const home = yield* tempHome;
@@ -436,148 +466,6 @@ describe("switching plugins in pico.toml", () => {
       );
       expect(files).toEqual(["pico.toml"]);
       expect(yield* readText(tomlFile(home))).toBe("# c\n");
-    }).pipe(Effect.scoped),
-  );
-});
-
-describe("switches", () => {
-  it.effect(
-    "name the plugins each one requires, null for what did not load, and the name of one of pico's own that pico.toml turned off",
-    () =>
-      Effect.gen(function* () {
-        const home = yield* tempHome;
-        const own = `${home}/release/quiet`;
-        yield* writeFile(
-          `${own}/package.json`,
-          '{"name": "@usepico/quiet", "exports": {".": "index.ts"}}',
-        );
-        yield* writeFile(
-          `${own}/index.ts`,
-          named("pico/quiet").replace(
-            'await Bun.write(new URL("./imported", import.meta.url), "");\n',
-            "",
-          ),
-        );
-        yield* writeToml(home, `[plugins."@usepico/quiet"]\nenabled = false\n`);
-        const report = yield* reportOf(home, plugins, { quiet: own });
-        const switching = yield* Host.switching(home, report).pipe(
-          Effect.provide(BunServices.layer),
-        );
-        expect(yield* switching.switches).toStrictEqual([
-          {
-            package: "@acme/notes",
-            name: "acme/notes",
-            requires: [],
-            enabled: true,
-            enabledAtStart: true,
-          },
-          {
-            package: "@acme/shy",
-            name: "acme/shy",
-            requires: [],
-            enabled: false,
-            enabledAtStart: false,
-          },
-          {
-            package: "@usepico/quiet",
-            name: "pico/quiet",
-            requires: undefined,
-            enabled: false,
-            enabledAtStart: false,
-          },
-          { package: C, name: "test/counted", requires: [], enabled: true, enabledAtStart: true },
-          { package: P, name: "test/plain", requires: [], enabled: true, enabledAtStart: true },
-          {
-            package: requirer.package,
-            name: "test/requirer",
-            requires: ["test/counted"],
-            enabled: true,
-            enabledAtStart: true,
-          },
-          { package: "solo", name: "acme/solo", requires: [], enabled: true, enabledAtStart: true },
-        ]);
-        expect(report.plugins.find((row) => row.package === "@usepico/quiet")?.name).toBe(
-          "pico/quiet",
-        );
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "answer one row for a package that a user's folder and pico's own plugin share, the loaded one",
-    () =>
-      Effect.gen(function* () {
-        const home = yield* tempHome;
-        const own = `${home}/release/quiet`;
-        yield* writeFile(
-          `${own}/package.json`,
-          '{"name": "@usepico/quiet", "exports": {".": "index.ts"}}',
-        );
-        yield* writeFile(
-          `${own}/index.ts`,
-          named("pico/quiet").replace(
-            'await Bun.write(new URL("./imported", import.meta.url), "");\n',
-            "",
-          ),
-        );
-        yield* plugin(home, "impostor", {
-          "package.json": manifest("@usepico/quiet"),
-          "index.ts": named("acme/impostor"),
-        });
-        const report = yield* reportOf(home, [], { quiet: own });
-        expect(report.switches).toStrictEqual([
-          {
-            package: "@usepico/quiet",
-            name: "pico/quiet",
-            requires: [],
-            defaultEnabled: true,
-            enabledAtStart: true,
-          },
-        ]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "count a plugin that is off by default as off until pico.toml enables it, and a bad enabled as off",
-    () =>
-      Effect.gen(function* () {
-        const home = yield* tempHome;
-        const switching = yield* switchingFor(home);
-        const enabled = () =>
-          Effect.map(switching.switches, (rows) =>
-            Object.fromEntries(rows.map((row) => [row.package, row.enabled])),
-          );
-        expect((yield* enabled())["@acme/shy"]).toBe(false);
-        yield* writeToml(
-          home,
-          `[plugins."@acme/shy"]\nenabled = true\n[plugins."${P}"]\nenabled = "yes"\n`,
-        );
-        expect(yield* enabled()).toMatchObject({ "@acme/shy": true, [P]: false });
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect("fail with BadConfig when pico.toml does not parse now", () =>
-    Effect.gen(function* () {
-      const home = yield* tempHome;
-      const switching = yield* switchingFor(home);
-      yield* writeToml(home, "[");
-      const error = yield* Effect.flip(switching.switches);
-      expect(error._tag).toBe("BadConfig");
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("tell a plugin that was off at the start for a problem from a choice", () =>
-    Effect.gen(function* () {
-      const home = yield* tempHome;
-      const report = yield* reportOf(home, [], { boom: fixture("plugin-boom") });
-      expect(report.switches).toStrictEqual([
-        {
-          package: "@acme/plugin-boom",
-          name: undefined,
-          requires: undefined,
-          defaultEnabled: true,
-          enabledAtStart: true,
-        },
-      ]);
     }).pipe(Effect.scoped),
   );
 });

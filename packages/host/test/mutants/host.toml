@@ -524,8 +524,8 @@ catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "ref
 [[mutant]]
 id = 'host: two calls at once are not one after the other'
 file = 'packages/host/src/switching/switching.ts'
-find = 'oneAtATime.withPermits(1)(apply(changes))'
-replace = 'apply(changes)'
+find = 'oneAtATime.withPermits(1)(Effect.uninterruptible(apply(changes)))'
+replace = 'Effect.uninterruptible(apply(changes))'
 catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "lands both of two calls made at the same time" }
 
 [[mutant]]
@@ -561,15 +561,15 @@ catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "cha
 [[mutant]]
 id = 'host: the byte order mark is dropped'
 file = 'packages/host/src/switching/switching.ts'
-find = 'out.set(hasBom ? bom : [], 0);'
-replace = 'out.set([], 0);'
+find = 'fatal: true, ignoreBOM: true'
+replace = 'fatal: true, ignoreBOM: false'
 catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "keeps a UTF-8 byte order mark" }
 
 [[mutant]]
 id = 'host: bytes that are not UTF-8 are decoded leniently'
 file = 'packages/host/src/switching/switching.ts'
-find = '{ fatal: true }'
-replace = '{ fatal: false }'
+find = 'fatal: true,'
+replace = 'fatal: false,'
 catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "refuses a pico.toml that is not UTF-8, naming it, and leaves its bytes" }
 
 [[mutant]]
@@ -623,14 +623,14 @@ id = "host: a plugin of pico's own that did not load has no name"
 file = 'packages/host/src/report.ts'
 find = 'const nameOfUnloaded = (pkg: string) => (own.has(pkg) ? nameOfOwn(pkg) : undefined);'
 replace = 'const nameOfUnloaded = (_pkg: string) => undefined;'
-catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "name the plugins each one requires, null for what did not load, and the name of one of pico's own that pico.toml turned off" }
+catcher = { test = 'packages/host/src/switching/switches.test.ts', title = "name the plugins each one requires, null for what did not load, and the name of one of pico's own that pico.toml turned off" }
 
 [[mutant]]
 id = 'host: a plugin is listed without its requirements'
 file = 'packages/host/src/report.ts'
 find = 'requires: plugin.definition.requires.map((api) => api.name),'
 replace = 'requires: [],'
-catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "name the plugins each one requires, null for what did not load, and the name of one of pico's own that pico.toml turned off" }
+catcher = { test = 'packages/host/src/switching/switches.test.ts', title = "name the plugins each one requires, null for what did not load, and the name of one of pico's own that pico.toml turned off" }
 
 [[mutant]]
 id = 'host: a package of two plugins answers the one that did not load'
@@ -641,7 +641,7 @@ find = '''
 replace = '''
       for (const { plugin } of plan.plugins.filter(({ plugin }) => !known.has(plugin.package)))
 '''
-catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "answer one row for a package that a user's folder and pico's own plugin share, the loaded one" }
+catcher = { test = 'packages/host/src/switching/switches.test.ts', title = "answer one row for a package that a user's folder and pico's own plugin share, the loaded one" }
 
 [[mutant]]
 id = 'host: the default of a plugin that did not load counts as off'
@@ -652,7 +652,7 @@ find = '''
 replace = '''
           defaultEnabled: false,
 '''
-catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "tell a plugin that was off at the start for a problem from a choice" }
+catcher = { test = 'packages/host/src/switching/switches.test.ts', title = "tell a plugin that was off at the start for a problem from a choice" }
 
 [[mutant]]
 id = 'host: a bad enabled counts as on'
@@ -663,4 +663,18 @@ find = '''
 replace = '''
   if (Result.isFailure(onOff)) return undefined;
 '''
-catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "count a plugin that is off by default as off until pico.toml enables it, and a bad enabled as off" }
+catcher = { test = 'packages/host/src/switching/switches.test.ts', title = "count a plugin that is off by default as off until pico.toml enables it, and a bad enabled as off" }
+
+[[mutant]]
+id = 'host: a call that a client interrupts frees its turn before its rename is done'
+file = 'packages/host/src/switching/switching.ts'
+find = 'oneAtATime.withPermits(1)(Effect.uninterruptible(apply(changes)))'
+replace = 'oneAtATime.withPermits(1)(apply(changes))'
+catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "lands the change of a call that a client interrupts while its file is being renamed, before the next call reads, and leaves no temporary file" }
+
+[[mutant]]
+id = 'host: an enabled that already has the wanted value is edited anyway'
+file = 'packages/host/src/switching/edit.ts'
+find = 'if (isTable(table) && table.enabled === on) continue;'
+replace = ''
+catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "writes only the enabled lines of each pico.toml here" }

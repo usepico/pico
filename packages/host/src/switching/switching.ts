@@ -1,3 +1,4 @@
+import * as Toml from "effect/encoding/Toml";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -35,8 +36,6 @@ const maxLinks = 40;
 
 // Two calls at once each read the file after the other's rename.
 const oneAtATime = Semaphore.makeUnsafe(1);
-
-const bom = [0xef, 0xbb, 0xbf];
 
 export const switching = (home: string, report: Report["Service"]) =>
   Effect.gen(function* () {
@@ -76,24 +75,23 @@ export const switching = (home: string, report: Report["Service"]) =>
           ),
           Effect.catch((error) => refuse(`failed to read ${file}: ${error.message}`)),
         );
-        const hasBom = bom.every((byte, index) => bytes[index] === byte);
         const decoded = yield* Effect.try({
-          try: () => new TextDecoder("utf-8", { fatal: true }).decode(bytes.slice(hasBom ? 3 : 0)),
+          try: () => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
           catch: () => new SwitchRefused({ message: `${file} is not valid UTF-8` }),
         });
         const parsed = parsedToml(file, decoded);
         if (Result.isFailure(parsed))
           return yield* refuse(`failed to parse ${file}: ${parsed.failure.message}`);
-        const edited = setEnabled(decoded, changes);
+        const raw = Toml.parse(decoded);
+        if (Result.isFailure(raw))
+          return yield* refuse(`failed to parse ${file}: ${raw.failure.message}`);
+        const edited = setEnabled(decoded, raw.success, changes);
         if (Result.isFailure(edited))
           return yield* refuse(
             `cannot change enabled for "${edited.failure}" in ${file}; edit the file by hand`,
           );
         if (edited.success === decoded) return;
-        const text = new TextEncoder().encode(edited.success);
-        const out = new Uint8Array(text.length + (hasBom ? 3 : 0));
-        out.set(hasBom ? bom : [], 0);
-        out.set(text, hasBom ? 3 : 0);
+        const out = new TextEncoder().encode(edited.success);
         const mode = stat._tag === "Some" ? stat.value.mode & 0o7777 : 0o600;
         const partial = `${path.dirname(target)}/.${path.basename(target)}.${crypto.randomUUID()}.tmp`;
         yield* Effect.gen(function* () {
@@ -116,6 +114,8 @@ export const switching = (home: string, report: Report["Service"]) =>
             enabled: isChosenOn(toml.plugins.get(one.package) ?? {}, defaultEnabled),
           })),
       ),
-      switch: (changes) => oneAtATime.withPermits(1)(apply(changes)),
+      // Once it holds the permit the call runs to its end: an interrupt would free the permit while a rename may
+      // still land over a later call's.
+      switch: (changes) => oneAtATime.withPermits(1)(Effect.uninterruptible(apply(changes))),
     } satisfies Switching;
   });

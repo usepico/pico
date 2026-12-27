@@ -509,7 +509,7 @@ impl Launcher {
             Next::RespawnNow => self.spawn(false),
             Next::RespawnRestricted => {
                 self.output.note(format!(
-                    "pico-launcher: {version} (pid {pid}) refused its start; starting it again with only pico's own plugins"
+                    "pico-launcher: {version} (pid {pid}) refused its start; starting again"
                 ));
                 self.spawn(true)
             }

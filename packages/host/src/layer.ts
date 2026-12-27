@@ -5,6 +5,7 @@ import type * as Path from "effect/Path";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Result from "effect/Result";
 import * as Kernel from "@usepico/kernel";
+import type { StartProblem } from "@usepico/kernel-api";
 import { buildPage, type PageFailed, type PagePlugin } from "@usepico/page-build";
 import type { BadConfig } from "./bad-config.ts";
 import { dataDir, userDir } from "./home.ts";
@@ -54,6 +55,7 @@ export const layer = (options: {
   readonly plugins: ReadonlyArray<HostPlugin>;
   // Why the plugins in the home's user/plugins/ are off, when none of them is to load.
   readonly userPluginsOff?: string;
+  readonly refuseStart?: (problems: ReadonlyArray<StartProblem>) => Effect.Effect<void>;
 }): Layer.Layer<
   Kernel.PluginStatuses | Kernel.ActionTable | Report,
   BadConfig | PageFailed,
@@ -162,7 +164,13 @@ export const layer = (options: {
       );
       return Layer.provideMerge(
         reportLayer({ page: checked.page, plan, started, own: ownPackages }),
-        Kernel.layer({ plugins: [...started.values()] }),
+        Kernel.layer({
+          plugins: [...started.values()],
+          onBootStep: (step) =>
+            step._tag === "Refused" && options.refuseStart !== undefined
+              ? options.refuseStart(step.problems)
+              : Effect.void,
+        }),
       );
     }),
   );

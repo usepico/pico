@@ -169,6 +169,7 @@ export const booted = (
     readonly own?: Readonly<Record<string, string>>;
     readonly tsc?: string;
     readonly userPluginsOff?: string;
+    readonly refuseStart?: NonNullable<Parameters<typeof Host.layer>[0]["refuseStart"]>;
   } = {},
 ) =>
   Effect.flatMap(releaseWith(options.own ?? {}, options.tsc), (release) =>
@@ -180,6 +181,7 @@ export const booted = (
         version: "test",
         plugins,
         ...(options.userPluginsOff === undefined ? {} : { userPluginsOff: options.userPluginsOff }),
+        ...(options.refuseStart === undefined ? {} : { refuseStart: options.refuseStart }),
       }),
     ),
   ).pipe(Effect.provide(BunServices.layer));

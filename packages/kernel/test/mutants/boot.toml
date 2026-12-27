@@ -344,9 +344,16 @@ catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'that ends,
 [[mutant]]
 id = 'kernel: a problem found by start-check does not refuse the start'
 file = 'packages/kernel/src/boot/boot.ts'
-find = 'if (problems.length > 0) return yield* Effect.die(new StartRefused({ problems }));'
+find = 'return yield* Effect.die(new StartRefused({ problems }));'
 replace = ''
 catcher = { test = 'packages/kernel/src/boot/start-check.test.ts', title = 'refuses the start with every problem in handler order, runs no started handler and cleans up every setup' }
+
+[[mutant]]
+id = 'kernel: a refused start is not reported as a boot step'
+file = 'packages/kernel/src/boot/boot.ts'
+find = 'yield* onBootStep({ _tag: "Refused", problems });'
+replace = ''
+catcher = { test = 'packages/kernel/src/boot/start-check.test.ts', title = 'reports the refusal before any cleanup, with the problems of every stage, also of a plugin that is set up last' }
 
 [[mutant]]
 id = 'kernel: start-check runs no handler'

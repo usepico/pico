@@ -185,7 +185,10 @@ export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
       registry.handlers(KernelApi.hooks["start-check"].name),
       { problems: [] },
     );
-    if (problems.length > 0) return yield* Effect.die(new StartRefused({ problems }));
+    if (problems.length > 0) {
+      yield* onBootStep({ _tag: "Refused", problems });
+      return yield* Effect.die(new StartRefused({ problems }));
+    }
     yield* onBootStep({ _tag: "Started" });
     yield* runHook(
       {

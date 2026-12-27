@@ -69,12 +69,25 @@ describe("the problems a refused start hands to the restricted start", () => {
     }).pipe(Effect.provide(BunFileSystem.layer), Effect.scoped),
   );
 
-  it.effect("are readable by the owner only", () =>
-    Effect.gen(function* () {
-      const dir = yield* home;
-      const fs = yield* FileSystem.FileSystem;
-      yield* writeRefusal(dir, [problem("a is wrong")]);
-      expect((yield* fs.stat(`${dir}/state/start-refused.json`)).mode & 0o777).toBe(0o600);
-    }).pipe(Effect.provide(BunFileSystem.layer), Effect.scoped),
+  it.effect(
+    "are readable and writable by the owner only, under a umask that takes owner bits, also when written in place over an older file",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* home;
+        const fs = yield* FileSystem.FileSystem;
+        const file = `${dir}/state/start-refused.json`;
+        yield* fs.makeDirectory(`${dir}/state`);
+        const umask = process.umask(0o277);
+        yield* writeRefusal(dir, [problem("a is wrong")]).pipe(
+          Effect.ensuring(Effect.sync(() => process.umask(umask))),
+        );
+        expect((yield* fs.stat(file)).mode & 0o777).toBe(0o600);
+        yield* fs.chmod(file, 0o644);
+        yield* fs.chmod(`${dir}/state`, 0o555);
+        yield* writeRefusal(dir, [problem("b is wrong")]);
+        yield* fs.chmod(`${dir}/state`, 0o755);
+        expect((yield* fs.stat(file)).mode & 0o777).toBe(0o600);
+        expect(yield* reasonAfter(dir)).toContain("b is wrong");
+      }).pipe(Effect.provide(BunFileSystem.layer), Effect.scoped),
   );
 });

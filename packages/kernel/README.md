@@ -2,7 +2,7 @@
 
 Runs plugins: sets them up in `requires` order, registers their actions and hook handlers, and runs each call and hook under its timeout.
 
-Owns: the call chain, each plugin's on or off status with its reason, the default timeouts of setups, calls and hook handlers.
+Owns: the call chain, each plugin's on or off status with its reason, and the default timeouts of setups, calls and hook handlers.
 
 Rules for other plugins:
 

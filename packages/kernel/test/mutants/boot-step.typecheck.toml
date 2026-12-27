@@ -1,0 +1,10 @@
+select = ['packages/kernel/**', '!packages/kernel/test/mutants/**']
+
+[[mutant]]
+id = 'kernel: a boot step cannot report a refusal [type]'
+file = 'packages/kernel/src/boot/boot-step.ts'
+find = '| { readonly _tag: "Refused"; readonly problems: ReadonlyArray<StartProblem> }'
+replace = ''
+catcher = { test = 'packages/kernel/test/types/boot-step.type-test.ts', harness = 'typecheck', lines = [
+  'export const refused: Kernel.BootStep = { _tag: "Refused", problems: [] };',
+] }

@@ -84,7 +84,8 @@ export const daemon = (
           homedir,
           release,
           version,
-          plugins: builtins(Effect.asVoid(restart), Deferred.await(started), refuseStart(home, fs)),
+          plugins: builtins(Effect.asVoid(restart), Deferred.await(started)),
+          refuseStart: refuseStart(home, fs),
           ...(userPluginsOff === undefined ? {} : { userPluginsOff }),
         }),
       );

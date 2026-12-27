@@ -32,6 +32,38 @@ const ProbeApi = Plugin.api("test/probe", {
 
 describe("Host.layer", () => {
   it.effect(
+    "hands the problems of a refused start to refuseStart before the plugins are cleaned up, also when the plugin named @usepico/daemon is turned off in pico.toml",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        yield* writeFile(tomlFile(home), '[plugins."@usepico/daemon"]\nenabled = false\n');
+        const events: Array<string> = [];
+        const refuser = Plugin.define(Plugin.api("test/refuser", {}), {
+          setup: () =>
+            Effect.gen(function* () {
+              yield* Effect.addFinalizer(() => Effect.sync(() => events.push("closed")));
+              yield* Hooks.on(
+                KernelApi.hooks["start-check"],
+                ({ problems }) =>
+                  Effect.succeed({
+                    problems: [...problems, { plugins: [], message: "refuser is wrong" }],
+                  }),
+                { stage: "final" },
+              );
+            }),
+        });
+        const exit = yield* Effect.exit(
+          booted(home, [{ package: "@acme/refuser", definition: refuser }], {
+            refuseStart: (problems) =>
+              Effect.sync(() => events.push(...problems.map(({ message }) => message))),
+          }),
+        );
+        expect(Exit.isFailure(exit)).toBe(true);
+        expect(events).toStrictEqual(["refuser is wrong", "closed"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "boots every plugin from a home with no pico.toml, keeps each one's data under data/<package>, and writes no pico.toml, with each data dir readable only by its owner, tightening one that already exists and keeping what it holds",
     () =>
       Effect.gen(function* () {

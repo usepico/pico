@@ -226,7 +226,7 @@ catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-
 id = 'daemon: pico/daemon is missing from the builtins'
 file = 'packages/daemon/src/builtins.ts'
 find = '''
-  { package: "@usepico/daemon", definition: daemonPlugin(restart, started, refuseStart) },
+  { package: "@usepico/daemon", definition: daemonPlugin(restart, started) },
 '''
 replace = ''
 catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "boots an empty home with pico's own plugins: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp" }
@@ -381,9 +381,9 @@ catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = '
 
 [[mutant]]
 id = 'daemon: a refused start hands no problems to the restricted start'
-file = 'packages/daemon/src/restart.ts'
-find = 'value.problems.length > 0 ? refuseStart(value.problems) : Effect.void'
-replace = 'Effect.void'
+file = 'packages/daemon/src/daemon.ts'
+find = 'refuseStart: refuseStart(home, fs),'
+replace = ''
 catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = 'vitest-large', title = "runs again with only pico's own plugins, which lists the user plugins as off with the problem, loads none of them, and a restart after the fix starts them all, without a second restricted start" }
 
 [[mutant]]
@@ -403,16 +403,23 @@ catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = '
 [[mutant]]
 id = 'daemon: a newer refusal is not written in place when the state directory takes no new file'
 file = 'packages/daemon/src/start-refused.ts'
-find = 'Effect.catch(() => fs.writeFileString(file, text)),'
+find = 'Effect.catch(() => Effect.andThen(fs.writeFileString(file, text), fs.chmod(file, 0o600))),'
 replace = 'Effect.catch(() => Effect.void),'
 catcher = { test = 'packages/daemon/src/start-refused.test.ts', title = "replace an older refusal even when the state directory takes no new file" }
 
 [[mutant]]
 id = 'daemon: the refusal file takes the umask mode'
 file = 'packages/daemon/src/start-refused.ts'
-find = 'text, { mode: 0o600 }'
-replace = 'text'
-catcher = { test = 'packages/daemon/src/start-refused.test.ts', title = "are readable by the owner only" }
+find = 'yield* fs.chmod(partial, 0o600);'
+replace = ''
+catcher = { test = 'packages/daemon/src/start-refused.test.ts', title = "are readable and writable by the owner only, under a umask that takes owner bits, also when written in place over an older file" }
+
+[[mutant]]
+id = 'daemon: a refusal written in place keeps the mode of the older file'
+file = 'packages/daemon/src/start-refused.ts'
+find = 'fs.chmod(file, 0o600)'
+replace = 'Effect.void'
+catcher = { test = 'packages/daemon/src/start-refused.test.ts', title = "are readable and writable by the owner only, under a umask that takes owner bits, also when written in place over an older file" }
 
 [[mutant]]
 id = 'daemon: the reason runs the problems together'

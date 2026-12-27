@@ -111,6 +111,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* attach(window, "shelf.png", yield* drawn(quarters(640, 400)));
         yield* typeMessage(window, "hello");
         const tabs = yield* tabTitles(window);
+        // The window never hears that pico made the session: a session it knew would go with its draft.
+        yield* pico.hold("pico/transcript/sessions");
         yield* pico.cutAfter("pico/loop/create");
         yield* promise(() => newPage(window).send.click());
         yield* promise(() => newPage(window).unsent.waitFor());
@@ -137,6 +139,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         expect(home.requests).toHaveLength(0);
         const again = yield* scriptOn(home.home);
 
+        yield* pico.release;
         yield* click(newPage(window).unsent, "Retry");
         yield* promise(() => started(window).getByText(replyTo("hello")).waitFor());
         yield* settled(kept(window), ({ drafts }) => drafts.length === 0);

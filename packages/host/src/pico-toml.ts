@@ -16,11 +16,12 @@ export interface PicoToml {
 export const isTable = (value: unknown): value is Table =>
   Predicate.isObject(value) && !Predicate.isDate(value);
 
-export const parsedToml = (file: string, text: string): Result.Result<PicoToml, BadConfig> => {
+export const picoTomlOf = (
+  file: string,
+  value: Record<string, unknown>,
+): Result.Result<PicoToml, BadConfig> => {
   const bad = (message: string) => Result.fail(new BadConfig({ file, message }));
-  const parsed = Toml.parse(text);
-  if (Result.isFailure(parsed)) return bad(parsed.failure.message);
-  const { plugins = {}, ...rest } = parsed.success;
+  const { plugins = {}, ...rest } = value;
   if (!isTable(plugins))
     return bad(
       `plugins: invalid type: ${Formatter.format(plugins)}, expected a table of one table per plugin package, such as [plugins."@usepico/models"]`,
@@ -32,6 +33,13 @@ export const parsedToml = (file: string, text: string): Result.Result<PicoToml, 
     tables.set(name, table);
   }
   return Result.succeed({ plugins: tables, unknownKeys: Object.keys(rest) });
+};
+
+const parsedToml = (file: string, text: string): Result.Result<PicoToml, BadConfig> => {
+  const parsed = Toml.parse(text);
+  return Result.isFailure(parsed)
+    ? Result.fail(new BadConfig({ file, message: parsed.failure.message }))
+    : picoTomlOf(file, parsed.success);
 };
 
 export const readPicoToml = (file: string) =>

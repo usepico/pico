@@ -554,7 +554,7 @@ catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "cre
 [[mutant]]
 id = 'host: a symlinked pico.toml is replaced by a file'
 file = 'packages/host/src/switching/switching.ts'
-find = 'if (link._tag === "None") return target;'
+find = 'if (Option.isNone(link)) return target;'
 replace = 'return target;'
 catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "changes the target of a symlinked pico.toml and keeps the link, also a dangling one" }
 
@@ -582,7 +582,7 @@ catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "ref
 [[mutant]]
 id = 'host: a pico.toml that does not parse is edited anyway'
 file = 'packages/host/src/switching/switching.ts'
-find = 'if (Result.isFailure(parsed))'
+find = 'if (Result.isFailure(raw))'
 replace = 'if (false)'
 catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "refuses each pico.toml here with its reason, and leaves the file as it was" }
 
@@ -678,3 +678,17 @@ file = 'packages/host/src/switching/edit.ts'
 find = 'if (isTable(table) && table.enabled === on) continue;'
 replace = ''
 catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "writes only the enabled lines of each pico.toml here" }
+
+[[mutant]]
+id = 'host: a link that cannot be read counts as not a link'
+file = 'packages/host/src/switching/switching.ts'
+find = 'Effect.catchIf(isNotALink,'
+replace = 'Effect.catchIf(() => true,'
+catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "refuses, and keeps the link and the file, when reading a link fails for another reason" }
+
+[[mutant]]
+id = 'host: a file whose mode cannot be read is written as a new file'
+file = 'packages/host/src/switching/switching.ts'
+find = 'Effect.catchIf(isNotFound, () => Effect.succeed(Option.none<FileSystem.File.Info>())),'
+replace = 'Effect.catchIf(() => true, () => Effect.succeed(Option.none<FileSystem.File.Info>())),'
+catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "refuses, and leaves the file as it was, when its mode cannot be read" }

@@ -468,4 +468,56 @@ describe("switching plugins in pico.toml", () => {
       expect(yield* readText(tomlFile(home))).toBe("# c\n");
     }).pipe(Effect.scoped),
   );
+
+  const denied = (method: string) =>
+    Effect.fail(
+      PlatformError.systemError({
+        _tag: "PermissionDenied",
+        module: "FileSystem",
+        method,
+        description: "operation not permitted",
+      }),
+    );
+
+  it.effect(
+    "refuses, and keeps the link and the file, when reading a link fails for another reason",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        const before = `[plugins."${P}"]\nenabled = true\n`;
+        yield* writeFile(`${home}/dotfiles/real.toml`, before);
+        yield* withFs(
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            yield* fs.makeDirectory(`${home}/user`, { recursive: true });
+            yield* fs.symlink("../dotfiles/real.toml", tomlFile(home));
+          }),
+        );
+        const switching = yield* switchingFor(home, (fs) => ({
+          ...fs,
+          readLink: () => denied("readLink"),
+        }));
+        const answer = yield* refusal(switching.switch({ [P]: false }));
+        expect(answer).toContain("operation not permitted");
+        const link = yield* withFs(
+          Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readLink(tomlFile(home))),
+        );
+        expect(link).toBe("../dotfiles/real.toml");
+        expect(yield* readText(`${home}/dotfiles/real.toml`)).toBe(before);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("refuses, and leaves the file as it was, when its mode cannot be read", () =>
+    Effect.gen(function* () {
+      const home = yield* tempHome;
+      yield* writeToml(home, "# c\n");
+      const switching = yield* switchingFor(home, (fs) => ({
+        ...fs,
+        stat: () => denied("stat"),
+      }));
+      const answer = yield* refusal(switching.switch({ [P]: false }));
+      expect(answer).toContain("operation not permitted");
+      expect(yield* readText(tomlFile(home))).toBe("# c\n");
+    }).pipe(Effect.scoped),
+  );
 });

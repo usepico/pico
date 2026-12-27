@@ -1,0 +1,121 @@
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
+import type { BadConfig } from "../bad-config.ts";
+import { userDir } from "../home.ts";
+import { parsedToml, readPicoToml } from "../pico-toml.ts";
+import { setEnabled } from "./edit.ts";
+import { isChosenOn } from "../plan.ts";
+import type { Report } from "../report.ts";
+
+export class SwitchRefused extends Schema.TaggedError<
+  SwitchRefused,
+  { readonly brand: unique symbol }
+>()("SwitchRefused", { message: Schema.String }) {}
+
+export interface SwitchRow {
+  readonly package: string;
+  readonly name: string | undefined;
+  readonly requires: ReadonlyArray<string> | undefined;
+  readonly enabled: boolean;
+  readonly enabledAtStart: boolean;
+}
+
+export interface Switching {
+  readonly switches: Effect.Effect<ReadonlyArray<SwitchRow>, BadConfig>;
+  readonly switch: (
+    changes: Readonly<Record<string, boolean>>,
+  ) => Effect.Effect<void, SwitchRefused>;
+}
+
+const maxLinks = 40;
+
+// Two calls at once each read the file after the other's rename.
+const oneAtATime = Semaphore.makeUnsafe(1);
+
+const bom = [0xef, 0xbb, 0xbf];
+
+export const switching = (home: string, report: Report["Service"]) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const file = `${userDir(home)}/pico.toml`;
+    const refuse = (message: string) => Effect.fail(new SwitchRefused({ message }));
+    const failedToWrite = (error: { readonly message: string }) =>
+      refuse(`failed to write ${file}: ${error.message}`);
+
+    // The file a write must change: the end of the chain of links, which may not exist yet.
+    const targetOf = Effect.gen(function* () {
+      let target = file;
+      for (let hops = 0; hops < maxLinks; hops++) {
+        const link = yield* Effect.option(fs.readLink(target));
+        if (link._tag === "None") return target;
+        target = path.resolve(path.dirname(target), link.value);
+      }
+      return yield* refuse(`failed to write ${file}: too many levels of symbolic links`);
+    });
+
+    const apply = (changes: Readonly<Record<string, boolean>>) =>
+      Effect.gen(function* () {
+        const unknown = Object.keys(changes).filter(
+          (pkg) => !report.switches.some((one) => one.package === pkg),
+        );
+        if (unknown.length > 0)
+          return yield* refuse(
+            `no plugin has the package ${unknown.map((pkg) => `"${pkg}"`).join(", ")}`,
+          );
+        const target = yield* targetOf;
+        const stat = yield* Effect.option(fs.stat(target));
+        const bytes = yield* fs.readFile(target).pipe(
+          Effect.catchIf(
+            (error) => error.reason._tag === "NotFound",
+            () => Effect.succeed(new Uint8Array()),
+          ),
+          Effect.catch((error) => refuse(`failed to read ${file}: ${error.message}`)),
+        );
+        const hasBom = bom.every((byte, index) => bytes[index] === byte);
+        const decoded = yield* Effect.try({
+          try: () => new TextDecoder("utf-8", { fatal: true }).decode(bytes.slice(hasBom ? 3 : 0)),
+          catch: () => new SwitchRefused({ message: `${file} is not valid UTF-8` }),
+        });
+        const parsed = parsedToml(file, decoded);
+        if (Result.isFailure(parsed))
+          return yield* refuse(`failed to parse ${file}: ${parsed.failure.message}`);
+        const edited = setEnabled(decoded, changes);
+        if (Result.isFailure(edited))
+          return yield* refuse(
+            `cannot change enabled for "${edited.failure}" in ${file}; edit the file by hand`,
+          );
+        if (edited.success === decoded) return;
+        const text = new TextEncoder().encode(edited.success);
+        const out = new Uint8Array(text.length + (hasBom ? 3 : 0));
+        out.set(hasBom ? bom : [], 0);
+        out.set(text, hasBom ? 3 : 0);
+        const mode = stat._tag === "Some" ? stat.value.mode & 0o7777 : 0o600;
+        const partial = `${path.dirname(target)}/.${path.basename(target)}.${crypto.randomUUID()}.tmp`;
+        yield* Effect.gen(function* () {
+          yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+          yield* fs.writeFile(partial, out, { mode });
+          yield* fs.chmod(partial, mode);
+          yield* fs.rename(partial, target);
+        }).pipe(
+          Effect.tapError(() => fs.remove(partial, { force: true }).pipe(Effect.ignore)),
+          Effect.catch(failedToWrite),
+        );
+      });
+
+    return {
+      switches: Effect.map(
+        Effect.provideService(readPicoToml(file), FileSystem.FileSystem, fs),
+        (toml): ReadonlyArray<SwitchRow> =>
+          report.switches.map(({ defaultEnabled, ...one }) => ({
+            ...one,
+            enabled: isChosenOn(toml.plugins.get(one.package) ?? {}, defaultEnabled),
+          })),
+      ),
+      switch: (changes) => oneAtATime.withPermits(1)(apply(changes)),
+    } satisfies Switching;
+  });

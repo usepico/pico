@@ -118,14 +118,11 @@ export const fold = Plugin.define(FoldApi, {
           run: ({ session, version }) =>
             Effect.gen(function* () {
               const found = yield* store.at(version);
-              const first =
+              const live =
                 found === undefined
-                  ? undefined
-                  : (yield* Actions.call(TranscriptApi.actions.read, {
-                      session: found.session,
-                      limit: 1,
-                    })).entries[0];
-              if (found === undefined || found.anchor < (first?.seq ?? Number.POSITIVE_INFINITY))
+                  ? null
+                  : yield* Actions.call(TranscriptApi.actions.session, { session: found.session });
+              if (found === undefined || live === null)
                 return yield* ActionFailed.failed(`no ledger version ${version}`);
               if (found.invalidated === 1)
                 return yield* ActionFailed.failed(

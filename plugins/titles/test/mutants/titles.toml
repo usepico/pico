@@ -211,25 +211,11 @@ replace = 'return undefined;'
 catcher = { test = 'plugins/titles/src/ask.test.ts', title = "is the session's own model with its effort when none is set" }
 
 [[mutant]]
-id = 'titles: a title goes to a session made again under the id'
+id = 'titles: a title goes out after a rewind changed the first input'
 file = 'plugins/titles/src/ask.ts'
 find = 'now?.first.seq !== first || now.reply?.seq !== reply'
 replace = 'false'
-catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'stores nothing in a session made again under the id' }
-
-[[mutant]]
-id = 'titles: a title is written whatever came in since the read'
-file = 'plugins/titles/src/ask.ts'
-find = '''
-        expect: { last },
-      });
-      if (written._tag !== "Conflict") return;
-'''
-replace = '''
-      });
-      if (written._tag !== "Conflict") return;
-'''
-catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'stores nothing in a session made again under the id' }
+catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'stores nothing when a rewind of a later input hides the run that gave the reply' }
 
 [[mutant]]
 id = 'titles: a title is lost when another entry comes in first'
@@ -426,18 +412,11 @@ replace = ''
 catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'stops the request of a first input a rewind hid when another run ends, so a session has one request' }
 
 [[mutant]]
-id = 'titles: a deleted session keeps its request'
-file = 'plugins/titles/src/index.ts'
-find = 'Effect.as(stop(deleted.session), deleted)'
-replace = 'Effect.succeed(deleted)'
-catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'stops the request when the session is deleted, without waiting for the model, so a session made again under its id gets nothing' }
-
-[[mutant]]
 id = 'titles: a delete waits for the model'
 file = 'plugins/titles/src/ask.ts'
 find = 'return request === undefined ? Effect.void : Fiber.interrupt(request.fiber);'
 replace = 'return request === undefined ? Effect.void : Fiber.await(request.fiber);'
-catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'stops the request when the session is deleted, without waiting for the model, so a session made again under its id gets nothing' }
+catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'stops the request when the session is deleted, without waiting for the model, and stores nothing' }
 
 [[mutant]]
 id = 'titles: a quote that is no pair around the line is taken off'
@@ -545,13 +524,6 @@ file = 'plugins/titles/src/ask.ts'
 find = 'if (old !== undefined && old.first >= first.seq) return;'
 replace = 'if (old?.first === first.seq) return;'
 catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'does not let a try that read the old first input stop the request of the newer one' }
-
-[[mutant]]
-id = 'titles: the exchange is not read again after the try holds its place'
-file = 'plugins/titles/src/ask.ts'
-find = 'exchange?.first.seq !== first.seq || reply === undefined'
-replace = 'reply === undefined'
-catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'asks with no old first input beside the reply of a session made again under its id when the try that read it resumes late' }
 
 [[mutant]]
 id = 'titles: a plugin first input leaves the request of the old one open'

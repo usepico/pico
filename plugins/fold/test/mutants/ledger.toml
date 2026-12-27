@@ -262,18 +262,11 @@ replace = '/^[^\n\v\f\r\u0085]+$/u'
 catcher = { test = 'plugins/fold/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
 
 [[mutant]]
-id = 'ledger: a version of a session with no entries reads'
+id = 'ledger: a version of a deleted session reads'
 file = 'plugins/fold/src/index.ts'
-find = 'found.anchor < (first?.seq ?? Number.POSITIVE_INFINITY)'
-replace = 'found.anchor < (first?.seq ?? 0)'
+find = 'found === undefined || live === null'
+replace = 'found === undefined'
 catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'reads as not found when the start-up sweep fails' }
-
-[[mutant]]
-id = 'ledger: a version older than the session reads'
-file = 'plugins/fold/src/index.ts'
-find = 'found.anchor < (first?.seq ?? Number.POSITIVE_INFINITY)'
-replace = 'first === undefined'
-catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'reads as not found in a session created since under the same id' }
 
 [[mutant]]
 id = 'ledger: the start-up sweep drops versions written after it began'
@@ -374,20 +367,16 @@ catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every reques
 [[mutant]]
 id = "ledger: a version of another session is read against the reader's session"
 file = 'plugins/fold/src/index.ts'
-find = '''
-session: found.session,
-                      limit: 1,'''
-replace = '''
-session,
-                      limit: 1,'''
-catcher = { test = 'plugins/fold/src/read.test.ts', title = 'read a version without a body as its key and summary, a version of a session created before' }
+find = 'actions.session, { session: found.session }'
+replace = 'actions.session, { session }'
+catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'reads as not found when the start-up sweep fails' }
 
 [[mutant]]
 id = "ledger: a version of the reader's session names it"
 file = 'plugins/fold/src/index.ts'
 find = '...(found.session === session ? {} : { session: found.session }),'
 replace = 'session: found.session,'
-catcher = { test = 'plugins/fold/src/read.test.ts', title = 'read a version without a body as its key and summary, a version of a session created before' }
+catcher = { test = 'plugins/fold/src/read.test.ts', title = 'reads as not found when the start-up sweep fails' }
 
 [[mutant]]
 id = 'ledger: the rule leaves out ledger_search'

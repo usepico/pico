@@ -323,11 +323,18 @@ describe("a version of a session deleted while pico/fold was off", () => {
       const dir = yield* tempDir;
       const written = yield* deletedWhileOff(dir);
       const value = yield* withLedger(
-        () => failureOf(Actions.call(read, { session: S1, ...written })),
+        () =>
+          Effect.gen(function* () {
+            yield* create(S2);
+            return [
+              yield* failureOf(Actions.call(read, { session: S1, ...written })),
+              yield* failureOf(Actions.call(read, { session: S2, ...written })),
+            ];
+          }),
         { dir, plugins: [["no-list", listBlocked]] },
       );
       expect({ value, sessions: yield* sessionsIn(dir) }).toStrictEqual({
-        value: "no ledger version 1",
+        value: ["no ledger version 1", "no ledger version 1"],
         sessions: [S1],
       });
     }).pipe(Effect.scoped),

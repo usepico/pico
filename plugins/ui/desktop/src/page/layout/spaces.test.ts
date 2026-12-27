@@ -338,6 +338,25 @@ describe("a Space's sidebar", () => {
   );
 
   it.effect(
+    "closes the menu of its button in a Space with none when the last plugin with a sidebar leaves",
+    () =>
+      Effect.gen(function* () {
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        yield* Queue.offer(lists, plugins);
+        const toggle = toggleIn(container);
+        yield* settled(() => !toggle.hidden);
+        toggle.click();
+        expect(entriesIn(container)).toStrictEqual([todoList, hello]);
+        const menu = container.querySelector<HTMLElement>('[role="menu"]');
+        expect(menu?.matches(":popover-open")).toBe(true);
+        yield* Queue.offer(lists, []);
+        yield* settled(() => toggle.hidden === true);
+        expect(menu?.matches(":popover-open")).toBe(false);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
     "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu",
     () =>
       Effect.gen(function* () {

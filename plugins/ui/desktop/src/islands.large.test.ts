@@ -218,7 +218,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
   );
 
   it.effect(
-    "shows a Space's or a tab's close button on hover or keyboard focus and not after a click, and a Panel's on the hover of its head alone, with a cross on a tab as large as the one on a Space",
+    "shows a Space's or a tab's close button on hover or keyboard focus and not after a click, with the title of a Space clear of it, and a Panel's on the hover of its head alone, with a cross on a tab as large as the one on a Space",
     () =>
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
@@ -289,6 +289,14 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         ];
         expect(tabCross).toBeGreaterThan(0);
         expect(Math.abs(tabCross - spaceCross)).toBeLessThan(0.3);
+        const textEnd = yield* promise(() =>
+          chip.evaluate((title) => {
+            const range = document.createRange();
+            range.selectNodeContents(title);
+            return range.getBoundingClientRect().right;
+          }),
+        );
+        expect(textEnd).toBeLessThanOrEqual((yield* boxOf(closeSpace)).x);
       }).pipe(Effect.scoped),
     120_000,
   );
@@ -338,7 +346,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
   );
 
   it.effect(
-    "gives the close button of a Panel a place of its own beside dockview's menu of tabs, so a click on the menu opens it and closes no Panel",
+    "gives the close button of a Panel a place of its own beside dockview's menu of tabs and the + button of a lone long title, so a click on the menu opens it and closes no Panel, and one on the button closes it",
     () =>
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
@@ -364,6 +372,24 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* promise(() => dropdown.click());
         yield* promise(() => page.locator(".dv-tabs-overflow-container").waitFor());
         expect((yield* panels(window)).length).toBe(2);
+
+        const long = `errand with a title of ${"very ".repeat(40)}long`;
+        yield* agent.add(long);
+        yield* newSpace(window);
+        yield* openFromMenu(window, 0, "acme/todo/list");
+        yield* click(todoList(yield* shownIn(window, 0)), long);
+        yield* settled(panels(window), (shown) => shown[1]?.length === 1);
+        const lone = panel(window, 1);
+        yield* promise(() => lone.locator(".dv-tabs-and-actions-container").hover());
+        const [add, closeLone, group] = [
+          yield* boxOf(lone.getByRole("button", { name: "Open a tab" })),
+          yield* boxOf(lone.getByRole("button", { name: "Close Panel" })),
+          yield* boxOf(lone),
+        ];
+        expect(add.x + add.width).toBeLessThanOrEqual(closeLone.x + 0.5);
+        expect(closeLone.x + closeLone.width).toBeLessThanOrEqual(group.x + group.width + 0.5);
+        yield* promise(() => lone.getByRole("button", { name: "Close Panel" }).click());
+        yield* settled(panels(window), (shown) => shown.length === 1);
       }).pipe(Effect.scoped),
     120_000,
   );

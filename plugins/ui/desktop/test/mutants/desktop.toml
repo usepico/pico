@@ -1202,16 +1202,23 @@ catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vi
 [[mutant]]
 id = 'desktop shell: the ring of the close button of a Space is the ring token'
 file = 'plugins/ui/desktop/src/shell.ts'
-find = '''outline-color: var(--foreground)'''
-replace = '''outline-color: var(--ring)'''
+find = '''.pico-bar *:focus-visible { outline: 2px solid var(--foreground);'''
+replace = '''.pico-bar *:focus-visible { outline: 2px solid var(--ring);'''
 catcher = { test = 'plugins/ui/desktop/src/paint.large.test.ts', harness = 'vitest-large', title = "rings the close button of a Space, focused by keyboard, with 3:1 against the button's own background in each appearance" }
 
 [[mutant]]
-id = 'desktop shell: the close button of a Panel lies over the menu of tabs of dockview'
+id = 'desktop shell: the close button of a Panel has no place of its own in the head'
 file = 'plugins/ui/desktop/src/shell.ts'
-find = ''':has(.dv-tabs-overflow-dropdown-default) .pico-panel-close { position: static; translate: none; }'''
-replace = ''':has(.dv-tabs-overflow-dropdown-default) .pico-panel-close { position: absolute; }'''
-catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "gives the close button of a Panel a place of its own beside dockview's menu of tabs, so a click on the menu opens it and closes no Panel" }
+find = '''.pico-panel-close { opacity: 0; pointer-events: none; }'''
+replace = '''.pico-panel-close { opacity: 0; pointer-events: none; position: absolute; right: 0; }'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "gives the close button of a Panel a place of its own beside dockview's menu of tabs and the + button of a lone long title, so a click on the menu opens it and closes no Panel, and one on the button closes it" }
+
+[[mutant]]
+id = 'desktop shell: the title of a Space runs under its close button'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''.pico-space:has(.pico-space-close) .pico-space-title { padding-right: 28px; }'''
+replace = '''.pico-space:has(.pico-space-close) .pico-space-title { padding-right: 12px; }'''
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "shows a Space's or a tab's close button on hover or keyboard focus and not after a click, with the title of a Space clear of it, and a Panel's on the hover of its head alone, with a cross on a tab as large as the one on a Space" }
 
 [[mutant]]
 id = 'desktop sidebar controls: focus is lost with the name that was a button'

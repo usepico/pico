@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { picoHome } from "@usepico/ui-page/testing";
-import { BuiltApp } from "../test/electron.ts";
+import { BuiltApp, type Window } from "../test/electron.ts";
 import { boxOf, launch, newSpace, panel, panels, promise, settled } from "../test/layout-window.ts";
 import { Fixtures, startPico } from "../test/plugins.ts";
 
@@ -19,6 +19,16 @@ const pixelOf = (png: Buffer) => {
   return [...inflateSync(Buffer.concat(parts)).subarray(1, 4)];
 };
 
+// A hidden window paints no frames under Xvfb, so a screenshot never completes there; macOS paints it hidden.
+const shownOnLinux = ({ app }: Window) =>
+  process.platform === "linux"
+    ? promise(() =>
+        app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows().forEach((each) => each.showInactive()),
+        ),
+      )
+    : Effect.void;
+
 layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
   excludeTestServices: true,
   timeout: "2 minutes",
@@ -32,6 +42,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* startPico(home, serverDir, [ui, todo]);
         const window = yield* launch(home, yield* tempDir);
         const { page } = window;
+        yield* shownOnLinux(window);
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* newSpace(window);
         yield* promise(() => page.getByRole("button", { name: "Space 1", exact: true }).focus());
@@ -73,6 +84,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* startPico(home, serverDir, [ui, todo]);
         const window = yield* launch(home, yield* tempDir);
         const { page } = window;
+        yield* shownOnLinux(window);
         yield* promise(() => page.setViewportSize({ width: 1000, height: 700 }));
         yield* settled(panels(window), (shown) => shown.length === 1);
         const box = yield* boxOf(panel(window, 0));

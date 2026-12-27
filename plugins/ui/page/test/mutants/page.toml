@@ -5,14 +5,14 @@ id = 'page device db: the store lives in memory'
 file = 'plugins/ui/page/src/service/device-db.ts'
 find = 'KeyValueStore.layerSql().pipe('
 replace = 'KeyValueStore.layerMemory.pipe('
-catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows after a quit and relaunch the same Spaces, Panels, sizes, tabs and current Space, and sends pico/server no layout' }
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'shows after a quit and relaunch the same Spaces, Panels, sizes, tabs and current Space, and sends pico/server no layout' }
 
 [[mutant]]
 id = 'page worker: each launch opens a new database'
 file = 'plugins/ui/page/src/worker.ts'
 find = 'dbName: "device.db"'
 replace = 'dbName: `device-${crypto.randomUUID()}.db`'
-catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows after a quit and relaunch the same Spaces, Panels, sizes, tabs and current Space, and sends pico/server no layout' }
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'shows after a quit and relaunch the same Spaces, Panels, sizes, tabs and current Space, and sends pico/server no layout' }
 
 [[mutant]]
 id = 'page daemon: no attempt after the first'

@@ -1088,7 +1088,7 @@ id = "page: the database worker's entry is another module"
 file = 'plugins/ui/page/src/device-db-files.ts'
 find = '''/worker.ts`'''
 replace = '''/element.ts`'''
-catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows after a quit and relaunch the same Spaces, Panels, sizes, tabs and current Space, and sends pico/server no layout' }
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'shows after a quit and relaunch the same Spaces, Panels, sizes, tabs and current Space, and sends pico/server no layout' }
 
 [[mutant]]
 id = "desktop routes: a page whose index.html cannot be read leaves the window blank"

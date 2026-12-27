@@ -232,21 +232,25 @@ describe("the plugins the window runs", () => {
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
         const store = yield* deviceStore;
-        const served = bundles([textA]);
-        const source = listing(served.importBundle);
+        const served = bundles([textA], { [notesText]: { tabs: [] } });
+        const asked: Array<string> = [];
+        const source = listing((text) => {
+          asked.push(text);
+          return served.importBundle(text);
+        });
         source.set([todo(textA), notes]);
         yield* Effect.gen(function* () {
           yield* startServer(home, serverDir, []);
           const { until } = yield* pluginsWith(serverDir, store, source.layer);
           yield* until((plugins) => plugins.length === 2);
         }).pipe(Effect.scoped);
-        served.imported.length = 0;
+        asked.length = 0;
 
         source.set([todo(textA)]);
         yield* startServer(home, serverDir, []);
         const { until } = yield* pluginsWith(serverDir, store, source.layer);
         yield* until((list) => list.length === 1 && loaded("acme/todo", sha256Of(textA))(list));
-        expect(served.imported).not.toContain(notesText);
+        expect(asked).not.toContain(notesText);
       }).pipe(Effect.scoped),
     30_000,
   );

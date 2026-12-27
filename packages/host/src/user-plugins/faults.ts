@@ -1,6 +1,6 @@
 // oxlint-disable import/no-nodejs-modules -- an exit listener cannot wait for an effect, so the record is written with node:fs.
 // @effect-diagnostics-next-line nodeBuiltinImport:off
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -62,6 +62,13 @@ interface Frame {
 
 const location = /:(\d+):\d+\)?$/u;
 
+// Where the path that starts with prefix begins in the text of a frame, if it begins the text or
+// follows an opening parenthesis.
+const pathAt = (body: string, prefix: string): number | undefined => {
+  const start = body.indexOf(prefix);
+  return start === 0 || (start > 1 && body.slice(start - 2, start) === " (") ? start : undefined;
+};
+
 // The innermost frame of the stack that lies in a user plugin's folder, as written in the home or as
 // its real path. A frame is `at path:1:2`, `at f (path:1:2)` or `at async f (path:1:2)`, and a path
 // may hold spaces and parentheses, so the folder is looked for where a path can start. Frames of
@@ -83,16 +90,32 @@ const frameInPlugin = (
     )
     .toSorted((a, b) => b.prefix.length - a.prefix.length);
   for (const line of stack?.split("\n") ?? []) {
+    if (!/^\s*at /u.test(line)) continue;
     const end = location.exec(line);
     if (end === null) continue;
     const body = line.slice(0, end.index).replace(/^\s*at (?:async )?/u, "");
     for (const { prefix, pkg, name } of places) {
-      const start = body.indexOf(prefix);
-      if (start === 0 || (start > 1 && body.slice(start - 2, start) === " ("))
+      const start = pathAt(body, prefix);
+      if (start !== undefined)
         return { package: pkg, at: `${name}/${body.slice(start + prefix.length)}:${end[1]}` };
     }
   }
   return undefined;
+};
+
+// Whether the stack has a frame in a file of the release outside its node_modules: pico's own code.
+const hasFrameOf = (stack: string | undefined, release: string): boolean => {
+  const roots = [`${release}/`, `${realpathSync(release)}/`];
+  return (stack?.split("\n") ?? []).some((line) => {
+    if (!/^\s*at /u.test(line)) return false;
+    const end = location.exec(line);
+    if (end === null) return false;
+    const body = line.slice(0, end.index);
+    return roots.some((root) => {
+      const start = pathAt(body, root);
+      return start !== undefined && !body.slice(start + root.length).includes("node_modules/");
+    });
+  });
 };
 
 interface Faults {
@@ -118,11 +141,12 @@ const named = (error: unknown) =>
 // record.
 export const openFaults = (options: {
   readonly home: string;
+  readonly release: string;
   readonly launcher: string | undefined;
   readonly folders: ReadonlyArray<UserFolder>;
 }) =>
   Effect.gen(function* () {
-    const { home, launcher, folders } = options;
+    const { home, release, launcher, folders } = options;
     if (launcher === undefined || folders.length === 0) return inert;
     const earlier = earlierRecord(home);
     const kept = earlier?.launcher === launcher ? earlier : undefined;
@@ -151,13 +175,21 @@ export const openFaults = (options: {
     const blame = (pkg: string, reason: string): boolean =>
       !record.off.some((off) => off.package === pkg) &&
       save({ launcher, loading: null, off: [...record.off, { package: pkg, reason }] });
+    // A frame in a plugin that is off names nobody: its code does not run, and a file of it that a
+    // loading plugin imports is the loading plugin's doing.
+    const framed = (stack: string | undefined) =>
+      frameInPlugin(
+        stack,
+        folders.filter(({ package: pkg }) => !record.off.some((off) => off.package === pkg)),
+        home,
+      );
     // An end is judged once: an uncaught error and a rejection end with an exit that Bun runs the
     // exit listener for as well.
     let judged = false;
     const onExit = (code: number) => {
       if (judged) return;
       judged = true;
-      const frame = frameInPlugin(new Error().stack, folders, home);
+      const frame = framed(new Error().stack);
       const loading = record.loading;
       const during = loading === null ? "" : ` while ${phaseText(loading.phase)}`;
       const blamed =
@@ -172,15 +204,16 @@ export const openFaults = (options: {
               `process.exit(${code}) was called${during}, and nothing in its stack says by what; if the plugin did, ${fix}`,
             );
       if (blamed) process.exitCode = exitCodes.restart;
+      else if (code === exitCodes.restart) process.exitCode = exitCodes.failure;
     };
-    // An error with a stack and no frame of a user plugin is pico's own or a dependency's: nobody is
-    // named, and the plugin that is loading did not cause it.
+    // An error with a frame of pico's own and none of a user plugin is pico's: nobody is named, and the
+    // plugin that is loading did not cause it. Any other error may still be the loading plugin's.
     const judge = (error: unknown, reason: (text: string, at: string) => string) => {
       judged = true;
       const { stack, text } = named(error);
-      const frame = frameInPlugin(stack, folders, home);
+      const frame = framed(stack);
       if (frame !== undefined) blame(frame.package, reason(text, frame.at));
-      else if (stack !== undefined) save({ ...record, loading: null });
+      else if (hasFrameOf(stack, release)) save({ ...record, loading: null });
     };
     const onThrown = (error: unknown) => {
       if (process.listenerCount("uncaughtException") > 0) return;

@@ -169,18 +169,23 @@ export const booted = (
     readonly own?: Readonly<Record<string, string>>;
     readonly tsc?: string;
     readonly launcher?: string | undefined;
+    readonly onRelease?: ((release: string) => void) | undefined;
   } = {},
 ) =>
   Effect.flatMap(releaseWith(options.own ?? {}, options.tsc), (release) =>
-    Layer.build(
-      Host.layer({
-        home,
-        homedir: options.homedir ?? `${home}/homedir`,
-        release,
-        version: "test",
-        launcher: options.launcher,
-        plugins,
-      }),
+    Effect.sync(() => options.onRelease?.(release)).pipe(
+      Effect.andThen(
+        Layer.build(
+          Host.layer({
+            home,
+            homedir: options.homedir ?? `${home}/homedir`,
+            release,
+            version: "test",
+            launcher: options.launcher,
+            plugins,
+          }),
+        ),
+      ),
     ),
   ).pipe(Effect.provide(BunServices.layer));
 

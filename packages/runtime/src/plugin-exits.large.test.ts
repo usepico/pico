@@ -92,8 +92,9 @@ const timer = setInterval(() => {
 
         yield* folder("timer", later("timer", 'throw new Error("boom");'));
         expect((yield* run("restart")).code).toBe(0);
+        const old = status().launcher?.daemon?.pid;
         yield* writeFile(`${dir}/go-timer`, "");
-        yield* replaced(status().launcher?.daemon?.pid);
+        yield* replaced(old);
         expect(offList((yield* run("start")).stdout)).toEqual([
           "1 plugin is off:",
           expect.stringMatching(

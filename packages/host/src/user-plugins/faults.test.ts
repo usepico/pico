@@ -44,11 +44,12 @@ const start = (
   home: string,
   launcher: string | undefined,
   plugins: ReadonlyArray<Host.HostPlugin> = [],
+  onRelease?: (release: string) => void,
 ) =>
   Effect.gen(function* () {
     const scope = yield* Scope.make();
     yield* Effect.addFinalizer((exit) => Scope.close(scope, exit));
-    const context = yield* Scope.provide(booted(home, plugins, { launcher }), scope);
+    const context = yield* Scope.provide(booted(home, plugins, { launcher, onRelease }), scope);
     return { report: Context.get(context, Host.Report), scope };
   });
 
@@ -238,8 +239,11 @@ const loadingOf = (home: string, pkg: string, phase: string) =>
     }
   }).pipe(Effect.timeout("10 seconds"));
 
-const startedInBackground = (home: string, plugins: ReadonlyArray<Host.HostPlugin> = []) =>
-  Effect.forkScoped(start(home, "77", plugins));
+const startedInBackground = (
+  home: string,
+  plugins: ReadonlyArray<Host.HostPlugin> = [],
+  onRelease?: (release: string) => void,
+) => Effect.forkScoped(start(home, "77", plugins, onRelease));
 
 // What process.exit does to the exit listeners, without ending the test process.
 // Bun keeps an exit code that is set back to undefined, so the code is 0 before and after.
@@ -393,22 +397,28 @@ export default { ...quiet, api: { ...quiet.api, name: "me/orphan" }, requires: [
   );
 
   it.live(
-    "is none after an error with a stack and no frame of a plugin, and stays when the error has no stack",
+    "is none after an error with a frame of pico's own and none of a plugin, and stays after one with no stack or only frames of node and dependencies",
     () =>
       Effect.gen(function* () {
         const home = yield* tempHome;
         yield* alone("uncaughtException");
         const open = yield* gates("slow");
         yield* plugin(home, "slow", gatedSetup("slow"));
-        const fiber = yield* startedInBackground(home);
+        let release = "";
+        const fiber = yield* startedInBackground(home, [], (dir) => (release = dir));
         yield* loadingOf(home, "@me/slow", "setup");
         threw("a string");
         expect((yield* written(home)).loading?.package).toBe("@me/slow");
         expect(exitedWith(1)).toBe(0);
         expect((yield* written(home)).off).toStrictEqual([]);
+        threw(thrownAt("from node", ["    at connect (node:net:1:1)"]));
         threw(
-          thrownAt("pico's own", ["    at run (/opt/pico/release/packages/host/src/layer.ts:5:3)"]),
+          thrownAt("a dependency", [
+            `    at run (${release}/packages/host/node_modules/dep/index.js:5:3)`,
+          ]),
         );
+        expect((yield* written(home)).loading?.package).toBe("@me/slow");
+        threw(thrownAt("pico's own", [`    at run (${release}/packages/host/src/layer.ts:5:3)`]));
         expect(yield* written(home)).toStrictEqual({ loading: null, off: [] });
         open("slow");
         yield* Fiber.join(fiber);
@@ -417,7 +427,74 @@ export default { ...quiet, api: { ...quiet.api, name: "me/orphan" }, requires: [
   );
 });
 
+describe("an exit that no plugin is recorded for", () => {
+  it.live(
+    "does not ask the launcher to start again at once, and the daemon's own restart still does",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        yield* plugin(home, "good");
+        const { scope } = yield* start(home, "77");
+        expect(exitedWith(3)).toBe(1);
+        expect(exitedWith(0)).toBe(0);
+        yield* Scope.close(scope, Exit.void);
+        expect(exitedWith(3)).toBe(0);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.live(
+    "names the plugin that is loading when the frame it shows is in a plugin that is off already",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        yield* plugin(home, "a", {
+          "package.json": manifest("@me/a"),
+          "index.ts": `process.emit("exit", 0);\n${named("me/a")}`,
+        });
+        yield* plugin(home, "b", {
+          "package.json": manifest("@me/b"),
+          "index.ts": `import "../a/index.ts";\n${named("me/b")}`,
+        });
+        yield* earlier(
+          home,
+          record("77", null, [{ package: "@me/a", reason: "it ended pico earlier" }]),
+        );
+        process.exitCode = 0;
+        yield* start(home, "77");
+        process.exitCode = 0;
+        expect((yield* written(home)).off.map((one) => one.package)).toStrictEqual([
+          "@me/a",
+          "@me/b",
+        ]);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+});
+
 describe("a stack frame of a plugin", () => {
+  it.live(
+    "is looked for in lines that start with at, not in the message of the error",
+    () =>
+      Effect.gen(function* () {
+        yield* alone("uncaughtException");
+        const home = yield* tempHome;
+        yield* plugin(home, "good");
+        yield* plugin(home, "bad", {
+          "package.json": manifest("@me/bad"),
+          "index.ts": named("me/bad"),
+        });
+        yield* start(home, "77");
+        threw(
+          thrownAt(`failed (${home}/user/plugins/good/index.ts:1:2)`, [
+            `    at f (${home}/user/plugins/bad/index.ts:3:9)`,
+          ]),
+        );
+        expect((yield* written(home)).off.map((one) => one.package)).toStrictEqual(["@me/bad"]);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
   it.live(
     "names it whatever its folder or the home holds, in each form Bun prints a frame",
     () =>

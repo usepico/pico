@@ -78,6 +78,7 @@ export const layer = (options: {
       if (folders !== undefined) yield* writeEditorTsconfig(home, release);
       const faults = yield* openFaults({
         home,
+        release,
         launcher: options.launcher,
         folders: folders ?? [],
       });

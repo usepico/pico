@@ -144,22 +144,22 @@ catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "sta
 [[mutant]]
 id = 'host: an error with a stack and no plugin frame leaves the loading plugin named'
 file = 'packages/host/src/user-plugins/faults.ts'
-find = 'else if (stack !== undefined) save({ ...record, loading: null });'
+find = 'else if (hasFrameOf(stack, release)) save({ ...record, loading: null });'
 replace = ''
-catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none after an error with a stack and no frame of a plugin, and stays when the error has no stack" }
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none after an error with a frame of pico's own and none of a plugin, and stays after one with no stack or only frames of node and dependencies" }
 
 [[mutant]]
 id = 'host: an exit after an error is judged again'
 file = 'packages/host/src/user-plugins/faults.ts'
 find = 'if (judged) return;'
 replace = ''
-catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none after an error with a stack and no frame of a plugin, and stays when the error has no stack" }
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none after an error with a frame of pico's own and none of a plugin, and stays after one with no stack or only frames of node and dependencies" }
 
 [[mutant]]
 id = 'host: a frame is read only where a path has no space'
 file = 'packages/host/src/user-plugins/faults.ts'
-find = 'start === 0 || (start > 1 && body.slice(start - 2, start) === " (")'
-replace = 'start === 0'
+find = 'return start === 0 || (start > 1 && body.slice(start - 2, start) === " (") ? start : undefined;'
+replace = 'return start === 0 ? start : undefined;'
 catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "names it whatever its folder or the home holds, in each form Bun prints a frame" }
 
 [[mutant]]
@@ -196,3 +196,43 @@ file = 'packages/host/src/load-plugins.ts'
 find = '{ concurrency },'
 replace = '{ concurrency: "unbounded" },'
 catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "names the plugin whose module is loading before its code runs, and the plugin whose setup runs, one plugin at a time, and names none once every setup has ended" }
+
+[[mutant]]
+id = 'host: an exit that no plugin is recorded for keeps the code that restarts at once'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'else if (code === exitCodes.restart) process.exitCode = exitCodes.failure;'
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "does not ask the launcher to start again at once, and the daemon's own restart still does" }
+
+[[mutant]]
+id = 'host: a frame in a plugin that is off names it'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'folders.filter(({ package: pkg }) => !record.off.some((off) => off.package === pkg)),'
+replace = 'folders,'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "names the plugin that is loading when the frame it shows is in a plugin that is off already" }
+
+[[mutant]]
+id = 'host: a line of the message that looks like a frame names a plugin'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = '''
+    if (!/^\s*at /u.test(line)) continue;
+    const end = location.exec(line);
+'''
+replace = '''
+    const end = location.exec(line);
+'''
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is looked for in lines that start with at, not in the message of the error" }
+
+[[mutant]]
+id = 'host: an error with no frame of pico clears the plugin that is loading'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'else if (hasFrameOf(stack, release)) save'
+replace = 'else if (stack !== undefined) save'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none after an error with a frame of pico's own and none of a plugin, and stays after one with no stack or only frames of node and dependencies" }
+
+[[mutant]]
+id = 'host: a frame of a dependency of pico counts as pico'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = '!body.slice(start + root.length).includes("node_modules/")'
+replace = 'true'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none after an error with a frame of pico's own and none of a plugin, and stays after one with no stack or only frames of node and dependencies" }

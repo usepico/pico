@@ -1,4 +1,6 @@
 import type { SessionId } from "@usepico/transcript/api";
+import * as Effect from "effect/Effect";
+import { questionOf } from "./marks.ts";
 import type { Run } from "./periods.ts";
 
 export const spawnText = {
@@ -60,10 +62,7 @@ const runLines = (n: number, { end, reply }: Run): ReadonlyArray<string> => {
         ? [`Run ${n} ended without a reply.`]
         : [`Run ${n} final reply:`, reply];
     case "WaitingForUser":
-      return [
-        `Run ${n} is waiting for the user, so the session has not finished. It goes on when the user answers in that session or when you send the answer with session_send, and it reports again then.`,
-        ...last,
-      ];
+      return [`Run ${n} asked the user and stopped.`, ...last];
     case "Interrupted":
       return [`Run ${n} was interrupted.`, ...last];
     case "Failed":
@@ -84,10 +83,13 @@ export const archivedReport = (child: SessionId, by: "parent" | "child") =>
     ? `Session ${child} was archived before your message reached it, so it did not get the message. Send the message again to unarchive the session and run it.`
     : `Your session was archived before your message reached session ${child}, so ${child} did not get the message and is archived too. Send the message again to unarchive ${child} and run it.`;
 
-export const reportText = (child: SessionId, runs: ReadonlyArray<Run>) =>
+const reportText = (child: SessionId, runs: ReadonlyArray<Run>, waiting: boolean) =>
   [
-    runs.at(-1)?.end._tag === "WaitingForUser"
-      ? `Session ${child} stopped after ${runs.length === 1 ? "1 run" : `${runs.length} runs`} since its last report and is waiting for the user. It has not finished.`
+    waiting
+      ? `Session ${child} stopped after ${runs.length === 1 ? "1 run" : `${runs.length} runs`} since its last report and is waiting for the user. It has not finished. It goes on when the user answers in that session or when you send the answer with session_send, and it reports again then.`
       : `Session ${child} finished ${runs.length === 1 ? "1 run" : `${runs.length} runs`} since its last report.`,
     ...runs.flatMap((run, at) => runLines(at + 1, run)),
   ].join("\n");
+
+export const reportOf = (child: SessionId, runs: ReadonlyArray<Run>) =>
+  Effect.map(questionOf(child), (asked) => reportText(child, runs, asked !== undefined));

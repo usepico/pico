@@ -21,7 +21,7 @@ import {
   deletedReport,
   deletingReport,
   fromParent,
-  reportText,
+  reportOf,
   sendText,
   spawnText,
   subAgentPart,
@@ -142,7 +142,7 @@ export const sessions = Plugin.define(SessionsApi, {
           for (const period of closed) {
             const job = yield* Effect.orDie(store.ensureOpen(child, yield* freshJob, null));
             yield* startJob(row.parent, job);
-            yield* finish(job.job, endStateOf(period.end), reportText(child, period.runs));
+            yield* finish(job.job, endStateOf(period.end), yield* reportOf(child, period.runs));
             yield* Effect.orDie(store.reported(child, period.settled));
           }
           if (open)

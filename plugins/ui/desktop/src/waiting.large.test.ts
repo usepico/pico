@@ -32,8 +32,8 @@ const asked = [
       seen: 2,
     },
   },
-  { kind: "tool-result", data: { call: "c1", failed: false, text: "Asked." } },
   { kind: "wait-for-user", data: {} },
+  { kind: "tool-result", data: { call: "c1", failed: false, text: "Asked." } },
   { kind: "run-end", data: { _tag: "WaitingForUser" } },
 ];
 
@@ -73,7 +73,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(
           yield* promise(() => conversation.getByRole("button", { name: /^Worked for/u }).count()),
         ).toBe(1);
-        yield* promise(() => window.page.screenshot({ path: `${home.dir}/waiting.png` }));
         yield* script("pico/loop/send", {
           session: s1,
           id: "01KDVDNAZ9GMVY4WD7SY5WV002",

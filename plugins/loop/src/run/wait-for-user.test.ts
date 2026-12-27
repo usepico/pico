@@ -131,22 +131,67 @@ describe("pico/loop/wait-for-user", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("goes on and ends Done when the tool did not call it for this input", () =>
-    Effect.gen(function* () {
-      const models = yield* scriptedModels;
-      const entries = yield* asUi(
-        models,
-        Effect.gen(function* () {
-          yield* started;
-          yield* answer(models, replyWith([callOf("c1", "login", { needed: false })]));
-          yield* answer(models, text("Logged in already."));
-          return yield* until(S1, runEnds(1));
-        }),
-        { more: tools },
-      );
-      expect(ends(entries)).toStrictEqual([{ _tag: "Done" }]);
-      expect(kinds(entries)).not.toContain("wait-for-user");
-    }).pipe(Effect.scoped),
+  it.effect(
+    "goes on and ends Done when the tool did not call it for this input, and ends WaitingForUser for an input the same tool waits on",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const entries = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            yield* answer(models, replyWith([callOf("c1", "login", { needed: false })]));
+            yield* answer(models, text("Logged in already."));
+            yield* until(S1, runEnds(1));
+            yield* Actions.call(send, { session: S1, id: I2, text: "log out and in" });
+            yield* answer(models, replyWith([callOf("c2", "login", { needed: true })]));
+            return yield* until(S1, runEnds(2));
+          }),
+          { more: tools },
+        );
+        expect(ends(entries)).toStrictEqual([{ _tag: "Done" }, { _tag: "WaitingForUser" }]);
+        expect(kinds(entries).filter((kind) => kind === "wait-for-user")).toHaveLength(1);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "ends WaitingForUser, not Done, when the wait is written between the decision to end Done and its write",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        let late = false;
+        const racing: typeof transcript = {
+          ...transcript,
+          setup: (settings) =>
+            Effect.map(transcript.setup(settings), (handlers) => ({
+              ...handlers,
+              write: {
+                run: (write, call) =>
+                  Effect.gen(function* () {
+                    if (!late && write.entries.some(({ kind }) => kind === "run-end")) {
+                      late = true;
+                      yield* handlers.write.run(
+                        { session: S1, entries: [{ kind: "wait-for-user", data: {} }] },
+                        call,
+                      );
+                    }
+                    return yield* handlers.write.run(write, call);
+                  }),
+              },
+            })),
+        };
+        const entries = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            yield* answer(models, text("Nothing to ask."));
+            return yield* until(S1, runEnds(1));
+          }),
+          { transcript: racing },
+        );
+        expect(ends(entries)).toStrictEqual([{ _tag: "WaitingForUser" }]);
+        expect(models.seen).toHaveLength(1);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("answers Idle and writes nothing when no run is open", () =>

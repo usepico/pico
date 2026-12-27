@@ -77,12 +77,7 @@ export const settling = ({ store, childrenOf, reportRuns }: Family) => {
   const workOfChild = (child: SessionId, parentEnded: Seq) =>
     Effect.gen(function* () {
       const last = yield* newestRunMark(child);
-      if (
-        last === undefined ||
-        last.end?._tag === "Interrupted" ||
-        (yield* questionOf(child)) !== undefined
-      )
-        return "none";
+      if (last === undefined || last.end?._tag === "Interrupted") return "none";
       if (last.end === undefined) return "going on";
       const work = yield* workOf(child, last.seq);
       if (work !== "cut short") return work;
@@ -93,13 +88,13 @@ export const settling = ({ store, childrenOf, reportRuns }: Family) => {
       const exists = yield* Actions.call(TranscriptApi.actions.session, { session });
       if (exists === null || (yield* newestArchive(session))?.deleting === true)
         return { _tag: "NoSession" } as const;
-      const { closed, open } = periods(yield* marksAfter(session, after));
+      const { closed, ended, open } = periods(yield* marksAfter(session, after));
       const asked = yield* questionOf(session);
       if (asked !== undefined)
         return {
           _tag: "Settled",
           end: { _tag: "WaitingForUser" },
-          reply: closed.flatMap(({ runs }) => runs).find(({ seq }) => seq === asked)?.reply ?? null,
+          reply: ended.find(({ seq }) => seq === asked)?.reply ?? null,
         } as const;
       const last = closed.at(-1);
       if (open || last === undefined) return undefined;

@@ -70,12 +70,12 @@ const row = (type: string, key: string, seqs: ReadonlyArray<Seq>, data: Schema.J
 // assistant row, and its thinking and tool call parts, with each tool call's result, join the
 // steps row of the work since the last row it did not fold. A switch of the model gets a
 // model-switch row; the model entry pico/loop/create writes is no switch, and only it has a key. A
-// run that ended Interrupted or Failed gets a run-end row, and so does one that ended
-// WaitingForUser until a message that is not a notice follows its wait-for-user entry; run-start,
+// run that ended Interrupted or Failed gets a run-end row, and so does the newest run that ended
+// WaitingForUser, until a message that is not a notice follows its wait-for-user entry; run-start,
 // resume, wait-for-user, archive, a run that ended Done, a model error and a completion entry show
-// nothing, as the run-end row of a failed run holds its error. A tool result answers the first unanswered call with its id in the last reply
-// that made a call with that id, as pico/loop pairs them, and stays a seed row when no such call
-// waits for it.
+// nothing, as the run-end row of a failed run holds its error. A tool result answers the first
+// unanswered call with its id in the last reply that made a call with that id, as pico/loop pairs
+// them, and stays a seed row when no such call waits for it.
 export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
   const out: Array<Row | Steps> = [];
   let open: Steps | undefined;
@@ -171,6 +171,7 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
       close(at);
       if (entry.data._tag === "WaitingForUser") {
         if (asked) {
+          if (waitingRow !== undefined) out.splice(out.indexOf(waitingRow), 1);
           waitingRow = row(rowTypes.runEnd, each.key, each.seqs, { end: "WaitingForUser" });
           out.push(waitingRow);
         }

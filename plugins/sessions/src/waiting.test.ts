@@ -9,10 +9,12 @@ import { SessionId } from "@usepico/transcript/api";
 import {
   answer,
   calls,
+  I2,
   I3,
   inputsFrom,
   jobsOf,
   R1,
+  reply,
   runEnds,
   scriptedModels,
   spawnVia,
@@ -21,7 +23,7 @@ import {
   text,
   until,
 } from "../test/sessions.ts";
-import { asUi, begin, end, seqOf, settled } from "../test/settled.ts";
+import { asUi, begin, end, seqOf, settled, settledInASecond } from "../test/settled.ts";
 
 const AskerApi = Plugin.api("acme/asker", {
   actions: {
@@ -138,7 +140,6 @@ describe("a session that waits for the user", () => {
             const after = yield* seqOf(started(R1, dir));
             const { child } = yield* spawnVia(models, R1, { prompt: "Print it", cwd: dir });
             if (child === undefined) return yield* Effect.die("no child");
-            yield* begin(child);
             yield* answer(models, child, asking("Which printer?"));
             yield* answer(models, R1, text("Waiting for the report."));
             yield* answer(models, R1, text("The child asks which printer."));
@@ -154,14 +155,149 @@ describe("a session that waits for the user", () => {
           }),
           { more: [asker] },
         );
-        expect(seen.reports.map(({ text }) => text)).toStrictEqual([
-          expect.stringContaining(
-            `Session ${seen.child} stopped after 1 run since its last report and is waiting for the user. It has not finished.\nRun 1 is waiting for the user, so the session has not finished. It goes on when the user answers in that session or when you send the answer with session_send, and it reports again then.\nIts last reply:\nWhich printer?`,
-          ),
+        expect(bodies(seen.reports.map(({ text }) => text))).toStrictEqual([
+          `Session ${seen.child} stopped after 1 run since its last report and is waiting for the user. It has not finished. It goes on when the user answers in that session or when you send the answer with session_send, and it reports again then.\nRun 1 asked the user and stopped.\nIts last reply:\nWhich printer?`,
         ]);
         expect(seen.jobs).toStrictEqual(["done"]);
         expect(seen.parent).toMatchObject({ _tag: "Settled", end: { _tag: "Done" } });
         expect(seen.childAnswer).toStrictEqual(waiting("Which printer?"));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("answers with the question when a notice already started the run that follows it", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const models = yield* scriptedModels;
+      const atOnce = yield* asUi(
+        dir,
+        models,
+        Effect.gen(function* () {
+          const after = yield* seqOf(started(R1, dir));
+          const held = yield* models.next(R1);
+          yield* Actions.call(LoopApi.actions.notify, { session: R1, id: I2, text: "job done" });
+          yield* reply(held, asking("Which printer?"));
+          yield* models.next(R1);
+          return yield* settled(after);
+        }),
+        { more: [asker] },
+      );
+      expect(atOnce).toStrictEqual(waiting("Which printer?"));
+    }).pipe(Effect.scoped),
+  );
+
+  const waits = (child: SessionId) =>
+    `Session ${child} stopped after 1 run since its last report and is waiting for the user. It has not finished. It goes on when the user answers in that session or when you send the answer with session_send, and it reports again then.`;
+  const bodies = (reports: ReadonlyArray<string>) =>
+    reports.map((report) => report.split("\n").slice(1).join("\n"));
+
+  it.effect(
+    "reports a child that asks while a notice is on its way as waiting, in one report with the run the notice started",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* started(R1, dir);
+            const { child } = yield* spawnVia(models, R1, { prompt: "Print it", cwd: dir });
+            if (child === undefined) return yield* Effect.die("no child");
+            const held = yield* models.next(child);
+            yield* Actions.call(LoopApi.actions.notify, {
+              session: child,
+              id: I2,
+              text: "job done",
+            });
+            yield* reply(held, asking("Which printer?"));
+            yield* answer(models, child, text("noted"));
+            yield* answer(models, R1, text("Waiting for the report."));
+            yield* answer(models, R1, text("The child asks which printer."));
+            const parent = yield* until(R1, runEnds(2));
+            return { child, reports: inputsFrom(parent, "pico/jobs").map(({ text }) => text) };
+          }),
+          { more: [asker] },
+        );
+        expect(bodies(seen.reports)).toStrictEqual([
+          `Session ${seen.child} stopped after 2 runs since its last report and is waiting for the user. It has not finished. It goes on when the user answers in that session or when you send the answer with session_send, and it reports again then.\nRun 1 asked the user and stopped.\nIts last reply:\nWhich printer?\nRun 2 final reply:\nnoted`,
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "reports a run that a job of the waiting child started as waiting too, until the user answers, and as finished after",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* started(R1, dir);
+            const { child } = yield* spawnVia(models, R1, { prompt: "Print it", cwd: dir });
+            if (child === undefined) return yield* Effect.die("no child");
+            yield* begin(child);
+            yield* answer(models, child, asking("Which printer?"));
+            yield* answer(models, R1, text("Waiting for the report."));
+            yield* answer(models, R1, text("The child asks which printer."));
+            yield* until(R1, runEnds(2));
+            yield* end("scan finished");
+            yield* answer(models, child, text("noted"));
+            yield* answer(models, R1, text("The child noted the scan."));
+            yield* until(R1, runEnds(3));
+            yield* Actions.call(LoopApi.actions.send, {
+              session: child,
+              id: I3,
+              text: "the cheap one",
+            });
+            yield* answer(models, child, text("Using the cheap one."));
+            yield* answer(models, R1, text("The child went on."));
+            const parent = yield* until(R1, runEnds(4));
+            return { child, reports: inputsFrom(parent, "pico/jobs").map(({ text }) => text) };
+          }),
+          { more: [asker] },
+        );
+        expect(bodies(seen.reports)).toStrictEqual([
+          `${waits(seen.child)}\nRun 1 asked the user and stopped.\nIts last reply:\nWhich printer?`,
+          `${waits(seen.child)}\nRun 1 final reply:\nnoted`,
+          `Session ${seen.child} finished 1 run since its last report.\nRun 1 final reply:\nUsing the cheap one.`,
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "does not settle a parent while its waiting child has a job running, and settles it once the job's report has gone through",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            const after = yield* seqOf(started(R1, dir));
+            const { child } = yield* spawnVia(models, R1, { prompt: "Print it", cwd: dir });
+            if (child === undefined) return yield* Effect.die("no child");
+            yield* begin(child);
+            yield* answer(models, child, asking("Which printer?"));
+            yield* answer(models, R1, text("Waiting for the report."));
+            yield* answer(models, R1, text("The child asks which printer."));
+            yield* until(R1, runEnds(2));
+            const running = yield* settledInASecond(after);
+            yield* end("scan finished");
+            yield* answer(models, child, text("noted"));
+            yield* answer(models, R1, text("The child noted the scan."));
+            return { running, done: yield* settled(after) };
+          }),
+          { more: [asker] },
+        );
+        expect(seen.running).toStrictEqual({ _tag: "TimedOut" });
+        expect(seen.done).toStrictEqual({
+          _tag: "Settled",
+          end: { _tag: "Done" },
+          reply: "The child noted the scan.",
+        });
       }).pipe(Effect.scoped),
   );
 });

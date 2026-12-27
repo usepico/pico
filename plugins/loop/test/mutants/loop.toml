@@ -224,11 +224,15 @@ catcher = { test = 'plugins/loop/src/run/sessions.test.ts', title = 'run at once
 id = 'loop: a run ends with its next run-start in a second write'
 file = 'plugins/loop/src/run/run.ts'
 find = '''
-      const [, nextStart] = yield* write((open) =>
-        hasWaitingInput(folded, open)
-          ? [newEntry.runEnd(runEnd), newEntry.runStart]
-          : [newEntry.runEnd(runEnd)],
-      );
+      const [, nextStart] = yield* write((open) => {
+        const final =
+          runEnd._tag === "Done" && open.waitsForUser
+            ? ({ _tag: "WaitingForUser" } as const)
+            : runEnd;
+        return hasWaitingInput(folded, open)
+          ? [newEntry.runEnd(final), newEntry.runStart]
+          : [newEntry.runEnd(final)];
+      });
 '''
 replace = '''
       const waiting = folded.run !== undefined && hasWaitingInput(folded, folded.run);
@@ -2306,3 +2310,10 @@ file = 'plugins/loop/src/api.ts'
 find = 'Schema.Union([WaitingForUser, Idle])'
 replace = 'Schema.Union([Idle])'
 catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = 'ends the run WaitingForUser after the other calls of the reply have results, with one model request' }
+
+[[mutant]]
+id = 'loop: a wait written before the run ends Done is lost to the retry'
+file = 'plugins/loop/src/run/run.ts'
+find = 'runEnd._tag === "Done" && open.waitsForUser'
+replace = 'false'
+catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = 'ends WaitingForUser, not Done, when the wait is written between the decision to end Done and its write' }

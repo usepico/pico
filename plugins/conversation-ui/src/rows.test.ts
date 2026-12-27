@@ -281,6 +281,27 @@ describe("pico/conversation-ui's init handler", () => {
     ]);
   });
 
+  it("shows only the newest row of a run that waits for the user when a notice started another run that waited, and none once the user answered", () => {
+    const twice = [
+      input(1, 1000, "ask me"),
+      entry(2, 1500, "run-start", {}),
+      entry(3, 3000, "wait-for-user", {}),
+      entry(4, 4000, "run-end", { _tag: "WaitingForUser" }),
+      input(5, 5000, "job done", true),
+      entry(6, 5000, "run-start", {}),
+      entry(7, 6000, "wait-for-user", {}),
+      entry(8, 7000, "run-end", { _tag: "WaitingForUser" }),
+    ];
+    const asked = (seq: number) =>
+      row(String(seq), "pico/conversation-ui/run-end", [seq], { end: "WaitingForUser" });
+    expect(folded(twice).filter(({ type }) => type.endsWith("/run-end"))).toStrictEqual([asked(8)]);
+    expect(
+      folded([...twice, input(9, 8000, "my answer")]).filter(({ type }) =>
+        type.endsWith("/run-end"),
+      ),
+    ).toStrictEqual([]);
+  });
+
   it("gives each switch of the model a row in its place with the model and its effort, also one that changes only the effort, and none to the model the session was created with", () => {
     const sol = { provider: "fake", model: "sol" };
     const high = { ...sol, effort: "high" };

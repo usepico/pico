@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import type { RunEnd } from "@usepico/loop/api";
 import { Seq } from "@usepico/transcript/api";
-import { type Mark, periods } from "@usepico/sessions/periods";
+import { type Mark, periods as periodsOf } from "@usepico/sessions/periods";
 
 const start = (seq: number): Mark => ({ seq: Seq.make(seq), kind: "run-start" });
 const said = (seq: number, text: string): Mark => ({ seq: Seq.make(seq), kind: "reply", text });
@@ -12,6 +12,11 @@ const end = (seq: number, runEnd: RunEnd = { _tag: "Done" }): Mark => ({
 });
 
 const done: RunEnd = { _tag: "Done" };
+
+const periods = (marks: ReadonlyArray<Mark>) => {
+  const { ended: _, ...rest } = periodsOf(marks);
+  return rest;
+};
 
 describe("periods", () => {
   it("keeps a run-end written right before a run-start busy, so both runs close one period", () => {
@@ -97,5 +102,23 @@ describe("periods", () => {
       ],
       open: false,
     });
+  });
+
+  it("lists every run that ended, also those of a period still followed by an open run", () => {
+    const failed: RunEnd = { _tag: "Failed", error: "overloaded" };
+    expect(
+      periodsOf([
+        start(1),
+        said(2, "asking"),
+        end(3, failed),
+        start(4),
+        said(5, "noted"),
+        end(6),
+        start(8),
+      ]).ended,
+    ).toStrictEqual([
+      { seq: 3, end: failed, reply: "asking" },
+      { seq: 6, end: done, reply: "noted" },
+    ]);
   });
 });

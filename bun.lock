@@ -252,6 +252,7 @@
         "@usepico/markdown-ui": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/models-ui": "workspace:*",
+        "@usepico/titles": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "@usepico/ui": "workspace:*",
         "@usepico/workspaces": "workspace:*",
@@ -661,6 +662,19 @@
         "@usepico/transcript": "workspace:*",
       },
     },
+    "plugins/titles": {
+      "name": "@usepico/titles",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "@usepico/models": "workspace:*",
+      },
+    },
     "plugins/tools": {
       "name": "@usepico/tools",
       "dependencies": {
@@ -708,6 +722,7 @@
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/models": "workspace:*",
+        "@usepico/titles": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "@usepico/workspaces": "workspace:*",
         "effect": "catalog:",
@@ -1037,6 +1052,7 @@
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/sessions": "workspace:*",
+        "@usepico/titles": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "@usepico/ui": "workspace:*",
         "@usepico/ulid": "workspace:*",
@@ -1750,6 +1766,8 @@
     "@usepico/sqlite": ["@usepico/sqlite@workspace:packages/sqlite"],
 
     "@usepico/time-text": ["@usepico/time-text@workspace:packages/time-text"],
+
+    "@usepico/titles": ["@usepico/titles@workspace:plugins/titles"],
 
     "@usepico/tools": ["@usepico/tools@workspace:plugins/tools"],
 

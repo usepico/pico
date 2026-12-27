@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { LoopApi } from "@usepico/loop/api";
+import { TitlesApi } from "@usepico/titles/api";
 import { SessionId } from "@usepico/transcript/api";
 import { type Draft, type DraftTitle, draftTitle, isBlank, isSending } from "@usepico/ui/client";
 import { Workspace, WorkspaceId } from "@usepico/workspaces/api";
@@ -9,7 +9,7 @@ export const SessionLists = Schema.Struct({
     Schema.Struct({ workspace: Workspace, sessions: Schema.Array(SessionId) }),
   ),
   children: Schema.Array(Schema.Struct({ parent: SessionId, child: SessionId })),
-  titles: LoopApi.actions.titles.output,
+  titles: TitlesApi.actions.list.output,
 });
 export type SessionLists = typeof SessionLists.Type;
 

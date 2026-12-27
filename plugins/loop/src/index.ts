@@ -23,7 +23,6 @@ import { runFibers } from "./run/run-fibers.ts";
 import { endOpenRun, newestArchiveSeq, openRunOf, sessionModel, stateOf } from "./run/run-marks.ts";
 import { sentInput } from "./sent-input.ts";
 import { sessionGates } from "./session-gate.ts";
-import { sharedTitles } from "./titles.ts";
 
 export const loop = Plugin.define(LoopApi, {
   requires: [KernelApi, TranscriptApi, ModelsApi],
@@ -43,7 +42,6 @@ export const loop = Plugin.define(LoopApi, {
         ),
       );
       const changed = yield* PubSub.unbounded<SessionId>();
-      const titles = yield* Deferred.make<Effect.Success<ReturnType<typeof sharedTitles>>>();
       const deleted = deletion(changed);
       type Deletion = Effect.Effect<
         typeof LoopApi.actions.delete.output.Type,
@@ -76,8 +74,6 @@ export const loop = Plugin.define(LoopApi, {
               ),
               scope,
             );
-            const shared = yield* Scope.provide(sharedTitles(changed), scope);
-            yield* Deferred.succeed(titles, shared);
             yield* Effect.forkIn(recover, scope);
           }),
         { stage: "init" },
@@ -133,7 +129,6 @@ export const loop = Plugin.define(LoopApi, {
               return created;
             }),
         },
-        titles: { run: () => Deferred.await(titles) },
         send: {
           run: ({ session, id, ...said }, call) =>
             Effect.flatMap(sentInput(session, { from: call.by, ...said }), (input) =>

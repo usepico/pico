@@ -3,8 +3,8 @@ import * as Layer from "effect/Layer";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Stream from "effect/Stream";
 import type * as Query from "effect/ui/Query";
-import { LoopApi } from "@usepico/loop/api";
 import { SessionsApi } from "@usepico/sessions/api";
+import { TitlesApi } from "@usepico/titles/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed, UiPlugin } from "@usepico/ui/client";
 import { type Workspace, WorkspacesApi } from "@usepico/workspaces/api";
@@ -49,7 +49,7 @@ const lists = Lists.toLayer(
     return Stream.zipLatestAll(
       workspaces,
       children,
-      daemon.subscribe(LoopApi.actions.titles, {}),
+      daemon.subscribe(TitlesApi.actions.list, {}),
     ).pipe(
       Stream.map(([workspaces, children, titles]) => ({ workspaces, children, titles })),
       Stream.mapError(failedText),

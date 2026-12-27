@@ -39,7 +39,7 @@ const decodeProps = Schema.decodeUnknownSync(Schema.Struct({ session: SessionId 
 // The session of an opened conversation, by its props.
 export const sessionIn = (props: unknown) => decodeProps(props).session;
 
-// A session as pico/loop/titles lists it, named by the last character of its id.
+// A session as pico/titles/list lists it, named by the last character of its id.
 export const titled = (session: SessionId) => ({ session, title: `Title ${session.at(-1)}` });
 
 export const workspace = (n: number, name: string, archived = false) =>
@@ -99,7 +99,7 @@ export const daemonDouble = Effect.gen(function* () {
         return SubscriptionRef.changes(membersOf(String(input["workspace"])));
       case "pico/sessions/children":
         return SubscriptionRef.changes(children);
-      case "pico/loop/titles":
+      case "pico/titles/list":
         return SubscriptionRef.changes(titles);
       default:
         return Stream.die(`the double answers no ${name}`);

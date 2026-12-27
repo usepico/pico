@@ -77,7 +77,7 @@ type Transcript = typeof Transcript.Type;
 const PhonePage = Schema.Struct({
   id: Schema.String,
   files: Schema.Array(
-    Schema.Struct({ path: Schema.String, sha256: Schema.String, size: Schema.Number }),
+    Schema.Struct({ path: Schema.String, sha256: Schema.String, size: Schema.Finite }),
   ),
 });
 

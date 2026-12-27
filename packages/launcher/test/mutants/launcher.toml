@@ -73,11 +73,11 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_daemon_with
 [[mutant]]
 id = 'a restart starts the delays over'
 file = 'packages/launcher/src/launcher.rs'
-find = 'Next::RespawnNow => self.spawn(),'
+find = 'Next::RespawnNow => self.spawn(false),'
 replace = '''
             Next::RespawnNow => {
                 self.backoff = Backoff::default();
-                self.spawn()
+                self.spawn(false)
             }'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_3_keeps_the_crash_count' }
 
@@ -86,7 +86,7 @@ id = 'a stable run that ends in a restart keeps the delays growing'
 file = 'packages/launcher/src/launcher.rs'
 find = 'self.backoff.ran_for(up_for, &self.timing);'
 replace = '''
-        if !matches!(exit::after(ended, attempt.is_some()), Next::RespawnNow) {
+        if !matches!(exit::after(ended, Run::Normal), Next::RespawnNow) {
             self.backoff.ran_for(up_for, &self.timing);
         }'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stable_run_that_ends_with_exit_3_starts_the_delays_over' }
@@ -115,11 +115,11 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'output_writte
 [[mutant]]
 id = 'a restart waits for the old daemon output'
 file = 'packages/launcher/src/launcher.rs'
-find = 'Next::RespawnNow => self.spawn(),'
+find = 'Next::RespawnNow => self.spawn(false),'
 replace = '''
             Next::RespawnNow => {
                 self.output.drain(self.timing.stop_grace);
-                self.spawn()
+                self.spawn(false)
             }'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_3_respawns_at_once_while_a_grandchild_holds_the_old_output' }
 
@@ -275,8 +275,8 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_vers
 [[mutant]]
 id = 'a staged version runs as if it were current'
 file = 'packages/launcher/src/launcher.rs'
-find = 'match exit::after(ended, attempt.is_some()) {'
-replace = 'match exit::after(ended, false) {'
+find = '(Some(_), _) => Run::Trial,'
+replace = '(Some(_), _) => Run::Normal,'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'on_trial_exit_3_respawns_at_once_and_exit_0_and_64_back_off_instead_of_ending_the_launcher' }
 
 [[mutant]]
@@ -333,9 +333,9 @@ id = 'current inherits the backoff of a rolled-back trial'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
         self.backoff = Backoff::default();
-        self.spawn()'''
+        self.spawn(false)'''
 replace = '''
-        self.spawn()'''
+        self.spawn(false)'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'after_the_third_failed_attempt_current_starts_at_once_with_a_fresh_backoff' }
 
 [[mutant]]
@@ -476,3 +476,31 @@ file = 'packages/launcher/src/launcher.rs'
 find = 'release::runtime(&release).display()'
 replace = 'release.display()'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_runtime_that_cannot_start_is_logged_and_retried_after_the_backoff' }
+
+[[mutant]]
+id = 'a version on trial is picked restricted after a refusal'
+file = 'packages/launcher/src/launcher.rs'
+find = 'restricted && pick.attempt.is_none()'
+replace = 'restricted'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_version_staged_while_the_refused_one_ran_starts_normally_on_trial_not_restricted' }
+
+[[mutant]]
+id = 'a restricted daemon that exits 79 counts as a normal one'
+file = 'packages/launcher/src/launcher.rs'
+find = '(None, true) => Run::Restricted,'
+replace = '(None, true) => Run::Normal,'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_79_starts_the_same_version_again_at_once_with_daemon_restricted_and_a_second_79_ends_the_launcher' }
+
+[[mutant]]
+id = 'a refused daemon is started again without restricted'
+file = 'packages/launcher/src/launcher.rs'
+find = 'self.spawn(true)'
+replace = 'self.spawn(false)'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_79_starts_the_same_version_again_at_once_with_daemon_restricted_and_a_second_79_ends_the_launcher' }
+
+[[mutant]]
+id = 'the spawn after a backoff is restricted'
+file = 'packages/launcher/src/launcher.rs'
+find = 'if Instant::now() >= until => self.spawn(false),'
+replace = 'if Instant::now() >= until => self.spawn(true),'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'only_the_spawn_right_after_a_refusal_is_restricted' }

@@ -1,0 +1,240 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { authFile, called, fakeAnthropic, type Reply, said, serve } from "@usepico/pi/testing";
+import { built, homeWith, launchLog, withoutPids } from "../test/lifecycle-process.ts";
+import {
+  clientOf,
+  created,
+  createdOutcome,
+  fileText,
+  tempDir,
+  writeFile,
+} from "../test/runtime-process.ts";
+import { sharedRelease } from "../test/release.ts";
+import { type Folder, manifest, written } from "../test/user-plugins.ts";
+
+const shared = sharedRelease();
+
+const message = 'tool "read" is in both pico/files and me/notes';
+
+const reporting = (problem: boolean, hangingCleanup = false): Folder => ({
+  "package.json": manifest("@me/notes"),
+  "src/index.ts": `import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Hooks, KernelApi, Plugin, PluginName } from "@usepico/kernel-api";
+export default Plugin.define(Plugin.api("me/notes", {}), {
+  setup: () =>
+    ${hangingCleanup ? "Effect.andThen(Effect.addFinalizer(() => Effect.never), " : ""}${
+      problem
+        ? `Hooks.on(
+      KernelApi.hooks["start-check"],
+      ({ problems }) =>
+        Effect.succeed({
+          problems: [
+            ...problems,
+            {
+              plugins: [PluginName.make("pico/files"), PluginName.make("me/notes")],
+              message: ${JSON.stringify(message)},
+            },
+          ],
+        }),
+      { stage: "extend" },
+    )`
+        : "Effect.void"
+    }${hangingCleanup ? ")" : ""},
+});
+`,
+});
+
+// Each import of this plugin appends the pid of the daemon that ran it.
+const importing: Folder = {
+  "package.json": manifest("@me/imports"),
+  "src/index.ts": `import { appendFileSync } from "node:fs";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Plugin } from "@usepico/kernel-api";
+appendFileSync(import.meta.dirname + "/../imports", process.pid + "\\n");
+export default Plugin.define(Plugin.api("me/imports", {}), { setup: () => Effect.void });
+`,
+};
+
+const json = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+
+const events = (log: ReadonlyArray<string>) =>
+  log.map((line) => line.replace(/^version=\S+ (?:pid=\d+ )?/u, ""));
+
+const waitFor = <A>(what: string, read: () => A | undefined) =>
+  Effect.gen(function* () {
+    const end = (yield* Clock.currentTimeMillis) + 60_000;
+    while ((yield* Clock.currentTimeMillis) < end) {
+      const found = read();
+      if (found !== undefined) return found;
+      yield* Effect.sleep("50 millis");
+    }
+    return yield* Effect.die(`timed out waiting for ${what}`);
+  });
+
+describe("a start that a plugin refuses", () => {
+  it.live(
+    "runs again with only pico's own plugins, which lists the user plugins as off with the problem, loads none of them, and a restart after the fix starts them all, without a second restricted start",
+    () =>
+      Effect.gen(function* () {
+        const { home, run, status } = yield* homeWith(built, "plain", shared());
+        yield* written(home, { notes: reporting(true), imports: importing });
+        const started = yield* run(["start"]);
+        expect(started.code).toBe(0);
+        expect(
+          withoutPids(started.stdout, home).replace(/version \S+/u, "version <version>"),
+        ).toContain(
+          [
+            "pico is running: launcher pid <pid>, daemon pid <pid>, version <version>",
+            "2 plugins are off:",
+            "  @me/imports, @me/notes",
+            "    pico runs without user plugins because its start with them was refused:",
+            `    - ${message}`,
+            "    Fix the problem, then run `pico restart` to try a normal start again.",
+            "",
+          ].join("\n"),
+        );
+        expect(events(yield* launchLog(home))).toEqual([
+          "event=spawn",
+          "event=exit code=79",
+          "event=spawn restricted=true",
+          "event=ready",
+        ]);
+        const imports = (yield* fileText(`${home}/user/plugins/imports/imports`))
+          .trim()
+          .split("\n");
+        expect(imports).toHaveLength(1);
+        expect(Number(imports[0])).not.toBe(status().launcher?.daemon?.pid);
+
+        yield* written(home, { notes: reporting(false) });
+        const restarted = yield* run(["restart"]);
+        expect(restarted.code).toBe(0);
+        expect(restarted.stdout).not.toContain("off");
+        expect(
+          events(yield* launchLog(home)).filter((line) => line.includes("restricted")),
+        ).toEqual(["event=spawn restricted=true"]);
+        expect(
+          (yield* fileText(`${home}/user/plugins/imports/imports`)).trim().split("\n"),
+        ).toHaveLength(2);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.live(
+    "starts the next daemon normally after the restricted one is killed, which is refused again and ends in restricted again",
+    () =>
+      Effect.gen(function* () {
+        const { home, run, status } = yield* homeWith(built, "plain", shared());
+        yield* written(home, { notes: reporting(true) });
+        expect((yield* run(["start"])).code).toBe(0);
+        const restricted = status().launcher?.daemon?.pid;
+        if (restricted === undefined) throw new Error("the restricted daemon has no pid");
+        process.kill(restricted, "SIGKILL");
+        const log = yield* waitFor("the second restricted start", () => {
+          const lines = events(
+            Bun.spawnSync(["cat", `${home}/state/launch.log`])
+              .stdout.toString()
+              .split("\n")
+              .filter(Boolean)
+              .map((line) => line.replace(/^\S+ /u, "")),
+          );
+          return lines.filter((line) => line === "event=ready").length === 2 ? lines : undefined;
+        });
+        expect(log).toEqual([
+          "event=spawn",
+          "event=exit code=79",
+          "event=spawn restricted=true",
+          "event=ready",
+          "event=exit signal=9",
+          "event=spawn",
+          "event=exit code=79",
+          "event=spawn restricted=true",
+          "event=ready",
+        ]);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.live(
+    "resumes a run that was open when a restart of the daemon, made by its action, came up without user plugins, and the model uses a tool of pico there",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const { home, run, status } = yield* homeWith(built, "plain", shared());
+        yield* written(home, { notes: reporting(false) });
+        const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
+        yield* writeFile(
+          `${home}/user/pico.toml`,
+          `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n`,
+        );
+        yield* writeFile(`${root}/fact.txt`, "the answer is 42\n");
+        const replies: Array<Reply> = [[called("toolu_1", "read", { path: `${root}/fact.txt` })]];
+        const provider = fakeAnthropic(replies);
+        const env = { ANTHROPIC_BASE_URL: yield* serve(provider) };
+        expect((yield* run(["start"], env)).code).toBe(0);
+        const session = "01KDVDNA006WS0A7AS7VS1T4TR";
+        expect(yield* created(home, session, root)).toStrictEqual(createdOutcome);
+        const client = yield* clientOf(home);
+        yield* client.call("pico/loop/send", {
+          session,
+          id: "01KDVDNAZ9GMVY4WD7SY5WWXHK",
+          text: "What is in fact.txt?",
+        });
+        yield* waitFor("the second model request, which waits", () =>
+          provider.requests.length === 2 ? true : undefined,
+        );
+        replies[2] = [said("It is 42.")];
+
+        yield* written(home, { notes: reporting(true) });
+        yield* client.call("pico/daemon/restart", {});
+        yield* waitFor("the restricted daemon", () =>
+          Bun.file(`${home}/state/launch.log`).size > 0 &&
+          status().launcher?.daemon?.ready === true &&
+          Bun.spawnSync(["grep", "-c", "restricted=true", `${home}/state/launch.log`])
+            .stdout.toString()
+            .trim() === "1"
+            ? true
+            : undefined,
+        );
+        const runEnds = () =>
+          Effect.flatMap(clientOf(home), (after) =>
+            after.call("pico/transcript/read", {
+              session,
+              where: { _tag: "In", field: "kind", values: ["run-end"] },
+            }),
+          ).pipe(Effect.scoped);
+        let ends = "";
+        const end = (yield* Clock.currentTimeMillis) + 90_000;
+        while (!ends.includes("Done") && (yield* Clock.currentTimeMillis) < end) {
+          yield* Effect.sleep("200 millis");
+          ends = json(yield* Effect.orElseSucceed(runEnds(), () => null));
+        }
+        expect(ends).toContain("Done");
+        expect(json(provider.bodies.at(-1))).toContain("the answer is 42");
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.live(
+    "ends with exit 79 and starts the restricted daemon when a plugin's cleanup never returns",
+    () =>
+      Effect.gen(function* () {
+        const { home, run } = yield* homeWith(built, "plain", shared());
+        yield* written(home, { notes: reporting(true, true) });
+        const started = yield* run(["start"]);
+        expect(started.code).toBe(0);
+        expect(started.stdout).toContain(message);
+        expect(events(yield* launchLog(home))).toEqual([
+          "event=spawn",
+          "event=exit code=79",
+          "event=spawn restricted=true",
+          "event=ready",
+        ]);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+});

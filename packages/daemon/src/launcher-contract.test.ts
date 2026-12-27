@@ -11,6 +11,7 @@ const rustName: Readonly<Record<keyof typeof ExitCode, string>> = {
   usage: "USAGE",
   homeLocked: "LOCKED",
   badConfig: "CONFIG",
+  startRefused: "START_REFUSED",
 };
 
 const fileText = (file: string) => Bun.file(`${import.meta.dirname}/../../../${file}`).text();

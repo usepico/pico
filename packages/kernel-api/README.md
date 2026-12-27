@@ -2,7 +2,7 @@
 
 Gives plugins the API they are written against: actions and hooks, the plugin definition, the services setup and handlers get, and the kernel's own hooks.
 
-Owns: plugin names `<scope>/<name>`, action and hook names `<scope>/<name>/<key>`, the hook stages, and the `pico/kernel/action-call` and `pico/kernel/started` hooks.
+Owns: plugin names `<scope>/<name>`, action and hook names `<scope>/<name>/<key>`, the hook stages, and the `pico/kernel/action-call`, `pico/kernel/started` and `pico/kernel/start-check` hooks.
 
 Rules for other plugins:
 

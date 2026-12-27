@@ -333,3 +333,10 @@ file = 'packages/host/src/own-plugins.ts'
 find = 'ui: ui === undefined ? undefined : `${dir}/${ui}`,'
 replace = 'ui: undefined,'
 catcher = { test = 'packages/host/src/page.test.ts', title = "holds the page half of each plugin that may run, pico's own and the user's, and of none that pico.toml turns off" }
+
+[[mutant]]
+id = 'host: a refused start is not handed to refuseStart'
+file = 'packages/host/src/layer.ts'
+find = 'step._tag === "Refused" && options.refuseStart !== undefined'
+replace = 'false'
+catcher = { test = 'packages/host/src/boot.test.ts', title = 'hands the problems of a refused start to refuseStart before the plugins are cleaned up, also when the plugin named @usepico/daemon is turned off in pico.toml' }

@@ -132,9 +132,14 @@ impl Daemon {
         launch: u64,
         events: &Sender<Event>,
         output: &Output,
+        restricted: bool,
     ) -> io::Result<Self> {
-        let mut child = release::command(release, home)
-            .arg("daemon")
+        let mut command = release::command(release, home);
+        command.arg("daemon");
+        if restricted {
+            command.arg("--restricted");
+        }
+        let mut child = command
             .env("PICO_LAUNCHER_PID", std::process::id().to_string())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

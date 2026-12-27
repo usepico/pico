@@ -1,7 +1,7 @@
 [[mutant]]
 id = 'the daemon starts without its subcommand'
 file = 'packages/launcher/src/daemon.rs'
-find = '.arg("daemon")'
+find = 'command.arg("daemon");'
 replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'the_current_version_starts_with_the_absolute_home_and_its_output_reaches_the_launcher' }
 
@@ -120,3 +120,10 @@ file = 'packages/launcher/src/daemon.rs'
 find = '.env("PICO_LAUNCHER_PID", std::process::id().to_string())'
 replace = '.env("PICO_LAUNCHER", std::process::id().to_string())'
 catcher = { test = 'packages/daemon/src/launcher-contract.test.ts', title = "reads the launcher's pid from the variable pico-launcher sets it in" }
+
+[[mutant]]
+id = 'a restricted daemon starts without the flag'
+file = 'packages/launcher/src/daemon.rs'
+find = 'command.arg("--restricted");'
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_79_starts_the_same_version_again_at_once_with_daemon_restricted_and_a_second_79_ends_the_launcher' }

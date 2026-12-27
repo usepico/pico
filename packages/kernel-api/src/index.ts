@@ -26,7 +26,7 @@ export {
   Stage,
 } from "./hooks.ts";
 export { ActionName, PluginName } from "./names.ts";
-export { type CatalogEntry, Kernel, KernelApi } from "./kernel.ts";
+export { type CatalogEntry, Kernel, KernelApi, StartProblem } from "./kernel.ts";
 export { Paths } from "./paths.ts";
 export { Plugin } from "./plugin.ts";
 export type { SetupServices } from "./setup-services.ts";

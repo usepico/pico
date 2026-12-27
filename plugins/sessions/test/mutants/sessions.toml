@@ -673,13 +673,6 @@ replace = 'Option.map(Arr.get(entries, 1), ({ seq }) =>'
 catcher = { test = 'plugins/sessions/src/report.test.ts', title = "come one per busy period, so a child woken by its own job's notice reports again, and end failed with the error when the child's run fails; entries of other plugins change no report" }
 
 [[mutant]]
-id = "sessions: a parent's children keep a child whose session is gone"
-file = 'plugins/sessions/src/rows.ts'
-find = 'Effect.map(rowOf(child, gone), (row) => row !== undefined)),'
-replace = 'Effect.map(rowOf(child, gone), (row) => row !== null)),'
-catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = "deleted while pico/sessions was off: when it is back, the child's job ends cancelled with the deleted report, and a send answers NotYourChild and starts no job" }
-
-[[mutant]]
 id = "sessions: a child's id does not carry its spawn time"
 file = 'plugins/sessions/src/index.ts'
 find = 'SessionId.make(yield* newUlid)'

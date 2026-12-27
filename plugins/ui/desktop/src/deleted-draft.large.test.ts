@@ -15,7 +15,6 @@ import {
   openDraft,
   pressNew,
   rowsOf,
-  send,
   sessionsOf,
   showSidebarTree,
   started,

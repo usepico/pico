@@ -291,6 +291,7 @@ describe("a release", () => {
                   "Deferred tools (tool_search finds, tool_run calls):",
                   "- automations (automation_executions, automation_get, automation_interrupt, automation_list, automation_start): List, start, read and interrupt automations: workflows plugins define, such as a CI check.",
                   "- history (history_read, history_search): Search and read what users and the assistant wrote in every session.",
+                  "- settings (settings_list, settings_save): List and change pico's settings, such as how long automations are kept.",
                 ].join("\n"),
               },
               { text: expect.stringMatching(/^# Ended runs\n/u) },

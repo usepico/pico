@@ -1154,4 +1154,4 @@ id = "conversation-ui: a tab with the id a draft moved from shows a deleted sess
 file = 'plugins/conversation-ui/src/ui/page.ts'
 find = 'const head = headOf(drafts, session);'
 replace = 'const head = session;'
-catcher = { test = 'plugins/conversation-ui/src/page.test.ts', title = "shows the page of the draft a tab's session moved to, and not a deleted session" }
+catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "stays the page of the draft in a tab that still has the id the draft moved from, and never says that its session was deleted" }

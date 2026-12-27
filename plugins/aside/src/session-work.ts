@@ -13,14 +13,16 @@ export const sessionWork = () => {
     Effect.gen(function* () {
       const fibers = running.get(session) ?? new Set();
       running.set(session, fibers);
+      const work: Effect.Effect<A | typeof noSession, E, R> = deleted.has(session)
+        ? Effect.succeed(noSession)
+        : effect;
       const fiber: Fiber.Fiber<A | typeof noSession, E> = yield* Effect.forkChild(
-        (deleted.has(session) ? Effect.succeed(noSession) : effect).pipe(
-          Effect.ensuring(
-            Effect.sync(() => {
-              fibers.delete(fiber);
-              if (fibers.size === 0 && running.get(session) === fibers) running.delete(session);
-            }),
-          ),
+        Effect.ensuring(
+          work,
+          Effect.sync(() => {
+            fibers.delete(fiber);
+            if (fibers.size === 0 && running.get(session) === fibers) running.delete(session);
+          }),
         ),
         { startImmediately: false },
       );

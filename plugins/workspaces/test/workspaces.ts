@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import type * as Schema from "effect/Schema";
 import { type Script, withKernel } from "@usepico/kernel/testing";
-import { Actions, Hooks, Kernel as KernelService } from "@usepico/kernel-api";
+import { Actions, Hooks, Kernel as KernelService, type Uses } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { LoopApi } from "@usepico/loop/api";
 import { scriptedModels } from "@usepico/models/testing";
@@ -51,7 +51,7 @@ export const asUi = <A>(
   dir: string,
   script: (seen: Seen) => Script<A>,
   settings: Settings = {},
-  more: Effect.Effect<unknown, never, never> = Effect.void,
+  more: Effect.Effect<void, never, Hooks | Uses<string>> = Effect.void,
 ) =>
   Effect.gen(function* () {
     const models = yield* scriptedModels;

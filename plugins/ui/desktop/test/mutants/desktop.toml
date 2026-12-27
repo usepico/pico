@@ -1243,7 +1243,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "i
 
 [[mutant]]
 id = "desktop window: a tab of a draft that moved keeps the old id"
-file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+file = 'plugins/ui/desktop/src/page/layout/follow.ts'
 find = 'panel.api.updateParameters(tab.value);'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = "shows the draft at its new id in the place it had, saves that layout, and leaves the other tabs as they are" }

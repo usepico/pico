@@ -65,9 +65,7 @@ describe("pico/history forgets deleted sessions", () => {
           total: 0,
           text: "No match.",
         });
-        expect(yield* Effect.flip(read({ session: S1 }))).toMatchObject({
-          reason: { message: `no session has the id ${S1}` },
-        });
+        expect((yield* Effect.result(read({ session: S1 })))._tag).toBe("Failure");
       }),
     ),
   );

@@ -1259,21 +1259,21 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 
 [[mutant]]
 id = 'page drafts: a message on its way still shows as sending after a restart'
-file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+file = 'plugins/ui/page/src/service/drafts/left-behind.ts'
 find = 'message.state._tag === "Sending" ? DraftMessageState.Interrupted() : message.state'
 replace = 'message.state'
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'hold a message on its way when the window closed as interrupted, under its id' }
 
 [[mutant]]
 id = 'page drafts: an image without bytes comes back after a restart'
-file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+file = 'plugins/ui/page/src/service/drafts/left-behind.ts'
 find = 'images.filter(({ id }) => stored.includes(id))'
 replace = 'images'
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'lose an image whose bytes the last window had not stored, and a message with nothing else' }
 
 [[mutant]]
 id = 'page drafts: a message with nothing left comes back after a restart'
-file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+file = 'plugins/ui/page/src/service/drafts/left-behind.ts'
 find = 'text !== "" || images.length > 0'
 replace = 'images !== undefined || text !== ""'
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'lose an image whose bytes the last window had not stored, and a message with nothing else' }

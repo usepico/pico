@@ -5,15 +5,16 @@ import * as Option from "effect/Option";
 import type * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import { Drafts, type ShownTabs } from "@usepico/ui/client";
+import type { ShownTabs } from "@usepico/ui/client";
 import { element } from "@usepico/ui-page/element";
 import { type OpenRequest, Plugins, tellTabs } from "@usepico/ui-page/front-end";
 import { makeMenu, offersOf } from "@usepico/ui-page/menu";
 import { makeTabRoots } from "@usepico/ui-page/roots";
-import { followed, identityOf, type Tab } from "@usepico/ui-page/tab";
+import { identityOf, type Tab } from "@usepico/ui-page/tab";
 import { makeTabTitles } from "@usepico/ui-page/titles";
 import { LayoutStore, type Saved } from "../service/layout-store.ts";
-import { focusOpened, refocus } from "./focus.ts";
+import { focusOpened } from "./focus.ts";
+import { followDrafts } from "./follow.ts";
 import { decide, shownIn } from "./open.ts";
 import { savedDock } from "./sidebar.ts";
 import { makeSidebarControls } from "./sidebar-controls.ts";
@@ -40,7 +41,6 @@ export const showLayout = (
     const roots = yield* makeTabRoots;
     const store = yield* LayoutStore;
     const { plugins: pluginLists } = yield* Plugins;
-    const drafts = yield* Drafts;
     const run = yield* FiberSet.makeRuntime<never, unknown, never>();
 
     let spaces: Array<Space> = [];
@@ -314,31 +314,7 @@ export const showLayout = (
         }),
       ),
     );
-    // A tab of a draft that moved to another id shows the draft at its new id, in the place it had, also
-    // when the window was closed between the move and the layout's write.
-    yield* Effect.forkScoped(
-      Stream.runForEach(drafts.all, (all) =>
-        Effect.gen(function* () {
-          for (const { session, from } of all) {
-            if (from === undefined) continue;
-            for (const space of spaces)
-              for (const panel of space.api.panels) {
-                const tab = Option.flatMap(tabOf(panel), (shown) =>
-                  Option.fromNullishOr(followed(shown, from, session)),
-                );
-                if (Option.isNone(tab)) continue;
-                panel.api.updateParameters(tab.value);
-                titles.show(panel.id, tab.value);
-                const content = roots.elementOf(panel.id);
-                const focused = content.contains(document.activeElement);
-                yield* roots.show(panel.id, tab.value);
-                if (focused) yield* refocus(content);
-                save();
-              }
-          }
-        }),
-      ),
-    );
+    yield* Effect.forkScoped(followDrafts({ spaces: () => spaces, titles, roots, save }));
     // Each list reaches the tabs ahead of the openers. Behind them, a tab would show for a moment what is left
     // of the last list, and then be built again.
     const shownLists = Stream.tap(pluginLists, (plugins) =>

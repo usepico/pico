@@ -116,9 +116,9 @@ describe("a draft in the session tree", () => {
         ["demo", own],
         ["site", "hello Sending"],
       ]);
-      const rows = new Set<string>();
+      const rows = new Set<ReturnType<typeof treeOf>>();
       const observer = new dom.MutationObserver(() => {
-        rows.add(JSON.stringify(treeOf(element)));
+        rows.add(treeOf(element));
       });
       observer.observe(element as never, { subtree: true, childList: true, characterData: true });
       yield* drafts.move(s2, s3);
@@ -128,7 +128,7 @@ describe("a draft in the session tree", () => {
         ["demo", own],
         ["site", "hello Sending"],
       ]);
-      for (const seen of rows) expect(JSON.parse(seen)[1]).toStrictEqual(["site", "hello Sending"]);
+      for (const seen of rows) expect(seen[1]).toStrictEqual(["site", "hello Sending"]);
     }).pipe(Effect.scoped),
   );
 

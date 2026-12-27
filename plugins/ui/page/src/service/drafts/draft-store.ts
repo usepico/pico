@@ -15,7 +15,6 @@ import {
   type Draft,
   type DraftImage,
   DraftImageId,
-  DraftMessageState,
   type Drafts,
   headOf,
   isBlank,
@@ -23,43 +22,7 @@ import {
 } from "@usepico/ui/client";
 import { Leaving } from "../leaving.ts";
 import { deviceDrafts, type Held, isEmpty } from "./device-drafts.ts";
-
-const emptyOf = (session: SessionId): Draft => ({
-  session,
-  start: null,
-  text: "",
-  images: [],
-  messages: [],
-});
-
-const imagesOf = ({ images, messages }: Draft) => [
-  ...images,
-  ...messages.flatMap((message) => message.images),
-];
-
-// A draft as the window that wrote it left it: its sends ended with it, and an image whose bytes it
-// had not stored is lost.
-const leftBehind = ({
-  draft,
-  stored,
-}: {
-  readonly draft: Draft;
-  readonly stored: ReadonlyArray<DraftImageId>;
-}): Draft => {
-  const here = (images: ReadonlyArray<DraftImage>) =>
-    images.filter(({ id }) => stored.includes(id));
-  return {
-    ...draft,
-    images: here(draft.images),
-    messages: draft.messages
-      .map((message) => ({
-        ...message,
-        images: here(message.images),
-        state: message.state._tag === "Sending" ? DraftMessageState.Interrupted() : message.state,
-      }))
-      .filter(({ text, images }) => text !== "" || images.length > 0),
-  };
-};
+import { emptyOf, imagesOf, leftBehind } from "./left-behind.ts";
 
 // The drafts over the device database, in the rows of pico, the shell's key prefix. Everyone reads the
 // memory, which the rows follow, so a database that cannot be written costs only the next restart.

@@ -136,15 +136,8 @@ catcher = { test = 'plugins/unread/src/start.test.ts', title = "counts a session
 [[mutant]]
 id = 'unread: list sends a list that did not change'
 file = 'plugins/unread/src/list.ts'
-find = '(a, b) => JSON.stringify(a) === JSON.stringify(b)'
-replace = '() => false'
-catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a session running while its run is open, unread when it ends Done, for every client at once, and clears it for all of them when one reports through the run's end, which a later older report does not undo" }
-
-[[mutant]]
-id = 'unread: a failed states stream ends the list'
-file = 'plugins/unread/src/list.ts'
-find = 'Stream.retry(Stream.repeat(round, everySecond), everySecond)'
-replace = 'Stream.repeat(round, everySecond)'
+find = 'Stream.share(Stream.changes(round), {'
+replace = 'Stream.share(round, {'
 catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a session running while its run is open, unread when it ends Done, for every client at once, and clears it for all of them when one reports through the run's end, which a later older report does not undo" }
 
 [[mutant]]

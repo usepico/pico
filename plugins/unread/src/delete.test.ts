@@ -4,8 +4,9 @@ import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import { Actions, Hooks, KernelApi } from "@usepico/kernel-api";
+import { Actions, Hooks } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
+import { transcript } from "@usepico/transcript";
 import { Seq, TranscriptApi } from "@usepico/transcript/api";
 import { UnreadApi } from "../src/api.ts";
 import {
@@ -94,13 +95,32 @@ describe("pico/unread when a session is deleted", () => {
   );
 
   it.effect(
-    "keeps no row for a report that checked the session before the delete began and writes after the delete dropped its row",
+    "keeps no row for a report that read the session before the delete began and writes after the delete dropped its row",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const models = yield* ended;
         const reached = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
+        let armed = false;
+        const slow: typeof transcript = {
+          ...transcript,
+          setup: (settings) =>
+            Effect.map(transcript.setup(settings), (handlers) => ({
+              ...handlers,
+              read: {
+                run: (request, call) =>
+                  Effect.tap(handlers.read.run(request, call), () =>
+                    armed && request.where?.values.join() === "archive"
+                      ? Effect.andThen(
+                          Deferred.succeed(reached, undefined),
+                          Deferred.await(release),
+                        )
+                      : Effect.void,
+                  ),
+              },
+            })),
+        };
         yield* asUnread(
           models,
           Effect.gen(function* () {
@@ -109,10 +129,12 @@ describe("pico/unread when a session is deleted", () => {
             yield* answer(models, text("done"));
             yield* until(S1, runEnds(1));
             yield* Actions.call(archive, { session: S1, archived: true });
+            armed = true;
             const reporting = yield* Effect.forkChild(
               Actions.call(read, { session: S1, through: Seq.make(9_999) }),
             );
             yield* Deferred.await(reached);
+            armed = false;
             const deleting = yield* Effect.forkChild(
               Actions.call(LoopApi.actions.delete, { session: S1 }),
             );
@@ -121,24 +143,7 @@ describe("pico/unread when a session is deleted", () => {
             yield* Fiber.join(reporting);
             yield* Fiber.join(deleting);
           }),
-          {
-            dir,
-            more: Hooks.on(
-              KernelApi.hooks["action-call"],
-              (value) =>
-                Effect.gen(function* () {
-                  if (
-                    value.call.action === TranscriptApi.actions.session.name &&
-                    value.call.by === UnreadApi.name
-                  ) {
-                    yield* Deferred.succeed(reached, undefined);
-                    yield* Deferred.await(release);
-                  }
-                  return value;
-                }),
-              { stage: "extend", timeout: Duration.seconds(30) },
-            ),
-          },
+          { dir, transcript: slow },
         );
         expect(rowsIn(dir)).toStrictEqual([]);
       }).pipe(Effect.scoped),

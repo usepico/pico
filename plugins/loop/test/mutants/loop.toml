@@ -2443,8 +2443,8 @@ catcher = { test = 'plugins/loop/src/states.test.ts', title = "follows a session
 [[mutant]]
 id = 'loop: states sends a list that did not change'
 file = 'plugins/loop/src/states.ts'
-find = 'return same(kept.state, next.state) ? [] : [listOf(held)];'
-replace = 'return [listOf(held)];'
+find = 'Stream.changes(Stream.retry(Stream.repeat(round, everySecond), everySecond))'
+replace = 'Stream.retry(Stream.repeat(round, everySecond), everySecond)'
 catcher = { test = 'plugins/loop/src/states.test.ts', title = "sends no list for an entry that leaves every row as it was" }
 
 [[mutant]]

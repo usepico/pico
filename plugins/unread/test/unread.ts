@@ -25,6 +25,7 @@ type Models = Pick<Kernel.Enabled, "definition" | "settings">;
 export interface Options {
   readonly dir?: string;
   readonly on?: boolean;
+  readonly transcript?: typeof transcript;
   readonly more?: Effect.Effect<void, never, Hooks | Uses<string>>;
 }
 
@@ -33,7 +34,7 @@ export interface Options {
 export const asUnread = <A>(models: Models, script: Script<A>, options: Options = {}) =>
   withKernel(
     [
-      ["transcript", transcript],
+      ["transcript", options.transcript ?? transcript],
       ["models", models.definition, models.settings],
       ["loop", loop],
       ...(options.on === false ? [] : [["unread", unread] as const]),

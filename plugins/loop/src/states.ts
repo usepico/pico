@@ -125,12 +125,6 @@ type Sessions = ReadonlyMap<SessionId, Held>;
 
 const listOf = (held: Sessions) => [...held.values()].map(({ state }) => state);
 
-const same = (a: SessionState, b: SessionState) =>
-  a.archived === b.archived &&
-  a.running === b.running &&
-  a.needsUser === b.needsUser &&
-  a.end?.seq === b.end?.seq;
-
 // Reads the sessions the transcript lists, each once, and follows the tail, which is subscribed before
 // anything is read so that no entry falls between. A session's state skips an entry at or below the
 // newest one it includes, so an entry that the read and the tail both bring counts once. A read that
@@ -156,7 +150,7 @@ const round = Stream.unwrap(
             if (kept === undefined) return [];
             const next = after(kept, event.entry);
             held.set(event.entry.session, next);
-            return same(kept.state, next.state) ? [] : [listOf(held)];
+            return [listOf(held)];
           }
           const ids = new Set(event.ids);
           for (const id of held.keys()) if (!ids.has(id)) held.delete(id);

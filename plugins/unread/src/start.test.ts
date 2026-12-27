@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
+import { Seq } from "@usepico/transcript/api";
 import { UnreadApi } from "../src/api.ts";
 import {
   answer,
@@ -57,7 +58,16 @@ describe("pico/unread when it starts", () => {
           { dir, on: false },
         );
         for (let round = 0; round < 2; round += 1) {
-          expect(yield* asUnread(yield* scriptedModels, firstList, { dir })).toStrictEqual([]);
+          expect(
+            yield* asUnread(
+              yield* scriptedModels,
+              Effect.andThen(
+                Actions.call(UnreadApi.actions.read, { session: S1, through: Seq.make(1) }),
+                firstList,
+              ),
+              { dir },
+            ),
+          ).toStrictEqual([]);
         }
         yield* asUnread(models, finish(models, S2, I2, 2), { dir, on: false });
         const marked = yield* asUnread(yield* scriptedModels, firstList, { dir });

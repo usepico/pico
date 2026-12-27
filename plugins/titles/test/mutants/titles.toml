@@ -220,7 +220,7 @@ catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'asks once for a se
 [[mutant]]
 id = "titles: the session's model is used when one is set"
 file = 'plugins/titles/src/ask.ts'
-find = 'if (settings.model !== undefined) return settings.model;'
+find = 'if (chosen !== null) return chosen;'
 replace = ''
 catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'is the model that the setting names, whatever the session uses' }
 
@@ -295,8 +295,8 @@ catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'follows it again a
 [[mutant]]
 id = 'titles: one request holds up the asking for every session'
 file = 'plugins/titles/src/ask.ts'
-find = 'Effect.forkIn(attempt(settings, requests, session), scope)'
-replace = 'attempt(settings, requests, session)'
+find = 'Effect.forkIn(attempt(requests, session), scope)'
+replace = 'attempt(requests, session)'
 catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'asks for one session while the request of another is still open' }
 
 [[mutant]]
@@ -540,13 +540,6 @@ replace = '() => Effect.void,'
 catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'asks once for a session a client started, with its first input and the last text of the run that ended, and stores the answer as the title that every list shows' }
 
 [[mutant]]
-id = 'titles: the setting names no model'
-file = 'plugins/titles/src/settings.ts'
-find = 'ModelRef.annotate('
-replace = 'Schema.String.annotate('
-catcher = { test = 'plugins/titles/src/settings.test.ts', title = 'take no model, or a model with provider, model and effort' }
-
-[[mutant]]
 id = 'titles: a title request is no completion of the session'
 file = 'plugins/titles/src/ask.ts'
 find = 'purpose: "title",'
@@ -586,3 +579,10 @@ replace = '''
       if (old !== undefined) yield* Fiber.interrupt(old.fiber);
 '''
 catcher = { test = 'plugins/titles/src/exchange.test.ts', title = "stops the request of a rewound first input when a plugin's input comes first" }
+
+[[mutant]]
+id = 'titles: a model that pico/models does not know is saved'
+file = 'plugins/titles/src/index.ts'
+find = 'Actions.call(ModelsApi.actions.check, { model }).pipe('
+replace = 'Effect.succeed(null).pipe('
+catcher = { test = 'plugins/titles/src/model-setting.test.ts', title = 'refuses a model that pico/models does not know, with its reason, and saves one it knows' }

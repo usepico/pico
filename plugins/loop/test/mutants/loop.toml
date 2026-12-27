@@ -2241,8 +2241,8 @@ catcher = { test = "plugins/loop/src/usage.test.ts", title = "answers a record f
 [[mutant]]
 id = 'loop: a run that called wait-for-user asks the model again'
 file = 'plugins/loop/src/run/next-step.ts'
-find = 'if (run.waitsForUser || !result.content'
-replace = 'if (!result.content'
+find = 'if (run.waitsForUser) return { _tag: "End", end: { _tag: "Done" } };'
+replace = ''
 catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = 'ends the run WaitingForUser after the other calls of the reply have results, with one model request' }
 
 [[mutant]]

@@ -130,7 +130,7 @@ describe("switching plugins in pico.toml", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect.each([
+  const writes = [
     {
       case: "a header with spaces, single quotes and a comment, and a quoted key",
       before: `[ plugins . '${P}' ] # c\n"enabled" = true # x\n`,
@@ -221,12 +221,19 @@ describe("switching plugins in pico.toml", () => {
       changes: { [P]: false },
       after: `[plugins."${P}"]\nenabled   =   false\n`,
     },
-  ])("writes only the enabled lines of $case", ({ before, changes, after }) =>
+  ];
+
+  it.effect("writes only the enabled lines of each pico.toml here", () =>
     Effect.gen(function* () {
-      const home = yield* tempHome;
-      yield* writeToml(home, before);
-      yield* (yield* switchingFor(home)).switch(changes);
-      expect(yield* readText(tomlFile(home))).toBe(after);
+      for (const { case: name, before, changes, after } of writes) {
+        const home = yield* tempHome;
+        yield* writeToml(home, before);
+        yield* (yield* switchingFor(home)).switch(changes);
+        expect({ name, text: yield* readText(tomlFile(home)) }).toStrictEqual({
+          name,
+          text: after,
+        });
+      }
     }).pipe(Effect.scoped),
   );
 
@@ -262,7 +269,7 @@ describe("switching plugins in pico.toml", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect.each([
+  const refusals = [
     {
       case: "an enabled set by a dotted key, naming it and leaving the other change out too",
       before: `plugins."${P}".enabled = true\n`,
@@ -305,14 +312,21 @@ describe("switching plugins in pico.toml", () => {
       changes: { [P]: false, "@acme/nothing": false },
       message: 'no plugin has the package "@acme/nothing"',
     },
-  ])("refuses $case, and leaves pico.toml as it was", ({ before, changes, message }) =>
+  ];
+
+  it.effect("refuses each pico.toml here with its reason, and leaves the file as it was", () =>
     Effect.gen(function* () {
-      const home = yield* tempHome;
-      const switching = yield* switchingFor(home);
-      yield* writeToml(home, before);
-      const answer = yield* refusal(switching.switch(changes));
-      expect(answer).toContain(message);
-      expect(yield* readText(tomlFile(home))).toBe(before);
+      for (const { case: name, before, changes, message } of refusals) {
+        const home = yield* tempHome;
+        const switching = yield* switchingFor(home);
+        yield* writeToml(home, before);
+        const answer = yield* refusal(switching.switch(changes));
+        expect({ name, answer: answer.includes(message) }).toStrictEqual({ name, answer: true });
+        expect({ name, text: yield* readText(tomlFile(home)) }).toStrictEqual({
+          name,
+          text: before,
+        });
+      }
     }).pipe(Effect.scoped),
   );
 

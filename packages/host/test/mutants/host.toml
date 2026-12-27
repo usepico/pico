@@ -26,7 +26,7 @@ id = 'host: a disabled plugin has its settings decoded first'
 file = 'packages/host/src/plan.ts'
 find = '  if (unchosen !== undefined) return Effect.succeed(off(unchosen));'
 replace = '''
-  const { enabled: _enabled, ...rest } = table;
+  const { enabled: _on, ...rest } = table;
   const valid = SchemaParser.decodeUnknownResult(definition.settings ?? NoSettings, strict)(rest);
   if (unchosen !== undefined && Result.isSuccess(valid)) return Effect.succeed(off(unchosen));'''
 catcher = { test = 'packages/host/src/plan.test.ts', title = 'lets enabled = true start a plugin that is off by default, and enabled = false stop one that is on' }
@@ -457,28 +457,28 @@ id = 'host: a date that parses to a different object is the same'
 file = 'packages/host/src/switching/edit.ts'
 find = 'a.getTime() === b.getTime()'
 replace = 'false'
-catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "writes only the enabled lines of $case" }
+catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "writes only the enabled lines of each pico.toml here" }
 
 [[mutant]]
 id = 'host: nan is not equal to itself'
 file = 'packages/host/src/switching/edit.ts'
 find = 'if (Object.is(a, b)) return true;'
 replace = 'if (a === b) return true;'
-catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "writes only the enabled lines of $case" }
+catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "writes only the enabled lines of each pico.toml here" }
 
 [[mutant]]
 id = 'host: every line starts a statement'
 file = 'packages/host/src/switching/edit.ts'
 find = '  index === 0 || parse(join(lines.slice(0, index))) !== undefined;'
 replace = '  true;'
-catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "writes only the enabled lines of $case" }
+catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "writes only the enabled lines of each pico.toml here" }
 
 [[mutant]]
 id = 'host: CRLF is not told from LF'
 file = 'packages/host/src/switching/edit.ts'
 find = 'const crlf = text[newline - 1] === "\r";'
 replace = 'const crlf = false;'
-catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "writes only the enabled lines of $case" }
+catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "writes only the enabled lines of each pico.toml here" }
 
 [[mutant]]
 id = 'host: no blank line before an appended table'
@@ -487,7 +487,7 @@ find = '''
     if (last !== undefined && last.text.trim() !== "") lines.push({ text: "", eol });
 '''
 replace = ''
-catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "writes only the enabled lines of $case" }
+catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "writes only the enabled lines of each pico.toml here" }
 
 [[mutant]]
 id = 'host: an appended table follows a last line without a newline'
@@ -496,7 +496,7 @@ find = '''
     if (last !== undefined && last.eol === "") last.eol = eol;
 '''
 replace = ''
-catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "writes only the enabled lines of $case" }
+catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "writes only the enabled lines of each pico.toml here" }
 
 [[mutant]]
 id = 'host: a header on the last line gets no newline'
@@ -505,21 +505,21 @@ find = '''
   if (header.eol === "") header.eol = eol;
 '''
 replace = ''
-catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "writes only the enabled lines of $case" }
+catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "writes only the enabled lines of each pico.toml here" }
 
 [[mutant]]
 id = "host: enabled of a later table is taken for the table's"
 file = 'packages/host/src/switching/edit.ts'
 find = 'index > head && index < end && enabledKey.test'
 replace = 'index > head && enabledKey.test'
-catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "writes only the enabled lines of $case" }
+catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "writes only the enabled lines of each pico.toml here" }
 
 [[mutant]]
 id = 'host: an edit that cannot be made is skipped'
 file = 'packages/host/src/switching/edit.ts'
 find = 'return Result.fail(pkg);'
 replace = 'continue;'
-catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "refuses $case, and leaves pico.toml as it was" }
+catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "refuses each pico.toml here with its reason, and leaves the file as it was" }
 
 [[mutant]]
 id = 'host: two calls at once are not one after the other'
@@ -577,14 +577,14 @@ id = 'host: a package no plugin has is written'
 file = 'packages/host/src/switching/switching.ts'
 find = 'if (unknown.length > 0)'
 replace = 'if (false)'
-catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "refuses $case, and leaves pico.toml as it was" }
+catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "refuses each pico.toml here with its reason, and leaves the file as it was" }
 
 [[mutant]]
 id = 'host: a pico.toml that does not parse is edited anyway'
 file = 'packages/host/src/switching/switching.ts'
 find = 'if (Result.isFailure(parsed))'
 replace = 'if (false)'
-catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "refuses $case, and leaves pico.toml as it was" }
+catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "refuses each pico.toml here with its reason, and leaves the file as it was" }
 
 [[mutant]]
 id = 'host: a call that changes nothing writes the file'

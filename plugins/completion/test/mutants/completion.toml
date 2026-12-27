@@ -1,0 +1,127 @@
+select = ['plugins/completion/**', '!plugins/completion/test/mutants/**']
+
+[[mutant]]
+id = 'completion: the request leaves out fields the caller gave'
+file = 'plugins/completion/src/index.ts'
+find = 'Actions.call(ModelsApi.actions.reply, request)'
+replace = 'Actions.call(ModelsApi.actions.reply, { model: request.model, messages: request.messages })'
+catcher = { test = 'plugins/completion/src/run.test.ts', title = "sends the provider exactly model, system, tools, messages and cacheKey as given, answers its reply with the tool call in it, runs no tool, and writes one completion entry with the purpose, the model and the reply's usage" }
+
+[[mutant]]
+id = 'completion: the request names fields the caller left out'
+file = 'plugins/completion/src/index.ts'
+find = 'Actions.call(ModelsApi.actions.reply, request)'
+replace = 'Actions.call(ModelsApi.actions.reply, { ...request, tools: request.tools ?? [] })'
+catcher = { test = 'plugins/completion/src/run.test.ts', title = 'sends only the fields the caller gave' }
+
+[[mutant]]
+id = 'completion: the entry holds another purpose than the caller gave'
+file = 'plugins/completion/src/index.ts'
+find = '? { purpose, model: answer.model, usage: answer.usage }'
+replace = '? { purpose: "completion", model: answer.model, usage: answer.usage }'
+catcher = { test = 'plugins/completion/src/run.test.ts', title = "sends the provider exactly model, system, tools, messages and cacheKey as given, answers its reply with the tool call in it, runs no tool, and writes one completion entry with the purpose, the model and the reply's usage" }
+
+[[mutant]]
+id = 'completion: the entry of a reply holds no usage'
+file = 'plugins/completion/src/index.ts'
+find = '? { purpose, model: answer.model, usage: answer.usage }'
+replace = '? { purpose, model: answer.model, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }'
+catcher = { test = 'plugins/completion/src/run.test.ts', title = "sends the provider exactly model, system, tools, messages and cacheKey as given, answers its reply with the tool call in it, runs no tool, and writes one completion entry with the purpose, the model and the reply's usage" }
+
+[[mutant]]
+id = 'completion: the entry of an error answer holds no error'
+file = 'plugins/completion/src/index.ts'
+find = ': { purpose, model: answer.model, error: answer.error },'
+replace = ': { purpose, model: answer.model, error: { _tag: "Rejected", message: "" } },'
+catcher = { test = 'plugins/completion/src/run.test.ts', title = 'answers the same Error pico/models/reply answers and writes one completion entry with the purpose, the model and the error' }
+
+[[mutant]]
+id = 'completion: a session that does not exist gets a request'
+file = 'plugins/completion/src/index.ts'
+find = 'if (found === null) return noSession;'
+replace = ''
+catcher = { test = 'plugins/completion/src/run.test.ts', title = 'answers NoSession for a session that does not exist, and sends no request' }
+
+[[mutant]]
+id = 'completion: a reply for a deleted session is answered'
+file = 'plugins/completion/src/index.ts'
+find = 'if (written._tag === "NoSession") return noSession;'
+replace = ''
+catcher = { test = 'plugins/completion/src/run.test.ts', title = 'answers NoSession and writes nothing when the session is deleted while the request is out' }
+
+[[mutant]]
+id = 'completion: a caller that stops waiting loses the entry of a reply that arrived'
+file = 'plugins/completion/src/index.ts'
+find = 'const writing = yield* Effect.forkIn('
+replace = 'const writing = yield* Effect.forkChild('
+catcher = { test = 'plugins/completion/src/run.test.ts', title = 'writes the entry of a reply that has arrived even when the caller stops waiting' }
+
+[[mutant]]
+id = 'completion: the call times out before the request does'
+file = 'plugins/completion/src/api.ts'
+find = 'timeout: Duration.minutes(12),'
+replace = 'timeout: Duration.minutes(10),'
+catcher = { test = 'plugins/completion/src/run.test.ts', title = 'times out with the message of pico/models/reply, whose own 10 minutes it leaves' }
+
+[[mutant]]
+id = 'completion: an empty purpose is accepted'
+file = 'plugins/completion/src/api.ts'
+find = 'purpose: Schema.NonEmptyString.annotate({'
+replace = 'purpose: Schema.String.annotate({'
+catcher = { test = 'plugins/completion/src/run.test.ts', title = 'refuses an empty purpose' }
+
+[[mutant]]
+id = 'completion: a reply that calls tools is the answer'
+file = 'plugins/completion/src/api.ts'
+find = 'if (first._tag !== "Reply" || callsOf(first.content).length === 0) return first;'
+replace = 'return first;'
+catcher = { test = 'plugins/completion/src/run.test.ts', title = "answers each call of a reply as failed with the caller's text, sends the request once more with the reply and those results after the messages, and answers the second reply, which may call tools too" }
+
+[[mutant]]
+id = 'completion: a reply without tool calls is asked again'
+file = 'plugins/completion/src/api.ts'
+find = 'if (first._tag !== "Reply" || callsOf(first.content).length === 0) return first;'
+replace = 'if (first._tag !== "Reply") return first;'
+catcher = { test = 'plugins/completion/src/run.test.ts', title = 'sends one request when the reply calls no tool, and answers that reply' }
+
+[[mutant]]
+id = 'completion: a refused call reads as succeeded'
+file = 'plugins/completion/src/api.ts'
+find = '    failed: true,'
+replace = '    failed: false,'
+catcher = { test = 'plugins/completion/src/run.test.ts', title = "answers each call of a reply as failed with the caller's text, sends the request once more with the reply and those results after the messages, and answers the second reply, which may call tools too" }
+
+[[mutant]]
+id = 'completion: the request asked again leaves out the refused calls'
+file = 'plugins/completion/src/api.ts'
+find = 'send([...request.messages, ...refusedCalls(first, refusal)])'
+replace = 'send([...request.messages, assistantMessage(first)])'
+catcher = { test = 'plugins/completion/src/run.test.ts', title = "answers each call of a reply as failed with the caller's text, sends the request once more with the reply and those results after the messages, and answers the second reply, which may call tools too" }
+
+[[mutant]]
+id = 'completion: the refusal ignores the text the caller gave'
+file = 'plugins/completion/src/api.ts'
+find = 'parts: [{ type: "text", text: refusal }],'
+replace = 'parts: [{ type: "text", text: "no" }],'
+catcher = { test = 'plugins/completion/src/run.test.ts', title = "answers each call of a reply as failed with the caller's text, sends the request once more with the reply and those results after the messages, and answers the second reply, which may call tools too" }
+
+[[mutant]]
+id = 'completion: a failed model call is answered as a reply'
+file = 'plugins/completion/src/api.ts'
+find = '? ActionFailed.failed(`the model call failed: ${answer.error.message}`)'
+replace = '? Effect.succeed(answer)'
+catcher = { test = 'plugins/completion/src/run.test.ts', title = "fails with the model's message when the provider answers an error" }
+
+[[mutant]]
+id = 'completion: the entry of a reply is not read as one'
+file = 'plugins/completion/src/entry.ts'
+find = 'model: ModelRef, usage: Usage'
+replace = 'model: ModelRef, usage: Schema.Null'
+catcher = { test = 'plugins/completion/src/run.test.ts', title = "sends the provider exactly model, system, tools, messages and cacheKey as given, answers its reply with the tool call in it, runs no tool, and writes one completion entry with the purpose, the model and the reply's usage" }
+
+[[mutant]]
+id = 'completion: the entry of an error answer is not read as one'
+file = 'plugins/completion/src/entry.ts'
+find = 'model: ModelRef, error: ModelError'
+replace = 'model: ModelRef, error: Schema.Null'
+catcher = { test = 'plugins/completion/src/run.test.ts', title = 'answers the same Error pico/models/reply answers and writes one completion entry with the purpose, the model and the error' }

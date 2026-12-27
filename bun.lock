@@ -137,6 +137,7 @@
     "plugins/aside": {
       "name": "@usepico/aside",
       "dependencies": {
+        "@usepico/completion": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/models": "workspace:*",
@@ -211,6 +212,7 @@
     "plugins/compaction": {
       "name": "@usepico/compaction",
       "dependencies": {
+        "@usepico/completion": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/models": "workspace:*",
@@ -220,6 +222,19 @@
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
         "@usepico/rewind": "workspace:*",
+      },
+    },
+    "plugins/completion": {
+      "name": "@usepico/completion",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "@usepico/loop": "workspace:*",
       },
     },
     "plugins/composer-ui": {
@@ -244,6 +259,7 @@
     "plugins/conversation-ui": {
       "name": "@usepico/conversation-ui",
       "dependencies": {
+        "@usepico/completion": "workspace:*",
         "@usepico/composer-ui": "workspace:*",
         "@usepico/images": "workspace:*",
         "@usepico/images-ui": "workspace:*",
@@ -319,6 +335,7 @@
       },
       "devDependencies": {
         "@usepico/compaction": "workspace:*",
+        "@usepico/completion": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/rewind": "workspace:*",
@@ -1709,6 +1726,8 @@
     "@usepico/catchwire": ["@usepico/catchwire@https://github.com/usepico/catchwire/releases/download/v0.1.5/usepico-catchwire-0.1.5.tgz", { "bin": { "catchwire": "bin/catchwire.js", "catchwire-command": "bin/catchwire-command.js" } }, "sha512-EWkpkTdUGt+CHJbirw2L5RzcHoMdrXY8fRvS85I+VXmzR6I87G/z0zc31L5MUGWUgG5AUiJWj5UqsMwxpcvZpg=="],
 
     "@usepico/compaction": ["@usepico/compaction@workspace:plugins/compaction"],
+
+    "@usepico/completion": ["@usepico/completion@workspace:plugins/completion"],
 
     "@usepico/composer-ui": ["@usepico/composer-ui@workspace:plugins/composer-ui"],
 

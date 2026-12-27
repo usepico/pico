@@ -1,6 +1,7 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
+import { completionKind } from "@usepico/completion/api";
 import { ActionName } from "@usepico/kernel-api";
 import { isForeign, LoopEntry } from "@usepico/loop/api";
 import type { Entry, Seq } from "@usepico/transcript/api";
@@ -105,6 +106,7 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
       shown(each, previousAt);
       continue;
     }
+    if (seed.kind === completionKind) continue;
     const at = seed.at;
     const entry = loopEntryOf(seq, seed);
     if (entry === undefined) shown(each, at);

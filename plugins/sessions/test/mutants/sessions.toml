@@ -922,6 +922,13 @@ replace = '''reply: null,'''
 catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "is settled at once while its job runs, and after a restart or a notice that ran another run to Done, until the user answers" }
 
 [[mutant]]
+id = 'sessions: a notice answers the question of a session that waits for the user'
+file = 'plugins/sessions/src/marks.ts'
+find = '''entry.kind !== "input" || entry.data.notice === true'''
+replace = '''entry.kind !== "input"'''
+catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "is settled at once while its job runs, and after a restart or a notice that ran another run to Done, until the user answers" }
+
+[[mutant]]
 id = 'sessions: a waiting child with a job running does not keep its parent unsettled'
 file = 'plugins/sessions/src/settled.ts'
 find = '''if (last === undefined || last.end?._tag === "Interrupted") return "none";'''

@@ -11,13 +11,14 @@ import { type Handover } from "../page/service/updater.ts";
 import { neverAsked, Pairing } from "../page/service/pairing.ts";
 import { type Shell, WhichPico } from "../page/service/which-pico.ts";
 import { PairPage } from "../page/view/pair.ts";
-import { Status } from "../page/view/status.ts";
+import { Getting } from "../page/view/getting.ts";
 
 // The app's own page has no stack or message field to protect, so a page it fetched goes in at once.
 const atOnce: Handover = {
   mayGo: Effect.succeed(true),
   moment: Effect.void,
-  kept: Effect.void,
+  change: Effect.never,
+  kept: Effect.succeed(true),
 };
 
 // What the app comes with: pairing, and fetching and storing the page of the pico it is paired with. It shows
@@ -35,6 +36,7 @@ export const launchInstalled = (shell: Shell) => {
         const deviceName = yield* shell.deviceName;
         const status = yield* Effect.orElseSucceed(shell.pages.status, () => ({
           shown: null,
+          ready: null,
           refused: null,
           detour: false,
         }));
@@ -51,7 +53,7 @@ export const launchInstalled = (shell: Shell) => {
           report: true,
           started: Effect.void,
         });
-        const shownStatus = BrowserHost.mount(Status, {}, elementById("status")).pipe(
+        const shownStatus = BrowserHost.mount(Getting, {}, elementById("getting")).pipe(
           Layer.provideMerge(updating),
         );
         const connected = run.pipe(

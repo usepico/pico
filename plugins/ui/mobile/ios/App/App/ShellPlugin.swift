@@ -19,6 +19,7 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(#selector(beginPage)),
         CAPPluginMethod(#selector(putPageFile)),
         CAPPluginMethod(#selector(finishPage)),
+        CAPPluginMethod(#selector(pageOffered)),
         CAPPluginMethod(#selector(usePage)),
         CAPPluginMethod(#selector(pageStarted)),
         CAPPluginMethod(#selector(pageFailed)),
@@ -26,6 +27,7 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(#selector(showStoredPage))
     ]
 
+    private static let leaveLimit = 4.0
     private static let external: Set = ["http", "https", "mailto"]
 
     override func load() {
@@ -82,7 +84,7 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
                   let manifest = try? JSONDecoder().decode(Manifest.self, from: Data(text.utf8)) else {
                 throw PageProblem("beginPage needs the page's manifest")
             }
-            call.resolve(["missing": try PageStore.shared.begin(manifest, pico: PicoIdentity.current())])
+            call.resolve(["missing": try PageStore.shared.begin(manifest, PicoIdentity.current())])
         } catch {
             call.reject(error.localizedDescription)
         }
@@ -102,15 +104,20 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func finishPage(_ call: CAPPluginCall) {
         do {
             guard let id = call.getString("id") else { throw PageProblem("finishPage needs an id") }
-            try PageStore.shared.finish(id: id, pico: PicoIdentity.current())
-            call.resolve()
+            call.resolve(["whole": try PageStore.shared.finish(id: id, PicoIdentity.current())])
         } catch {
             call.reject(error.localizedDescription)
         }
     }
 
-    // While the app shows its own page for pairing, a page that is ready waits: the page it replaced asks again
-    // when the user goes back to it.
+    @objc func pageOffered(_ call: CAPPluginCall) {
+        guard let id = call.getString("id") else { return call.reject("pageOffered needs an id") }
+        PageStore.shared.offered(id)
+        call.resolve()
+    }
+
+    // While the app shows its own page for pairing, a page that is ready waits: it stays ready, and the page it
+    // replaced uses it when the user goes back to that page.
     @objc func usePage(_ call: CAPPluginCall) {
         do {
             guard let id = call.getString("id") else { throw PageProblem("usePage needs an id") }
@@ -177,11 +184,16 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc private func opened(_ notification: Notification) {
         guard let url = (notification.object as? [String: Any])?["url"] as? URL else { return }
         // Only the app's own page pairs, so a page that was stored gives way to it.
-        if PageStore.shared.state.shown != nil && !PageStore.shared.detour {
+        notifyListeners("link", data: ["url": url.absoluteString], retainUntilConsumed: true)
+        guard PageStore.shared.state.shown != nil && !PageStore.shared.detour else { return }
+        // The page that is shown first writes what it keeps, and then asks for the app's own page. One that
+        // does not ask in time is left all the same.
+        notifyListeners("leaving", data: [:])
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.leaveLimit) {
+            guard !PageStore.shared.detour else { return }
             PageStore.shared.setDetour(true)
             PageView.show()
         }
-        notifyListeners("link", data: ["url": url.absoluteString], retainUntilConsumed: true)
     }
 
     // A link opened in a new window has no target frame.

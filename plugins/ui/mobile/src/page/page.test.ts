@@ -37,7 +37,8 @@ it.effect(
       phoneDocument();
       yield* Effect.promise(() => import("@usepico/ui-mobile/installed-page"));
       yield* settled(() => textOf("pair") !== "");
-      expect(textOf("status")).toContain("Disconnected");
+      expect(textOf("getting")).toContain("Getting pico ready on this phone");
+      expect(textOf("getting")).toContain("Disconnected");
       expect(textOf("pair")).toContain("Pair this phone");
     }),
   20_000,

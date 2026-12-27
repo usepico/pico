@@ -31,6 +31,31 @@ export default Effect.succeed === Reflect.get(globalThis, "phoneSucceed");
   );
 
   it.effect(
+    "builds the desktop's page and the phone's in one build: a plugin's module is the same file in both, and each shell has every file its page.js imports",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { build, home, page, user } = yield* setup;
+        const { id } = yield* build([yield* user("todo", { "ui.ts": "export default 1;\n" })]);
+        const { shells } = yield* page(id);
+        const shaOf = (name: "desktop" | "phone", path: string) =>
+          shells[name].find((file) => file.path === path)?.sha256;
+        expect(shaOf("phone", "plugin.@me+todo.js")).toBe(shaOf("desktop", "plugin.@me+todo.js"));
+        expect(shaOf("phone", "plugin.@me+todo.js")).toBeDefined();
+        for (const name of ["desktop", "phone"] as const) {
+          const text = new TextDecoder().decode(
+            yield* fs.readFile(`${home}/page/${id}/${name}/page.js`),
+          );
+          const imported = [...text.matchAll(/from"\.\/(chunk-[a-z0-9]+\.js)"/gu)].map(
+            ([, file]) => file,
+          );
+          expect(imported.length).toBeGreaterThan(0);
+          for (const file of imported) expect(shaOf(name, file ?? "")).toBeDefined();
+        }
+      }).pipe(Effect.scoped, Effect.provide(services)),
+  );
+
+  it.effect(
     "has a directory for the phone beside the desktop's, as whole as that one, listed in page.json, with the same plugins in its index.html and each plugin's module beside it",
     () =>
       Effect.gen(function* () {

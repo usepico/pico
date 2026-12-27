@@ -8,6 +8,7 @@
     "./capacitor-env": "./scripts/capacitor-env.ts",
     "./edge-swipe": "./src/page/stack/edge-swipe.ts",
     "./front-end": "./src/page/service/front-end.ts",
+    "./getting": "./src/page/view/getting.ts",
     "./handover": "./src/page/service/handover.ts",
     "./home-mirror": "./scripts/home-mirror.ts",
     "./installed": "./src/installed/installed.ts",

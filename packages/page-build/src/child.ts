@@ -22,25 +22,10 @@ const built = (request: Request, shells: Shells) =>
       const plugins = request.plugins.filter(
         ({ package: pkg }) => !failed.some((each) => each.package === pkg),
       );
-      // Side by side, as the same plugins go in each shell's page, and one that builds in neither is off.
-      const pages = yield* Effect.result(
-        Effect.all(
-          {
-            desktop: bundle({ release, root, plugins, shell: shells.desktop }),
-            phone: bundle({ release, root, plugins, shell: shells.phone }),
-          },
-          { concurrency: 2 },
-        ),
-      );
+      // One build for both shells, as the same plugins go in each, and one that builds in neither is off.
+      const pages = yield* Effect.result(bundle({ release, root, plugins, shells }));
       if (Result.isSuccess(pages)) {
-        const { desktop, phone } = pages.success;
-        const id = yield* written(
-          { ...request, plugins },
-          {
-            desktop: { shell: shells.desktop, bundle: desktop },
-            phone: { shell: shells.phone, bundle: phone },
-          },
-        );
+        const id = yield* written({ ...request, plugins }, { shells, bundle: pages.success });
         return { _tag: "Built", id, failed } satisfies Outcome;
       }
       const { problem } = pages.failure;
@@ -51,7 +36,7 @@ const built = (request: Request, shells: Shells) =>
         users,
         (plugin) =>
           Effect.map(
-            Effect.result(bundle({ release, root, plugins: [plugin], shell: undefined })),
+            Effect.result(bundle({ release, root, plugins: [plugin], shells: {} })),
             (result) =>
               Result.isFailure(result)
                 ? [{ package: plugin.package, reason: result.failure.problem }]

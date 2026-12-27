@@ -17,28 +17,37 @@ export interface Handover {
   readonly mayGo: Effect.Effect<boolean>;
   // Ends once mayGo holds.
   readonly moment: Effect.Effect<void>;
-  // Ends once the page has written all it keeps on the device.
-  readonly kept: Effect.Effect<void>;
+  // Ends once the user touches the page, or the app comes to the front or leaves it.
+  readonly change: Effect.Effect<void>;
+  // Ends with true once the page has written all it keeps on the device, and with false when that took longer
+  // than a swap may wait.
+  readonly kept: Effect.Effect<boolean>;
 }
 
 const message = (failed: DaemonFailed) =>
   failed._tag === "Failed" ? failed.message : failed.reason;
 
-interface Options {
+// How many files of a page are asked for at once: each answer takes a round trip, and the link is not the limit.
+const filesAtOnce = 6;
+
+interface UpdateOptions {
   readonly pages: Pages;
-  readonly handover: Handover;
   readonly progress: (progress: Progress) => Effect.Effect<void>;
+  // Tells that the page id is whole on the phone and waits for its moment.
+  readonly ready: (id: string) => Effect.Effect<void>;
 }
 
-// Fetches the page pico runs with, file by file into the app, and uses it once it is whole and the moment has
-// come. A file the app holds is not fetched again, so a fetch that was cut goes on where it stopped. Ends when
-// pico has no other page than the shown one, and fails with why it could not.
-export const update = ({ pages, handover, progress }: Options) =>
+// Fetches the page pico runs with, file by file into the app, and makes it ready once it is whole. A file the
+// app holds is not fetched again, so a fetch that was cut goes on where it stopped. Ends when pico has no other
+// page than the shown one, and fails with why it could not.
+export const update = ({ pages, progress, ready }: UpdateOptions) =>
   Effect.gen(function* () {
     const daemon = yield* Daemon;
     const page = yield* Effect.mapError(daemon.call(DaemonApi.actions.page, {}), message);
+    yield* pages.offered(page.id);
     const status = yield* pages.status;
     if (page.id === status.shown || page.id === status.refused?.id) return;
+    if (page.id === status.ready) return yield* ready(page.id);
     const missing = yield* pages.begin(page);
     const sizes = new Map(page.files.map(({ path, size }) => [path, size]));
     const total = missing.reduce((sum, path) => sum + (sizes.get(path) ?? 0), 0);
@@ -60,32 +69,68 @@ export const update = ({ pages, handover, progress }: Options) =>
           done += sizes.get(path) ?? 0;
           yield* progress({ _tag: "Fetching", done, total });
         }),
-      { concurrency: 2, discard: true },
+      { concurrency: filesAtOnce, discard: true },
     );
-    yield* pages.finish(page.id);
+    // The app makes the page whole once no page is on trial.
+    while (!(yield* pages.finish(page.id))) yield* Effect.sleep("1 second");
     yield* progress({ _tag: "Idle" });
-    // A touch while the page writes what it keeps starts the wait again.
-    do {
-      yield* handover.moment;
-      yield* handover.kept;
-    } while (!(yield* handover.mayGo));
-    yield* pages.use(page.id);
+    yield* ready(page.id);
   });
 
+const pauses = ["2 seconds", "5 seconds", "15 seconds", "30 seconds"] as const;
+
 // Runs update on each connection to pico, and stops the one that runs when the connection ends. A failure is
-// reported through progress, and the next connection tries again.
-export const follow = (options: Options) =>
+// reported through progress, and the update tries again after a pause that grows to 30 seconds while the
+// connection lasts, and on the next one.
+export const follow = (options: UpdateOptions) =>
   Effect.gen(function* () {
     const { links } = yield* Connection;
+    const attempt = (failures: number): ReturnType<typeof update> =>
+      update(options).pipe(
+        Effect.catch((reason) =>
+          options
+            .progress({ _tag: "Failed", reason })
+            .pipe(
+              Effect.andThen(
+                Effect.sleep(pauses[Math.min(failures, pauses.length - 1)] ?? "30 seconds"),
+              ),
+              Effect.andThen(attempt(failures + 1)),
+            ),
+        ),
+      );
     yield* Stream.runDrain(
       Stream.switchMap(links, (link) =>
-        link._tag !== "Connected"
-          ? Stream.empty
-          : Stream.fromEffect(
-              update(options).pipe(
-                Effect.catch((reason) => options.progress({ _tag: "Failed", reason })),
-              ),
-            ),
+        link._tag !== "Connected" ? Stream.empty : Stream.fromEffect(attempt(0)),
       ),
     );
   });
+
+interface SwapOptions {
+  readonly pages: Pages;
+  readonly handover: Handover;
+  readonly ready: Stream.Stream<string | null>;
+}
+
+// Uses each page that is ready once the moment has come and what the page keeps is written. It needs no
+// connection: a page that is ready waits for the moment also while pico is out of reach. A touch while the
+// page writes what it keeps starts the wait again, and so does a write that took too long.
+export const swap = ({ pages, handover, ready }: SwapOptions) =>
+  Stream.runDrain(
+    Stream.switchMap(ready, (id) =>
+      id === null
+        ? Stream.empty
+        : Stream.fromEffect(
+            Effect.gen(function* () {
+              while (true) {
+                yield* handover.moment;
+                if (!(yield* handover.kept)) {
+                  yield* handover.change;
+                  continue;
+                }
+                if (yield* handover.mayGo) break;
+              }
+              yield* pages.use(id);
+            }).pipe(Effect.ignore),
+          ),
+    ),
+  );

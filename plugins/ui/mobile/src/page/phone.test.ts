@@ -52,6 +52,18 @@ it.effect(
     }),
 );
 
+it.effect(
+  "asks the app for its own page when the app says that a link is about to replace it, once what it keeps is written",
+  () =>
+    Effect.gen(function* () {
+      const phone = yield* phoneShell(Effect.succeed("{"));
+      launch(phone);
+      yield* settled(() => textOf("pages") !== "");
+      yield* phone.leave;
+      yield* phone.askedInstalled;
+    }),
+);
+
 // A session list that shows the names of the pages the window tells it of.
 class SessionList extends Feature.Service<SessionList>()("pico/workspaces-ui/tree", {
   props: Schema.Struct({}),

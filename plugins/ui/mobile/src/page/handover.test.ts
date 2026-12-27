@@ -15,7 +15,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       showing("visible");
-      const handover = browserHandover(Effect.void);
+      const handover = browserHandover(Effect.succeed(true));
       expect(yield* handover.mayGo).toBe(true);
       document.body.dispatchEvent(new Event("keydown", { bubbles: true }));
       expect(yield* handover.mayGo).toBe(false);
@@ -33,9 +33,51 @@ it.effect(
   () =>
     Effect.gen(function* () {
       showing("visible");
-      const handover = browserHandover(Effect.void);
+      const handover = browserHandover(Effect.succeed(true));
       document.body.dispatchEvent(new Event("focusin", { bubbles: true }));
       const waiting = yield* Effect.forkChild(handover.moment);
+      yield* Effect.yieldNow.pipe(Effect.repeat({ times: 20 }));
+      expect(waiting.pollUnsafe()).toBeUndefined();
+      showing("hidden");
+      yield* Fiber.join(waiting);
+    }),
+);
+
+it.effect(
+  "does not let the page go while a field that takes text has the focus, also after the app came back",
+  () =>
+    Effect.gen(function* () {
+      showing("visible");
+      const handover = browserHandover(Effect.succeed(true));
+      const field = document.createElement("textarea");
+      document.body.append(field);
+      showing("hidden");
+      showing("visible");
+      expect(yield* handover.mayGo).toBe(true);
+      field.focus();
+      showing("hidden");
+      showing("visible");
+      expect(document.activeElement).toBe(field);
+      expect(yield* handover.mayGo).toBe(false);
+      const button = document.createElement("input");
+      button.type = "checkbox";
+      document.body.append(button);
+      button.focus();
+      showing("hidden");
+      showing("visible");
+      expect(yield* handover.mayGo).toBe(true);
+      field.remove();
+      button.remove();
+    }),
+);
+
+it.effect(
+  "ends change at the next touch or at the app leaving or coming back, and not before",
+  () =>
+    Effect.gen(function* () {
+      showing("visible");
+      const handover = browserHandover(Effect.succeed(true));
+      const waiting = yield* Effect.forkChild(handover.change);
       yield* Effect.yieldNow.pipe(Effect.repeat({ times: 20 }));
       expect(waiting.pollUnsafe()).toBeUndefined();
       showing("hidden");

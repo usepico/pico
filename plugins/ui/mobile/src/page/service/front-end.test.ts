@@ -16,7 +16,12 @@ import { phoneShell } from "../../../test/shell.ts";
 const reading = (file: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    return (yield* fs.exists(file)) ? yield* fs.readFileString(file) : undefined;
+    return yield* fs.readFileString(file).pipe(
+      Effect.catchIf(
+        (error) => error.reason._tag === "NotFound",
+        () => Effect.undefined,
+      ),
+    );
   }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
 
 const mirrored = (serverDir: string, file: string) =>

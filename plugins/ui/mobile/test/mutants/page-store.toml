@@ -1,0 +1,214 @@
+[[mutant]]
+id = "page store: the sha256 of a file is not checked when it arrives"
+file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
+find = 'guard Self.sha256(data) == listed.sha256 else {'
+replace = 'guard true else {'
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "is refused with its name and without the checksums, and nothing of the page is kept" }
+
+[[mutant]]
+id = "page store: the size of a file is not checked when it arrives"
+file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
+find = 'guard data.count == listed.size else {'
+replace = 'guard true else {'
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "is refused with its name and without the checksums, and nothing of the page is kept" }
+
+[[mutant]]
+id = "page store: a page is whole when its files have the listed size, whatever their bytes"
+file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
+find = 'data.count == file.size && Self.sha256(data) == file.sha256'
+replace = 'data.count == file.size'
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "does not stay ready when its files are damaged, and is fetched again" }
+
+[[mutant]]
+id = "page store: the page that is ready is removed at the next start"
+file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
+find = '[state.shown, state.before, state.ready]'
+replace = '[state.shown, state.before]'
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "goes on trial at once when the app starts again, and is not fetched again" }
+
+[[mutant]]
+id = "page store: the page that is ready does not go on trial when the app starts"
+file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
+find = 'if let ready = state.ready { trial(ready) }'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "goes on trial at once when the app starts again, and is not fetched again" }
+
+[[mutant]]
+id = "page store: a page that is finished while another is on trial becomes whole"
+file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
+find = '''
+if state.trying != nil { return false }
+                remove(dir(id))'''
+replace = 'remove(dir(id))'
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "keeps at most two whole pages at any time: the shown one and the ready one, and the one before while the shown one is on trial" }
+
+[[mutant]]
+id = "page store: the page before is kept after the shown one started"
+file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
+find = '''
+state.trying = nil
+            state.before = nil
+            // Another page'''
+replace = '''
+state.trying = nil
+            // Another page'''
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "keeps at most two whole pages at any time: the shown one and the ready one, and the one before while the shown one is on trial" }
+
+[[mutant]]
+id = "page store: a refusal ends only when pico offers the refused page"
+file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
+find = 'refused.id != id else { return }'
+replace = 'refused.id == id else { return }'
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "falls back to the page before when it did not start, and stays refused until pico offers another page" }
+
+[[mutant]]
+id = "page store: a pairing that cannot be read removes the pages"
+file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
+find = 'case .unknown: return false'
+replace = 'case .unknown: pico = nil'
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "keeps every page while the pairing cannot be read, and removes them for another pico or for none" }
+
+[[mutant]]
+id = "page store: a fetch begins while the pairing cannot be read"
+file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
+find = 'guard belong(to: identity) else { throw'
+replace = 'guard true else { throw'
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "keeps no page for a fetch that begins while the pairing cannot be read" }
+
+[[mutant]]
+id = "page store: a trial counts while the app shows its own page"
+file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
+find = '''
+trying.inFront != (appFront && !detour) else { return }
+        trying.inFront = appFront && !detour'''
+replace = '''
+trying.inFront != appFront else { return }
+        trying.inFront = appFront'''
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "does not count while the app shows its own page for pairing, and counts again once the page is loaded again" }
+
+[[mutant]]
+id = "page store: opening the app's own page leaves the trial counting"
+file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
+find = '''
+detour = on
+            sync()'''
+replace = 'detour = on'
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "does not count while the app shows its own page for pairing, and counts again once the page is loaded again" }
+
+[[mutant]]
+id = "page store: a page that ended the app in front is shown again"
+file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
+find = 'if let trying = state.trying, trying.inFront {'
+replace = 'if let trying = state.trying, !trying.inFront {'
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "is refused at the next start when the app ended while it started in front, and not when it was not in front or not shown" }
+
+[[mutant]]
+id = "page store: a stop while the app is not in front refuses the page"
+file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
+find = '''
+guard let trying = state.trying, trying.inFront else { return false }
+            return refuse'''
+replace = '''
+guard let trying = state.trying else { return false }
+            return refuse'''
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "counts only while the app is in front" }
+
+[[mutant]]
+id = "page store: the files of a kept page are not taken for another page"
+file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
+find = 'held["\(file.sha256):\(file.size)"] = candidate.appending(path: file.path)'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "takes the files a kept page has for another page, by their bytes" }
+
+[[mutant]]
+id = "page store: a page without index.html is begun"
+file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
+find = 'manifest.files.contains(where: { $0.path == "index.html" })'
+replace = 'true'
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "refuses a page that lists a file that climbs out of it, a duplicate, or no index.html" }
+
+[[mutant]]
+id = "page store: a page that lists a file twice is begun"
+file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
+find = 'Set(manifest.files.map(\.path)).count == manifest.files.count,'
+replace = 'true,'
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "refuses a page that lists a file that climbs out of it, a duplicate, or no index.html" }
+
+[[mutant]]
+id = "page store: a page that is not the ready one is used"
+file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
+find = 'guard id == state.ready, whole(dir(id)) != nil else {'
+replace = 'guard whole(dir(id)) != nil else {'
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "is used only when it is the ready page" }
+
+[[mutant]]
+id = "page store: a new ready page leaves the old one on disk"
+file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
+find = '''
+state.ready = id
+            save()
+            prune()'''
+replace = '''
+state.ready = id
+            save()'''
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "replaces the one that waits with a newer one, and holds two whole pages" }
+
+[[mutant]]
+id = "page store: the first page that fails is kept"
+file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
+find = '''
+state.shown = state.before
+            state.before = nil
+            state.trying = nil
+            save()
+            prune()'''
+replace = '''
+state.trying = nil
+            save()
+            prune()'''
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "keeps the first page that works when it is the only one, and shows the app's own page when it fails" }
+
+[[mutant]]
+id = "page identity: a home file without a server directory names a pico"
+file = 'plugins/ui/mobile/ios/App/App/PicoIdentity.swift'
+find = 'guard let dir = object(text)?["serverDir"] as? String else { return .unknown }'
+replace = 'let dir = object(text)?["serverDir"] as? String ?? ""'
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "answers unknown, never none, for a read that failed or a file that does not decode" }
+
+[[mutant]]
+id = "page identity: a pairing that failed to read is no pico"
+file = 'plugins/ui/mobile/ios/App/App/PicoIdentity.swift'
+find = '''
+case .failed: return .unknown
+            case .absent: return .none'''
+replace = '''
+case .failed: return .none
+            case .absent: return .none'''
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "answers unknown, never none, for a read that failed or a file that does not decode" }
+
+[[mutant]]
+id = "page identity: a home file that failed to read is no pairing"
+file = 'plugins/ui/mobile/ios/App/App/PicoIdentity.swift'
+find = '''
+case .failed: return .unknown
+        case .text(let text):
+            guard let dir'''
+replace = '''
+case .failed: return .none
+        case .text(let text):
+            guard let dir'''
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "answers unknown, never none, for a read that failed or a file that does not decode" }
+
+[[mutant]]
+id = "page identity: a pairing without a server id names a pico"
+file = 'plugins/ui/mobile/ios/App/App/PicoIdentity.swift'
+find = 'guard let id = object(text)?["serverId"] as? String else { return .unknown }'
+replace = 'let id = object(text)?["serverId"] as? String ?? ""'
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "answers unknown, never none, for a read that failed or a file that does not decode" }
+
+[[mutant]]
+id = "page identity: the home file and the pairing name the same pico"
+file = 'plugins/ui/mobile/ios/App/App/PicoIdentity.swift'
+find = 'hashed("home:" + dir)'
+replace = 'hashed("pico:" + dir)'
+catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "names the pico by the home file, else by the pairing, and says none only for a pairing that is absent" }

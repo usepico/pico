@@ -74,6 +74,11 @@ const Transcript = Schema.Struct({
 });
 type Transcript = typeof Transcript.Type;
 
+const PhonePage = Schema.Struct({
+  id: Schema.String,
+  files: Schema.Array(Schema.Struct({ path: Schema.String })),
+});
+
 const shared = sharedRelease();
 
 // Where the launcher has Bun keep its transpile cache; without it Bun writes under HOME.
@@ -375,6 +380,38 @@ describe("a release", () => {
           _tag: "Success",
           output: { output: `${only}\n` },
         });
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.live(
+    "gives the phone app the front end of each of its own UI plugins, as one file of the page it fetches from the daemon",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        const daemon = yield* spawned({
+          runtime: runtimeOf(shared()),
+          args: ["--home", home, "daemon"],
+          root,
+          env: cacheIn(home),
+        });
+        yield* daemon.ready;
+        const listed = yield* called(home, "pico/daemon/page", {});
+        if (listed._tag !== "Success") return yield* Effect.die(listed);
+        const page = yield* Schema.decodeUnknownEffect(PhonePage)(listed.output);
+        const names =
+          "composer conversation images markdown mermaid models relay tree workspaces".split(" ");
+        for (const name of names) {
+          const path = `plugin.@usepico+${name}-ui.js`;
+          expect(page.files.map((file) => file.path)).toContain(path);
+          const given = yield* called(home, "pico/daemon/page-file", { id: page.id, path });
+          if (given._tag !== "Success") return yield* Effect.die(given);
+          const { base64 } = yield* Schema.decodeUnknownEffect(
+            Schema.Struct({ base64: Schema.String }),
+          )(given.output);
+          expect(Buffer.from(base64, "base64").toString()).toContain(`"pico/${name}-ui`);
+        }
       }).pipe(Effect.scoped),
     120_000,
   );

@@ -5,6 +5,8 @@ import type { PhonePage } from "@usepico/page-build/phone-page";
 export const PageStatus = Schema.Struct({
   // The page the web view shows, or null for the page the app came with.
   shown: Schema.NullOr(Schema.String),
+  // The page that is whole on the phone and waits for its moment to replace the shown one.
+  ready: Schema.NullOr(Schema.String),
   // The latest page that was tried and not kept, with why, until another page is shown.
   refused: Schema.NullOr(Schema.Struct({ id: Schema.String, reason: Schema.String })),
   // The app opened its own page for pairing, from a page it had stored.
@@ -20,9 +22,12 @@ export interface Pages {
   readonly begin: (page: PhonePage) => Effect.Effect<ReadonlyArray<string>, string>;
   // Keeps a file of the page begin started, given as base64, once its size and sha256 are the listed ones.
   readonly put: (id: string, path: string, base64: string) => Effect.Effect<void, string>;
-  // Ends once every file of the page is kept and the page is whole.
-  readonly finish: (id: string) => Effect.Effect<void, string>;
-  // Makes the web view load the kept page, as a trial until the page says that it started.
+  // Makes the page whole and ready, once every file of it is kept. Answers false while another page is on trial,
+  // and the page is made whole when that has ended: ask again.
+  readonly finish: (id: string) => Effect.Effect<boolean, string>;
+  // Tells the app which page pico runs with, so that a refusal of another page ends.
+  readonly offered: (id: string) => Effect.Effect<void, string>;
+  // Makes the web view load the ready page, as a trial until the page says that it started.
   readonly use: (id: string) => Effect.Effect<void, string>;
   readonly started: Effect.Effect<void, string>;
   readonly failed: (reason: string) => Effect.Effect<void>;

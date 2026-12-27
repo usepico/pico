@@ -1,0 +1,64 @@
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
+import * as Html from "effect/ui/html/Html";
+import { ConnectionStatus } from "@usepico/ui-page/api";
+import { type UpdateState, UpdateStatus } from "../api.ts";
+
+const percent = (done: number, total: number) =>
+  total === 0 ? 100 : Math.min(100, Math.floor((done / total) * 100));
+
+const megabytes = (bytes: number) => (bytes / 1_000_000).toFixed(1);
+
+// What the app shows while it has no page of pico's: the fetch of the first one, which is all there is to see.
+// The bar stays where it was when the connection ends or a file fails, and the fetch goes on by itself.
+export const Getting = Html.component({
+  name: "Getting",
+  props: Schema.Struct({}),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+  queries: {
+    connection: { query: ConnectionStatus, args: () => ({}) },
+    update: { query: UpdateStatus, args: () => ({}) },
+  },
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) => {
+    const update: UpdateState | undefined = Option.getOrUndefined(
+      AsyncResult.value(h.queries.update),
+    );
+    if (update === undefined || !update.installed) return h.div;
+    const connection = Option.getOrUndefined(AsyncResult.value(h.queries.connection));
+    const { bar, progress, refused } = update;
+    const line =
+      bar !== null
+        ? `${percent(bar.done, bar.total)}% · ${megabytes(bar.done)} of ${megabytes(bar.total)} MB`
+        : connection?._tag === "Connected"
+          ? "Starting…"
+          : "Connecting to pico…";
+    return h.section.class("pico-getting").children(
+      h.h1("Getting pico ready on this phone"),
+      bar === null
+        ? h.progress.class("pico-getting-bar")
+        : h.progress
+            .class("pico-getting-bar")
+            .attr("max", "100")
+            .attr("value", String(percent(bar.done, bar.total))),
+      h.p.attr("role", "status").children(line),
+      connection?._tag === "Disconnected"
+        ? h.div.children(
+            h.p.attr("role", "status").children("Disconnected"),
+            h.p(connection.reason),
+          )
+        : undefined,
+      progress._tag === "Failed" ? h.p(`${progress.reason}. Trying again.`) : undefined,
+      refused === null
+        ? undefined
+        : h.div.children(
+            h.p("pico's newest page did not start, and this phone has no page from before"),
+            h.p(refused.reason),
+          ),
+    );
+  },
+});

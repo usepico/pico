@@ -29,41 +29,39 @@ const idsOf = ({ plugins, version }: Request, { madeOf }: Bundle) =>
     ]),
   );
 
-export type Built = Readonly<Record<ShellName, { readonly shell: Shell; readonly bundle: Bundle }>>;
+export interface Built {
+  readonly shells: Readonly<Record<ShellName, Shell>>;
+  readonly bundle: Bundle;
+}
 
 // Writes the page of request.plugins into <out>/page and answers its id. The id covers the plugin ids of
-// every shell, so a file saved between two shells' builds gives a page that no other build has.
+// both shells, which one build made.
 export const written = (request: Request, built: Built) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const ids = {
-      desktop: idsOf(request, built.desktop.bundle),
-      phone: idsOf(request, built.phone.bundle),
-    };
+    const ids = idsOf(request, built.bundle);
     const id = idFrom(
       new Bun.CryptoHasher("sha256").update(
-        [request.version, ...[...ids.desktop.values(), ...ids.phone.values()].toSorted()].join(
-          "\0",
-        ),
+        [request.version, ...[...ids.values()].toSorted()].join("\0"),
       ),
     );
     const shellFiles = (name: ShellName) =>
       Effect.gen(function* () {
-        const { shell, bundle } = built[name];
+        const shell = built.shells[name];
         const html = yield* Effect.promise(() =>
           shell.html({
             id,
             plugins: request.plugins.map(({ package: pkg }) => ({
               package: pkg,
               entry: entryOf(pkg),
-              id: ids[name].get(pkg) ?? "",
+              id: ids.get(pkg) ?? "",
             })),
           }),
         );
         const files = [
           { path: "index.html", bytes: new TextEncoder().encode(html) },
-          ...bundle.files,
+          ...(built.bundle.shells[name] ?? []),
           ...(yield* Effect.forEach(Object.entries(shell.files), ([file, from]) =>
             Effect.map(fs.readFile(from), (bytes) => ({ path: file, bytes })),
           )),

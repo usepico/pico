@@ -5,13 +5,15 @@ import Foundation
 // app decides what to show from what is on disk and being killed at any point leaves a state that the next start
 // reads the same way:
 //
-//   pages/state.json      which page is shown, the one before it, whether the shown one is on trial, and the
-//                         latest one that was refused; replaced as a whole
+//   pages/state.json      which page is shown, the one before it while the shown one is on trial, the whole page
+//                         that waits for its moment (ready), whether the shown one is on trial, and the latest
+//                         one that was refused; replaced as a whole
 //   pages/<id>/           a whole page: its files and the manifest it was kept under (.manifest.json). It
 //                         appears only by renaming pages/.fetch/<id>, once every file matched its sha256
 //   pages/.fetch/<id>/    the files of a page that are held so far
 //
-// Only the shown page and the one before it are kept, and no page of another pico.
+// Only the shown page and the ready one are whole, and the one before the shown page while that is on trial.
+// A page that is ready goes on trial at once when the app starts, and no page of another pico is kept.
 struct PageFile: Codable, Equatable {
     let path: String
     let sha256: String
@@ -40,6 +42,7 @@ struct State: Codable, Equatable {
     var pico: String?
     var shown: String?
     var before: String?
+    var ready: String?
     var trying: Trying?
     var refused: Refused?
 }
@@ -58,6 +61,9 @@ final class PageStore: @unchecked Sendable {
     private(set) var state = State()
     // The app shows its own page for pairing, from a page it has stored.
     private(set) var detour = false
+    // The app is in front. The trial of a page counts only while the app is in front and shows that page.
+    private var appFront = true
+    var counting: Bool { lock.withLock { appFront && !detour } }
 
     init(root: URL) {
         self.root = root
@@ -124,7 +130,7 @@ final class PageStore: @unchecked Sendable {
 
     // Removes every page the state does not name, and what a fetch left that no start of this app will use.
     private func prune() {
-        let keep: Set<String> = Set([state.shown, state.before].compactMap { $0 })
+        let keep: Set<String> = Set([state.shown, state.before, state.ready].compactMap { $0 })
         for name in (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [] {
             if name == "state.json" || name == ".fetch" || keep.contains(name) { continue }
             remove(root.appending(path: name))
@@ -142,35 +148,49 @@ final class PageStore: @unchecked Sendable {
     // MARK: Which pico
 
     // Pages belong to the pico they came from. After a pairing with another pico, or with none, no page of
-    // the old one stays.
-    func belong(to pico: String?) {
+    // the old one stays. Only a pairing that is known to be another one, or known to be absent, removes pages:
+    // a read that failed says nothing, and answers false.
+    @discardableResult
+    func belong(to identity: Identity) -> Bool {
         lock.withLock {
-            guard state.pico != pico else { return }
+            let pico: String?
+            switch identity {
+            case .unknown: return false
+            case .none: pico = nil
+            case .pico(let name): pico = name
+            }
+            guard state.pico != pico else { return true }
             detour = false
             state = State(pico: pico)
             for name in (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [] {
                 remove(root.appending(path: name))
             }
             save()
+            return true
         }
+    }
+
+    private func known(_ identity: Identity) throws {
+        guard belong(to: identity) else { throw PageProblem("the phone could not read which pico it is paired with") }
     }
 
     // MARK: Start
 
     // The page the web view loads when the app starts, or nil for the page the app came with. A page that
-    // ended the app while it started in front, or whose files are not whole, is not shown.
-    func shownAtStart(pico: String?) -> String? {
+    // ended the app while it started in front, or whose files are not whole, is not shown. A page that is
+    // ready goes on trial now, since nothing on the shown page has been touched yet.
+    func shownAtStart(_ identity: Identity) -> String? {
         lock.withLock {
-            belong(to: pico)
+            guard belong(to: identity) else { return nil }
             if let trying = state.trying, trying.inFront {
                 refuse(trying.id, "the app ended while this page started")
             }
             while let shown = state.shown, whole(dir(shown)) == nil {
                 drop(shown)
             }
-            if state.trying == nil, let before = state.before, whole(dir(before)) == nil {
-                state.before = nil
-            }
+            if state.trying == nil { state.before = nil }
+            if let ready = state.ready, whole(dir(ready)) == nil { state.ready = nil }
+            if let ready = state.ready { trial(ready) }
             save()
             prune()
             return state.shown
@@ -183,7 +203,8 @@ final class PageStore: @unchecked Sendable {
         lock.withLock {
             let refused: Any = state.refused.map { ["id": $0.id, "reason": $0.reason] } ?? NSNull()
             let shown: Any = state.shown ?? NSNull()
-            let json: [String: Any] = ["shown": shown, "refused": refused, "detour": detour]
+            let ready: Any = state.ready ?? NSNull()
+            let json: [String: Any] = ["shown": shown, "ready": ready, "refused": refused, "detour": detour]
             let data = (try? JSONSerialization.data(withJSONObject: json)) ?? Data("{}".utf8)
             return String(decoding: data, as: UTF8.self)
         }
@@ -191,9 +212,9 @@ final class PageStore: @unchecked Sendable {
 
     // Starts or resumes keeping the page of manifest, and answers the paths of its files not held yet. A file is
     // held when the page being fetched, a fetch that was cut, or a kept page has one with the same bytes.
-    func begin(_ manifest: Manifest, pico: String?) throws -> [String] {
+    func begin(_ manifest: Manifest, _ identity: Identity) throws -> [String] {
         try lock.withLock {
-            belong(to: pico)
+            try known(identity)
             guard Self.isId(manifest.id) else { throw PageProblem("the page id is not one pico gives") }
             guard manifest.files.allSatisfy({ Self.isFileName($0.path) }),
                   Set(manifest.files.map(\.path)).count == manifest.files.count,
@@ -248,40 +269,56 @@ final class PageStore: @unchecked Sendable {
                 throw PageProblem("\(path) did not arrive as base64")
             }
             guard data.count == listed.size else {
-                throw PageProblem("\(path) is \(data.count) bytes, and the page lists \(listed.size)")
+                throw PageProblem("\(path) did not arrive whole")
             }
-            let actual = Self.sha256(data)
-            guard actual == listed.sha256 else {
-                throw PageProblem("\(path) failed its checksum: wanted sha256 \(listed.sha256) but got \(actual)")
+            guard Self.sha256(data) == listed.sha256 else {
+                throw PageProblem("\(path) did not arrive whole")
             }
             try data.write(to: fetching(id).appending(path: path), options: .atomic)
         }
     }
 
-    // Makes the page id a whole page, once every file of it is held.
-    func finish(id: String, pico: String?) throws {
+    // Makes the page id a whole page that is ready, once every file of it is held. While a page is on trial the
+    // files wait where they are, so that the page before and the one on trial are the only whole ones, and the
+    // answer is false: ask again.
+    func finish(id: String, _ identity: Identity) throws -> Bool {
         try lock.withLock {
-            belong(to: pico)
+            try known(identity)
             guard Self.isId(id) else { throw PageProblem("the page id is not one pico gives") }
-            if whole(dir(id)) != nil { return }
-            guard whole(fetching(id)) != nil else { throw PageProblem("the page \(id) is missing files") }
-            remove(dir(id))
-            try FileManager.default.moveItem(at: fetching(id), to: dir(id))
-            remove(root.appending(path: ".fetch"))
+            if id == state.shown { return true }
+            if whole(dir(id)) == nil {
+                guard whole(fetching(id)) != nil else { throw PageProblem("the page \(id) is missing files") }
+                if state.trying != nil { return false }
+                remove(dir(id))
+                try FileManager.default.moveItem(at: fetching(id), to: dir(id))
+                remove(root.appending(path: ".fetch"))
+            } else if state.trying != nil, state.ready != id {
+                return false
+            }
+            state.ready = id
+            save()
+            prune()
+            return true
         }
     }
 
     // MARK: Trial
 
-    // The page the web view should load for id, or nil when it cannot be: id is whole, and goes on trial
-    // while the one shown now becomes the one before. pico is the same one the pages belong to.
+    private func trial(_ id: String) {
+        state.before = state.trying == nil && state.shown != nil ? state.shown : state.before
+        state.shown = id
+        state.ready = nil
+        state.trying = Trying(id: id, inFront: appFront && !detour)
+    }
+
+    // The page that is ready goes on trial while the one shown now becomes the one before it.
     func use(_ id: String, inFront: Bool) throws {
         try lock.withLock {
-            guard Self.isId(id), whole(dir(id)) != nil else { throw PageProblem("the page \(id) is not whole on this phone") }
-            if id == state.shown { return }
-            state.before = state.trying == nil ? state.shown : state.before
-            state.shown = id
-            state.trying = Trying(id: id, inFront: inFront)
+            guard id == state.ready, whole(dir(id)) != nil else {
+                throw PageProblem("the page \(id) is not ready on this phone")
+            }
+            appFront = inFront
+            trial(id)
             save()
             prune()
         }
@@ -291,19 +328,36 @@ final class PageStore: @unchecked Sendable {
         lock.withLock {
             guard let trying = state.trying, trying.id == state.shown else { return }
             state.trying = nil
+            state.before = nil
             // Another page that works ends the refusal of the one before it.
             state.refused = nil
             save()
+            prune()
         }
     }
 
     func isTrying() -> Bool { lock.withLock { state.trying != nil } }
 
+    // The app came to the front or left it, or opened or closed its own page for pairing.
+    private func sync() {
+        guard var trying = state.trying, trying.inFront != (appFront && !detour) else { return }
+        trying.inFront = appFront && !detour
+        state.trying = trying
+        save()
+    }
+
     func front(_ inFront: Bool) {
         lock.withLock {
-            guard var trying = state.trying, trying.inFront != inFront else { return }
-            trying.inFront = inFront
-            state.trying = trying
+            appFront = inFront
+            sync()
+        }
+    }
+
+    // A page that is ready for a pico that offers another page than the refused one ends the refusal.
+    func offered(_ id: String) {
+        lock.withLock {
+            guard let refused = state.refused, refused.id != id else { return }
+            state.refused = nil
             save()
         }
     }
@@ -350,6 +404,9 @@ final class PageStore: @unchecked Sendable {
     // MARK: Pairing detour
 
     func setDetour(_ on: Bool) {
-        lock.withLock { detour = on }
+        lock.withLock {
+            detour = on
+            sync()
+        }
     }
 }

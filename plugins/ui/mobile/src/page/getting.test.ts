@@ -1,0 +1,83 @@
+import { expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as HtmlLocator from "effect/ui/html/testing/HtmlLocator";
+import * as HtmlScene from "effect/ui/html/testing/HtmlScene";
+import * as Locator from "effect/ui/testing/Locator";
+import { Getting } from "@usepico/ui-mobile/getting";
+
+const bar = HtmlLocator.role("progressbar");
+
+const first = { progress: { _tag: "Idle" }, bar: null, refused: null, installed: true } as const;
+
+it.effect(
+  "tells in plain words that it gets pico ready, with a bar that fills and the megabytes, and keeps the bar where it was when the connection ends",
+  () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(Getting, {});
+      scene
+        .loaded("connection", { _tag: "Connecting" })
+        .loaded("update", first)
+        .expect(HtmlLocator.role("heading"))
+        .toHaveText("Getting pico ready on this phone")
+        .expect(Locator.text("Connecting to pico…"))
+        .toExist()
+        .expect(bar)
+        .toExist()
+        .loaded("connection", { _tag: "Connected", port: 1 })
+        .loaded("update", {
+          ...first,
+          progress: { _tag: "Fetching", done: 400_000, total: 1_600_000 },
+          bar: { done: 400_000, total: 1_600_000 },
+        })
+        .expect(Locator.text("25% · 0.4 of 1.6 MB"))
+        .toExist()
+        .expect(bar)
+        .toHaveAttribute("value", "25")
+        .loaded("connection", { _tag: "Disconnected", reason: "pico/server stopped" })
+        .expect(Locator.text("Disconnected"))
+        .toExist()
+        .expect(Locator.text("pico/server stopped"))
+        .toExist()
+        .expect(Locator.text("25% · 0.4 of 1.6 MB"))
+        .toExist()
+        .expect(bar)
+        .toHaveAttribute("value", "25");
+      expect(scene).toBeDefined();
+    }),
+);
+
+it.effect("says which file failed, that it tries again, and that a newest page did not start", () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(Getting, {});
+    scene
+      .loaded("connection", { _tag: "Connected", port: 1 })
+      .loaded("update", {
+        ...first,
+        progress: { _tag: "Failed", reason: "plugin.@me+clock.js did not arrive whole" },
+        bar: { done: 1, total: 4 },
+      })
+      .expect(Locator.text("plugin.@me+clock.js did not arrive whole. Trying again."))
+      .toExist()
+      .loaded("update", {
+        ...first,
+        refused: { id: "bbbbbbbbbbbb", reason: "it did not say that it started within 10 seconds" },
+      })
+      .expect(
+        Locator.text("pico's newest page did not start, and this phone has no page from before"),
+      )
+      .toExist();
+    expect(scene).toBeDefined();
+  }),
+);
+
+it.effect("shows nothing when the app already has a page of pico's to show", () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(Getting, {});
+    scene
+      .loaded("connection", { _tag: "Connecting" })
+      .loaded("update", { ...first, installed: false })
+      .expect(HtmlLocator.role("heading"))
+      .toBeAbsent();
+    expect(scene).toBeDefined();
+  }),
+);

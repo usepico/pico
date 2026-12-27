@@ -29,6 +29,6 @@ it("lets the page run its own file and no inline script, and dial a relay and a 
 });
 
 it("has what the app's own page shows and nothing of pico's own plugins", () => {
-  for (const id of ["status", "pages", "pair"]) expect(html).toContain(`id="${id}"`);
+  for (const id of ["getting", "pages", "pair"]) expect(html).toContain(`id="${id}"`);
   expect(html).not.toContain('id="bar"');
 });

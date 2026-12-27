@@ -13,8 +13,9 @@ export const phoneShell = (readHomeFile: Shell["readHomeFile"] = Effect.undefine
     const reloads = yield* Queue.unbounded<void>();
     const installed = yield* Queue.unbounded<void>();
     const stored = yield* Queue.unbounded<void>();
+    const leaving = yield* Queue.unbounded<void>();
     // What pageStatus answers, over the app that shows its own page and has no page from before.
-    const status: { shown?: string; detour?: boolean } = {};
+    const status: { shown?: string; ready?: string; detour?: boolean } = {};
     const keychain = {
       saved: undefined as string | undefined,
       broken: undefined as string | undefined,
@@ -33,12 +34,20 @@ export const phoneShell = (readHomeFile: Shell["readHomeFile"] = Effect.undefine
       deviceName: Effect.succeed("test phone"),
       scan: Effect.undefined,
       links: Stream.fromQueue(links),
+      leaving: Stream.fromQueue(leaving),
       reload: Effect.asVoid(Queue.offer(reloads, undefined)),
       pages: {
-        status: Effect.sync(() => ({ shown: null, refused: null, detour: false, ...status })),
+        status: Effect.sync(() => ({
+          shown: null,
+          ready: null,
+          refused: null,
+          detour: false,
+          ...status,
+        })),
         begin: () => Effect.succeed([]),
         put: () => Effect.void,
-        finish: () => Effect.void,
+        finish: () => Effect.succeed(true),
+        offered: () => Effect.void,
         use: () => Effect.void,
         started: Effect.void,
         failed: () => Effect.void,
@@ -51,6 +60,8 @@ export const phoneShell = (readHomeFile: Shell["readHomeFile"] = Effect.undefine
       keychain,
       status,
       open: (link: string) => Queue.offer(links, link),
+      // The app is about to replace the page with its own, for a link that opened it.
+      leave: Queue.offer(leaving, undefined),
       reloaded: Queue.take(reloads),
       // Ends when the page asked the app for its own page.
       askedInstalled: Queue.take(installed),

@@ -33,21 +33,9 @@ const unpaired = (h: Html.H<typeof Message.Type>) =>
       h.button.attr("type", "button").on("click", Message.PressedPair()).children("Pair again"),
     );
 
-const percent = (done: number, total: number) =>
-  total === 0 ? 100 : Math.min(100, Math.floor((done / total) * 100));
-
-// What the app says about pico's page: how far the fetch is, why it failed, or that the newest page did not
-// start and the phone shows another.
-const update = (h: Html.H<typeof Message.Type>, { progress, refused, installed }: UpdateState) => {
-  if (progress._tag === "Fetching")
-    return h.section
-      .class("pico-status")
-      .key("update")
-      .children(
-        h.p
-          .attr("role", "status")
-          .children(`Fetching pico's page: ${percent(progress.done, progress.total)}%`),
-      );
+// What the app says about pico's page after a fetch that failed, or a newest page that did not start and the
+// phone shows another. The first fetch has a view of its own, in getting.ts.
+const update = (h: Html.H<typeof Message.Type>, { progress, refused }: UpdateState) => {
   if (progress._tag === "Failed")
     return h.section
       .class("pico-status")
@@ -63,11 +51,7 @@ const update = (h: Html.H<typeof Message.Type>, { progress, refused, installed }
       .children(
         h.p
           .attr("role", "status")
-          .children(
-            installed
-              ? "pico's newest page did not start, and this phone has no page from before"
-              : "pico's newest page did not start, so this phone shows the page from before",
-          ),
+          .children("pico's newest page did not start, so this phone shows the page from before"),
         h.p(refused.reason),
       );
   return undefined;

@@ -27,16 +27,17 @@ const Native = registerPlugin<{
     readonly path: string;
     readonly base64: string;
   }) => Promise<void>;
-  readonly finishPage: (value: { readonly id: string }) => Promise<void>;
+  readonly finishPage: (value: { readonly id: string }) => Promise<{ readonly whole: boolean }>;
+  readonly pageOffered: (value: { readonly id: string }) => Promise<void>;
   readonly usePage: (value: { readonly id: string }) => Promise<void>;
   readonly pageStarted: () => Promise<void>;
   readonly pageFailed: (value: { readonly reason: string }) => Promise<void>;
   readonly showInstalledPage: () => Promise<void>;
   readonly showStoredPage: () => Promise<void>;
-  readonly addListener: (
-    event: "link",
-    listener: (link: { readonly url: string }) => void,
-  ) => Promise<unknown>;
+  readonly addListener: {
+    (event: "link", listener: (link: { readonly url: string }) => void): Promise<unknown>;
+    (event: "leaving", listener: () => void): Promise<unknown>;
+  };
 }>("Shell");
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -64,7 +65,8 @@ const pages: Pages = {
       Effect.mapError(messageOf),
     ),
   put: (id, path, base64) => call(() => Native.putPageFile({ id, path, base64 })),
-  finish: (id) => call(() => Native.finishPage({ id })),
+  finish: (id) => call(() => Native.finishPage({ id })).pipe(Effect.map(({ whole }) => whole)),
+  offered: (id) => call(() => Native.pageOffered({ id })),
   use: (id) => call(() => Native.usePage({ id })),
   started: call(() => Native.pageStarted()),
   failed: (reason) => Effect.ignore(call(() => Native.pageFailed({ reason }))),
@@ -88,6 +90,11 @@ export const nativeShell: Shell = {
   ),
   links: Stream.callback<string>((links) =>
     Effect.promise(() => Native.addListener("link", ({ url }) => Queue.offerUnsafe(links, url))),
+  ),
+  leaving: Stream.callback<void>((leaving) =>
+    Effect.promise(() =>
+      Native.addListener("leaving", () => Queue.offerUnsafe(leaving, undefined)),
+    ),
   ),
   // After a pairing from a page the app replaced, back to that page, which the app shows again when it is still
   // the pico's. Otherwise the app's own page starts again.

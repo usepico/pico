@@ -15,13 +15,13 @@ import {
   shownTabs,
 } from "@usepico/ui-page/front-end";
 import { registerColors, showTheme, writeTokens } from "@usepico/ui-page/theme";
-import { AskPairing, UpdateStatus, WhichPicoStatus } from "./api.ts";
+import { AskPairing, type UpdateState, UpdateStatus, WhichPicoStatus } from "./api.ts";
 import { FrontEnd, type ShownPico } from "./service/front-end.ts";
 import { browserHandover } from "./service/handover.ts";
 import type { Pages } from "./service/pages.ts";
 import { statusOf } from "./service/pairing.ts";
 import { StackStore } from "./service/stack-store.ts";
-import { follow, type Handover, type Progress } from "./service/updater.ts";
+import { follow, type Handover, type Progress, swap } from "./service/updater.ts";
 import { type Shell, WhichPico } from "./service/which-pico.ts";
 import { showStack } from "./stack/pages.ts";
 import { Status } from "./view/status.ts";
@@ -32,12 +32,13 @@ export const elementById = (id: string) => {
   return element;
 };
 
-// How long the page waits for what it keeps on the device before the app replaces it.
+// How long the page waits for what it keeps on the device before the app replaces it. A swap has no hurry: when
+// the writes took longer, it waits for the next moment.
 const writeLimit = "3 seconds";
 
-// What the status strip says of the fetch of pico's page, and the part that fetches on each connection. The page
-// the app came with reports its progress, since it has nothing else to show; a page pico built says nothing of a
-// fetch that goes well. started runs once the fetching part runs.
+// What the status strip says of the fetch of pico's page, the part that fetches on each connection and the part
+// that uses a page that is ready. The page the app came with reports its progress, since it has nothing else
+// to show; a page pico built says nothing of a fetch that goes well. started runs once the fetching part runs.
 export const updateOf = ({
   pages,
   handover,
@@ -52,23 +53,43 @@ export const updateOf = ({
   Effect.gen(function* () {
     const status = yield* Effect.orElseSucceed(pages.status, () => ({
       shown: null,
+      ready: null,
       refused: null,
       detour: false,
     }));
     const state = yield* SubscriptionRef.make({
       progress: { _tag: "Idle" } as Progress,
+      bar: null as UpdateState["bar"],
       refused: status.refused,
       installed: status.shown === null,
     });
+    const ready = yield* SubscriptionRef.make<string | null>(status.ready);
     // A page that is shown says nothing of a fetch that goes well, only of one that fails.
     const progress = (next: Progress) =>
       report || next._tag !== "Fetching"
-        ? SubscriptionRef.update(state, (now) => ({ ...now, progress: next }))
+        ? SubscriptionRef.update(state, (now) => ({
+            ...now,
+            progress: next,
+            bar:
+              next._tag === "Fetching"
+                ? { done: next.done, total: next.total }
+                : next._tag === "Idle"
+                  ? null
+                  : now.bar,
+          }))
         : Effect.void;
     return {
       status: UpdateStatus.toLayer(() => SubscriptionRef.changes(state)),
       run: Layer.effectDiscard(
-        Effect.andThen(Effect.forkScoped(follow({ pages, handover, progress })), started),
+        Effect.gen(function* () {
+          yield* Effect.forkScoped(
+            follow({ pages, progress, ready: (id) => SubscriptionRef.set(ready, id) }),
+          );
+          yield* Effect.forkScoped(
+            swap({ pages, handover, ready: SubscriptionRef.changes(ready) }),
+          );
+          yield* started;
+        }),
       ),
     };
   });
@@ -93,18 +114,15 @@ interface Phone {
 }
 
 // What the views read of the pairing. The page pico built never pairs: it asks the app for its own page.
-const PicoStatus = (pages: Pages) =>
-  Layer.mergeAll(
-    WhichPicoStatus.toLayer(
-      Effect.map(
-        WhichPico,
-        ({ changes }) =>
-          () =>
-            Stream.map(changes, statusOf),
-      ),
-    ),
-    AskPairing.toLayer(() => Effect.ignore(pages.showInstalled)),
-  );
+const PicoStatus = Layer.effect(
+  WhichPicoStatus,
+  Effect.map(
+    WhichPico,
+    ({ changes }) =>
+      () =>
+        Stream.map(changes, statusOf),
+  ),
+);
 
 // The stack of pages under the bar, the connection's status, and the theme and stylesheets of the plugins,
 // then the part that takes pico's later pages.
@@ -114,42 +132,49 @@ const front = (
   written: ReturnType<typeof writeTokens>,
 ) =>
   Layer.unwrap(
-    Effect.map(Effect.all([Queue.unbounded<OpenRequest>(), shownTabs]), ([requests, tabs]) => {
-      const mounts = Layer.mergeAll(
-        BrowserHost.mount(Status, {}, elementById("status")),
-        Layer.effectDiscard(
-          showStack(
-            {
-              bar: elementById("bar"),
-              pages: elementById("pages"),
-              pair: () => Effect.runFork(Effect.ignore(shell.pages.showInstalled)),
-            },
-            requests,
-            tabs,
-          ),
-        ),
-        Layer.effectDiscard(showTheme(document.documentElement, written)),
-      );
-      return Layer.unwrap(
+    Effect.map(Effect.all([Queue.unbounded<OpenRequest>(), shownTabs]), ([requests, tabs]) =>
+      Layer.unwrap(
         Effect.gen(function* () {
           const drafts = yield* DraftStore;
           const stack = yield* StackStore;
-          const kept = Effect.ignore(
-            Effect.timeout(Effect.andThen(drafts.written, stack.written), writeLimit),
+          const kept = Effect.andThen(drafts.written, stack.written).pipe(
+            Effect.timeout(writeLimit),
+            Effect.as(true),
+            Effect.orElseSucceed(() => false),
           );
+          // The app's own page pairs, so the pages leave for it once what they keep is written: also for a
+          // link that opened the app, which the app tells this page of and then goes on without it.
+          const leave = Effect.andThen(kept, Effect.ignore(shell.pages.showInstalled));
+          const runFork = Effect.runForkWith(yield* Effect.context<never>());
           const { status, run } = yield* updateOf({
             pages: shell.pages,
             handover: browserHandover(kept),
             report: false,
             started: Effect.ignore(shell.pages.started),
           });
+          const mounts = Layer.mergeAll(
+            BrowserHost.mount(Status, {}, elementById("status")),
+            Layer.effectDiscard(
+              showStack(
+                {
+                  bar: elementById("bar"),
+                  pages: elementById("pages"),
+                  pair: () => runFork(leave),
+                },
+                requests,
+                tabs,
+              ),
+            ),
+            Layer.effectDiscard(showTheme(document.documentElement, written)),
+            Layer.effectDiscard(Effect.forkScoped(Stream.runForEach(shell.leaving, () => leave))),
+          ).pipe(Layer.provide(AskPairing.toLayer(() => leave)));
           return run.pipe(Layer.provideMerge(mounts.pipe(Layer.provideMerge(status))));
         }),
       ).pipe(
         Layer.provide(FrontEnd({ pico, shell, store, content, importEntry, requests, tabs })),
-        Layer.provide(PicoStatus(shell.pages)),
-      );
-    }),
+        Layer.provide(PicoStatus),
+      ),
+    ),
   );
 
 // Shows pico/ui's default theme at once, then the pico this phone is for, the way the page pico built for it

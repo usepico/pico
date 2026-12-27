@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 // Answers the names of the registered ones.
 export const phoneDocument = () => {
   document.body.innerHTML =
-    '<header id="bar"></header><div id="status"></div><main id="pages"></main><div id="pair"></div>' +
+    '<header id="bar"></header><div id="status"></div><main id="getting"></main><main id="pages"></main><div id="pair"></div>' +
     '<script type="application/json" id="content">{"id":"aaaaaaaaaaaa","plugins":[]}</script>';
   const registered: Array<string> = [];
   Object.defineProperty(globalThis, "CSS", {

@@ -16,7 +16,7 @@ private final class ShellViewController: CAPBridgeViewController {
         PageView.controller = self
         PageView.observeApp()
         // The page the app stored for its pico shows in place of the one it came with, and no page loads twice.
-        if let id = PageStore.shared.shownAtStart(pico: PicoIdentity.current()) {
+        if let id = PageStore.shared.shownAtStart(PicoIdentity.current()) {
             bridge?.setServerBasePath(PageStore.shared.path(of: id))
         }
     }
@@ -27,7 +27,7 @@ private final class ShellViewController: CAPBridgeViewController {
 }
 
 // What the web view shows: the page PageStore names, or the one the app came with. A page that is on trial is
-// refused when it has not said that it started within ten seconds in which the app was in front: iOS stops a web
+// refused when it has not said that it started within ten seconds in which the app was in front and showed it: iOS stops a web
 // view in the background, and a page that goes in there would be refused for nothing.
 enum PageView {
     private static let limit = 10.0
@@ -76,7 +76,7 @@ enum PageView {
             trial = nil
             guard PageStore.shared.isTrying() else { return }
             trial = Timer.scheduledTimer(withTimeInterval: tick, repeats: true) { _ in
-                guard UIApplication.shared.applicationState == .active else { return }
+                guard UIApplication.shared.applicationState == .active, PageStore.shared.counting else { return }
                 elapsed += tick
                 if elapsed >= limit,
                    PageStore.shared.failed("it did not say that it started within \(Int(limit)) seconds") {

@@ -69,6 +69,8 @@ export const UpdateState = Schema.Struct({
     Schema.TaggedStruct("Fetching", { done: Schema.Int, total: Schema.Int }),
     Schema.TaggedStruct("Failed", { reason: Schema.String }),
   ]),
+  // How far the latest fetch got, kept while it fails, and null before one began or once it ended.
+  bar: Schema.NullOr(Schema.Struct({ done: Schema.Int, total: Schema.Int })),
   // The latest page that did not start, with why. installed is true when the app shows its own page, so there
   // is no page from before to fall back to.
   refused: Schema.NullOr(Schema.Struct({ id: Schema.String, reason: Schema.String })),

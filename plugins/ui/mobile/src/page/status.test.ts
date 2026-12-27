@@ -9,7 +9,7 @@ import { Status } from "@usepico/ui-mobile/view";
 
 const status = HtmlLocator.role("status");
 
-const idle = { progress: { _tag: "Idle" }, refused: null, installed: false } as const;
+const idle = { progress: { _tag: "Idle" }, bar: null, refused: null, installed: false } as const;
 
 it.effect(
   "says that the app connects or why it is disconnected, and nothing while it is connected",
@@ -51,15 +51,12 @@ it.effect("says that the phone was unpaired and leads to the pairing page", () =
   }),
 );
 
-it.effect("says how far the fetch of pico's page is, and why it failed", () =>
+it.effect("says why a fetch of pico's page failed", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(Status, {});
     scene
       .loaded("pico", { _tag: "Paired" })
       .loaded("connection", { _tag: "Connected", port: 1 })
-      .loaded("update", { ...idle, progress: { _tag: "Fetching", done: 1_000, total: 4_000 } })
-      .expect(status)
-      .toHaveText("Fetching pico's page: 25%")
       .loaded("update", { ...idle, progress: { _tag: "Failed", reason: "pico is out of reach" } })
       .expect(status)
       .toHaveText("pico's page could not be fetched")
@@ -83,10 +80,7 @@ it.effect("says that the newest page did not start, and what the phone shows ins
       .expect(status)
       .toHaveText("pico's newest page did not start, so this phone shows the page from before")
       .expect(Locator.text(refused.reason))
-      .toExist()
-      .loaded("update", { ...idle, refused, installed: true })
-      .expect(status)
-      .toHaveText("pico's newest page did not start, and this phone has no page from before");
+      .toExist();
     expect(scene).toBeDefined();
   }),
 );

@@ -25,6 +25,9 @@ export const Answer = Schema.NullOr(
 );
 export type Answer = typeof Answer.Type;
 
+export const OpenAsk = Schema.Struct({ seq: Seq, questions: Schema.Array(Question) });
+export type OpenAsk = typeof OpenAsk.Type;
+
 // What pico/ask/ask stores in the session, under the key <tool call id>:<n>.
 export const AskData = Schema.Struct({
   questions: Schema.Array(Question),

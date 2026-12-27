@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -72,7 +71,7 @@ const keyOf = /^(\d+):(.*)$/su;
 // pico/loop/send writes the answer once.
 const answerId = (session: SessionId, ask: Seq) => {
   const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-  const hash = createHash("sha256").update(`${session}\0${ask}`).digest();
+  const hash = new Bun.CryptoHasher("sha256").update(`${session}\0${ask}`).digest();
   const chars = Array.from(hash.subarray(0, 26), (byte, at) =>
     alphabet.charAt(at === 0 ? byte % 8 : byte % 32),
   );

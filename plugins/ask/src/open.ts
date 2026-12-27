@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { type Seq } from "@usepico/transcript/api";
-import { AskData, askKind, type Question, type refusalReasons } from "./api.ts";
+import { AskData, askKind, type OpenAsk, type refusalReasons } from "./api.ts";
 
 // What this reads of an entry, which the daemon reads from pico/transcript and the card from the
 // entries of the window.
@@ -9,11 +9,6 @@ export interface Read {
   readonly kind: string;
   readonly key: string | null;
   readonly data: unknown;
-}
-
-export interface OpenAsk {
-  readonly seq: Seq;
-  readonly questions: ReadonlyArray<Question>;
 }
 
 // pico/rewind's entry: it hides every entry from its input up to itself.

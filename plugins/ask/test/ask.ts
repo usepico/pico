@@ -9,7 +9,7 @@ import { conversationUi } from "@usepico/conversation-ui";
 import { jobs } from "@usepico/jobs";
 import type * as Kernel from "@usepico/kernel";
 import { type Script, withKernel } from "@usepico/kernel/testing";
-import { Actions } from "@usepico/kernel-api";
+import { type ActionFailed, Actions } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { type ModelRef } from "@usepico/models/api";
@@ -41,7 +41,11 @@ export interface Options {
 
 // Starts a kernel on dir, or a temp directory, runs script once every plugin is up, and stops the
 // kernel when the script ends. A second call on the same dir restarts on its data.
-export const asUi = <A>(models: ScriptedModels, script: Script<A>, options: Options = {}) =>
+export const asUi = <A, E = ActionFailed>(
+  models: ScriptedModels,
+  script: Script<A, E>,
+  options: Options = {},
+) =>
   withKernel(
     [
       ["transcript", transcript],

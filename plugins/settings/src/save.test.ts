@@ -143,12 +143,47 @@ describe("a schema that throws", () => {
       encode: SchemaGetter.passthrough(),
     }),
   );
+  const unwritable = Schema.String.pipe(
+    Schema.decodeTo(Schema.String, {
+      decode: SchemaGetter.passthrough(),
+      encode: SchemaGetter.transform((text: string) => {
+        if (text === "w") throw new Error("cannot write");
+        return text;
+      }),
+    }),
+  );
   const broken = (key: string, schema: Schema.Codec<string, Schema.Json>) =>
     declare({ key, title: "Broken", description: "Dies.", schema, default: "" });
   const bad = owner(
     "acme/bad",
     broken("acme/bad/throws", throwing),
     broken("acme/bad/async", needsAsync),
+    broken("acme/bad/unwritable", unwritable),
+  );
+
+  it.effect(
+    "lists a value that cannot be written back with the other bad keys, and saves nothing",
+    () =>
+      Effect.scoped(
+        run(
+          [bad, notes],
+          Effect.gen(function* () {
+            const answer = yield* save({ "acme/bad/unwritable": "w", "acme/notes/days": "x" });
+            expect(answer).toStrictEqual({
+              _tag: "Refused",
+              problems: [
+                {
+                  key: "acme/bad/unwritable",
+                  path: [],
+                  message: expect.stringContaining("could not be checked"),
+                },
+                { key: "acme/notes/days", path: [], message: expect.any(String) },
+              ],
+            });
+            expect(yield* get("acme/bad/unwritable")).toBe("");
+          }),
+        ),
+      ),
   );
 
   it.effect("refuses only its own key on save, saying it could not be checked", () =>

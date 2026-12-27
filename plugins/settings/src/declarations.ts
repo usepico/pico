@@ -42,10 +42,11 @@ const declared = (owner: PluginName, each: Declaration): Result.Result<Declared,
     };
   });
 
-// The settings of one plugin, from its own define handlers, so that another plugin's handler that never
-// returns costs only that plugin's settings.
+// Longest one plugin's define handlers together may take.
 const collectionCap = Duration.seconds(10);
 
+// The settings of one plugin, from its own define handlers, so that another plugin's handler that never
+// returns costs only that plugin's settings.
 const collect = (owner: PluginName) =>
   Effect.gen(function* () {
     const ran = yield* Hooks.run(SettingsApi.hooks.define, [], { plugins: [owner] }).pipe(

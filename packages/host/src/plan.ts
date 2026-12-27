@@ -29,11 +29,17 @@ export const problem = (reason: string): Off => ({ reason, problem: true });
 
 const chosen = (reason: string): Off => ({ reason, problem: false });
 
-// What a table's enabled alone decides, which the host reads before it imports a plugin from disk.
-export const switchedOff = (table: Table): Off | undefined => {
+// What a table's enabled alone chooses. A bad enabled is not on.
+const enabledOff = (table: Table): Off | undefined => {
   const onOff = SchemaParser.decodeResult(Switch)(table);
   if (Result.isFailure(onOff)) return problem(`bad table: ${messageOf(onOff.failure)}`);
-  if (onOff.success.enabled === false) return chosen("disabled in pico.toml");
+  return onOff.success.enabled === false ? chosen("disabled in pico.toml") : undefined;
+};
+
+// What decides before the host imports a plugin from disk: the choice, then a stray key as a problem.
+export const switchedOff = (table: Table): Off | undefined => {
+  const switched = enabledOff(table);
+  if (switched !== undefined) return switched;
   const unknown = Object.keys(table).filter((key) => key !== "enabled");
   if (unknown.length > 0)
     return problem(
@@ -42,21 +48,17 @@ export const switchedOff = (table: Table): Off | undefined => {
   return undefined;
 };
 
-// What a table chooses for a plugin whose own default is defaultEnabled. A bad enabled is not on.
-const offByChoice = (table: Table, defaultEnabled: boolean): Off | undefined => {
-  const switched = switchedOff(table);
-  if (switched !== undefined) return switched;
-  if (table.enabled === undefined && !defaultEnabled) return chosen("off by default");
-  return undefined;
-};
+const offByDefault = (table: Table, defaultEnabled: boolean): Off | undefined =>
+  table.enabled === undefined && !defaultEnabled ? chosen("off by default") : undefined;
 
+// What pico.toml chooses, whether or not a stray key stops the plugin from starting.
 export const isChosenOn = (table: Table, defaultEnabled: boolean): boolean =>
-  offByChoice(table, defaultEnabled) === undefined;
+  (enabledOff(table) ?? offByDefault(table, defaultEnabled)) === undefined;
 
 const off = (why: Off): Decision => ({ _tag: "Off", ...why });
 
 const decide = ({ definition }: HostPlugin, table: Table): Decision => {
-  const unchosen = offByChoice(table, definition.defaultEnabled);
+  const unchosen = switchedOff(table) ?? offByDefault(table, definition.defaultEnabled);
   return unchosen === undefined ? { _tag: "Start" } : off(unchosen);
 };
 

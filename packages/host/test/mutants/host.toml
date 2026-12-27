@@ -3,8 +3,8 @@ select = ['packages/host/**', '!packages/host/test/mutants/**']
 [[mutant]]
 id = 'host: enabled = true does not start a plugin that is off by default'
 file = 'packages/host/src/plan.ts'
-find = 'if (table.enabled === undefined && !defaultEnabled)'
-replace = 'if (!defaultEnabled)'
+find = 'table.enabled === undefined && !defaultEnabled ?'
+replace = '!defaultEnabled ?'
 catcher = { test = 'packages/host/src/plan.test.ts', title = 'lets enabled = true start a plugin that is off by default, and enabled = false stop one that is on' }
 
 [[mutant]]
@@ -655,3 +655,10 @@ find = '''
 replace = '''
   const unknown'''
 catcher = { test = 'packages/host/src/plan.test.ts', title = "reads enabled = false as the user's choice even when the table holds another key" }
+
+[[mutant]]
+id = 'host: a stray key makes pico.toml choose the plugin off'
+file = 'packages/host/src/plan.ts'
+find = '(enabledOff(table) ?? offByDefault(table, defaultEnabled)) === undefined'
+replace = '(switchedOff(table) ?? offByDefault(table, defaultEnabled)) === undefined'
+catcher = { test = 'packages/host/src/switching/switching.test.ts', title = 'answers what pico.toml chooses for a table that also holds a stray key' }

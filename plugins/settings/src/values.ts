@@ -40,24 +40,34 @@ export const canonical = (value: Schema.Json): string => textOf(sorted(value));
 
 const strict = { onExcessProperty: "error", errors: "all" } as const;
 
-// What a value is wrong with, or undefined when the schema takes it. A property the schema does not
-// name is wrong, and every wrong place is listed. A schema that throws or needs async work is one wrong place
-// of its own key, so that it cannot fail the other plugins' reads.
-export const issuesOf = (
-  schema: Schema.Codec<unknown, Schema.Json>,
-  value: unknown,
-): ReadonlyArray<Omit<Problem, "key">> | undefined => {
+export type Settled =
+  | { readonly issues: ReadonlyArray<Omit<Problem, "key">> }
+  | { readonly issues?: undefined; readonly stored: Schema.Json };
+
+// What the schema makes of a value: the Json to store, as the schema writes it back so that values that
+// mean the same are stored the same, or every wrong place. A property the schema does not name is wrong.
+// A schema that throws, needs async work or cannot write the value back is one wrong place of its own key,
+// so that it cannot fail the other plugins' reads.
+export const settle = (schema: Schema.Codec<unknown, Schema.Json>, value: unknown): Settled => {
   try {
     const decoded = Schema.decodeUnknownResult(schema, strict)(value);
-    if (Result.isSuccess(decoded)) return undefined;
-    return formatted(decoded.failure.issue).issues.map(({ path = [], message }) => ({
-      path: pathOf(path.map((part) => (typeof part === "object" ? part.key : part))),
-      message,
-    }));
+    if (Result.isFailure(decoded))
+      return {
+        issues: formatted(decoded.failure.issue).issues.map(({ path = [], message }) => ({
+          path: pathOf(path.map((part) => (typeof part === "object" ? part.key : part))),
+          message,
+        })),
+      };
+    return { stored: Schema.encodeUnknownSync(schema)(decoded.success) };
   } catch (error) {
-    return [
-      { path: [], message: `the value could not be checked against its schema: ${String(error)}` },
-    ];
+    return {
+      issues: [
+        {
+          path: [],
+          message: `the value could not be checked against its schema: ${String(error)}`,
+        },
+      ],
+    };
   }
 };
 
@@ -70,7 +80,9 @@ export interface Read {
 export const read = (declared: Declared, stored: string | undefined): Read => {
   if (stored === undefined) return { value: declared.default, invalid: null };
   const parsed = Schema.decodeResult(jsonText)(stored);
-  const issues = Result.isFailure(parsed) ? undefined : issuesOf(declared.schema, parsed.success);
+  const issues = Result.isFailure(parsed)
+    ? undefined
+    : settle(declared.schema, parsed.success).issues;
   if (Result.isSuccess(parsed) && issues === undefined)
     return { value: parsed.success, invalid: null };
   const why =
@@ -82,14 +94,4 @@ export const read = (declared: Declared, stored: string | undefined): Read => {
           )
           .join("; ");
   return { value: declared.default, invalid: why };
-};
-
-// The Json to store for a value that passed the schema, as the schema writes it back, so that values
-// that mean the same are stored the same.
-export const normalized = (
-  schema: Schema.Codec<unknown, Schema.Json>,
-  value: Schema.Json,
-): Schema.Json => {
-  const decoded = Schema.decodeSync(schema)(value);
-  return Schema.encodeUnknownSync(schema)(decoded);
 };

@@ -5,7 +5,7 @@ import { ActionFailed, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-a
 import { type Problem, SettingsApi } from "./api.ts";
 import { makeDeclarations } from "./declarations.ts";
 import { openStore } from "./store.ts";
-import { canonical, type Declared, issuesOf, normalized, read, textOf } from "./values.ts";
+import { canonical, type Declared, read, settle, textOf } from "./values.ts";
 
 const notKnown = (key: string): Problem => ({
   key,
@@ -56,10 +56,11 @@ export const settings = Plugin.define(SettingsApi, {
       const problemsOf = (key: string, value: Schema.Json) =>
         Effect.gen(function* () {
           const declared = yield* declarations.find(key);
-          if (declared === undefined) return [notKnown(key)];
-          const issues = issuesOf(declared.schema, value);
-          if (issues !== undefined) return issues.map((issue) => ({ key, ...issue }));
-          return yield* checked(declared, value);
+          if (declared === undefined) return { problems: [notKnown(key)] };
+          const settled = settle(declared.schema, value);
+          if (settled.issues !== undefined)
+            return { problems: settled.issues.map((issue) => ({ key, ...issue })) };
+          return { problems: yield* checked(declared, value), stored: textOf(settled.stored) };
         });
 
       const snapshot = (keys: ReadonlyArray<string> | null) =>
@@ -105,17 +106,18 @@ export const settings = Plugin.define(SettingsApi, {
             Effect.gen(function* () {
               const sets = Object.entries(set);
               const both = reset.filter((key) => Object.hasOwn(set, key));
+              const settledSets = yield* Effect.forEach(
+                sets.filter(([key]) => !both.includes(key)),
+                ([key, value]) => Effect.map(problemsOf(key, value), (each) => ({ key, ...each })),
+                { concurrency: "unbounded" },
+              );
               const problems = [
                 ...both.map((key): Problem => ({
                   key,
                   path: [],
                   message: `${key} is in both set and reset`,
                 })),
-                ...(yield* Effect.forEach(
-                  sets.filter(([key]) => !both.includes(key)),
-                  ([key, value]) => problemsOf(key, value),
-                  { concurrency: "unbounded" },
-                )).flat(),
+                ...settledSets.flatMap((each) => each.problems),
                 ...(yield* Effect.forEach(
                   reset.filter((key) => !both.includes(key)),
                   (key) =>
@@ -126,10 +128,8 @@ export const settings = Plugin.define(SettingsApi, {
               ];
               if (problems.length > 0) return { _tag: "Refused", problems } as const;
               const stored = new Map<string, string>();
-              for (const [key, value] of sets) {
-                const declared = yield* declaredAt(key);
-                stored.set(key, textOf(normalized(declared.schema, value)));
-              }
+              for (const { key, stored: text } of settledSets)
+                if (text !== undefined) stored.set(key, text);
               yield* store.save(stored, reset);
               return { _tag: "Saved" } as const;
             }),

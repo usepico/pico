@@ -181,7 +181,7 @@ catcher = { test = 'plugins/settings/src/save.test.ts', title = 'refuses only it
 [[mutant]]
 id = 'settings: a schema that throws fails the read'
 file = 'plugins/settings/src/values.ts'
-find = 'issuesOf(declared.schema, parsed.success)'
+find = 'settle(declared.schema, parsed.success).issues'
 replace = '(Schema.decodeUnknownSync(declared.schema)(parsed.success), undefined)'
 catcher = { test = 'plugins/settings/src/save.test.ts', title = "gives the default on a read, with invalid saying why, and fails no other plugin's list" }
 
@@ -198,3 +198,10 @@ file = 'plugins/settings/src/index.ts'
 find = 'Object.hasOwn(set, key)'
 replace = 'key in set'
 catcher = { test = 'plugins/settings/src/save.test.ts', title = 'answers a reset of an inherited property name as an unknown key' }
+
+[[mutant]]
+id = 'settings: a value that cannot be written back fails the save'
+file = 'plugins/settings/src/values.ts'
+find = 'return { stored: Schema.encodeUnknownSync(schema)(decoded.success) };'
+replace = 'return { stored: decoded.success as Schema.Json };'
+catcher = { test = 'plugins/settings/src/save.test.ts', title = 'lists a value that cannot be written back with the other bad keys, and saves nothing' }

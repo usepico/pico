@@ -1,294 +1,26 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
-import * as Context from "effect/Context";
+import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
-import * as Fiber from "effect/Fiber";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
-import * as Queue from "effect/Queue";
-import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import * as Feature from "effect/ui/Feature";
-import { Drafts, type ShownTabs } from "@usepico/ui/client";
-import { DraftsLive, DraftStore, Leaving } from "@usepico/ui-page/front-end";
-import { deviceDbAt } from "@usepico/ui-page/testing";
-import { WorkspaceId } from "@usepico/workspaces/api";
-import { tempDir } from "@usepico/kernel/testing";
-import * as SqlClient from "effect/sql/SqlClient";
 import { SessionId } from "@usepico/transcript/api";
-import { memoryDrafts } from "@usepico/ui/testing";
-import { type OpenRequest, type Plugin, Plugins, shownTabs } from "@usepico/ui-page/front-end";
-import { showStack } from "@usepico/ui-mobile/pages";
-import { StackStore } from "@usepico/ui-mobile/stack-store";
-import { todoOver } from "../../../test/plugins.ts";
+import {
+  deviceStore,
+  item,
+  list,
+  registerStackHooks,
+  settled,
+  show,
+  slides,
+  state,
+  stackKey,
+  stored,
+} from "../../../test/stack.ts";
 
-const stackKey = "/home/a/server/pico/ui/stack";
-
-const deviceStore = StackStore.layer("/home/a/server/").pipe(
-  Layer.provideMerge(KeyValueStore.layerMemory),
-);
-
-const width = 400;
-
-interface Slide {
-  readonly page: Element;
-  readonly from: string;
-  readonly to: string;
-  readonly end: () => void;
-}
-
-// The slides the pages were asked to make, each running until the test ends it.
-let slides: Array<Slide> = [];
-let reducedMotion = false;
-// Whether the todo plugin's layer is there for a page, which mounts once this answers.
-let todoHeld: Effect.Effect<boolean, never, Scope.Scope> = Effect.succeed(true);
-
-// happy-dom lays nothing out, draws no animation and has no popover.
-beforeEach(() => {
-  slides = [];
-  reducedMotion = false;
-  todoHeld = Effect.succeed(true);
-  Element.prototype.animate = function (this: Element, frames) {
-    const [from, to] = (frames as Array<{ readonly transform: string }>).map((f) => f.transform);
-    const animation = { onfinish: null as (() => void) | null, cancel: () => {} };
-    slides.push({
-      page: this,
-      from: from ?? "",
-      to: to ?? "",
-      end: () => animation.onfinish?.(),
-    });
-    return animation as never;
-  };
-  window.matchMedia = () => ({ matches: reducedMotion }) as MediaQueryList;
-  HTMLElement.prototype.showPopover = () => {};
-  HTMLElement.prototype.hidePopover = () => {};
-  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: width });
-});
-afterEach(() => {
-  Reflect.deleteProperty(HTMLElement.prototype, "clientWidth");
-});
-
-class SessionList extends Feature.Service<SessionList>()("pico/workspaces-ui/tree", {
-  props: Schema.Struct({}),
-}) {}
-
-const settled = (check: () => boolean) =>
-  Effect.yieldNow.pipe(Effect.repeat({ until: check, times: 1_000 }));
-
-const list = { feature: "acme/todo/list", props: {} };
-const item = (id: string) => ({ feature: "acme/todo/item", props: { id } });
-
-// Shows the phone's stack in a fresh document until the returned close, over the device store of the
-// caller's context, with the todo fixture and a plugin that lists the session list in its tabs.
-const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scope.Scope>) =>
-  Effect.gen(function* () {
-    const requests = yield* Queue.unbounded<OpenRequest>();
-    const todo = { ...(yield* todoOver(requests)), hold: Effect.suspend(() => todoHeld) };
-    const workspaces: Plugin = {
-      ...todo,
-      plugin: "pico/workspaces-ui",
-      context: Context.empty(),
-      tabs: [SessionList],
-      sidebars: [],
-    };
-    const scope = yield* Scope.make();
-    const bar = document.createElement("header");
-    const pages = document.createElement("main");
-    document.body.replaceChildren(bar, pages);
-    const tabs = yield* shownTabs;
-    const told: Array<ShownTabs> = [];
-    yield* Stream.runForEach(Stream.fromPubSub(tabs), (each) =>
-      Effect.sync(() => told.push(each)),
-    ).pipe(Effect.forkScoped);
-    const drafts = yield* built;
-    yield* showStack({ bar, pages, pair: () => {} }, requests, tabs).pipe(
-      Effect.provideService(Plugins, Plugins.of({ plugins: Stream.make([workspaces, todo]) })),
-      Effect.provideContext(drafts as Context.Context<Drafts>),
-      Scope.provide(scope),
-    );
-    const shown = () => [...pages.querySelectorAll<HTMLElement>(".pico-tab")];
-    const inView = () => shown().filter((page) => !page.inert);
-    const button = (label: string) =>
-      [...document.querySelectorAll("button")].find(
-        (each) => !each.hidden && (each.getAttribute("aria-label") ?? each.textContent) === label,
-      );
-    const title = () => bar.querySelector("h1")?.textContent;
-    const endSlides = () => {
-      for (const slide of slides.splice(0)) slide.end();
-    };
-    return {
-      context: drafts,
-      drafts: Context.get(drafts as Context.Context<Drafts>, Drafts),
-      pages,
-      shown,
-      inView,
-      button,
-      title,
-      endSlides,
-      tabs,
-      told,
-      open: (tab: { readonly feature: string; readonly props: unknown }) =>
-        Effect.gen(function* () {
-          const before = title();
-          const count = shown().length;
-          yield* Queue.offer(requests, { ...tab, where: "tab", caller: null });
-          yield* settled(() => title() !== "" && (title() !== before || shown().length !== count));
-          endSlides();
-        }),
-      // A finger that goes through these points, 16 ms apart, and leaves the screen after the last.
-      touch: (points: ReadonlyArray<readonly [x: number, y: number]>, ending = "touchend") => {
-        const at = (type: string, [x, y]: readonly [number, number], n: number) => {
-          const touch = { clientX: x, clientY: y } as Touch;
-          const event = new TouchEvent(type, {
-            cancelable: true,
-            bubbles: true,
-            touches: type === "touchend" ? [] : [touch],
-          });
-          Object.defineProperty(event, "timeStamp", { value: n * 16 });
-          pages.dispatchEvent(event);
-          return event.defaultPrevented;
-        };
-        const taken = points.map((point, n) => at(n === 0 ? "touchstart" : "touchmove", point, n));
-        return {
-          taken,
-          places: shown().map((page) => page.style.transform),
-          lift: () => at(ending, points.at(-1) ?? [0, 0], points.length),
-        };
-      },
-      // A finger that comes down while another one is on the screen.
-      secondFinger: ([x, y]: readonly [number, number]) =>
-        pages.dispatchEvent(
-          new TouchEvent("touchstart", {
-            bubbles: true,
-            touches: [{ clientX: 320, clientY: 300 } as Touch, { clientX: x, clientY: y } as Touch],
-          }),
-        ),
-      close: Scope.close(scope, Exit.void),
-    };
-  });
-
-const show = showWith(Layer.build(memoryDrafts()));
-
-const stored = (check: (json: string) => boolean) =>
-  Effect.gen(function* () {
-    const store = yield* KeyValueStore.KeyValueStore;
-    yield* Effect.andThen(Effect.yieldNow, store.get(stackKey)).pipe(
-      Effect.repeat({ until: (json) => json !== undefined && check(json), times: 1_000 }),
-    );
-  });
+registerStackHooks();
 
 describe("the phone's stack of pages", () => {
-  it.effect(
-    "shows the page of a draft that moved at its new id when the app replaced the page before the page followed, from the id the draft remembers",
-    () =>
-      Effect.gen(function* () {
-        const [old, fresh] = ["01KDVDNA006WS0A7AS7VS1T4T1", "01KDVDNA006WS0A7AS7VS1T4T2"];
-        const dir = yield* tempDir;
-        const database = yield* Layer.build(Layer.orDie(deviceDbAt(`${dir}/device.db`)));
-        const real = () =>
-          Layer.build(
-            DraftsLive.pipe(
-              Layer.provideMerge(DraftStore.layer("a/")),
-              Layer.provide(
-                Layer.succeedContext(
-                  Context.add(database, Leaving, Leaving.of({ run: () => Effect.void })),
-                ),
-              ),
-            ),
-          );
-        const first = yield* showWith<Drafts | DraftStore>(real());
-        yield* first.open(item(old));
-        yield* stored((json) => json.includes(old));
-        yield* first.drafts.begin(
-          SessionId.make(old),
-          WorkspaceId.make("01KDVDNA006WS0A7AS7VS1W0W1"),
-        );
-        yield* first.drafts.update(SessionId.make(old), (draft) => ({ ...draft, text: "hello" }));
-        yield* first.drafts.move(SessionId.make(old), SessionId.make(fresh));
-        yield* Context.get(first.context, DraftStore).written;
-        // The stack the page saved before it followed.
-        const kv = yield* KeyValueStore.KeyValueStore;
-        yield* kv.set(stackKey, `[{"feature":"acme/todo/item","props":{"id":"${old}"}}]`);
-        yield* first.close;
-
-        const second = yield* showWith<Drafts | DraftStore>(real());
-        yield* stored((json) => json.includes(fresh) && !json.includes(old));
-        expect(second.told.at(-1)?.near.map(({ props }) => props)).toStrictEqual([
-          { id: fresh },
-          {},
-        ]);
-      }).pipe(Effect.provide(deviceStore), Effect.scoped),
-  );
-
-  it.effect(
-    "is replaced only once a draft that moves is stored and its page follows, as the page waits for the drafts and the stack, and a start after the page went anyway repairs the page from the draft",
-    () =>
-      Effect.gen(function* () {
-        const [old, fresh] = ["01KDVDNA006WS0A7AS7VS1T4T1", "01KDVDNA006WS0A7AS7VS1T4T2"];
-        const dir = yield* tempDir;
-        const database = yield* Layer.build(Layer.orDie(deviceDbAt(`${dir}/device.db`)));
-        const sql = Context.get(database, SqlClient.SqlClient);
-        const real = Layer.build(
-          DraftsLive.pipe(
-            Layer.provideMerge(DraftStore.layer("a/")),
-            Layer.provide(
-              Layer.succeedContext(
-                Context.add(database, Leaving, Leaving.of({ run: () => Effect.void })),
-              ),
-            ),
-          ),
-        );
-        const phone = yield* showWith<Drafts | DraftStore>(real);
-        const draftStore = Context.get(phone.context, DraftStore);
-        const stack = yield* StackStore;
-        const kv = yield* KeyValueStore.KeyValueStore;
-        yield* phone.open(item(old));
-        yield* stored((json) => json.includes(old));
-        yield* phone.drafts.begin(
-          SessionId.make(old),
-          WorkspaceId.make("01KDVDNA006WS0A7AS7VS1W0W1"),
-        );
-        yield* phone.drafts.update(SessionId.make(old), (draft) => ({ ...draft, text: "hello" }));
-        yield* draftStore.written;
-
-        const busy = yield* Deferred.make<void>();
-        yield* sql.withTransaction(Deferred.await(busy)).pipe(Effect.forkScoped);
-        yield* Effect.yieldNow;
-        yield* Effect.forkChild(phone.drafts.move(SessionId.make(old), SessionId.make(fresh)));
-        yield* settled(() => false);
-        const kept = yield* Effect.forkChild(Effect.andThen(draftStore.written, stack.written));
-        yield* settled(() => false);
-        expect(kept.pollUnsafe()).toBeUndefined();
-        yield* Deferred.succeed(busy, undefined);
-        yield* Fiber.join(kept);
-        const json = yield* kv.get(stackKey);
-        expect([json?.includes(fresh), json?.includes(old)]).toStrictEqual([true, false]);
-      }).pipe(Effect.provide(deviceStore), Effect.scoped),
-  );
-
-  it.effect(
-    "shows a page of a draft that moved to another id at its new id, in its place, and saves the stack so",
-    () =>
-      Effect.gen(function* () {
-        const phone = yield* show;
-        const [old, fresh] = ["01KDVDNA006WS0A7AS7VS1T4T1", "01KDVDNA006WS0A7AS7VS1T4T2"];
-        yield* phone.open(item("other"));
-        yield* phone.open(item(old));
-        yield* stored((json) => json.includes(old));
-        yield* phone.drafts.update(SessionId.make(old), (draft) => ({ ...draft, text: "hello" }));
-        yield* phone.drafts.move(SessionId.make(old), SessionId.make(fresh));
-        yield* stored((json) => json.includes(fresh) && !json.includes(old));
-        expect(phone.told.at(-1)?.near.map(({ props }) => props)).toStrictEqual([
-          { id: fresh },
-          { id: "other" },
-          {},
-        ]);
-      }).pipe(Effect.provide(deviceStore), Effect.scoped),
-  );
-
   it.effect(
     "starts on the session list with the menu, pushes the page a plugin offers there, and goes back to the list, which kept its element",
     () =>
@@ -484,7 +216,7 @@ describe("the phone's stack of pages", () => {
   it.effect("keeps a page that closes before its plugin is ready until it is off the screen", () =>
     Effect.gen(function* () {
       const ready = yield* Deferred.make<boolean>();
-      todoHeld = Deferred.await(ready);
+      state.todoHeld = Deferred.await(ready);
       const phone = yield* show;
       phone.button("Open a page")?.click();
       yield* settled(() => phone.button("acme/todo/list") !== undefined);
@@ -505,7 +237,7 @@ describe("the phone's stack of pages", () => {
     "takes a closed page away as its slide ends, though a plugin that is not ready holds up its cleanup",
     () =>
       Effect.gen(function* () {
-        todoHeld = Effect.never;
+        state.todoHeld = Effect.never;
         const phone = yield* show;
         phone.button("Open a page")?.click();
         yield* settled(() => phone.button("acme/todo/list") !== undefined);
@@ -526,7 +258,7 @@ describe("the phone's stack of pages", () => {
         const [home] = phone.shown();
         yield* phone.open(item("1"));
         yield* settled(() => phone.button("Edit here") !== undefined);
-        todoHeld = Effect.never;
+        state.todoHeld = Effect.never;
         phone.button("Edit here")?.click();
         yield* settled(() => phone.title() === "edit");
         phone.button("Back")?.click();
@@ -539,7 +271,7 @@ describe("the phone's stack of pages", () => {
   it.effect("lets go of the plugin a page used once the page is closed", () =>
     Effect.gen(function* () {
       const released = yield* Deferred.make<void>();
-      todoHeld = Effect.acquireRelease(Effect.succeed(true), () =>
+      state.todoHeld = Effect.acquireRelease(Effect.succeed(true), () =>
         Deferred.succeed(released, undefined),
       );
       const phone = yield* show;
@@ -597,7 +329,7 @@ describe("the phone's stack of pages", () => {
 
   it.effect("moves no page when the phone asks for reduced motion", () =>
     Effect.gen(function* () {
-      reducedMotion = true;
+      state.reducedMotion = true;
       const phone = yield* show;
       phone.button("Open a page")?.click();
       yield* settled(() => phone.button("acme/todo/list") !== undefined);

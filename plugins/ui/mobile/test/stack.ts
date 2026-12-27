@@ -1,0 +1,178 @@
+import { afterEach, beforeEach } from "@effect/vitest";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
+import * as Feature from "effect/ui/Feature";
+import { Drafts, type ShownTabs } from "@usepico/ui/client";
+import { memoryDrafts } from "@usepico/ui/testing";
+import { type OpenRequest, type Plugin, Plugins, shownTabs } from "@usepico/ui-page/front-end";
+import { showStack } from "@usepico/ui-mobile/pages";
+import { StackStore } from "@usepico/ui-mobile/stack-store";
+import { todoOver } from "./plugins.ts";
+
+export const stackKey = "/home/a/server/pico/ui/stack";
+
+export const deviceStore = StackStore.layer("/home/a/server/").pipe(
+  Layer.provideMerge(KeyValueStore.layerMemory),
+);
+
+const width = 400;
+
+export interface Slide {
+  readonly page: Element;
+  readonly from: string;
+  readonly to: string;
+  readonly end: () => void;
+}
+
+// The slides the pages were asked to make, each running until the test ends it.
+export const slides: Array<Slide> = [];
+export const state = {
+  reducedMotion: false,
+  todoHeld: Effect.succeed(true) as Effect.Effect<boolean, never, Scope.Scope>,
+};
+
+// happy-dom lays nothing out, draws no animation and has no popover.
+export const registerStackHooks = () => {
+  beforeEach(() => {
+    slides.splice(0);
+    state.reducedMotion = false;
+    state.todoHeld = Effect.succeed(true);
+    Element.prototype.animate = function (this: Element, frames) {
+      const [from, to] = (frames as Array<{ readonly transform: string }>).map((f) => f.transform);
+      const animation = { onfinish: null as (() => void) | null, cancel: () => {} };
+      slides.push({
+        page: this,
+        from: from ?? "",
+        to: to ?? "",
+        end: () => animation.onfinish?.(),
+      });
+      return animation as never;
+    };
+    window.matchMedia = () => ({ matches: state.reducedMotion }) as MediaQueryList;
+    HTMLElement.prototype.showPopover = () => {};
+    HTMLElement.prototype.hidePopover = () => {};
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      value: width,
+    });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, "clientWidth");
+  });
+};
+
+export class SessionList extends Feature.Service<SessionList>()("pico/workspaces-ui/tree", {
+  props: Schema.Struct({}),
+}) {}
+
+export const settled = (check: () => boolean) =>
+  Effect.yieldNow.pipe(Effect.repeat({ until: check, times: 1_000 }));
+
+export const list = { feature: "acme/todo/list", props: {} };
+export const item = (id: string) => ({ feature: "acme/todo/item", props: { id } });
+
+// Shows the phone's stack in a fresh document until the returned close, over the device store of the
+// caller's context, with the todo fixture and a plugin that lists the session list in its tabs.
+export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scope.Scope>) =>
+  Effect.gen(function* () {
+    const requests = yield* Queue.unbounded<OpenRequest>();
+    const todo = { ...(yield* todoOver(requests)), hold: Effect.suspend(() => state.todoHeld) };
+    const workspaces: Plugin = {
+      ...todo,
+      plugin: "pico/workspaces-ui",
+      context: Context.empty(),
+      tabs: [SessionList],
+      sidebars: [],
+    };
+    const scope = yield* Scope.make();
+    const bar = document.createElement("header");
+    const pages = document.createElement("main");
+    document.body.replaceChildren(bar, pages);
+    const tabs = yield* shownTabs;
+    const told: Array<ShownTabs> = [];
+    yield* Stream.runForEach(Stream.fromPubSub(tabs), (each) =>
+      Effect.sync(() => told.push(each)),
+    ).pipe(Effect.forkScoped);
+    const drafts = yield* built;
+    yield* showStack({ bar, pages, pair: () => {} }, requests, tabs).pipe(
+      Effect.provideService(Plugins, Plugins.of({ plugins: Stream.make([workspaces, todo]) })),
+      Effect.provideContext(drafts as Context.Context<Drafts>),
+      Scope.provide(scope),
+    );
+    const shown = () => [...pages.querySelectorAll<HTMLElement>(".pico-tab")];
+    const inView = () => shown().filter((page) => !page.inert);
+    const button = (label: string) =>
+      [...document.querySelectorAll("button")].find(
+        (each) => !each.hidden && (each.getAttribute("aria-label") ?? each.textContent) === label,
+      );
+    const title = () => bar.querySelector("h1")?.textContent;
+    const endSlides = () => {
+      for (const slide of slides.splice(0)) slide.end();
+    };
+    return {
+      context: drafts,
+      drafts: Context.get(drafts as Context.Context<Drafts>, Drafts),
+      pages,
+      shown,
+      inView,
+      button,
+      title,
+      endSlides,
+      tabs,
+      told,
+      open: (tab: { readonly feature: string; readonly props: unknown }) =>
+        Effect.gen(function* () {
+          const before = title();
+          const count = shown().length;
+          yield* Queue.offer(requests, { ...tab, where: "tab", caller: null });
+          yield* settled(() => title() !== "" && (title() !== before || shown().length !== count));
+          endSlides();
+        }),
+      // A finger that goes through these points, 16 ms apart, and leaves the screen after the last.
+      touch: (points: ReadonlyArray<readonly [x: number, y: number]>, ending = "touchend") => {
+        const at = (type: string, [x, y]: readonly [number, number], n: number) => {
+          const touch = { clientX: x, clientY: y } as Touch;
+          const event = new TouchEvent(type, {
+            cancelable: true,
+            bubbles: true,
+            touches: type === "touchend" ? [] : [touch],
+          });
+          Object.defineProperty(event, "timeStamp", { value: n * 16 });
+          pages.dispatchEvent(event);
+          return event.defaultPrevented;
+        };
+        const taken = points.map((point, n) => at(n === 0 ? "touchstart" : "touchmove", point, n));
+        return {
+          taken,
+          places: shown().map((page) => page.style.transform),
+          lift: () => at(ending, points.at(-1) ?? [0, 0], points.length),
+        };
+      },
+      // A finger that comes down while another one is on the screen.
+      secondFinger: ([x, y]: readonly [number, number]) =>
+        pages.dispatchEvent(
+          new TouchEvent("touchstart", {
+            bubbles: true,
+            touches: [{ clientX: 320, clientY: 300 } as Touch, { clientX: x, clientY: y } as Touch],
+          }),
+        ),
+      close: Scope.close(scope, Exit.void),
+    };
+  });
+
+export const show = showWith(Layer.build(memoryDrafts()));
+
+export const stored = (check: (json: string) => boolean) =>
+  Effect.gen(function* () {
+    const store = yield* KeyValueStore.KeyValueStore;
+    yield* Effect.andThen(Effect.yieldNow, store.get(stackKey)).pipe(
+      Effect.repeat({ until: (json) => json !== undefined && check(json), times: 1_000 }),
+    );
+  });

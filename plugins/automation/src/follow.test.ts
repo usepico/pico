@@ -85,6 +85,9 @@ describe("pico/automation/follow", () => {
             (item, n) => n === 0 || JSON.stringify(item) !== JSON.stringify(follow.items[n - 1]),
           ),
         ).toBe(true);
+        expect(
+          states(follow.items).every((state) => (state?.holders[0]?.executions.length ?? 0) <= 1),
+        ).toBe(true);
         yield* release("work-c");
         yield* until("work-b ends");
         yield* quiet;

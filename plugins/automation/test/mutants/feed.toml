@@ -19,7 +19,7 @@ id = 'automation feed: a list repeats an item that equals the one before'
 file = 'plugins/automation/src/live.ts'
 find = 'before !== undefined && Equal.equals(before, answer) ? [] : [answer]'
 replace = '[answer]'
-catcher = { test = 'plugins/automation/src/feed.test.ts', title = 'gives the list at first, then a new list with the label, running and ended, and none that equals the one before it' }
+catcher = { test = 'plugins/automation/src/follow.test.ts', title = 'names who holds the slot an execution waits for, and shows that it holds it once the first ends' }
 
 [[mutant]]
 id = 'automation feed: a cut label ends past 200 characters'

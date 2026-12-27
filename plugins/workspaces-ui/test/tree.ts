@@ -14,6 +14,7 @@ import { NewWorkspace, NewWorkspaceEvent } from "@usepico/conversation-ui/api";
 import { SessionId } from "@usepico/transcript/api";
 import {
   Daemon,
+  type DaemonFailed,
   Drafts,
   Entries,
   EntriesFailed,
@@ -68,6 +69,7 @@ export const daemonDouble = Effect.gen(function* () {
   const members = new Map<string, SubscriptionRef.SubscriptionRef<ReadonlyArray<SessionId>>>();
   const children = yield* SubscriptionRef.make<ReadonlyArray<Pair>>([]);
   const titles = yield* SubscriptionRef.make<ReadonlyArray<Listed>>([]);
+  const titlesFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
   const opened: Array<Opened> = [];
   const shown = yield* SubscriptionRef.make<ShownTabs>({ near: [], others: [] });
   const drafts = yield* Layer.build(memoryDrafts());
@@ -91,7 +93,10 @@ export const daemonDouble = Effect.gen(function* () {
     members.set(id, made);
     return made;
   };
-  const changes = (name: string, input: Record<string, unknown>): Stream.Stream<unknown> => {
+  const changes = (
+    name: string,
+    input: Record<string, unknown>,
+  ): Stream.Stream<unknown, DaemonFailed> => {
     switch (name) {
       case "pico/workspaces/watch":
         return SubscriptionRef.changes(input["archived"] === true ? archived : open);
@@ -100,7 +105,11 @@ export const daemonDouble = Effect.gen(function* () {
       case "pico/sessions/children":
         return SubscriptionRef.changes(children);
       case "pico/titles/list":
-        return SubscriptionRef.changes(titles);
+        return SubscriptionRef.changes(titlesFailure).pipe(
+          Stream.switchMap((failure) =>
+            failure === null ? SubscriptionRef.changes(titles) : Stream.fail(failure),
+          ),
+        );
       default:
         return Stream.die(`the double answers no ${name}`);
     }
@@ -140,6 +149,8 @@ export const daemonDouble = Effect.gen(function* () {
         SubscriptionRef.set(membersOf(id), ids),
       children: (pairs: ReadonlyArray<Pair>) => SubscriptionRef.set(children, pairs),
       titles: (list: ReadonlyArray<Listed>) => SubscriptionRef.set(titles, list),
+      // What the subscription to pico/titles/list fails with, or null while it does not.
+      titlesFailure: (failure: DaemonFailed | null) => SubscriptionRef.set(titlesFailure, failure),
       tabs: (near: ReadonlyArray<ShownTab>, others: ReadonlyArray<ShownTab> = []) =>
         SubscriptionRef.set(shown, { near, others }),
       deleted: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(deleted, new Set(ids)),

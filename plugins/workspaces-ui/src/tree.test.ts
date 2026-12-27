@@ -188,3 +188,45 @@ describe("the session tree", () => {
       }).pipe(Effect.scoped),
   );
 });
+
+describe("the session tree while no plugin gives titles", () => {
+  const missing = {
+    _tag: "Failed",
+    message: "action pico/titles/list not found: no plugin that is on defines it",
+    invalid: true,
+  } as const;
+
+  const withoutTitles = Effect.gen(function* () {
+    const daemon = yield* daemonDouble;
+    const demo = workspace(1, "demo");
+    yield* daemon.set.titlesFailure(missing);
+    yield* daemon.set.workspaces([demo]);
+    yield* daemon.set.members(demo.id, [s2, s1, s4]);
+    yield* daemon.set.children([{ parent: s1, child: s4 }]);
+    return { daemon, demo };
+  });
+
+  it.effect(
+    "lists every session that is not a child, each as New session, and none that is a child",
+    () =>
+      Effect.gen(function* () {
+        const { daemon } = yield* withoutTitles;
+        const element = yield* show(daemon.layer);
+        yield* settled(() => treeOf(element).length > 0);
+        expect(treeOf(element)).toStrictEqual([["demo", "New session", "New session"]]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("shows the tree as unloadable when the titles fail for any other reason", () =>
+    Effect.gen(function* () {
+      const { daemon } = yield* withoutTitles;
+      yield* daemon.set.titlesFailure({ _tag: "Failed", message: "interrupted", mayHaveRun: true });
+      const element = yield* show(daemon.layer);
+      yield* settled(() => element.querySelector('[role="alert"]') !== null);
+      expect(element.querySelector('[role="alert"]')?.textContent).toBe(
+        "The sessions could not be loaded.",
+      );
+      expect(treeOf(element)).toStrictEqual([]);
+    }).pipe(Effect.scoped),
+  );
+});

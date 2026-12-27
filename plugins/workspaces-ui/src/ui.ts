@@ -46,11 +46,17 @@ const lists = Lists.toLayer(
         },
       ),
     );
-    return Stream.zipLatestAll(
-      workspaces,
-      children,
-      daemon.subscribe(TitlesApi.actions.list, {}),
-    ).pipe(
+    // Without a plugin that gives titles the list stays null, and the stream stays open for the zip.
+    const titles = daemon
+      .subscribe(TitlesApi.actions.list, {})
+      .pipe(
+        Stream.catch((failed) =>
+          failed._tag === "Failed" && failed.invalid === true
+            ? Stream.concat(Stream.succeed(null), Stream.never)
+            : Stream.fail(failed),
+        ),
+      );
+    return Stream.zipLatestAll(workspaces, children, titles).pipe(
       Stream.map(([workspaces, children, titles]) => ({ workspaces, children, titles })),
       Stream.mapError(failedText),
     );

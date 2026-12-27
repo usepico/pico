@@ -205,6 +205,40 @@ describe("a draft in the session tree", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "is one row all the way of its first message, from the draft to the session, while no plugin gives titles, and then has its own name",
+    () =>
+      Effect.gen(function* () {
+        const { element, drafts, set } = yield* tree;
+        yield* set.titlesFailure({ _tag: "Failed", message: "no titles", invalid: true });
+        yield* shows(element, [["demo", "New session"], ["site"]]);
+        yield* drafts.begin(s2, site.id);
+        yield* drafts.update(s2, typed("hello\nto you"));
+        yield* shows(element, [
+          ["demo", "New session"],
+          ["site", "hello Draft"],
+        ]);
+        const rows: Array<string> = [];
+        const observer = new dom.MutationObserver(() => {
+          rows.push(String(treeOf(element)[1]));
+        });
+        observer.observe(element as never, { subtree: true, childList: true, characterData: true });
+        yield* drafts.update(s2, withMessage("Sending"));
+        yield* shows(element, [
+          ["demo", "New session"],
+          ["site", "hello Sending"],
+        ]);
+        yield* set.members(site.id, [s2]);
+        yield* idle;
+        yield* drafts.update(s2, (draft) => ({ ...draft, start: null }));
+        yield* drafts.update(s2, (draft) => ({ ...draft, messages: [] }));
+        yield* idle;
+        observer.disconnect();
+        expect(treeOf(element)[1]).toStrictEqual(["site", "hello"]);
+        expect(new Set(rows.filter((row) => row.split(",").length > 2))).toStrictEqual(new Set());
+      }).pipe(Effect.scoped),
+  );
+
   // Every order that keeps the order within each of the lists.
   const interleaved = <A>(
     lists: ReadonlyArray<ReadonlyArray<A>>,

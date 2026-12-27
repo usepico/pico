@@ -4,8 +4,8 @@ import * as Schema from "effect/Schema";
 import type * as Stream from "effect/Stream";
 import * as UiSchema from "effect/ui/UiSchema";
 import { InputId } from "@usepico/loop/api";
-import { titleOf } from "@usepico/titles/api";
 import { ModelRef } from "@usepico/models/api";
+import { titleOf } from "@usepico/titles/api";
 import { SessionId } from "@usepico/transcript/api";
 import { WorkspaceId } from "@usepico/workspaces/api";
 

@@ -494,3 +494,24 @@ file = 'plugins/workspaces-ui/src/tree.ts'
 find = 'gone.has(id) || titleIn(before.lists, id) !== undefined'
 replace = 'gone.has(id)'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'lends its name to its session until that has a title or is deleted, so a later session with the same id gets none of it' }
+
+[[mutant]]
+id = 'workspaces-ui: a failure of the titles other than a missing action leaves the tree without titles'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = 'failed._tag === "Failed" && failed.invalid === true'
+replace = 'true'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'shows the tree as unloadable when the titles fail for any other reason' }
+
+[[mutant]]
+id = 'workspaces-ui: a session without the plugin that gives titles has no row'
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = 'const title = titleOf === null ? null : titleOf.get(id);'
+replace = 'const title = titleOf?.get(id);'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'lists every session that is not a child, each as New session, and none that is a child' }
+
+[[mutant]]
+id = 'workspaces-ui: a draft stays a row beside the session it became while no plugin gives titles'
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = '(titles === null || titles.some(({ session }) => session === id)) &&'
+replace = 'titles !== null && titles.some(({ session }) => session === id) &&'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'is one row all the way of its first message, from the draft to the session, while no plugin gives titles, and then has its own name' }

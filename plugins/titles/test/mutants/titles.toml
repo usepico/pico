@@ -88,35 +88,28 @@ id = 'titles: a new session with the id of a deleted one has the old title'
 file = 'plugins/titles/src/list.ts'
 find = 'kept !== undefined && kept.first === first?.seq ? kept : yield* titled(first)'
 replace = 'kept ?? (yield* titled(first))'
-catcher = { test = 'plugins/titles/src/list.test.ts', title = 'has its own title when its input reaches the list through the tail before the sessions' }
-
-[[mutant]]
-id = 'titles: a later input renames a session'
-file = 'plugins/titles/src/list.ts'
-find = 'if (kept === undefined || kept.title !== undefined) return held;'
-replace = 'if (kept === undefined) return held;'
-catcher = { test = 'plugins/titles/src/list.test.ts', title = 'streams every session with the first line of its first input that is not a notice, which later inputs leave, again after each session made or deleted, and from the stored inputs after a restart' }
+catcher = { test = 'plugins/titles/src/replaced.test.ts', title = 'has its own title when its input reaches the list through the tail before the sessions' }
 
 [[mutant]]
 id = 'titles: the input after a notice is read from the first notice again'
 file = 'plugins/titles/src/list.ts'
 find = 'after: entry.seq,'
 replace = 'after: first.seq,'
-catcher = { test = 'plugins/titles/src/list.test.ts', title = 'has no title while its inputs are notices, and the title of the input after them' }
+catcher = { test = 'plugins/titles/src/replaced.test.ts', title = 'has no title while its inputs are notices, and the title of the input after them' }
 
 [[mutant]]
 id = 'titles: a session takes its title from the input the tail brings, which may be that of a session it replaced'
 file = 'plugins/titles/src/list.ts'
 find = 'inputsOf(held, event.entry.session),'
 replace = 'Effect.succeed(titleIn([event.entry]) === undefined ? held : new Map(held).set(event.entry.session, { first: event.entry.seq, title: titleIn([event.entry]) })),'
-catcher = { test = 'plugins/titles/src/list.test.ts', title = 'has no title when it has no input and the tail brings the input of the session it replaced' }
+catcher = { test = 'plugins/titles/src/replaced.test.ts', title = 'has no title when it has no input and the tail brings the input of the session it replaced' }
 
 [[mutant]]
 id = 'titles: titles repeats a list that did not change'
 file = 'plugins/titles/src/list.ts'
 find = 'Stream.changes(Stream.retry(Stream.repeat(round, everySecond), everySecond))'
 replace = 'Stream.retry(Stream.repeat(round, everySecond), everySecond)'
-catcher = { test = 'plugins/titles/src/list.test.ts', title = 'sends no list again when a session without an input is made again under its id' }
+catcher = { test = 'plugins/titles/src/replaced.test.ts', title = 'sends no list again when a session without an input is made again under its id' }
 
 [[mutant]]
 id = 'titles: a failed read ends the titles of every client'

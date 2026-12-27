@@ -53,14 +53,14 @@ describe("sessions", () => {
           created: [{ _tag: "Created" }, { _tag: "Created" }, { _tag: "Exists" }],
           found: [{ id: S1, cwd: "/tmp/w" }, null],
           both: [
-            { id: S1, cwd: "/tmp/w" },
-            { id: S2, cwd: "/tmp/two" },
+            { id: S1, cwd: "/tmp/w", createdAt: expect.any(Number) },
+            { id: S2, cwd: "/tmp/two", createdAt: expect.any(Number) },
           ],
           deleted: [{ _tag: "Deleted" }, { _tag: "NotFound" }],
           gone: null,
           left: { entries: [], last: null },
           kept: ["two"],
-          listed: [{ id: S2, cwd: "/tmp/two" }],
+          listed: [{ id: S2, cwd: "/tmp/two", createdAt: expect.any(Number) }],
         });
       }).pipe(Effect.scoped),
   );
@@ -103,15 +103,40 @@ describe("sessions", () => {
         );
         expect(seen).toStrictEqual({
           items: [
-            [{ id: S2, cwd: "/tmp/two" }],
+            [{ id: S2, cwd: "/tmp/two", createdAt: expect.any(Number) }],
             [
-              { id: S1, cwd: "/tmp/w" },
-              { id: S2, cwd: "/tmp/two" },
+              { id: S1, cwd: "/tmp/w", createdAt: expect.any(Number) },
+              { id: S2, cwd: "/tmp/two", createdAt: expect.any(Number) },
             ],
-            [{ id: S1, cwd: "/tmp/w" }],
+            [{ id: S1, cwd: "/tmp/w", createdAt: expect.any(Number) }],
             [],
           ],
           listed: [],
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "list gives each session made later a higher createdAt, also when a delete and a create fall in one millisecond",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const times = yield* asChat(
+          dir,
+          Effect.gen(function* () {
+            const times: Array<number> = [];
+            for (let round = 0; round < 50; round += 1) {
+              yield* Actions.call(create, { id: S1, cwd: "/tmp/w" });
+              const [listed] = yield* Actions.call(list, {});
+              times.push(listed?.createdAt ?? 0);
+              yield* Actions.call(remove, { session: S1 });
+            }
+            return times;
+          }),
+        );
+        expect(times).toHaveLength(50);
+        times.forEach((time, at) => {
+          if (at > 0) expect(time).toBeGreaterThan(times[at - 1] ?? Infinity);
         });
       }).pipe(Effect.scoped),
   );

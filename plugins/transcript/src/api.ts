@@ -10,6 +10,7 @@ export { Seq, SessionId } from "./ids.ts";
 
 const Limit = Schema.Int.check(Schema.isGreaterThan(0));
 const Session = Schema.Struct({ id: SessionId, cwd: Schema.String });
+const Listed = Schema.Struct({ ...Session.fields, createdAt: Schema.Int });
 const Created = Schema.TaggedStruct("Created", {});
 const Exists = Schema.TaggedStruct("Exists", {});
 const Deleted = Schema.TaggedStruct("Deleted", {});
@@ -34,14 +35,15 @@ export const TranscriptApi = Plugin.api("pico/transcript", {
       output: Schema.NullOr(Session),
     }),
     list: Action.define({
-      description: "List every session's id and working directory, ordered by id.",
-      output: Schema.Array(Session),
+      description:
+        "List every session's id, working directory and createdAt, ordered by id. createdAt is the time in milliseconds the session was made. While one pico runs, each session made after another has a higher createdAt, so a session deleted and made again under its id has a createdAt its old self never had.",
+      output: Schema.Array(Listed),
     }),
     sessions: Action.define({
       description:
-        "Stream the list that list answers: every session's id and working directory, ordered by id. The first item is the current list; after each create or delete commits, the next item is the whole new list. A reader that falls behind gets the newest list, not each list in between.",
+        "Stream the list that list answers: every session's id, working directory and createdAt, ordered by id. The first item is the current list; after each create or delete commits, the next item is the whole new list. A reader that falls behind gets the newest list, not each list in between.",
       stream: true,
-      output: Schema.Array(Session),
+      output: Schema.Array(Listed),
     }),
     delete: Action.define({
       description: "Delete a session and all its entries.",

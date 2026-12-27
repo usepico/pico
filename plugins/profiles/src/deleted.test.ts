@@ -4,7 +4,7 @@ import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { assign, tempDir, profileOf, S1, S2, withKernel } from "../test/profiles.ts";
 
-const settings = { profiles: { worker: { deny: ["acme/shell/*"] } } };
+const defined = [{ name: "worker", deny: ["acme/shell/*"] }];
 
 describe("a deleted session", () => {
   it.effect("loses its profile across a restart, and other sessions keep theirs", () =>
@@ -13,7 +13,7 @@ describe("a deleted session", () => {
       const { result: deleted } = yield* withKernel(
         dir,
         [],
-        settings,
+        defined,
         [],
         Effect.gen(function* () {
           yield* Actions.call(LoopApi.actions.create, {
@@ -31,7 +31,7 @@ describe("a deleted session", () => {
       const { result: restarted } = yield* withKernel(
         dir,
         [],
-        settings,
+        defined,
         [],
         Effect.all({ s1: profileOf(S1), s2: profileOf(S2) }),
       );

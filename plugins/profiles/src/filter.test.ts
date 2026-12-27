@@ -58,7 +58,7 @@ describe("the tools the model of a session with a profile sees", () => {
             [said("不行")],
             [said("好")],
           ],
-          { profiles: { worker: { deny: ["acme/shell/*"] } } },
+          [{ name: "worker", deny: ["acme/shell/*"] }],
           [notesPlugin, shell.definition],
           Effect.gen(function* () {
             expect(yield* assign(S1, "worker")).toStrictEqual({ _tag: "Assigned" });
@@ -86,14 +86,12 @@ describe("the tools the model of a session with a profile sees", () => {
         const { bodies } = yield* withKernel(
           yield* tempDir,
           [[said("好")], [said("好")], [said("好")], [said("好")]],
-          {
-            profiles: {
-              reviewer: { allow: ["acme/notes/*"], deny: ["acme/notes/write"] },
-              runner: { allow: ["acme/shell/run", "acme/notes/read", "acme/notes/wr"] },
-              none: { allow: [] },
-              open: {},
-            },
-          },
+          [
+            { name: "reviewer", allow: ["acme/notes/*"], deny: ["acme/notes/write"] },
+            { name: "runner", allow: ["acme/shell/run", "acme/notes/read", "acme/notes/wr"] },
+            { name: "none", allow: [] },
+            { name: "open" },
+          ],
           [notesPlugin, shellPlugin().definition],
           Effect.gen(function* () {
             yield* assign(S1, "reviewer");
@@ -124,7 +122,7 @@ describe("the tools the model of a session with a profile sees", () => {
         const { bodies } = yield* withKernel(
           yield* tempDir,
           [[called("call_1", "shell_run", {})], [said("不行")], [said("好")]],
-          { profiles: { worker: { deny: ["acme/shell/*"] } } },
+          [{ name: "worker", deny: ["acme/shell/*"] }],
           [faultPlugin, notesPlugin, shell.definition],
           Effect.gen(function* () {
             yield* assign(S1, "worker");
@@ -145,7 +143,7 @@ describe("the tools the model of a session with a profile sees", () => {
         const { bodies } = yield* withKernel(
           yield* tempDir,
           [[said("好")], [said("好")]],
-          { profiles: { worker: { deny: ["pico/files/read"] } } },
+          [{ name: "worker", deny: ["pico/files/read"] }],
           [files],
           Effect.gen(function* () {
             yield* assign(S1, "worker");
@@ -178,7 +176,7 @@ describe("the tools the model of a session with a profile sees", () => {
       yield* withKernel(
         yield* tempDir,
         [[said("好")]],
-        { profiles: { worker: { deny: ["acme/shell/*"] } } },
+        [{ name: "worker", deny: ["acme/shell/*"] }],
         [observer, notesPlugin, shellPlugin().definition],
         Effect.andThen(assign(S1, "worker"), turn(S1, 1)),
       );

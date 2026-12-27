@@ -17,7 +17,7 @@ import {
   toolNames,
 } from "../test/sessions.ts";
 
-const worker = { profiles: { worker: { deny: ["pico/sessions/*"] } } };
+const worker = [{ name: "worker", deny: ["pico/sessions/*"] }];
 
 const sessionTools = ["session_spawn", "session_send"];
 
@@ -98,7 +98,7 @@ describe("the profile of a child session", () => {
             yield* found(ProfilesApi.actions.assign, { session: R2, profile: "jobless" });
             return { named: yield* spawned(R1, "jobless"), inherited: yield* spawned(R2) };
           }),
-          { profiles: { profiles: { jobless: { off: [JobsApi.name] } } } },
+          { profiles: [{ name: "jobless", off: [JobsApi.name] }] },
         );
         const jobTools = ["jobs", "wait", "cancel"];
         expect(seen.named.parent).toEqual(expect.arrayContaining([...jobTools, ...sessionTools]));

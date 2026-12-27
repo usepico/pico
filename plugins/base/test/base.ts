@@ -173,9 +173,6 @@ export interface KernelPaths {
   readonly homedir: string;
 }
 
-// pico/base's table in pico.toml, or "off" to leave pico/base out of the kernel.
-export type BaseSettings = { readonly cwd?: boolean; readonly os?: boolean } | "off";
-
 export type Also = ReadonlyArray<{
   readonly definition: Kernel.Enabled["definition"];
   readonly name: string;
@@ -187,10 +184,10 @@ export type Also = ReadonlyArray<{
 // request, the system parts acme/watch saw for each, and each plugin's status by plugin name.
 export const requestsOf = <A>(
   paths: KernelPaths,
-  settings: BaseSettings,
   script: Script<A>,
   replies: ReadonlyArray<Reply> = [[said("好")], [said("好")]],
   also: Also = [],
+  withBase = true,
 ) =>
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
@@ -238,7 +235,7 @@ export const requestsOf = <A>(
       { definition: workspaces, name: "workspaces", settings: {} },
       { definition: notes, name: "notes", settings: {} },
       { definition: watching(seen), name: "watch", settings: {} },
-      ...(settings === "off" ? [] : [{ definition: base, name: "base", settings }]),
+      ...(withBase ? [{ definition: base, name: "base", settings: {} }] : []),
       ...also.map(({ definition, name }) => ({ definition, name, settings: {} })),
       { definition: ui, name: "ui", settings: {} },
     ];
@@ -271,7 +268,7 @@ export const requestsOf = <A>(
 
 export const systemsOf = <A>(
   paths: KernelPaths,
-  settings: BaseSettings,
   script: Script<A>,
   replies?: ReadonlyArray<Reply>,
-) => Effect.map(requestsOf(paths, settings, script, replies), ({ sent }) => sent);
+  withBase?: boolean,
+) => Effect.map(requestsOf(paths, script, replies, [], withBase), ({ sent }) => sent);

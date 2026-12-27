@@ -1,8 +1,8 @@
 # @usepico/titles
 
-Gives each session a title, the first line of its first input, and streams the titles of every session.
+Gives each session a title, written by a model from the session's first exchange when a client of `pico/server` started it and else the first line of its first input, and streams the titles of every session.
 
-Owns: the term title, a session's name derived from its first input that is not a notice.
+Owns: the term title, the entry kind `title` with the key `title`, which only this plugin writes, and the setting `model`, which names the model that writes titles; unset, the session's own model writes them.
 
 Rules for other plugins:
 

@@ -227,7 +227,7 @@ describe("a release", () => {
         const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
         yield* writeFile(
           `${home}/user/pico.toml`,
-          `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n\n[plugins."@usepico/base"]\ncwd = false\n`,
+          `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n`,
         );
         const provider = fakeAnthropic(() => [said("Hello from the fake model.")]);
         const skill = `${root}/.agents/skills/greet/SKILL.md`;
@@ -253,7 +253,9 @@ describe("a release", () => {
           if (answer._tag !== "Success") return yield* Effect.die(answer);
           entries = (yield* Schema.decodeUnknownEffect(Transcript)(answer.output)).entries;
         }
-        expect(entries.map(({ kind, data }) => ({ kind, data }))).toEqual([
+        // pico/titles asks for a title when the run ends and records the request as a completion entry.
+        const own = entries.filter(({ kind }) => kind !== "completion");
+        expect(own.map(({ kind, data }) => ({ kind, data }))).toEqual([
           { kind: "model", data: { model: { provider: "anthropic", model: "claude-fable-5" } } },
           { kind: "input", data: { from: "pico/server", text: "Hi." } },
           { kind: "run-start", data: {} },
@@ -273,7 +275,7 @@ describe("a release", () => {
               {
                 text: expect.stringMatching(
                   new RegExp(
-                    `^You are pico, an agent working on the user's machine\\. .+\\n\\n# Environment\\nPlatform: ${process.platform} ${process.arch}$`,
+                    `^You are pico, an agent working on the user's machine\\. .+\\n\\n# Environment\\nWorking directory: ${RegExp.escape(root)}\\nPlatform: ${process.platform} ${process.arch}$`,
                     "su",
                   ),
                 ),

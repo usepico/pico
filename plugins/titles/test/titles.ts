@@ -11,13 +11,16 @@ import {
   KernelApi,
   type Uses,
 } from "@usepico/kernel-api";
+import { completion } from "@usepico/completion";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { fable } from "@usepico/models/testing";
 import { titles } from "@usepico/titles";
 import { TitlesApi } from "@usepico/titles/api";
+import type { ModelRef } from "@usepico/models/api";
+import { ServerApi } from "@usepico/server/api";
 import { transcript } from "@usepico/transcript";
-import { SessionId, type TranscriptApi } from "@usepico/transcript/api";
+import { type Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 
 export { tempDir } from "@usepico/kernel/testing";
 export { scriptedModels } from "@usepico/models/testing";
@@ -40,6 +43,7 @@ export interface Options {
     Hooks | Uses<typeof TitlesApi.name> | Uses<typeof TranscriptApi.name>
   >;
   readonly transcript?: typeof transcript;
+  readonly settings?: { readonly model?: ModelRef };
 }
 
 // Runs script on a kernel with pico/transcript, models, pico/loop and pico/titles, in dir or a temp
@@ -49,8 +53,9 @@ export const asTitles = <A>(models: Models, script: Script<A>, options: Options 
     [
       ["transcript", options.transcript ?? transcript],
       ["models", models.definition, models.settings],
+      ["completion", completion],
       ["loop", loop],
-      ["titles", titles],
+      ["titles", titles, options.settings ?? {}],
     ],
     script,
     {
@@ -71,3 +76,84 @@ export const onActionCall = <R extends HandlerServices | KernelService | Uses<st
 
 export const made = (id: SessionId) =>
   Actions.call(LoopApi.actions.create, { id, cwd: "/tmp/w", model: fable });
+
+let written = 0;
+
+// What a client of pico/server and pico/loop leave in a session: an input, then runs that each end as
+// given with the text of the replies they made, written straight to the transcript.
+export const client = (session: SessionId, text: string, from: string = ServerApi.name) =>
+  Actions.call(TranscriptApi.actions.write, {
+    session,
+    entries: [
+      {
+        kind: "input",
+        key: `01KDVDNC${String((written += 1)).padStart(18, "0")}`,
+        data: { from, text },
+      },
+    ],
+  });
+
+type RunEnd = "Done" | "Interrupted" | "WaitingForUser";
+
+export const lastSeq = (session: SessionId) =>
+  Effect.map(
+    Actions.call(TranscriptApi.actions.read, { session, limit: 1 }),
+    ({ last }) => last as Seq,
+  );
+
+// Replies that saw everything before them, or the entries up to seen.
+export const run = (
+  session: SessionId,
+  replies: ReadonlyArray<string | null>,
+  end: RunEnd = "Done",
+  seen?: Seq,
+) =>
+  Effect.gen(function* () {
+    const { last } = yield* Actions.call(TranscriptApi.actions.read, { session, limit: 1 });
+    return yield* Actions.call(TranscriptApi.actions.write, {
+      session,
+      entries: [
+        { kind: "run-start", data: {} },
+        ...replies.map((said) => ({
+          kind: "model-result",
+          data: {
+            _tag: "Reply",
+            model: fable,
+            content:
+              said === null
+                ? [{ type: "call", id: "call_1", name: "shell", input: {} }]
+                : [{ type: "text", text: said }],
+            stop: "end",
+            usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+            seen: seen ?? last ?? 0,
+          },
+        })),
+        { kind: "run-end", data: { _tag: end } },
+      ],
+    });
+  });
+
+// What pico/rewind writes: every entry from the input at seq up to this entry is hidden.
+export const rewind = (session: SessionId, input: Seq) =>
+  Actions.call(TranscriptApi.actions.write, {
+    session,
+    entries: [{ kind: "rewind", data: { input } }],
+  });
+
+export const storedTitles = (session: SessionId) =>
+  Effect.map(
+    Actions.call(TranscriptApi.actions.read, {
+      session,
+      where: { _tag: "In", field: "kind", values: ["title"] },
+    }),
+    ({ entries }) => entries,
+  );
+
+export const completionsOf = (session: SessionId) =>
+  Effect.map(
+    Actions.call(TranscriptApi.actions.read, {
+      session,
+      where: { _tag: "In", field: "kind", values: ["completion"] },
+    }),
+    ({ entries }) => entries.map(({ data }) => data),
+  );

@@ -7,7 +7,16 @@ import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { transcript } from "@usepico/transcript";
 import { TranscriptApi } from "@usepico/transcript/api";
-import { delivering, door, create, input, said, subscribed, type Titles } from "../test/lists.ts";
+import {
+  delivering,
+  door,
+  create,
+  input,
+  remove,
+  said,
+  subscribed,
+  type Titles,
+} from "../test/lists.ts";
 import {
   asTitles,
   I1,
@@ -177,7 +186,9 @@ describe("titles", () => {
               ...handlers,
               first: {
                 run: (request, call) =>
-                  Effect.flatMap(handlers.first.run(request, call), held.pass),
+                  Effect.flatMap(handlers.first.run(request, call), (entries) =>
+                    request.kind === "input" ? held.pass(entries) : Effect.succeed(entries),
+                  ),
               },
             })),
         };
@@ -198,6 +209,105 @@ describe("titles", () => {
             ]);
           }),
           { transcript: slow },
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  const store = (session: typeof S1, title: string) =>
+    Actions.call(TranscriptApi.actions.write, {
+      session,
+      entries: [{ kind: "title", key: "title", data: { title } }],
+    });
+
+  it.effect(
+    "streams a stored title instead of the first line, when it is written and after a restart, and ignores one that cannot be read",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        yield* asTitles(
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            for (const session of [S1, S2, S3]) yield* create(session);
+            yield* said(S1, "Add a dark mode");
+            yield* said(S2, "Fix the login");
+            yield* said(S3, "Rename the report");
+            yield* Actions.call(TranscriptApi.actions.write, {
+              session: S3,
+              entries: [{ kind: "title", key: "title", data: { text: 1 } }],
+            });
+            const { next } = yield* subscribed;
+            yield* next([
+              { session: S1, title: "Add a dark mode" },
+              { session: S2, title: "Fix the login" },
+              { session: S3, title: "Rename the report" },
+            ]);
+            yield* store(S1, "Dark mode");
+            yield* next([
+              { session: S1, title: "Dark mode" },
+              { session: S2, title: "Fix the login" },
+              { session: S3, title: "Rename the report" },
+            ]);
+            yield* store(S2, "Login");
+            yield* said(S1, "Later");
+            yield* next([
+              { session: S1, title: "Dark mode" },
+              { session: S2, title: "Login" },
+              { session: S3, title: "Rename the report" },
+            ]);
+          }),
+          { dir },
+        );
+        yield* asTitles(
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            const { next } = yield* subscribed;
+            yield* next([
+              { session: S1, title: "Dark mode" },
+              { session: S2, title: "Login" },
+              { session: S3, title: "Rename the report" },
+            ]);
+          }),
+          { dir },
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "reads the first entries of a session only when it is made or its title entry comes, never again when another session is made or deleted",
+    () =>
+      Effect.gen(function* () {
+        const reads: Array<string> = [];
+        yield* asTitles(
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* create(S1);
+            yield* said(S1, "Add a dark mode");
+            const { next } = yield* subscribed;
+            yield* next([{ session: S1, title: "Add a dark mode" }]);
+            reads.length = 0;
+            yield* create(S2);
+            yield* next([
+              { session: S1, title: "Add a dark mode" },
+              { session: S2, title: null },
+            ]);
+            yield* remove(S2);
+            yield* next([{ session: S1, title: "Add a dark mode" }]);
+            expect(reads).toStrictEqual(["first", "first"]);
+            reads.length = 0;
+            yield* store(S1, "Dark mode");
+            yield* next([{ session: S1, title: "Dark mode" }]);
+            yield* said(S1, "Later");
+            yield* store(S1, "Another");
+            yield* settle;
+            expect(reads).toStrictEqual(["first"]);
+          }),
+          {
+            more: () =>
+              onActionCall((value) => {
+                if (value.call.action === TranscriptApi.actions.first.name) reads.push("first");
+                return Effect.succeed(value);
+              }),
+          },
         );
       }).pipe(Effect.scoped),
   );
@@ -333,12 +443,14 @@ describe("titles", () => {
           () =>
             Effect.gen(function* () {
               const lost = yield* Deferred.make<void, ActionFailed>();
+              // The asking of titles follows the tail first, so the list's is the second.
+              const nth = name === "tail" ? 2 : 1;
               let runs = 0;
               const endsFirst = <A, R>(
                 which: typeof name,
                 stream: Stream.Stream<A, ActionFailed, R>,
               ) =>
-                which === name && (runs += 1) === 1
+                which === name && (runs += 1) === nth
                   ? Stream.interruptWhen(stream, Deferred.await(lost))
                   : stream;
               const ending: typeof transcript = {

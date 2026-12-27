@@ -88,6 +88,24 @@ export default Plugin.define(NotesApi, {
 `,
 });
 
+const profiling: Folder = {
+  "package.json": manifest("@me/profiling"),
+  "src/index.ts": `import * as Effect from "effect/Effect";
+import { Hooks, Plugin } from "@usepico/kernel-api";
+import { ProfilesApi } from "@usepico/profiles/api";
+
+export default Plugin.define(Plugin.api("me/profiling", {}), {
+  requires: [ProfilesApi],
+  setup: () =>
+    Hooks.on(
+      ProfilesApi.hooks.define,
+      (all) => Effect.succeed([...all, { name: "me/worker", off: ["me/notes"] }]),
+      { stage: "extend" },
+    ),
+});
+`,
+};
+
 const json = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
 const events = (log: ReadonlyArray<string>) =>
@@ -192,11 +210,8 @@ describe("a daemon whose plugins register tools", () => {
     () =>
       Effect.gen(function* () {
         const { home, run } = yield* homeWith(built, "plain", shared());
-        yield* writeFile(
-          `${home}/user/pico.toml`,
-          '[plugins."@usepico/profiles".profiles.worker]\noff = ["me/notes"]\n',
-        );
         yield* written(home, {
+          profiling,
           notes: noting(["read"]),
           search: noting(["tool_search"], "search"),
           dup: noting(["dup", "dup"], "dup"),

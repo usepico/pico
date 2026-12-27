@@ -13,11 +13,19 @@ export const start = (
   launcher: string | undefined,
   plugins: ReadonlyArray<Host.HostPlugin> = [],
   onRelease?: (release: string) => void,
+  userPluginsOff?: string,
 ) =>
   Effect.gen(function* () {
     const scope = yield* Scope.make();
     yield* Effect.addFinalizer((exit) => Scope.close(scope, exit));
-    const context = yield* Scope.provide(booted(home, plugins, { launcher, onRelease }), scope);
+    const context = yield* Scope.provide(
+      booted(home, plugins, {
+        launcher,
+        onRelease,
+        ...(userPluginsOff === undefined ? {} : { userPluginsOff }),
+      }),
+      scope,
+    );
     return { report: Context.get(context, Host.Report), scope };
   });
 

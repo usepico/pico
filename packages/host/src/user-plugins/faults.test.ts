@@ -371,6 +371,56 @@ describe("an exit that no plugin is recorded for", () => {
   );
 });
 
+describe("a restricted start", () => {
+  it.effect(
+    "gives every user plugin the refusal's reason, also one the record has off, runs none of their code, and a clean end removes the record while a failed one keeps the off plugins",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        yield* plugin(home, "a");
+        yield* plugin(home, "b");
+        yield* earlier(
+          home,
+          record("77", null, [{ package: "@me/a", reason: "it ended pico earlier" }]),
+        );
+        const reason = "pico started without user plugins";
+        const failed = yield* start(home, "77", [], undefined, reason);
+        expect(statuses(failed.report)).toStrictEqual({
+          "@me/a": off(reason),
+          "@me/b": off(reason),
+        });
+        expect(yield* exists(`${home}/user/plugins/a/imported`)).toBe(false);
+        expect(yield* exists(`${home}/user/plugins/b/imported`)).toBe(false);
+        yield* Scope.close(failed.scope, Exit.fail("the start was refused"));
+        expect((yield* written(home)).off.map((one) => one.package)).toStrictEqual(["@me/a"]);
+        const clean = yield* start(home, "77", [], undefined, reason);
+        yield* Scope.close(clean.scope, Exit.void);
+        expect(yield* exists(recordFile(home))).toBe(false);
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "keeps the exit code of pico's own exit, which the daemon calls from a timer, and names nobody",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        yield* plugin(home, "good");
+        yield* earlier(
+          home,
+          record("77", null, [{ package: "@me/a", reason: "it ended pico earlier" }]),
+        );
+        const { scope } = yield* start(home, "77");
+        const code = yield* Effect.promise(
+          () =>
+            new Promise<number | undefined>((done) => setTimeout(() => done(exitedWith(79)), 1)),
+        );
+        expect(code).toBe(0);
+        expect((yield* written(home)).off.map((one) => one.package)).toStrictEqual(["@me/a"]);
+        yield* Scope.close(scope, Exit.void);
+      }).pipe(Effect.scoped),
+  );
+});
+
 describe("a record that cannot be removed when the daemon stops", () => {
   it.live("is logged and the stop goes on", () =>
     Effect.gen(function* () {

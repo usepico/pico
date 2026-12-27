@@ -256,3 +256,17 @@ find = '''          try {
           }'''
 replace = '''          rmSync(recordFile(home), { force: true });'''
 catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is logged and the stop goes on" }
+
+[[mutant]]
+id = 'host: an exit that nobody is recorded for ends with exit 1 whatever its code'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'else if (code === exitCodes.restart) process.exitCode = exitCodes.failure;'
+replace = 'else if (code !== 0) process.exitCode = exitCodes.failure;'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "keeps the exit code of pico's own exit, which the daemon calls from a timer, and names nobody" }
+
+[[mutant]]
+id = 'host: the off list applies in a restricted start'
+file = 'packages/host/src/layer.ts'
+find = ': unchecked(folders ?? [], toml, options.userPluginsOff);'
+replace = ': unchecked(folders ?? [], toml, options.userPluginsOff).map(({ package: pkg, plugin }) => ({ package: pkg, plugin: faults.off.has(pkg) ? Result.fail(problem(faults.off.get(pkg) ?? "")) : plugin }));'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "gives every user plugin the refusal's reason, also one the record has off, runs none of their code, and a clean end removes the record while a failed one keeps the off plugins" }

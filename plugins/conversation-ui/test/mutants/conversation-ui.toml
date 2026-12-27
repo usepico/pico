@@ -1041,8 +1041,10 @@ catcher = { test = 'plugins/conversation-ui/src/title.test.ts', title = 'is New 
 [[mutant]]
 id = "conversation-ui: the tab forgets the message that just went to pico"
 file = 'plugins/conversation-ui/src/ui/title.ts'
-find = '?? nothing, last)'
-replace = '?? nothing)'
+find = '''
+              last,
+'''
+replace = ''
 catcher = { test = 'plugins/conversation-ui/src/title.test.ts', title = 'stays as its first message goes to pico, in every order of what the draft and the entries tell of it, also when the send fails' }
 
 [[mutant]]
@@ -1146,3 +1148,10 @@ find = '''          if (waitingRow !== undefined) out.splice(out.indexOf(waiting
 '''
 replace = ''
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'shows only the newest row of a run that waits for the user when a notice started another run that waited, and none once the user answered' }
+
+[[mutant]]
+id = "conversation-ui: a tab with the id a draft moved from shows a deleted session"
+file = 'plugins/conversation-ui/src/ui/page.ts'
+find = 'const head = headOf(drafts, session);'
+replace = 'const head = session;'
+catcher = { test = 'plugins/conversation-ui/src/page.test.ts', title = "shows the page of the draft a tab's session moved to, and not a deleted session" }

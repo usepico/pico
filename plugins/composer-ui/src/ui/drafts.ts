@@ -94,10 +94,7 @@ export const drafts = ChangeDraft.toLayer(
       });
     const follow = (all: ReadonlyArray<Draft>) =>
       Effect.forEach(
-        new Set([
-          ...registry.get(shown).keys(),
-          ...all.flatMap(({ session, from }) => (from === undefined ? [session] : [session, from])),
-        ]),
+        new Set([...registry.get(shown).keys(), ...all.map(({ session }) => session)]),
         (key) => Effect.map(held.of(key), (draft) => [key, draft] as const),
       ).pipe(Effect.map(show), inOneTask);
     // The first composer shows only once this is done, so nobody types into a field without its text.

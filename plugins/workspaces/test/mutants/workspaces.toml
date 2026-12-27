@@ -566,3 +566,17 @@ file = 'plugins/workspaces/src/index.ts'
 find = '...(action === "list" ? { resume: WorkspacesApi.actions.list.name } : {}),'
 replace = '...(action === "list" ? {} : { resume: WorkspacesApi.actions.list.name }),'
 catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are one workspaces group of deferred tools for create, list and patch with tools = true, and none by default or with tools = false' }
+
+[[mutant]]
+id = "workspaces: open puts a deleted session in a workspace"
+file = 'plugins/workspaces/src/index.ts'
+find = 'if (yield* deleted) return { _tag: "SessionDeleted" } as const;'
+replace = ''
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = "answers SessionDeleted for the id of a deleted session, putting it in no workspace and making no folder" }
+
+[[mutant]]
+id = "workspaces: open leaves the row of a session deleted while it joins"
+file = 'plugins/workspaces/src/index.ts'
+find = 'yield* store.leave(session);'
+replace = 'yield* Effect.void;'
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = "takes the session out of the workspace again when the session is deleted while open joins it, so a create that answers Deleted leaves no row" }

@@ -313,16 +313,9 @@ catcher = { test = 'plugins/fold/src/search.test.ts', title = 'puts the version 
 [[mutant]]
 id = 'ledger: search finds versions of deleted sessions'
 file = 'plugins/fold/src/search.ts'
-find = '(each) => forgetReplaced(store, each)'
+find = '(each) => forgetGone(store, each)'
 replace = '() => Effect.void'
 catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'finds none of its versions when the start-up sweep fails' }
-
-[[mutant]]
-id = 'ledger: search drops every version of a session anchored before through'
-file = 'plugins/fold/src/store.ts'
-find = 'sql`anchor < ${before}`'
-replace = 'sql.literal("1")'
-catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'finds only the versions of a session created since under the same id' }
 
 [[mutant]]
 id = 'ledger: a drop leaves the words of the versions in the index'
@@ -402,13 +395,6 @@ file = 'plugins/fold/src/ledger-rule.ts'
 find = " ledger_search searches every session's entries as of that session's latest request, including those its notice left out."
 replace = ''
 catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every request after a write with each key' }
-
-[[mutant]]
-id = 'ledger: search drops every version of a session that a matched version belongs to'
-file = 'plugins/fold/src/forget.ts'
-find = 'yield* store.dropBefore(session, through, entries[0]?.seq);'
-replace = 'yield* store.dropBefore(session, through, undefined);'
-catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'finds only the versions of a session created since under the same id' }
 
 [[mutant]]
 id = 'ledger: search leaves out the body mark'

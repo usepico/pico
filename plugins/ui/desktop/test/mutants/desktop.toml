@@ -346,7 +346,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 [[mutant]]
 id = 'desktop window: the layout is not shown'
 file = 'plugins/ui/desktop/src/page/window.ts'
-find = '''          Layer.effectDiscard(showLayout(layout, requests, tabs, root)),
+find = '''          Layer.effectDiscard(Effect.provide(showLayout(layout, requests, tabs, root), DraftsLive)),
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
@@ -1240,3 +1240,10 @@ file = 'plugins/ui/desktop/src/page/layout/open.ts'
 find = 'panels.flatMap(inOrder).map('
 replace = 'panels.flatMap(({ tabs }) => tabs).map('
 catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "is the tabs of each Panel of the current Space, the active one first, beside those of other Spaces, from the restored layout on, and never without a tab that is there before and after a change" }
+
+[[mutant]]
+id = "desktop window: a tab of a draft that moved keeps the old id"
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = 'panel.api.updateParameters(tab.value);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = "shows the draft at its new id in the place it had, saves that layout, and leaves the other tabs as they are" }

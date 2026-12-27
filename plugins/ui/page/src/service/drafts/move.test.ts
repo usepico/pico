@@ -94,4 +94,22 @@ describe("a draft that moves to another id", () => {
         }
       }).pipe(Effect.scoped),
   );
+
+  it.effect("stores an image whose bytes were not read yet under the new id", () =>
+    Effect.gen(function* () {
+      const file = yield* deviceFile;
+      const window = yield* openDrafts(file);
+      yield* window.drafts.begin(s1, workspace);
+      const slow = Promise.withResolvers<ArrayBuffer>();
+      const image = Object.assign(png("a.png", ""), { arrayBuffer: () => slow.promise });
+      const [a] = yield* window.drafts.attach(s1, [image]);
+      yield* Effect.forkChild(window.drafts.move(s1, s2));
+      yield* window.stored;
+      slow.resolve(new TextEncoder().encode("image a").buffer);
+      yield* window.written;
+      yield* window.close;
+      const next = yield* openDrafts(file);
+      expect(yield* textOf(next, s2, a)).toBe("image/png: image a");
+    }).pipe(Effect.scoped),
+  );
 });

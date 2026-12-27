@@ -522,3 +522,12 @@ file = 'plugins/workspaces-ui/src/ui.ts'
 find = 'named.pipe(orWhenMissing(() => Stream.succeed(asSession(sessions))))'
 replace = 'Stream.succeed(asSession(sessions))'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'returns to the titles at the next connection while the tree alone holds the query, and goes back to Session when they are missing again' }
+
+[[mutant]]
+id = "workspaces-ui: the row of the id a draft moved from stays"
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = '''
+      !drafts.some(({ from }) => from === node.id) &&
+'''
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one row, with its title, before, while and after it moves to another id" }

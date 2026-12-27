@@ -210,9 +210,9 @@ catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the mat
 [[mutant]]
 id = 'history: a dropped session keeps its messages'
 file = 'plugins/history/src/store.ts'
-find = 'sql`DELETE FROM messages WHERE session = ${session} AND ${within} RETURNING seq`,'
-replace = 'sql`SELECT seq FROM messages WHERE session = ${session} AND ${within}`,'
-catcher = { test = 'plugins/history/src/deleted.test.ts', title = "forgets the messages of a deleted session whose id a new session took, in search and in read" }
+find = 'sql`DELETE FROM messages WHERE session = ${session} AND seq <= ${through} RETURNING seq`,'
+replace = 'sql`SELECT seq FROM messages WHERE session = ${session} AND seq <= ${through}`,'
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "forgets the messages of a deleted session in search, and read fails for it" }
 
 [[mutant]]
 id = 'history: read pages in the opposite order'
@@ -245,10 +245,8 @@ catcher = { test = 'plugins/history/src/restart.test.ts', title = "finds the mes
 [[mutant]]
 id = 'history: catch-up reads nothing'
 file = 'plugins/history/src/ingest.ts'
-find = '''
-      yield* catchUp(store, id, through);
-'''
-replace = ''
+find = 'yield* catchUp(store, id, through)'
+replace = 'yield* Effect.void'
 catcher = { test = 'plugins/history/src/restart.test.ts', title = "finds the messages written while it was off, in a session it knew and after the first 250 entries of a new one, once each" }
 
 [[mutant]]
@@ -259,43 +257,11 @@ replace = 'return Effect.void;'
 catcher = { test = 'plugins/history/src/deleted.test.ts', title = "answers no match of a session deleted while it runs, also past the page it answers, counts without them, and fails to read it" }
 
 [[mutant]]
-id = 'history: start keeps the messages of a session replaced while it was off'
-file = 'plugins/history/src/ingest.ts'
-find = '''
-      yield* forgetReplaced(store, id);
-'''
-replace = ''
-catcher = { test = 'plugins/history/src/deleted.test.ts', title = "drops at start, before any search, the messages of a session deleted while it was off, also one whose id a new session took, so a page without them counts without them" }
-
-[[mutant]]
 id = 'history: search counts the matches of deleted sessions'
 file = 'plugins/history/src/search.ts'
 find = 'if (terms.length > 0) yield* forgetDeleted(store);'
 replace = ''
 catcher = { test = 'plugins/history/src/deleted.test.ts', title = "answers no match of a session deleted while it runs, also past the page it answers, counts without them, and fails to read it" }
-
-[[mutant]]
-id = 'history: search answers messages of a deleted session whose id a new session took'
-file = 'plugins/history/src/search.ts'
-find = '(forgot) => forgot.includes(true),'
-replace = '() => false,'
-catcher = { test = 'plugins/history/src/deleted.test.ts', title = "forgets the messages of a deleted session whose id a new session took, in search and in read" }
-
-[[mutant]]
-id = 'history: read answers messages of a deleted session whose id a new session took'
-file = 'plugins/history/src/read.ts'
-find = '''
-      yield* forgetReplaced(store, session);
-'''
-replace = ''
-catcher = { test = 'plugins/history/src/deleted.test.ts', title = "forgets the messages of a deleted session whose id a new session took, in search and in read" }
-
-[[mutant]]
-id = 'history: forgetting a replaced session drops the messages of the new one too'
-file = 'plugins/history/src/store.ts'
-find = '"before" in range ? sql`seq < ${range.before}`'
-replace = '"before" in range ? sql`1 = 1`'
-catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
 
 [[mutant]]
 id = 'history: more is always false'
@@ -509,13 +475,6 @@ replace = 'Schema.String.check('
 catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search and history_read are deferred tools of the history group that describe their defaults and filters, and the model fills no session into history_search" }
 
 [[mutant]]
-id = 'history: a session emptied by deletion keeps its messages'
-file = 'plugins/history/src/forget.ts'
-find = 'range: first === undefined ? { through } : { before: first.seq } },'
-replace = 'range: first === undefined ? { before: 0 } : { before: first.seq } },'
-catcher = { test = 'plugins/history/src/deleted.test.ts', title = "forgets the messages of a deleted session whose id a new session took, in search and in read" }
-
-[[mutant]]
 id = 'history: forgetting deleted sessions drops messages indexed after it asked'
 file = 'plugins/history/src/forget.ts'
 find = 'const through = yield* store.newest();'
@@ -523,17 +482,10 @@ replace = 'const through = 9e15;'
 catcher = { test = 'plugins/history/src/deleted.test.ts', title = "keeps the messages of a session indexed while it asks pico/transcript which sessions exist" }
 
 [[mutant]]
-id = 'history: forgetting a replaced session drops messages indexed after it asked'
-file = 'plugins/history/src/forget.ts'
-find = 'const through = yield* store.newest(session);'
-replace = 'const through = 9e15;'
-catcher = { test = 'plugins/history/src/deleted.test.ts', title = "keeps a message of a new session indexed while it asks pico/transcript about the deleted session that had its id" }
-
-[[mutant]]
 id = 'history: a drop up to a seq drops the whole session'
 file = 'plugins/history/src/store.ts'
-find = ': sql`seq <= ${range.through}`'
-replace = ': sql`1 = 1`'
+find = 'AND seq <= ${through} RETURNING seq'
+replace = 'AND 1 = 1 RETURNING seq'
 catcher = { test = 'plugins/history/src/deleted.test.ts', title = "keeps the messages of a session indexed while it asks pico/transcript which sessions exist" }
 
 [[mutant]]

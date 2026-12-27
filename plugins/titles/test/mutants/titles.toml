@@ -84,32 +84,18 @@ replace = 'SELECT MAX(seq) FROM entries INDEXED BY'
 catcher = { test = 'plugins/titles/src/list.test.ts', title = 'streams every session with the first line of its first input that is not a notice, which later inputs leave, again after each session made or deleted, and from the stored inputs after a restart' }
 
 [[mutant]]
-id = 'titles: a new session with the id of a deleted one has the old title'
-file = 'plugins/titles/src/list.ts'
-find = 'kept?.created === createdAt ? kept : { created: createdAt, title: read.get(id) }'
-replace = 'kept ?? { created: createdAt, title: read.get(id) }'
-catcher = { test = 'plugins/titles/src/replaced.test.ts', title = 'has its own title when its input reaches the list through the tail before the sessions' }
-
-[[mutant]]
 id = 'titles: the input after a notice is read from the first notice again'
 file = 'plugins/titles/src/list.ts'
 find = 'after: entry.seq,'
 replace = 'after: first.seq,'
-catcher = { test = 'plugins/titles/src/replaced.test.ts', title = 'has no title while its inputs are notices, and the title of the input after them' }
-
-[[mutant]]
-id = 'titles: a session takes its title from the input the tail brings, which may be that of a session it replaced'
-file = 'plugins/titles/src/list.ts'
-find = 'entryOf(held, event.entry),'
-replace = 'Effect.succeed(titleIn([event.entry]) === undefined ? held : new Map(held).set(event.entry.session, { created: held.get(event.entry.session)?.created ?? 0, title: titleIn([event.entry]) })),'
-catcher = { test = 'plugins/titles/src/replaced.test.ts', title = 'has no title when it has no input and the tail brings the input of the session it replaced' }
+catcher = { test = 'plugins/titles/src/list.test.ts', title = 'streams every session with the first line of its first input that is not a notice, which later inputs leave, again after each session made or deleted, and from the stored inputs after a restart' }
 
 [[mutant]]
 id = 'titles: titles repeats a list that did not change'
 file = 'plugins/titles/src/list.ts'
 find = 'Stream.changes(Stream.retry(Stream.repeat(round, everySecond), everySecond))'
 replace = 'Stream.retry(Stream.repeat(round, everySecond), everySecond)'
-catcher = { test = 'plugins/titles/src/replaced.test.ts', title = 'sends no list again when a session without an input is made again under its id' }
+catcher = { test = 'plugins/titles/src/list.test.ts', title = 'calls neither first nor read and sends no list for entries that cannot change a title, which are every entry but the first input that is not a notice of a session that has none' }
 
 [[mutant]]
 id = 'titles: a failed read ends the titles of every client'
@@ -386,8 +372,8 @@ catcher = { test = 'plugins/titles/src/title.test.ts', title = 'is the first lin
 [[mutant]]
 id = 'titles: every session is read again when the sessions change'
 file = 'plugins/titles/src/list.ts'
-find = 'held.get(id)?.created !== createdAt);'
-replace = 'true);'
+find = '!held.has(id)).map('
+replace = 'true).map('
 catcher = { test = 'plugins/titles/src/list.test.ts', title = 'reads the first entries of a session only when it is made or its title entry comes, never again when another session is made or deleted' }
 
 [[mutant]]

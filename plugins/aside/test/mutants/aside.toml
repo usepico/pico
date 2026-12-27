@@ -254,7 +254,7 @@ catcher = { test = 'plugins/aside/src/delete.test.ts', title = 'stops an ask and
 [[mutant]]
 id = 'aside: an ask that starts while a delete runs its cleanup reads the deleted session'
 file = 'plugins/aside/src/session-work.ts'
-find = 'if (origin !== undefined) deleted.add(origin);'
+find = 'deleted.add(session);'
 replace = ''
 catcher = { test = 'plugins/aside/src/delete.test.ts', title = 'answers NoSession, calling no model, for an ask that starts while the delete runs its cleanup' }
 

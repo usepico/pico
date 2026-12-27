@@ -10,7 +10,7 @@ catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'create an
 [[mutant]]
 id = 'transcript: list answers sessions in the order they were stored'
 file = 'plugins/transcript/src/sessions.ts'
-find = 'SELECT id, cwd, created_at AS createdAt FROM sessions ORDER BY id'
+find = 'SELECT id, cwd FROM sessions ORDER BY id'
 replace = 'SELECT id, cwd, created_at AS createdAt FROM sessions ORDER BY rowid'
 catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'create answers Created, then Exists for the same id, and session answers its id and cwd, or null for an id never created' }
 
@@ -450,11 +450,11 @@ catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'sessions 
 id = 'transcript: sessions misses a created session'
 file = 'plugins/transcript/src/sessions.ts'
 find = '''
-          for (const instance of watching.get(id) ?? []) instance.replaced = true;
           yield* sql.afterCommit(changed);
+          return { _tag: "Created" } as const;
 '''
 replace = '''
-          for (const instance of watching.get(id) ?? []) instance.replaced = true;
+          return { _tag: "Created" } as const;
 '''
 catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'sessions first delivers the list that list answers' }
 
@@ -506,20 +506,14 @@ catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'delivers ev
 [[mutant]]
 id = 'transcript: follow of a session that does not exist waits'
 file = 'plugins/transcript/src/follow.ts'
-find = '''
-    if (!(yield* Effect.orDie(followed.bind))) {
-'''
-replace = '''
-    if (false) {
-'''
+find = 'if ((yield* Effect.orDie(sessions.find(session))) === null) {'
+replace = 'if (false) {'
 catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'fails naming the session when no session has its id' }
 
 [[mutant]]
 id = 'transcript: follow goes on after its session is deleted'
 file = 'plugins/transcript/src/follow.ts'
-find = '''
-        if (state === "deleted") return [page, Option.none()] as const;
-'''
+find = 'if (gone) return [page, Option.none()] as const;'
 replace = ''
 catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'fails naming the session when no session has its id' }
 
@@ -535,11 +529,11 @@ id = 'transcript: sessions answers no cwd'
 file = 'plugins/transcript/src/api.ts'
 find = '''
       stream: true,
-      output: Schema.Array(Listed),
+      output: Schema.Array(Session),
 '''
 replace = '''
       stream: true,
-      output: Schema.Array(Schema.Struct({ id: SessionId, createdAt: Schema.Int })),
+      output: Schema.Array(Schema.Struct({ id: SessionId })),
 '''
 catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'sessions first delivers the list that list answers' }
 
@@ -549,20 +543,6 @@ file = 'plugins/transcript/src/api.ts'
 find = 'input: Schema.Struct({ session: SessionId, after: Schema.optionalKey(Seq) }),'
 replace = 'input: Schema.Struct({ session: SessionId }),'
 catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'delivers every entry of the session in seq order' }
-
-[[mutant]]
-id = 'transcript: follow goes on into a new session that takes its id'
-file = 'plugins/transcript/src/follow.ts'
-find = '        if (state === "replaced") return [[], Option.none()] as const;'
-replace = ''
-catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'ends without an entry of a session created later with the same id' }
-
-[[mutant]]
-id = 'transcript: a create tells no follow that its session was replaced'
-file = 'plugins/transcript/src/sessions.ts'
-find = 'for (const instance of watching.get(id) ?? []) instance.replaced = true;'
-replace = ''
-catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'ends without an entry of a session created later with the same id' }
 
 [[mutant]]
 id = 'transcript: first answers the newest entry of the kind'
@@ -591,20 +571,6 @@ file = 'plugins/transcript/src/index.ts'
 find = 'log.first(input)'
 replace = 'log.first({ ...input, sessions: [] })'
 catcher = { test = 'plugins/transcript/src/first.test.ts', title = 'answers the oldest entry of the kind of each session given that has one, in the order given' }
-
-[[mutant]]
-id = 'transcript: a session made after another in the same millisecond has the same createdAt'
-file = 'plugins/transcript/src/sessions.ts'
-find = 'newest = Math.max(yield* Clock.currentTimeMillis, newest + 1);'
-replace = 'newest = yield* Clock.currentTimeMillis;'
-catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'list gives each session made later a higher createdAt, also when a delete and a create fall in one millisecond' }
-
-[[mutant]]
-id = 'transcript: list answers no createdAt that varies'
-file = 'plugins/transcript/src/sessions.ts'
-find = 'created_at AS createdAt FROM sessions ORDER BY id'
-replace = '0 AS createdAt FROM sessions ORDER BY id'
-catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'list gives each session made later a higher createdAt, also when a delete and a create fall in one millisecond' }
 
 [[mutant]]
 id = "transcript: across answers entries of every kind"
@@ -661,3 +627,45 @@ file = "plugins/transcript/src/index.ts"
 find = "across: { run: (input) => Effect.orDie(log.across(input)) },"
 replace = "across: { run: () => Effect.succeed([]) },"
 catcher = { test = "plugins/transcript/src/across.test.ts", title = "answers the entries of one kind from every session in seq order with each session's cwd, after a seq, at most limit of them, and none once nothing follows" }
+
+[[mutant]]
+id = "transcript: create makes a session of the id of a deleted one"
+file = "plugins/transcript/src/sessions.ts"
+find = "if (yield* wasDeleted(id)) return { _tag: \"Deleted\" } as const;"
+replace = ""
+catcher = { test = "plugins/transcript/src/sessions.test.ts", title = "create answers Deleted, creating nothing, for the id of a deleted session, through list, session and wasDeleted, while an id that never had a session or whose delete answered NotFound stays free" }
+
+[[mutant]]
+id = "transcript: delete leaves no mark"
+file = "plugins/transcript/src/sessions.ts"
+find = "yield* sql`INSERT INTO deleted_sessions (id, deleted_at) VALUES (${id}, ${now})`;"
+replace = "yield* Effect.void;"
+catcher = { test = "plugins/transcript/src/sessions.test.ts", title = "create answers Deleted, creating nothing, for the id of a deleted session, through list, session and wasDeleted, while an id that never had a session or whose delete answered NotFound stays free" }
+
+[[mutant]]
+id = "transcript: delete marks an id that never had a session"
+file = "plugins/transcript/src/sessions.ts"
+find = "if (gone.length > 0)"
+replace = "if (true)"
+catcher = { test = "plugins/transcript/src/sessions.test.ts", title = "create answers Deleted, creating nothing, for the id of a deleted session, through list, session and wasDeleted, while an id that never had a session or whose delete answered NotFound stays free" }
+
+[[mutant]]
+id = "transcript: wasDeleted answers false"
+file = "plugins/transcript/src/sessions.ts"
+find = "(rows) => rows.length > 0);"
+replace = "() => false);"
+catcher = { test = "plugins/transcript/src/sessions.test.ts", title = "create answers Deleted, creating nothing, for the id of a deleted session, through list, session and wasDeleted, while an id that never had a session or whose delete answered NotFound stays free" }
+
+[[mutant]]
+id = "transcript: the mark is lost at a restart"
+file = "plugins/transcript/src/migrations/0001-transcript.ts"
+find = "CREATE TABLE deleted_sessions ("
+replace = "CREATE TEMP TABLE deleted_sessions ("
+catcher = { test = "plugins/transcript/src/sessions.test.ts", title = "keeps only the id and the time of a deleted session, for ever: no text, and create still answers Deleted after a restart" }
+
+[[mutant]]
+id = "transcript: the mark keeps the cwd"
+file = "plugins/transcript/src/sessions.ts"
+find = "INSERT INTO deleted_sessions (id, deleted_at) VALUES (${id}, ${now})"
+replace = "INSERT INTO deleted_sessions (id, deleted_at) SELECT id, ${now} FROM sessions WHERE id = ${id}"
+catcher = { test = "plugins/transcript/src/sessions.test.ts", title = "keeps only the id and the time of a deleted session, for ever: no text, and create still answers Deleted after a restart" }

@@ -576,8 +576,13 @@ catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = "says why p
 [[mutant]]
 id = 'composer-ui: a key is shown only once the window told of the change'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'show([yield* held.update(session, () => next)]);'
-replace = 'yield* held.update(session, () => next);'
+find = '''
+        show([
+          [session, draft],
+          [draft.session, draft],
+        ]);
+'''
+replace = ''
 catcher = { test = 'plugins/ui/page/src/service/drafts/composer.test.ts', title = 'a key in the composer is in its draft and in what the composer shows in the same task, also while the device database is busy and the window has not told of the change' }
 
 [[mutant]]
@@ -597,8 +602,8 @@ catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'shows what
 [[mutant]]
 id = 'composer-ui: a draft another plugin emptied stays in the field'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = '[...registry.get(shown).keys(), ...all.map(({ session }) => session)]'
-replace = 'all.map(({ session }) => session)'
+find = '...registry.get(shown).keys(),'
+replace = ''
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'shows what another plugin changes in it, and goes once that plugin empties it' }
 
 [[mutant]]
@@ -625,7 +630,7 @@ catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'give their
 [[mutant]]
 id = 'composer-ui: a message waits for the one before it in another session'
 file = 'plugins/composer-ui/src/ui/sending.ts'
-find = 'drafts.find((draft) => draft.session === session)?.messages ?? []'
+find = 'drafts.find((draft) => draft.session === head)?.messages ?? []'
 replace = 'drafts.flatMap((draft) => draft.messages)'
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'is sent while pico still adds the image of a message to another session' }
 
@@ -653,19 +658,15 @@ catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "goes onc
 [[mutant]]
 id = "composer-ui: a first message goes without making its session"
 file = 'plugins/composer-ui/src/ui/sending.ts'
-find = '''
-        yield* start(session);
-'''
-replace = ''
+find = 'yield* start(session, true)'
+replace = 'session'
 catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "goes once pico has the session in the draft's workspace with its model, and then its images, which stay on the device until that" }
 
 [[mutant]]
 id = "composer-ui: a first message's images are added before pico has the session"
 file = 'plugins/composer-ui/src/ui/sending.ts'
-find = '''
-          Stream.filter(isStarted(session)),
-'''
-replace = ''
+find = 'Stream.fromIterable(startedAs(session)(all))'
+replace = 'Stream.fromIterable([session])'
 catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "goes once pico has the session in the draft's workspace with its model, and then its images, which stay on the device until that" }
 
 [[mutant]]
@@ -811,3 +812,37 @@ file = 'plugins/composer-ui/src/ui/panels.ts'
 find = 'Stream.succeed<ReadonlyArray<Panel>>([])'
 replace = 'Stream.succeed<ReadonlyArray<Panel>>([{ type: "acme/composer-ui/none" as never }])'
 catcher = { test = 'plugins/composer-ui/src/panels.test.ts', title = "starts the hook's value empty for the first handler" }
+
+id = "composer-ui: a Retry after create answered Deleted does not move the draft"
+file = 'plugins/composer-ui/src/ui/starting.ts'
+find = 'if (created._tag === "Deleted") return yield* again;'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "is sent by one Retry as one message of a new session with its image, model and workspace, and the tab that showed it shows it, with nothing about a deletion" }
+
+[[mutant]]
+id = "composer-ui: a Retry after open answered SessionDeleted does not move the draft"
+file = 'plugins/composer-ui/src/ui/starting.ts'
+find = 'if (opened._tag === "SessionDeleted") return yield* again;'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "moves once for Retry and Enter together, and sends every message of the draft once, in order, to the new session" }
+
+[[mutant]]
+id = "composer-ui: a session pico lists moves the draft of a deleted one"
+file = 'plugins/composer-ui/src/ui/starting.ts'
+find = 'start(session, false)'
+replace = 'start(session, true)'
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "is not sent, and keeps its id, when pico lists no session for it" }
+
+[[mutant]]
+id = "composer-ui: a message is sent to the id its draft had before it moved"
+file = 'plugins/composer-ui/src/ui/sending.ts'
+find = 'session: started,'
+replace = 'session,'
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "is sent by one Retry as one message of a new session with its image, model and workspace, and the tab that showed it shows it, with nothing about a deletion" }
+
+[[mutant]]
+id = "composer-ui: the draft of a moved session is found by its old id only"
+file = 'plugins/ui/src/drafts.ts'
+find = 'return next === undefined ? session : headOf(drafts, next.session);'
+replace = 'return session;'
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "is sent by one Retry as one message of a new session with its image, model and workspace, and the tab that showed it shows it, with nothing about a deletion" }

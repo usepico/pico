@@ -147,7 +147,11 @@ export const layer = (options: {
       const on = [...options.plugins, ...own.loaded];
       const others = withoutOwnNames(yield* loadPlugins(checked.user, 1), on);
       const descriptions = new Map<string, string>();
-      for (const { package: pkg, description } of [...ownInRelease, ...(folders ?? [])])
+      for (const { package: pkg, description } of [
+        ...options.plugins,
+        ...ownInRelease,
+        ...(folders ?? []),
+      ])
         if (description !== undefined) descriptions.set(pkg, description);
       const plan = planOf(toml, [...on, ...others.loaded], [...own.unloaded, ...others.unloaded]);
       const started = new Map<HostPlugin, Kernel.Enabled>();

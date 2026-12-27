@@ -5,6 +5,8 @@ import type { Control, Json, Scalar } from "./control.ts";
 // sessionStorage can keep it.
 export const ScalarDraft = Schema.Union([
   Schema.Struct({ t: Schema.Literal("text"), text: Schema.String }),
+  // The JSON text of a value the JSON field or a plugin's control gives, which a text field cannot read.
+  Schema.Struct({ t: Schema.Literal("json"), text: Schema.String }),
   Schema.Struct({ t: Schema.Literal("flag"), on: Schema.Boolean }),
   Schema.Struct({ t: Schema.Literal("pick"), key: Schema.NullOr(Schema.String) }),
 ]);
@@ -48,7 +50,7 @@ const scalarDraft = (control: Scalar, value: Json): ScalarDraft => {
     case "number":
       return { t: "text", text: typeof value === "number" ? String(value) : "" };
     case "json":
-      return { t: "text", text: value === null && control.nullable ? "" : prettyJson(value) };
+      return { t: "json", text: value === null && control.nullable ? "" : prettyJson(value) };
   }
 };
 
@@ -78,6 +80,8 @@ const blankOf = (control: Scalar): ScalarDraft => {
       return { t: "flag", on: false };
     case "pick":
       return { t: "pick", key: control.nullable ? null : (control.options[0]?.key ?? null) };
+    case "json":
+      return { t: "json", text: "" };
     default:
       return { t: "text", text: "" };
   }
@@ -123,7 +127,7 @@ const readScalar = (control: Scalar, draft: ScalarDraft): Read => {
       return { ok: true, value: value + 0 };
     }
     case "json": {
-      const text = draft.t === "text" ? draft.text.trim() : "";
+      const text = draft.t === "json" ? draft.text.trim() : "";
       if (text === "")
         return control.nullable ? { ok: true, value: null } : wrong("Enter valid JSON.");
       try {
@@ -241,6 +245,8 @@ const fitsScalar = (control: Scalar, draft: ScalarDraft): boolean => {
         draft.t === "pick" &&
         (draft.key === null || control.options.some(({ key }) => key === draft.key))
       );
+    case "json":
+      return draft.t === "json";
     default:
       return draft.t === "text";
   }

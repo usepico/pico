@@ -46,7 +46,16 @@ const resolve = (node: Node, root: Node, depth = 0): Node => {
   return isNode(found) ? resolve(found, root, depth + 1) : node;
 };
 
-const isNull = (member: Json) => isNode(member) && member["type"] === "null";
+const isNull = (member: Json) =>
+  isNode(member) &&
+  (member["type"] === "null" ||
+    member["const"] === null ||
+    (Array.isArray(member["enum"]) && member["enum"].length === 1 && member["enum"][0] === null));
+
+// A type a plugin names like its actions, scope/plugin/Name. Effect's own identifiers have no such name.
+const actionNamed = /^[^/\s]+\/[^/\s]+\/[^/\s]+$/u;
+
+const isPluginType = (name: string | null) => name !== null && actionNamed.test(name);
 
 const nonFinite = new Set(["Infinity", "-Infinity", "NaN"]);
 
@@ -102,11 +111,18 @@ const scalarOf = (given: Node, root: Node, supplied: Readonly<Record<string, str
   const node = resolve(inner, root);
   if (feature !== undefined)
     return { kind: "json", nullable, feature, schema: standalone(node, root) };
+  if (isPluginType(name))
+    return { kind: "json", nullable, feature: null, schema: standalone(node, root) };
   const { node: resolved, nullable: innerNullable } = withoutNull(node);
   const optional = nullable || innerNullable;
-  const values = listed(resolved, root);
+  const all = listed(resolved, root);
+  const values = all?.filter((value) => value !== null) ?? null;
   if (values !== null && values.length > 0 && values.every(isListed))
-    return { kind: "pick", options: values.map(choiceOf), nullable: optional };
+    return {
+      kind: "pick",
+      options: values.map(choiceOf),
+      nullable: optional || values.length !== all?.length,
+    };
   const { type, anyOf } = resolved;
   if (type === "boolean")
     return optional
@@ -138,6 +154,7 @@ export const controlOf = (
   const root: Node = isNode(schema) ? schema : {};
   const whole = scalarOf(root, root, supplied);
   if (whole.kind !== "json" || whole.feature !== null || whole.nullable) return whole;
+  if (isPluginType(refName(root))) return whole;
   const node = resolve(root, root);
   const { items, additionalProperties } = node;
   if (node["type"] === "array" && isNode(items)) {

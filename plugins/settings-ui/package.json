@@ -1,7 +1,7 @@
 {
   "name": "@usepico/settings-ui",
   "private": true,
-  "description": "Shows the settings of every plugin and the plugins themselves in a window, to change several at once and save them together.",
+  "description": "Lists every plugin and its settings, to change several at once and save them together.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

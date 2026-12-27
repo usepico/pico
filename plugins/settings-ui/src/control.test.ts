@@ -113,3 +113,33 @@ it("hands a supplied control the schema of its type with the definitions it poin
     properties: { provider: { type: "string" }, model: { type: "string" } },
   });
 });
+
+it("gives a type named like an action, such as acme/notes/Color, the JSON field when nothing supplies it, and any other identifier the control its schema gives", () => {
+  const Color = Schema.String.annotate({ identifier: "acme/notes/Color" });
+  const Palette = Schema.Record(Schema.String, Schema.Int).annotate({
+    identifier: "acme/notes/Palette",
+  });
+  const Slug = Schema.String.annotate({ identifier: "Slug" });
+  const Effects = Schema.Int.annotate({ identifier: "effect/Count" });
+  expect(controlOf(json(Color))).toMatchObject({ kind: "json", feature: null, nullable: false });
+  expect(controlOf(json(Schema.NullOr(Color)))).toMatchObject({ kind: "json", nullable: true });
+  expect(controlOf(json(Palette))).toMatchObject({ kind: "json", feature: null });
+  expect(controlOf(json(Schema.Array(Color)))).toMatchObject({ kind: "json", feature: null });
+  expect(controlOf(json(Color), { "acme/notes/Color": "acme/color-ui/color" })).toMatchObject({
+    kind: "json",
+    feature: "acme/color-ui/color",
+  });
+  expect(controlOf(json(Slug))).toStrictEqual({ kind: "text", nullable: false });
+  expect(controlOf(json(Effects))).toMatchObject({ kind: "number", integer: true });
+});
+
+it("makes an enum with null among its values a pick that offers None", () => {
+  expect(controlOf(json(Schema.Literals(["red", "blue", null])))).toStrictEqual({
+    kind: "pick",
+    nullable: true,
+    options: [
+      { key: '"red"', label: "red", value: "red" },
+      { key: '"blue"', label: "blue", value: "blue" },
+    ],
+  });
+});

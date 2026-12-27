@@ -186,6 +186,44 @@ describe("the Plugins page", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "says that a plugin is off while one it needs is off before the reason of its start, and stops claiming that reason once the one it needs is chosen on",
+    () =>
+      Effect.gen(function* () {
+        const off = [
+          transcript,
+          models,
+          { ...loop, enabled: false, enabledAtStart: false },
+          notes,
+        ];
+        const pico = picoDouble([], off);
+        pico.state.statuses.set(notes.package, {
+          _tag: "Off",
+          reason: "needs pico/loop, which is off",
+          problem: true,
+        });
+        const page = yield* mount(pico);
+        const whyOf = (name: string) => {
+          const ids = (switchOf(page, name)?.getAttribute("aria-describedby") ?? "").split(" ");
+          return ids.map((id) => page.element.querySelector(`[id="${id}"]`)?.textContent ?? "");
+        };
+        expect(page.text()).toContain("Off while pico/loop is off.");
+        expect(page.text()).not.toContain("Off: needs pico/loop");
+        expect(whyOf("acme/notes")[0]).toBe("Off while pico/loop is off.");
+        yield* page.toggle(switchOf(page, "pico/loop"));
+        expect(page.text()).not.toContain("needs pico/loop, which is off");
+        expect(page.text()).toContain("Applies after a restart.");
+        pico.state.statuses.set(models.package, {
+          _tag: "Off",
+          reason: "its setup threw: boom",
+          problem: true,
+        });
+        yield* wait("2 seconds");
+        expect(page.text()).toContain("Off: its setup threw: boom");
+        expect(whyOf("pico/models")[0]).toBe("Off: its setup threw: boom");
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("searches by every word of the name, description or package", () =>
     Effect.gen(function* () {
       const page = yield* mount(picoDouble([], all));

@@ -24,7 +24,8 @@ export const idsOf = (scope: string, key: string): Ids => ({
 
 const Json = JSON;
 
-const emptyText = (draft: ScalarDraft | undefined) => (draft?.t === "text" ? draft.text : "");
+const emptyText = (draft: ScalarDraft | undefined) =>
+  draft?.t === "text" || draft?.t === "json" ? draft.text : "";
 
 // What a supplied control gets as its value: the Json the text holds, null while it is empty or broken.
 const valueOfText = (text: string) => {
@@ -71,7 +72,7 @@ const json = (
       ...(scalar.nullable ? { placeholder: "Empty means none" } : {}),
     })
     .value(emptyText(draft))
-    .on("input", ({ value }) => edit({ t: "text", text: value }));
+    .on("input", ({ value }) => edit({ t: "json", text: value }));
 
 // The control of one value. A scalar is drawn as it is: a switch, a select, a number or text field, or the
 // Feature a plugin gives for the type, which falls back to the JSON field.
@@ -147,7 +148,7 @@ const scalarView = (
             onEmit: {
               Changed: ({ value }) =>
                 edit({
-                  t: "text",
+                  t: "json",
                   text: value === null && scalar.nullable ? "" : Json.stringify(value, null, 2),
                 }),
             },

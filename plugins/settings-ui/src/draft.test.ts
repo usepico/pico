@@ -75,14 +75,17 @@ it("reads a nullable boolean and enum as null while none is chosen", () => {
 
 it("reads the JSON field as JSON, and broken JSON as a problem at the row", () => {
   const field: Control = { kind: "json", nullable: false, feature: null, schema: {} };
-  expect(valueOf(field, { t: "text", text: '{"a": [1]}' })).toStrictEqual({ a: [1] });
-  expect(valueOf(field, { t: "text", text: "{" })).toStrictEqual([
+  expect(valueOf(field, { t: "json", text: '{"a": [1]}' })).toStrictEqual({ a: [1] });
+  expect(valueOf(field, { t: "json", text: "{" })).toStrictEqual([
     { item: null, field: "value", message: "Enter valid JSON." },
   ]);
-  expect(valueOf(field, { t: "text", text: "" })).toStrictEqual([
+  expect(valueOf(field, { t: "json", text: "" })).toStrictEqual([
     { item: null, field: "value", message: "Enter valid JSON." },
   ]);
-  expect(valueOf({ ...field, nullable: true }, { t: "text", text: "" })).toBeNull();
+  expect(valueOf({ ...field, nullable: true }, { t: "json", text: "" })).toBeNull();
+  expect(fits(field, { t: "text", text: "red" })).toBe(false);
+  expect(fits(text, { t: "json", text: '"red"' })).toBe(false);
+  expect(fits(field, { t: "json", text: '"red"' })).toBe(true);
 });
 
 it("reads a dict with the names it has, also __proto__, and names the items of two equal names and of an empty name", () => {

@@ -2,6 +2,7 @@ import { icon } from "./icons.ts";
 import { type H, Message } from "./state.ts";
 import {
   isChosenOn,
+  offAtStartBelow,
   offBelow,
   runningOf,
   stopsWith,
@@ -58,21 +59,30 @@ export const pluginsPane = (h: H, model: Model, shown: Shown) => {
     const locked = shown.locked.has(one.package);
     const idle = chosen && !running.has(one.package);
     const status = statuses.find((each) => each.package === one.package)?.status;
-    const crashed = chosen && status?._tag === "Off" && status.problem ? status.reason : null;
     const stops = chosen ? [] : stopsWith(all, model.chosen, running, one);
     const unsaved =
       model.chosen[one.package] !== undefined && model.chosen[one.package] !== one.enabled;
+    const failed = chosen && status?._tag === "Off" && status.problem ? status.reason : null;
+    // A start that left the plugin off because one it needs was off says nothing true once that one is
+    // chosen on again.
+    const blockedAtStart = offAtStartBelow(all, one);
+    const outdated =
+      failed !== null &&
+      blockedAtStart.length > 0 &&
+      blockedAtStart.every((required) => isChosenOn(required, model.chosen));
+    const crashed = failed !== null && !idle && !outdated ? failed : null;
     const why =
-      crashed !== null
-        ? `Off: ${crashed}`
-        : stops.length > 0
-          ? stopsText(stops)
-          : idle
-            ? causeText(offBelow(all, model.chosen, one))
-            : !unsaved && !locked && one.enabled !== one.enabledAtStart
+      stops.length > 0
+        ? stopsText(stops)
+        : idle
+          ? causeText(offBelow(all, model.chosen, one))
+          : crashed !== null
+            ? `Off: ${crashed}`
+            : outdated || (!unsaved && !locked && one.enabled !== one.enabledAtStart)
               ? "Applies after a restart."
               : "";
     const hintId = `${model.id}:plugin:${one.package}:hint`;
+    const whyId = `${model.id}:plugin:${one.package}:why`;
     const description = [
       one.description ?? "",
       locked ? (one.enabled ? "You can turn it off in pico.toml." : "pico.toml turns it off.") : "",
@@ -85,14 +95,16 @@ export const pluginsPane = (h: H, model: Model, shown: Shown) => {
       .children(
         h.div.children(
           h.h3.children(titleOf(one)),
-          h.div.class(styles.note, why !== "" && styles.over).children(
-            h.p.class(styles.hint).attr("id", hintId).children(description),
-            why !== "" &&
-              h.p
-                .class(styles.why, crashed !== null && styles.problem)
-                .attr("title", why)
-                .children(why),
-          ),
+          h.div
+            .class(styles.note, why !== "" && styles.over, crashed !== null && styles.long)
+            .children(
+              h.p.class(styles.hint).attr("id", hintId).children(description),
+              why !== "" &&
+                h.p
+                  .class(styles.why, crashed !== null && styles.problem)
+                  .attrs({ id: whyId, title: why })
+                  .children(why),
+            ),
         ),
         locked
           ? h.span.class(styles.lock).children(icon(h, "lock"), lockedText(one))
@@ -102,7 +114,7 @@ export const pluginsPane = (h: H, model: Model, shown: Shown) => {
                 type: "checkbox",
                 role: "switch",
                 "aria-label": titleOf(one),
-                "aria-describedby": hintId,
+                "aria-describedby": why === "" ? hintId : `${whyId} ${hintId}`,
                 "data-field": `plugin:${one.package}`,
               })
               .checked(chosen)
@@ -136,7 +148,7 @@ export const pluginsPane = (h: H, model: Model, shown: Shown) => {
           inSection.length > 0 &&
           h.section
             .key(id)
-            .class(styles.section)
+            .class(styles.section, styles.plugs)
             .attr("aria-labelledby", `${model.id}:section:${id}`)
             .children(
               h.h2.class(styles.sectionTitle).attr("id", `${model.id}:section:${id}`).children(title),

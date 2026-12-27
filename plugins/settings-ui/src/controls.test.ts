@@ -73,7 +73,7 @@ describe("a control a plugin supplies for a named type", () => {
         expect(
           page.all("[data-color]").map((each) => each.getAttribute("data-color")),
         ).toStrictEqual(['"#00f"', "null", '"#000"']);
-        expect(page.field("acme/notes/level")?.tagName).toBe("SELECT");
+        expect(page.field("acme/notes/level")?.tagName).toBe("TEXTAREA");
         expect(page.field("acme/notes/tags#0")?.tagName).toBe("INPUT");
         expect(page.field("acme/notes/frame")?.tagName).toBe("TEXTAREA");
         yield* page.click(page.one("[data-color] button"));
@@ -99,6 +99,31 @@ describe("a control a plugin supplies for a named type", () => {
         expect(pico.state.saves).toStrictEqual([
           { set: { "acme/notes/box": { width: 3 } }, reset: [] },
         ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "gives a named string the JSON field while no plugin supplies it, shows the saved value as JSON, and drops a change typed for the other form",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble(colors.slice(0, 1));
+        const page = yield* open(pico.layer);
+        const field = page.field("acme/notes/color") as HTMLTextAreaElement;
+        expect(field.tagName).toBe("TEXTAREA");
+        expect(field.value).toBe('"#00f"');
+        yield* page.type(field, '"#abc"');
+        expect(page.bar()).toBe("1 unsaved change");
+        globalThis.sessionStorage.setItem(
+          "pico/settings-ui/unsaved",
+          JSON.stringify({
+            drafts: { "acme/notes/color": { t: "text", text: "red" } },
+            chosen: {},
+            restarting: false,
+          }),
+        );
+        const other = yield* open(picoDouble(colors.slice(0, 1)).layer);
+        expect((other.field("acme/notes/color") as HTMLTextAreaElement).value).toBe('"#00f"');
+        expect(other.bar()).toBe("");
       }).pipe(Effect.scoped),
   );
 
@@ -132,7 +157,7 @@ describe("a control a plugin supplies for a named type", () => {
       });
       const taken = picoDouble(colors.slice(3, 4), [], [supplied, taker]);
       const level = yield* open(taken.layer);
-      expect(level.field("acme/notes/level")?.tagName).toBe("SELECT");
+      expect(level.field("acme/notes/level")?.tagName).toBe("TEXTAREA");
       const thief = UiPlugin.define(UiPlugin.api("acme/thief-ui", {}), {
         hooks: [
           SettingsUi.hooks.controls.on("extend", (all) => ({

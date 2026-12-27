@@ -34,3 +34,10 @@ file = 'packages/host/src/report.ts'
 find = 'description: descriptions.get(one.package),'
 replace = 'description: undefined,'
 catcher = { test = 'packages/host/src/switching/switches.test.ts', title = "give each plugin the description of its package.json, also one that pico.toml turned off, and none for a blank or a text that is not a string" }
+
+[[mutant]]
+id = 'host: a built-in plugin has no description'
+file = 'packages/host/src/layer.ts'
+find = '        ...options.plugins,\n        ...ownInRelease,'
+replace = '        ...ownInRelease,'
+catcher = { test = 'packages/host/src/switching/switches.test.ts', title = "give each plugin the description of its package.json, also one that pico.toml turned off, and none for a blank or a text that is not a string" }

@@ -236,3 +236,26 @@ describe("a restart of pico", () => {
     }).pipe(Effect.scoped),
   );
 });
+
+describe("the rows", () => {
+  beforeEach(() => globalThis.sessionStorage.clear());
+
+  it.effect("are asked for again when the call that lists them fails, until pico answers", () =>
+    Effect.gen(function* () {
+      const pico = picoDouble([retention]);
+      pico.state.listAnswer = () => Effect.fail({ _tag: "Failed", message: "timed out" });
+      const page = yield* open(pico.layer);
+      yield* wait("1 second");
+      expect(page.text()).toContain("timed out");
+      pico.state.listAnswer = undefined;
+      yield* wait("3 seconds");
+      expect(value(page, retention.key)).toBe("90");
+      pico.state.listAnswer = () => Effect.fail({ _tag: "Failed", message: "timed out" });
+      yield* pico.savedElsewhere({ [retention.key]: 60 });
+      yield* wait("1 second");
+      pico.state.listAnswer = undefined;
+      yield* wait("3 seconds");
+      expect(value(page, retention.key)).toBe("60");
+    }).pipe(Effect.scoped),
+  );
+});

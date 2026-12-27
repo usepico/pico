@@ -234,6 +234,14 @@ describe("the Settings page", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("strikes the old value through beside the undo icon of a changed row", () =>
+    Effect.gen(function* () {
+      const page = yield* mount(picoDouble(all));
+      yield* page.type(page.field(retention.key), "30");
+      expect(page.texts('button[aria-label^="Undo"] s')).toStrictEqual(["90"]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("keeps the changes of each page when switching, and marks the tab", () =>
     Effect.gen(function* () {
       const pico = picoDouble(all, []);

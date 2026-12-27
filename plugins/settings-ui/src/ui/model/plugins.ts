@@ -92,12 +92,8 @@ export const stopsWith = (
   );
 };
 
-// The plugins that are off, among those this one needs, with the root causes only: the ones chosen off.
-export const offBelow = (
-  all: ReadonlyArray<Switch>,
-  chosen: Chosen,
-  one: Switch,
-): ReadonlyArray<Switch> => {
+// The plugins this one needs, directly or not, which have a row.
+const requiredBy = (all: ReadonlyArray<Switch>, one: Switch): ReadonlyArray<Switch> => {
   const seen = new Set<string>();
   const out: Array<Switch> = [];
   const visit = (current: Switch) => {
@@ -105,13 +101,24 @@ export const offBelow = (
       const required = all.find((each) => each.name === name);
       if (required === undefined || seen.has(required.package)) continue;
       seen.add(required.package);
-      if (!isChosenOn(required, chosen)) out.push(required);
+      out.push(required);
       visit(required);
     }
   };
   visit(one);
   return out;
 };
+
+// The plugins that are off, among those this one needs, with the root causes only: the ones chosen off.
+export const offBelow = (
+  all: ReadonlyArray<Switch>,
+  chosen: Chosen,
+  one: Switch,
+): ReadonlyArray<Switch> => requiredBy(all, one).filter((required) => !isChosenOn(required, chosen));
+
+// The plugins this one needs that were off when this start read pico.toml, which is why it did not start.
+export const offAtStartBelow = (all: ReadonlyArray<Switch>, one: Switch): ReadonlyArray<Switch> =>
+  requiredBy(all, one).filter((required) => !required.enabledAtStart);
 
 // The packages whose choice differs from pico.toml now.
 export const changedPackages = (

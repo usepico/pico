@@ -72,7 +72,7 @@ const row = (h: H, model: Model, entry: Entry) => {
                   title: `Undo, was ${was}`,
                 })
                 .on("click", Message.Undone({ key }))
-                .children(icon(h, "undo"), h.span.children(was))
+                .children(icon(h, "undo"), h.s.children(was))
             : differsFromDefault &&
                 h.button
                   .class(styles.text)

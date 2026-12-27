@@ -312,7 +312,7 @@ const viewOver = (link: Daemon["Service"]) => {
       const shown = shownOf(model, suppliedOf(h.queries.controls));
       return h.div
         .class(styles.root)
-        .attr("data-settings-ui", model.id)
+        .attrs({ "data-settings-ui": model.id, tabindex: "-1" })
         .on(
           "keydown",
           (press) => {

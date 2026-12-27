@@ -1,7 +1,7 @@
 {
   "name": "@usepico/automation",
   "private": true,
-  "description": "Runs the workflows plugins add, on request or on a schedule, and keeps what each run did.",
+  "description": "Executes the workflows plugins add, on request or on a schedule, and keeps the executions.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

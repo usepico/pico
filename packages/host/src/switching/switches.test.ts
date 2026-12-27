@@ -191,7 +191,7 @@ describe("switches", () => {
         yield* plugin(home, "broken", {
           "package.json": `{"name": "@me/broken", "description": "Needs a fix.", "exports": {".": "./missing.ts"}}`,
         });
-        const report = yield* reportOf(home, [plain], {
+        const report = yield* reportOf(home, [{ ...plain, description: "Is built in." }], {
           quiet: own,
         });
         expect(
@@ -202,7 +202,7 @@ describe("switches", () => {
           "@me/odd": undefined,
           "@me/told": "Tells you things.",
           "@usepico/quiet": "Stays quiet.",
-          [P]: undefined,
+          [P]: "Is built in.",
         });
         const switching = yield* Host.switching(home, report).pipe(
           Effect.provide(BunServices.layer),

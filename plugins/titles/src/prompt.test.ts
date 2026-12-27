@@ -123,11 +123,17 @@ describe("the title a model's answer becomes", () => {
     "is at most 60 characters however they are counted, and never ends in half an emoji",
     () =>
       Effect.gen(function* () {
-        for (const unit of ["a", "登", "🔑", "👨‍👩‍👧‍👦", "e\u0301"]) {
-          const title = (yield* titleFor(`${unit.repeat(300)}\nsecond line`)) ?? "";
-          expect(Math.max(...lengths(title))).toBeLessThanOrEqual(60);
-          expect(title.isWellFormed()).toBe(true);
-          expect(title.replaceAll(unit, "")).toBe("");
+        const fits = [
+          ["a", 60],
+          ["登", 60],
+          ["🔑", 30],
+          ["👨‍👩‍👧‍👦", 5],
+          ["e\u0301", 30],
+        ] as const;
+        for (const [unit, count] of fits) {
+          const title = yield* titleFor(`${unit.repeat(300)}\nsecond line`);
+          expect(title, unit).toBe(unit.repeat(count));
+          expect(Math.max(...lengths(title ?? ""))).toBeLessThanOrEqual(60);
         }
         expect(yield* titleFor("a".repeat(60))).toBe("a".repeat(60));
       }),

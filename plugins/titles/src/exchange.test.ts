@@ -512,7 +512,10 @@ describe("which exchange of a session is titled", () => {
             yield* made(S1);
             yield* client(S1, "Why is the build red?");
             yield* run(S1, ["A test fails"]);
-            yield* reply(yield* nextRequest(models), text(""));
+            const request = yield* nextRequest(models);
+            expect(asked(request)).toContain("Why is the build red?");
+            expect(asked(request)).not.toContain("Why does login time out?");
+            yield* reply(request, text(""));
             yield* settle;
             yield* Deferred.succeed(gate, undefined);
             yield* settle;

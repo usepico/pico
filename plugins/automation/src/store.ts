@@ -4,19 +4,12 @@ import type * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { Sqlite } from "@usepico/sqlite";
-import {
-  type EndStatus,
-  type Execution,
-  listLimit,
-  type Slot,
-  type Step,
-  type Summary,
-} from "./api.ts";
+import { type EndStatus, type Execution, type Summary } from "./api.ts";
 import { logStore } from "./log/store.ts";
 import { retentionStore } from "./retention/store.ts";
 import { errorLine } from "./text.ts";
 import { summary, viewStore } from "./views.ts";
-import { type Wake, keys, wakeKeys } from "./wake.ts";
+import { type Wake, wakeKeys } from "./wake.ts";
 import automationTables from "./migrations/0001-automation.ts";
 
 export interface Open {
@@ -102,9 +95,7 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
     ...retentionStore(sql, atomically, wake),
     ...viewStore(sql, atomically, ends),
     insert: (execution: NewExecution) =>
-      Effect.orDie(insert(execution, sql`SELECT 1 WHERE 0`)).pipe(
-        Effect.tap(wakeIfNew(execution)),
-      ),
+      Effect.orDie(insert(execution, sql`SELECT 1 WHERE 0`)).pipe(Effect.tap(wakeIfNew(execution))),
     // Records that user uses the child, also one that exists already. An interrupted user starts no child
     // but to undo a step.
     insertChild: (child: NewExecution, user: string) =>
@@ -284,7 +275,11 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
               WHERE execution = ${execution} AND name = ${name} AND state = 'held'
             `,
           );
-          return { held, group, changed: [...(known ? [] : [execution]), ...taken.map((row) => row.execution)] };
+          return {
+            held,
+            group,
+            changed: [...(known ? [] : [execution]), ...taken.map((row) => row.execution)],
+          };
         }),
       ).pipe(
         Effect.tap(({ group, changed }) =>

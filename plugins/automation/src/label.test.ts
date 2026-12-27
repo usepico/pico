@@ -1,0 +1,114 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { logged } from "../test/logged.ts";
+import { nth, world } from "../test/pico.ts";
+
+const labelled = "acme/ci/labelled";
+
+describe("the label of an execution", () => {
+  it.effect("is made from the payload when a start, a cron run and a child save it", () =>
+    Effect.gen(function* () {
+      const { pico, quiet, now, moveTo } = yield* world();
+      const { start, ended, list } = yield* pico({
+        crons: [{ expression: "* * * * *", payload: () => ({ repo: "cron-repo" }) }],
+      });
+      yield* start(nth(1), "acme/ci/check", { repo: "r" });
+      yield* start(nth(2), labelled, { text: "x", how: "child" });
+      yield* ended(nth(2));
+      yield* moveTo(now() + 60_000);
+      yield* quiet;
+      const labels = new Map((yield* list({})).map(({ id, label }) => [id, label]));
+      expect(labels.get(nth(1))).toBe("r head");
+      expect(labels.get(nth(2))).toBe("x");
+      expect([...labels].filter(([id]) => id.includes("@")).map(([, label]) => label)).toEqual([
+        "cron-repo head",
+      ]);
+      expect([...labels.values()]).toContain("commit x");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is null with one log line, and an execution that succeeds, when the label function throws or answers no text",
+    () =>
+      Effect.gen(function* () {
+        const { pico, quiet } = yield* world();
+        const client = yield* pico();
+        const { value: seen, lines } = yield* logged(
+          Effect.gen(function* () {
+            yield* client.start(nth(1), labelled, { text: "a", how: "throws" });
+            yield* client.start(nth(2), labelled, { text: "b", how: "number" });
+            return [(yield* client.ended(nth(1))).status, (yield* client.ended(nth(2))).status];
+          }),
+        );
+        yield* quiet;
+        expect(seen).toEqual(["succeeded", "succeeded"]);
+        expect((yield* client.list({})).map(({ label }) => label)).toEqual([null, null]);
+        expect(lines.filter(({ text }) => text.includes("has no label"))).toHaveLength(2);
+        expect(lines.filter(({ text }) => text.includes(nth(1)))).toHaveLength(1);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is one line of at most 200 characters, and null for blank text or without a label function",
+    () =>
+      Effect.gen(function* () {
+        const { pico } = yield* world();
+        const { start, ended, list } = yield* pico();
+        const long = `first\n\n  second\t${"x".repeat(500)}`;
+        yield* start(nth(1), labelled, { text: long, how: "text" });
+        yield* start(nth(2), labelled, { text: " \n ", how: "text" });
+        yield* start(nth(3), "acme/tests/queued", { name: "a", group: "G" });
+        for (const n of [1, 2, 3]) yield* ended(nth(n));
+        const [third, second, first] = yield* list({});
+        expect(first?.label).toMatch(/^first second x+…$/u);
+        expect(first?.label?.length).toBe(200);
+        expect(second?.label).toBeNull();
+        expect(third?.label).toBeNull();
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("stays in list when the plugin that made it is off after a restart", () =>
+    Effect.gen(function* () {
+      const its = yield* world();
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const { start, ended } = yield* its.pico();
+          yield* start(nth(1), labelled, { text: "kept", how: "text" });
+          yield* ended(nth(1));
+        }),
+      );
+      const { list, watch } = yield* Effect.map(its.pico({ off: ["ci"] }), (client) => ({
+        list: client.list({}),
+        watch: client.reader("pico/automation/watch", {}),
+      }));
+      expect((yield* list).map(({ label }) => label)).toEqual(["kept"]);
+      const reader = yield* watch;
+      yield* its.quiet;
+      expect(reader.items).toMatchObject([[{ label: "kept" }]]);
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("the errorLine of an execution", () => {
+  it.effect(
+    "is one bounded line for a declared error and a thrown one, while get has all of it",
+    () =>
+      Effect.gen(function* () {
+        const { pico } = yield* world();
+        const { start, ended, list, execution } = yield* pico();
+        yield* start(nth(1), "acme/ci/deploy", { name: "web-1" });
+        yield* start(nth(2), "acme/ci/loud", { name: "l" });
+        yield* start(nth(3), "acme/tests/run", { sha: "ok" });
+        for (const n of [1, 2, 3]) yield* ended(nth(n));
+        const [ok, loud, deploy] = yield* list({});
+        expect(deploy?.errorLine).toBe('{"host":"web-1","code":7}');
+        expect(loud?.errorLine).toMatch(/^error 0 error 1 error 2 .*…$/u);
+        expect(loud?.errorLine?.length).toBe(200);
+        expect(loud?.errorLine).not.toMatch(/\n/u);
+        expect(ok?.errorLine).toBeNull();
+        const full = yield* execution(nth(2));
+        expect(full.error).toMatch(/^error 0\nerror 1\n.*\nerror 499$/su);
+        expect(full.errorLine).toBe(loud?.errorLine);
+      }).pipe(Effect.scoped),
+  );
+});

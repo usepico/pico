@@ -29,7 +29,10 @@ export const live = <S, A>(
         const key = JSON.stringify(keys);
         if (listening?.key === key) return false;
         listening?.stop();
-        listening = { key, stop: ends.registerUnsafe(keys, () => Queue.offerUnsafe(woken, undefined)) };
+        listening = {
+          key,
+          stop: ends.registerUnsafe(keys, () => Queue.offerUnsafe(woken, undefined)),
+        };
         return true;
       };
       yield* Effect.addFinalizer(() => Effect.sync(() => listening?.stop()));

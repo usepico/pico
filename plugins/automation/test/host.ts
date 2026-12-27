@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import { booted, CallRequest } from "./pico.ts";
 
 const main = Effect.gen(function* () {
-  const call = yield* booted(process.argv[2] ?? "");
+  const { call } = yield* booted(process.argv[2] ?? "");
   const answer = (body: string) =>
     Effect.flatMap(Schema.decodeEffect(CallRequest)(body), ({ action, input }) =>
       call(action, input),

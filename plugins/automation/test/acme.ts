@@ -96,6 +96,7 @@ export const tests = Plugin.define(Plugin.api("acme/tests", {}), {
     Effect.andThen(
       Automation.define(Tests, ({ sha }) => Effect.as(traced("run-tests", ` ${sha}`), "green"), {
         description: "Runs the tests of a commit.",
+        label: ({ sha }) => `commit ${sha}`,
       }),
       Automation.define(queued("acme/tests/queued"), queuedBody, test),
     ),
@@ -506,6 +507,50 @@ const unlinkedBody = ({ name }: typeof Unlinked.payloadSchema.Type) =>
   // The types refuse this too.
   Tests.execute({ sha: name }, { detached: true as unknown as undefined });
 
+// Two steps, the second of which fails once.
+const Pair = Workflow.make("acme/ci/pair", named);
+
+const pairBody = () =>
+  Effect.gen(function* () {
+    yield* traced("pair-one");
+    yield* Activity.make({
+      name: "two",
+      error: Schema.String,
+      execute: Effect.flatMap(Activity.CurrentAttempt, (attempt) =>
+        attempt === 1 ? Effect.fail("refused 1") : released("pair-two"),
+      ),
+    }).pipe(Activity.retry({ times: 1 }), Effect.orDie);
+  });
+
+// Runs two children, one after the other.
+const Fanout = Workflow.make("acme/ci/fanout", named);
+
+const fanoutBody = ({ name }: typeof Fanout.payloadSchema.Type) =>
+  Effect.gen(function* () {
+    yield* Tests.execute({ sha: `${name}-1` });
+    yield* Tests.execute({ sha: `${name}-2` });
+  });
+
+// Dies with a message of 5,000 characters over many lines.
+const Loud = Workflow.make("acme/ci/loud", named);
+
+const loudBody = () =>
+  Effect.die(new Error(Array.from({ length: 500 }, (_, n) => `error ${n}`).join("\n")));
+
+// Its label function says what its payload tells it to.
+const Labelled = Workflow.make("acme/ci/labelled", {
+  payload: { text: Schema.String, how: Schema.Literals(["text", "throws", "number", "child"]) },
+  idempotencyKey: ({ text }) => text,
+});
+
+const labelledBody = ({ text, how }: typeof Labelled.payloadSchema.Type) =>
+  how === "child" ? Effect.orDie(Tests.execute({ sha: text })) : Effect.void;
+
+const labelOfPayload = ({ text, how }: typeof Labelled.payloadSchema.Type) => {
+  if (how === "throws") throw new Error("no label today");
+  return how === "number" ? (5 as unknown as string) : text;
+};
+
 export interface CiOptions {
   readonly crons?: ReadonlyArray<Cron<{ readonly repo: string }>>;
   readonly twice?: boolean;
@@ -520,12 +565,17 @@ export const ci = ({ crons = [], twice = false, asks }: CiOptions = {}) =>
       Effect.gen(function* () {
         yield* Automation.define(Check, checkBody, {
           description: "Checks a repo's head and runs its tests.",
+          label: ({ repo }) => `${repo} head`,
           crons,
         });
         if (twice)
           yield* Automation.define(Check, () => Effect.die(new Error("the second body")), test);
         yield* Automation.define(Nap, napBody, test);
         yield* Automation.define(Deploy, ({ name }) => Effect.fail({ host: name, code: 7 }), test);
+        yield* Automation.define(Pair, pairBody, test);
+        yield* Automation.define(Fanout, fanoutBody, { ...test, label: ({ name }) => name });
+        yield* Automation.define(Loud, loudBody, test);
+        yield* Automation.define(Labelled, labelledBody, { ...test, label: labelOfPayload });
         yield* Automation.define(Broken, () => Effect.die(new Error("no disk")), test);
         yield* Automation.define(Flaky, flakyBody, test);
         yield* Automation.define(Release, releaseBody, test);
@@ -541,7 +591,7 @@ export const ci = ({ crons = [], twice = false, asks }: CiOptions = {}) =>
         yield* Automation.define(
           queued("acme/ci/queued"),
           (payload) => queuedBody({ ...payload, ...asks }),
-          test,
+          { ...test, label: ({ name }) => `turn of ${name}` },
         );
         yield* Automation.define(Nested, nestedBody, test);
         yield* Automation.define(Merge, mergeBody, test);

@@ -31,7 +31,9 @@ export const retentionStore = (sql: SqlClient.SqlClient, atomically: Atomically,
     remove: (id: string, cutoff: number, more: Effect.Effect<void, unknown>) =>
       atomically(
         Effect.gen(function* () {
-          const children = yield* sql<Pick<Open, "id">>`SELECT id FROM executions WHERE parent = ${id}`;
+          const children = yield* sql<
+            Pick<Open, "id">
+          >`SELECT id FROM executions WHERE parent = ${id}`;
           const [deleted] = yield* sql<Omit<Open, "id"> & { readonly parent: string | null }>`
             DELETE FROM executions WHERE id = ${id} AND ${isOver(cutoff)}
             RETURNING automation, parent

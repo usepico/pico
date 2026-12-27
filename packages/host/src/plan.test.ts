@@ -61,7 +61,7 @@ describe("planOf", () => {
     expect(
       planFor({
         "@test/plain": { url: "wss://x" },
-        "@test/plain-too": { enabled: false, loud: true, quiet: false },
+        "@test/plain-too": { enabled: true, loud: true, quiet: false },
         "@test/shy": { enabled: "yes" },
       }).decisions,
     ).toStrictEqual({
@@ -69,6 +69,12 @@ describe("planOf", () => {
       "@test/plain-too": off("unknown keys loud, quiet: a plugin's table takes only enabled"),
       "@test/shy": off("bad table: enabled: Expected boolean"),
     });
+  });
+
+  it("reads enabled = false as the user's choice even when the table holds another key", () => {
+    expect(
+      planFor({ "@test/plain": { enabled: false, url: "wss://x" } }).decisions["@test/plain"],
+    ).toStrictEqual(chosenOff("disabled in pico.toml"));
   });
 
   it("warns about tables that match no plugin, then unknown top-level keys, each in the order pico.toml lists them", () => {

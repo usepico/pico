@@ -567,7 +567,7 @@ catcher = { test = 'packages/host/src/switching/switches.test.ts', title = "tell
 id = 'host: a bad enabled counts as on'
 file = 'packages/host/src/plan.ts'
 find = '''
-  if (Result.isFailure(onOff)) return problem(`bad settings: ${messageOf(onOff.failure)}`);
+  if (Result.isFailure(onOff)) return problem(`bad table: ${messageOf(onOff.failure)}`);
 '''
 replace = '''
   if (Result.isFailure(onOff)) return undefined;
@@ -645,3 +645,13 @@ file = 'packages/host/src/plan.ts'
 find = '${unknown.join(", ")}'
 replace = '${unknown[0]}'
 catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin whose table has a key besides enabled, naming each, or an enabled that is not a boolean' }
+
+[[mutant]]
+id = 'host: a leftover key turns off a plugin that enabled = false already stopped'
+file = 'packages/host/src/plan.ts'
+find = '''
+  if (onOff.success.enabled === false) return chosen("disabled in pico.toml");
+  const unknown'''
+replace = '''
+  const unknown'''
+catcher = { test = 'packages/host/src/plan.test.ts', title = "reads enabled = false as the user's choice even when the table holds another key" }

@@ -32,14 +32,14 @@ const chosen = (reason: string): Off => ({ reason, problem: false });
 // What a table's enabled alone decides, which the host reads before it imports a plugin from disk. A
 // plugin's table takes enabled only: every other setting is in pico/settings.
 export const switchedOff = (table: Table): Off | undefined => {
+  const onOff = SchemaParser.decodeResult(Switch)(table);
+  if (Result.isFailure(onOff)) return problem(`bad table: ${messageOf(onOff.failure)}`);
+  if (onOff.success.enabled === false) return chosen("disabled in pico.toml");
   const unknown = Object.keys(table).filter((key) => key !== "enabled");
   if (unknown.length > 0)
     return problem(
       `unknown ${unknown.length === 1 ? "key" : "keys"} ${unknown.join(", ")}: a plugin's table takes only enabled`,
     );
-  const onOff = SchemaParser.decodeResult(Switch)(table);
-  if (Result.isFailure(onOff)) return problem(`bad table: ${messageOf(onOff.failure)}`);
-  if (onOff.success.enabled === false) return chosen("disabled in pico.toml");
   return undefined;
 };
 

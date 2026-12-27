@@ -813,6 +813,7 @@ find = 'Stream.succeed<ReadonlyArray<Panel>>([])'
 replace = 'Stream.succeed<ReadonlyArray<Panel>>([{ type: "acme/composer-ui/none" as never }])'
 catcher = { test = 'plugins/composer-ui/src/panels.test.ts', title = "starts the hook's value empty for the first handler" }
 
+[[mutant]]
 id = "composer-ui: a Retry after create answered Deleted does not move the draft"
 file = 'plugins/composer-ui/src/ui/starting.ts'
 find = 'if (created._tag === "Deleted") return yield* again;'

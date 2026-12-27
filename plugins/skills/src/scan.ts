@@ -3,6 +3,7 @@ import * as BunPath from "@effect/platform-bun/BunPath";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import type { PluginName } from "@usepico/kernel-api";
 import type * as PlatformError from "effect/PlatformError";
 import { type Skill, type SkillFile, skillFile } from "./skill-file.ts";
 
@@ -72,12 +73,22 @@ const read = (file: string, warned: Warned) =>
     ),
   );
 
-const skillsIn = (root: string, warned: Warned) =>
+interface Handed {
+  readonly plugin: PluginName;
+  readonly folder: string;
+}
+
+const skillsIn = (root: string, warned: Warned, handedBy?: PluginName) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const names = yield* Effect.catch(fs.readDirectory(root), (error) =>
-      absent(error) ? Effect.succeed([]) : Effect.as(warnOnce(warned, root, error.message), []),
+    const missing = `${handedBy} handed over this folder, but it does not exist`;
+    const names = yield* Effect.catch(
+      Effect.tap(fs.readDirectory(root), () => Effect.sync(() => warned.delete(root))),
+      (error) =>
+        absent(error)
+          ? Effect.as(handedBy === undefined ? Effect.void : warnOnce(warned, root, missing), [])
+          : Effect.as(warnOnce(warned, root, error.message), []),
     );
     const found: Array<Found> = [];
     for (const name of names.toSorted(byText)) {
@@ -96,13 +107,31 @@ const skillsIn = (root: string, warned: Warned) =>
 
 const nameOf = (found: Found) => (found._tag === "Listed" ? found.skill.name : found.name);
 
-export const scan = (roots: ReadonlyArray<string>, warned: Warned) =>
+const listed = (found: ReadonlyArray<Found>): ReadonlyArray<Skill> =>
+  found.flatMap((one) => (one._tag === "Listed" ? [one.skill] : []));
+
+const bySkill = (a: Skill, b: Skill) => byText(a.name, b.name) || byText(a.path, b.path);
+
+// The first skill of a name wins among the user's folders, and any of them, hidden or not, takes
+// the name from the plugins' folders. Plugins' skills do not hide each other.
+export const scan = (roots: ReadonlyArray<string>, handed: ReadonlyArray<Handed>, warned: Warned) =>
   Effect.gen(function* () {
+    const path = yield* Path.Path;
     const byName = new Map<string, Found>();
     for (const root of roots)
       for (const found of yield* skillsIn(root, warned))
         if (!byName.has(nameOf(found))) byName.set(nameOf(found), found);
-    return [...byName.values()]
-      .flatMap((found): ReadonlyArray<Skill> => (found._tag === "Listed" ? [found.skill] : []))
-      .toSorted((a, b) => byText(a.name, b.name));
+    const seen = new Set(roots.map((root) => path.resolve(root)));
+    const brought: Array<Skill> = [];
+    for (const { plugin, folder } of handed) {
+      const resolved = path.resolve(folder);
+      if (seen.has(resolved)) continue;
+      seen.add(resolved);
+      brought.push(
+        ...listed(yield* skillsIn(resolved, warned, plugin)).filter(
+          ({ name }) => !byName.has(name),
+        ),
+      );
+    }
+    return [...listed([...byName.values()]), ...brought].toSorted(bySkill);
   }).pipe(Effect.provide([BunFileSystem.layer, BunPath.layer]));

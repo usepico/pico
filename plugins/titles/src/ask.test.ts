@@ -12,6 +12,7 @@ import { remove, subscribed } from "../test/lists.ts";
 import {
   asTitles,
   client,
+  completionsOf,
   made,
   onActionCall,
   run,
@@ -56,6 +57,7 @@ describe("titles written by a model", () => {
             yield* next([{ session: S1, title: "Login timeouts" }]);
             const [entry] = yield* storedTitles(S1);
             expect(entry).toMatchObject({ key: "title", data: { title: "Login timeouts" } });
+            expect(yield* completionsOf(S1)).toMatchObject([{ purpose: "title", model: fable }]);
             for (let n = 0; n < 5; n += 1) yield* run(S1, [`Answer ${n}`]);
             yield* settle;
             expect(models.seen).toHaveLength(1);

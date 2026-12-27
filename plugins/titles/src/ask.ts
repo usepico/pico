@@ -4,9 +4,10 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import { CompletionApi } from "@usepico/completion/api";
 import { Actions } from "@usepico/kernel-api";
 import { Input, LoopApi, ModelResult, RunEnd } from "@usepico/loop/api";
-import { ModelsApi, textOf } from "@usepico/models/api";
+import { textOf } from "@usepico/models/api";
 import { ServerApi } from "@usepico/server/api";
 import { type Entry, Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { newTitle, titleKind } from "./entry.ts";
@@ -172,7 +173,9 @@ const attempt = (settings: Settings, inflight: Map<SessionId, Seq>, session: Ses
       const reply = yield* finalReply(session, first.seq, hidden);
       const model = yield* modelOf(session, settings);
       if (reply === undefined || model === undefined) return;
-      const answer = yield* Actions.call(ModelsApi.actions.reply, {
+      const answer = yield* Actions.call(CompletionApi.actions.run, {
+        session,
+        purpose: "title",
         model,
         system: [system],
         messages: [
@@ -187,6 +190,7 @@ const attempt = (settings: Settings, inflight: Map<SessionId, Seq>, session: Ses
           },
         ],
       });
+      if (answer._tag === "NoSession") return;
       if (answer._tag === "Error")
         return yield* Effect.logWarning(
           `pico/titles could not title session ${session}: ${answer.error.message}`,

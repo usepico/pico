@@ -699,6 +699,7 @@
     "plugins/titles": {
       "name": "@usepico/titles",
       "dependencies": {
+        "@usepico/completion": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/models": "workspace:*",

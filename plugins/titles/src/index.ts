@@ -1,9 +1,9 @@
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Scope from "effect/Scope";
+import { CompletionApi } from "@usepico/completion/api";
 import { Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { ModelsApi } from "@usepico/models/api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import { TitlesApi } from "./api.ts";
 import { asking } from "./ask.ts";
@@ -11,7 +11,7 @@ import { sharedLists } from "./list.ts";
 import { Settings } from "./settings.ts";
 
 export const titles = Plugin.define(TitlesApi, {
-  requires: [KernelApi, TranscriptApi, LoopApi, ModelsApi],
+  requires: [KernelApi, TranscriptApi, LoopApi, CompletionApi],
   settings: Settings,
   setup: (settings) =>
     Effect.gen(function* () {

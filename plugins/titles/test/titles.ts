@@ -11,6 +11,7 @@ import {
   KernelApi,
   type Uses,
 } from "@usepico/kernel-api";
+import { completion } from "@usepico/completion";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { fable } from "@usepico/models/testing";
@@ -52,6 +53,7 @@ export const asTitles = <A>(models: Models, script: Script<A>, options: Options 
     [
       ["transcript", options.transcript ?? transcript],
       ["models", models.definition, models.settings],
+      ["completion", completion],
       ["loop", loop],
       ["titles", titles, options.settings ?? {}],
     ],
@@ -145,4 +147,13 @@ export const storedTitles = (session: SessionId) =>
       where: { _tag: "In", field: "kind", values: ["title"] },
     }),
     ({ entries }) => entries,
+  );
+
+export const completionsOf = (session: SessionId) =>
+  Effect.map(
+    Actions.call(TranscriptApi.actions.read, {
+      session,
+      where: { _tag: "In", field: "kind", values: ["completion"] },
+    }),
+    ({ entries }) => entries.map(({ data }) => data),
   );

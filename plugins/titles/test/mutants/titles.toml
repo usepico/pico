@@ -496,3 +496,17 @@ file = 'plugins/titles/src/settings.ts'
 find = 'ModelRef.annotate('
 replace = 'Schema.String.annotate('
 catcher = { test = 'plugins/titles/src/settings.test.ts', title = 'take no model, or a model with provider, model and effort' }
+
+[[mutant]]
+id = 'titles: a title request is no completion of the session'
+file = 'plugins/titles/src/ask.ts'
+find = 'purpose: "title",'
+replace = 'purpose: "other",'
+catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'asks once for a session a client started, with its first input and the last text of the run that ended, and stores the answer as the title that every list shows' }
+
+[[mutant]]
+id = 'titles: a session deleted during the request is told of'
+file = 'plugins/titles/src/ask.ts'
+find = 'if (answer._tag === "NoSession") return;'
+replace = ''
+catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'a session deleted meanwhile ends the try without an entry or a log line' }

@@ -11,6 +11,7 @@ import { pairThrough } from "@usepico/ui-page/front-end";
 import type { Launch } from "@usepico/ui-page/launch";
 import type { PairProblem } from "../api.ts";
 import { launchFrom, type ReadHomeFile } from "./home-file.ts";
+import type { Pages } from "./pages.ts";
 
 // What ios/App/App/ShellPlugin.swift does for the page. A failure is a text a person can read.
 export interface Shell {
@@ -25,6 +26,7 @@ export interface Shell {
   readonly links: Stream.Stream<string>;
   // Starts the page again from nothing.
   readonly reload: Effect.Effect<void>;
+  readonly pages: Pages;
 }
 
 const Paired = Schema.TaggedStruct("Paired", {

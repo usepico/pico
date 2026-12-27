@@ -6,7 +6,7 @@ Owns: in the home, `user/pico.toml` with its `[plugins."<package>"]` tables and 
 
 Rules for other plugins:
 
-- A folder in `user/plugins/`, or a link to one, is a plugin when it has a `package.json`: a `name`, and `exports` with the `.ts` or `.tsx` file of `.` and, for a page half, of `./ui`. It runs from source at the next start, its page half in pico's desktop windows. The phone app shows only pico's own page halves for now.
+- A folder in `user/plugins/`, or a link to one, is a plugin when it has a `package.json`: a `name`, and `exports` with the `.ts` or `.tsx` file of `.` and, for a page half, of `./ui`. It runs from source at the next start, its page half in pico's desktop windows and on the phone app, which gets the page this start builds from pico.
 - `effect` and `@usepico/*` come from the release, whatever the folder's `node_modules` holds. The user installs every other npm package in the folder, which `pico plugins install` does for those its `package.json` lists; a start installs none.
 - `pico plugins check` runs the start's type check and page build on the plugins `pico.toml` leaves on, runs no plugin, and touches nothing a running pico uses: it keeps its files in `cache/check/<pid>/`, removed when it ends or by the next check once its process is gone.
 - Each start type-checks what the `exports` reach, with the release's options and not the folder's `tsconfig.json`. An error in the plugin's code, and none in an npm package, linked ones too, turns that plugin off alone, both halves, as does a page half that does not build.

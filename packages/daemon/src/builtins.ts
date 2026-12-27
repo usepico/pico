@@ -8,8 +8,9 @@ const daemonPackage = "@usepico/daemon";
 export const builtinPackages = [daemonPackage];
 
 export const builtins = (
+  home: string,
   restart: Effect.Effect<void>,
   started: Effect.Effect<Started>,
 ): ReadonlyArray<Host.HostPlugin> => [
-  { package: daemonPackage, definition: daemonPlugin(restart, started) },
+  { package: daemonPackage, definition: daemonPlugin(home, restart, started) },
 ];

@@ -7,6 +7,7 @@ import * as Html from "effect/ui/html/Html";
 import * as UiSchema from "effect/ui/UiSchema";
 import {
   offerIn,
+  LeavePairing,
   Pair,
   PairingAsk,
   PairingAsked,
@@ -73,7 +74,12 @@ const damagedText =
 // The pairing page. It covers the app while it is open, and alone it is all the app shows.
 export const PairPage = Html.component({
   name: "PairPage",
-  props: Schema.Struct({ alone: Schema.Boolean, deviceName: Schema.String }),
+  // detour: the app opened this page for a page it had stored, and Close goes back to that page.
+  props: Schema.Struct({
+    alone: Schema.Boolean,
+    deviceName: Schema.String,
+    detour: Schema.Boolean,
+  }),
   model: Schema.Struct({
     open: Schema.Boolean,
     link: Schema.String,
@@ -97,7 +103,7 @@ export const PairPage = Html.component({
   },
 }).make({
   init: ($) => ({
-    open: $.props.alone,
+    open: $.props.alone || $.props.detour,
     link: "",
     name: $.props.deviceName.slice(0, longestName),
     step: editing,
@@ -111,11 +117,13 @@ export const PairPage = Html.component({
     Closed: ($) =>
       $.props.alone || $.model.step._tag === "Pairing"
         ? $.model
-        : $.evolve({
-            open: false,
-            problem: null,
-            step: (step) => (step._tag === "Unsaved" ? step : editing),
-          }),
+        : $.props.detour
+          ? $.run(LeavePairing.make().pipe(Command.asNoop))
+          : $.evolve({
+              open: false,
+              problem: null,
+              step: (step) => (step._tag === "Unsaved" ? step : editing),
+            }),
     TypedLink: ($, { link }) => $.evolve({ link, problem: null, step: editing }),
     TypedName: ($, { name }) => $.evolve({ name }),
     Submitted: ($, { confirmed }) => {

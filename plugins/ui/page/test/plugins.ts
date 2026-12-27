@@ -1,5 +1,6 @@
 // Bundles a test serves from a real pico/server, and the window's Plugins over it and a device store.
 import * as Context from "effect/Context";
+import type * as Exit from "effect/Exit";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
@@ -8,15 +9,16 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import type * as Query from "effect/ui/Query";
 import * as TodoUi from "@acme/todo/ui";
-import { ui } from "@usepico/ui";
-import { Daemon, UiPlugin } from "@usepico/ui/client";
+import { UiPlugin } from "@usepico/ui/client";
 import {
-  bundlesThrough,
   Connection,
   DaemonLive,
   LayoutLive,
+  type Listed,
+  notLoaded,
   type OpenRequest,
   type Plugin,
+  PluginSource,
   Plugins,
 } from "@usepico/ui-page/front-end";
 import { memoryDrafts, noEntries, memoryTabs } from "@usepico/ui/testing";
@@ -28,9 +30,9 @@ export const notesText = "// acme/notes\n";
 export const textA = "// acme/todo, bundle A\n";
 export const textB = "// acme/todo, bundle B\n";
 
-// The bundles a test serves, by text: each of todoTexts is the todo fixture's ui module, which
-// records each build and close of its layer under the text's last word, and each import of a text
-// is recorded.
+// The ui modules a test has, by text: each of todoTexts is the todo fixture's ui module, which records each
+// build and close of its layer under the text's last word, and each import of a text is recorded. A text is
+// imported once, as the module of a page is.
 export const bundles = (
   todoTexts: ReadonlyArray<string>,
   others: Readonly<Record<string, unknown>> = {},
@@ -63,14 +65,60 @@ export const bundles = (
     [notesText]: uiModule("acme/notes", Layer.empty),
     ...others,
   };
+  const memo = new Map<string, Promise<Exit.Exit<unknown, string>>>();
   return {
     imported,
     events,
-    importBundle: (text: string) =>
+    importBundle: (text: string): Effect.Effect<unknown, string> =>
       Effect.suspend(() => {
-        imported.push(text);
-        return text in modules ? Effect.succeed(modules[text]) : Effect.fail(`no module ${text}`);
+        let done = memo.get(text);
+        if (done === undefined) {
+          imported.push(text);
+          done = Effect.runPromiseExit(
+            text in modules ? Effect.succeed(modules[text]) : Effect.fail(`no module ${text}`),
+          );
+          memo.set(text, done);
+        }
+        return Effect.flatMap(
+          Effect.promise(() => done),
+          (exit) => exit,
+        );
       }),
+  };
+};
+
+// What a source lists: a plugin and the text of its ui module, which names its id.
+export interface Entry {
+  readonly plugin: string;
+  readonly text: string;
+}
+
+// A PluginSource whose list the test sets, and the list it answered last, for a window that starts without pico.
+export const listing = (importBundle: (text: string) => Effect.Effect<unknown, string>) => {
+  let now: ReadonlyArray<Entry> = [];
+  let last: ReadonlyArray<Entry> = [];
+  let asked = 0;
+  const codes = (entries: ReadonlyArray<Entry>): ReadonlyArray<Listed> =>
+    entries.map(({ plugin, text }) => ({
+      _tag: "Code",
+      plugin,
+      id: sha256Of(text),
+      load: Effect.mapError(importBundle(text), notLoaded(plugin)),
+    }));
+  return {
+    // How many times the window asked for the list.
+    asked: () => asked,
+    set: (entries: ReadonlyArray<Entry>) => {
+      now = entries;
+    },
+    layer: Layer.succeed(PluginSource, {
+      now: Effect.sync(() => {
+        asked += 1;
+        last = now;
+        return codes(now);
+      }),
+      last: Effect.sync(() => codes(last)),
+    }),
   };
 };
 
@@ -89,23 +137,18 @@ export const uiModule = (
   }),
 });
 
-export const withUi = { name: "@usepico/ui", definition: ui };
-
-type DaemonShape = Context.Service.Shape<typeof Daemon>;
-
-// The window's Plugins over serverDir's pico/server, with store as its device store, its keys under
-// serverDir, and with the window's Daemon changed by daemon when given.
+// The window's Plugins over serverDir's pico/server for its connection, store as its device store, its keys
+// under serverDir, and source for its plugins.
 export const pluginsWith = (
   serverDir: string,
   store: Context.Context<KeyValueStore.KeyValueStore>,
-  importBundle: (text: string) => Effect.Effect<unknown, string>,
-  daemon: (real: DaemonShape) => DaemonShape = (real) => real,
+  source: Layer.Layer<PluginSource>,
 ) =>
   Effect.gen(function* () {
     const context = yield* Layer.build(
       Plugins.layer(`${serverDir}/`).pipe(
-        Layer.provide(bundlesThrough(importBundle, `${serverDir}/`)),
-        Layer.provide(Layer.effect(Daemon, Daemon.useSync(daemon)).pipe(Layer.provide(DaemonLive))),
+        Layer.provide(source),
+        Layer.provide(DaemonLive),
         Layer.provide([noEntries, memoryDrafts(), memoryTabs()]),
         Layer.provide(Layer.unwrap(Effect.map(Queue.unbounded<OpenRequest>(), LayoutLive))),
         Layer.provideMerge(Connection.layer(serverFileIn(serverDir))),

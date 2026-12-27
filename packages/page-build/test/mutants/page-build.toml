@@ -58,8 +58,8 @@ catcher = { test = 'packages/page-build/src/build.test.ts', title = 'gives a plu
 [[mutant]]
 id = "page-build: the id leaves out what its plugins are made of"
 file = 'packages/page-build/src/written.ts'
-find = '[request.version, ...[...ids.values()].toSorted()]'
-replace = '[...ids.values()].toSorted().map((each) => each.length)'
+find = '[request.version, ...[...ids.desktop.values(), ...ids.phone.values()].toSorted()]'
+replace = '[...ids.desktop.values()].toSorted().map((each) => each.length)'
 catcher = { test = 'packages/page-build/src/build.test.ts', title = "stays when nothing the page is made of changed, and changes with each file it is made of, the plugins in it and pico's version" }
 
 [[mutant]]
@@ -184,7 +184,7 @@ catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vites
 [[mutant]]
 id = "page-build: a plugin's id is that of the whole page"
 file = 'packages/page-build/src/written.ts'
-find = 'id: ids.get(pkg) ?? ""'
+find = 'id: ids[name].get(pkg) ?? ""'
 replace = 'id'
 catcher = { test = 'packages/page-build/src/build.test.ts', title = "stays while other plugins change, come and go, and changes with the files of its own page half and pico's version" }
 
@@ -315,3 +315,45 @@ file = 'packages/page-build/src/index.ts'
 find = 'out: `${yield* fs.realPath(options.dir)}/build`'
 replace = 'out: `${yield* fs.realPath(options.dir)}/../build`'
 catcher = { test = 'packages/host/src/check.test.ts', title = 'names the plugins a start turns off with the reason the start gives, and only them, runs none of their code and writes nothing the start reads' }
+
+[[mutant]]
+id = "page-build: page.json lists no file of the phone"
+file = 'packages/page-build/src/written.ts'
+find = 'phone: yield* shellFiles("phone")'
+replace = 'phone: []'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "has a directory for the phone beside the desktop's, as whole as that one, listed in page.json, with the same plugins in its index.html and each plugin's module beside it" }
+
+[[mutant]]
+id = "page-build: a kept page is whole without its phone files"
+file = 'packages/page-build/src/index.ts'
+find = 'shellNames.flatMap((shell) => page.shells[shell].map((file) => ({ shell, file }))),'
+replace = 'page.shells.desktop.map((file) => ({ shell: "desktop" as const, file })),'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is made whole: one without the phone's page.js" }
+
+[[mutant]]
+id = "phone page: a file is read from where the caller says"
+file = 'packages/page-build/src/phone-page.ts'
+find = 'const listed = page.files.find((file) => file.path === path);'
+replace = 'const listed = { path };'
+catcher = { test = 'packages/page-build/src/phone-page.test.ts', title = 'are refused with a type when the path climbs out of the page, is absolute or is not listed, and nothing outside the page is read' }
+
+[[mutant]]
+id = "phone page: a page id that is not twelve hex digits names a directory"
+file = 'packages/page-build/src/phone-page.ts'
+find = 'if (!Schema.is(PageId)(id)) return undefined;'
+replace = ''
+catcher = { test = 'packages/page-build/src/phone-page.test.ts', title = 'are refused with a type when the path climbs out of the page, is absolute or is not listed, and nothing outside the page is read' }
+
+[[mutant]]
+id = "page-build: a page has one shell"
+file = 'packages/page-build/src/page.ts'
+find = 'export const shellNames = ["desktop", "phone"] as const;'
+replace = 'export const shellNames = ["desktop"] as const;'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is made whole: one without the phone's page.js" }
+
+[[mutant]]
+id = "page-build: the desktop's page is built from the phone's shell"
+file = 'packages/page-build/src/child.ts'
+find = 'desktop: bundle({ release, root, plugins, shell: shells.desktop }),'
+replace = 'desktop: bundle({ release, root, plugins, shell: shells.phone }),'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "has a directory for the phone beside the desktop's, as whole as that one, listed in page.json, with the same plugins in its index.html and each plugin's module beside it" }

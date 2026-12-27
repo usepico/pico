@@ -29,20 +29,6 @@ replace = 'join(root, target)'
 catcher = { test = 'scripts/release.test.ts', title = "runs after the checkout is gone and the release has moved, with each plugin's page half as one module beside its entry" }
 
 [[mutant]]
-id = "release: a plugin's page half is left out"
-file = 'scripts/release.ts'
-find = '!entries.has("./ui")'
-replace = 'true'
-catcher = { test = 'scripts/release.test.ts', title = "runs after the checkout is gone and the release has moved, with each plugin's page half as one module beside its entry" }
-
-[[mutant]]
-id = 'release: the page half sits beside its source instead of the entry'
-file = 'scripts/release.ts'
-find = 'const [main] = entries.get(".") ?? [];'
-replace = 'const [main] = entries.get("./ui") ?? [];'
-catcher = { test = 'scripts/release.test.ts', title = "runs after the checkout is gone and the release has moved, with each plugin's page half as one module beside its entry" }
-
-[[mutant]]
 id = 'release: a release is named though the checkout changed while it was written'
 file = 'scripts/release.ts'
 find = 'if (releaseVersion(root) !== version)'
@@ -106,15 +92,6 @@ replace = ''
 catcher = { test = 'packages/runtime/src/release.large.test.ts', harness = 'vitest-large', title = 'checks a plugin with its own tsc against its own effect and kernel-api' }
 
 [[mutant]]
-id = 'release: a page half names its modules from where the release is written'
-file = 'scripts/release.ts'
-find = '''
-  process.chdir(out);
-'''
-replace = ''
-catcher = { test = 'scripts/release.test.ts', title = "gives a plugin's page half the same bytes wherever the release is written" }
-
-[[mutant]]
 id = "release: a nested repository's node_modules ships"
 file = 'scripts/release/version.ts'
 find = '!path.split("/").includes("node_modules") && '
@@ -134,21 +111,6 @@ file = 'scripts/release/version.ts'
 find = 'return ignored.status === 0'
 replace = 'return false'
 catcher = { test = 'scripts/release.test.ts', title = 'writes into the checkout only where git ignores it, and elsewhere stops before it writes, naming both' }
-
-[[mutant]]
-id = 'release: a page half that does not build leaves the working directory in the release'
-file = 'scripts/release.ts'
-find = '''
-  } finally {
-    process.chdir(cwd);
-  }
-'''
-replace = '''
-  } finally {
-  }
-  process.chdir(cwd);
-'''
-catcher = { test = 'scripts/release.test.ts', title = 'leaves the working directory as it was when a page half does not build' }
 
 [[mutant]]
 id = 'release: a package linked from outside the checkout is left out'
@@ -241,3 +203,10 @@ file = 'scripts/release/shipped.ts'
 find = '    join(root, "plugins", "ui", "desktop"),'
 replace = ''
 catcher = { test = 'packages/runtime/src/page.large.test.ts', harness = 'vitest-large', title = "takes the source of each of pico's own UI plugins as a user's too" }
+
+[[mutant]]
+id = "release: the phone's page is not in it"
+file = 'scripts/release/shipped.ts'
+find = '    join(root, "plugins", "ui", "mobile"),'
+replace = ''
+catcher = { test = 'scripts/release.test.ts', title = "writes pico's packages without their tests and what git ignores, and each npm package they need whole, by the dependencies their package.json files name" }

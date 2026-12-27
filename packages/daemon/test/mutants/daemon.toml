@@ -226,7 +226,7 @@ catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-
 id = 'daemon: pico/daemon is missing from the builtins'
 file = 'packages/daemon/src/builtins.ts'
 find = '''
-  { package: daemonPackage, definition: daemonPlugin(restart, started) },
+  { package: daemonPackage, definition: daemonPlugin(home, restart, started) },
 '''
 replace = ''
 catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "boots an empty home with pico's own plugins: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp" }
@@ -444,3 +444,24 @@ file = 'packages/daemon/src/plugins-off-text.ts'
 find = '    heading(plugins.length),'
 replace = '    isOff(plugins.length),'
 catcher = { test = 'packages/daemon/src/plugins-off-text.test.ts', title = 'takes the heading from its caller, with the same rows under it' }
+
+[[mutant]]
+id = "daemon: a file of the phone's page is given in another form than base64"
+file = 'packages/daemon/src/restart.ts'
+find = 'Buffer.from(file.bytes).toString("base64")'
+replace = 'Buffer.from(file.bytes).toString("hex")'
+catcher = { test = 'plugins/ui/mobile/src/page/service/daemon-pages.test.ts', title = "lists the files of the page this start runs with, and gives each one's bytes in base64" }
+
+[[mutant]]
+id = "daemon: the phone's page is looked up by the id its caller names"
+file = 'packages/daemon/src/restart.ts'
+find = 'inHome(phonePage(home, page)).pipe('
+replace = 'inHome(phonePage(home, "aaaaaaaaaaaa")).pipe('
+catcher = { test = 'plugins/ui/mobile/src/page/service/daemon-pages.test.ts', title = "fails to list a page that its start runs with and the home no longer has" }
+
+[[mutant]]
+id = "daemon: a page that is gone is listed as empty"
+file = 'packages/daemon/src/restart.ts'
+find = 'found === undefined'
+replace = 'false'
+catcher = { test = 'plugins/ui/mobile/src/page/service/daemon-pages.test.ts', title = "fails to list a page that its start runs with and the home no longer has" }

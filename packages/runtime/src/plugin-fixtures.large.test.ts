@@ -70,24 +70,16 @@ describe("pico-runtime daemon with plugins in user/plugins/", () => {
   );
 
   it.live(
-    "keeps the bundles of pico's own plugins for the phone app beside a user's plugin that names a file it does not have, which is in the desktop's page all the same, in a home whose path has a space",
+    "starts a user's plugin that has no front end beside pico's own, in a home whose path has a space",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/a home`;
-        const listed = Effect.scoped(
-          Effect.flatMap(clientOf(home), (client) => client.call("pico/ui/list", {})),
-        );
-        const plain = yield* started(root, home);
-        const own = yield* listed;
-        yield* plain.signal("SIGTERM");
-        yield* plain.exited;
         yield* inHome(home, ["board"]);
         const daemon = yield* started(root, home);
         expect(daemon.stdout().split("\n")).toContainEqual(
           row("@acme/plugin-board", "acme/board", "on"),
         );
-        expect(yield* listed).toStrictEqual(own);
         const client = yield* clientOf(home);
         expect(yield* client.call("pico/daemon/plugins", {})).toMatchObject(
           success({

@@ -5,20 +5,19 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
-import { naming } from "@acme/naming";
 import { Drafts } from "@usepico/ui/client";
 import { offersOf } from "@usepico/ui-page/menu";
-import { picoHome, startServer, writeFile } from "@usepico/ui-page/testing";
+import { picoHome, startServer } from "@usepico/ui-page/testing";
 import {
   bundles,
   deviceStore,
+  listing,
   loaded,
   pluginsWith,
   settled,
   sha256Of,
   textA,
   uiModule,
-  withUi,
 } from "../../test/plugins.ts";
 
 it.effect(
@@ -26,9 +25,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const { home, serverDir } = yield* picoHome;
-      const file = `${home}/todo.js`;
-      yield* writeFile(file, textA);
-      yield* startServer(home, serverDir, [withUi, naming("todo", file)]);
+      yield* startServer(home, serverDir, []);
       const tab = { feature: "acme/todo/list", props: {} };
       const openers = Stream.unwrap(
         Drafts.useSync((drafts) =>
@@ -43,7 +40,9 @@ it.effect(
       const { importBundle } = bundles([], {
         [textA]: uiModule("acme/todo", Layer.empty, [], openers),
       });
-      const { until } = yield* pluginsWith(serverDir, yield* deviceStore, importBundle);
+      const source = listing(importBundle);
+      source.set([{ plugin: "acme/todo", text: textA }]);
+      const { until } = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
       const list = yield* until(loaded("acme/todo", sha256Of(textA)));
       const { openers: offered } = yield* offersOf(Stream.succeed(list)).pipe(
         Stream.filter((offer) => offer.openers.length > 0),
@@ -61,9 +60,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const { home, serverDir } = yield* picoHome;
-      const file = `${home}/todo.js`;
-      yield* writeFile(file, textA);
-      const server = yield* startServer(home, serverDir, [withUi, naming("todo", file)]);
+      const server = yield* startServer(home, serverDir, []);
       const tab = { feature: "acme/todo/list", props: {} };
       const answer = yield* Deferred.make<typeof tab>();
       const events: Array<string> = [];

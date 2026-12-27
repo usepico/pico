@@ -12,6 +12,36 @@ const lib = (index: string) => ({
 
 describe("a page", () => {
   it.effect(
+    "has a directory for the phone beside the desktop's, as whole as that one, listed in page.json, with the same plugins in its index.html and each plugin's module beside it",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { build, content, home, page, phoneContent, user } = yield* setup;
+        const { id } = yield* build([yield* user("todo", { "ui.ts": "export default 1;\n" })]);
+        const { shells } = yield* page(id);
+        const dir = `${home}/page/${id}/phone`;
+        expect(shells.phone.map(({ path }) => path).toSorted()).toStrictEqual(
+          (yield* fs.readDirectory(dir)).toSorted(),
+        );
+        for (const file of shells.phone) {
+          const bytes = yield* fs.readFile(`${dir}/${file.path}`);
+          expect([file.sha256, file.size]).toStrictEqual([sha256(bytes), bytes.length]);
+        }
+        const desktop = yield* content(id);
+        const phone = yield* phoneContent(id);
+        expect(phone).toStrictEqual(desktop);
+        expect(shells.phone.map(({ path }) => path)).toContain("plugin.@me+todo.js");
+        expect(shells.phone.map(({ path }) => path)).toContain("page.js");
+        expect(new TextDecoder().decode(yield* fs.readFile(`${dir}/page.js`))).toContain(
+          "phoneSucceed",
+        );
+        expect(
+          new TextDecoder().decode(yield* fs.readFile(`${home}/page/${id}/desktop/page.js`)),
+        ).not.toContain("phoneSucceed");
+      }).pipe(Effect.scoped, Effect.provide(services)),
+  );
+
+  it.effect(
     "holds pico's front end and each plugin's page half as files that page.json lists by sha256, on one effect whatever a plugin's own folder has, and none names the machine it was built on",
     () =>
       Effect.gen(function* () {
@@ -145,6 +175,8 @@ const damages: Readonly<Record<string, readonly [string, ((text: string) => stri
     "without its page.js": ["desktop/page.js", undefined],
     "whose page.js is cut": ["desktop/page.js", (text) => text.slice(0, -10)],
     "whose page.js has other text": ["desktop/page.js", (text) => text.replaceAll("e", "a")],
+    "without the phone's page.js": ["phone/page.js", undefined],
+    "whose phone page.js is cut": ["phone/page.js", (text) => text.slice(0, -10)],
   };
 
 describe("a page that a start builds again", () => {
@@ -179,6 +211,10 @@ describe("a page that a start builds again", () => {
       expect(listed).toBe(id);
       for (const each of shells.desktop)
         expect(sha256(yield* fs.readFile(`${home}/page/${id}/desktop/${each.path}`))).toBe(
+          each.sha256,
+        );
+      for (const each of shells.phone)
+        expect(sha256(yield* fs.readFile(`${home}/page/${id}/phone/${each.path}`))).toBe(
           each.sha256,
         );
       expect(yield* fs.readDirectory(`${home}/page`)).toStrictEqual([id]);

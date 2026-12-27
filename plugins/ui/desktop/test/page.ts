@@ -73,7 +73,7 @@ export const putPage = (home: string, page: BuiltPage, plugins: Started["plugins
 // pico/daemon of a start that answers started.
 export const daemonOf = (started: Effect.Effect<Started>): Beside => ({
   name: "@usepico/daemon",
-  definition: daemonPlugin(Effect.never, started),
+  definition: daemonPlugin("/nowhere", Effect.never, started),
 });
 
 export const rowsOf = (plugins: ReadonlyArray<Beside>): Started["plugins"] =>

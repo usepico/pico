@@ -5,7 +5,6 @@
   "exports": {
     "./api": "./src/api.ts",
     "./browser": "./src/browser.ts",
-    "./build": "./scripts/build.ts",
     "./device-db-files": "./src/device-db-files.ts",
     "./device-entries": "./src/service/entries/device-entries.ts",
     "./element": "./src/element.ts",
@@ -14,7 +13,6 @@
     "./launch": "./src/launch.ts",
     "./menu": "./src/menu.ts",
     "./roots": "./src/roots.ts",
-    "./shared-effect": "./scripts/shared-effect.ts",
     "./tab": "./src/tab.ts",
     "./testing": "./src/testing/index.ts",
     "./testing/relay": "./src/testing/relay.ts",
@@ -26,6 +24,7 @@
     "@effect/wa-sqlite": "catalog:",
     "@usepico/conversation-ui": "workspace:*",
     "@usepico/models": "workspace:*",
+    "@usepico/page-build": "workspace:*",
     "@usepico/relay-channel": "workspace:*",
     "@usepico/server": "workspace:*",
     "@usepico/transcript": "workspace:*",
@@ -33,7 +32,6 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@acme/naming": "workspace:*",
     "@acme/todo": "workspace:*",
     "@effect/platform-bun": "catalog:",
     "@effect/sql-sqlite-bun": "catalog:",

@@ -10,8 +10,6 @@ import {
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { buildUi } from "./build-ui.ts";
-import { publishedIn } from "./imports/package-exports.ts";
 import { shippedFrom } from "./release/shipped.ts";
 import { importTypes, noSuchModuleFiles, tsconfigOf } from "./release/tsconfig.ts";
 import { checkoutFiles, countedAsChange, releaseVersion } from "./release/version.ts";
@@ -53,7 +51,7 @@ const copied = (from: string, to: string) => {
 
 // Writes this checkout into a new directory to, one that runs by itself: the Bun that runs this script,
 // pico's packages and the npm packages they need as they are installed here, the tsconfig.json that
-// gives them one effect, and each plugin's ui.js beside its entry, where its hook names it.
+// gives them one effect.
 export const writeRelease = async (checkout: string, to: string) => {
   const root = realpathSync(checkout);
   stopWithoutParent();
@@ -68,6 +66,8 @@ export const writeRelease = async (checkout: string, to: string) => {
   const manifests = files.filter((file) => file.endsWith("/package.json"));
   const packageDirs = new Set(manifests.map((file) => dirname(file)));
   for (const { dir, own } of packages) {
+    // The copy is long, so the caller's other work runs between packages.
+    await Bun.sleep(0);
     stopWithoutParent();
     if (own)
       for (const file of filesOf(dir, files, packageDirs))
@@ -90,21 +90,6 @@ export const writeRelease = async (checkout: string, to: string) => {
     writeFileSync(join(out, name), text);
   for (const name of importTypes)
     copied(join(root, `${name}.d.ts`), join(out, "types", name, "index.d.ts"));
-  // Bun names each module in a bundle by its path from the working directory, and a window keeps a
-  // page half under its sha256, so the same source must give the same bytes in every version.
-  const cwd = process.cwd();
-  process.chdir(out);
-  try {
-    for (const { dir } of packages.filter(({ own }) => own)) {
-      const { entries } = publishedIn(root)(dir);
-      const [main] = entries.get(".") ?? [];
-      if (main === undefined || !entries.has("./ui")) continue;
-      stopWithoutParent();
-      writeFileSync(join(out, dirname(main), "ui.js"), await buildUi(join(out, dir)));
-    }
-  } finally {
-    process.chdir(cwd);
-  }
   if (releaseVersion(root) !== version)
     throw new Error(`${root} changed while its release was written; write it again`);
   writeFileSync(join(out, "release.json"), `${JSON.stringify({ version })}\n`);

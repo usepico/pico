@@ -4,19 +4,24 @@ export const PageId = Schema.String.check(
   Schema.isPattern(/^[0-9a-f]{12}$/u, { expected: "a page id in 12 lowercase hex digits" }),
 );
 
-const PageFile = Schema.Struct({
+export const PageFile = Schema.Struct({
   path: Schema.String,
   sha256: Schema.String,
   size: Schema.Int,
   type: Schema.String,
 });
+export type PageFile = typeof PageFile.Type;
 
-// page/<id>/page.json. The files of a shell are in page/<id>/<shell>/.
+export const shellNames = ["desktop", "phone"] as const;
+export type ShellName = (typeof shellNames)[number];
+
+// page/<id>/page.json. The files of a shell are in page/<id>/<shell>/, and each shell's directory holds
+// everything that shell's index.html loads.
 export const Page = Schema.fromJsonString(
   Schema.Struct({
     id: PageId,
     version: Schema.String,
-    shells: Schema.Struct({ desktop: Schema.Array(PageFile) }),
+    shells: Schema.Struct({ desktop: Schema.Array(PageFile), phone: Schema.Array(PageFile) }),
   }),
 );
 

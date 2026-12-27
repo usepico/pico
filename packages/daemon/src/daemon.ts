@@ -89,7 +89,7 @@ export const daemon = (
           release,
           version,
           launcher: startedBy,
-          plugins: builtins(Effect.asVoid(restart), Deferred.await(started)),
+          plugins: builtins(home, Effect.asVoid(restart), Deferred.await(started)),
           refuseStart: refuseStart(home, fs),
           ...(userPluginsOff === undefined ? {} : { userPluginsOff }),
         }),

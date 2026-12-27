@@ -11,6 +11,10 @@ export const phoneShell = (readHomeFile: Shell["readHomeFile"] = Effect.undefine
   Effect.gen(function* () {
     const links = yield* Queue.unbounded<string>();
     const reloads = yield* Queue.unbounded<void>();
+    const installed = yield* Queue.unbounded<void>();
+    const stored = yield* Queue.unbounded<void>();
+    // What pageStatus answers, over the app that shows its own page and has no page from before.
+    const status: { shown?: string; detour?: boolean } = {};
     const keychain = {
       saved: undefined as string | undefined,
       broken: undefined as string | undefined,
@@ -30,11 +34,27 @@ export const phoneShell = (readHomeFile: Shell["readHomeFile"] = Effect.undefine
       scan: Effect.undefined,
       links: Stream.fromQueue(links),
       reload: Effect.asVoid(Queue.offer(reloads, undefined)),
+      pages: {
+        status: Effect.sync(() => ({ shown: null, refused: null, detour: false, ...status })),
+        begin: () => Effect.succeed([]),
+        put: () => Effect.void,
+        finish: () => Effect.void,
+        use: () => Effect.void,
+        started: Effect.void,
+        failed: () => Effect.void,
+        showInstalled: Effect.asVoid(Queue.offer(installed, undefined)),
+        showStored: Effect.asVoid(Queue.offer(stored, undefined)),
+      },
     };
     return {
       shell,
       keychain,
+      status,
       open: (link: string) => Queue.offer(links, link),
       reloaded: Queue.take(reloads),
+      // Ends when the page asked the app for its own page.
+      askedInstalled: Queue.take(installed),
+      // Ends when the page asked the app to show the page it replaced.
+      askedStored: Queue.take(stored),
     };
   });

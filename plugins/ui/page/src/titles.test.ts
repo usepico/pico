@@ -7,19 +7,18 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as Feature from "effect/ui/Feature";
-import { naming } from "@acme/naming";
 import { Drafts, UiPlugin } from "@usepico/ui/client";
 import type { Plugin } from "@usepico/ui-page/front-end";
-import { picoHome, startServer, writeFile } from "@usepico/ui-page/testing";
+import { picoHome, startServer } from "@usepico/ui-page/testing";
 import { makeTabTitles, nameOf } from "@usepico/ui-page/titles";
 import {
   bundles,
   deviceStore,
+  listing,
   loaded,
   pluginsWith,
   sha256Of,
   textA,
-  withUi,
 } from "../test/plugins.ts";
 
 class Note extends Feature.Service<Note>()("acme/notes/note", {
@@ -225,9 +224,7 @@ describe("the title of a tab", () => {
     () =>
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
-        const file = `${home}/todo.js`;
-        yield* writeFile(file, textA);
-        yield* startServer(home, serverDir, [withUi, naming("todo", file)]);
+        yield* startServer(home, serverDir, []);
         class List extends Feature.Service<List>()("acme/todo/list", {
           props: Schema.Struct({}),
         }) {}
@@ -247,7 +244,9 @@ describe("the title of a tab", () => {
             }),
           },
         });
-        const { until } = yield* pluginsWith(serverDir, yield* deviceStore, importBundle);
+        const source = listing(importBundle);
+        source.set([{ plugin: "acme/todo", text: textA }]);
+        const { until } = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
         const { shown, show, list } = yield* tabs;
         yield* list(...(yield* until(loaded("acme/todo", sha256Of(textA)))));
         yield* show("tab-1", { feature: "acme/todo/list", props: {} });

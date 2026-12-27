@@ -358,18 +358,12 @@ file = 'plugins/relay-ui/src/index.ts'
 find = '''
 import { RelayUiApi } from "./api.ts";
 
-// scripts/release.ts writes ui.js beside this file, for the phone app.
-const file = AbsolutePath.make(Bun.fileURLToPath(new URL("./ui.js", import.meta.url)));
-
 export const relayUi = Plugin.define(RelayUiApi, {
   requires: [UiApi],
 '''
 replace = '''
 import { RelayUiApi } from "./api.ts";
 import { RelayApi } from "@usepico/relay/api";
-
-// scripts/release.ts writes ui.js beside this file, for the phone app.
-const file = AbsolutePath.make(Bun.fileURLToPath(new URL("./ui.js", import.meta.url)));
 
 export const relayUi = Plugin.define(RelayUiApi, {
   requires: [UiApi, RelayApi],
@@ -382,13 +376,6 @@ file = 'plugins/relay-ui/src/index.ts'
 find = 'requires: [UiApi],'
 replace = ''
 catcher = { test = 'plugins/relay-ui/src/requires.test.ts', title = 'is on beside pico/ui also without pico/relay, and off without pico/ui' }
-
-[[mutant]]
-id = 'relay-ui: pico/relay-ui offers no bundle'
-file = 'plugins/relay-ui/src/index.ts'
-find = 'Effect.succeed([...bundles, { plugin: RelayUiApi.name, file }])'
-replace = 'Effect.succeed(bundles)'
-catcher = { test = 'packages/runtime/src/release.large.test.ts', harness = 'vitest-large', title = 'gives the phone app the front end of each of its own UI plugins, as one module of its own' }
 
 [[mutant]]
 id = 'relay-ui: the + menu offers no page'

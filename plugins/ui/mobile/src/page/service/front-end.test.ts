@@ -4,11 +4,9 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import { naming } from "@acme/naming";
 import { SessionId } from "@usepico/transcript/api";
-import { ui } from "@usepico/ui";
+import { daemonPlugin } from "@usepico/daemon/plugin";
 import { Drafts, UiPlugin } from "@usepico/ui/client";
-import type { ImportBundle } from "@usepico/ui-page/front-end";
 import { makeDirectory, picoHome, startServer, writeFile } from "@usepico/ui-page/testing";
 import { mirrorHome } from "@usepico/ui-mobile/home-mirror";
 import { deviceStore, isConnected, isDisconnected, launched } from "../../../test/launched.ts";
@@ -24,13 +22,23 @@ const reading = (file: string) =>
 const mirrored = (serverDir: string, file: string) =>
   Effect.promise(() => mirrorHome(serverDir, file));
 
-const onFile = (
-  file: string,
-  store: Effect.Success<typeof deviceStore>,
-  importBundle?: ImportBundle,
-) => Effect.flatMap(phoneShell(reading(file)), ({ shell }) => launched(shell, store, importBundle));
+const onFile = (file: string, store: Effect.Success<typeof deviceStore>, todoModule?: unknown) =>
+  Effect.flatMap(phoneShell(reading(file)), ({ shell }) => launched(shell, store, todoModule));
 
-const plugins = [{ name: "@usepico/ui", definition: ui }];
+// pico/daemon of a pico whose one plugin is acme/todo.
+const plugins = [
+  {
+    name: "@usepico/daemon",
+    definition: daemonPlugin(
+      "/nowhere",
+      Effect.never,
+      Effect.succeed({
+        page: "aaaaaaaaaaaa",
+        plugins: [{ package: "@acme/todo", name: "acme/todo", status: { _tag: "On" as const } }],
+      }),
+    ),
+  },
+];
 
 describe("the phone app and the pico of its home", () => {
   it.effect(
@@ -148,12 +156,29 @@ describe("the phone app and the pico of its home", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "ends the wait for its stack once the latest one saved is written, so that a page can go",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        const file = `${home}/pico-home.json`;
+        yield* startServer(home, serverDir, plugins);
+        yield* mirrored(serverDir, file);
+        const app = yield* onFile(file, yield* deviceStore);
+        const tabs = [{ feature: "acme/todo/list", props: {} }];
+        yield* app.stack.written;
+        app.stack.save([]);
+        app.stack.save(tabs);
+        yield* app.stack.written;
+        expect(yield* app.stack.load).toStrictEqual(tabs);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("keeps the drafts of its plugins over a reload of its page", () =>
     Effect.gen(function* () {
       const { home, serverDir } = yield* picoHome;
       const file = `${home}/pico-home.json`;
-      yield* writeFile(`${home}/todo.js`, "");
-      yield* startServer(home, serverDir, [...plugins, naming("todo", `${home}/todo.js`)]);
+      yield* startServer(home, serverDir, plugins);
       yield* mirrored(serverDir, file);
       const store = yield* deviceStore;
       const session = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1");
@@ -169,11 +194,9 @@ describe("the phone app and the pico of its home", () => {
               ),
             ),
           );
-          const app = yield* onFile(file, store, () =>
-            Effect.succeed({
-              default: UiPlugin.define(UiPlugin.api("acme/todo", {}), { features: typing }),
-            }),
-          );
+          const app = yield* onFile(file, store, {
+            default: UiPlugin.define(UiPlugin.api("acme/todo", {}), { features: typing }),
+          });
           yield* app.until(isConnected);
           const text = yield* Deferred.await(typed);
           yield* Effect.yieldNow.pipe(Effect.repeat({ times: 1_000 }));

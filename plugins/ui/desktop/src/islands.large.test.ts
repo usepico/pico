@@ -115,6 +115,35 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
   );
 
   it.effect(
+    "marks its page for a title bar drawn over it on macOS alone, and drags the window by the strip's empty part there",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        const { ui, todo } = yield* Fixtures;
+        yield* startPico(home, serverDir, [ui, todo]);
+        const window = yield* launch(home, yield* tempDir);
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        const region = (selector: string) =>
+          promise(() =>
+            window.page
+              .locator(selector)
+              .first()
+              .evaluate((element) =>
+                getComputedStyle(element).getPropertyValue("-webkit-app-region"),
+              ),
+          );
+        const overlay = process.platform === "darwin";
+        expect(
+          yield* promise(() => window.page.locator("html").getAttribute("data-title-bar")),
+        ).toBe(overlay ? "overlay" : null);
+        expect([yield* region(".pico-bar"), yield* region(".pico-space-add")]).toStrictEqual(
+          overlay ? ["drag", "no-drag"] : ["", ""],
+        );
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.effect(
     "stops the transitions of the strip and the Panels under prefers-reduced-motion",
     () =>
       Effect.gen(function* () {

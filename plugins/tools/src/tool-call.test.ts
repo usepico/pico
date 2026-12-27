@@ -10,7 +10,6 @@ import {
   KitApi,
   kitPlugin,
   kinds,
-  MailApi,
   mailPlugin,
   runEnds,
   S1,
@@ -258,9 +257,9 @@ describe("the tool-call hook", () => {
   );
 });
 
-describe("names that clash", () => {
+describe("tools that are left out", () => {
   it.effect(
-    "renames clashing tools and groups after their actions, leaves out a tool with no action or a stream action, logs each warning once, and answers a call to an old name with the new names",
+    "keeps the names of tools and groups as registered, also for two groups with one name, leaves out a tool with no action, a stream action or an invalid name, with a warning each, and answers a call to a tool that is left out as unknown",
     () =>
       Effect.gen(function* () {
         const warnings: Array<string> = [];
@@ -271,17 +270,13 @@ describe("names that clash", () => {
             tools: [
               { tool: "kit_watch", action: KitApi.actions.watch.name, mode: "deferred" },
               { tool: "kit_count", action: KitApi.actions.count.name, mode: "deferred" },
-              { tool: "todo_gone", action: ActionName.make("acme/todo/gone"), mode: "deferred" },
+              { tool: "bad name!", action: KitApi.actions.count.name, mode: "deferred" },
             ],
           },
         ]);
         const { result: entries, bodies } = yield* withKernel(
           [
-            [
-              called("call_1", "list", {}),
-              run("call_2", "list", {}),
-              run("call_3", "acme_mail_list", {}),
-            ],
+            [called("call_1", "kit_watch", {}), run("call_2", "kit_count", { text: "a b c" })],
             [said("好")],
           ],
           [
@@ -290,7 +285,7 @@ describe("names that clash", () => {
                 group: "inbox",
                 description: "Tracks the user's todos.",
                 tools: [
-                  { tool: "list", action: TodoApi.actions.list.name, mode: "deferred" },
+                  { tool: "todo_list", action: TodoApi.actions.list.name, mode: "deferred" },
                   {
                     tool: "todo_gone",
                     action: ActionName.make("acme/todo/gone"),
@@ -299,39 +294,27 @@ describe("names that clash", () => {
                 ],
               },
             ]).definition,
-            mailPlugin([
-              {
-                group: "mail",
-                description: "Reads the user's mail.",
-                tools: [{ tool: "list", action: MailApi.actions.list.name, mode: "deferred" }],
-              },
-            ]),
+            mailPlugin(),
             kit.definition,
           ],
           Effect.andThen(ask("看看收件箱"), until(S1, runEnds(1))),
         ).pipe(Effect.provide(warningsInto(warnings)));
-        const renamed =
-          "list was renamed: acme_mail_list (acme/mail/list), acme_todo_list (acme/todo/list)";
         expect(toolResults(entries)).toStrictEqual([
-          { call: "call_1", failed: true, text: renamed },
-          { call: "call_2", failed: true, text: renamed },
-          { call: "call_3", failed: false, text: "no threads", action: "acme/mail/list" },
+          { call: "call_1", failed: true, text: "no plugin ran the tool kit_watch" },
+          { call: "call_2", failed: false, text: "3", output: 3, action: "acme/kit/count" },
         ]);
         expect(systemIn(bodies[0])).toStrictEqual([
           [
             "Deferred tools (tool_search finds, tool_run calls):",
-            "- inbox_1 (kit_count): Odd jobs.",
-            "- inbox_2 (acme_todo_list): Tracks the user's todos.",
-            "- mail (acme_mail_list): Reads the user's mail.",
+            "- inbox (kit_count): Odd jobs.",
+            "- inbox (todo_list): Tracks the user's todos.",
+            "- mail (mail_archive, mail_list, mail_send): Reads and sends the user's mail.",
           ].join("\n"),
         ]);
         expect(warnings.toSorted()).toStrictEqual([
-          "the group inbox of acme/kit/count is renamed inbox_1: 2 groups have this name",
-          "the group inbox of acme/todo/gone is renamed inbox_2: 2 groups have this name",
-          "the tool kit_watch of the group inbox is left out: its action acme/kit/watch is a stream, which a tool cannot call",
-          "the tool list of acme/mail/list is renamed acme_mail_list: 2 tools have this name",
-          "the tool list of acme/todo/list is renamed acme_todo_list: 2 tools have this name",
-          "the tool todo_gone of the group inbox is left out: no plugin defines its action acme/todo/gone",
+          "the tool bad name! of the group inbox of acme/kit is left out: it is not a valid tool name",
+          "the tool kit_watch of the group inbox of acme/kit is left out: its action acme/kit/watch is a stream, which a tool cannot call",
+          "the tool todo_gone of the group inbox of acme/todo is left out: no plugin defines its action acme/todo/gone",
         ]);
       }).pipe(Effect.scoped),
   );

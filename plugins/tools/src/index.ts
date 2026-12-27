@@ -1,15 +1,26 @@
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import { Actions, Hooks, Kernel, KernelApi, Plugin } from "@usepico/kernel-api";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
+import { Actions, Hooks, Kernel, KernelApi, type PluginName, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { answer } from "./answer.ts";
 import { ToolsApi } from "./api.ts";
 import { deferredPart, toolRun, toolSearch } from "./model-text.ts";
-import { registryOf } from "./registry.ts";
+import {
+  type Collected,
+  offered,
+  type Registration,
+  registrationsOf,
+  registryOf,
+} from "./registry.ts";
 import { runByName, searchAll } from "./run.ts";
 
 type Request = typeof LoopApi.hooks.request.value.Type;
+
+const collectionCap = Duration.seconds(12);
+const startCheckTimeout = Duration.seconds(30);
 
 export const tools = Plugin.define(ToolsApi, {
   requires: [KernelApi, LoopApi],
@@ -22,18 +33,50 @@ export const tools = Plugin.define(ToolsApi, {
           warned.add(warning);
           return Effect.logWarning(warning);
         });
+      const registered = yield* Ref.make<ReadonlyArray<Registration>>([]);
+      const collect = (plugin: PluginName) =>
+        Hooks.run(ToolsApi.hooks.register, [], { plugins: [plugin] }).pipe(
+          Effect.map((groups): Collected => ({ plugin, groups })),
+          Effect.timeoutOption(collectionCap),
+          Effect.flatMap((collected) =>
+            Option.isSome(collected)
+              ? Effect.succeed(collected.value)
+              : Effect.as(
+                  Effect.logWarning(
+                    `the tools of ${plugin} are left out: its pico/tools/register handlers did not return within ${Duration.format(collectionCap)}`,
+                  ),
+                  { plugin, groups: [] } satisfies Collected,
+                ),
+          ),
+        );
+      yield* Hooks.on(
+        KernelApi.hooks["start-check"],
+        ({ problems }) =>
+          Effect.gen(function* () {
+            const plugins = yield* Kernel.plugins;
+            const collected = yield* Effect.forEach(plugins, collect, { concurrency: "unbounded" });
+            const found = registrationsOf(collected, yield* Kernel.catalog);
+            yield* Effect.forEach(found.warnings, (warning) => Effect.logWarning(warning), {
+              discard: true,
+            });
+            yield* Ref.set(registered, found.registrations);
+            return { problems: [...problems, ...found.problems] };
+          }),
+        { stage: "extend", timeout: startCheckTimeout },
+      );
       const registryFor = ({
         session,
         cwd,
         plugins,
       }: Pick<Request, "session" | "cwd" | "plugins">) =>
         Effect.gen(function* () {
+          const registrations = yield* Ref.get(registered);
           const { groups } = yield* Hooks.run(
-            ToolsApi.hooks.expose,
-            { session, cwd, plugins, groups: [] },
+            ToolsApi.hooks["session-tools"],
+            { session, cwd, plugins, groups: offered(registrations, plugins) },
             { plugins },
           );
-          const { registry, warnings } = registryOf(groups, yield* Kernel.catalog);
+          const { registry, warnings } = registryOf(registrations, plugins, groups);
           yield* Effect.forEach(warnings, warn, { discard: true });
           return registry;
         });

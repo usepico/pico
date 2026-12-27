@@ -40,7 +40,7 @@ type SystemPart = (typeof LoopApi.hooks.request.value.Type)["system"][number];
 
 export interface Seen {
   readonly systems: Array<ReadonlyArray<SystemPart>>;
-  readonly exposed: Array<typeof ToolsApi.hooks.expose.value.Type>;
+  readonly offered: Array<(typeof ToolsApi.hooks)["session-tools"]["value"]["Type"]>;
 }
 
 export interface Settings {
@@ -50,7 +50,7 @@ export interface Settings {
 export const asUi = <A>(dir: string, script: (seen: Seen) => Script<A>, settings: Settings = {}) =>
   Effect.gen(function* () {
     const models = yield* scriptedModels;
-    const seen: Seen = { systems: [], exposed: [] };
+    const seen: Seen = { systems: [], offered: [] };
     return yield* withKernel(
       [
         ["transcript", transcript],
@@ -73,11 +73,11 @@ export const asUi = <A>(dir: string, script: (seen: Seen) => Script<A>, settings
             { stage: "filter" },
           ),
           Hooks.on(
-            ToolsApi.hooks.expose,
-            (exposed) =>
+            ToolsApi.hooks["session-tools"],
+            (offered) =>
               Effect.sync(() => {
-                seen.exposed.push(exposed);
-                return exposed;
+                seen.offered.push(offered);
+                return offered;
               }),
             { stage: "filter" },
           ),

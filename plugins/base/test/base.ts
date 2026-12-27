@@ -1,7 +1,7 @@
 // Runs pico/base on a real kernel with every other first-party plugin but pico/shell, whose import
 // of Bun.spawn would make every test that imports this file medium; a medium test passes pico/shell
 // in. pico/pi's requests go to a fetch double of Anthropic's endpoint. Beside them run a test
-// plugin that adds a system part and exposes a deferred tool, a test plugin that keeps the request
+// plugin that adds a system part and registers a deferred tool, a test plugin that keeps the request
 // it sees, and a test plugin that calls the loop's actions.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Context from "effect/Context";
@@ -80,21 +80,16 @@ const notes = Plugin.define(NotesApi, {
         { stage: "extend" },
       );
       yield* Hooks.on(
-        ToolsApi.hooks.expose,
-        (exposed) =>
-          Effect.succeed({
-            ...exposed,
-            groups: [
-              ...exposed.groups,
-              {
-                group: "notes",
-                description: "Keeps notes.",
-                tools: [
-                  { tool: "notes_list", action: NotesApi.actions.list.name, mode: "deferred" },
-                ],
-              } as const,
-            ],
-          }),
+        ToolsApi.hooks.register,
+        (registered) =>
+          Effect.succeed([
+            ...registered,
+            {
+              group: "notes",
+              description: "Keeps notes.",
+              tools: [{ tool: "notes_list", action: NotesApi.actions.list.name, mode: "deferred" }],
+            } as const,
+          ]),
         { stage: "extend" },
       );
       return { list: { run: () => Effect.succeed("no notes") } };

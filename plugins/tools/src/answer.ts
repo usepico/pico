@@ -10,7 +10,6 @@ import {
   found,
   imagesBy,
   invalidText,
-  renamedText,
   shown,
   shownBy,
   toolRun,
@@ -122,10 +121,6 @@ const decoded = <A>(schema: Schema.Codec<A, unknown>, tool: string, input: Schem
 export const answer = (registry: Registry, value: ToolCall, warn: Warn, how: How) => {
   const { name, input } = value.call;
   const named = (tool: string) => registry.tools.find((each) => each.tool === tool);
-  const renamed = (tool: string) => {
-    const now = registry.renamed.get(tool);
-    return now === undefined ? undefined : failed(renamedText(tool, now));
-  };
   if (name === toolSearch.name) {
     const query = decoded(SearchInput, name, input);
     return Effect.succeed(
@@ -150,12 +145,9 @@ export const answer = (registry: Registry, value: ToolCall, warn: Warn, how: How
     if (how === "resume") return Effect.succeed(null);
     const known = registry.tools.map(({ tool }) => tool);
     return Effect.succeed(
-      renamed(call.success.name) ??
-        failed(unknownText(call.success.name, closest(known, call.success.name))),
+      failed(unknownText(call.success.name, closest(known, call.success.name))),
     );
   }
   const tool = named(name);
-  return tool === undefined
-    ? Effect.succeed((how === "resume" ? undefined : renamed(name)) ?? null)
-    : run(tool, input, value, warn, how);
+  return tool === undefined ? Effect.succeed(null) : run(tool, input, value, warn, how);
 };

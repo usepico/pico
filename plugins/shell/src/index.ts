@@ -129,8 +129,8 @@ export const shell = Plugin.define(ShellApi, {
         { stage: "extend" },
       );
       yield* Hooks.on(
-        ToolsApi.hooks.expose,
-        (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, shellGroup] }),
+        ToolsApi.hooks.register,
+        (groups) => Effect.succeed([...groups, shellGroup]),
         {
           stage: "extend",
         },

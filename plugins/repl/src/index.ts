@@ -112,8 +112,8 @@ export const repl = Plugin.define(ReplApi, {
             )
           : Effect.succeed<Reply>({ ok: false, error: refusal });
       };
-      // A renamed repl tool reaches pico/repl/run through pico/tools; in its own session it would
-      // wait forever for the cell that called it.
+      // Any plugin may map a tool of another name to pico/repl/run; in its own session that call
+      // would wait forever for the cell that called it.
       yield* Hooks.on(
         KernelApi.hooks["action-call"],
         (value) => {
@@ -128,11 +128,9 @@ export const repl = Plugin.define(ReplApi, {
         },
         { stage: "extend" },
       );
-      yield* Hooks.on(
-        ToolsApi.hooks.expose,
-        (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, replGroup] }),
-        { stage: "extend" },
-      );
+      yield* Hooks.on(ToolsApi.hooks.register, (groups) => Effect.succeed([...groups, replGroup]), {
+        stage: "extend",
+      });
       yield* Hooks.on(
         LoopApi.hooks.archived,
         (value) => Effect.as(value.archived ? end(value.session) : Effect.void, value),

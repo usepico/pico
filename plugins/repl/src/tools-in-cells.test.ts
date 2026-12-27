@@ -138,7 +138,7 @@ console.log(JSON.stringify([await tools.call("probe_where", {}), await tools.cal
   );
 
   it.live(
-    "reject tool_search, tool_run and repl with the way to do it in a cell, the repl tool of the cell's own session under the name it was renamed to as they do repl, and with tools.call or tools.search in place of an action name when the kernel refuses the call that runs them, and the cell can catch each and go on",
+    "reject tool_search, tool_run and repl with the way to do it in a cell, a tool of another name that runs pico/repl/run, in the cell's own session, as they do repl, and with tools.call or tools.search in place of an action name when the kernel refuses the call that runs them, and the cell can catch each and go on",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -156,8 +156,8 @@ console.log(JSON.stringify([
   await why("tool_search", { query: "x" }),
   await why("tool_run", { name: "bash", args: {} }),
   await why("repl", { code: "1" }),
-  names.includes("pico_repl_run"),
-  await why("pico_repl_run", { code: "1" }),
+  names.includes("code_cell"),
+  await why("code_cell", { code: "1" }),
   await why("refused", {}),
   searched,
 ]));
@@ -182,7 +182,7 @@ console.log(JSON.stringify([
           "tool_run cannot run in a cell; call the deferred tool by its name with tools.call(name, input), which calls deferred tools too",
           "repl cannot run in a cell; run the code in this cell instead",
           true,
-          "pico_repl_run denied: repl cannot run in a cell; run the code in this cell instead",
+          "code_cell denied: repl cannot run in a cell; run the code in this cell instead",
           "tools.call did not run, because the pico/kernel/action-call handler of test/ui failed; the details are in pico's log",
           "tools.search did not run, because the pico/kernel/action-call handler of test/ui failed; the details are in pico's log",
         ]);

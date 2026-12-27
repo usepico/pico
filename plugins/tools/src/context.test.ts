@@ -35,27 +35,24 @@ const callerPlugin = (mode: "eager" | "deferred") => {
     setup: () =>
       Effect.gen(function* () {
         yield* Hooks.on(
-          ToolsApi.hooks.expose,
-          (exposed) =>
-            Effect.succeed({
-              ...exposed,
-              groups: [
-                ...exposed.groups,
-                {
-                  group: "caller",
-                  description: "Notes calls.",
-                  tools: [
-                    {
-                      tool: "note",
-                      action: CallerApi.actions.note.name,
-                      mode,
-                      context: ["call"],
-                      outputField: "text",
-                    },
-                  ],
-                },
-              ],
-            }),
+          ToolsApi.hooks.register,
+          (registered) =>
+            Effect.succeed([
+              ...registered,
+              {
+                group: "caller",
+                description: "Notes calls.",
+                tools: [
+                  {
+                    tool: "note",
+                    action: CallerApi.actions.note.name,
+                    mode,
+                    context: ["call"],
+                    outputField: "text",
+                  },
+                ],
+              },
+            ]),
           { stage: "extend" },
         );
         return {

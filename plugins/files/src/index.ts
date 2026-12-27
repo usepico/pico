@@ -3,7 +3,7 @@ import * as Semaphore from "effect/Semaphore";
 import { Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
-import { FilesApi, type Reader } from "./api.ts";
+import { FilesApi } from "./api.ts";
 import { edit } from "./edit.ts";
 import { placeOf } from "./paths.ts";
 import { read } from "./read.ts";
@@ -19,25 +19,15 @@ const tool = (name: "read" | "edit" | "write") =>
     outputField: "text",
   }) as const;
 
-const filesGroup = (readers: ReadonlyArray<Reader>): ToolGroup => ({
+const filesGroup: ToolGroup = {
   group: "files",
   description: "Read, edit and write files.",
   tools: [
-    {
-      ...tool("read"),
-      resume: FilesApi.actions.read.name,
-      imagesField: "images",
-      description: [
-        FilesApi.actions.read.description,
-        ...(readers.length === 0
-          ? []
-          : [`Also reads: ${readers.map(({ reads }) => reads).join("; ")}.`]),
-      ].join(" "),
-    },
+    { ...tool("read"), resume: FilesApi.actions.read.name, imagesField: "images" },
     tool("edit"),
     tool("write"),
   ],
-});
+};
 
 export const files = Plugin.define(FilesApi, {
   requires: [KernelApi, LoopApi, ToolsApi],
@@ -49,18 +39,36 @@ export const files = Plugin.define(FilesApi, {
       const writing = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         writes.withPermit(Effect.uninterruptible(effect));
       yield* Hooks.on(
-        ToolsApi.hooks.expose,
-        (exposed) =>
-          Effect.map(
-            Hooks.run(FilesApi.hooks.readers, [], { plugins: exposed.plugins }),
-            (readers) => ({
-              ...exposed,
-              groups: [...exposed.groups, filesGroup(readers)],
-            }),
-          ),
+        ToolsApi.hooks.register,
+        (groups) => Effect.succeed([...groups, filesGroup]),
         {
           stage: "extend",
         },
+      );
+      yield* Hooks.on(
+        ToolsApi.hooks["session-tools"],
+        (value) =>
+          Effect.map(
+            Hooks.run(FilesApi.hooks.readers, [], { plugins: value.plugins }),
+            (readers) => ({
+              ...value,
+              groups: value.groups.map((group) => ({
+                ...group,
+                tools: group.tools.map((each) =>
+                  each.tool === "read" && readers.length > 0
+                    ? {
+                        ...each,
+                        description: [
+                          each.description ?? FilesApi.actions.read.description,
+                          `Also reads: ${readers.map(({ reads }) => reads).join("; ")}.`,
+                        ].join(" "),
+                      }
+                    : each,
+                ),
+              })),
+            }),
+          ),
+        { stage: "extend" },
       );
       return {
         read: {

@@ -329,8 +329,8 @@ catcher = { test = 'plugins/shell/src/loop.large.test.ts', harness = 'vitest-lar
 [[mutant]]
 id = 'shell: no tool reaches the model'
 file = 'plugins/shell/src/index.ts'
-find = 'Effect.succeed({ ...exposed, groups: [...exposed.groups, shellGroup] })'
-replace = 'Effect.succeed(exposed)'
+find = '(groups) => Effect.succeed([...groups, shellGroup])'
+replace = '(groups) => Effect.succeed(groups)'
 catcher = { test = 'plugins/shell/src/loop.large.test.ts', harness = 'vitest-large', title = 'a command still running after 30 seconds returns Running with its job' }
 
 [[mutant]]

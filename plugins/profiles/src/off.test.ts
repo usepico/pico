@@ -297,7 +297,7 @@ describe("a plugin in off of a session's profile", () => {
   );
 
   it.effect(
-    "has no action the session's model may call through a tool another plugin exposes, which keeps its own tools though its name starts with the name of the plugin that is off",
+    "has no action the session's model may call through a tool another plugin registers, which keeps its own tools though its name starts with the name of the plugin that is off",
     () =>
       Effect.gen(function* () {
         const { bodies } = yield* withKernel(

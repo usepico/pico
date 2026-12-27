@@ -40,8 +40,8 @@ export const history = Plugin.define(HistoryApi, {
       const store = yield* openStore(yield* Paths.data);
       const caughtUp = yield* Ref.make(false);
       yield* Hooks.on(
-        ToolsApi.hooks.expose,
-        (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, historyGroup] }),
+        ToolsApi.hooks.register,
+        (groups) => Effect.succeed([...groups, historyGroup]),
         { stage: "extend" },
       );
       yield* Hooks.on(

@@ -65,8 +65,8 @@ export const automationTools = Plugin.define(AutomationToolsApi, {
         { stage: "extend" },
       );
       yield* Hooks.on(
-        ToolsApi.hooks.expose,
-        (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, automationsGroup] }),
+        ToolsApi.hooks.register,
+        (groups) => Effect.succeed([...groups, automationsGroup]),
         { stage: "extend" },
       );
       const known = Actions.call(AutomationApi.actions.automations, {});

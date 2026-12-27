@@ -28,11 +28,11 @@ const faultPlugin = Plugin.define(Plugin.api("acme/fault", {}), {
   requires: [ToolsApi],
   setup: () =>
     Hooks.on(
-      ToolsApi.hooks.expose,
-      (exposed) =>
+      ToolsApi.hooks["session-tools"],
+      (value) =>
         Effect.succeed({
-          ...exposed,
-          groups: Object.assign([...exposed.groups], {
+          ...value,
+          groups: Object.assign([...value.groups], {
             map: () => {
               throw new Error("injected filter fault");
             },
@@ -163,15 +163,15 @@ describe("the tools the model of a session with a profile sees", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("hands the final handlers of expose only the tools the profile keeps", () =>
+  it.effect("hands the final handlers of session-tools only the tools the profile keeps", () =>
     Effect.gen(function* () {
       const seen: Array<ReadonlyArray<ToolGroup>> = [];
       const observer = Plugin.define(Plugin.api("acme/observer", {}), {
         requires: [ToolsApi],
         setup: () =>
           Hooks.on(
-            ToolsApi.hooks.expose,
-            (exposed) => Effect.sync(() => (seen.push(exposed.groups), exposed)),
+            ToolsApi.hooks["session-tools"],
+            (value) => Effect.sync(() => (seen.push(value.groups), value)),
             { stage: "final" },
           ),
       });

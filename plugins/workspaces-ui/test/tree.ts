@@ -70,6 +70,7 @@ export const daemonDouble = Effect.gen(function* () {
   const children = yield* SubscriptionRef.make<ReadonlyArray<Pair>>([]);
   const titles = yield* SubscriptionRef.make<ReadonlyArray<Listed>>([]);
   const titlesFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
+  const sessions = yield* SubscriptionRef.make<ReadonlyArray<SessionId>>([]);
   const opened: Array<Opened> = [];
   const shown = yield* SubscriptionRef.make<ShownTabs>({ near: [], others: [] });
   const drafts = yield* Layer.build(memoryDrafts());
@@ -109,6 +110,10 @@ export const daemonDouble = Effect.gen(function* () {
           Stream.switchMap((failure) =>
             failure === null ? SubscriptionRef.changes(titles) : Stream.fail(failure),
           ),
+        );
+      case "pico/transcript/sessions":
+        return SubscriptionRef.changes(sessions).pipe(
+          Stream.map((ids) => ids.map((id) => ({ id, cwd: "/work" }))),
         );
       default:
         return Stream.die(`the double answers no ${name}`);
@@ -151,6 +156,8 @@ export const daemonDouble = Effect.gen(function* () {
       titles: (list: ReadonlyArray<Listed>) => SubscriptionRef.set(titles, list),
       // What the subscription to pico/titles/list fails with, or null while it does not.
       titlesFailure: (failure: DaemonFailed | null) => SubscriptionRef.set(titlesFailure, failure),
+      // The sessions pico/transcript/sessions lists, which the tree falls back on while titlesFailure is set.
+      sessions: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(sessions, ids),
       tabs: (near: ReadonlyArray<ShownTab>, others: ReadonlyArray<ShownTab> = []) =>
         SubscriptionRef.set(shown, { near, others }),
       deleted: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(deleted, new Set(ids)),

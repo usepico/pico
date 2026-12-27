@@ -202,19 +202,31 @@ describe("the session tree while no plugin gives titles", () => {
     yield* daemon.set.titlesFailure(missing);
     yield* daemon.set.workspaces([demo]);
     yield* daemon.set.members(demo.id, [s2, s1, s4]);
+    yield* daemon.set.sessions([s1, s2, s4]);
     yield* daemon.set.children([{ parent: s1, child: s4 }]);
     return { daemon, demo };
   });
 
-  it.effect(
-    "lists every session that is not a child, each as Session, and none that is a child",
-    () =>
-      Effect.gen(function* () {
-        const { daemon } = yield* withoutTitles;
-        const element = yield* show(daemon.layer);
-        yield* settled(() => treeOf(element).length > 0);
-        expect(treeOf(element)).toStrictEqual([["demo", "Session", "Session"]]);
-      }).pipe(Effect.scoped),
+  it.effect("lists every session that is not a child, each as Session", () =>
+    Effect.gen(function* () {
+      const { daemon } = yield* withoutTitles;
+      const element = yield* show(daemon.layer);
+      yield* settled(() => treeOf(element).length > 0);
+      expect(treeOf(element)).toStrictEqual([["demo", "Session", "Session"]]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("has no row for a workspace member that is not a session", () =>
+    Effect.gen(function* () {
+      const { daemon, demo } = yield* withoutTitles;
+      const element = yield* show(daemon.layer);
+      yield* settled(() => treeOf(element).length > 0);
+      yield* daemon.set.members(demo.id, [s2, s1, s4, s3]);
+      yield* settled(() => false);
+      expect(treeOf(element)).toStrictEqual([["demo", "Session", "Session"]]);
+      yield* daemon.set.sessions([s1, s2, s3, s4]);
+      yield* settled(() => String(treeOf(element)[0]) === "demo,Session,Session,Session");
+    }).pipe(Effect.scoped),
   );
 
   it.effect("shows the tree as unloadable when the titles fail for any other reason", () =>

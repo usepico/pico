@@ -9,7 +9,7 @@ export const SessionLists = Schema.Struct({
     Schema.Struct({ workspace: Workspace, sessions: Schema.Array(SessionId) }),
   ),
   children: Schema.Array(Schema.Struct({ parent: SessionId, child: SessionId })),
-  titles: Schema.NullOr(TitlesApi.actions.list.output),
+  titles: TitlesApi.actions.list.output,
 });
 export type SessionLists = typeof SessionLists.Type;
 
@@ -42,7 +42,6 @@ export const DraftTitles = Schema.Array(
 export type DraftTitles = typeof DraftTitles.Type;
 
 const untitled = "New session";
-const unknownTitle = "Session";
 
 type Titles = ReadonlyMap<SessionId, DraftTitle>;
 
@@ -61,7 +60,7 @@ export const titlesAfter = (
   },
 ): Titles => {
   const titleIn = (from: SessionLists | null, id: SessionId) =>
-    from?.titles?.find(({ session }) => session === id)?.title;
+    from?.titles.find(({ session }) => session === id)?.title;
   const isOver = (id: SessionId) => {
     const title = titleIn(lists, id);
     return title === undefined
@@ -77,7 +76,7 @@ export const titlesAfter = (
 
 export const titlesMissingIn = (lists: SessionLists | null, titles: Titles): DraftTitles => {
   const titled = new Set(
-    lists?.titles?.flatMap(({ session, title }) => (title === null ? [] : [session])),
+    lists?.titles.flatMap(({ session, title }) => (title === null ? [] : [session])),
   );
   return [...titles].flatMap(([session, { title }]) =>
     title === null || titled.has(session) ? [] : [{ session, title }],
@@ -85,7 +84,7 @@ export const titlesMissingIn = (lists: SessionLists | null, titles: Titles): Dra
 };
 
 const isListed = ({ workspaces, titles }: SessionLists, { id, workspace }: DraftNode) =>
-  (titles === null || titles.some(({ session }) => session === id)) &&
+  titles.some(({ session }) => session === id) &&
   (workspaces.some((each) => each.sessions.includes(id)) ||
     !workspaces.some((each) => each.workspace.id === workspace));
 
@@ -145,8 +144,7 @@ export const treeOf = (
   { rows, titles }: { readonly rows: ReadonlyArray<DraftNode>; readonly titles: DraftTitles },
 ) => {
   const { workspaces, children } = lists;
-  const titleOf =
-    lists.titles && new Map(lists.titles.map(({ session, title }) => [session, title]));
+  const titleOf = new Map(lists.titles.map(({ session, title }) => [session, title]));
   const draftTitleOf = new Map(titles.map(({ session, title }) => [session, title]));
   const isChild = new Set(children.map(({ child }) => child));
   const unlisted = rows.filter((node) => !isListed(lists, node));
@@ -155,15 +153,10 @@ export const treeOf = (
     name: workspace.name,
     drafts: unlisted.filter((node) => node.workspace === workspace.id),
     sessions: ids.flatMap((id) => {
-      const title = titleOf === null ? null : titleOf.get(id);
+      const title = titleOf.get(id);
       return title === undefined || isChild.has(id)
         ? []
-        : [
-            {
-              id,
-              title: title ?? draftTitleOf.get(id) ?? (titleOf === null ? unknownTitle : untitled),
-            },
-          ];
+        : [{ id, title: title ?? draftTitleOf.get(id) ?? untitled }];
     }),
   }));
   const homeless = unlisted.filter(

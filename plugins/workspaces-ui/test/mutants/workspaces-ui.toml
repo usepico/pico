@@ -428,8 +428,8 @@ catcher = { test = 'plugins/workspaces-ui/src/new-workspace.test.ts', title = 'o
 [[mutant]]
 id = 'workspaces-ui: a session is New session from its start until its title comes'
 file = 'plugins/workspaces-ui/src/tree.ts'
-find = 'title ?? draftTitleOf.get(id) ?? (titleOf === null ? unknownTitle : untitled)'
-replace = 'title ?? untitled'
+find = 'title: title ?? draftTitleOf.get(id) ?? untitled'
+replace = 'title: title ?? untitled'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'keeps its name as its message goes to pico, in every order of what pico and the device tell of it, until the session has its title, also when the send fails once the session is there' }
 
 [[mutant]]
@@ -442,8 +442,8 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'keeps it
 [[mutant]]
 id = 'workspaces-ui: a session is named by its id'
 file = 'plugins/workspaces-ui/src/tree.ts'
-find = 'title ?? draftTitleOf.get(id) ?? (titleOf === null ? unknownTitle : untitled)'
-replace = 'title ?? draftTitleOf.get(id) ?? id'
+find = 'title: title ?? draftTitleOf.get(id) ?? untitled'
+replace = 'title: title ?? draftTitleOf.get(id) ?? id'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'names a session without a title, which is New session once nothing is in its draft, and leaves one with a title alone' }
 
 [[mutant]]
@@ -496,29 +496,22 @@ replace = 'gone.has(id)'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'lends its name to its session until that has a title or is deleted, so a later session with the same id gets none of it' }
 
 [[mutant]]
-id = 'workspaces-ui: a failure of the titles other than a missing action leaves the tree without titles'
+id = 'workspaces-ui: a failure of the titles other than a missing action is answered with the sessions'
 file = 'plugins/workspaces-ui/src/ui.ts'
 find = 'failed._tag === "Failed" && failed.invalid === true'
 replace = 'true'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'shows the tree as unloadable when the titles fail for any other reason' }
 
 [[mutant]]
-id = 'workspaces-ui: a session without the plugin that gives titles has no row'
-file = 'plugins/workspaces-ui/src/tree.ts'
-find = 'const title = titleOf === null ? null : titleOf.get(id);'
-replace = 'const title = titleOf?.get(id);'
-catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'lists every session that is not a child, each as Session, and none that is a child' }
-
-[[mutant]]
-id = 'workspaces-ui: a draft stays a row beside the session it became while no plugin gives titles'
-file = 'plugins/workspaces-ui/src/tree.ts'
-find = '(titles === null || titles.some(({ session }) => session === id)) &&'
-replace = 'titles !== null && titles.some(({ session }) => session === id) &&'
-catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'is one row all the way of its first message, from the draft to the session, while no plugin gives titles, and then has its own name' }
-
-[[mutant]]
 id = 'workspaces-ui: a session without the plugin that gives titles is named like a new session'
-file = 'plugins/workspaces-ui/src/tree.ts'
-find = '(titleOf === null ? unknownTitle : untitled)'
-replace = 'untitled'
-catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'lists every session that is not a child, each as Session, and none that is a child' }
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = 'title: "Session"'
+replace = 'title: null'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'lists every session that is not a child, each as Session' }
+
+[[mutant]]
+id = 'workspaces-ui: a message sent while no plugin gives titles keeps its name when its session is made again'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = 'sessions.map(({ id }) => ({ session: id, title: "Session" }))'
+replace = 'sessions.map(({ id }) => ({ session: id, title: null }))'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'gives a session that was made again under the id of a deleted one no name of the message sent first, while no plugin gives titles' }

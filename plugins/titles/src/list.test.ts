@@ -127,7 +127,7 @@ describe("titles", () => {
   );
 
   it.effect(
-    "reads nothing and sends no list for entries that cannot change a title, which are every entry but the first input that is not a notice of a session that has none",
+    "calls neither first nor read and sends no list for entries that cannot change a title, which are every entry but the first input that is not a notice of a session that has none",
     () =>
       Effect.gen(function* () {
         const reads: Array<string> = [];

@@ -5,7 +5,7 @@ import * as Stream from "effect/Stream";
 import type * as Query from "effect/ui/Query";
 import { SessionsApi } from "@usepico/sessions/api";
 import { TitlesApi } from "@usepico/titles/api";
-import type { SessionId } from "@usepico/transcript/api";
+import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed, UiPlugin } from "@usepico/ui/client";
 import { type Workspace, WorkspacesApi } from "@usepico/workspaces/api";
 import { SessionTree, WorkspacesUi } from "./api.ts";
@@ -46,13 +46,19 @@ const lists = Lists.toLayer(
         },
       ),
     );
-    // Without a plugin that gives titles the list stays null, and the stream stays open for the zip.
+    // Without a plugin that gives titles, the sessions pico has are the list, each as "Session".
     const titles = daemon
       .subscribe(TitlesApi.actions.list, {})
       .pipe(
         Stream.catch((failed) =>
           failed._tag === "Failed" && failed.invalid === true
-            ? Stream.concat(Stream.succeed(null), Stream.never)
+            ? daemon
+                .subscribe(TranscriptApi.actions.sessions, {})
+                .pipe(
+                  Stream.map((sessions) =>
+                    sessions.map(({ id }) => ({ session: id, title: "Session" })),
+                  ),
+                )
             : Stream.fail(failed),
         ),
       );

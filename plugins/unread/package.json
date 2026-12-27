@@ -1,0 +1,20 @@
+{
+  "name": "@usepico/unread",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/sqlite": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*",
+    "@usepico/models": "workspace:*"
+  }
+}

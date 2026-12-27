@@ -7,3 +7,4 @@ Owns: the entry kinds `model`, `input`, `run-start`, `model-result`, `tool-resul
 Rules for other plugins:
 
 - `pico/loop/usage` is a source of `pico/usage`: it answers a record for each model reply with usage, with the purpose `chat`.
+- Whether a session waits for the user is decided by `turnAfter` of `@usepico/loop/api`, which folds the session's entries in seq order. A plugin that needs the answer folds with it and does not read `wait-for-user`, `run-end` and `input` entries on its own, so that every window and plugin agrees.

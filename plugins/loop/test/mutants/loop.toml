@@ -2317,3 +2317,146 @@ file = 'plugins/loop/src/run/run.ts'
 find = 'runEnd._tag === "Done" && open.waitsForUser'
 replace = 'false'
 catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = 'ends WaitingForUser, not Done, when the wait is written between the decision to end Done and its write' }
+
+[[mutant]]
+id = 'loop: a notice answers the question'
+file = 'plugins/loop/src/turn.ts'
+find = 'return entry.data.notice === true ? turn : noTurn;'
+replace = 'return noTurn;'
+catcher = { test = 'plugins/loop/src/turn.test.ts', title = "is waiting for the user, by the seq of the run-end, after a notice that runs and ends Done" }
+
+[[mutant]]
+id = 'loop: an answer leaves the question open'
+file = 'plugins/loop/src/turn.ts'
+find = 'return entry.data.notice === true ? turn : noTurn;'
+replace = 'return turn;'
+catcher = { test = 'plugins/loop/src/turn.test.ts', title = "is waiting for the user, by the seq of the run-end, after an answer" }
+
+[[mutant]]
+id = 'loop: a run that ended WaitingForUser without a question waits'
+file = 'plugins/loop/src/turn.ts'
+find = 'entry.data._tag === "WaitingForUser" && turn.asked'
+replace = 'entry.data._tag === "WaitingForUser"'
+catcher = { test = 'plugins/loop/src/turn.test.ts', title = "is waiting for the user, by the seq of the run-end, after a run that ended WaitingForUser without a question" }
+
+[[mutant]]
+id = 'loop: a question in a run that ended Done waits'
+file = 'plugins/loop/src/turn.ts'
+find = 'entry.data._tag === "WaitingForUser" && turn.asked'
+replace = 'turn.asked'
+catcher = { test = 'plugins/loop/src/turn.test.ts', title = "is waiting for the user, by the seq of the run-end, after a question in a run that ended Done" }
+
+[[mutant]]
+id = 'loop: a tool that asks does not make the run wait'
+file = 'plugins/loop/src/turn.ts'
+find = 'return { ...turn, asked: true };'
+replace = 'return turn;'
+catcher = { test = 'plugins/loop/src/turn.test.ts', title = "is waiting for the user, by the seq of the run-end, after a question and the run that ended on it" }
+
+[[mutant]]
+id = 'loop: a wait does not stay until the answer'
+file = 'plugins/loop/src/turn.ts'
+find = '''        ? { asked: true, waiting: entry.seq }
+        : turn;'''
+replace = '''        ? { asked: true, waiting: entry.seq }
+        : noTurn;'''
+catcher = { test = 'plugins/loop/src/turn.test.ts', title = "is waiting for the user, by the seq of the run-end, after a notice that runs and ends Done" }
+
+[[mutant]]
+id = 'loop: states says a session that ran is running'
+file = 'plugins/loop/src/states.ts'
+find = 'running: start !== undefined && (end === undefined || start.seq > end.seq),'
+replace = 'running: start !== undefined,'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "gives each session its own row, and the same rows after a restart from the stored entries" }
+
+[[mutant]]
+id = 'loop: states reads an archived session as not archived'
+file = 'plugins/loop/src/states.ts'
+find = 'archived: archive?.kind === "archive" && archive.data.archived,'
+replace = 'archived: false,'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "gives each session its own row, and the same rows after a restart from the stored entries" }
+
+[[mutant]]
+id = 'loop: states ignores the question of a session it reads from storage'
+file = 'plugins/loop/src/states.ts'
+find = 'const turn = mine?.has("wait-for-user") === true ? yield* turnOf(session, head) : noTurn;'
+replace = 'const turn = noTurn;'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "gives each session its own row, and the same rows after a restart from the stored entries" }
+
+[[mutant]]
+id = 'loop: states does not follow an archive'
+file = 'plugins/loop/src/states.ts'
+find = 'return { ...next, state: { ...state, archived: own.data.archived } };'
+replace = 'return { ...next, state };'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "follows a session from its start through each run, its question, the notice that runs while the user has not answered, the answer, a failure, an interrupt and an archive, and drops it when deleted" }
+
+[[mutant]]
+id = 'loop: states does not follow a run start'
+file = 'plugins/loop/src/states.ts'
+find = 'return { ...next, state: { ...state, running: true } };'
+replace = 'return { ...next, state };'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "follows a session from its start through each run, its question, the notice that runs while the user has not answered, the answer, a failure, an interrupt and an archive, and drops it when deleted" }
+
+[[mutant]]
+id = 'loop: states does not follow a run end'
+file = 'plugins/loop/src/states.ts'
+find = 'state: { ...state, running: false, end: { seq: own.seq, tag: own.data._tag } },'
+replace = 'state: { ...state, running: false },'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "follows a session from its start through each run, its question, the notice that runs while the user has not answered, the answer, a failure, an interrupt and an archive, and drops it when deleted" }
+
+[[mutant]]
+id = 'loop: states counts an entry twice'
+file = 'plugins/loop/src/states.ts'
+find = 'if (entry.seq <= held.through) return held;'
+replace = ''
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "counts an entry once that its first read and the tail both bring, so no list shows a run that has ended as running" }
+
+[[mutant]]
+id = 'loop: states takes a notice for the answer'
+file = 'plugins/loop/src/states.ts'
+find = 'if (own?.kind === "input" && own.data.notice !== true)'
+replace = 'if (own?.kind === "input")'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "finds the question of a session that notices have run on, from the stored entries, and drops it once an input that is not a notice follows, however many notices come first" }
+
+[[mutant]]
+id = 'loop: states reads only the newest page of entries for a question'
+file = 'plugins/loop/src/states.ts'
+find = '''      if (entries.length < pageSize || oldest === undefined)
+        return since.reduceRight(turnAfter, noTurn);'''
+replace = '      return since.reduceRight(turnAfter, noTurn);'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "finds the question of a session that notices have run on, from the stored entries, and drops it once an input that is not a notice follows, however many notices come first" }
+
+[[mutant]]
+id = 'loop: a failed read ends states for every client'
+file = 'plugins/loop/src/states.ts'
+find = 'Stream.retry(Stream.repeat(round, everySecond), everySecond)'
+replace = 'Stream.repeat(round, everySecond)'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "reads again a second after a read of the transcript fails" }
+
+[[mutant]]
+id = 'loop: states of a session deleted stay'
+file = 'plugins/loop/src/states.ts'
+find = 'for (const id of held.keys()) if (!ids.has(id)) held.delete(id);'
+replace = ''
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "follows a session from its start through each run, its question, the notice that runs while the user has not answered, the answer, a failure, an interrupt and an archive, and drops it when deleted" }
+
+[[mutant]]
+id = 'loop: states sends a list that did not change'
+file = 'plugins/loop/src/states.ts'
+find = 'Stream.changes(Stream.retry(Stream.repeat(round, everySecond), everySecond))'
+replace = 'Stream.retry(Stream.repeat(round, everySecond), everySecond)'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "sends no list for an entry that leaves every row as it was" }
+
+[[mutant]]
+id = 'loop: nobody serves states'
+file = 'plugins/loop/src/index.ts'
+find = 'yield* Deferred.succeed(states, shared);'
+replace = ''
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "an interrupt ends the run as Interrupted, and no question is left behind" }
+
+[[mutant]]
+id = 'loop: states cannot say that a run failed'
+file = 'plugins/loop/src/api.ts'
+find = 'Schema.Literals(["Done", "WaitingForUser", "Interrupted", "Failed"])'
+replace = 'Schema.Literals(["Done", "WaitingForUser", "Interrupted"])'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "follows a session from its start through each run, its question, the notice that runs while the user has not answered, the answer, a failure, an interrupt and an archive, and drops it when deleted" }

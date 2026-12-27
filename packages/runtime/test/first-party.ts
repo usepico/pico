@@ -49,6 +49,7 @@ const plugins = [
   "transcript",
   "tree-ui",
   "ui",
+  "unread",
   "usage",
   "workspaces",
   "workspaces-ui",

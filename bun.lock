@@ -1134,6 +1134,20 @@
         "effect": "catalog:",
       },
     },
+    "plugins/unread": {
+      "name": "@usepico/unread",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/sqlite": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "@usepico/models": "workspace:*",
+      },
+    },
     "plugins/usage": {
       "name": "@usepico/usage",
       "dependencies": {
@@ -1926,6 +1940,8 @@
     "@usepico/ui-page": ["@usepico/ui-page@workspace:plugins/ui/page"],
 
     "@usepico/ulid": ["@usepico/ulid@workspace:packages/ulid"],
+
+    "@usepico/unread": ["@usepico/unread@workspace:plugins/unread"],
 
     "@usepico/usage": ["@usepico/usage@workspace:plugins/usage"],
 

@@ -304,10 +304,12 @@ file = 'plugins/transcript/src/entries.ts'
 find = '''
         return yield* sql.withTransaction(
           Effect.all({
+            entries: Effect.flatMap(selected, decoded),
 '''
 replace = '''
         return yield* ((effect) => effect)(
           Effect.all({
+            entries: Effect.flatMap(selected, decoded),
 '''
 catcher = { test = 'plugins/transcript/src/read.test.ts', title = 'answers entries and last as of one moment, even while a write lands during the read' }
 
@@ -661,3 +663,42 @@ file = "plugins/transcript/src/index.ts"
 find = "across: { run: (input) => Effect.orDie(log.across(input)) },"
 replace = "across: { run: () => Effect.succeed([]) },"
 catcher = { test = "plugins/transcript/src/across.test.ts", title = "answers the entries of one kind from every session in seq order with each session's cwd, after a seq, at most limit of them, and none once nothing follows" }
+
+[[mutant]]
+id = 'transcript: head answers the first entry'
+file = 'plugins/transcript/src/entries.ts'
+find = 'SELECT MAX(seq) AS head FROM entries'
+replace = 'SELECT MIN(seq) AS head FROM entries'
+catcher = { test = 'plugins/transcript/src/head.test.ts', title = "is 0 without entries, then the newest seq of any session, and does not go back when that session is deleted" }
+
+[[mutant]]
+id = 'transcript: newest answers the oldest entry of a kind'
+file = 'plugins/transcript/src/entries.ts'
+find = '''SELECT MAX(seq) FROM entries INDEXED BY entries_session_kind_seq
+                  WHERE session_id = s.value AND kind = k.value'''
+replace = '''SELECT MIN(seq) FROM entries INDEXED BY entries_session_kind_seq
+                  WHERE session_id = s.value AND kind = k.value'''
+catcher = { test = 'plugins/transcript/src/newest.test.ts', title = "answers each session's newest entry of each kind, in the order of sessions and kinds, leaves out what does not exist, and gives the head of the same moment" }
+
+[[mutant]]
+id = 'transcript: newest answers by seq, not in the order of sessions and kinds'
+file = 'plugins/transcript/src/entries.ts'
+find = 'ORDER BY s.key, k.key'
+replace = 'ORDER BY e.seq'
+catcher = { test = 'plugins/transcript/src/newest.test.ts', title = "answers each session's newest entry of each kind, in the order of sessions and kinds, leaves out what does not exist, and gives the head of the same moment" }
+
+[[mutant]]
+id = 'transcript: head answers no seq'
+file = 'plugins/transcript/src/api.ts'
+find = '''before that.",
+      output: Seq,'''
+replace = '''before that.",
+      output: Schema.String,'''
+catcher = { test = 'plugins/transcript/src/head.test.ts', title = "is 0 without entries, then the newest seq of any session, and does not go back when that session is deleted" }
+
+[[mutant]]
+id = 'transcript: head is not served'
+file = 'plugins/transcript/src/index.ts'
+find = 'head: { run: () => Effect.orDie(log.head) },'
+replace = 'head: { run: () => Effect.succeed(0 as never) },'
+catcher = { test = 'plugins/transcript/src/head.test.ts', title = "is 0 without entries, then the newest seq of any session, and does not go back when that session is deleted" }

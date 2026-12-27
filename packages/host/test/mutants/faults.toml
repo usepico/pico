@@ -238,3 +238,21 @@ file = 'packages/host/src/user-plugins/faults.ts'
 find = 'body: line.slice(0, end.index).replace(/^\s*at (?:async )?/u, ""),'
 replace = 'body: line.slice(0, end.index),'
 catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "clears the loading plugin with a bare frame in the release and keeps it with one in its node_modules" }
+
+[[mutant]]
+id = 'host: the lines of an error message are read for frames'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'stack: stack === undefined || at < 0 ? stack : stack.slice(at + message.length),'
+replace = 'stack,'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is looked for after the message of the error, whose own lines that look like frames name nobody" }
+
+[[mutant]]
+id = 'host: the record that cannot be removed ends the stop with an error'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = '''          try {
+            rmSync(recordFile(home), { force: true });
+          } catch (error) {
+            process.stderr.write(`pico: could not remove ${recordFile(home)}: ${String(error)}\n`);
+          }'''
+replace = '''          rmSync(recordFile(home), { force: true });'''
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is logged and the stop goes on" }

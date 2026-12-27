@@ -139,10 +139,18 @@ interface Faults {
 
 const inert: Faults = { off: new Map(), loading: () => Effect.void, done: () => Effect.void };
 
-const named = (error: unknown) =>
-  error instanceof Error
-    ? { stack: error.stack, text: oneLine(error.message) }
-    : { stack: undefined, text: "" };
+// A stack starts with the message, and a message may hold lines that look like frames, so only what
+// follows the message is read. A message changed after the error was made is not found, and the
+// whole stack is read.
+const named = (error: unknown) => {
+  if (!(error instanceof Error)) return { stack: undefined, text: "" };
+  const { stack, message } = error;
+  const at = stack?.indexOf(message) ?? -1;
+  return {
+    stack: stack === undefined || at < 0 ? stack : stack.slice(at + message.length),
+    text: oneLine(message),
+  };
+};
 
 // Records which user plugin's code is about to run before it runs, and names the plugin when it ends
 // the process. Reading the record and listening end with the layer's scope. Without a launcher nothing
@@ -247,9 +255,13 @@ export const openFaults = (options: {
         process.off("exit", onExit);
         process.off("uncaughtExceptionMonitor", onThrown);
         process.off("unhandledRejection", onRejected);
-        if (Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause))
-          rmSync(recordFile(home), { force: true });
-        else save({ ...record, loading: null });
+        if (Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)) {
+          try {
+            rmSync(recordFile(home), { force: true });
+          } catch (error) {
+            process.stderr.write(`pico: could not remove ${recordFile(home)}: ${String(error)}\n`);
+          }
+        } else save({ ...record, loading: null });
       }),
     );
     return {

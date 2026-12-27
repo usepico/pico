@@ -528,6 +528,51 @@ describe("a stack frame of a plugin", () => {
   );
 
   it.live(
+    "is looked for after the message of the error, whose own lines that look like frames name nobody",
+    () =>
+      Effect.gen(function* () {
+        yield* alone("uncaughtException");
+        const home = yield* tempHome;
+        yield* plugin(home, "innocent");
+        yield* plugin(home, "source", {
+          "package.json": manifest("@me/source"),
+          "index.ts": named("me/source"),
+        });
+        yield* start(home, "77");
+        threw(
+          thrownAt(`Outer\n    at ${home}/user/plugins/innocent/index.ts:4:2`, [
+            `    at f (${home}/user/plugins/source/index.ts:3:9)`,
+          ]),
+        );
+        expect((yield* written(home)).off.map((one) => one.package)).toStrictEqual(["@me/source"]);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.live(
+    "keeps the loading plugin when a message of lines that look like frames of the release comes from a dependency",
+    () =>
+      Effect.gen(function* () {
+        yield* alone("uncaughtException");
+        const home = yield* tempHome;
+        const open = yield* gates("slow");
+        yield* plugin(home, "slow", gatedSetup("slow"));
+        let release = "";
+        const fiber = yield* startedInBackground(home, [], (dir) => (release = dir));
+        yield* loadingOf(home, "@me/slow", "setup");
+        threw(
+          thrownAt(`Outer error:\n    at run (${release}/packages/host/src/layer.ts:5:3)\nmore`, [
+            `    at run (${release}/packages/host/node_modules/dep/index.js:5:3)`,
+          ]),
+        );
+        expect((yield* written(home)).loading?.package).toBe("@me/slow");
+        open("slow");
+        yield* Fiber.join(fiber);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.live(
     "names it whatever its folder or the home holds, in each form Bun prints a frame",
     () =>
       Effect.gen(function* () {
@@ -630,5 +675,24 @@ describe("a home without user plugins", () => {
         expect(process.listenerCount("exit")).toBe(before);
       }).pipe(Effect.scoped),
     30_000,
+  );
+});
+
+describe("a record that cannot be removed when the daemon stops", () => {
+  it.live("is logged and the stop goes on", () =>
+    Effect.gen(function* () {
+      const home = yield* tempHome;
+      yield* plugin(home, "good");
+      const { scope } = yield* start(home, "77");
+      yield* Effect.promise(async () => {
+        const fs = await import("node:fs");
+        fs.rmSync(recordFile(home));
+        fs.mkdirSync(recordFile(home));
+      });
+      process.exitCode = 0;
+      yield* Scope.close(scope, Exit.void);
+      expect(process.exitCode).toBe(0);
+      expect(exitedWith(0)).toBe(0);
+    }).pipe(Effect.scoped),
   );
 });

@@ -65,17 +65,14 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
         `,
       );
       if (!free) return false;
-      return some(
-        yield* sql`
-          INSERT INTO executions (id, automation, parent, label, compensates, payload, started)
-          VALUES (
-            ${id}, ${automation}, ${parent}, ${yield* label}, ${Number(compensates)},
-            ${encoded(payload)}, ${started}
-          )
-          ON CONFLICT (id) DO NOTHING
-          RETURNING id
-        `,
-      );
+      yield* sql`
+        INSERT INTO executions (id, automation, parent, label, compensates, payload, started)
+        VALUES (
+          ${id}, ${automation}, ${parent}, ${yield* label}, ${Number(compensates)},
+          ${encoded(payload)}, ${started}
+        )
+      `;
+      return true;
     });
   const left = (execution: string) => (rows: ReadonlyArray<{ readonly group: string }>) =>
     some(rows)

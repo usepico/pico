@@ -519,8 +519,8 @@ catcher = { test = 'plugins/automation/src/registration.test.ts', title = "start
 [[mutant]]
 id = 'automation: an execution that waits for a child takes it over'
 file = 'plugins/automation/src/store.ts'
-find = 'ON CONFLICT (id) DO NOTHING'
-replace = 'ON CONFLICT (id) DO UPDATE SET parent = excluded.parent'
+find = ' AND NOT EXISTS (SELECT 1 FROM executions WHERE id = ${id})'
+replace = ''
 catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = "an execution that waits for a child another one started leaves the child running" }
 
 [[mutant]]

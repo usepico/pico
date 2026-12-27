@@ -5,7 +5,7 @@ import { Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { newEntry, OwnEntry, type RunEnd, SessionModel } from "../entry.ts";
 import type { HeldReplies } from "./held-replies.ts";
 
-export const kinds = (values: readonly [string, ...Array<string>]) =>
+const kinds = (values: readonly [string, ...Array<string>]) =>
   ({ _tag: "In", field: "kind", values }) as const;
 
 const decodeOwn = Schema.decodeUnknownEffect(OwnEntry);

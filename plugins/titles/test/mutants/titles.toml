@@ -1,0 +1,142 @@
+select = ['plugins/titles/**', '!plugins/titles/test/mutants/**']
+
+[[mutant]]
+id = 'titles: a title is the first line, also when that is blank'
+file = 'plugins/titles/src/title.ts'
+find = '.exec(text.trim())'
+replace = '.exec(text)'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'is the first line that has text, without the spaces around it' }
+
+[[mutant]]
+id = 'titles: a title of one image counts several'
+file = 'plugins/titles/src/title.ts'
+find = 'images.length === 1 ? "1 image" :'
+replace = 'images.length < 1 ? "1 image" :'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'counts the images of an input without text, and is null without either' }
+
+[[mutant]]
+id = 'titles: an input without text or images has a title'
+file = 'plugins/titles/src/title.ts'
+find = 'if (images.length === 0) return null;'
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'counts the images of an input without text, and is null without either' }
+
+[[mutant]]
+id = 'titles: a title has no bound'
+file = 'plugins/titles/src/title.ts'
+find = 'line.length <= longest'
+replace = 'line.length > 0'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps a line of 300 characters whole and cuts a megabyte between two characters' }
+
+[[mutant]]
+id = 'titles: a title keeps 2,000 characters'
+file = 'plugins/titles/src/title.ts'
+find = 'const longest = 1_000;'
+replace = 'const longest = 2_000;'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps the first 1,000 characters of a line of letters, and all of a line that has no more' }
+
+[[mutant]]
+id = 'titles: a title is cut inside a character'
+file = 'plugins/titles/src/title.ts'
+find = 'characters.segment(line).containing(longest)?.index || longest'
+replace = 'longest'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps a line of 300 characters whole and cuts a megabyte between two characters' }
+
+[[mutant]]
+id = "titles: a title ends in half a character"
+file = 'plugins/titles/src/title.ts'
+find = '.replace(/\p{Surrogate}$/u, "")'
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'cuts a first character that is longer than a title between two code points' }
+[[mutant]]
+id = 'titles: a notice names its session'
+file = 'plugins/titles/src/title.ts'
+find = 'input?.notice !== true'
+replace = 'true'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'is the title of the first input that is not a notice, whatever entries and later inputs come' }
+
+[[mutant]]
+id = 'titles: a later input names a session whose first input nobody can read'
+file = 'plugins/titles/src/title.ts'
+find = 'return input && titleOf(input);'
+replace = 'return input ? titleOf(input) : undefined;'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'is null when the input that decides cannot be read, even if a later one can' }
+
+[[mutant]]
+id = 'titles: an entry that is not an input names a session'
+file = 'plugins/titles/src/title.ts'
+find = 'if (kind !== "input") continue;'
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'is the title of the first input that is not a notice, whatever entries and later inputs come' }
+
+[[mutant]]
+id = 'titles: a session without a deciding input has no title yet but null'
+file = 'plugins/titles/src/title.ts'
+find = '  return undefined;'
+replace = '  return null;'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'is undefined while no input decides, which is also when there is no input' }
+
+[[mutant]]
+id = 'titles: the newest input names its session'
+file = 'plugins/transcript/src/entries.ts'
+find = 'SELECT MIN(seq) FROM entries INDEXED BY'
+replace = 'SELECT MAX(seq) FROM entries INDEXED BY'
+catcher = { test = 'plugins/titles/src/list.test.ts', title = 'streams every session with the first line of its first input that is not a notice, which later inputs leave, again after each session made or deleted, and from the stored inputs after a restart' }
+
+[[mutant]]
+id = 'titles: a new session with the id of a deleted one has the old title'
+file = 'plugins/titles/src/list.ts'
+find = 'kept !== undefined && kept.first === first?.seq ? kept : yield* titled(first)'
+replace = 'kept ?? (yield* titled(first))'
+catcher = { test = 'plugins/titles/src/list.test.ts', title = 'has its own title when its input reaches the list through the tail before the sessions' }
+
+[[mutant]]
+id = 'titles: a later input renames a session'
+file = 'plugins/titles/src/list.ts'
+find = 'if (kept === undefined || kept.title !== undefined) return held;'
+replace = 'if (kept === undefined) return held;'
+catcher = { test = 'plugins/titles/src/list.test.ts', title = 'streams every session with the first line of its first input that is not a notice, which later inputs leave, again after each session made or deleted, and from the stored inputs after a restart' }
+
+[[mutant]]
+id = 'titles: the input after a notice is read from the first notice again'
+file = 'plugins/titles/src/list.ts'
+find = 'after: entry.seq,'
+replace = 'after: first.seq,'
+catcher = { test = 'plugins/titles/src/list.test.ts', title = 'has no title while its inputs are notices, and the title of the input after them' }
+
+[[mutant]]
+id = 'titles: titles repeats a list that did not change'
+file = 'plugins/titles/src/list.ts'
+find = 'Stream.changes(Stream.retry(Stream.repeat(round, everySecond), everySecond))'
+replace = 'Stream.retry(Stream.repeat(round, everySecond), everySecond)'
+catcher = { test = 'plugins/titles/src/list.test.ts', title = 'sends no list again when a session without an input is made again under its id' }
+
+[[mutant]]
+id = 'titles: a failed read ends the titles of every client'
+file = 'plugins/titles/src/list.ts'
+find = 'Stream.retry(Stream.repeat(round, everySecond), everySecond)'
+replace = 'Stream.repeat(round, everySecond)'
+catcher = { test = 'plugins/titles/src/list.test.ts', title = 'keeps its list for every subscriber, reads everything again a second later, and reads its first list again each second until it can' }
+
+[[mutant]]
+id = 'titles: a stream of the transcript that ends ends the titles of every client'
+file = 'plugins/titles/src/list.ts'
+find = 'Stream.repeat(round, everySecond)'
+replace = 'round'
+catcher = { test = 'plugins/titles/src/list.test.ts', title = 'follows the tail again a second later, and shows an input written meanwhile, when it ends without one' }
+
+[[mutant]]
+id = 'titles: the titles go on when only the tail ended'
+file = 'plugins/titles/src/list.ts'
+find = '''
+      { haltStrategy: "either" },
+'''
+replace = ''
+catcher = { test = 'plugins/titles/src/list.test.ts', title = 'follows the tail again a second later, and shows an input written meanwhile, when it ends without one' }
+
+[[mutant]]
+id = 'titles: an input written while the sessions are read is lost'
+file = 'plugins/titles/src/list.ts'
+find = 'const tail = yield* Actions.subscribe(TranscriptApi.actions.tail, {});'
+replace = 'const tail = Stream.drop(yield* Actions.subscribe(TranscriptApi.actions.tail, {}), 1);'
+catcher = { test = 'plugins/titles/src/list.test.ts', title = 'shows an input written after the sessions were read and before the read answered' }

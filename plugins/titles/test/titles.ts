@@ -20,7 +20,7 @@ import { transcript } from "@usepico/transcript";
 import { SessionId, type TranscriptApi } from "@usepico/transcript/api";
 
 export { tempDir } from "@usepico/kernel/testing";
-export { fable, scriptedModels } from "@usepico/models/testing";
+export { scriptedModels } from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");

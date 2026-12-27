@@ -2,8 +2,10 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import { type Script } from "@usepico/kernel/testing";
 import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { transcript } from "@usepico/transcript";
@@ -50,23 +52,25 @@ const subscribed = Effect.gen(function* () {
 let written = 0;
 
 // An input another plugin writes straight to the transcript, with a key of its own.
-const input = (session: SessionId, data: unknown) =>
+const input = (session: SessionId, data: typeof Schema.Json.Type) =>
   Actions.call(TranscriptApi.actions.write, {
     session,
     entries: [{ kind: "input", key: `01KDVDNC${String((written += 1)).padStart(18, "0")}`, data }],
   });
 
 const said = (session: SessionId, text: string, notice?: true) =>
-  input(session, notice === undefined ? { from: "acme/notes", text } : { from: "acme/notes", text, notice });
+  input(
+    session,
+    notice === undefined ? { from: "acme/notes", text } : { from: "acme/notes", text, notice },
+  );
 
 const create = (session: SessionId) =>
   Actions.call(TranscriptApi.actions.create, { id: session, cwd: "/tmp/w" });
 
-const remove = (session: SessionId) =>
-  Actions.call(TranscriptApi.actions.delete, { session });
+const remove = (session: SessionId) => Actions.call(TranscriptApi.actions.delete, { session });
 
 // A door that holds what passes through it from the moment it is shut until it is opened.
-const door = Effect.gen(function* () {
+const door = () => {
   let shut: Deferred.Deferred<void> | undefined;
   return {
     shut: Effect.gen(function* () {
@@ -82,11 +86,11 @@ const door = Effect.gen(function* () {
         shut === undefined ? Effect.succeed(value) : Effect.as(Deferred.await(shut), value),
       ),
   };
-});
+};
 
 // pico/transcript, except that its sessions and tail streams read only while their doors are open.
 const delivering = (
-  doors: Record<"sessions" | "tail", Effect.Success<typeof door>>,
+  doors: Record<"sessions" | "tail", ReturnType<typeof door>>,
   base: typeof transcript = transcript,
 ): typeof transcript => ({
   ...base,
@@ -165,41 +169,51 @@ describe("titles", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("titles an image without text and a first line that has spaces and line breaks before it", () =>
-    Effect.gen(function* () {
-      yield* asTitles(
-        yield* scriptedModels,
-        Effect.gen(function* () {
-          const { next } = yield* subscribed;
-          for (const session of [S1, S2, S9]) yield* create(session);
-          yield* input(S1, { from: "acme/notes", text: "", images: [{ session: S1, hash: "a".repeat(64), mime: "image/png", width: 1, height: 1 }] });
-          yield* said(S2, " \n\n 修复登录\nsecond line");
-          yield* next([
-            { session: S9, title: null },
-            { session: S1, title: "1 image" },
-            { session: S2, title: "修复登录" },
-          ]);
-        }),
-      );
-    }).pipe(Effect.scoped),
+  it.effect(
+    "titles an image without text and a first line that has spaces and line breaks before it",
+    () =>
+      Effect.gen(function* () {
+        yield* asTitles(
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            const { next } = yield* subscribed;
+            for (const session of [S1, S2, S9]) yield* create(session);
+            yield* input(S1, {
+              from: "acme/notes",
+              text: "",
+              images: [
+                { session: S1, hash: "a".repeat(64), mime: "image/png", width: 1, height: 1 },
+              ],
+            });
+            yield* said(S2, " \n\n 修复登录\nsecond line");
+            yield* next([
+              { session: S9, title: null },
+              { session: S1, title: "1 image" },
+              { session: S2, title: "修复登录" },
+            ]);
+          }),
+        );
+      }).pipe(Effect.scoped),
   );
 
-  it.effect("answers null for a session whose input cannot be read, and the title of the others", () =>
-    Effect.gen(function* () {
-      yield* asTitles(
-        yield* scriptedModels,
-        Effect.gen(function* () {
-          for (const session of [S1, S9]) yield* made(session);
-          yield* input(S1, "not an input");
-          yield* Actions.call(send, { session: S9, id: I1, text: "Fix the login" });
-          const { next } = yield* subscribed;
-          yield* next([
-            { session: S9, title: "Fix the login" },
-            { session: S1, title: null },
-          ]);
-        }),
-      );
-    }).pipe(Effect.scoped),
+  it.effect(
+    "answers null for a session whose input cannot be read, and the title of the others",
+    () =>
+      Effect.gen(function* () {
+        yield* asTitles(
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            for (const session of [S1, S9]) yield* made(session);
+            yield* input(S1, "not an input");
+            yield* Actions.call(send, { session: S9, id: I1, text: "Fix the login" });
+            const { next } = yield* subscribed;
+            yield* next([
+              { session: S9, title: "Fix the login" },
+              { session: S1, title: null },
+            ]);
+          }),
+        );
+      }).pipe(Effect.scoped),
   );
 
   describe("a new session with the id of a deleted one", () => {
@@ -219,12 +233,12 @@ describe("titles", () => {
     // everything after it waits at the doors.
     const scene = (
       script: (
-        doors: Record<"sessions" | "tail", Effect.Success<typeof door>>,
+        doors: Record<"sessions" | "tail", ReturnType<typeof door>>,
         lists: Effect.Success<typeof subscribed>,
-      ) => Effect.Effect<void, ActionFailed, never>,
+      ) => Script<void>,
     ) =>
       Effect.gen(function* () {
-        const doors = { sessions: yield* door, tail: yield* door };
+        const doors = { sessions: door(), tail: door() };
         yield* asTitles(
           yield* scriptedModels,
           Effect.gen(function* () {
@@ -245,33 +259,37 @@ describe("titles", () => {
     const titlesSince = (seen: ReadonlyArray<Titles>, before: number) =>
       seen.slice(before).map((list) => list.map(({ title }) => title));
 
-    it.effect("has its own title when its input reaches the list through the tail before the sessions", () =>
-      scene((doors, { seen, next }) =>
-        Effect.gen(function* () {
-          const before = seen.length;
-          yield* replaced("Fix the login");
-          yield* doors.tail.open;
-          yield* settle;
-          yield* doors.sessions.open;
-          yield* next(own("Fix the login"));
-          yield* settle;
-          expect(titlesSince(seen, before)).toStrictEqual([["Fix the login", null]]);
-        }),
-      ),
+    it.effect(
+      "has its own title when its input reaches the list through the tail before the sessions",
+      () =>
+        scene((doors, { seen, next }) =>
+          Effect.gen(function* () {
+            const before = seen.length;
+            yield* replaced("Fix the login");
+            yield* doors.tail.open;
+            yield* settle;
+            yield* doors.sessions.open;
+            yield* next(own("Fix the login"));
+            yield* settle;
+            expect(titlesSince(seen, before)).toStrictEqual([["Fix the login", null]]);
+          }),
+        ),
     );
 
-    it.effect("has its own title when its input reaches the list through the tail after the sessions", () =>
-      scene((doors, { seen, next }) =>
-        Effect.gen(function* () {
-          const before = seen.length;
-          yield* replaced("Fix the login");
-          yield* doors.sessions.open;
-          yield* next(own("Fix the login"));
-          yield* doors.tail.open;
-          yield* settle;
-          expect(titlesSince(seen, before)).toStrictEqual([["Fix the login", null]]);
-        }),
-      ),
+    it.effect(
+      "has its own title when its input reaches the list through the tail after the sessions",
+      () =>
+        scene((doors, { seen, next }) =>
+          Effect.gen(function* () {
+            const before = seen.length;
+            yield* replaced("Fix the login");
+            yield* doors.sessions.open;
+            yield* next(own("Fix the login"));
+            yield* doors.tail.open;
+            yield* settle;
+            expect(titlesSince(seen, before)).toStrictEqual([["Fix the login", null]]);
+          }),
+        ),
     );
 
     it.effect("has no title until its own first input, when the sessions list it as before", () =>
@@ -292,42 +310,62 @@ describe("titles", () => {
       ),
     );
 
-    it.effect("has no title while its first input is a notice, and the title of the input after it", () =>
-      scene((doors, { seen, next }) =>
-        Effect.gen(function* () {
-          const before = seen.length;
-          yield* replaced(null);
-          yield* said(S1, "Job 7 is done", true);
-          yield* doors.sessions.open;
-          yield* next(own(null));
-          yield* said(S1, "Fix the login");
-          yield* doors.tail.open;
-          yield* next(own("Fix the login"));
-          expect(titlesSince(seen, before)).toStrictEqual([
-            [null, null],
-            ["Fix the login", null],
-          ]);
-        }),
-      ),
+    it.effect(
+      "has no title while its inputs are notices, and the title of the input after them",
+      () =>
+        scene((doors, { seen, next }) =>
+          Effect.gen(function* () {
+            const before = seen.length;
+            yield* replaced(null);
+            yield* said(S1, "Job 7 is done", true);
+            yield* said(S1, "Job 8 is done", true);
+            yield* doors.sessions.open;
+            yield* next(own(null));
+            yield* said(S1, "Fix the login");
+            yield* doors.tail.open;
+            yield* next(own("Fix the login"));
+            expect(titlesSince(seen, before)).toStrictEqual([
+              [null, null],
+              ["Fix the login", null],
+            ]);
+          }),
+        ),
     );
 
-    it.effect("does not list a session whose input the tail brings after the sessions saw it deleted", () =>
-      scene((doors, { seen, next }) =>
-        Effect.gen(function* () {
-          const before = seen.length;
-          yield* said(S1, "Rename the report");
-          yield* remove(S1);
-          yield* doors.sessions.open;
-          yield* next([{ session: S3, title: null }]);
-          yield* doors.tail.open;
-          yield* made(S2);
-          yield* next([
-            { session: S2, title: null },
-            { session: S3, title: null },
-          ]);
-          expect(titlesSince(seen, before)).toStrictEqual([[null], [null, null]]);
-        }),
-      ),
+    it.effect(
+      "sends no list again when a session without an input is made again under its id",
+      () =>
+        scene((doors, { seen }) =>
+          Effect.gen(function* () {
+            const before = seen.length;
+            yield* remove(S3);
+            yield* create(S3);
+            yield* doors.sessions.open;
+            yield* settle;
+            expect(titlesSince(seen, before)).toStrictEqual([]);
+          }),
+        ),
+    );
+
+    it.effect(
+      "does not list a session whose input the tail brings after the sessions saw it deleted",
+      () =>
+        scene((doors, { seen, next }) =>
+          Effect.gen(function* () {
+            const before = seen.length;
+            yield* said(S1, "Rename the report");
+            yield* remove(S1);
+            yield* doors.sessions.open;
+            yield* next([{ session: S3, title: null }]);
+            yield* doors.tail.open;
+            yield* made(S2);
+            yield* next([
+              { session: S2, title: null },
+              { session: S3, title: null },
+            ]);
+            expect(titlesSince(seen, before)).toStrictEqual([[null], [null, null]]);
+          }),
+        ),
     );
   });
 
@@ -371,98 +409,119 @@ describe("titles", () => {
   );
 
   it.effect(
-    "keeps its list for every subscriber when the transcript cannot be read, and reads what it missed at the next change, and reads its first list again each second until it can",
+    "shows an input written after the sessions were read and before the read answered",
     () =>
       Effect.gen(function* () {
-        let broken = "";
-        const failed: Array<string> = [];
-        const unless = <A, E, R>(name: string, answer: Effect.Effect<A, E, R>) =>
-          Effect.suspend(() => {
-            if (name !== broken) return answer;
-            failed.push(name);
-            return Effect.die("the disk is busy");
-          });
-        const breaking: typeof transcript = {
+        const held = door();
+        const slow: typeof transcript = {
           ...transcript,
           setup: (settings) =>
             Effect.map(transcript.setup(settings), (handlers) => ({
               ...handlers,
-              first: { run: (request, call) => unless("first", handlers.first.run(request, call)) },
-              read: { run: (request, call) => unless("read", handlers.read.run(request, call)) },
+              first: {
+                run: (request, call) =>
+                  Effect.flatMap(handlers.first.run(request, call), held.pass),
+              },
             })),
         };
-        const during = <A, E, R>(name: string, change: Effect.Effect<A, E, R>) =>
-          Effect.gen(function* () {
-            const before = failed.length;
-            broken = name;
-            yield* change;
-            yield* Effect.repeat(Effect.yieldNow, { until: () => failed.length > before });
-            broken = "";
-          });
         yield* asTitles(
           yield* scriptedModels,
           Effect.gen(function* () {
-            for (const session of [S1, S2]) yield* create(session);
-            broken = "first";
-            const both = [yield* subscribed, yield* subscribed];
-            const shows = (wanted: Titles) => Effect.forEach(both, ({ next }) => next(wanted));
+            yield* create(S1);
+            yield* held.shut;
+            const { seen, next } = yield* subscribed;
             yield* settle;
-            yield* TestClock.adjust("1 second");
+            yield* said(S1, "Fix the login");
             yield* settle;
-            expect([failed, both.map(({ seen }) => seen)]).toStrictEqual([
-              ["first", "first"],
-              [[], []],
-            ]);
-            broken = "";
-            yield* TestClock.adjust("1 second");
-            yield* shows([
-              { session: S1, title: null },
-              { session: S2, title: null },
-            ]);
-            yield* said(S2, "Job 7 is done", true);
-            yield* settle;
-            yield* during("first", create(S9));
-            yield* said(S1, "Add a dark mode");
-            yield* shows([
-              { session: S1, title: "Add a dark mode" },
-              { session: S2, title: null },
-            ]);
-            yield* said(S2, "Fix the login");
-            yield* create(S3);
-            yield* shows([
-              { session: S9, title: null },
-              { session: S1, title: "Add a dark mode" },
-              { session: S2, title: "Fix the login" },
-              { session: S3, title: null },
+            yield* held.open;
+            yield* next([{ session: S1, title: "Fix the login" }]);
+            expect(seen.map((list) => list.map(({ title }) => title))).toStrictEqual([
+              [null],
+              ["Fix the login"],
             ]);
           }),
-          { transcript: breaking },
+          { transcript: slow },
         );
       }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "keeps its list when the input after a notice cannot be read, and reads it at the next change of the sessions",
-    () =>
+  describe("when the transcript cannot be read", () => {
+    // pico/transcript, except that its first and read answer a defect while broken holds their name.
+    const breaking = (broken: () => string, failed: Array<string>): typeof transcript => {
+      const unless = <A, E, R>(name: string, answer: Effect.Effect<A, E, R>) =>
+        Effect.suspend(() => {
+          if (name !== broken()) return answer;
+          failed.push(name);
+          return Effect.die("the disk is busy");
+        });
+      return {
+        ...transcript,
+        setup: (settings) =>
+          Effect.map(transcript.setup(settings), (handlers) => ({
+            ...handlers,
+            first: { run: (request, call) => unless("first", handlers.first.run(request, call)) },
+            read: { run: (request, call) => unless("read", handlers.read.run(request, call)) },
+          })),
+      };
+    };
+
+    it.effect(
+      "keeps its list for every subscriber, reads everything again a second later, and reads its first list again each second until it can",
+      () =>
+        Effect.gen(function* () {
+          let broken = "";
+          const failed: Array<string> = [];
+          const failing = (name: string) =>
+            Effect.gen(function* () {
+              const before = failed.length;
+              broken = name;
+              yield* Effect.repeat(Effect.yieldNow, { until: () => failed.length > before });
+              broken = "";
+            });
+          yield* asTitles(
+            yield* scriptedModels,
+            Effect.gen(function* () {
+              for (const session of [S1, S2]) yield* create(session);
+              broken = "first";
+              const both = [yield* subscribed, yield* subscribed];
+              const shows = (wanted: Titles) => Effect.forEach(both, ({ next }) => next(wanted));
+              yield* settle;
+              yield* TestClock.adjust("1 second");
+              yield* settle;
+              expect([failed, both.map(({ seen }) => seen)]).toStrictEqual([
+                ["first", "first"],
+                [[], []],
+              ]);
+              broken = "";
+              yield* TestClock.adjust("1 second");
+              yield* shows([
+                { session: S1, title: null },
+                { session: S2, title: null },
+              ]);
+              yield* said(S2, "Job 7 is done", true);
+              yield* settle;
+              yield* Effect.all([failing("first"), create(S9)], { concurrency: "unbounded" });
+              yield* said(S1, "Add a dark mode");
+              yield* said(S2, "Fix the login");
+              yield* settle;
+              expect(both.map(({ seen }) => seen.length)).toStrictEqual([1, 1]);
+              yield* TestClock.adjust("1 second");
+              yield* shows([
+                { session: S9, title: null },
+                { session: S1, title: "Add a dark mode" },
+                { session: S2, title: "Fix the login" },
+              ]);
+            }),
+            { transcript: breaking(() => broken, failed) },
+          );
+        }).pipe(Effect.scoped),
+    );
+
+    it.effect("reads the input after a notice again a second later when it could not", () =>
       Effect.gen(function* () {
-        let broken = false;
-        let failures = 0;
-        const breaking: typeof transcript = {
-          ...transcript,
-          setup: (settings) =>
-            Effect.map(transcript.setup(settings), (handlers) => ({
-              ...handlers,
-              read: {
-                run: (request, call) =>
-                  Effect.suspend(() => {
-                    if (!broken) return handlers.read.run(request, call);
-                    failures += 1;
-                    return Effect.die("the disk is busy");
-                  }),
-              },
-            })),
-        };
-        const doors = { sessions: yield* door, tail: yield* door };
+        let broken = "";
+        const failed: Array<string> = [];
+        const doors = { sessions: door(), tail: door() };
         yield* asTitles(
           yield* scriptedModels,
           Effect.gen(function* () {
@@ -478,103 +537,80 @@ describe("titles", () => {
             yield* settle;
             yield* create(S2);
             yield* said(S2, "Job 7 is done", true);
-            broken = true;
+            broken = "read";
             yield* doors.sessions.open;
-            yield* Effect.repeat(Effect.yieldNow, { until: () => failures > 0 });
+            yield* Effect.repeat(Effect.yieldNow, { until: () => failed.length > 0 });
+            broken = "";
             yield* settle;
-            broken = false;
-            expect(seen.at(-1)).toStrictEqual([
-              { session: S1, title: null },
-              { session: S3, title: null },
-            ]);
+            expect(seen.length).toBe(2);
             yield* said(S2, "Fix the login");
-            yield* create(S9);
+            yield* TestClock.adjust("1 second");
             yield* next([
-              { session: S9, title: null },
               { session: S1, title: null },
               { session: S2, title: "Fix the login" },
               { session: S3, title: null },
             ]);
           }),
-          { transcript: delivering(doors, breaking) },
+          {
+            transcript: delivering(
+              doors,
+              breaking(() => broken, failed),
+            ),
+          },
         );
       }).pipe(Effect.scoped),
-  );
+    );
+  });
 
-  it.effect(
-    "follows the sessions again a second after the transcript ended their list with a failure",
-    () =>
-      Effect.gen(function* () {
-        const lost = yield* Deferred.make<never, ActionFailed>();
-        let lists = 0;
-        const losing: typeof transcript = {
-          ...transcript,
-          setup: (settings) =>
-            Effect.map(transcript.setup(settings), (handlers) => ({
-              ...handlers,
-              sessions: {
-                run: (request, call) =>
-                  Effect.map(handlers.sessions.run(request, call), (stream) => {
-                    lists += 1;
-                    return lists === 1
-                      ? Stream.merge(stream, Stream.fromEffect(Deferred.await(lost)))
-                      : stream;
-                  }),
-              },
-            })),
-        };
-        yield* asTitles(
-          yield* scriptedModels,
-          Effect.gen(function* () {
-            const { next } = yield* subscribed;
-            yield* next([]);
-            yield* Deferred.fail(lost, ActionFailed.failed("the disk is busy"));
-            yield* settle;
-            yield* made(S1);
-            yield* TestClock.adjust("1 second");
-            yield* next([{ session: S1, title: null }]);
-          }),
-          { transcript: losing },
+  describe("when a stream of the transcript ends", () => {
+    const ways = {
+      "with a failure": (lost: Deferred.Deferred<void, ActionFailed>) =>
+        Deferred.fail(lost, ActionFailed.failed("the disk is busy")),
+      "without one": (lost: Deferred.Deferred<void, ActionFailed>) =>
+        Deferred.succeed(lost, undefined),
+    };
+    for (const name of ["sessions", "tail"] as const) {
+      for (const [way, end] of Object.entries(ways)) {
+        it.effect(
+          `follows the ${name} again a second later, and shows an input written meanwhile, when it ends ${way}`,
+          () =>
+            Effect.gen(function* () {
+              const lost = yield* Deferred.make<void, ActionFailed>();
+              let runs = 0;
+              const ending: typeof transcript = {
+                ...transcript,
+                setup: (settings) =>
+                  Effect.map(transcript.setup(settings), (handlers) => ({
+                    ...handlers,
+                    [name]: {
+                      run: (request: never, call: never) =>
+                        Effect.map(handlers[name].run(request, call), (stream) => {
+                          runs += 1;
+                          return runs === 1
+                            ? Stream.interruptWhen(stream as never, Deferred.await(lost))
+                            : stream;
+                        }),
+                    },
+                  })),
+              };
+              yield* asTitles(
+                yield* scriptedModels,
+                Effect.gen(function* () {
+                  yield* create(S1);
+                  const { next } = yield* subscribed;
+                  yield* next([{ session: S1, title: null }]);
+                  yield* end(lost);
+                  yield* settle;
+                  yield* said(S1, "Fix the login");
+                  yield* settle;
+                  yield* TestClock.adjust("1 second");
+                  yield* next([{ session: S1, title: "Fix the login" }]);
+                }),
+                { transcript: ending },
+              );
+            }).pipe(Effect.scoped),
         );
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "follows the tail again a second after it ended with a failure, and shows an input written meanwhile",
-    () =>
-      Effect.gen(function* () {
-        const lost = yield* Deferred.make<never, ActionFailed>();
-        let tails = 0;
-        const losing: typeof transcript = {
-          ...transcript,
-          setup: (settings) =>
-            Effect.map(transcript.setup(settings), (handlers) => ({
-              ...handlers,
-              tail: {
-                run: (request, call) =>
-                  Effect.map(handlers.tail.run(request, call), (stream) => {
-                    tails += 1;
-                    return tails === 1
-                      ? Stream.merge(stream, Stream.fromEffect(Deferred.await(lost)))
-                      : stream;
-                  }),
-              },
-            })),
-        };
-        yield* asTitles(
-          yield* scriptedModels,
-          Effect.gen(function* () {
-            yield* create(S1);
-            const { next } = yield* subscribed;
-            yield* next([{ session: S1, title: null }]);
-            yield* Deferred.fail(lost, ActionFailed.failed("the disk is busy"));
-            yield* settle;
-            yield* said(S1, "Fix the login");
-            yield* TestClock.adjust("1 second");
-            yield* next([{ session: S1, title: "Fix the login" }]);
-          }),
-          { transcript: losing },
-        );
-      }).pipe(Effect.scoped),
-  );
+      }
+    }
+  });
 });

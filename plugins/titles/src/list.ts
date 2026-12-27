@@ -69,11 +69,10 @@ const withInput = (held: Sessions, entry: Entry): Sessions => {
 const listOf = (held: Sessions) =>
   [...held].map(([session, { title }]) => ({ session, title: title ?? null }));
 
-// Reads the sessions the transcript lists and each input it writes, and gives the first lists when
-// that is read. Entries come only through the tail, which is subscribed before anything is read so that
-// no input falls between. A read that fails leaves the list as it was, and the next change of the
-// sessions reads what it missed; the first list has none to leave, so it is read until it is there. A
-// transcript stream that fails or ends starts everything again a second later.
+// Reads the sessions the transcript lists and each input it writes. Entries come only through the tail,
+// which is subscribed before anything is read so that no input falls between. A read that fails, or
+// a transcript stream that fails or ends, ends the round, and the next one starts a second later and
+// reads everything anew; the lists stay as they were until it has read them.
 const round = Stream.unwrap(
   Effect.gen(function* () {
     const tail = yield* Actions.subscribe(TranscriptApi.actions.tail, {});
@@ -84,31 +83,25 @@ const round = Stream.unwrap(
         Stream.filter(tail, ({ kind }) => kind === "input"),
         (entry): Event => ({ _tag: "Input", entry }),
       ),
+      { haltStrategy: "either" },
     ).pipe(
       Stream.mapAccumEffect(
         (): Sessions | undefined => undefined,
         (held, event) => {
-          if (event._tag === "Input") {
-            if (held === undefined) return Effect.succeed([held, []] as const);
-            const next = withInput(held, event.entry);
-            return Effect.succeed([next, next === held ? [] : [listOf(next)]] as const);
+          if (event._tag === "Sessions") {
+            return Effect.map(
+              sessionsAfter(held ?? new Map(), event.ids),
+              (next) => [next, [listOf(next)]] as const,
+            );
           }
-          const read = sessionsAfter(held ?? new Map(), event.ids).pipe(
-            Effect.tapError((error) =>
-              Effect.logError("pico/titles could not read the sessions' titles", error),
-            ),
-            Effect.map((next) => [next, [listOf(next)]] as const),
-          );
-          return held === undefined
-            ? Effect.retry(read, everySecond)
-            : Effect.orElseSucceed(read, () => [held, []] as const);
+          if (held === undefined) return Effect.succeed([held, []] as const);
+          const next = withInput(held, event.entry);
+          return Effect.succeed([next, next === held ? [] : [listOf(next)]] as const);
         },
       ),
     );
   }),
-).pipe(
-  Stream.tapError((error) => Effect.logError("pico/titles lost the transcript", error)),
-);
+).pipe(Stream.tapError((error) => Effect.logError("pico/titles lost the transcript", error)));
 
 export const sharedLists = Stream.share(
   Stream.changes(Stream.retry(Stream.repeat(round, everySecond), everySecond)),

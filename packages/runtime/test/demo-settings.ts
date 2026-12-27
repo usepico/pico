@@ -54,11 +54,13 @@ export default Plugin.define(Plugin.api("me/slow", {}), {
 `,
 });
 
+const json = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+
 const main = Effect.gen(function* () {
   const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
   yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
   const queue: Array<Reply> = [];
-  const provider = fakeAnthropic((_body, at) => queue[at]);
+  const provider = fakeAnthropic(queue);
   const env = { ANTHROPIC_BASE_URL: yield* serve(provider) };
   const pico = (command: string) =>
     Effect.gen(function* () {
@@ -110,7 +112,7 @@ const main = Effect.gen(function* () {
   ) =>
     Effect.forEach(calls, ([tool, args], at) =>
       Console.log(
-        `model calls ${tool} ${JSON.stringify(args)}\nmodel reads${got[at]?.failed ? " (failed)" : ""}:\n${got[at]?.text}\n`,
+        `model calls ${tool} ${json(args)}\nmodel reads${got[at]?.failed ? " (failed)" : ""}:\n${got[at]?.text}\n`,
       ),
     );
   // One session that makes the model call each tool in turn, then answer.
@@ -140,17 +142,15 @@ const main = Effect.gen(function* () {
     });
   const setting = (key: string) =>
     Effect.flatMap(call("pico/settings/get", { key }), (v) =>
-      Console.log(`pico/settings/get ${key} -> ${JSON.stringify(v)}`),
+      Console.log(`pico/settings/get ${key} -> ${json(v)}`),
     );
 
   yield* pico("start");
   const search: Reply = [called("s0", "tool_search", { query: "settings" })];
-  const [firstCalls]: ReadonlyArray<ReadonlyArray<Call>> = [
-    [
-      ["settings_list", {}],
-      ["settings_save", { set: { "pico/automation/retentionDays": "30 days" } }],
-      ["settings_save", { set: { "pico/automation/retentionDays": 30 } }],
-    ],
+  const firstCalls: ReadonlyArray<Call> = [
+    ["settings_list", {}],
+    ["settings_save", { set: { "pico/automation/retentionDays": "30 days" } }],
+    ["settings_save", { set: { "pico/automation/retentionDays": 30 } }],
   ];
   yield* session(
     "1. tool_search finds the tools, the model lists, saves a wrong value, then a right one",
@@ -158,7 +158,7 @@ const main = Effect.gen(function* () {
     [search],
   );
   yield* Console.log(
-    `first request's tools: ${JSON.stringify(toolNamesIn(provider.bodies[0]))}\nfirst request's system: ${JSON.stringify(systemIn(provider.bodies[0]))}`,
+    `first request's tools: ${json(toolNamesIn(provider.bodies[0]))}\nfirst request's system: ${json(systemIn(provider.bodies[0]))}`,
   );
   yield* setting("pico/automation/retentionDays");
 

@@ -68,7 +68,7 @@ export const registerStackHooks = () => {
   });
 };
 
-export class SessionList extends Feature.Service<SessionList>()("pico/workspaces-ui/tree", {
+class SessionList extends Feature.Service<SessionList>()("pico/workspaces-ui/tree", {
   props: Schema.Struct({}),
 }) {}
 

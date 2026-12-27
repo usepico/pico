@@ -31,9 +31,6 @@
         "@usepico/page-build": "workspace:*",
         "effect": "catalog:",
       },
-      "devDependencies": {
-        "@usepico/kernel": "workspace:*",
-      },
     },
     "packages/fts": {
       "name": "@usepico/fts",

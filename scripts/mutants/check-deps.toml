@@ -203,7 +203,7 @@ id = 'layer table: host imports the daemon'
 file = 'scripts/imports/layers.ts'
 find = 'imports: ["kernel-api", "kernel", "page-build"],'
 replace = 'imports: ["kernel-api", "kernel", "daemon"],'
-catcher = { test = 'scripts/check-deps.test.ts', title = 'fails every other package importing the daemon, its tests among them' }
+catcher = { test = 'scripts/check-deps.test.ts', title = 'fails the host importing the daemon, its tests among them' }
 
 [[mutant]]
 id = "layer table: a plugin's code imports another plugin's exported entries"

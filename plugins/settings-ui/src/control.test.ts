@@ -107,6 +107,7 @@ it("asks for a plugin's Feature for a named type, also nullable and in a list, a
 
 it("hands a supplied control the schema of its type with the definitions it points into", () => {
   const control = controlOf(json(Schema.NullOr(ModelRef)), supplied);
+  expect(control.kind === "json" && control.schema).toHaveProperty(["$defs"]);
   expect(control.kind === "json" && control.schema).toMatchObject({
     type: "object",
     properties: { provider: { type: "string" }, model: { type: "string" } },

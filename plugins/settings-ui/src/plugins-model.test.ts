@@ -65,6 +65,11 @@ it("names the plugins that stop with one, the ones that would stop with it that 
     "pico/loop",
     "pico/models-ui",
   ]);
+  const bothOff = { ...chosen, ...off("aside") };
+  expect(names(stopsWith(all, bothOff, runningOf(all, bothOff), models))).toStrictEqual([
+    "pico/loop",
+    "pico/models-ui",
+  ]);
   const aside = all[3] as Switch;
   expect(names(offBelow(all, chosen, aside))).toStrictEqual(["pico/models"]);
   expect(names(offBelow(all, { ...off("models"), ...off("transcript") }, aside))).toStrictEqual([

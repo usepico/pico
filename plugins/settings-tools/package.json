@@ -1,7 +1,7 @@
 {
   "name": "@usepico/settings-tools",
-  "description": "Lets the model list the settings of plugins and change them.",
   "private": true,
+  "description": "Lets the model list the settings of plugins and change them.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

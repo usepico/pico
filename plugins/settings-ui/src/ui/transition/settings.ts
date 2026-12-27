@@ -1,6 +1,6 @@
 import type * as Schema from "effect/Schema";
 import { type Entry, entriesOf } from "../derive.ts";
-import type { Rows } from "../message.ts";
+import type { Rows } from "../state.ts";
 import { type Draft, equal, fits, itemAt, type Problem, read } from "../model/draft.ts";
 import { matches } from "../model/search.ts";
 import { sectionsOf, searchTextOf } from "../model/rows.ts";

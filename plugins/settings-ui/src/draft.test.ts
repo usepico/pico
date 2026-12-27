@@ -173,6 +173,7 @@ it("finds the item a problem's path names in a list and in a dict", () => {
   expect(itemAt(removedFirst, ["a"])).toBeNull();
   expect(itemAt(draftOf(list, ["x", "y"]), [1])).toBe(1);
   expect(itemAt(draftOf(list, ["x", "y"]), [])).toBeNull();
+  expect(itemAt(draftOf(list, ["x", "y"]), [5])).toBeNull();
   expect(itemAt({ t: "text", text: "" }, ["a"])).toBeNull();
 });
 

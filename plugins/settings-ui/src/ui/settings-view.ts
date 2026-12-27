@@ -1,7 +1,7 @@
 import { type Entry, draftFor, isChangedEntry } from "./derive.ts";
 import { controlView, idsOf } from "./fields.ts";
 import { icon } from "./icons.ts";
-import { type H, Message } from "./message.ts";
+import { type H, Message } from "./state.ts";
 import { equal, read } from "./model/draft.ts";
 import { sectionsOf, showValue, searchTextOf } from "./model/rows.ts";
 import { matches } from "./model/search.ts";

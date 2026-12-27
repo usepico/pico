@@ -1,4 +1,4 @@
-import type { Page } from "../message.ts";
+import type { Page } from "../state.ts";
 import type { Outcome } from "../model/bar.ts";
 import type { Model } from "../state.ts";
 

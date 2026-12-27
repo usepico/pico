@@ -12,7 +12,7 @@ import { Settings, SettingsUi } from "../api.ts";
 import { barView } from "./bar-view.ts";
 import { commandsOver, Focus, poll, rows, Wait } from "./data.ts";
 import { draftFor } from "./derive.ts";
-import { Message } from "./message.ts";
+import { Message } from "./state.ts";
 import type { Outcome } from "./model/bar.ts";
 import { added, afterEdit, draftOf, itemEdited, removed, renamed } from "./model/draft.ts";
 import { save as keep } from "./model/stored.ts";

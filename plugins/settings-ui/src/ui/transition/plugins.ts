@@ -2,7 +2,7 @@ import { changedPackages } from "../model/plugins.ts";
 import { PluginsState, type Model } from "../state.ts";
 import type { Shown } from "../shown.ts";
 import { switchesOf } from "../shown.ts";
-import type { Statuses, Switches } from "../message.ts";
+import type { Statuses, Switches } from "../state.ts";
 import { settled } from "./outcome.ts";
 import { without } from "../model/keyed.ts";
 

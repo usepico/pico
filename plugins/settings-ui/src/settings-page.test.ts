@@ -81,6 +81,7 @@ describe("the Settings page", () => {
         expect(page.bar()).toContain("1 unsaved change");
         yield* page.click(page.field("bar:main"));
         expect(pico.state.saves).toStrictEqual([{ set: {}, reset: [retention.key] }]);
+        expect(page.barState()).toBe("Saved");
         yield* page.type(page.field(retention.key), "5");
         yield* page.click(page.one('button[aria-label^="Undo"]'));
         expect(page.barState()).not.toBe("Unsaved");
@@ -250,6 +251,7 @@ describe("the Settings page", () => {
       expect(again.bar()).toBe("2 unsaved changes");
       const dropped = yield* mount(picoDouble([retention]));
       expect(dropped.bar()).toBe("1 unsaved change");
+      expect(globalThis.sessionStorage.getItem("pico/settings-ui/unsaved")).not.toContain("relay");
     }).pipe(Effect.scoped),
   );
 

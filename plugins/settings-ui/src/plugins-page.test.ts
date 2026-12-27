@@ -107,6 +107,17 @@ describe("the Plugins page", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("forgets a flip that goes back to what pico.toml chooses", () =>
+    Effect.gen(function* () {
+      const page = yield* mount(picoDouble([], all));
+      yield* page.toggle(switchOf(page, "pico/fold"));
+      expect(globalThis.sessionStorage.getItem("pico/settings-ui/unsaved")).toContain(fold.package);
+      yield* page.toggle(switchOf(page, "pico/fold"));
+      expect(page.barState()).toBe("Clean");
+      expect(globalThis.sessionStorage.getItem("pico/settings-ui/unsaved")).toBeNull();
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("offers no restart after a plugin is saved off and on again", () =>
     Effect.gen(function* () {
       const pico = picoDouble([], all);

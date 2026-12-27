@@ -1,4 +1,4 @@
-import { type H, Message, type Page } from "./message.ts";
+import { type H, Message, type Page } from "./state.ts";
 import styles from "./settings.module.css";
 import type { Shown } from "./shown.ts";
 import type { Model } from "./state.ts";

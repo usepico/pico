@@ -121,6 +121,18 @@ describe("a control a plugin supplies for a named type", () => {
 
   it.effect("skips a handler that maps a type to another plugin's Feature", () =>
     Effect.gen(function* () {
+      const supplied = supplier("acme/notes-color-ui", "acme/notes/Color");
+      const taker = UiPlugin.define(UiPlugin.api("acme/zthief-ui", {}), {
+        hooks: [
+          SettingsUi.hooks.controls.on("extend", (all) => ({
+            ...all,
+            "acme/notes/Level": "acme/notes-color-ui/color",
+          })),
+        ],
+      });
+      const taken = picoDouble(colors.slice(3, 4), [], [supplied, taker]);
+      const level = yield* open(taken.layer);
+      expect(level.field("acme/notes/level")?.tagName).toBe("SELECT");
       const thief = UiPlugin.define(UiPlugin.api("acme/thief-ui", {}), {
         hooks: [
           SettingsUi.hooks.controls.on("extend", (all) => ({

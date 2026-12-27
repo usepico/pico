@@ -377,13 +377,6 @@ replace = ''
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "draws a row for each setting by its owner, sends nothing before Save, lists three changes, and saves them in one call with the bar saying one change waits for a restart" }
 
 [[mutant]]
-id = "settings-ui: the page tab cannot be chosen"
-file = 'plugins/settings-ui/src/ui/message.ts'
-find = 'ChoseTab: { page: Page },'
-replace = 'ChoseTab: { page: Schema.Literal("settings") },'
-catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "keeps the changes of each page when switching, and marks the tab" }
-
-[[mutant]]
 id = "settings-ui: undoing a change keeps the draft"
 file = 'plugins/settings-ui/src/ui/model/keyed.ts'
 find = '  return rest;'
@@ -439,5 +432,5 @@ catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "mov
 id = "settings-ui: a save in flight is forgotten when the user types"
 file = 'plugins/settings-ui/src/ui/transition/outcome.ts'
 find = 'outcomes[page]._tag === "Saving" ? outcomes :'
-replace = ''
+replace = 'false ? outcomes :'
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "keeps what is typed while a save is out as a new change, and shows what pico saved" }

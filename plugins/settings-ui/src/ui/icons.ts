@@ -1,4 +1,4 @@
-import type { H } from "./message.ts";
+import type { H } from "./state.ts";
 import styles from "./settings.module.css";
 
 // Lucide's icons (ISC license), drawn in currentColor and hidden from assistive technology, since the text

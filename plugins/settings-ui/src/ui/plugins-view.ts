@@ -1,5 +1,5 @@
 import { icon } from "./icons.ts";
-import { type H, Message } from "./message.ts";
+import { type H, Message } from "./state.ts";
 import {
   isChosenOn,
   offBelow,

@@ -49,7 +49,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.reload());
         yield* promise(() => page.locator('[id="tab:settings"]').waitFor());
         expect(yield* promise(() => retention.inputValue())).toBe("30");
-        expect(yield* promise(() => field("acme/settings-notes/sort").inputValue())).toBe('"oldest"');
+        expect(yield* promise(() => field("acme/settings-notes/sort").inputValue())).toBe(
+          '"oldest"',
+        );
         expect(
           yield* promise(() =>
             page.getByRole("radio", { name: "#ef476f" }).getAttribute("aria-checked"),

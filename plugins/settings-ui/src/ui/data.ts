@@ -10,7 +10,7 @@ import * as Component from "effect/ui/Component";
 import { DaemonApi } from "@usepico/daemon/api";
 import { SettingsApi } from "@usepico/settings/api";
 import type { Daemon, DaemonFailed } from "@usepico/ui/client";
-import { Message, type Page } from "./message.ts";
+import { Message, type Page } from "./state.ts";
 
 type Link = Context.Service.Shape<typeof Daemon>;
 

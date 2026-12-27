@@ -27,7 +27,7 @@ id = 'settings: a schema problem names only its first place'
 file = 'plugins/settings/src/values.ts'
 find = '{ onExcessProperty: "error", errors: "all" }'
 replace = '{ onExcessProperty: "error" }'
-catcher = { test = 'plugins/settings/src/save.test.ts', title = 'saves nothing and lists every problem when one of several values is bad' }
+catcher = { test = 'plugins/settings/src/save.test.ts', title = 'lists each bad place of a value, with its path' }
 
 [[mutant]]
 id = 'settings: a key in both set and reset is accepted'

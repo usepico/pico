@@ -362,41 +362,82 @@ describe("switching plugins in pico.toml", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("changes the target of a symlinked pico.toml and keeps the link", () =>
+    Effect.gen(function* () {
+      const home = yield* tempHome;
+      yield* writeFile(`${home}/dotfiles/real.toml`, `[plugins."${P}"]\nenabled = true\n`);
+      yield* withFs(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          yield* fs.makeDirectory(`${home}/user`, { recursive: true });
+          yield* fs.symlink("../dotfiles/real.toml", tomlFile(home));
+        }),
+      );
+      const switching = yield* switchingFor(home);
+      yield* switching.switch({ [P]: false });
+      const link = yield* withFs(
+        Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readLink(tomlFile(home))),
+      );
+      expect(link).toBe("../dotfiles/real.toml");
+      expect(yield* readText(`${home}/dotfiles/real.toml`)).toBe(
+        `[plugins."${P}"]\nenabled = false\n`,
+      );
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
-    "changes the target of a symlinked pico.toml and keeps the link, also a dangling one",
+    "writes the file the system resolves when a link goes through a directory link and dot-dot",
     () =>
       Effect.gen(function* () {
         const home = yield* tempHome;
-        yield* writeFile(`${home}/dotfiles/real.toml`, `[plugins."${P}"]\nenabled = true\n`);
+        const before = `[plugins."${P}"]\nenabled = true\n`;
+        yield* writeFile(`${home}/outside/config.toml`, before);
+        yield* writeFile(`${home}/outside/deep/keep`, "");
         yield* withFs(
           Effect.gen(function* () {
             const fs = yield* FileSystem.FileSystem;
             yield* fs.makeDirectory(`${home}/user`, { recursive: true });
-            yield* fs.symlink("../dotfiles/real.toml", tomlFile(home));
+            yield* fs.symlink("outside/deep", `${home}/alias`);
+            yield* fs.symlink("../alias/../config.toml", tomlFile(home));
           }),
         );
         const switching = yield* switchingFor(home);
         yield* switching.switch({ [P]: false });
+        expect(yield* readText(`${home}/outside/config.toml`)).toBe(
+          `[plugins."${P}"]\nenabled = false\n`,
+        );
+        const fileAt = (path: string) =>
+          withFs(Effect.flatMap(FileSystem.FileSystem, (fs) => fs.exists(path)));
+        expect(yield* fileAt(`${home}/config.toml`)).toBe(false);
         const link = yield* withFs(
           Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readLink(tomlFile(home))),
         );
-        expect(link).toBe("../dotfiles/real.toml");
-        expect(yield* readText(`${home}/dotfiles/real.toml`)).toBe(
-          `[plugins."${P}"]\nenabled = false\n`,
-        );
-
-        yield* withFs(
-          Effect.gen(function* () {
-            const fs = yield* FileSystem.FileSystem;
-            yield* fs.remove(tomlFile(home));
-            yield* fs.symlink(`${home}/elsewhere/new.toml`, tomlFile(home));
-          }),
-        );
-        yield* switching.switch({ [C]: false });
-        expect(yield* readText(`${home}/elsewhere/new.toml`)).toBe(
-          `[plugins."${C}"]\nenabled = false\n`,
-        );
+        expect(link).toBe("../alias/../config.toml");
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("refuses a link to a file that does not exist, and creates nothing", () =>
+    Effect.gen(function* () {
+      const home = yield* tempHome;
+      yield* withFs(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          yield* fs.makeDirectory(`${home}/user`, { recursive: true });
+          yield* fs.symlink(`${home}/elsewhere/new.toml`, tomlFile(home));
+        }),
+      );
+      const switching = yield* switchingFor(home);
+      const answer = yield* refusal(switching.switch({ [C]: false }));
+      expect(answer).toContain("link to a file that does not exist");
+      const link = yield* withFs(
+        Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readLink(tomlFile(home))),
+      );
+      expect(link).toBe(`${home}/elsewhere/new.toml`);
+      const created = yield* withFs(
+        Effect.flatMap(FileSystem.FileSystem, (fs) => fs.exists(`${home}/elsewhere`)),
+      );
+      expect(created).toBe(false);
+    }).pipe(Effect.scoped),
   );
 
   it.effect(
@@ -479,32 +520,34 @@ describe("switching plugins in pico.toml", () => {
       }),
     );
 
-  it.effect(
-    "refuses, and keeps the link and the file, when reading a link fails for another reason",
-    () =>
-      Effect.gen(function* () {
-        const home = yield* tempHome;
-        const before = `[plugins."${P}"]\nenabled = true\n`;
-        yield* writeFile(`${home}/dotfiles/real.toml`, before);
-        yield* withFs(
-          Effect.gen(function* () {
-            const fs = yield* FileSystem.FileSystem;
-            yield* fs.makeDirectory(`${home}/user`, { recursive: true });
-            yield* fs.symlink("../dotfiles/real.toml", tomlFile(home));
-          }),
-        );
-        const switching = yield* switchingFor(home, (fs) => ({
-          ...fs,
-          readLink: () => denied("readLink"),
-        }));
-        const answer = yield* refusal(switching.switch({ [P]: false }));
-        expect(answer).toContain("operation not permitted");
-        const link = yield* withFs(
-          Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readLink(tomlFile(home))),
-        );
-        expect(link).toBe("../dotfiles/real.toml");
-        expect(yield* readText(`${home}/dotfiles/real.toml`)).toBe(before);
-      }).pipe(Effect.scoped),
+  it.effect("refuses, and keeps the file, when resolving the file fails for another reason", () =>
+    Effect.gen(function* () {
+      const home = yield* tempHome;
+      yield* writeToml(home, "# c\n");
+      const switching = yield* switchingFor(home, (fs) => ({
+        ...fs,
+        realPath: () => denied("realPath"),
+      }));
+      const answer = yield* refusal(switching.switch({ [P]: false }));
+      expect(answer).toContain("operation not permitted");
+      expect(yield* readText(tomlFile(home))).toBe("# c\n");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("refuses, and creates nothing, when the link of a missing file cannot be read", () =>
+    Effect.gen(function* () {
+      const home = yield* tempHome;
+      const switching = yield* switchingFor(home, (fs) => ({
+        ...fs,
+        readLink: () => denied("readLink"),
+      }));
+      const answer = yield* refusal(switching.switch({ [P]: false }));
+      expect(answer).toContain("operation not permitted");
+      const created = yield* withFs(
+        Effect.flatMap(FileSystem.FileSystem, (fs) => fs.exists(tomlFile(home))),
+      );
+      expect(created).toBe(false);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("refuses, and leaves the file as it was, when its mode cannot be read", () =>

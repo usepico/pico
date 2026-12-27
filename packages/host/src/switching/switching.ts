@@ -34,13 +34,7 @@ export interface Switching {
   ) => Effect.Effect<void, SwitchRefused>;
 }
 
-const maxLinks = 40;
-
 const isNotFound = (error: PlatformError.PlatformError) => error.reason._tag === "NotFound";
-
-// readlink answers EINVAL for a path that exists and is not a link; the platform layer reports it as Unknown.
-const isNotALink = (error: PlatformError.PlatformError) =>
-  isNotFound(error) || (error.reason.cause as { code?: unknown } | undefined)?.code === "EINVAL";
 
 // Two calls at once each read the file after the other's rename.
 const oneAtATime = Semaphore.makeUnsafe(1);
@@ -54,19 +48,29 @@ export const switching = (home: string, report: Report["Service"]) =>
     const failedToWrite = (error: { readonly message: string }) =>
       refuse(`failed to write ${file}: ${error.message}`);
 
-    // The file a write must change: the end of the chain of links, which may not exist yet.
-    const targetOf = Effect.gen(function* () {
-      let target = file;
-      for (let hops = 0; hops < maxLinks; hops++) {
-        const link = yield* fs.readLink(target).pipe(
-          Effect.asSome,
-          Effect.catchIf(isNotALink, () => Effect.succeed(Option.none<string>())),
-          Effect.catch((error) => refuse(`failed to read ${file}: ${error.message}`)),
-        );
-        if (Option.isNone(link)) return target;
-        target = path.resolve(path.dirname(target), link.value);
+    const readFailed = (error: { readonly message: string }) =>
+      refuse(`failed to read ${file}: ${error.message}`);
+
+    // The file a write must change, as the system resolves it, with its mode and bytes. Without a pico.toml it is a new file.
+    const currentFile = Effect.gen(function* () {
+      const real = yield* fs.realPath(file).pipe(
+        Effect.asSome,
+        Effect.catchIf(isNotFound, () => Effect.succeed(Option.none<string>())),
+        Effect.catch(readFailed),
+      );
+      if (Option.isSome(real)) {
+        const info = yield* fs.stat(real.value).pipe(Effect.catch(readFailed));
+        const bytes = yield* fs.readFile(real.value).pipe(Effect.catch(readFailed));
+        return { path: real.value, mode: info.mode & 0o7777, bytes };
       }
-      return yield* refuse(`failed to write ${file}: too many levels of symbolic links`);
+      const link = yield* fs.readLink(file).pipe(
+        Effect.asSome,
+        Effect.catchIf(isNotFound, () => Effect.succeed(Option.none<string>())),
+        Effect.catch(readFailed),
+      );
+      if (Option.isSome(link))
+        return yield* refuse(`${file} is a link to a file that does not exist`);
+      return { path: file, mode: 0o600, bytes: new Uint8Array() };
     });
 
     const apply = (changes: Readonly<Record<string, boolean>>) =>
@@ -78,18 +82,10 @@ export const switching = (home: string, report: Report["Service"]) =>
           return yield* refuse(
             `no plugin has the package ${unknown.map((pkg) => `"${pkg}"`).join(", ")}`,
           );
-        const target = yield* targetOf;
-        const stat = yield* fs.stat(target).pipe(
-          Effect.asSome,
-          Effect.catchIf(isNotFound, () => Effect.succeed(Option.none<FileSystem.File.Info>())),
-          Effect.catch((error) => refuse(`failed to read ${file}: ${error.message}`)),
-        );
-        const bytes = yield* fs.readFile(target).pipe(
-          Effect.catchIf(isNotFound, () => Effect.succeed(new Uint8Array())),
-          Effect.catch((error) => refuse(`failed to read ${file}: ${error.message}`)),
-        );
+        const current = yield* currentFile;
         const decoded = yield* Effect.try({
-          try: () => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
+          try: () =>
+            new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(current.bytes),
           catch: () => new SwitchRefused({ message: `${file} is not valid UTF-8` }),
         });
         const raw = Toml.parse(decoded);
@@ -105,7 +101,7 @@ export const switching = (home: string, report: Report["Service"]) =>
           );
         if (edited.success === decoded) return;
         const out = new TextEncoder().encode(edited.success);
-        const mode = Option.isSome(stat) ? stat.value.mode & 0o7777 : 0o600;
+        const { path: target, mode } = current;
         const partial = `${path.dirname(target)}/.${path.basename(target)}.${crypto.randomUUID()}.tmp`;
         yield* Effect.gen(function* () {
           yield* fs.makeDirectory(path.dirname(target), { recursive: true });

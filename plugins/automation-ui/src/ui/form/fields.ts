@@ -61,19 +61,20 @@ const isChoice = (value: Json | undefined): value is string | number =>
   typeof value === "string" || (typeof value === "number" && Number.isFinite(value));
 
 // The values an enum, a const, or a union of them lists, or null when the schema lists none.
-const listed = (schema: Json | undefined): ReadonlyArray<Json | undefined> | null => {
-  if (!isNode(schema)) return null;
+const listed = (given: Json | undefined, root: Node): ReadonlyArray<Json | undefined> | null => {
+  if (!isNode(given)) return null;
+  const schema = resolve(given, root);
   const { anyOf } = schema;
   if (Array.isArray(schema["enum"])) return schema["enum"];
   if (schema["const"] !== undefined) return [schema["const"]];
   if (!Array.isArray(anyOf)) return null;
-  const members = anyOf.map(listed);
+  const members = anyOf.map((member) => listed(member, root));
   return members.every((member) => member !== null) ? members.flat() : null;
 };
 
-const kindOf = (schema: Node): Pick<Field, "kind" | "options"> => {
+const kindOf = (schema: Node, root: Node): Pick<Field, "kind" | "options"> => {
   const { type, anyOf } = schema;
-  const values = listed(schema);
+  const values = listed(schema, root);
   if (values !== null && values.length > 0 && values.every(isChoice))
     return { kind: "enum", options: values.map(choiceOf) };
   if (type === "string" || type === "boolean" || type === "integer" || type === "number")
@@ -120,7 +121,7 @@ export const fieldsOf = (
         name,
         required: required.includes(name),
         description: described(schema),
-        ...kindOf(schema),
+        ...kindOf(schema, payload),
       };
     }),
   };

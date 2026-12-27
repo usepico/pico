@@ -34,6 +34,13 @@ export class Registry extends Query.StreamService<Registry>()("pico/automation-u
   idleTimeToLive,
 }) {}
 
+// What Registry says, held back while a press is under way, for the notice that pico is away. The notice
+// can move rows, so it waits for the release; Start and Stop go by Registry itself.
+export class Notice extends Query.StreamService<Notice>()("pico/automation-ui/Notice", {
+  success: Link,
+  idleTimeToLive,
+}) {}
+
 export class Overviews extends Query.StreamService<Overviews>()("pico/automation-ui/Overviews", {
   success: actions.overview.output,
   error: Schema.String,
@@ -94,6 +101,21 @@ const polled = (daemon: Context.Service.Shape<typeof Daemon>) => (state: Polled)
     return listed.failure._tag === "Offline" ? away(state) : { ...state, link };
   });
 
+const noticeLayer = Notice.toLayer(
+  Effect.sync(
+    () => () =>
+      Registry.changes({}).pipe(
+        Stream.filterMap((result) =>
+          Option.match(AsyncResult.value(result), {
+            onNone: () => Result.failVoid,
+            onSome: Result.succeed,
+          }),
+        ),
+        whilePressed,
+      ),
+  ),
+);
+
 const sources = Layer.mergeAll(
   Registry.toLayer(
     Daemon.useSync(
@@ -136,39 +158,42 @@ const sources = Layer.mergeAll(
   ),
 );
 
-export const queries = Lines.toLayer(
-  Daemon.useSync(
-    (daemon) =>
-      ({ execution }) =>
-        Stream.unwrap(
-          Effect.sync(() => {
-            // The lines held so far, which each connection goes on from.
-            const held = { lines: new Array<Line>() };
-            const follow = () =>
-              daemon.subscribe(actions.tail, { execution, after: lastSeq(held.lines) }).pipe(
-                Stream.map((items) => {
-                  const fresh = items.filter(({ seq }) => seq > lastSeq(held.lines));
-                  if (fresh.length > 0) held.lines = [...held.lines, ...fresh];
-                  return held.lines;
-                }),
+export const queries = Layer.mergeAll(
+  noticeLayer,
+  Lines.toLayer(
+    Daemon.useSync(
+      (daemon) =>
+        ({ execution }) =>
+          Stream.unwrap(
+            Effect.sync(() => {
+              // The lines held so far, which each connection goes on from.
+              const held = { lines: new Array<Line>() };
+              const follow = () =>
+                daemon.subscribe(actions.tail, { execution, after: lastSeq(held.lines) }).pipe(
+                  Stream.map((items) => {
+                    const fresh = items.filter(({ seq }) => seq > lastSeq(held.lines));
+                    if (fresh.length > 0) held.lines = [...held.lines, ...fresh];
+                    return held.lines;
+                  }),
+                );
+              // A connection that is lost ends the subscription, and the one after it goes on from the last line held,
+              // so that pico does not send the lines again.
+              return Registry.changes({}).pipe(
+                Stream.filterMap((result) =>
+                  Option.match(AsyncResult.value(result), {
+                    onNone: () => Result.failVoid,
+                    onSome: Result.succeed,
+                  }),
+                ),
+                Stream.map(({ connected }) => connected),
+                Stream.changes,
+                Stream.switchMap((connected) => (connected ? follow() : Stream.empty)),
+                Stream.mapError(failedText),
+                whilePressed,
               );
-            // A connection that is lost ends the subscription, and the one after it goes on from the last line held,
-            // so that pico does not send the lines again.
-            return Registry.changes({}).pipe(
-              Stream.filterMap((result) =>
-                Option.match(AsyncResult.value(result), {
-                  onNone: () => Result.failVoid,
-                  onSome: Result.succeed,
-                }),
-              ),
-              Stream.map(({ connected }) => connected),
-              Stream.changes,
-              Stream.switchMap((connected) => (connected ? follow() : Stream.empty)),
-              Stream.mapError(failedText),
-              whilePressed,
-            );
-          }),
-        ),
+            }),
+          ),
+    ),
   ),
 ).pipe(Layer.provideMerge(sources));
 

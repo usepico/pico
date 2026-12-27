@@ -11,7 +11,7 @@ import { AutomationPage, ExecutionPage } from "../../api.ts";
 import styles from "../automation.module.css";
 import { type Period, ticks } from "../clock.ts";
 import { away, isConnected } from "../connection.ts";
-import { Followed, Lines, Overviews, Registry } from "../data.ts";
+import { Followed, Lines, Notice, Overviews, Registry } from "../data.ts";
 import { words } from "../marks.ts";
 import { callout, header } from "./calls.ts";
 import { commands, GiveBack, Interrupt } from "./commands.ts";
@@ -62,6 +62,7 @@ export const ExecutionView = Html.component({
   message: Message,
   queries: {
     registry: { query: Registry, args: () => ({}) },
+    notice: { query: Notice, args: () => ({}) },
     overviews: { query: Overviews, args: () => ({}) },
     followed: { query: Followed, args: ({ props }) => ({ execution: props.execution }) },
     lines: { query: Lines, args: ({ props }) => ({ execution: props.execution }) },
@@ -220,7 +221,7 @@ export const ExecutionView = Html.component({
     view: (h, model) =>
       h.div.class(styles.scroll).children(
         h.div.class(styles.page).children(
-          away(h, h.queries.registry),
+          away(h, h.queries.notice),
           AsyncResult.match(h.queries.followed, {
             onInitial: () => h.p.class(styles.muted).children("Loading…"),
             onFailure: () =>

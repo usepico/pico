@@ -286,6 +286,11 @@
   container-type: inline-size;
 }
 
+/* The desktop's tab has 12px of its own, so the content starts 26px from the Panel's edge there as on the phone. */
+:global(.pico-tab) .page {
+  padding-inline: 14px;
+}
+
 .title {
   display: flex;
   align-items: flex-start;
@@ -747,6 +752,10 @@
 @container (max-width: 560px) {
   .page {
     padding-inline: 18px;
+  }
+
+  :global(.pico-tab) .page {
+    padding-inline: 6px;
   }
 
   .when {

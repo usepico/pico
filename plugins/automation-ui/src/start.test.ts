@@ -229,11 +229,13 @@ describe("the form that starts an execution", () => {
                     ],
                   },
                   kind: { $ref: "#/$defs/Kind" },
+                  either: { anyOf: [{ $ref: "#/$defs/Kind" }, { $ref: "#/$defs/Other" }] },
                   nested: { type: "object" },
                 },
                 required: ["count"],
               },
               Kind: { type: "string", enum: ["a", "b"] },
+              Other: { const: "c", type: "string" },
             },
           },
         };
@@ -244,6 +246,7 @@ describe("the form that starts an execution", () => {
         yield* page.click(page.all("button").findLast((button) => button.textContent === "Start"));
         expect(page.alerts()).toStrictEqual(["Please enter a number.", "Please enter valid JSON."]);
         expect(field(page, "kind")?.getAttribute("role")).toBe("radiogroup");
+        expect(field(page, "either")?.getAttribute("role")).toBe("radiogroup");
         yield* page.type(field(page, "count"), "2.5");
         yield* page.type(field(page, "nested"), '{"a": 1}');
         yield* page.click(page.all("button").findLast((button) => button.textContent === "Start"));

@@ -237,4 +237,42 @@ describe("the page of an automation", () => {
         expect(rows()).toHaveLength(3);
       }).pipe(Effect.scoped),
   );
+  it.effect(
+    "keeps holding while the button is still down after ten seconds, and shows what came at a move with no button down",
+    () =>
+      Effect.gen(function* () {
+        const { page, pico } = yield* open([run(1), run(2)]);
+        const rows = () => page.all("ol > li > button");
+        const hand = { ...run(0), id: "01HAND" };
+        const target = rows()[0] as HTMLElement;
+        target.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+        yield* pico.executions(name, [hand, run(1), run(2)] as never);
+        yield* wait("10 seconds");
+        const move = (buttons: number) =>
+          Effect.suspend(() => {
+            target.dispatchEvent(
+              Object.assign(new Event("pointermove", { bubbles: true }), { buttons }),
+            );
+            return wait("1 second");
+          });
+        yield* move(1);
+        expect(rows()).toHaveLength(2);
+        yield* move(0);
+        expect(rows()).toHaveLength(3);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("holds the notice that pico is away while a press is under way", () =>
+    Effect.gen(function* () {
+      const { page, pico } = yield* open([run(1)]);
+      const target = page.all("ol > li > button")[0] as HTMLElement;
+      target.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      pico.state.connected = false;
+      yield* wait("3 seconds");
+      expect(page.text()).not.toContain("pico is not connected");
+      target.dispatchEvent(new Event("click", { bubbles: true }));
+      yield* wait("1 second");
+      expect(page.text()).toContain("pico is not connected");
+    }).pipe(Effect.scoped),
+  );
 });

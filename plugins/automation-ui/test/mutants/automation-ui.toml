@@ -616,3 +616,33 @@ file = 'plugins/automation-ui/src/ui/execution/log.ts'
 find = '''lines[Math.max(start, to - drawnMost)]'''
 replace = '''lines[start]'''
 catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "never draws more than 2,000 lines however often earlier lines are asked for, and the same for newer ones" }
+
+[[mutant]]
+id = 'automation-ui: a move with no button down does not end a press'
+file = 'plugins/automation-ui/src/ui/press.ts'
+find = 'window.addEventListener("pointermove", moved, true);'
+replace = 'void 0;'
+catcher = { test = 'plugins/automation-ui/src/automation-page.test.ts', title = "keeps holding while the button is still down after ten seconds, and shows what came at a move with no button down" }
+
+[[mutant]]
+id = 'automation-ui: the notice that pico is away moves rows during a press'
+file = 'plugins/automation-ui/src/ui/data.ts'
+find = '''        whilePressed,
+      ),
+  ),
+);
+
+const sources'''
+replace = '''      ),
+  ),
+);
+
+const sources'''
+catcher = { test = 'plugins/automation-ui/src/automation-page.test.ts', title = "holds the notice that pico is away while a press is under way" }
+
+[[mutant]]
+id = 'automation-ui: a union of named literals is a JSON field'
+file = 'plugins/automation-ui/src/ui/form/fields.ts'
+find = 'const schema = resolve(given, root);'
+replace = 'const schema = given;'
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "makes a field for each property whatever $ref and Effect's number make of the schema, and one JSON field for a payload that is no object" }

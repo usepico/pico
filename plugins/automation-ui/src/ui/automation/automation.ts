@@ -12,7 +12,7 @@ import { AutomationPage, ExecutionPage } from "../../api.ts";
 import styles from "../automation.module.css";
 import { type Period, ticks } from "../clock.ts";
 import { away, isAway, isConnected } from "../connection.ts";
-import { Executions, Overviews, Registry } from "../data.ts";
+import { Executions, Notice, Overviews, Registry } from "../data.ts";
 import { executionsView } from "./executions.ts";
 import { BarRef, Form, Message, StartRef, type H } from "./message.ts";
 import { StartForm } from "../form/form.ts";
@@ -40,6 +40,7 @@ export const AutomationView = Html.component({
   message: Message,
   queries: {
     registry: { query: Registry, args: () => ({}) },
+    notice: { query: Notice, args: () => ({}) },
     overviews: { query: Overviews, args: () => ({}) },
     executions: { query: Executions, args: ({ props }) => ({ automation: props.automation }) },
   },
@@ -117,7 +118,7 @@ export const AutomationView = Html.component({
     );
     return h.div.class(styles.scroll).children(
       h.div.class(styles.page).children(
-        away(h, link),
+        away(h, h.queries.notice),
         h.header.class(styles.title).children(
           h.div.children(
             h.h2.children(h.span.children(`${pluginOf(automation)}/`), shortName(automation)),

@@ -173,3 +173,10 @@ file = 'plugins/settings-tools/src/model-text.ts'
 find = '...(row.needsRestart ? ["The saved value applies when pico restarts."] : []),'
 replace = ''
 catcher = { test = 'plugins/settings-tools/src/list.test.ts', title = 'says that a saved value waits for a restart, and why a stored value is not used, and nothing else' }
+
+[[mutant]]
+id = 'settings-tools: the listing leaves out its last setting'
+file = 'plugins/settings-tools/src/model-text.ts'
+find = 'rows.map(settingText).join("\n\n")'
+replace = 'rows.slice(0, -1).map(settingText).join("\n\n")'
+catcher = { test = 'plugins/settings-tools/src/list.test.ts', title = 'lists the settings of every plugin that is on, in order' }

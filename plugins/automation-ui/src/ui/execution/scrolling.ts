@@ -71,7 +71,11 @@ export const LogScroll = Mount.makeStream(
             const atEnd = () => log.scrollHeight - log.scrollTop - log.clientHeight < slack;
             // Whether the log was at its end when the user last scrolled.
             const was = { atEnd: true, following: follows() };
+            // Whether the next scroll event is the box going back to its line, which is no wish to follow.
+            const put = { back: false };
             const onScroll = () => {
+              const back = put.back;
+              put.back = false;
               was.atEnd = atEnd();
               remember();
               if (follows() && !atEnd())
@@ -80,7 +84,7 @@ export const LogScroll = Mount.makeStream(
                   first: seqOf(log.firstElementChild),
                   last: seqOf(log.lastElementChild),
                 });
-              if (!follows() && atEnd()) Queue.offerUnsafe(queue, { _tag: "End" });
+              if (!follows() && atEnd() && !back) Queue.offerUnsafe(queue, { _tag: "End" });
             };
             const onFocus = () =>
               Queue.offerUnsafe(queue, { _tag: "Focused", seq: seqOf(topRow(log) ?? null) });
@@ -92,7 +96,11 @@ export const LogScroll = Mount.makeStream(
                 }
               } else {
                 const row = log.querySelector<HTMLElement>(`[data-seq="${held.seq}"]`);
-                if (row !== null) log.scrollTop = row.offsetTop - held.offset;
+                const top = row === null ? log.scrollTop : row.offsetTop - held.offset;
+                if (Math.abs(top - log.scrollTop) >= 1) {
+                  put.back = true;
+                  log.scrollTop = top;
+                }
               }
               was.following = follows();
               reveal();

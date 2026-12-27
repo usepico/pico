@@ -333,40 +333,42 @@ export default { ...quiet, api: { ...quiet.api, name: "me/loud" }, setup: (s: ne
 });
 
 describe("the plugin named as loading", () => {
-  it.live(
-    "is none once its own module and setup have ended, whatever a started handler does later",
-    () =>
-      Effect.gen(function* () {
-        const home = yield* tempHome;
-        yield* plugin(home, "good");
-        yield* plugin(home, "orphan", {
-          "package.json": manifest("@me/orphan"),
-          "index.ts": `import quiet from "${fixture("plugin-quiet")}/src/index.ts";
+  for (const kind of ["orphan", "good"] as const)
+    it.live(
+      `is none once its own module and setup have ended, whatever a started handler does later, for a plugin that ${kind === "orphan" ? "never sets up" : "sets up"}`,
+      () =>
+        Effect.gen(function* () {
+          const home = yield* tempHome;
+          if (kind === "good") yield* plugin(home, "good");
+          else
+            yield* plugin(home, "orphan", {
+              "package.json": manifest("@me/orphan"),
+              "index.ts": `import quiet from "${fixture("plugin-quiet")}/src/index.ts";
 export default { ...quiet, api: { ...quiet.api, name: "me/orphan" }, requires: [{ name: "me/nothing" }] };
 `,
-        });
-        let atStarted: typeof Written.Type | undefined;
-        const killer = Plugin.define(Plugin.api("test/killer", {}), {
-          requires: [KernelApi],
-          setup: () =>
-            Hooks.on(
-              KernelApi.hooks.started,
-              () =>
-                Effect.gen(function* () {
-                  atStarted = yield* written(home);
-                  exitedWith(0);
-                }),
-              { stage: "extend" },
-            ),
-        });
-        process.exitCode = 0;
-        yield* start(home, "77", [{ package: "@acme/killer", definition: killer }]);
-        expect(process.exitCode).toBe(0);
-        expect(atStarted).toStrictEqual({ loading: null, off: [] });
-        expect(yield* written(home)).toStrictEqual({ loading: null, off: [] });
-      }).pipe(Effect.scoped),
-    30_000,
-  );
+            });
+          let atStarted: typeof Written.Type | undefined;
+          const killer = Plugin.define(Plugin.api("test/killer", {}), {
+            requires: [KernelApi],
+            setup: () =>
+              Hooks.on(
+                KernelApi.hooks.started,
+                () =>
+                  Effect.gen(function* () {
+                    atStarted = yield* written(home);
+                    exitedWith(0);
+                  }),
+                { stage: "extend" },
+              ),
+          });
+          process.exitCode = 0;
+          yield* start(home, "77", [{ package: "@acme/killer", definition: killer }]);
+          expect(process.exitCode).toBe(0);
+          expect(atStarted).toStrictEqual({ loading: null, off: [] });
+          expect(yield* written(home)).toStrictEqual({ loading: null, off: [] });
+        }).pipe(Effect.scoped),
+      30_000,
+    );
 
   it.live(
     "stays the plugin that is loading when the setup of one that timed out ends late",

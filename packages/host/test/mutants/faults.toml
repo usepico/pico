@@ -121,7 +121,7 @@ Effect.ensuring(faults.done(pkg)),
           Effect.map((definition) => ({
 '''
 replace = 'Effect.map((definition) => ({'
-catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none once its own module and setup have ended, whatever a started handler does later" }
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none once its own module and setup have ended, whatever a started handler does later, for a plugin that never sets up" }
 
 [[mutant]]
 id = 'host: the setup phase keeps naming its plugin once the setup has ended'
@@ -132,7 +132,7 @@ definition.setup(settings)).pipe(
               ),
 '''
 replace = 'definition.setup(settings)),'
-catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none once its own module and setup have ended, whatever a started handler does later" }
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none once its own module and setup have ended, whatever a started handler does later, for a plugin that sets up" }
 
 [[mutant]]
 id = 'host: a late end of a setup clears the plugin that loads now'

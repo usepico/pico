@@ -99,8 +99,8 @@ describe("pico/unread when a session is deleted", () => {
         let armed = false;
         const slow: typeof transcript = {
           ...transcript,
-          setup: (settings) =>
-            Effect.map(transcript.setup(settings), (handlers) => ({
+          setup: () =>
+            Effect.map(transcript.setup(), (handlers) => ({
               ...handlers,
               read: {
                 run: (request, call) =>

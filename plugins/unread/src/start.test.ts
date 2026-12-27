@@ -111,8 +111,8 @@ describe("pico/unread when it starts", () => {
         let failures = 2;
         const flaky: typeof transcript = {
           ...transcript,
-          setup: (settings) =>
-            Effect.map(transcript.setup(settings), (handlers) => ({
+          setup: () =>
+            Effect.map(transcript.setup(), (handlers) => ({
               ...handlers,
               head: {
                 run: (request, call) =>
@@ -147,8 +147,8 @@ describe("pico/unread when it starts", () => {
       Effect.gen(function* () {
         const unreadable: typeof transcript = {
           ...transcript,
-          setup: (settings) =>
-            Effect.map(transcript.setup(settings), (handlers) => ({
+          setup: () =>
+            Effect.map(transcript.setup(), (handlers) => ({
               ...handlers,
               head: { run: () => Effect.die("head failed") },
             })),

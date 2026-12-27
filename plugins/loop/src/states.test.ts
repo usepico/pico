@@ -269,8 +269,8 @@ describe("pico/loop/states", () => {
         const held = yield* Deferred.make<void>();
         const slow: typeof transcript = {
           ...transcript,
-          setup: (settings) =>
-            Effect.map(transcript.setup(settings), (handlers) => ({
+          setup: () =>
+            Effect.map(transcript.setup(), (handlers) => ({
               ...handlers,
               newest: {
                 run: (request, call) =>
@@ -311,8 +311,8 @@ describe("pico/loop/states", () => {
       let failures = 1;
       const flaky: typeof transcript = {
         ...transcript,
-        setup: (settings) =>
-          Effect.map(transcript.setup(settings), (handlers) => ({
+        setup: () =>
+          Effect.map(transcript.setup(), (handlers) => ({
             ...handlers,
             newest: {
               run: (request, call) =>

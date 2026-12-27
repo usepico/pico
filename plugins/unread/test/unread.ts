@@ -20,7 +20,7 @@ export { tempDir } from "@usepico/kernel/testing";
 export { readAll, runEnds, until } from "@usepico/loop/testing";
 export { answer, fable, nextRequest, reply, scriptedModels, text } from "@usepico/models/testing";
 
-type Models = Pick<Kernel.Enabled, "definition" | "settings">;
+type Models = Pick<Kernel.Enabled, "definition">;
 
 export interface Options {
   readonly dir?: string;
@@ -35,7 +35,7 @@ export const asUnread = <A>(models: Models, script: Script<A>, options: Options 
   withKernel(
     [
       ["transcript", options.transcript ?? transcript],
-      ["models", models.definition, models.settings],
+      ["models", models.definition],
       ["loop", loop],
       ...(options.on === false ? [] : [["unread", unread] as const]),
     ],

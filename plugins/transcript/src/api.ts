@@ -8,6 +8,7 @@ import { Where } from "./where.ts";
 export { Entry } from "./entry.ts";
 export { Seq, SessionId } from "./ids.ts";
 
+const Limit = Schema.Int.check(Schema.isGreaterThan(0));
 const Session = Schema.Struct({ id: SessionId, cwd: Schema.String });
 const Created = Schema.TaggedStruct("Created", {});
 const Exists = Schema.TaggedStruct("Exists", {});
@@ -54,7 +55,7 @@ export const TranscriptApi = Plugin.api("pico/transcript", {
         after: Schema.optionalKey(Seq),
         before: Schema.optionalKey(Seq),
         order: Schema.optionalKey(Schema.Literals(["asc", "desc"])),
-        limit: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
+        limit: Schema.optionalKey(Limit),
         where: Schema.optionalKey(Where),
       }),
       output: Schema.Struct({ entries: Schema.Array(Entry), last: Schema.NullOr(Seq) }),
@@ -64,6 +65,16 @@ export const TranscriptApi = Plugin.api("pico/transcript", {
         "Read the oldest entry of a kind of many sessions at once, such as each session's first input. Answers them in the order of sessions and leaves out a session without such an entry or that does not exist. For one session, use read with where, order asc and limit 1.",
       input: Schema.Struct({ sessions: Schema.Array(SessionId), kind: Kind }),
       output: Schema.Array(Entry),
+    }),
+    across: Action.define({
+      description:
+        "Read the entries of one kind from every session, in seq order, each with its session's cwd. after is an exclusive seq bound; limit counts from the oldest entry after it. Answers [] when no entry of the kind follows after. A deleted session's entries are gone, so a reader that must keep what they say reads them before the delete. For one session, use read with where.",
+      input: Schema.Struct({
+        kind: Kind,
+        after: Seq,
+        limit: Schema.optionalKey(Limit),
+      }),
+      output: Schema.Array(Schema.Struct({ ...Entry.fields, cwd: Schema.String })),
     }),
     tail: Action.define({
       description:

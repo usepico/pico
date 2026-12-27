@@ -10,6 +10,7 @@ import {
   type Reply,
 } from "@usepico/models/api";
 import { SessionId } from "@usepico/transcript/api";
+import { readUsage } from "@usepico/usage/api";
 
 export { CompletionEntry, completionKind } from "./entry.ts";
 
@@ -31,6 +32,7 @@ export const CompletionApi = Plugin.api("pico/completion", {
       }),
       output: Schema.Union([...ModelsApi.actions.reply.output.members, NoSession]),
     }),
+    usage: readUsage,
   },
 });
 

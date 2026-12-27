@@ -3,9 +3,13 @@ import type * as Host from "@usepico/host";
 import type { Started } from "@usepico/page-build/page";
 import { daemonPlugin } from "./restart.ts";
 
+const daemonPackage = "@usepico/daemon";
+
+export const builtinPackages = [daemonPackage];
+
 export const builtins = (
   restart: Effect.Effect<void>,
   started: Effect.Effect<Started>,
 ): ReadonlyArray<Host.HostPlugin> => [
-  { package: "@usepico/daemon", definition: daemonPlugin(restart, started) },
+  { package: daemonPackage, definition: daemonPlugin(restart, started) },
 ];

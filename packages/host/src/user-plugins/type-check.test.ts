@@ -164,6 +164,13 @@ describe("the type check of a user's plugin", () => {
       yield* plugin(home, "scoped", { "index.ts": importing("@acme/pad/left", "me/scoped") });
       yield* plugin(home, "effects", missing("left-pad/register"));
       yield* plugin(home, "file", missing("./gone.ts"));
+      yield* plugin(home, "listed", {
+        "package.json": manifest("@me/listed").replace(
+          /\}$/u,
+          ', "dependencies": { "left-pad": "1.0.0" } }',
+        ),
+        "index.ts": importing("left-pad", "me/listed"),
+      });
       const cannotFind = (module: string) =>
         `index.ts:1:22: Cannot find module '${module}' or its corresponding type declarations. (TS2307)`;
       expect(yield* rowsOf(home)).toStrictEqual([
@@ -176,6 +183,7 @@ describe("the type check of a user's plugin", () => {
           ),
         ],
         ["@me/file", off(expect.stringMatching(/^index\.ts:1:8: .*'\.\/gone\.ts'.* \(TS\d+\)$/u))],
+        ["@me/listed", off(`${cannotFind("left-pad")}; run \`pico plugins install\``)],
         [
           "@me/plain",
           off(`${cannotFind("left-pad")}; run \`npm install left-pad\` in user/plugins/plain`),

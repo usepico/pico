@@ -226,7 +226,7 @@ catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-
 id = 'daemon: pico/daemon is missing from the builtins'
 file = 'packages/daemon/src/builtins.ts'
 find = '''
-  { package: "@usepico/daemon", definition: daemonPlugin(restart, started) },
+  { package: daemonPackage, definition: daemonPlugin(restart, started) },
 '''
 replace = ''
 catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "boots an empty home with pico's own plugins: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp" }
@@ -437,3 +437,10 @@ file = 'packages/daemon/src/plugins-off-text.ts'
 find = 'Map.groupBy(plugins, ({ reason }) => reason)'
 replace = 'Map.groupBy(plugins, ({ package: pkg }) => pkg)'
 catcher = { test = 'packages/daemon/src/plugins-off-text.test.ts', title = "names the plugins that share a reason on one line, with the reason indented below" }
+
+[[mutant]]
+id = 'daemon: the list of plugins off has one heading whatever its caller says'
+file = 'packages/daemon/src/plugins-off-text.ts'
+find = '    heading(plugins.length),'
+replace = '    isOff(plugins.length),'
+catcher = { test = 'packages/daemon/src/plugins-off-text.test.ts', title = 'takes the heading from its caller, with the same rows under it' }

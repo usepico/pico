@@ -17,6 +17,15 @@ describe("the list of plugins a problem turned off", () => {
     );
   });
 
+  it("takes the heading from its caller, with the same rows under it", () => {
+    expect(
+      pluginsOffText(
+        [{ package: "@me/a", reason: "no exports" }],
+        (count) => `${count} would be off:`,
+      ),
+    ).toBe(["1 would be off:", "  @me/a  no exports"].join("\n"));
+  });
+
   it("names the plugins that share a reason on one line, with the reason indented below", () => {
     expect(
       pluginsOffText([

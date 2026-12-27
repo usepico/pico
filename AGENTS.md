@@ -21,7 +21,6 @@ in your reply.
   that changes in place, and no code or tests for older clients, homes or data. A replacement
   migrates every caller and deletes the old path in the same PR. A home with old state is deleted
   and installed again.
-- **Only what is needed.** Add a hook, option, or feature when a real plugin needs it.
 
 ## Direct design
 

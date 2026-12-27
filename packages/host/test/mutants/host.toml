@@ -10,15 +10,15 @@ catcher = { test = 'packages/host/src/plan.test.ts', title = 'lets enabled = tru
 [[mutant]]
 id = 'host: enabled = false is ignored'
 file = 'packages/host/src/plan.ts'
-find = '  if (onOff.success.enabled === false) return chosen("disabled in pico.toml");'
-replace = ''
+find = 'return onOff.success.enabled === false ? chosen("disabled in pico.toml") : undefined;'
+replace = 'return undefined;'
 catcher = { test = 'packages/host/src/plan.test.ts', title = 'lets enabled = true start a plugin that is off by default, and enabled = false stop one that is on' }
 
 [[mutant]]
 id = 'host: a plugin that is off by default starts without a table'
 file = 'packages/host/src/plan.ts'
-find = 'if (table.enabled === undefined && !defaultEnabled)'
-replace = 'if (table.enabled === undefined && false)'
+find = 'table.enabled === undefined && !defaultEnabled ?'
+replace = 'table.enabled === undefined && false ?'
 catcher = { test = 'packages/host/src/plan.test.ts', title = 'starts each plugin enabled by default when pico.toml is empty' }
 
 [[mutant]]
@@ -649,11 +649,8 @@ catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin
 [[mutant]]
 id = 'host: a leftover key turns off a plugin that enabled = false already stopped'
 file = 'packages/host/src/plan.ts'
-find = '''
-  if (onOff.success.enabled === false) return chosen("disabled in pico.toml");
-  const unknown'''
-replace = '''
-  const unknown'''
+find = 'if (switched !== undefined) return switched;'
+replace = 'if (switched?.problem) return switched;'
 catcher = { test = 'packages/host/src/plan.test.ts', title = "reads enabled = false as the user's choice even when the table holds another key" }
 
 [[mutant]]

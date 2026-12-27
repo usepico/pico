@@ -39,8 +39,8 @@ catcher = { test = 'plugins/settings/src/save.test.ts', title = 'refuses a prope
 [[mutant]]
 id = 'settings: the owner is not asked before a save'
 file = 'plugins/settings/src/index.ts'
-find = 'return yield* checked(declared, value);'
-replace = 'return [];'
+find = 'return { problems: yield* checked(declared, value), stored: textOf(settled.stored) };'
+replace = 'return { problems: [], stored: textOf(settled.stored) };'
 catcher = { test = 'plugins/settings/src/check.test.ts', title = 'may call a plugin its owner requires, and its message comes back in Refused' }
 
 [[mutant]]
@@ -102,8 +102,8 @@ catcher = { test = 'plugins/settings/src/check.test.ts', title = "leave out a ke
 [[mutant]]
 id = 'settings: a value is stored as the caller wrote it'
 file = 'plugins/settings/src/values.ts'
-find = 'return Schema.encodeUnknownSync(schema)(decoded);'
-replace = 'return value;'
+find = 'return { stored: Schema.encodeUnknownSync(schema)(decoded.success) };'
+replace = 'return { stored: value as Schema.Json };'
 catcher = { test = 'plugins/relay/src/url.test.ts', title = 'is saved as pico keeps it, and nothing else of the address' }
 
 [[mutant]]

@@ -357,6 +357,58 @@ describe("the answer", () => {
   );
 
   it.effect(
+    "sends a second answer after a rewind hid the first, and the model reads the second",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* started(S1, dir);
+            yield* answer(models, askCall());
+            const ask = openAsk(yield* until(S1, runEnds(1)));
+            const to = (pick: string) =>
+              Actions.call(AskApi.actions.answer, {
+                session: S1,
+                ask: ask?.seq ?? (0 as never),
+                answers: [{ pick }, null, null],
+              });
+            const first = yield* to("The cheap one");
+            yield* answer(models, text("ok"));
+            yield* until(S1, runEnds(2));
+            yield* Actions.call(RewindApi.actions.to, {
+              session: S1,
+              input: first._tag === "Sent" ? first.seq : (0 as never),
+            });
+            const reopened = openAsk(yield* readAll(S1))?.seq === ask?.seq;
+            const second = yield* to("The session's");
+            const retry = yield* to("The session's");
+            const request = yield* answer(models, text("fine"));
+            yield* until(S1, runEnds(3));
+            const entries = yield* readAll(S1);
+            return {
+              first,
+              second,
+              retry,
+              reopened,
+              request,
+              closed: openAsk(entries) === null,
+            };
+          }),
+        );
+        expect(seen.reopened).toBe(true);
+        expect(seen.second._tag).toBe("Sent");
+        expect(seen.second).not.toStrictEqual(seen.first);
+        expect(seen.retry).toStrictEqual(seen.second);
+        expect(seen.closed).toBe(true);
+        const read = userTexts(seen.request.input).join("\n");
+        expect(read).toContain("→ The session's");
+        expect(read).not.toContain("→ The cheap one");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "is refused with a reason in words for an ask that was replaced, one the user went on from with a message, one a rewind hides, and an ask that does not exist, and writes nothing",
     () =>
       Effect.gen(function* () {

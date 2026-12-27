@@ -13,6 +13,7 @@ import {
   noticed,
   open,
   other,
+  session,
   pick,
   press,
   questionText,
@@ -383,6 +384,20 @@ describe("the card", () => {
       yield* list;
       yield* settled(() => cardOf(element) !== null && messageField(element) === null);
       expect(questionText(element)).toBe("Which model reviews commands?");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("gives the message field back when the entries of its session cannot be read", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const { element } = yield* open(double);
+      yield* double.commit([asking(one)]);
+      yield* settled(() => cardOf(element) !== null && messageField(element) === null);
+      yield* double.breakEntries(session);
+      yield* double.commit([noticed("[job] done")]);
+      yield* settled(() => cardOf(element) === null && messageField(element) !== null);
+      expect(cardOf(element)).toBeNull();
+      expect(messageField(element)).not.toBeNull();
     }).pipe(Effect.scoped),
   );
 

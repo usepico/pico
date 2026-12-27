@@ -49,6 +49,14 @@ export const openAsk = (entries: ReadonlyArray<Read>): OpenAsk | null => {
   return moved ? null : { seq: ask.seq, questions: ask.questions };
 };
 
+// The newest rewind after the ask, 0 when there is none. It goes into the id of the answer, so that
+// an answer a rewind hid does not stand for the answer given after it.
+export const newestRewind = (entries: ReadonlyArray<Read>, seq: number) =>
+  entries.reduce(
+    (newest, entry) => (entry.kind === rewindKind && entry.seq > seq ? entry.seq : newest),
+    0,
+  );
+
 export type Standing =
   | { readonly _tag: "Open"; readonly ask: OpenAsk }
   | { readonly _tag: "Closed"; readonly reason: (typeof refusalReasons)[number] };
@@ -56,9 +64,9 @@ export type Standing =
 // Why the ask at seq does or does not take an answer. answer is the id of the input that answers
 // it, which is there once it was answered.
 export const standing = (entries: ReadonlyArray<Read>, seq: number, answer: string): Standing => {
-  if (entries.some(({ kind, key }) => kind === "input" && key === answer))
-    return { _tag: "Closed", reason: "answered" };
   const shown = visible(entries);
+  if (shown.some(({ kind, key }) => kind === "input" && key === answer))
+    return { _tag: "Closed", reason: "answered" };
   const all = asks(shown);
   const ask = all.find((each) => each.seq === seq);
   if (ask === undefined) return { _tag: "Closed", reason: "rewound" };

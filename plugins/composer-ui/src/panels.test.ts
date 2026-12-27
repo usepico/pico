@@ -14,6 +14,7 @@ import {
   typeInto,
 } from "@usepico/composer-ui/testing";
 import { UiPlugin } from "@usepico/ui/client";
+import type { Element as DomElement } from "happy-dom";
 import { daemonDouble, show, unsent } from "../test/composer.ts";
 
 const s1 = sessionId(1);
@@ -66,8 +67,8 @@ const panel = (plugin: string, typeOf = `${plugin}/card`) => {
   });
 };
 
-const taken = (element: Element) => element.querySelector("form") === null;
-const press = (element: Element, plugin: string, label: string) =>
+const taken = (element: DomElement) => element.querySelector("form") === null;
+const press = (element: DomElement, plugin: string, label: string) =>
   click(element, `button[aria-label="${plugin} ${label}"]`);
 
 describe("panels", () => {

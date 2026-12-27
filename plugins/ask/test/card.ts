@@ -17,7 +17,7 @@ import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
 import askUi from "@usepico/ask/ui";
 import type { Element as DomElement, HTMLInputElement, Window } from "happy-dom";
 
-const session = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1");
+export const session = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1");
 export const other = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T2");
 
 export const dom = globalThis as unknown as Window;
@@ -75,6 +75,7 @@ export const daemonDouble = Effect.gen(function* () {
   const { call, ...sends } = sendDouble();
   const answered: Array<Answered> = [];
   const replies: Array<Reply> = [];
+  const unreadable = new Set<string>();
   const daemon = Daemon.of({
     call: ((action: { readonly name: string }, input: never) => {
       if (action.name !== "pico/ask/answer")
@@ -88,7 +89,11 @@ export const daemonDouble = Effect.gen(function* () {
   const entries = Entries.of({
     of: (id) =>
       SubscriptionRef.changes(held).pipe(
-        Stream.map((all) => all.filter((each) => each.session === id)),
+        Stream.mapEffect((all) =>
+          unreadable.has(id)
+            ? Effect.fail(new Error("unreadable") as never)
+            : Effect.succeed(all.filter((each) => each.session === id)),
+        ),
       ),
     latest: () => Stream.die("the card reads no latest entry"),
     load: () => Stream.die("the card loads no entry"),
@@ -98,6 +103,8 @@ export const daemonDouble = Effect.gen(function* () {
     daemon,
     entries,
     answered,
+    // The entries stream of this session fails at its next change.
+    breakEntries: (id: SessionId) => Effect.sync(() => void unreadable.add(id)),
     // The next answer the daemon gives, in place of Sent.
     replyNext: (reply: Reply) => Effect.sync(() => void replies.push(reply)),
     commit: (committed: ReadonlyArray<Entry>) =>

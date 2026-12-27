@@ -29,7 +29,7 @@ export const Watch = Mount.makeStream(
         keepOnly(session, ask?.seq ?? null, newest);
         return Message.Opened({ ask, stored: ask === null ? null : load(session, ask.seq) });
       }),
-      Stream.catch(() => Stream.empty),
+      Stream.catch(() => Stream.make(Message.Opened({ ask: null, stored: null }))),
     ),
 );
 

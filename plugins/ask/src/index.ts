@@ -11,7 +11,7 @@ import { type Entry, Seq, type SessionId, TranscriptApi } from "@usepico/transcr
 import { AbsolutePath, UiApi } from "@usepico/ui/api";
 import { newUlid } from "@usepico/ulid";
 import { AskApi, AskData, askKind, type Question } from "./api.ts";
-import { kindsRead, openAsk, standing } from "./open.ts";
+import { kindsRead, newestRewind, openAsk, standing } from "./open.ts";
 import { answerInvalid, answerMessage, asked, invalid, refusals } from "./text.ts";
 
 // scripts/release.ts writes ui.js beside this file, for the phone app.
@@ -67,11 +67,11 @@ const problemWith = (questions: ReadonlyArray<Question>) => {
 
 const keyOf = /^(\d+):(.*)$/su;
 
-// The id of the message that answers an ask, the same for every window that answers it, so that
-// pico/loop/send writes the answer once.
-const answerId = (session: SessionId, ask: Seq) => {
+// The id of the message that answers an ask, the same for every window that answers it until a
+// rewind comes after the ask, so that pico/loop/send writes the answer once.
+const answerId = (session: SessionId, ask: Seq, rewind: number) => {
   const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-  const hash = new Bun.CryptoHasher("sha256").update(`${session}\0${ask}`).digest();
+  const hash = new Bun.CryptoHasher("sha256").update(`${session}\0${ask}\0${rewind}`).digest();
   const chars = Array.from(hash.subarray(0, 26), (byte, at) =>
     alphabet.charAt(at === 0 ? byte % 8 : byte % 32),
   );
@@ -171,8 +171,8 @@ export const ask = Plugin.define(AskApi, {
             Effect.gen(function* () {
               if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
                 return { _tag: "NoSession" } as const;
-              const id = answerId(session, seq);
               const entries = yield* entriesOf(session);
+              const id = answerId(session, seq, newestRewind(entries, seq));
               const state = standing(entries, seq, id);
               if (state._tag === "Closed") {
                 const sent = entries.find(({ kind, key }) => kind === "input" && key === id);

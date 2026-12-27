@@ -67,7 +67,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   timeout: "3 minutes",
 })("the ask card in the desktop window", (it) => {
   it.effect(
-    "takes the message field's place for three questions, keeps the picks through a reload, and sends one message that the model reads after the work before the question",
+    "takes the message field's place for three questions, keeps the picks through a reload, and sends one message that the model reads",
     () =>
       Effect.gen(function* () {
         const { home, window, conversation } = yield* start(asking(three));

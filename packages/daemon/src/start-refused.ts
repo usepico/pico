@@ -21,14 +21,17 @@ export const writeRefusal = (home: string, problems: ReadonlyArray<StartProblem>
     yield* fs.makeDirectory(`${home}/state`, { recursive: true });
     const text = yield* Schema.encodeEffect(File)({ problems });
     const partial = `${file}.${process.pid}`;
-    // The mode is set after the write, as the umask may take bits from a mode given there.
+    // The mode is given at creation, so no one can read the file before it is set, and set again after
+    // the write, as the umask may have taken bits from it.
     yield* Effect.gen(function* () {
-      yield* fs.writeFileString(partial, text);
+      yield* fs.writeFileString(partial, text, { mode: 0o600 });
       yield* fs.chmod(partial, 0o600);
       yield* fs.rename(partial, file);
     }).pipe(
       Effect.tapError(() => fs.remove(partial, { force: true }).pipe(Effect.ignore)),
-      Effect.catch(() => Effect.andThen(fs.writeFileString(file, text), fs.chmod(file, 0o600))),
+      Effect.catch(() =>
+        Effect.andThen(fs.writeFileString(file, text, { mode: 0o600 }), fs.chmod(file, 0o600)),
+      ),
     );
   }).pipe(Effect.ignore({ log: true }));
 

@@ -403,8 +403,14 @@ catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = '
 [[mutant]]
 id = 'daemon: a newer refusal is not written in place when the state directory takes no new file'
 file = 'packages/daemon/src/start-refused.ts'
-find = 'Effect.catch(() => Effect.andThen(fs.writeFileString(file, text), fs.chmod(file, 0o600))),'
-replace = 'Effect.catch(() => Effect.void),'
+find = '''
+      Effect.catch(() =>
+        Effect.andThen(fs.writeFileString(file, text, { mode: 0o600 }), fs.chmod(file, 0o600)),
+      ),
+'''
+replace = '''
+      Effect.catch(() => Effect.void),
+'''
 catcher = { test = 'packages/daemon/src/start-refused.test.ts', title = "replace an older refusal even when the state directory takes no new file" }
 
 [[mutant]]

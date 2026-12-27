@@ -312,7 +312,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         expect(yield* panels(window)).toStrictEqual([["acme/todo/list *"], []]);
 
         expect(yield* promise(() => close.count())).toBe(2);
-        yield* promise(() => panel(window, 0).hover());
+        yield* promise(() => panel(window, 0).locator(".dv-tabs-and-actions-container").hover());
         yield* promise(() => close.first().click());
         yield* settled(panels(window), (shown) => shown.length === 1);
         expect(yield* panels(window)).toStrictEqual([[]]);

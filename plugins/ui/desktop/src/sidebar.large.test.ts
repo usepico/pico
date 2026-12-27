@@ -70,9 +70,9 @@ const dragEdge = (window: Window, to: number) =>
   Effect.flatMap(boxOf(sidebar(window)), ({ x, y, width, height }) =>
     promise(async () => {
       const { mouse } = window.page;
-      await mouse.move(x + width, y + height / 2);
+      await mouse.move(x + width + 4, y + height / 2);
       await mouse.down();
-      await mouse.move(to, y + height / 2, { steps: 10 });
+      await mouse.move(to + 4, y + height / 2, { steps: 10 });
       await mouse.up();
     }),
   );
@@ -244,6 +244,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
           promise(() => close.count()),
           (n) => n === 2,
         );
+        yield* promise(() => panel(window, 1).locator(".dv-tabs-and-actions-container").hover());
         yield* promise(() => close.last().click());
         yield* settled(panels(window), (all) => all.length === 1);
         expect(yield* panels(window)).toStrictEqual(one);

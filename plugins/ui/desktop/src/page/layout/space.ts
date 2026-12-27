@@ -12,7 +12,7 @@ import { element } from "@usepico/ui-page/element";
 import type { TabRoots } from "@usepico/ui-page/roots";
 import { decodeTab, identityOf, type Tab } from "@usepico/ui-page/tab";
 import { icon } from "./icons.ts";
-import { hidSidebar, sidebarComponent, sidebarContent } from "./sidebar.ts";
+import { hidSidebar, showedSidebar, sidebarComponent, sidebarContent } from "./sidebar.ts";
 
 // A Space is a dockview of Panels, which dockview calls groups, each holding tabs, which it calls
 // panels. A tab's dockview panel id is the tab's id and its params are the tab.
@@ -92,6 +92,7 @@ export const makeSpace = ({
 }): Space => {
   // Shown until the Spaces are shown, so that dockview lays it out at its real size.
   const holder = element("div", "pico-space-dock");
+  holder.classList.toggle("pico-no-sidebar", saved === undefined || !showedSidebar(saved.dock));
   parent.append(holder);
   const space: Space = {
     id,

@@ -26,14 +26,18 @@ const nameField = HtmlLocator.role("textbox", { name: "This phone's name, as pic
 const button = (name: string) => HtmlLocator.role("button", { name });
 const alert = HtmlLocator.role("alert");
 
-const alone = HtmlScene.make(PairPage, { alone: true, deviceName: "test phone" }).pipe(
+const alone = HtmlScene.make(PairPage, {
+  alone: true,
+  deviceName: "test phone",
+  detour: false,
+}).pipe(
   Effect.map((scene) =>
     scene.loaded("pico", { _tag: "None" }).loaded("asked", { nth: 0, link: null }),
   ),
 );
 
 const over = (pico: "Paired" | "Unpaired" | "HomeFile") =>
-  HtmlScene.make(PairPage, { alone: false, deviceName: "test phone" }).pipe(
+  HtmlScene.make(PairPage, { alone: false, deviceName: "test phone", detour: false }).pipe(
     Effect.map((scene) =>
       scene.loaded("pico", { _tag: pico }).loaded("asked", { nth: 0, link: null }),
     ),

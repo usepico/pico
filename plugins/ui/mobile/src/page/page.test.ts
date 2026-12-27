@@ -29,3 +29,17 @@ it.effect(
     }),
   20_000,
 );
+
+it.effect(
+  "starts the app's own page, which has the pairing page and says why it is disconnected, while the phone has no native app behind it",
+  () =>
+    Effect.gen(function* () {
+      phoneDocument();
+      yield* Effect.promise(() => import("@usepico/ui-mobile/installed-page"));
+      yield* settled(() => textOf("pair") !== "");
+      expect(textOf("getting")).toContain("Getting pico ready on this phone");
+      expect(textOf("getting")).toContain("Disconnected");
+      expect(textOf("pair")).toContain("Pair this phone");
+    }),
+  20_000,
+);

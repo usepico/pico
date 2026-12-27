@@ -243,16 +243,16 @@ catcher = { test = 'plugins/ui/mobile/src/page/status.test.ts', title = "says th
 [[mutant]]
 id = "phone start: a failed start leaves an empty page"
 file = 'plugins/ui/mobile/src/page/phone.ts'
-find = 'pages.textContent = `pico could not start: ${Cause.pretty(cause)}`;'
+find = 'root.textContent = reason;'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/page.test.ts', title = "shows why the app could not start when its device database cannot open" }
 
 [[mutant]]
 id = "phone start: the theme's colors are not registered as colors"
-file = 'plugins/ui/mobile/src/page/phone.ts'
+file = 'plugins/ui/mobile/src/installed/installed.ts'
 find = '  registerColors();'
 replace = ''
-catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows only the pairing page while it has neither a home file nor a pairing" }
+catcher = { test = 'plugins/ui/mobile/src/page/installed.test.ts', title = "shows only the pairing page while it has neither a home file nor a pairing" }
 
 [[mutant]]
 id = "phone page: the app keeps nothing on the device"
@@ -661,14 +661,14 @@ id = "phone: a link that opened the app is dropped"
 file = 'plugins/ui/mobile/src/page/service/pairing.ts'
 find = '''askPairing(asked, link))'''
 replace = '''Effect.asVoid(Effect.succeed(link)))'''
-catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "puts the link that started it in the form" }
+catcher = { test = 'plugins/ui/mobile/src/page/installed.test.ts', title = "puts the link that started it in the form" }
 
 [[mutant]]
 id = "phone: the front end starts without a pico"
-file = 'plugins/ui/mobile/src/page/phone.ts'
+file = 'plugins/ui/mobile/src/installed/installed.ts'
 find = '''const alone = pico._tag === "None" || pico._tag === "Unreadable";'''
 replace = '''const alone = false;'''
-catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows only the pairing page while it has neither a home file nor a pairing" }
+catcher = { test = 'plugins/ui/mobile/src/page/installed.test.ts', title = "shows only the pairing page while it has neither a home file nor a pairing" }
 
 [[mutant]]
 id = "phone status: an unpaired phone reads as disconnected"
@@ -689,7 +689,7 @@ id = "phone bar: nothing leads to the pairing page"
 file = 'plugins/ui/mobile/src/page/stack/bar.ts'
 find = '''pair.addEventListener("click", actions.pair);'''
 replace = ''''''
-catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows the bar, why there is no pico, and the session list's page when it runs on a home file, and the way to the pairing page" }
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows the bar, why there is no pico, and the session list's page when it runs on a home file, and asks the app for its own page to pair" }
 
 [[mutant]]
 id = "phone bar: every page leads to the pairing page"
@@ -707,7 +707,7 @@ find = '''
 replace = '''
       pair: () => {},
       menu'''
-catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows the bar, why there is no pico, and the session list's page when it runs on a home file, and the way to the pairing page" }
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows the bar, why there is no pico, and the session list's page when it runs on a home file, and asks the app for its own page to pair" }
 
 [[mutant]]
 id = "phone app: a home file that went away reads as one that is damaged"
@@ -718,33 +718,10 @@ catcher = { test = 'plugins/ui/mobile/src/page/service/front-end.test.ts', title
 
 [[mutant]]
 id = "phone page: the app does not start when the phone does not tell its name"
-file = 'plugins/ui/mobile/src/page/page.ts'
+file = 'plugins/ui/mobile/src/page/shell.ts'
 find = 'Effect.orElseSucceed(() => "iPhone"),'
 replace = 'Effect.orDie,'
-catcher = { test = 'plugins/ui/mobile/src/page/page.test.ts', title = "shows why the app could not start when its device database cannot open" }
-
-[[mutant]]
-id = "phone build: the page may run any inline script"
-file = 'plugins/ui/mobile/scripts/build.ts'
-find = 'blob: ${importMap}'
-replace = "blob: 'unsafe-inline'"
-catcher = { test = 'plugins/ui/mobile/scripts/build.test.ts', title = "lets the phone's page run its import map and no other inline script" }
-
-[[mutant]]
-id = "phone build: the page has no import map"
-file = 'plugins/ui/mobile/scripts/build.ts'
-find = '''
-    ${effect.tag}
-'''
-replace = ''
-catcher = { test = 'plugins/ui/mobile/scripts/build.test.ts', title = "leaves every import of effect in the phone's page.js to the import map, whose files are beside it" }
-
-[[mutant]]
-id = "phone build: the page runs on a copy of effect of its own"
-file = 'plugins/ui/mobile/scripts/build.ts'
-find = 'plugins: [effectOfTheWindow(mobile)],'
-replace = ''
-catcher = { test = 'plugins/ui/mobile/scripts/build.test.ts', title = "leaves every import of effect in the phone's page.js to the import map, whose files are beside it" }
+catcher = { test = 'plugins/ui/mobile/src/page/page.test.ts', title = "starts the app's own page, which has the pairing page and says why it is disconnected, while the phone has no native app behind it" }
 
 [[mutant]]
 id = "mobile pages: plugins do not hear which pages there are"
@@ -764,12 +741,14 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title
 id = "mobile app: the plugins hear of no pages"
 file = 'plugins/ui/mobile/src/page/phone.ts'
 find = '''
-            requests,
-            tabs,
+                requests,
+                tabs,
+              ),
 '''
 replace = '''
-            requests,
-            Effect.runSync(shownTabs),
+                requests,
+                Effect.runSync(shownTabs),
+              ),
 '''
 catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "tells the plugins it runs which pages it has" }
 
@@ -813,3 +792,290 @@ file = 'plugins/ui/mobile/src/page/stack/pages.ts'
 find = 'titles.set(id, title);'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = 'a new session on the phone starts from the tree or the menu, is typed and sent on a page of its own, which takes no focus by itself, and an empty one goes with Back' }
+
+[[mutant]]
+id = "phone update: a page that is shown is fetched again"
+file = 'plugins/ui/mobile/src/page/service/updater.ts'
+find = 'page.id === status.shown || page.id === status.refused?.id'
+replace = 'page.id === status.refused?.id'
+catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "fetches nothing and says nothing is ready when pico runs with the page that is shown" }
+
+[[mutant]]
+id = "phone update: a refused page is tried again"
+file = 'plugins/ui/mobile/src/page/service/updater.ts'
+find = 'page.id === status.shown || page.id === status.refused?.id'
+replace = 'page.id === status.shown'
+catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "does not try a page again that the phone refused, until pico has another one" }
+
+[[mutant]]
+id = "phone update: a page that is ready is fetched again"
+file = 'plugins/ui/mobile/src/page/service/updater.ts'
+find = 'if (page.id === status.ready) return yield* ready(page.id);'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "fetches nothing again for the page that is ready, and says that it waits" }
+
+[[mutant]]
+id = "phone update: pico is not told which page it runs with"
+file = 'plugins/ui/mobile/src/page/service/updater.ts'
+find = 'yield* pages.offered(page.id);'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "fetches each file the phone does not hold, says how far it is, makes the page whole, and says that it is ready" }
+
+[[mutant]]
+id = "phone update: six files are not asked for at once"
+file = 'plugins/ui/mobile/src/page/service/updater.ts'
+find = 'const filesAtOnce = 6;'
+replace = 'const filesAtOnce = 2;'
+catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "asks for up to six files at once" }
+
+[[mutant]]
+id = "phone update: a page is used although a file failed"
+file = 'plugins/ui/mobile/src/page/service/updater.ts'
+find = '          yield* pages.put(page.id, path, file.base64);'
+replace = '          yield* Effect.ignore(pages.put(page.id, path, file.base64));'
+catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "does not make a page ready when a file does not arrive whole, and says why" }
+
+[[mutant]]
+id = "phone update: a page is made ready while another is on trial"
+file = 'plugins/ui/mobile/src/page/service/updater.ts'
+find = 'while (!(yield* pages.finish(page.id))) yield* Effect.sleep("1 second");'
+replace = 'yield* pages.finish(page.id);'
+catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "asks again each second while another page is on trial, before it says that the page is ready" }
+
+[[mutant]]
+id = "phone follow: a failed fetch is not tried again"
+file = 'plugins/ui/mobile/src/page/service/updater.ts'
+find = 'Effect.andThen(attempt(failures + 1)),'
+replace = 'Effect.andThen(Effect.void),'
+catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "tries a failed fetch again by itself after a pause that grows, while the connection lasts, and stops after it" }
+
+[[mutant]]
+id = "phone follow: the pause does not grow"
+file = 'plugins/ui/mobile/src/page/service/updater.ts'
+find = 'pauses[Math.min(failures, pauses.length - 1)]'
+replace = 'pauses[0]'
+catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "tries a failed fetch again by itself after a pause that grows, while the connection lasts, and stops after it" }
+
+[[mutant]]
+id = "phone follow: a cut connection does not start the next fetch"
+file = 'plugins/ui/mobile/src/page/service/updater.ts'
+find = 'link._tag !== "Connected" ? Stream.empty : Stream.fromEffect(attempt(0))'
+replace = 'Stream.fromEffect(attempt(0))'
+catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "starts again on the next connection after it was cut" }
+
+[[mutant]]
+id = "phone swap: the page goes before its moment"
+file = 'plugins/ui/mobile/src/page/service/updater.ts'
+find = '                yield* handover.moment;'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "waits for the moment and for what the page keeps, and needs no connection to pico" }
+
+[[mutant]]
+id = "phone swap: the page goes before what it keeps is written"
+file = 'plugins/ui/mobile/src/page/service/updater.ts'
+find = 'if (!(yield* handover.kept)) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "does not use the page when what the page keeps was not written in time, and tries at the next change" }
+
+[[mutant]]
+id = "phone swap: the page goes after a touch while it wrote what it keeps"
+file = 'plugins/ui/mobile/src/page/service/updater.ts'
+find = 'if (yield* handover.mayGo) break;'
+replace = 'break;'
+catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "waits again when the page was touched while it wrote what it keeps" }
+
+[[mutant]]
+id = "phone handover: a field that has the focus does not keep the page"
+file = 'plugins/ui/mobile/src/page/service/handover.ts'
+find = '(!touched && !holdsText())'
+replace = '!touched'
+catcher = { test = 'plugins/ui/mobile/src/page/handover.test.ts', title = "does not let the page go while a field that takes text has the focus, also after the app came back" }
+
+[[mutant]]
+id = "phone handover: a button that has the focus keeps the page"
+file = 'plugins/ui/mobile/src/page/service/handover.ts'
+find = '["button", "checkbox", "radio", "submit", "file"].includes(element.type)'
+replace = 'false'
+catcher = { test = 'plugins/ui/mobile/src/page/handover.test.ts', title = "does not let the page go while a field that takes text has the focus, also after the app came back" }
+
+[[mutant]]
+id = "phone handover: a change ends at once"
+file = 'plugins/ui/mobile/src/page/service/handover.ts'
+find = 'change: Effect.callback<void>((resume) => listen(() => resume(Effect.void))),'
+replace = 'change: Effect.void,'
+catcher = { test = 'plugins/ui/mobile/src/page/handover.test.ts', title = "ends change at the next touch or at the app leaving or coming back, and not before" }
+
+[[mutant]]
+id = "phone status: a failed fetch says nothing"
+file = 'plugins/ui/mobile/src/page/view/status.ts'
+find = 'if (progress._tag === "Failed")'
+replace = 'if (false)'
+catcher = { test = 'plugins/ui/mobile/src/page/status.test.ts', title = "says why a fetch of pico's page failed" }
+
+[[mutant]]
+id = "phone status: a refused page says nothing"
+file = 'plugins/ui/mobile/src/page/view/status.ts'
+find = 'if (refused !== null)'
+replace = 'if (false)'
+catcher = { test = 'plugins/ui/mobile/src/page/status.test.ts', title = "says that the newest page did not start, and what the phone shows instead" }
+
+[[mutant]]
+id = "phone getting: the disconnection is not said"
+file = 'plugins/ui/mobile/src/page/view/getting.ts'
+find = 'connection?._tag === "Disconnected"'
+replace = 'false'
+catcher = { test = 'plugins/ui/mobile/src/page/getting.test.ts', title = "tells in plain words that it gets pico ready, with a bar that fills and the megabytes, and keeps the bar where it was when the connection ends" }
+
+[[mutant]]
+id = "phone getting: the bar is a spinner"
+file = 'plugins/ui/mobile/src/page/view/getting.ts'
+find = '.attr("value", String(percent(bar.done, bar.total))),'
+replace = '.attr("value", "0"),'
+catcher = { test = 'plugins/ui/mobile/src/page/getting.test.ts', title = "tells in plain words that it gets pico ready, with a bar that fills and the megabytes, and keeps the bar where it was when the connection ends" }
+
+[[mutant]]
+id = "phone getting: a failed file is not named"
+file = 'plugins/ui/mobile/src/page/view/getting.ts'
+find = 'progress._tag === "Failed" && connection?._tag !== "Disconnected"'
+replace = 'false'
+catcher = { test = 'plugins/ui/mobile/src/page/getting.test.ts', title = "says which file failed, that it tries again, and that a newest page did not start" }
+
+[[mutant]]
+id = "phone getting: it shows while the app has a page"
+file = 'plugins/ui/mobile/src/page/view/getting.ts'
+find = '!update.installed'
+replace = 'false'
+catcher = { test = 'plugins/ui/mobile/src/page/getting.test.ts', title = "shows nothing when the app already has a page of pico's to show" }
+
+[[mutant]]
+id = "phone stack: a page goes before its stack is written"
+file = 'plugins/ui/mobile/src/page/service/stack-store.ts'
+find = 'Stream.filter((n) => n >= wanted),'
+replace = 'Stream.filter(() => true),'
+catcher = { test = 'plugins/ui/mobile/src/page/service/front-end.test.ts', title = "ends the wait for its stack once the latest one saved is written, so that a page can go" }
+
+[[mutant]]
+id = "phone page: the pico's plugins are not remembered for a start without it"
+file = 'plugins/ui/mobile/src/page/service/plugin-source.ts'
+find = 'const startedKey = "pico/ui/started";'
+replace = 'const startedKey = "pico/ui/other";'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "tells the plugins it runs which pages it has" }
+
+[[mutant]]
+id = "phone page: the front end runs no plugin of the page"
+file = 'plugins/ui/mobile/src/page/service/front-end.ts'
+find = 'plugins: pagePlugins({ content, importEntry, keyPrefix }),'
+replace = 'plugins: Layer.succeed(Page.PluginSource, { now: Effect.succeed([]), last: Effect.succeed([]) }),'
+catcher = { test = 'plugins/ui/mobile/src/page/service/front-end.test.ts', title = "keeps the drafts of its plugins over a reload of its page" }
+
+[[mutant]]
+id = "phone pairing: Close goes nowhere after a detour"
+file = 'plugins/ui/mobile/src/page/service/pairing.ts'
+find = 'LeavePairing.toLayer(() => Effect.ignore(shell.pages.showStored)),'
+replace = 'LeavePairing.toLayer(() => Effect.void),'
+catcher = { test = 'plugins/ui/mobile/src/page/installed.test.ts', title = "opened for a page it replaced, shows the pairing page with a way back, which goes back" }
+
+[[mutant]]
+id = "phone pairing page: Close after a detour stays on the pairing page"
+file = 'plugins/ui/mobile/src/page/view/pair.ts'
+find = ': $.props.detour'
+replace = ': false'
+catcher = { test = 'plugins/ui/mobile/src/page/installed.test.ts', title = "opened for a page it replaced, shows the pairing page with a way back, which goes back" }
+
+[[mutant]]
+id = "phone api: a pasted link loses its first letter"
+file = 'plugins/ui/mobile/src/page/api.ts'
+find = '''(link.trim())'''
+replace = '''(link.trim().slice(1))'''
+catcher = { test = 'plugins/ui/mobile/src/page/pair-page.test.ts', title = "pairs with a pasted link under the phone's name after a press on Pair, and shows the relay's host before that" }
+
+[[mutant]]
+id = "phone which-pico: an unpaired phone keeps no server id"
+file = 'plugins/ui/mobile/src/page/service/which-pico.ts'
+find = '''const next = { _tag: "Unpaired", serverId: now.serverId } as const;'''
+replace = '''const next = { _tag: "None" } as never;'''
+catcher = { test = 'plugins/ui/mobile/src/page/service/paired.test.ts', title = "says that the pico unpaired it, forgets the token but not which pico it was, and dials the relay no more, now or after a restart" }
+
+[[mutant]]
+id = "phone shell: the page may run code from a blob"
+file = 'plugins/ui/mobile/src/shell.ts'
+find = '''"script-src 'self' 'wasm-unsafe-eval'",'''
+replace = '''"script-src 'self' 'wasm-unsafe-eval' blob:",'''
+catcher = { test = 'plugins/ui/mobile/scripts/build.test.ts', title = "lets the page run its own file and no inline script, and dial a relay and a pico on this machine" }
+
+[[mutant]]
+id = "phone handover: a touch does not hold the page"
+file = 'plugins/ui/mobile/src/page/service/handover.ts'
+find = 'const touches = ["pointerdown", "touchstart", "keydown", "focusin"] as const;'
+replace = 'const touches = ["touchstart"] as const;'
+catcher = { test = 'plugins/ui/mobile/src/page/handover.test.ts', title = "lets the page go while the user has not touched it, not after a touch or a key, and again once the app has left the front and come back" }
+
+[[mutant]]
+id = "phone app: its own page does not start"
+file = 'plugins/ui/mobile/src/installed/page.ts'
+find = 'launchInstalled(nativeShell);'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/page.test.ts', title = "starts the app's own page, which has the pairing page and says why it is disconnected, while the phone has no native app behind it" }
+
+[[mutant]]
+id = "phone pages: the status of the app's pages is not read as the app writes it"
+file = 'plugins/ui/mobile/src/page/service/pages.ts'
+find = 'shown: Schema.NullOr(Schema.String),'
+replace = 'shown: Schema.String,'
+catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "is read as the app writes it, with no page shown for the page the app came with" }
+
+[[mutant]]
+id = "phone page: the app's word that a link is coming is not heard"
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = 'Effect.forkScoped(Stream.runForEach(shell.leaving, () => leave))'
+replace = 'Effect.void'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "asks the app for its own page when the app says that a link is about to replace it, once what it keeps is written" }
+
+[[mutant]]
+id = "phone update: the wait for a ready page that pico left goes on"
+file = 'plugins/ui/mobile/src/page/service/updater.ts'
+find = 'if (status.ready === null) yield* ready(null);'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "drops the wait for the page that is ready when pico runs with the page that is shown again, and with another one" }
+
+[[mutant]]
+id = "phone update: a fetch that ends early leaves the old progress"
+file = 'plugins/ui/mobile/src/page/service/updater.ts'
+find = 'return yield* progress({ _tag: "Idle" });'
+replace = 'return;'
+catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "drops the wait for the page that is ready when pico runs with the page that is shown again, and with another one" }
+
+[[mutant]]
+id = "phone page: the page says it started before its updater runs"
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = 'Effect.all([Deferred.await(linked), Deferred.await(listening)]),'
+replace = 'Effect.void,'
+catcher = { test = 'plugins/ui/mobile/src/page/update-of.test.ts', title = "fails the page, which the app refuses, when the part that takes later pages dies at its start" }
+
+[[mutant]]
+id = "phone page: a defect in the updater before the page started is ignored"
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = 'Deferred.failCause(dead, cause)'
+replace = 'Effect.void'
+catcher = { test = 'plugins/ui/mobile/src/page/update-of.test.ts', title = "fails the page, which the app refuses, when the part that takes later pages dies at its start" }
+
+[[mutant]]
+id = "phone page: a defect in the updater after the page started is ignored"
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = '? Effect.ignore(pages.failed(reasonOf(cause)))'
+replace = '? Effect.void'
+catcher = { test = 'plugins/ui/mobile/src/page/update-of.test.ts', title = "has the app refuse the page, and so show another, when that part dies after the page started" }
+
+[[mutant]]
+id = "phone page: the refusal stays on the strip after pico has the shown page"
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = 'refused: refused === undefined ? now.refused : refused,'
+replace = 'refused: now.refused,'
+catcher = { test = 'plugins/ui/mobile/src/page/update-of.test.ts', title = "stops saying that pico's newest page did not start once pico runs with the shown page again" }
+
+[[mutant]]
+id = "phone page: the last plugins of every pico share a key"
+file = 'plugins/ui/mobile/src/page/service/plugin-source.ts'
+find = 'KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, keyPrefix)'
+replace = 'yield* KeyValueStore.KeyValueStore'
+catcher = { test = 'plugins/ui/mobile/src/page/service/plugin-source.test.ts', title = "keeps each pico's last plugins apart in one device store: a start with no pico runs those kept under its own key prefix and none of another's" }

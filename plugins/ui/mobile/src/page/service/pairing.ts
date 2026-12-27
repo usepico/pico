@@ -4,6 +4,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import {
   AskPairing,
+  LeavePairing,
   Pair,
   type PairingAsk,
   PairingAsked,
@@ -22,11 +23,11 @@ export const neverAsked: Effect.Effect<Asked> = SubscriptionRef.make<PairingAsk>
 });
 
 // Shows the pairing page, with the link in its form when there is one.
-export const askPairing = (asked: Asked, link: string | null) =>
+const askPairing = (asked: Asked, link: string | null) =>
   SubscriptionRef.update(asked, ({ nth }) => ({ nth: nth + 1, link }));
 
 // The views get no credential.
-const statusOf = (pico: Pico) =>
+export const statusOf = (pico: Pico) =>
   pico._tag === "Unreadable" ? pico : ({ _tag: pico._tag } as const);
 
 export const Pairing = (shell: Shell, asked: Asked) =>
@@ -59,6 +60,7 @@ export const Pairing = (shell: Shell, asked: Asked) =>
     ),
     ScanCode.toLayer(() => Effect.map(shell.scan, (text) => text ?? null)),
     StartAgain.toLayer(() => shell.reload),
+    LeavePairing.toLayer(() => Effect.ignore(shell.pages.showStored)),
     Layer.effectDiscard(
       Effect.forkScoped(Stream.runForEach(shell.links, (link) => askPairing(asked, link))),
     ),

@@ -4,14 +4,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { naming } from "@acme/naming";
-import { UiApi } from "@usepico/ui/api";
 import type { Plugin } from "@usepico/ui-page/front-end";
 import { planRoot } from "@usepico/ui-page/roots";
-import { picoHome, startServer, writeFile } from "@usepico/ui-page/testing";
+import { picoHome, startServer } from "@usepico/ui-page/testing";
 import {
   bundles,
   deviceStore,
+  listing,
   loaded,
   notesText,
   pluginsWith,
@@ -20,23 +19,19 @@ import {
   sha256Of,
   textA,
   uiModule,
-  withUi,
 } from "../../test/plugins.ts";
+
+const todo = (text: string) => ({ plugin: "acme/todo", text });
+const notes = { plugin: "acme/notes", text: notesText };
 
 describe("the window while it loads its plugins", () => {
   it.effect("loads all listed plugins at once", () =>
     Effect.gen(function* () {
       const { home, serverDir } = yield* picoHome;
-      yield* writeFile(`${home}/todo.js`, textA);
-      yield* writeFile(`${home}/notes.js`, notesText);
-      yield* startServer(home, serverDir, [
-        withUi,
-        naming("todo", `${home}/todo.js`),
-        naming("notes", `${home}/notes.js`),
-      ]);
+      yield* startServer(home, serverDir, []);
       const served = bundles([textA]);
       const both = yield* Deferred.make<void>();
-      const { first } = yield* pluginsWith(serverDir, yield* deviceStore, (text) =>
+      const source = listing((text) =>
         Effect.gen(function* () {
           const exports = yield* served.importBundle(text);
           if (served.imported.length === 2) yield* Deferred.succeed(both, undefined);
@@ -44,6 +39,8 @@ describe("the window while it loads its plugins", () => {
           return exports;
         }),
       );
+      source.set([todo(textA), notes]);
+      const { first } = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
       expect(problems(yield* first)).toStrictEqual(["Loaded", "Loaded"]);
     }).pipe(Effect.scoped),
   );
@@ -79,25 +76,20 @@ describe("the window while it loads its plugins", () => {
     (what) =>
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
-        yield* writeFile(`${home}/todo.js`, textA);
-        yield* writeFile(`${home}/notes.js`, notesText);
-        const listed = [
-          withUi,
-          naming("notes", `${home}/notes.js`),
-          naming("todo", `${home}/todo.js`),
-        ];
-        const server = yield* startServer(home, serverDir, listed);
+        const server = yield* startServer(home, serverDir, []);
         const { importBundle, module } = stuck[what];
         const fixed = "// acme/notes, fixed\n";
         const served = bundles([textA], {
           [fixed]: uiModule("acme/notes", Layer.empty),
           ...(module === undefined ? {} : { [notesText]: module }),
         });
-        const window = yield* pluginsWith(serverDir, yield* deviceStore, (text) =>
+        const source = listing((text) =>
           text === notesText && importBundle !== undefined
             ? importBundle()
             : served.importBundle(text),
         );
+        source.set([notes, todo(textA)]);
+        const window = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
         yield* Effect.addFinalizer(() => Effect.all(ends.splice(0)));
         const lists: Array<ReadonlyArray<Plugin>> = [];
         yield* window.plugins.pipe(
@@ -123,8 +115,8 @@ describe("the window while it loads its plugins", () => {
         expect(after?.key).toBe(before?.key);
 
         yield* server.stop;
-        yield* writeFile(`${home}/notes.js`, fixed);
-        yield* window.reconnect(startServer(home, serverDir, listed));
+        source.set([{ plugin: "acme/notes", text: fixed }, todo(textA)]);
+        yield* window.reconnect(startServer(home, serverDir, []));
         const last = yield* window.until(loaded("acme/notes", sha256Of(fixed)));
         expect(problems(last)).toStrictEqual(["Loaded", "Loaded"]);
         expect(served.events).toStrictEqual(["build A"]);
@@ -133,46 +125,26 @@ describe("the window while it loads its plugins", () => {
   );
 
   it.effect(
-    "shows the plugins that load late together, and imports a bundle still loading when pico/server comes back only once",
+    "shows the plugins that load late together, and imports a module still loading when pico/server comes back only once",
     () =>
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
         const lateText = "// acme/bad, loads late\n";
-        yield* writeFile(`${home}/todo.js`, textA);
-        yield* writeFile(`${home}/notes.js`, notesText);
-        yield* writeFile(`${home}/bad.js`, lateText);
-        const listed = [
-          withUi,
-          naming("todo", `${home}/todo.js`),
-          naming("notes", `${home}/notes.js`),
-          naming("bad", `${home}/bad.js`),
-        ];
-        const server = yield* startServer(home, serverDir, listed);
+        const server = yield* startServer(home, serverDir, []);
         const served = bundles([textA], { [lateText]: uiModule("acme/bad", Layer.empty) });
-        const notes = yield* Deferred.make<void>();
+        const notesLoaded = yield* Deferred.make<void>();
         const late = yield* Deferred.make<void>();
-        let answered = 0;
-        const window = yield* pluginsWith(
-          serverDir,
-          yield* deviceStore,
-          (text) =>
-            Effect.tap(served.importBundle(text), () =>
-              text === notesText
-                ? Deferred.await(notes)
-                : text === lateText
-                  ? Deferred.await(late)
-                  : Effect.void,
-            ),
-          (real) => ({
-            ...real,
-            call: (action, input) =>
-              Effect.tap(real.call(action, input), () =>
-                Effect.sync(() => {
-                  if (action.name === UiApi.actions.list.name) answered += 1;
-                }),
-              ),
-          }),
+        const source = listing((text) =>
+          Effect.tap(served.importBundle(text), () =>
+            text === notesText
+              ? Deferred.await(notesLoaded)
+              : text === lateText
+                ? Deferred.await(late)
+                : Effect.void,
+          ),
         );
+        source.set([todo(textA), notes, { plugin: "acme/bad", text: lateText }]);
+        const window = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
         const lists: Array<ReadonlyArray<string>> = [];
         yield* window.plugins.pipe(
           Stream.runForEach((list) => Effect.sync(() => lists.push(problems(list).toSorted()))),
@@ -181,8 +153,8 @@ describe("the window while it loads its plugins", () => {
         while (served.imported.length < 3) yield* TestClock.withLive(Effect.sleep("5 millis"));
         yield* TestClock.adjust("500 millis");
         yield* server.stop;
-        yield* window.reconnect(startServer(home, serverDir, listed));
-        while (answered < 2) yield* TestClock.withLive(Effect.sleep("5 millis"));
+        yield* window.reconnect(startServer(home, serverDir, []));
+        while (source.asked() < 2) yield* TestClock.withLive(Effect.sleep("5 millis"));
         while (lists.length < 2) {
           yield* TestClock.withLive(Effect.sleep("5 millis"));
           yield* TestClock.adjust("100 millis");
@@ -193,7 +165,7 @@ describe("the window while it loads its plugins", () => {
           "the ui module of acme/notes is still loading",
         ];
         expect(lists).toStrictEqual([waiting, waiting]);
-        yield* Deferred.succeed(notes, undefined);
+        yield* Deferred.succeed(notesLoaded, undefined);
         yield* settled(() => lists.length > 2);
         expect(lists).toHaveLength(2);
         yield* Deferred.succeed(late, undefined);
@@ -204,34 +176,5 @@ describe("the window while it loads its plugins", () => {
         expect(served.events).toStrictEqual(["build A"]);
       }).pipe(Effect.scoped),
     30_000,
-  );
-
-  it.effect("gives a bundle's text all the time that pico/server takes to send it", () =>
-    Effect.gen(function* () {
-      const { home, serverDir } = yield* picoHome;
-      yield* writeFile(`${home}/notes.js`, notesText);
-      yield* startServer(home, serverDir, [withUi, naming("notes", `${home}/notes.js`)]);
-      const asked = yield* Deferred.make<void>();
-      const sent = yield* Deferred.make<void>();
-      const { first } = yield* pluginsWith(
-        serverDir,
-        yield* deviceStore,
-        bundles([]).importBundle,
-        (real) => ({
-          ...real,
-          call: (action, input) =>
-            action.name === UiApi.actions.source.name
-              ? (Deferred.succeed(asked, undefined).pipe(
-                  Effect.andThen(Deferred.await(sent)),
-                  Effect.as(notesText),
-                ) as never)
-              : real.call(action, input),
-        }),
-      );
-      yield* Deferred.await(asked);
-      yield* TestClock.adjust("11 seconds");
-      yield* Deferred.succeed(sent, undefined);
-      expect(problems(yield* first)).toStrictEqual(["Loaded"]);
-    }).pipe(Effect.scoped),
   );
 });

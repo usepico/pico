@@ -91,6 +91,7 @@ export const daemon = (
           version,
           launcher: startedBy,
           plugins: builtins(
+            home,
             Effect.asVoid(restart),
             Deferred.await(started),
             Deferred.await(switching),

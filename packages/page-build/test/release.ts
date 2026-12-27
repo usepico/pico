@@ -53,6 +53,21 @@ export default {
   },
 };
 `,
+  // The phone's shell is its own: its page is another file, and its html names its files relative to itself.
+  "plugins/ui/mobile/src/page.ts": `import * as Effect from "effect/Effect";
+Reflect.set(globalThis, "phoneSucceed", Effect.succeed);
+`,
+  "plugins/ui/mobile/src/shell.ts": `const here = import.meta.dirname;
+export default {
+  page: \`\${here}/page.ts\`,
+  worker: \`\${here}/../../desktop/src/worker.ts\`,
+  files: {},
+  html: async (content) => {
+    if (content.plugins.some((plugin) => plugin.package === "@me/phone-quits")) process.exit(7);
+    return \`phone \${JSON.stringify(content)}\`;
+  },
+};
+`,
   "plugins/clock-ui/package.json": '{ "name": "@usepico/clock-ui" }',
   "plugins/clock-ui/ui.ts": 'export default "clock";\n',
 };
@@ -77,6 +92,12 @@ export const setup = Effect.gen(function* () {
   return {
     root,
     release,
+    // An effect of a plugin's own, which a page must not take in place of the release's.
+    ownEffectFiles: {
+      "node_modules/effect/package.json":
+        '{ "name": "effect", "type": "module", "exports": { "./*": "./dist/*.js" } }',
+      "node_modules/effect/dist/Effect.js": "export const succeed = 1;\n",
+    } as Files,
     home,
     edit,
     // Writes a user's plugin @me/<folder> whose page half is ui.ts, or ui.tsx when it has one.
@@ -97,6 +118,14 @@ export const setup = Effect.gen(function* () {
     content: (id: string) =>
       Effect.flatMap(
         fs.readFileString(`${home}/page/${id}/desktop/index.html`),
+        Schema.decodeEffect(PageContent),
+      ),
+    // The phone's index.html is its shell's text, "phone " and the content.
+    phoneContent: (id: string) =>
+      Effect.flatMap(
+        Effect.map(fs.readFileString(`${home}/page/${id}/phone/index.html`), (text) =>
+          text.slice("phone ".length),
+        ),
         Schema.decodeEffect(PageContent),
       ),
     // Runs the page in this process and answers the default export of each plugin in it, by package.

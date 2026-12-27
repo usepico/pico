@@ -42,6 +42,26 @@ describe("a build that a user's plugin breaks without a message about it", () =>
     }).pipe(Effect.scoped, Effect.provide(services)),
   );
 
+  it.effect(
+    "of the phone's page alone leaves the user's plugins out of both pages, with what happened",
+    () =>
+      Effect.gen(function* () {
+        const { build, content, phoneContent, user } = yield* setup;
+        const quits = yield* user("phone-quits", { "ui.ts": "export default 1;\n" });
+        const good = yield* user("good", { "ui.ts": "export default 1;\n" });
+        const { id, failed } = yield* build([good, quits]);
+        const reason =
+          "the window's page did not build with the plugins in user/plugins/, and pico cannot tell which one is at fault: the build exited with code 7";
+        expect(failed).toStrictEqual([
+          { package: "@me/good", reason },
+          { package: "@me/phone-quits", reason },
+        ]);
+        const own = ["@usepico/clock-ui"];
+        expect((yield* content(id)).plugins.map((each) => each.package)).toStrictEqual(own);
+        expect((yield* phoneContent(id)).plugins.map((each) => each.package)).toStrictEqual(own);
+      }).pipe(Effect.scoped, Effect.provide(services)),
+  );
+
   it.effect("has 10 seconds, after which its process is gone and the start goes on", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

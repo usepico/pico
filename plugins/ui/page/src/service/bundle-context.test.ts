@@ -10,31 +10,28 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import * as Query from "effect/ui/Query";
-import { naming } from "@acme/naming";
 import { Daemon, Drafts, Entries, FolderDialog, Layout, UiPlugin } from "@usepico/ui/client";
 import { Leaving } from "@usepico/ui-page/front-end";
-import { deviceDbAt, picoHome, startServer, writeFile } from "@usepico/ui-page/testing";
+import { deviceDbAt, picoHome, startServer } from "@usepico/ui-page/testing";
 import {
   Review,
   bundles,
   deviceStore,
+  listing,
   loaded,
   pluginsWith,
   reviewOf,
   sha256Of,
   textA,
   uiModule,
-  withUi,
 } from "../../test/plugins.ts";
 
-describe("what the window gives a bundle", () => {
+describe("what the window gives a plugin's module", () => {
   it.effect(
     "opened 30 days later while pico/server is down, still has a plugin's persisted query answers, and none of another home's",
     () =>
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
-        const file = `${home}/todo.js`;
-        yield* writeFile(file, textA);
         let online = true;
         class Kept extends Query.Service<Kept>()("acme/todo/kept", {
           success: Schema.String,
@@ -61,22 +58,26 @@ describe("what the window gives a bundle", () => {
           ),
         });
         const store = yield* deviceStore;
+        const source = listing(importBundle);
+        source.set([{ plugin: "acme/todo", text: textA }]);
         yield* Effect.gen(function* () {
-          yield* startServer(home, serverDir, [withUi, naming("todo", file)]);
-          const { until } = yield* pluginsWith(serverDir, store, importBundle);
+          yield* startServer(home, serverDir, []);
+          const { until } = yield* pluginsWith(serverDir, store, source.layer);
           const [plugin] = yield* until(loaded("acme/todo", sha256Of(textA)));
           expect(yield* reviewOf(plugin)).toBe("mine");
         }).pipe(Effect.scoped);
 
         online = false;
         yield* TestClock.adjust("30 days");
-        const { until } = yield* pluginsWith(serverDir, store, importBundle);
+        const { until } = yield* pluginsWith(serverDir, store, source.layer);
         const [plugin] = yield* until(loaded("acme/todo", sha256Of(textA)));
         expect(yield* reviewOf(plugin)).toStrictEqual(Option.some("mine"));
 
         const other = yield* picoHome;
-        yield* startServer(other.home, other.serverDir, [withUi, naming("todo", file)]);
-        const elsewhere = yield* pluginsWith(other.serverDir, store, importBundle);
+        yield* startServer(other.home, other.serverDir, []);
+        const theirSource = listing(importBundle);
+        theirSource.set([{ plugin: "acme/todo", text: textA }]);
+        const elsewhere = yield* pluginsWith(other.serverDir, store, theirSource.layer);
         const [theirs] = yield* elsewhere.until(loaded("acme/todo", sha256Of(textA)));
         expect(yield* reviewOf(theirs)).toStrictEqual(Option.none());
       }).pipe(Effect.scoped),
@@ -84,13 +85,11 @@ describe("what the window gives a bundle", () => {
   );
 
   it.effect(
-    "gives a bundle's layer and its queries the window's services for plugins, and nothing through which they reach the device database",
+    "gives a module's layer and its queries the window's services for plugins, and nothing through which they reach the device database",
     () =>
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
-        const file = `${home}/todo.js`;
-        yield* writeFile(file, textA);
-        yield* startServer(home, serverDir, [withUi, naming("todo", file)]);
+        yield* startServer(home, serverDir, []);
         const database = yield* Layer.build(deviceDbAt());
         const held = Context.add(
           database,
@@ -132,7 +131,9 @@ describe("what the window gives a bundle", () => {
             ).pipe(Layer.provide(Asked.toLayer(() => Effect.map(Effect.context(), named)))),
           ),
         });
-        const { until } = yield* pluginsWith(serverDir, held, importBundle);
+        const source = listing(importBundle);
+        source.set([{ plugin: "acme/todo", text: textA }]);
+        const { until } = yield* pluginsWith(serverDir, held, source.layer);
         const [plugin] = yield* until(loaded("acme/todo", sha256Of(textA)));
         const services = ["Daemon", "Drafts", "Entries", "Layout", "Loaded"];
         expect(given).toStrictEqual([services]);
@@ -142,13 +143,11 @@ describe("what the window gives a bundle", () => {
   );
 
   it.effect(
-    "gives a bundle's layer the folder dialog of the shell, and null in a shell without one",
+    "gives a module's layer the folder dialog of the shell, and null in a shell without one",
     () =>
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
-        const file = `${home}/todo.js`;
-        yield* writeFile(file, textA);
-        yield* startServer(home, serverDir, [withUi, naming("todo", file)]);
+        yield* startServer(home, serverDir, []);
         const { importBundle } = bundles([], {
           [textA]: uiModule(
             "acme/todo",
@@ -157,7 +156,9 @@ describe("what the window gives a bundle", () => {
         });
         const seenWith = (dialog: Layer.Layer<never>) =>
           Effect.gen(function* () {
-            const { until } = yield* pluginsWith(serverDir, yield* deviceStore, importBundle);
+            const source = listing(importBundle);
+            source.set([{ plugin: "acme/todo", text: textA }]);
+            const { until } = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
             const [plugin] = yield* until(loaded("acme/todo", sha256Of(textA)));
             return yield* reviewOf(plugin);
           }).pipe(Effect.scoped, Effect.provide(dialog));

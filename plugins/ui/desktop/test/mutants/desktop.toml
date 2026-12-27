@@ -995,7 +995,7 @@ catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "lets th
 
 [[mutant]]
 id = "desktop plugins: a plugin the user turned off is shown as a problem"
-file = 'plugins/ui/desktop/src/page/service/plugin-source.ts'
+file = 'plugins/ui/page/src/service/plugin-source.ts'
 find = '''return status.problem
 '''
 replace = '''return status.problem || true
@@ -1004,7 +1004,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/service/plugin-source.test.ts', 
 
 [[mutant]]
 id = "desktop plugins: a plugin a problem turned off is not shown"
-file = 'plugins/ui/desktop/src/page/service/plugin-source.ts'
+file = 'plugins/ui/page/src/service/plugin-source.ts'
 find = '''return status.problem
 '''
 replace = '''return status.problem && name !== null
@@ -1014,8 +1014,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/service/plugin-source.test.ts', 
 [[mutant]]
 id = "desktop plugins: a window runs its plugins on a pico that has another page"
 file = 'plugins/ui/desktop/src/page/service/plugin-source.ts'
-find = '''if (started.page === content.id) return list(started);'''
-replace = '''if (started.page !== "") return list(started);'''
+find = '''if (started.page === content.id) return remember(started);'''
+replace = '''if (started.page !== "") return remember(started);'''
 catcher = { test = 'plugins/ui/desktop/src/page/service/plugin-source.test.ts', title = "never run in a window whose page is not pico's, which opens pico's page once, as soon as its drafts are written" }
 
 [[mutant]]

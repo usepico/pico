@@ -6,7 +6,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { type ConnectionState, ConnectionStatus } from "@usepico/ui-page/api";
-import { type ImportBundle, type OpenRequest, shownTabs } from "@usepico/ui-page/front-end";
+import { type OpenRequest, shownTabs } from "@usepico/ui-page/front-end";
 import { deviceDbAt } from "@usepico/ui-page/testing";
 import { FrontEnd } from "@usepico/ui-mobile/front-end";
 import { StackStore } from "@usepico/ui-mobile/stack-store";
@@ -33,7 +33,8 @@ export const whichPico = (shell: Shell) =>
 export const launched = (
   shell: Shell,
   store: Effect.Success<typeof deviceStore>,
-  importBundle: ImportBundle = () => Effect.fail("this test imports no bundle"),
+  // The ui module of acme/todo, which the page has.
+  todoModule?: unknown,
 ) =>
   Effect.gen(function* () {
     const which = yield* whichPico(shell);
@@ -45,7 +46,14 @@ export const launched = (
         pico,
         shell,
         store: Layer.succeedContext(store),
-        importBundle,
+        content: {
+          id: "aaaaaaaaaaaa",
+          plugins:
+            todoModule === undefined
+              ? []
+              : [{ package: "@acme/todo", entry: "todo.js", id: "todo" }],
+        },
+        importEntry: () => Effect.succeed(todoModule),
         requests: yield* Queue.unbounded<OpenRequest>(),
         tabs: yield* shownTabs,
       }).pipe(Layer.provide(Layer.succeed(WhichPico, which))),

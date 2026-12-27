@@ -63,15 +63,12 @@ it(
   60_000,
 );
 
-const importing = `
-import { Effect } from "effect";
-globalThis.answer = Effect.runSync(Effect.succeed("ran"));
-`;
+const running = `globalThis.answer = "ran";`;
 
 it(
-  "gives the page effect through its import map, the one inline script it runs",
+  "runs its own page.js and no inline script",
   () =>
-    inPage(importing, async (page) => {
+    inPage(running, async (page) => {
       await page.waitForFunction("globalThis.answer === 'ran'");
       const refused = await page.evaluate(async () => {
         const violation = new Promise<string>((resolve) => {

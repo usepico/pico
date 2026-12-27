@@ -163,53 +163,25 @@ replace = 'true'
 catcher = { test = 'plugins/ui/page/src/service/daemon.test.ts', title = "marks only a subscription that pico refused as invalid, not one that pico shut down" }
 
 [[mutant]]
-id = "page plugins: a bundle is imported without checking its sha256"
-file = 'plugins/ui/page/src/service/plugin-source.ts'
-find = 'actual === bundle.sha256'
-replace = 'actual !== undefined'
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins it ran last from the device store, never imports a stored bundle whose text does not match its sha256, and loads pico/server's copy once it is back" }
-
-[[mutant]]
-id = "page plugins: a retry imports the bundle again"
-file = 'plugins/ui/page/src/service/plugin-source.ts'
-find = 'if (known !== undefined) return Deferred.await(known);'
-replace = ''
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "imports each bundle once per window: across three reconnects it imports again neither a bundle whose import failed, nor a ui module that is not valid, nor one whose layer failed to build, and builds that layer again until it builds" }
-
-[[mutant]]
-id = "page plugins: an import that failed is tried again"
-file = 'plugins/ui/page/src/service/plugin-source.ts'
-find = 'Deferred.into(importBundle(text), exports)'
-replace = 'Deferred.into(Effect.tapError(importBundle(text), () => Effect.sync(() => imported.delete(sha256))), exports)'
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "imports each bundle once per window: across three reconnects it imports again neither a bundle whose import failed, nor a ui module that is not valid, nor one whose layer failed to build, and builds that layer again until it builds" }
-
-[[mutant]]
 id = "page plugins: a plugin is loaded again on every list"
 file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'new Map<string, Plugin>(kept.map((plugin) => [keyOf(plugin), plugin]))'
 replace = 'new Map<string, Plugin>()'
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "imports each listed bundle once and builds its layer once, and keeps it across a reconnect while its sha256 is unchanged" }
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "imports each listed module once and builds its layer once, and keeps it across a reconnect while its id is unchanged" }
 
 [[mutant]]
 id = "page plugins: the layer of a plugin no longer listed stays open"
 file = 'plugins/ui/page/src/service/lease.ts'
 find = 'close: Effect.andThen(Deferred.await(idle), Scope.close(scope, Exit.void)),'
 replace = 'close: Deferred.await(idle),'
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "closes the layer of a plugin no longer listed, and loads a changed bundle in place of the old one" }
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "closes the layer of a plugin no longer listed, and loads a changed module in place of the old one" }
 
 [[mutant]]
 id = "page plugins: the window starts with no plugins while pico/server is down"
 file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'const fromLast = Effect.flatMap(source.last, show);'
 replace = 'const fromLast = show([]);'
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins it ran last from the device store, never imports a stored bundle whose text does not match its sha256, and loads pico/server's copy once it is back" }
-
-[[mutant]]
-id = "page plugins: the list is not kept on the device"
-file = 'plugins/ui/page/src/service/plugin-source.ts'
-find = 'store.set(listKey, json)'
-replace = 'Effect.as(Effect.void, json)'
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins it ran last from the device store, never imports a stored bundle whose text does not match its sha256, and loads pico/server's copy once it is back" }
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins its source ran last, and runs the source's list once pico/server is back" }
 
 [[mutant]]
 id = "page plugins: any default export counts as a UI plugin"
@@ -409,15 +381,7 @@ codes.filter(
                         (plugin) => plugin._tag === "Broken" && plugin.plugin === code.plugin,
                       ),
                   ),'''
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins it ran last from the device store, never imports a stored bundle whose text does not match its sha256, and loads pico/server's copy once it is back" }
-
-[[mutant]]
-id = "page plugins: a bundle from pico/ui/source is imported unchecked"
-file = 'plugins/ui/page/src/service/plugin-source.ts'
-find = """              Effect.flatMap(checked(bundle)),
-"""
-replace = ""
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "never imports a bundle whose text from pico/ui/source does not hash to the sha256 pico/ui/list gave, and names the plugin and both hashes" }
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "imports each module once per window: across three reconnects it imports again neither a module whose import failed" }
 
 [[mutant]]
 id = "page plugins: every load of a plugin shares one query cache"
@@ -429,21 +393,7 @@ replace = """const shared = Effect.runSync(
 );
 const queriesOf = (_: PluginCode, store: KeyValueStore.KeyValueStore) =>
   Layer.succeedContext(shared).pipe("""
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "gives a changed bundle a query cache of its own, so its queries answer with its definitions rather than the old bundle's" }
-
-[[mutant]]
-id = "page plugins: a window that starts online runs the stored list first"
-file = 'plugins/ui/page/src/service/plugins.ts'
-find = 'Effect.flatMap((offline) => (offline ? fromLast : Effect.void)),'
-replace = 'Effect.flatMap(() => fromLast),'
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "opened while pico/server is up, runs only the plugins pico/server lists, never one the device store kept from before" }
-
-[[mutant]]
-id = "page plugins: a plugin listed twice is loaded twice"
-file = 'plugins/ui/page/src/service/plugins.ts'
-find = '(a, b) => isCode(a) && isCode(b) && keyOf(a) === keyOf(b),'
-replace = '() => false,'
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "runs a plugin that pico/ui/list names twice from one layer, and closes that layer once the plugin leaves the list" }
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "gives a changed module a query cache of its own, so its queries answer with its definitions rather than the old module's" }
 
 [[mutant]]
 id = 'page layout: Layout.open names no calling tab'
@@ -544,13 +494,6 @@ replace = 'stylesheet: "",'
 catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "puts each plugin's CSS in a <style> named for it, with its classes scoped so that the .title of acme/swatch-a-ui and of acme/swatch-b-ui each keep their own color, and applies :hover" }
 
 [[mutant]]
-id = "page browser: a bundle is imported from no URL"
-file = 'plugins/ui/page/src/browser.ts'
-find = 'Effect.tryPromise({ try: (): Promise<unknown> => import(url), catch: String })'
-replace = 'Effect.tryPromise({ try: (): Promise<unknown> => import("data:text/javascript,"), catch: String })'
-catcher = { test = 'plugins/ui/page/src/browser.test.ts', title = "runs a bundle's text as a module and answers its exports" }
-
-[[mutant]]
 id = "page roots: a plugin's Feature is looked up under another name"
 file = 'plugins/ui/page/src/view/feature-root.ts'
 find = 'class Contract extends Feature.Service<Contract>()(name, { props: Schema.Unknown }) {}'
@@ -570,18 +513,6 @@ file = 'plugins/ui/page/src/tab.ts'
 find = '.toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))'
 replace = ''
 catcher = { test = 'plugins/ui/page/src/tab.test.ts', title = "is the same tab when the Feature and props are the same, whatever the order of the props' keys" }
-
-[[mutant]]
-id = 'page front end: it runs no plugins'
-file = 'plugins/ui/page/src/service/front-end.ts'
-find = '''
-    Plugins.layer(keyPrefix).pipe(
-      Layer.provide(plugins),
-      Layer.provide([DraftsLive, EntriesLive(keyPrefix), LayoutLive(requests), TabsLive(tabs)]),
-      Layer.provideMerge(DraftStore.layer(keyPrefix)),
-    ),'''
-replace = '    Layer.succeed(Plugins, Plugins.of({ plugins: Stream.make([]) })),'
-catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
 
 [[mutant]]
 id = 'page api: a connection has to be on a port'
@@ -621,13 +552,6 @@ replace = 'id: "loopback",'
 catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of server.json naming another' }
 
 [[mutant]]
-id = "page plugins: every key prefix shares the stored bundles"
-file = 'plugins/ui/page/src/service/plugin-source.ts'
-find = 'KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, keyPrefix)'
-replace = 'KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, "/")'
-catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = 'shows, started with pico out of reach, the plugins stored under its own key prefix and none stored under another' }
-
-[[mutant]]
 id = "page plugins: a plugin's query answers are kept for every home at once"
 file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, keyPrefix)'
@@ -639,7 +563,7 @@ id = 'page front end: the connection status leaves out the port'
 file = 'plugins/ui/page/src/service/front-end.ts'
 find = '{ _tag: "Connected", port: link.port }'
 replace = '{ _tag: "Connected" }'
-catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = 'connects to the one endpoint its source names and loads the plugins pico/server lists there, keeping them under its key prefix' }
+catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = 'connects to the one endpoint its source names and loads the plugins its source lists' }
 
 [[mutant]]
 id = 'page device entries: an entry the outline sends again replaces the full one'
@@ -984,7 +908,7 @@ id = """page plugins: a bundle's layer is built with all the page's services"""
 file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'Effect.setContext(services),'
 replace = 'Effect.provideContext(services),'
-catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a bundle's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }
+catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a module's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }
 
 [[mutant]]
 id = """page plugins: a bundle's queries run with the device store"""
@@ -998,7 +922,7 @@ replace = '''
     ),
     Layer.provide(Layer.succeed(KeyValueStore.KeyValueStore, store)),
 '''
-catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a bundle's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }
+catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a module's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }
 
 [[mutant]]
 id = """page front end: every pico's sessions are kept as one's"""
@@ -1605,7 +1529,7 @@ replace = '''
             Layout,
             Tabs,
           )('''
-catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a bundle's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }
+catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a module's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }
 
 [[mutant]]
 id = 'page front end: every home has the same drafts'
@@ -1713,60 +1637,11 @@ replace = '["forget", "started"]'
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "is all a plugin can make: it cannot forget a session's draft" }
 
 [[mutant]]
-id = "shared effect: the import map leaves out the barrels"
-file = 'plugins/ui/page/scripts/shared-effect.ts'
-find = 'modules.map(([name, file]) => [name,'
-replace = 'modules.filter(([, file]) => !file.endsWith("/index.js")).map(([name, file]) => [name,'
-catcher = { test = 'plugins/ui/mobile/scripts/build.test.ts', title = "gives a bundle effect's barrels too, that of effect itself and those of its areas" }
-
-[[mutant]]
-id = "shared effect: a bundle may import a module effect does not export"
-file = 'plugins/ui/page/scripts/shared-effect.ts'
-find = 'if (module === undefined)'
-replace = 'if (module === undefined && path === "")'
-catcher = { test = 'scripts/build-ui.test.ts', title = "refuses a ./ui export that imports a module effect keeps to itself, naming the importing file and the module" }
-
-[[mutant]]
-id = "shared effect: a bundle may import a module of effect that needs Node"
-file = 'plugins/ui/page/scripts/shared-effect.ts'
-find = 'if (nodePath !== undefined)'
-replace = 'if (nodePath?.length === 0)'
-catcher = { test = 'scripts/build-ui.test.ts', title = "refuses a ./ui export that imports a module of effect that needs Node, naming the importing file and the module" }
-
-[[mutant]]
 id = "page plugins: a bundle that failed to load is not named"
 file = 'plugins/ui/page/src/service/plugin-source.ts'
 find = '`the ui module of ${plugin} failed to load: ${problem}`'
 replace = 'problem'
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "imports each bundle once per window: across three reconnects it imports again neither a bundle whose import failed, nor a ui module that is not valid, nor one whose layer failed to build, and builds that layer again until it builds" }
-
-[[mutant]]
-id = "page plugins: a failed import names the first plugin that had the bundle"
-file = 'plugins/ui/page/src/service/plugin-source.ts'
-find = 'notLoaded(bundle.plugin)'
-replace = 'notLoaded(listed[0]?.plugin ?? "")'
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "imports a bundle that two plugins share once, and names each of them when the import failed" }
-
-[[mutant]]
-id = "shared effect: a module's name and URL keep the backslashes of Windows"
-file = 'plugins/ui/page/scripts/shared-effect.ts'
-find = 'path.replaceAll("\\", "/")'
-replace = 'path'
-catcher = { test = 'plugins/ui/page/scripts/shared-effect.test.ts', title = 'gives the module of effect at ui\html\HtmlFiles.js its import name and its URL, both with forward slashes' }
-
-[[mutant]]
-id = "shared effect: the page gets the modules that need Node"
-file = 'plugins/ui/page/scripts/shared-effect.ts'
-find = '.filter(([, file]) => nodePathOf(file) === undefined)'
-replace = ''
-catcher = { test = 'plugins/ui/page/scripts/shared-effect.test.ts', title = "are those a browser can run, and one that needs Node is neither written nor in the import map" }
-
-[[mutant]]
-id = "shared effect: each module holds a state of its own"
-file = 'plugins/ui/page/scripts/shared-effect.ts'
-find = 'splitting: true,'
-replace = 'splitting: false,'
-catcher = { test = 'plugins/ui/page/scripts/shared-effect.test.ts', title = "hold one copy of effect between them: a barrel gives the functions of the module it exports" }
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "imports each module once per window: across three reconnects it imports again neither a module whose import failed, nor a ui module that is not valid, nor one whose layer failed to build, and builds that layer again until it builds" }
 
 [[mutant]]
 id = "page drafts: a new draft starts without the model chosen last"
@@ -2059,7 +1934,7 @@ id = "page: the shell's folder dialog does not reach the plugins"
 file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'Context.add(FolderDialog, yield* FolderDialog)'
 replace = 'Context.add(FolderDialog, null)'
-catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a bundle's layer the folder dialog of the shell, and null in a shell without one" }
+catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a module's layer the folder dialog of the shell, and null in a shell without one" }
 
 [[mutant]]
 id = "ui page: the title of a closed tab is followed on"
@@ -2217,21 +2092,7 @@ Effect.flatMap(loadApart(code), (plugin) => {
                       loaded.set(keyOf(code), plugin);
                       return SubscriptionRef.set(state, [...loaded.values()]);
                     }),'''
-catcher = { test = 'plugins/ui/page/src/service/plugins-loading.test.ts', title = "shows the plugins that load late together, and imports a bundle still loading when pico/server comes back only once" }
-
-[[mutant]]
-id = "page plugins: a bundle whose import goes on is imported again"
-file = 'plugins/ui/page/src/service/plugin-source.ts'
-find = 'if (known !== undefined) return'
-replace = 'if (known !== undefined && Deferred.isDoneUnsafe(known)) return'
-catcher = { test = 'plugins/ui/page/src/service/plugins-loading.test.ts', title = "shows the plugins that load late together, and imports a bundle still loading when pico/server comes back only once" }
-
-[[mutant]]
-id = "page plugins: a bundle's text has as long as its import"
-file = 'plugins/ui/page/src/service/plugin-source.ts'
-find = 'imported.has(bundle.sha256) ? Effect.succeed("") : textOf(bundle)'
-replace = 'Effect.succeed(textOf(bundle))'
-catcher = { test = 'plugins/ui/page/src/service/plugins-loading.test.ts', title = "gives a bundle's text all the time that pico/server takes to send it" }
+catcher = { test = 'plugins/ui/page/src/service/plugins-loading.test.ts', title = "shows the plugins that load late together, and imports a module still loading when pico/server comes back only once" }
 
 [[mutant]]
 id = "page plugins: a load holds the window's next connection"
@@ -2267,3 +2128,10 @@ file = 'plugins/ui/page/src/menu.ts'
 find = 'if (row.checked === true) item.append(icon("check"));'
 replace = 'if (row.checked === false) item.append(icon("check"));'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 'draws the check of the sidebar shown as an icon after its name, and no check on the others' }
+
+[[mutant]]
+id = "page plugins: a window that starts online runs the plugins its source ran last first"
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'Effect.flatMap((offline) => (offline ? fromLast : Effect.void)),'
+replace = 'Effect.flatMap(() => fromLast),'
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "opened while pico/server is up, runs only the plugins its source lists now, never one it ran last" }

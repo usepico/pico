@@ -136,8 +136,9 @@ const releaseWith = (packages: Readonly<Record<string, string>>, tsc?: string) =
       yield* fs.symlink(dir, `${release}/plugins/${name}`);
     yield* writeFile(`${release}/tsconfig.json`, tsconfig);
     yield* writeFile(`${release}/bunfig.toml`, "");
-    for (const [name, text] of Object.entries(shell))
-      yield* writeFile(`${release}/plugins/ui/desktop/src/${name}`, text);
+    for (const app of ["desktop", "mobile"])
+      for (const [name, text] of Object.entries(shell))
+        yield* writeFile(`${release}/plugins/ui/${app}/src/${name}`, text);
     yield* writeFile(`${release}/plugins/wrong.ts`, 'export const wrong: number = "5";\n');
     const modules = `${release}/packages/host/node_modules`;
     yield* fs.makeDirectory(modules, { recursive: true });

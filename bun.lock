@@ -720,6 +720,25 @@
         "@usepico/kernel": "workspace:*",
       },
     },
+    "plugins/settings-tools": {
+      "name": "@usepico/settings-tools",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/settings": "workspace:*",
+        "@usepico/tools": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@usepico/images": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/pi": "workspace:*",
+        "@usepico/profiles": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+      },
+    },
     "plugins/shell": {
       "name": "@usepico/shell",
       "dependencies": {
@@ -1914,6 +1933,8 @@
     "@usepico/sessions": ["@usepico/sessions@workspace:plugins/sessions"],
 
     "@usepico/settings": ["@usepico/settings@workspace:plugins/settings"],
+
+    "@usepico/settings-tools": ["@usepico/settings-tools@workspace:plugins/settings-tools"],
 
     "@usepico/shell": ["@usepico/shell@workspace:plugins/shell"],
 

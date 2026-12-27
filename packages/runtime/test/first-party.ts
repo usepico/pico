@@ -42,6 +42,7 @@ const plugins = [
   "server",
   "sessions",
   "settings",
+  "settings-tools",
   "shell",
   "skills",
   "titles",

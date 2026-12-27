@@ -245,14 +245,17 @@ describe("the card", () => {
         pick(element, "The cheap one");
         yield* settled(() => false);
         yield* double.commit([
-          asking([{ question: "Second ask?", options: [{ label: "The cheap one" }] }], true),
+          asking(
+            three.map((each) => ({ ...each, question: `Again: ${each.question}` })),
+            true,
+          ),
         ]);
-        yield* settled(() => questionText(element) === "Second ask?");
+        yield* settled(() => questionText(element) === "Again: Which model reviews commands?");
         const yes = element.querySelector(
           'input[value="The cheap one"]',
         ) as unknown as HTMLInputElement;
         expect(yes.checked).toBe(false);
-        expect(buttonNamed(element, "Next question")).toBeNull();
+        expect(element.textContent).toContain("1 of 3");
       }).pipe(Effect.scoped),
   );
 

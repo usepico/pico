@@ -235,7 +235,7 @@ catcher = { test = 'plugins/ask/src/card.test.ts', title = "closes on the close 
 id = 'ask: a newer ask keeps the answers of the older'
 file = 'plugins/ask/src/ui/card.ts'
 find = 'answers: ask === null ? [] : answersFor(stored?.answers, ask.questions.length),'
-replace = 'answers: ask === null ? $.model.answers : stored?.answers ?? $.model.answers,'
+replace = 'answers: ask === null ? [] : answersFor(stored?.answers ?? $.model.answers, ask.questions.length),'
 catcher = { test = 'plugins/ask/src/card.test.ts', title = "shows the newer ask in place of the open one, from its first question with no answers" }
 
 [[mutant]]

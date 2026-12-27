@@ -810,4 +810,4 @@ id = 'composer-ui: the panels hook starts with a panel'
 file = 'plugins/composer-ui/src/ui/panels.ts'
 find = 'Stream.succeed<ReadonlyArray<PanelOf>>([])'
 replace = 'Stream.succeed<ReadonlyArray<PanelOf>>([{ type: "acme/composer-ui/none" as never }])'
-catcher = { test = 'plugins/composer-ui/src/panels.test.ts', title = "shows a panel above the message field, hides the field while the panel takes its place, and brings it back with the draft and the unsent message it had" }
+catcher = { test = 'plugins/composer-ui/src/panels.test.ts', title = "starts the hook's value empty for the first handler" }

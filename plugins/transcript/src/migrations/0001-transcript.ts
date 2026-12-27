@@ -18,5 +18,6 @@ export default Effect.gen(function* () {
 ) STRICT`;
   yield* sql`CREATE INDEX entries_session_seq ON entries (session_id, seq)`;
   yield* sql`CREATE INDEX entries_session_kind_seq ON entries (session_id, kind, seq)`;
+  yield* sql`CREATE INDEX entries_kind_seq ON entries (kind, seq)`;
   yield* sql`CREATE UNIQUE INDEX entries_session_key ON entries (session_id, key) WHERE key IS NOT NULL`;
 });

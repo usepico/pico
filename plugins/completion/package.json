@@ -10,6 +10,7 @@
     "@usepico/kernel-api": "workspace:*",
     "@usepico/models": "workspace:*",
     "@usepico/transcript": "workspace:*",
+    "@usepico/usage": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

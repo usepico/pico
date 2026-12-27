@@ -230,6 +230,7 @@
         "@usepico/kernel-api": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/transcript": "workspace:*",
+        "@usepico/usage": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -447,6 +448,7 @@
         "@usepico/kernel-api": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/transcript": "workspace:*",
+        "@usepico/usage": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -1061,6 +1063,22 @@
         "@usepico/kernel-api": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
+      },
+    },
+    "plugins/usage": {
+      "name": "@usepico/usage",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/sqlite": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/aside": "workspace:*",
+        "@usepico/completion": "workspace:*",
+        "@usepico/kernel": "workspace:*",
       },
     },
     "plugins/workspaces": {
@@ -1830,6 +1848,8 @@
     "@usepico/ui-page": ["@usepico/ui-page@workspace:plugins/ui/page"],
 
     "@usepico/ulid": ["@usepico/ulid@workspace:packages/ulid"],
+
+    "@usepico/usage": ["@usepico/usage@workspace:plugins/usage"],
 
     "@usepico/workspaces": ["@usepico/workspaces@workspace:plugins/workspaces"],
 

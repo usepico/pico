@@ -5,7 +5,8 @@ import * as Layer from "effect/Layer";
 import * as Order from "effect/Order";
 import * as Kernel from "@usepico/kernel";
 import type { HostPlugin } from "./host-plugin.ts";
-import type { Off, Plan } from "./plan.ts";
+import type { PicoToml } from "./pico-toml.ts";
+import { isChosenOn, type Off, type Plan } from "./plan.ts";
 
 export type Status = { readonly _tag: "On" } | ({ readonly _tag: "Off" } & Off);
 
@@ -15,27 +16,44 @@ export interface Row {
   readonly status: Status;
 }
 
+// What the start knows of one package for a client that turns plugins on and off.
+export interface StartedSwitch {
+  readonly package: string;
+  readonly name: string | undefined;
+  // The plugin names its definition requires, or undefined when its code did not load.
+  readonly requires: ReadonlyArray<string> | undefined;
+  readonly defaultEnabled: boolean;
+  readonly enabledAtStart: boolean;
+}
+
 export class Report extends Context.Service<
   Report,
   {
     readonly page: string;
     readonly plugins: ReadonlyArray<Row>;
+    readonly switches: ReadonlyArray<StartedSwitch>;
     readonly warnings: ReadonlyArray<string>;
   }
 >()("@usepico/host/Report") {}
 
-const byPackage = Order.mapInput(Order.String, (row: Row) => row.package);
+const byPackage = Order.mapInput(Order.String, (row: { readonly package: string }) => row.package);
 
 const packageOfOwn = (name: string) => `@usepico/${name.replace(/^pico\//u, "")}`;
+
+// The inverse of packageOfOwn, which tells the name of a plugin of pico's own that did not load.
+const nameOfOwn = (pkg: string) =>
+  pkg.startsWith("@usepico/") ? `pico/${pkg.slice("@usepico/".length)}` : undefined;
 
 export const reportLayer = ({
   own,
   page,
   plan,
   started,
+  toml,
 }: {
   readonly page: string;
   readonly plan: Plan;
+  readonly toml: PicoToml;
   readonly started: ReadonlyMap<HostPlugin, Kernel.Enabled>;
   // The packages of pico's own plugins.
   readonly own: ReadonlySet<string>;
@@ -94,14 +112,39 @@ export const reportLayer = ({
           ),
         );
       });
+      const nameOfUnloaded = (pkg: string) => (own.has(pkg) ? nameOfOwn(pkg) : undefined);
       const unloaded = plan.unloaded.map(({ package: pkg, ...off }): Row => ({
         package: pkg,
-        name: undefined,
+        name: nameOfUnloaded(pkg),
         status: { _tag: "Off", ...off },
       }));
+      // One entry per package, the loaded plugin when two share it. The default of one that did not
+      // load is unknown, and counts as on.
+      const known = new Map<string, Omit<StartedSwitch, "enabledAtStart">>();
+      for (const { package: pkg } of plan.unloaded)
+        known.set(pkg, {
+          package: pkg,
+          name: nameOfUnloaded(pkg),
+          requires: undefined,
+          defaultEnabled: true,
+        });
+      for (const { plugin } of plan.plugins)
+        known.set(plugin.package, {
+          package: plugin.package,
+          name: plugin.definition.api.name,
+          requires: plugin.definition.requires.map((api) => api.name),
+          defaultEnabled: plugin.definition.defaultEnabled,
+        });
       return Report.of({
         page,
         plugins: Arr.sort([...rows, ...unloaded], byPackage),
+        switches: Arr.sort(
+          [...known.values()].map((one) => ({
+            ...one,
+            enabledAtStart: isChosenOn(toml.plugins.get(one.package) ?? {}, one.defaultEnabled),
+          })),
+          byPackage,
+        ),
         warnings: plan.warnings,
       });
     }),

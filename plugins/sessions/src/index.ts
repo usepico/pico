@@ -265,6 +265,14 @@ export const sessions = Plugin.define(SessionsApi, {
             }),
         },
         children: { run: () => childPairs(store, rows) },
+        parent: {
+          run: ({ session }) =>
+            Effect.flatMap(rows.isChild(session), (child) =>
+              child
+                ? Effect.map(Effect.orDie(store.child(session)), (row) => row?.parent ?? null)
+                : Effect.succeed(null),
+            ),
+        },
         settled: {
           timeout: ({ timeout }) => Duration.seconds(timeout + 5),
           run: settling({

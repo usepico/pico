@@ -333,7 +333,7 @@ describe("pico-runtime daemon", () => {
         );
         const daemon = yield* started(root, home);
         expect(daemon.stdout().split("\n")).toEqual(
-          report({ server: ["-", "off  disabled in pico.toml"] }),
+          report({ server: ["pico/server", "off  disabled in pico.toml"] }),
         );
         expect(yield* exists(serverDir(home))).toBe(false);
         expect((yield* notRunning(home)).reason).toStrictEqual({
@@ -359,7 +359,9 @@ describe("pico-runtime daemon", () => {
           '[plugins."@usepico/server"]\nenabled = false\n',
         );
         const daemon = yield* started(root, home);
-        expect(daemon.stdout()).toMatch(/^@usepico\/server +- +off +disabled in pico\.toml$/mu);
+        expect(daemon.stdout()).toMatch(
+          /^@usepico\/server +pico\/server +off +disabled in pico\.toml$/mu,
+        );
         expect(yield* readEndpoint(serverDir(home))).toStrictEqual(stale);
         // Another process may have taken the port since the kill.
         expect(["NothingListens", "TokenRefused"]).toContain((yield* notRunning(home)).reason._tag);

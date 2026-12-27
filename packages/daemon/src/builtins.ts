@@ -10,6 +10,7 @@ export const builtinPackages = [daemonPackage];
 export const builtins = (
   restart: Effect.Effect<void>,
   started: Effect.Effect<Started>,
+  switching: Effect.Effect<Host.Switching>,
 ): ReadonlyArray<Host.HostPlugin> => [
-  { package: daemonPackage, definition: daemonPlugin(restart, started) },
+  { package: daemonPackage, definition: daemonPlugin(restart, started, switching) },
 ];

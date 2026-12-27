@@ -115,15 +115,15 @@ catcher = { test = "plugins/usage/src/range.test.ts", title = "puts 23:30 and 00
 [[mutant]]
 id = "usage: the usage of the slots of one day is not added up"
 file = "plugins/usage/src/rows.ts"
-find = "input: (held?.usage.input ?? 0) + sum.input"
+find = "input: (held?.input ?? 0) + sum.input"
 replace = "input: sum.input"
 catcher = { test = "plugins/usage/src/range.test.ts", title = "puts 23:30 and 00:30 Vancouver time on two days in America/Vancouver and one in UTC, includes from, and leaves out a request exactly at to" }
 
 [[mutant]]
 id = "usage: a model row names an effort it does not have"
 file = "plugins/usage/src/rows.ts"
-find = "...(keys.effort === null ? {} : { effort: keys.effort as string })"
-replace = "effort: keys.effort as string"
+find = "...(sum.effort == null ? {} : { effort: sum.effort })"
+replace = "effort: String(sum.effort)"
 catcher = { test = "plugins/usage/src/range.test.ts", title = "shows a request that belongs to no session as null in the session and cwd groups, apart from the session that has them, and a model with and without an effort" }
 
 [[mutant]]
@@ -150,6 +150,6 @@ catcher = { test = "plugins/usage/src/pull.test.ts", title = "counts every reque
 [[mutant]]
 id = "usage: rows are ordered last first"
 file = "plugins/usage/src/rows.ts"
-find = "(a as string) < (b as string)"
-replace = "(a as string) > (b as string)"
+find = "a < b ? -1 : 1"
+replace = "a > b ? -1 : 1"
 catcher = { test = "plugins/usage/src/range.test.ts", title = "puts 23:30 and 00:30 Vancouver time on two days in America/Vancouver and one in UTC, includes from, and leaves out a request exactly at to" }

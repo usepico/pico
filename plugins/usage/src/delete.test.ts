@@ -1,6 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import { Actions, Hooks } from "@usepico/kernel-api";
+import * as Fiber from "effect/Fiber";
+import { aside } from "@usepico/aside";
+import { AsideApi } from "@usepico/aside/api";
+import { Actions, Hooks, KernelApi } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import {
@@ -14,6 +18,7 @@ import {
   record,
   removed,
   report,
+  replyUsing,
   S1,
   scriptedModels,
   source,
@@ -21,7 +26,7 @@ import {
   used,
   writeEntries,
 } from "../test/usage.ts";
-import { fable } from "@usepico/models/testing";
+import { answer, fable } from "@usepico/models/testing";
 
 describe("deleting a session", () => {
   it.effect(
@@ -78,6 +83,55 @@ describe("deleting a session", () => {
           }),
         );
         expect(rows.rows).toStrictEqual([{ purpose: "aside", requests: 1, usage: used(5, 1) }]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "counts an aside whose reply arrived and whose transcript write is still out when the delete begins",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const writeOut = Deferred.makeUnsafe<void>();
+        const release = Deferred.makeUnsafe<void>();
+        const holding = Hooks.on(
+          KernelApi.hooks["action-call"],
+          (value) =>
+            Effect.gen(function* () {
+              if (
+                value.call.by === "pico/completion" &&
+                value.call.action === "pico/transcript/write"
+              ) {
+                yield* Deferred.succeed(writeOut, undefined);
+                yield* Deferred.await(release);
+                yield* Effect.repeat(Effect.yieldNow, { times: 500 });
+              }
+              if (value.call.action === "pico/completion/usage")
+                yield* Deferred.succeed(release, undefined);
+              return value;
+            }),
+          { stage: "extend" },
+        );
+        const rows = yield* boot(
+          { dir, models, handlers: holding, sources: [["aside", aside]] },
+          Effect.gen(function* () {
+            yield* create();
+            yield* chatted(models, used(70, 7));
+            const asking = yield* Effect.forkChild(
+              Actions.call(AsideApi.actions.ask, { session: S1, question: "why" }),
+            );
+            yield* answer(models, replyUsing(used(5, 1)));
+            yield* Deferred.await(writeOut);
+            yield* archived();
+            expect(yield* removed()).toStrictEqual({ _tag: "Deleted" });
+            yield* Fiber.interrupt(asking);
+            return yield* report({ by: ["session", "cwd", "purpose"] });
+          }),
+        );
+        expect(rows.rows).toStrictEqual([
+          { session: S1, cwd: "/work/one", purpose: "aside", requests: 1, usage: used(5, 1) },
+          { session: S1, cwd: "/work/one", purpose: "chat", requests: 1, usage: used(70, 7) },
+        ]);
       }).pipe(Effect.scoped),
   );
 

@@ -32,7 +32,7 @@ export const used = (input: number, output = 5, cacheRead = 0, cacheWrite = 0) =
   cacheWrite,
 });
 
-const replyUsing = (counts: Reply["usage"]): Reply => ({ ...text("ok"), usage: counts });
+export const replyUsing = (counts: Reply["usage"]): Reply => ({ ...text("ok"), usage: counts });
 
 export type Models = Effect.Success<typeof scriptedModels>;
 

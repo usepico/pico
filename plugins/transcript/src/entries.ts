@@ -91,7 +91,7 @@ export const entries = (sql: SqlClient.SqlClient, wakeUps: WakeUps) => {
           decoded,
         );
       }),
-    across: ({ kind, after, limit = pageSize }: Across) =>
+    across: ({ kind, after, limit }: Across) =>
       Effect.flatMap(
         sql`
           SELECT e.seq, e.session_id AS session, e.created_at AS at, e.kind, e.key, e.data, s.cwd

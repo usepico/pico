@@ -97,7 +97,7 @@ describe("reading the sources", () => {
           usage: Action.define({
             description: "x",
             input: Schema.Struct({ after: Schema.NullOr(Schema.String) }),
-            output: Schema.Array(Schema.Struct({ id: Schema.Number })),
+            output: Schema.Array(Schema.Struct({ id: Schema.Finite })),
           }),
         },
       });

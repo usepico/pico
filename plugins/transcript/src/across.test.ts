@@ -25,11 +25,11 @@ describe("across", () => {
             yield* written(S2, [{ kind: "tool-result", data: { n: 2 } }]);
             yield* written(S2, [{ kind: "completion", data: { n: 3 } }]);
             const [c] = yield* written(S1, [{ kind: "completion", data: { n: 4 } }]);
-            const read = (after: number, limit?: number) =>
+            const read = (after: number, limit = 100) =>
               Actions.call(across, {
                 kind: "completion",
                 after: Seq.make(after),
-                ...(limit === undefined ? {} : { limit }),
+                limit,
               });
             const all = yield* read(0);
             const first = yield* read(0, 1);
@@ -56,19 +56,13 @@ describe("across", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("answers 100 entries without a limit, and keeps an index on kind and seq for it", () =>
+  it.effect("keeps an index on kind and seq", () =>
     Effect.gen(function* () {
       const dir = yield* dataDir;
-      const page = yield* asChat(
+      yield* asChat(
         dir,
-        Effect.gen(function* () {
-          yield* Actions.call(create, { id: S1, cwd: "/work/one" });
-          const entry = { kind: "completion", data: {} };
-          yield* written(S1, [entry, ...Array.from({ length: 100 }, () => entry)]);
-          return yield* Actions.call(across, { kind: "completion", after: Seq.make(0) });
-        }),
+        Actions.call(create, { id: S1, cwd: "/work/one" }),
       );
-      expect(page).toHaveLength(100);
       const database = new Database(`${dir}/transcript.db`, { readonly: true });
       const columns = (
         database.query("PRAGMA index_list('entries')").all() as ReadonlyArray<{ name: string }>

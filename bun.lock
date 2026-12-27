@@ -1074,6 +1074,7 @@
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@usepico/aside": "workspace:*",
         "@usepico/completion": "workspace:*",
         "@usepico/kernel": "workspace:*",
       },

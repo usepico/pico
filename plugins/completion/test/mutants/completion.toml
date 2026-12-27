@@ -146,3 +146,10 @@ file = "plugins/completion/src/api.ts"
 find = "usage: readUsage,"
 replace = "usages: readUsage,"
 catcher = { test = "plugins/completion/src/usage.test.ts", title = "answers a record for each reply with its purpose, model and usage, none for a request that failed even after more failures than a page holds, and [] after the last" }
+
+[[mutant]]
+id = "completion: the usage read does not wait for the writes already out"
+file = "plugins/completion/src/index.ts"
+find = "yield* Fiber.awaitAll(out);"
+replace = ""
+catcher = { test = "plugins/usage/src/delete.test.ts", title = "counts an aside whose reply arrived and whose transcript write is still out when the delete begins" }

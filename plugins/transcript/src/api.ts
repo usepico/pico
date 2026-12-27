@@ -72,7 +72,7 @@ export const TranscriptApi = Plugin.api("pico/transcript", {
       input: Schema.Struct({
         kind: Kind,
         after: Seq,
-        limit: Schema.optionalKey(Limit),
+        limit: Limit,
       }),
       output: Schema.Array(Schema.Struct({ ...Entry.fields, cwd: Schema.String })),
     }),

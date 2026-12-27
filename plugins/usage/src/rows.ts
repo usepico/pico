@@ -16,16 +16,8 @@ const order = [
   "effort",
 ] as const;
 
-const lessThan = (a: unknown, b: unknown) =>
-  a === b
-    ? 0
-    : a === null || a === undefined
-      ? -1
-      : b === null || b === undefined
-        ? 1
-        : (a as string) < (b as string)
-          ? -1
-          : 1;
+const lessThan = (a: string | null | undefined, b: string | null | undefined) =>
+  a === b ? 0 : a == null ? -1 : b == null ? 1 : a < b ? -1 : 1;
 
 export const dayLabeler = (timeZone: string) => {
   const format = new Intl.DateTimeFormat("en-CA", {
@@ -38,61 +30,71 @@ export const dayLabeler = (timeZone: string) => {
 };
 
 // Requests are summed in 15-minute slots, and a slot belongs to the day its start falls on in the
-// zone: every zone in use has an offset that is a multiple of 15 minutes.
+// zone. That is exact while the zone's offset is a multiple of 15 minutes, which holds for every
+// supported zone from 2000 on and fails for some zones earlier, such as Africa/Monrovia into 1972.
 export const rowsOf = (
   sums: ReadonlyArray<Sum>,
   groups: ReadonlySet<Group>,
   dayOf: (slot: number) => string,
 ): ReadonlyArray<Row> => {
-  const merged = new Map<string, { keys: Record<string, unknown>; row: Row }>();
-  for (const sum of sums) {
-    const keys: Record<string, unknown> = {
-      ...(groups.has("day") && { day: dayOf(sum.slot ?? 0) }),
-      ...(groups.has("session") && { session: sum.session ?? null }),
-      ...(groups.has("cwd") && { cwd: sum.cwd ?? null }),
-      ...(groups.has("source") && { source: sum.source }),
-      ...(groups.has("purpose") && { purpose: sum.purpose }),
-      ...(groups.has("model") && {
-        provider: sum.provider,
-        model: sum.model,
-        effort: sum.effort ?? null,
-      }),
-    };
-    const id = JSON.stringify(keys);
-    const held = merged.get(id)?.row;
-    const usage = {
-      input: (held?.usage.input ?? 0) + sum.input,
-      output: (held?.usage.output ?? 0) + sum.output,
-      cacheRead: (held?.usage.cacheRead ?? 0) + sum.cacheRead,
-      cacheWrite: (held?.usage.cacheWrite ?? 0) + sum.cacheWrite,
-    };
-    const row: Row = {
-      ...(typeof keys.day === "string" && { day: keys.day }),
-      ...("session" in keys && {
-        session: keys.session === null ? null : SessionId.make(keys.session as string),
-      }),
-      ...("cwd" in keys && { cwd: keys.cwd as string | null }),
-      ...("source" in keys && { source: PluginName.make(keys.source as string) }),
-      ...("purpose" in keys && { purpose: keys.purpose as string }),
-      ...("provider" in keys && {
-        model: {
-          provider: keys.provider as string,
-          model: keys.model as string,
-          ...(keys.effort === null ? {} : { effort: keys.effort as string }),
-        },
-      }),
+  const merged = new Map<string, DaySum>();
+  for (const { slot, ...sum } of sums) {
+    const day = groups.has("day") ? dayOf(slot ?? 0) : undefined;
+    const key = JSON.stringify([
+      day,
+      sum.session,
+      sum.cwd,
+      sum.source,
+      sum.purpose,
+      sum.provider,
+      sum.model,
+      sum.effort,
+    ]);
+    const held = merged.get(key);
+    merged.set(key, {
+      ...sum,
+      ...(day === undefined ? {} : { day }),
       requests: (held?.requests ?? 0) + sum.requests,
-      usage,
-    };
-    merged.set(id, { keys, row });
+      input: (held?.input ?? 0) + sum.input,
+      output: (held?.output ?? 0) + sum.output,
+      cacheRead: (held?.cacheRead ?? 0) + sum.cacheRead,
+      cacheWrite: (held?.cacheWrite ?? 0) + sum.cacheWrite,
+    });
   }
   return [...merged.values()]
     .toSorted((a, b) => {
       for (const field of order) {
-        const c = lessThan(a.keys[field], b.keys[field]);
+        const c = lessThan(a[field], b[field]);
         if (c !== 0) return c;
       }
       return 0;
     })
-    .map(({ row }) => row);
+    .map(rowOf);
 };
+
+type DaySum = Omit<Sum, "slot"> & { readonly day?: string };
+
+const rowOf = (sum: DaySum): Row => ({
+  ...(sum.day !== undefined && { day: sum.day }),
+  ...(sum.session !== undefined && {
+    session: sum.session === null ? null : SessionId.make(sum.session),
+  }),
+  ...(sum.cwd !== undefined && { cwd: sum.cwd }),
+  ...(sum.source !== undefined && { source: PluginName.make(sum.source) }),
+  ...(sum.purpose !== undefined && { purpose: sum.purpose }),
+  ...(sum.provider !== undefined &&
+    sum.model !== undefined && {
+      model: {
+        provider: sum.provider,
+        model: sum.model,
+        ...(sum.effort == null ? {} : { effort: sum.effort }),
+      },
+    }),
+  requests: sum.requests,
+  usage: {
+    input: sum.input,
+    output: sum.output,
+    cacheRead: sum.cacheRead,
+    cacheWrite: sum.cacheWrite,
+  },
+});

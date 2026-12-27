@@ -628,18 +628,11 @@ replace = "e.data, '' AS cwd"
 catcher = { test = "plugins/transcript/src/across.test.ts", title = "answers the entries of one kind from every session in seq order with each session's cwd, after a seq, at most limit of them, and none once nothing follows" }
 
 [[mutant]]
-id = "transcript: across answers more than a page without a limit"
-file = "plugins/transcript/src/entries.ts"
-find = "limit = pageSize }: Across"
-replace = "limit = 1000 }: Across"
-catcher = { test = "plugins/transcript/src/across.test.ts", title = "answers 100 entries without a limit, and keeps an index on kind and seq for it" }
-
-[[mutant]]
 id = "transcript: entries have no index on kind and seq"
 file = "plugins/transcript/src/migrations/0001-transcript.ts"
 find = "CREATE INDEX entries_kind_seq ON entries (kind, seq)"
 replace = "CREATE INDEX entries_kind_seq ON entries (seq)"
-catcher = { test = "plugins/transcript/src/across.test.ts", title = "answers 100 entries without a limit, and keeps an index on kind and seq for it" }
+catcher = { test = "plugins/transcript/src/across.test.ts", title = "keeps an index on kind and seq" }
 
 [[mutant]]
 id = "transcript: across answers no cwd in its output"

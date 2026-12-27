@@ -16,6 +16,7 @@ import {
   panels,
   promise,
   settled,
+  statusOf,
 } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
@@ -128,9 +129,6 @@ const namesIn = ({ page }: Window, label: string) =>
       .evaluateAll((images) => images.map((image) => image.getAttribute("alt"))),
   );
 const attached = (window: Window) => namesIn(window, "Attached images");
-
-const statusOf = ({ page }: Window) =>
-  promise(() => page.locator("#root").getByRole("status").innerText());
 
 const Request = Schema.Struct({
   messages: Schema.Array(

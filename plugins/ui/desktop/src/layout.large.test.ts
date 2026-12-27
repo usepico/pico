@@ -19,6 +19,7 @@ import {
   openFromMenu,
   shownIn,
   waitFor,
+  statusOf,
   todoList,
   click,
   boxOf,
@@ -42,7 +43,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         const { ui, todo, badUi } = yield* Fixtures;
         yield* startPico(home, serverDir, [ui, todo, badUi]);
         const window = yield* launch(home, yield* tempDir);
-        yield* waitFor(window.page.getByText("Connected", { exact: true }));
+        yield* settled(statusOf(window), (status) => status === "Connected");
         yield* settled(panels(window), (shown) => shown.length === 1);
         expect(yield* spaces(window)).toStrictEqual(["Space 1 *"]);
         expect(yield* panels(window)).toStrictEqual([[]]);
@@ -225,15 +226,15 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openFromMenu(window, 0, "acme/todo/list");
         const add = window.page.getByRole("button", { name: "New Space", exact: true });
-        for (let n = 2; n <= 12; n += 1) yield* promise(() => add.click());
-        expect((yield* spaces(window)).at(-1)).toBe("Space 12 *");
+        for (let n = 2; n <= 20; n += 1) yield* promise(() => add.click());
+        expect((yield* spaces(window)).at(-1)).toBe("Space 20 *");
         const width = yield* promise(() => window.page.evaluate(() => innerWidth));
         const inView = (locator: Locator) =>
           Effect.map(boxOf(locator), ({ x, width: w }) => x >= 0 && x + w <= width);
         const chip = (title: string) =>
           window.page.locator(".pico-spaces").getByRole("button", { name: title, exact: true });
         expect(yield* inView(add)).toBe(true);
-        expect(yield* inView(chip("Space 12"))).toBe(true);
+        expect(yield* inView(chip("Space 20"))).toBe(true);
         expect(yield* inView(chip("Space 1"))).toBe(false);
 
         const strip = yield* boxOf(window.page.locator(".pico-spaces"));
@@ -256,10 +257,11 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         expect(yield* panels(window)).toStrictEqual([["acme/todo/list *"]]);
 
         yield* scroll(0, 5000);
-        const close = window.page.getByRole("button", { name: "Close Space 12" });
+        const close = window.page.getByRole("button", { name: "Close Space 20" });
         yield* settled(inView(close), (shown) => shown);
+        yield* promise(() => chip("Space 20").hover());
         yield* promise(() => close.click());
-        yield* settled(spaces(window), (shown) => shown.length === 11);
+        yield* settled(spaces(window), (shown) => shown.length === 19);
         expect(yield* inView(add)).toBe(true);
       }).pipe(Effect.scoped),
     120_000,
@@ -291,7 +293,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
 
         const before = yield* boxOf(panel(window, 1));
         yield* promise(async () => {
-          await window.page.mouse.move(before.x - 1, before.y + before.height / 2);
+          await window.page.mouse.move(before.x - 4, before.y + before.height / 2);
           await window.page.mouse.down();
           await window.page.mouse.move(before.x + 99, before.y + before.height / 2, {
             steps: 10,
@@ -310,6 +312,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         expect(yield* panels(window)).toStrictEqual([["acme/todo/list *"], []]);
 
         expect(yield* promise(() => close.count())).toBe(2);
+        yield* promise(() => panel(window, 0).locator(".dv-tabs-and-actions-container").hover());
         yield* promise(() => close.first().click());
         yield* settled(panels(window), (shown) => shown.length === 1);
         expect(yield* panels(window)).toStrictEqual([[]]);
@@ -322,6 +325,9 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         );
         yield* openFromMenu(window, 0, "acme/todo/list");
         yield* watching(1);
+        yield* promise(() =>
+          window.page.getByRole("button", { name: "Space 2", exact: true }).hover(),
+        );
         yield* promise(() => window.page.getByRole("button", { name: "Close Space 2" }).click());
         expect(yield* spaces(window)).toStrictEqual(["Space 1 *"]);
         expect(yield* promise(() => window.page.locator(".pico-tab").count())).toBe(0);
@@ -392,7 +398,21 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
 
         const window = yield* launch(home, userData);
         yield* settled(layoutOf(window), (shown) => shown.length === 2);
-        expect(yield* layoutOf(window)).toStrictEqual(before);
+        // A width comes back to within a pixel: the 8 px gaps leave halves that round either way.
+        const rounded = (shown: typeof before) =>
+          shown.map((space) => ({
+            ...space,
+            panels: space.panels.map((each) => ({ ...each, width: undefined })),
+          }));
+        const after = yield* layoutOf(window);
+        expect(rounded(after)).toStrictEqual(rounded(before));
+        const widths = (shown: typeof before) =>
+          shown.flatMap((space) =>
+            space.panels.map((each) => Number.parseFloat(String(each.width))),
+          );
+        widths(after).forEach((width, at) =>
+          expect(Math.abs(width - (widths(before)[at] ?? 0))).toBeLessThanOrEqual(1),
+        );
         yield* waitFor((yield* shownIn(window, 1)).getByText("buy milk", { exact: true }));
       }).pipe(Effect.scoped),
     120_000,
@@ -554,7 +574,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         expect(yield* layersOf(window)).toStrictEqual({ builds: 1, todoListsAtClose: [] });
 
         yield* server.stop;
-        yield* waitFor(window.page.getByText("Disconnected", { exact: true }));
+        yield* settled(statusOf(window), (status) => status === "Disconnected");
         yield* startPico(home, serverDir, [ui]);
         yield* waitFor(second.getByText("no plugin provides acme/todo/list"));
         yield* promise(() =>
@@ -593,7 +613,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         );
 
         const window = yield* launch(home, userData);
-        yield* waitFor(window.page.getByText("Disconnected", { exact: true }));
+        yield* settled(statusOf(window), (status) => status === "Disconnected");
         const list = yield* shownIn(window, 0);
         yield* waitFor(list.getByText("from agent"));
         expect(yield* texts(list.getByRole("listitem"))).toStrictEqual(["buy milk", "from agent"]);

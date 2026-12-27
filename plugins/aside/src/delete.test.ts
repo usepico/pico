@@ -157,4 +157,56 @@ describe("pico/aside and pico/loop/delete", () => {
       }),
     ),
   );
+
+  it.effect(
+    "answers NoSession when the session is deleted after the reply was recorded and before the aside is written",
+    () => {
+      let armed = false;
+      return withKernel(
+        (kit) =>
+          Effect.gen(function* () {
+            yield* withExchange(kit);
+            armed = true;
+            const asking = yield* Effect.forkChild(ask("which printer?"));
+            yield* kit.answer(text("room 4"));
+            expect(yield* Fiber.join(asking)).toStrictEqual({ _tag: "NoSession" });
+          }),
+        {
+          beforeWrite: Effect.suspend(() =>
+            armed
+              ? Effect.asVoid(
+                  Effect.ignore(Actions.call(TranscriptApi.actions.delete, { session: S1 })),
+                )
+              : Effect.void,
+          ),
+        },
+      );
+    },
+  );
+
+  it.effect(
+    "answers NoSession when the session is deleted after the reply was recorded and before the share is written",
+    () => {
+      let armed = false;
+      return withKernel(
+        (kit) =>
+          Effect.gen(function* () {
+            const { thread } = yield* withExchange(kit);
+            armed = true;
+            const asking = yield* Effect.forkChild(share(thread));
+            yield* kit.answer(text("use room 4"));
+            expect(yield* Fiber.join(asking)).toStrictEqual({ _tag: "NoSession" });
+          }),
+        {
+          beforeWrite: Effect.suspend(() =>
+            armed
+              ? Effect.asVoid(
+                  Effect.ignore(Actions.call(TranscriptApi.actions.delete, { session: S1 })),
+                )
+              : Effect.void,
+          ),
+        },
+      );
+    },
+  );
 });

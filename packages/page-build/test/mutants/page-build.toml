@@ -201,7 +201,7 @@ file = 'packages/page-build/src/shell.ts'
 find = 'readonly files: Readonly<Record<string, string>>;'
 replace = 'readonly files: ReadonlyArray<string>;'
 catcher = { test = 'plugins/ui/desktop/src/shell.ts', harness = 'typecheck', lines = [
-  '  files: { "wa-sqlite.wasm": wasm },',
+  '    "wa-sqlite.wasm": wasm,',
 ] }
 
 [[mutant]]

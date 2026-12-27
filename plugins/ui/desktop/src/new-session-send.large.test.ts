@@ -4,9 +4,9 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import { drawn, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
-import { attach, kept, statusOf } from "../test/drafts.ts";
+import { attach, kept } from "../test/drafts.ts";
 import { BuiltApp, quit } from "../test/electron.ts";
-import { click, launch, panels, promise, settled, texts } from "../test/layout-window.ts";
+import { click, launch, panels, promise, settled, statusOf, texts } from "../test/layout-window.ts";
 import {
   betweenPico,
   chooseModel,

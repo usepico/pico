@@ -5,14 +5,14 @@ id = 'page device db: the store lives in memory'
 file = 'plugins/ui/page/src/service/device-db.ts'
 find = 'KeyValueStore.layerSql().pipe('
 replace = 'KeyValueStore.layerMemory.pipe('
-catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'keeps a probe written to the device database across a quit and a relaunch' }
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'shows after a quit and relaunch the same Spaces, Panels, sizes, tabs and current Space, and sends pico/server no layout' }
 
 [[mutant]]
 id = 'page worker: each launch opens a new database'
 file = 'plugins/ui/page/src/worker.ts'
 find = 'dbName: "device.db"'
 replace = 'dbName: `device-${crypto.randomUUID()}.db`'
-catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'keeps a probe written to the device database across a quit and a relaunch' }
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'shows after a quit and relaunch the same Spaces, Panels, sizes, tabs and current Space, and sends pico/server no layout' }
 
 [[mutant]]
 id = 'page daemon: no attempt after the first'
@@ -1151,7 +1151,7 @@ id = "page menu: one whose rows are gone stays open"
 file = 'plugins/ui/page/src/menu.ts'
 find = 'if (rows.length === 0 && anchor !== undefined) menu.hidePopover();'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "keeps its width, and the Panels their tabs and sizes, when another sidebar takes its place, leaves while no plugin offers one, and comes back at its width once one does" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "closes the menu of its button in a Space with none when the last plugin with a sidebar leaves" }
 
 [[mutant]]
 id = "page menu: a choice among several looks like any entry"
@@ -2107,3 +2107,24 @@ file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'if (last !== undefined) yield* Fiber.await(last);'
 replace = ''
 catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "keeps the layer of a plugin that left the list open while a root holds it, lets no new root hold it, and builds its replacement only after it closed" }
+
+[[mutant]]
+id = 'page menu: the arrow keys do not move focus'
+file = 'plugins/ui/page/src/menu.ts'
+find = 'return items[(at + 1) % items.length];'
+replace = 'return items[at];'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 'moves focus in a menu with the arrow keys, wrapping, and to its first and last entry with Home and End' }
+
+[[mutant]]
+id = 'page icons: an icon is read out by assistive technology'
+file = 'plugins/ui/page/src/icons.ts'
+find = 'svg.setAttribute("aria-hidden", "true");'
+replace = 'svg.setAttribute("aria-hidden", "false");'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 'draws its icons in the color of their buttons and hides them from assistive technology' }
+
+[[mutant]]
+id = 'page menu: the sidebar shown has no check'
+file = 'plugins/ui/page/src/menu.ts'
+find = 'if (row.checked === true) item.append(icon("check"));'
+replace = 'if (row.checked === false) item.append(icon("check"));'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 'draws the check of the sidebar shown as an icon after its name, and no check on the others' }

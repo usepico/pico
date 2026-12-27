@@ -22,6 +22,7 @@ import {
   shownIn,
   sidebar,
   spaces,
+  statusOf,
 } from "../test/layout-window.ts";
 import { newPage, pressNew, sessionsOf } from "../test/new-session.ts";
 import { changeUi, FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
@@ -29,11 +30,10 @@ import { panel, written } from "../test/user-plugins.ts";
 
 type Page = typeof globalThis & { readonly hooks: Hooks };
 
-const connected = ({ page }: Window) =>
-  promise(() => page.locator("#root").getByText("Connected", { exact: true }).waitFor());
+const connected = (window: Window) => settled(statusOf(window), (status) => status === "Connected");
 
-const disconnected = ({ page }: Window) =>
-  promise(() => page.locator("#root").getByText("Disconnected", { exact: true }).waitFor());
+const disconnected = (window: Window) =>
+  settled(statusOf(window), (status) => status === "Disconnected");
 
 // Marks the page the window has now, and tells whether it still has it and how often it loaded another.
 const marked = ({ page }: Window) =>

@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { aside } from "@usepico/aside";
 import { AsideApi, type ThreadId } from "@usepico/aside/api";
+import { completion } from "@usepico/completion";
 import { type Script, withKernel as boot } from "@usepico/kernel/testing";
 import {
   type ActionFailed,
@@ -67,6 +68,9 @@ export const said = (words: string) => ({
 export const asides = (entries: ReadonlyArray<Entry>) =>
   entries.filter(({ kind }) => kind === "aside").map(({ data }) => data);
 
+export const completions = (entries: ReadonlyArray<Entry>) =>
+  entries.filter(({ kind }) => kind === "completion").map(({ data }) => data);
+
 // Waits, without polling, until the session has count run-end entries.
 export const untilRunEnds = (session: SessionId, count: number) => until(session, runEnds(count));
 
@@ -117,6 +121,8 @@ export const withKernel = <A>(
     readonly onDeleted?: (kit: Kit) => Script<void>;
     // Runs in the handler of each pico/models/reply call, before the request is seen.
     readonly onReply?: Effect.Effect<void>;
+    // Runs in pico/kernel's action-call hook before each pico/transcript/write of pico/aside.
+    readonly beforeWrite?: Script<void>;
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -178,6 +184,20 @@ export const withKernel = <A>(
       yield* Hooks.on(
         KernelApi.hooks["action-call"],
         (value) =>
+          Effect.gen(function* () {
+            if (
+              options.beforeWrite !== undefined &&
+              value.call.by === "pico/aside" &&
+              value.call.action === "pico/transcript/write"
+            )
+              yield* Effect.scoped(options.beforeWrite);
+            return value;
+          }),
+        { stage: "extend" },
+      );
+      yield* Hooks.on(
+        KernelApi.hooks["action-call"],
+        (value) =>
           Effect.sync(() => {
             if (
               value.call.by === "pico/aside" &&
@@ -211,6 +231,7 @@ export const withKernel = <A>(
         ["transcript", transcript],
         ["models", replying],
         ["loop", loop],
+        ["completion", completion],
         ["aside", aside],
       ],
       script(kit),

@@ -77,6 +77,10 @@
   color: var(--accent-foreground);
 }
 
+.session:active .mark {
+  color: inherit;
+}
+
 .note {
   margin: 0 6px;
   color: var(--muted-foreground);

@@ -5,6 +5,7 @@ import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import type { UiPlugin } from "@usepico/ui/client";
 import { element } from "./element.ts";
+import { icon } from "./icons.ts";
 import { chooseFeatures } from "./service/chosen.ts";
 import type { OfferedFeature, Plugin } from "./service/plugins.ts";
 import type { Tab } from "./tab.ts";
@@ -106,13 +107,34 @@ const tabRows = (
 };
 
 // The menu a shell opens Features from, or fills with rows of its own. An open menu follows the
-// plugins as they change, keeping focus on the entry it was on, closes when it has no rows left, and
-// stays inside the window: below its button, above it when there is no room below, or scrolled.
+// plugins as they change, keeping focus on the entry it was on, closes when it has no rows left,
+// and stays inside the window: below its button, above it when there is no room below, or scrolled.
 export const makeMenu = (parent: HTMLElement) => {
   const menu = element("div", "pico-menu");
   menu.setAttribute("role", "menu");
   menu.popover = "auto";
   parent.append(menu);
+  menu.addEventListener("keydown", (event) => {
+    const items = [...menu.querySelectorAll("button")];
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const target = (() => {
+      switch (event.key) {
+        case "ArrowDown":
+          return items[(at + 1) % items.length];
+        case "ArrowUp":
+          return items[(at - 1 + items.length) % items.length];
+        case "Home":
+          return items[0];
+        case "End":
+          return items.at(-1);
+        default:
+          return undefined;
+      }
+    })();
+    if (target === undefined) return;
+    event.preventDefault();
+    target.focus();
+  });
   let offer: Offer = { plugins: [], openers: [] };
   let rowsOf: (offer: Offer) => ReadonlyArray<Row> = () => [];
   let anchor: HTMLElement | undefined;
@@ -122,7 +144,7 @@ export const makeMenu = (parent: HTMLElement) => {
     menu.style.left = "0px";
     menu.style.top = "0px";
     const at = anchor.getBoundingClientRect();
-    const { width, height } = menu.getBoundingClientRect();
+    const { offsetWidth: width, offsetHeight: height } = menu;
     const below = at.bottom + 2;
     const above = at.top - 2 - height;
     menu.style.left = `${Math.max(margin, Math.min(at.left, innerWidth - width - margin))}px`;
@@ -142,6 +164,7 @@ export const makeMenu = (parent: HTMLElement) => {
         const item = element("button", "pico-menu-item", row.label);
         item.setAttribute("role", row.checked === undefined ? "menuitem" : "menuitemradio");
         if (row.checked !== undefined) item.setAttribute("aria-checked", String(row.checked));
+        if (row.checked === true) item.append(icon("check"));
         item.addEventListener("click", () => {
           menu.hidePopover();
           row.choose();
@@ -177,5 +200,6 @@ export const makeMenu = (parent: HTMLElement) => {
       open(button, (offered) => tabRows(offered, chosen)),
     showRows: (button: HTMLElement, rows: () => ReadonlyArray<Row>) => open(button, rows),
     hide: () => menu.hidePopover(),
+    isOpenOn: (button: HTMLElement) => anchor === button && menu.matches(":popover-open"),
   };
 };

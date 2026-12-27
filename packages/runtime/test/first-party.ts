@@ -12,6 +12,7 @@ const plugins = [
   "automation-tools",
   "base",
   "compaction",
+  "completion",
   "composer-ui",
   "conversation-ui",
   "daemon",

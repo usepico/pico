@@ -1,11 +1,10 @@
 import * as Schema from "effect/Schema";
 import { isForeign, type LoopEntry } from "@usepico/loop/api";
-import { Usage } from "@usepico/models/api";
 import { Seq } from "@usepico/transcript/api";
 
 export const compactionKind = "compaction";
 
-export const Compaction = Schema.Struct({ upTo: Seq, summary: Schema.String, usage: Usage });
+export const Compaction = Schema.Struct({ upTo: Seq, summary: Schema.String });
 export type Compaction = typeof Compaction.Type;
 
 const isCompaction = Schema.is(Compaction);

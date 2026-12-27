@@ -249,7 +249,7 @@ id = "conversation-ui: the user's message is not a bubble"
 file = 'plugins/conversation-ui/src/ui/user-row.ts'
 find = 'h.p.class(styles.bubble).children(text)'
 replace = 'h.p.class(styles.user).children(text)'
-catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the page, the user's message and the session tree" }
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the canvas, a Panel, the user's message and the session tree" }
 
 [[mutant]]
 id = "conversation-ui: the user's bubble is not on the card color"
@@ -1065,3 +1065,10 @@ file = 'plugins/conversation-ui/src/ui/title.ts'
 find = 'title: titleIn(held) ?? null'
 replace = 'title: titleIn(held) ?? ""'
 catcher = { test = 'plugins/conversation-ui/src/title.test.ts', title = 'is New session for a session without an input' }
+
+[[mutant]]
+id = "conversation-ui: a completion entry gets a row"
+file = 'plugins/conversation-ui/src/rows.ts'
+find = 'if (seed.kind === completionKind) continue;'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "shows no row for a completion entry, and keeps the steps row open across one written between a call and its result" }

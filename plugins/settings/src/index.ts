@@ -124,6 +124,7 @@ export const settings = Plugin.define(SettingsApi, {
                     Effect.map(declarations.find(key), (declared) =>
                       declared === undefined ? [notKnown(key)] : [],
                     ),
+                  { concurrency: "unbounded" },
                 )).flat(),
               ];
               if (problems.length > 0) return { _tag: "Refused", problems } as const;

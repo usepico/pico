@@ -230,6 +230,37 @@ describe("declarations", () => {
     ),
   );
 
+  const hangsAs = (name: string) =>
+    [
+      name,
+      Plugin.define(Plugin.api(`acme/${name}`, {}), {
+        requires: [SettingsApi],
+        setup: () => Hooks.on(SettingsApi.hooks.define, () => Effect.never, { stage: "extend" }),
+      }),
+    ] as const;
+
+  it.effect("are waited for at the same time when a save resets a key of each plugin", () =>
+    Effect.scoped(
+      run(
+        [hangsAs("one"), hangsAs("two"), hangsAs("three")],
+        Effect.gen(function* () {
+          const saving = yield* Effect.forkChild(
+            Actions.call(SettingsApi.actions.save, {
+              set: {},
+              reset: ["acme/one/a", "acme/two/a", "acme/three/a"],
+            }),
+          );
+          yield* untilSleeping(10_000);
+          yield* TestClock.adjust("10 seconds");
+          expect(yield* Fiber.join(saving)).toMatchObject({
+            _tag: "Refused",
+            problems: [{ key: "acme/one/a" }, { key: "acme/two/a" }, { key: "acme/three/a" }],
+          });
+        }),
+      ),
+    ),
+  );
+
   it.effect("do not hold up get of another plugin's key", () =>
     Effect.scoped(
       run(

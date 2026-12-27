@@ -194,6 +194,7 @@ describe("a schema that throws", () => {
           const answer = yield* save({
             "acme/bad/throws": "a",
             "acme/bad/async": "b",
+            "acme/bad/unwritable": "w",
             "acme/notes/days": 7,
           });
           expect(answer).toStrictEqual({
@@ -227,6 +228,7 @@ describe("a schema that throws", () => {
           yield* seeded(dir, {
             "acme/bad/throws": "a",
             "acme/bad/async": "b",
+            "acme/bad/unwritable": "w",
             "acme/notes/days": 7,
           });
           yield* run(
@@ -237,6 +239,10 @@ describe("a schema that throws", () => {
                 invalid: expect.stringContaining("could not be checked"),
               });
               expect(yield* row("acme/bad/async")).toMatchObject({
+                value: "",
+                invalid: expect.stringContaining("could not be checked"),
+              });
+              expect(yield* row("acme/bad/unwritable")).toMatchObject({
                 value: "",
                 invalid: expect.stringContaining("could not be checked"),
               });

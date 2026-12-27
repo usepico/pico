@@ -110,6 +110,56 @@ export interface BuiltPage {
   readonly failed: ReadonlyArray<Failed>;
 }
 
+const askedPage = (options: {
+  readonly release: string;
+  readonly version: string;
+  readonly out: string;
+  readonly plugins: ReadonlyArray<PagePlugin>;
+}) =>
+  Effect.gen(function* () {
+    const { version, out } = options;
+    const users = options.plugins.filter(({ from }) => from === "user");
+    const own = options.plugins.filter(({ from }) => from === "pico");
+    const asked = (plugins: ReadonlyArray<PagePlugin>) =>
+      outcomeOf({ release: options.release, version, out, plugins });
+    const { outcome, failed } = yield* asked(options.plugins).pipe(
+      Effect.map((outcome) => ({ outcome, failed: [] as ReadonlyArray<Failed> })),
+      Effect.catch((why) =>
+        users.length === 0
+          ? Effect.fail(why)
+          : Effect.map(asked(own), (outcome) => ({ outcome, failed: failedFor(users, why) })),
+      ),
+    );
+    if (outcome._tag === "NotBuilt") return yield* Effect.fail(outcome.problem);
+    return { id: outcome.id, failed: [...outcome.failed, ...failed] } satisfies BuiltPage;
+  });
+
+export const checkedPage = (options: {
+  readonly release: string;
+  readonly version: string;
+  readonly dir: string;
+  readonly plugins: ReadonlyArray<PagePlugin>;
+}): Effect.Effect<
+  BuiltPage,
+  PageFailed,
+  FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
+> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    // The bundler names files by their real paths.
+    const release = yield* fs.realPath(options.release);
+    return yield* askedPage({
+      release,
+      version: options.version,
+      plugins: options.plugins,
+      out: `${yield* fs.realPath(options.dir)}/build`,
+    });
+  }).pipe(
+    Effect.mapError(
+      (error) => new PageFailed({ problem: typeof error === "string" ? error : error.message }),
+    ),
+  );
+
 // Builds the page of the plugins into <home>/page/<id>. Only the holder of the home's lock may call it.
 export const buildPage = (options: {
   readonly home: string;
@@ -132,19 +182,7 @@ export const buildPage = (options: {
     // The bundler names files by their real paths.
     const release = yield* fs.realPath(options.release);
     const out = `${yield* fs.realPath(pages)}/.next-${process.pid}`;
-    const users = options.plugins.filter(({ from }) => from === "user");
-    const own = options.plugins.filter(({ from }) => from === "pico");
-    const asked = (plugins: ReadonlyArray<PagePlugin>) =>
-      outcomeOf({ release, version, out, plugins });
-    const { outcome, failed } = yield* asked(options.plugins).pipe(
-      Effect.map((outcome) => ({ outcome, failed: [] as ReadonlyArray<Failed> })),
-      Effect.catch((why) =>
-        users.length === 0
-          ? Effect.fail(why)
-          : Effect.map(asked(own), (outcome) => ({ outcome, failed: failedFor(users, why) })),
-      ),
-    );
-    if (outcome._tag === "NotBuilt") return yield* Effect.fail(outcome.problem);
+    const outcome = yield* askedPage({ release, version, out, plugins: options.plugins });
     // The same id is the same page, which a window may have open.
     const page = `${pages}/${outcome.id}`;
     if (!(yield* isWhole(page, outcome.id))) {
@@ -152,7 +190,7 @@ export const buildPage = (options: {
       yield* fs.rename(`${out}/page`, page);
     }
     yield* cleared(out);
-    return { id: outcome.id, failed: [...outcome.failed, ...failed] };
+    return outcome;
   }).pipe(
     Effect.mapError(
       (error) => new PageFailed({ problem: typeof error === "string" ? error : error.message }),

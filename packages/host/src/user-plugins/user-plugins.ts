@@ -1,6 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Result from "effect/Result";
+import type { PagePlugin } from "@usepico/page-build";
+import type { OwnPlugin } from "../own-plugins.ts";
 import type { PicoToml } from "../pico-toml.ts";
 import { type Off, problem, switchedOff } from "../plan.ts";
 import { typeProblems } from "./type-check.ts";
@@ -22,7 +24,7 @@ export interface CheckedPlugin {
 
 // The plugins in user/plugins/, each with why it is off when it may not load.
 export const checkedPlugins = (options: {
-  readonly home: string;
+  readonly typeCheckDir: string;
   readonly release: string;
   readonly folders: ReadonlyArray<UserFolder>;
   readonly ownPackages: ReadonlySet<string>;
@@ -60,7 +62,7 @@ export const checkedPlugins = (options: {
     const problems =
       checks.length === 0
         ? new Map<string, string>()
-        : yield* typeProblems(options.home, options.release, checks);
+        : yield* typeProblems(options.typeCheckDir, options.release, checks);
     return usable.map(({ folder, package: pkg, plugin }): CheckedPlugin => {
       const found = problems.get(folder);
       return {
@@ -69,6 +71,35 @@ export const checkedPlugins = (options: {
       };
     });
   });
+
+const pageHalf = (
+  from: PagePlugin["from"],
+  pkg: string,
+  { dir, ui }: { readonly dir: string; readonly ui: string | undefined },
+): ReadonlyArray<PagePlugin> => (ui === undefined ? [] : [{ package: pkg, from, dir, ui }]);
+
+export const pagePlugins = (
+  own: ReadonlyArray<OwnPlugin>,
+  user: ReadonlyArray<CheckedPlugin>,
+): ReadonlyArray<PagePlugin> => [
+  ...own.flatMap((plugin) =>
+    plugin.off === undefined ? pageHalf("pico", plugin.package, plugin) : [],
+  ),
+  ...user.flatMap(({ package: pkg, plugin }) =>
+    Result.isSuccess(plugin) ? pageHalf("user", pkg, plugin.success) : [],
+  ),
+];
+
+export const withPageFailures = (
+  user: ReadonlyArray<CheckedPlugin>,
+  failed: ReadonlyArray<{ readonly package: string; readonly reason: string }>,
+): ReadonlyArray<CheckedPlugin> => {
+  const reasons = new Map(failed.map(({ package: pkg, reason }) => [pkg, reason]));
+  return user.map(({ package: pkg, plugin }) => {
+    const reason = reasons.get(pkg);
+    return { package: pkg, plugin: reason === undefined ? plugin : Result.fail(problem(reason)) };
+  });
+};
 
 export const unchecked = (
   folders: ReadonlyArray<UserFolder>,

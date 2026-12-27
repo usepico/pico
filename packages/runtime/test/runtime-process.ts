@@ -24,10 +24,17 @@ export const tempDir = Effect.flatMap(FileSystem.FileSystem, (fs) =>
 ).pipe(Effect.provide(BunFileSystem.layer));
 
 // HOME is the test's own directory and the variables that move omp's directories off HOME are unset,
-// so a test sees anything the runtime would make under HOME. The colour variables are unset, so help
-// output is plain text unless the runtime picks one up elsewhere.
+// so a test sees anything the runtime would make under HOME. BUN_INSTALL_CACHE_DIR is unset, so no
+// test reaches the caller's real Bun cache. The colour variables are unset, so help output is plain
+// text unless the runtime picks one up elsewhere.
 const inherited = (root: string) => {
-  const { PICO_HOME: _pico, NO_COLOR: _noColor, FORCE_COLOR: _forceColor, ...rest } = Bun.env;
+  const {
+    PICO_HOME: _pico,
+    NO_COLOR: _noColor,
+    FORCE_COLOR: _forceColor,
+    BUN_INSTALL_CACHE_DIR: _cache,
+    ...rest
+  } = Bun.env;
   const kept = Object.entries(rest).filter(([name]) => !/^(XDG_|PI_|OMP_)/u.test(name));
   return { ...Object.fromEntries(kept), HOME: root };
 };
@@ -129,6 +136,11 @@ export const usageErrors = (root: string) => {
     [["--home", home, "daemon", "extra"], 'Unexpected positional argument: "extra"'],
     [["-h", "version", "extra"], 'Unexpected positional argument: "extra"'],
     [["--home", home, "--version"], "Unrecognized flag: --version"],
+    [["--home", home, "plugins"], ""],
+    [["plugins", "check"], "Missing required flag: --home"],
+    [["--home", home, "plugins", "nope"], 'Unknown subcommand "nope"'],
+    [["plugins", "--help", "--nope"], "Unrecognized flag: --nope"],
+    [["--home", home, "plugins", "check", "extra"], 'Unexpected positional argument: "extra"'],
     [["--home", home, "update"], "Missing required flag: --checkout"],
     [["--home", home, "update", "--checkout", ""], "Missing value for flag --checkout"],
     [["--home", home], ""],

@@ -8,7 +8,12 @@ const linesOf = (reason: string) => {
   return [first.trimStart(), ...rest];
 };
 
-export const pluginsOffText = (plugins: ReadonlyArray<Off>) => {
+const isOff = (count: number) => (count === 1 ? "1 plugin is off:" : `${count} plugins are off:`);
+
+export const pluginsOffText = (
+  plugins: ReadonlyArray<Off>,
+  heading: (count: number) => string = isOff,
+) => {
   const groups = [...Map.groupBy(plugins, ({ reason }) => reason)].map(([reason, group]) => ({
     names: group.map(({ package: pkg }) => pkg),
     lines: linesOf(reason),
@@ -16,7 +21,7 @@ export const pluginsOffText = (plugins: ReadonlyArray<Off>) => {
   const alone = groups.filter(({ names, lines }) => names.length === 1 && lines.length === 1);
   const width = Math.max(0, ...alone.map(({ names }) => names[0]?.length ?? 0));
   return [
-    plugins.length === 1 ? "1 plugin is off:" : `${plugins.length} plugins are off:`,
+    heading(plugins.length),
     ...groups.flatMap(({ names, lines }) =>
       names.length === 1 && lines.length === 1
         ? [`  ${(names[0] ?? "").padEnd(width)}  ${lines[0]}`]

@@ -216,7 +216,7 @@ id = 'host: a line of the message that looks like a frame names a plugin'
 file = 'packages/host/src/user-plugins/faults.ts'
 find = '  if (!/^\s*at /u.test(line)) return undefined;'
 replace = ''
-catcher = { test = 'packages/host/src/user-plugins/faults-frames.test.ts', title = "is looked for in lines that start with at, not in the message of the error" }
+catcher = { test = 'packages/host/src/user-plugins/faults-frames.test.ts', title = "is looked for in lines that start with at, also when the message was changed after the error was made" }
 
 [[mutant]]
 id = 'host: an error with no frame of pico clears the plugin that is loading'

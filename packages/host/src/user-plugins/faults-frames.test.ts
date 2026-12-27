@@ -52,7 +52,7 @@ describe("an error of pico's own whose frames are written in each form", () => {
 
 describe("a stack frame of a plugin", () => {
   it.live(
-    "is looked for in lines that start with at, not in the message of the error",
+    "is looked for in lines that start with at, also when the message was changed after the error was made",
     () =>
       Effect.gen(function* () {
         yield* alone("uncaughtException");
@@ -63,11 +63,12 @@ describe("a stack frame of a plugin", () => {
           "index.ts": named("me/bad"),
         });
         yield* start(home, "77");
-        threw(
-          thrownAt(`failed (${home}/user/plugins/good/index.ts:1:2)`, [
-            `    at f (${home}/user/plugins/bad/index.ts:3:9)`,
-          ]),
+        const error = thrownAt(
+          `failed\n  at ${home}/user/plugins/good/index.ts:1:2\nfailed (${home}/user/plugins/good/index.ts:1:2)`,
+          [`    at f (${home}/user/plugins/bad/index.ts:3:9)`],
         );
+        error.message = "changed";
+        threw(error);
         expect((yield* written(home)).off.map((one) => one.package)).toStrictEqual(["@me/bad"]);
       }).pipe(Effect.scoped),
     30_000,

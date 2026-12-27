@@ -15,13 +15,15 @@ export interface DependencyFolder {
   readonly lists: Result.Result<boolean, string>;
 }
 
-const listsAny = (manifest: unknown) =>
-  typeof manifest === "object" &&
-  manifest !== null &&
-  fields.some((field) => {
-    const listed: unknown = Reflect.get(manifest, field);
-    return typeof listed === "object" && listed !== null && Object.keys(listed).length > 0;
-  });
+export const listedPackages = (manifest: unknown): ReadonlySet<string> =>
+  new Set(
+    typeof manifest === "object" && manifest !== null
+      ? fields.flatMap((field) => {
+          const listed: unknown = Reflect.get(manifest, field);
+          return typeof listed === "object" && listed !== null ? Object.keys(listed) : [];
+        })
+      : [],
+  );
 
 // The folders of the home's user/plugins/ that have a package.json, whatever pico.toml says of them.
 export const dependencyFolders = (home: string) =>
@@ -49,7 +51,7 @@ export const dependencyFolders = (home: string) =>
         return row(
           Result.isFailure(json)
             ? Result.fail(`package.json: ${json.failure}`)
-            : Result.succeed(listsAny(json.success)),
+            : Result.succeed(listedPackages(json.success).size > 0),
           dir,
         );
       }).pipe(

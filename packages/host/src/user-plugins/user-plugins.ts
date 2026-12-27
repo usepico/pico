@@ -78,7 +78,6 @@ const pageHalf = (
   { dir, ui }: { readonly dir: string; readonly ui: string | undefined },
 ): ReadonlyArray<PagePlugin> => (ui === undefined ? [] : [{ package: pkg, from, dir, ui }]);
 
-// The page halves of pico's own plugins that are on and of the user's that passed.
 export const pagePlugins = (
   own: ReadonlyArray<OwnPlugin>,
   user: ReadonlyArray<CheckedPlugin>,
@@ -90,6 +89,17 @@ export const pagePlugins = (
     Result.isSuccess(plugin) ? pageHalf("user", pkg, plugin.success) : [],
   ),
 ];
+
+export const withPageFailures = (
+  user: ReadonlyArray<CheckedPlugin>,
+  failed: ReadonlyArray<{ readonly package: string; readonly reason: string }>,
+): ReadonlyArray<CheckedPlugin> => {
+  const reasons = new Map(failed.map(({ package: pkg, reason }) => [pkg, reason]));
+  return user.map(({ package: pkg, plugin }) => {
+    const reason = reasons.get(pkg);
+    return { package: pkg, plugin: reason === undefined ? plugin : Result.fail(problem(reason)) };
+  });
+};
 
 export const unchecked = (
   folders: ReadonlyArray<UserFolder>,

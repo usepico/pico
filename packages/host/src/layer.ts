@@ -23,6 +23,7 @@ import {
   checkedPlugins,
   pagePlugins,
   unchecked,
+  withPageFailures,
   writeEditorTsconfig,
 } from "./user-plugins/user-plugins.ts";
 
@@ -130,21 +131,14 @@ export const layer = (options: {
               version,
               plugins: pagePlugins(ownInRelease, user),
             });
-            const failed = new Map(page.failed.map(({ package: pkg, reason }) => [pkg, reason]));
             return {
               page: page.id,
-              user: user.map(({ package: pkg, plugin }) => {
-                const reason = failed.get(pkg);
-                return {
-                  package: pkg,
-                  definition:
-                    reason !== undefined
-                      ? Effect.fail(problem(reason))
-                      : Result.isSuccess(plugin)
-                        ? loadUser(pkg, plugin.success.main)
-                        : Effect.fail(plugin.failure),
-                };
-              }),
+              user: withPageFailures(user, page.failed).map(({ package: pkg, plugin }) => ({
+                package: pkg,
+                definition: Result.isSuccess(plugin)
+                  ? loadUser(pkg, plugin.success.main)
+                  : Effect.fail(plugin.failure),
+              })),
             };
           }),
         },

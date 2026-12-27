@@ -34,7 +34,11 @@ describe("checking the user's plugins", () => {
         const home = yield* tempHome;
         yield* writeFile(`${home}/cache/type-check/0.json`, "a start's");
         yield* plugin(home, "main", { "index.ts": wrong });
-        yield* plugin(home, "torn", withPage("torn", '// @ts-ignore\nimport "./gone.ts";\nexport default 1;\n'));
+        yield* plugin(
+          home,
+          "torn",
+          withPage("torn", '// @ts-ignore\nimport "./gone.ts";\nexport default 1;\n'),
+        );
         yield* plugin(home, "clock", withPage("clock"));
         const checked = yield* checkedOf(home);
         expect(yield* exists(`${home}/user/plugins/clock/imported`)).toBe(false);
@@ -62,6 +66,7 @@ describe("checking the user's plugins", () => {
       Effect.gen(function* () {
         const home = yield* tempHome;
         expect(yield* checkedOf(home)).toEqual({ typed: 0, paged: 0, off: [] });
+        expect(yield* exists(`${home}/cache`)).toBe(false);
         yield* plugin(home, "headless");
         yield* plugin(home, "clock", withPage("clock"));
         yield* plugin(home, "asleep", withPage("asleep", wrong));
@@ -79,10 +84,21 @@ describe("checking the user's plugins", () => {
         const gone = Bun.spawnSync(["true"]).pid;
         yield* writeFile(`${home}/cache/check/${gone}/page`, "");
         yield* writeFile(`${home}/cache/check/${process.ppid}/page`, "");
-        yield* writeFile(`${home}/cache/check/${process.pid}/page`, "");
         yield* writeFile(`${home}/cache/check/notes`, "");
         yield* checkedOf(home);
         expect(yield* entriesOf(`${home}/cache/check`)).toEqual([String(process.ppid)]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "removes the files of a check whose process is gone also when no plugin is left to check",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        const gone = Bun.spawnSync(["true"]).pid;
+        yield* writeFile(`${home}/cache/check/${gone}/page`, "");
+        expect(yield* checkedOf(home)).toEqual({ typed: 0, paged: 0, off: [] });
+        expect(yield* entriesOf(`${home}/cache/check`)).toEqual([]);
       }).pipe(Effect.scoped),
   );
 

@@ -5,15 +5,12 @@ import { checkedPage } from "@usepico/page-build";
 import { userDir } from "./home.ts";
 import { ownPlugins } from "./own-plugins.ts";
 import { readPicoToml } from "./pico-toml.ts";
-import { checkedPlugins, pagePlugins } from "./user-plugins/user-plugins.ts";
-import { userFolders } from "./user-plugins/user-folders.ts";
+import { checkedPlugins, pagePlugins, withPageFailures } from "./user-plugins/user-plugins.ts";
+import { isNotFound, userFolders } from "./user-plugins/user-folders.ts";
 
 export interface PluginsChecked {
-  // The plugins that pico.toml leaves on and whose type check passed.
   readonly typed: number;
-  // Those of them with a page half that the page build took in.
   readonly paged: number;
-  // The plugins a start would turn off for a problem, each with the reason it prints.
   readonly off: ReadonlyArray<{ readonly package: string; readonly reason: string }>;
 }
 
@@ -28,29 +25,33 @@ const isAlive = (pid: number) => {
 
 // <home>/cache/check/<pid> is the files of the check that process runs. A check that was killed leaves
 // its directory, which the next check removes once the process it names is gone.
-const runDir = (home: string) =>
+const removeLeftovers = (home: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const parent = `${home}/cache/check`;
-    const dir = `${parent}/${process.pid}`;
-    yield* fs.makeDirectory(parent, { recursive: true });
-    for (const name of yield* fs.readDirectory(parent)) {
+    const names = yield* fs
+      .readDirectory(parent)
+      .pipe(Effect.catchIf(isNotFound, () => Effect.succeed([])));
+    for (const name of names) {
       const pid = Number(name);
-      if (pid === process.pid || !Number.isInteger(pid) || !isAlive(pid))
+      if (!Number.isInteger(pid) || !isAlive(pid))
         yield* fs.remove(`${parent}/${name}`, { recursive: true, force: true });
     }
+  });
+
+const runDir = (home: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const dir = `${home}/cache/check/${process.pid}`;
     const emptied = Effect.ignore(fs.remove(dir, { recursive: true, force: true }), { log: true });
-    yield* Effect.acquireRelease(fs.makeDirectory(dir), () => emptied);
+    yield* Effect.acquireRelease(fs.makeDirectory(dir, { recursive: true }), () => emptied);
     return yield* fs.realPath(dir);
   });
 
-// What a start of the home would find wrong with the plugins in its user/plugins/, without starting,
-// stopping or changing anything that a running pico uses. No plugin's code runs.
 export const checkUserPlugins = (options: {
   readonly home: string;
   readonly release: string;
   readonly version: string;
-  // The packages of the plugins that the daemon brings itself.
   readonly builtin: ReadonlyArray<string>;
 }) =>
   Effect.gen(function* () {
@@ -61,6 +62,7 @@ export const checkUserPlugins = (options: {
       ...options.builtin,
       ...ownInRelease.map(({ package: pkg }) => pkg),
     ]);
+    yield* removeLeftovers(home);
     const folders = (yield* userFolders(home)) ?? [];
     if (folders.length === 0) return { typed: 0, paged: 0, off: [] } satisfies PluginsChecked;
     const dir = yield* runDir(home);
@@ -77,22 +79,17 @@ export const checkUserPlugins = (options: {
       usersWithPage.length === 0
         ? { failed: [] }
         : yield* checkedPage({ release, version, dir, plugins: pages });
-    const failed = new Map(built.failed.map(({ package: pkg, reason }) => [pkg, reason]));
-    const off = user.flatMap(({ package: pkg, plugin }) => {
-      const reason = failed.get(pkg);
-      if (reason !== undefined) return [{ package: pkg, reason }];
-      return Result.isFailure(plugin) && plugin.failure.problem
-        ? [{ package: pkg, reason: plugin.failure.reason }]
-        : [];
-    });
-    const passed = user.filter(
-      ({ package: pkg, plugin }) => Result.isSuccess(plugin) && !failed.has(pkg),
+    const checked = withPageFailures(user, built.failed);
+    const passed = checked.flatMap(({ plugin }) =>
+      Result.isSuccess(plugin) ? [plugin.success] : [],
     );
     return {
       typed: passed.length,
-      paged: passed.filter(
-        ({ plugin }) => Result.isSuccess(plugin) && plugin.success.ui !== undefined,
-      ).length,
-      off,
+      paged: passed.filter(({ ui }) => ui !== undefined).length,
+      off: checked.flatMap(({ package: pkg, plugin }) =>
+        Result.isFailure(plugin) && plugin.failure.problem
+          ? [{ package: pkg, reason: plugin.failure.reason }]
+          : [],
+      ),
     } satisfies PluginsChecked;
   }).pipe(Effect.scoped);

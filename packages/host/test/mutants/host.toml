@@ -301,9 +301,9 @@ catcher = { test = 'packages/host/src/page.test.ts', title = "holds the page hal
 
 [[mutant]]
 id = "host: a user's plugin runs without the page half that did not build"
-file = 'packages/host/src/layer.ts'
-find = 'reason !== undefined'
-replace = 'false'
+file = 'packages/host/src/user-plugins/user-plugins.ts'
+find = 'reason === undefined ? plugin : Result.fail(problem(reason))'
+replace = 'plugin'
 catcher = { test = 'packages/host/src/page.test.ts', title = "leaves out a user's plugin whose page half does not build: it is off with the reason, none of its code runs, and the others start" }
 
 [[mutant]]
@@ -351,15 +351,8 @@ catcher = { test = 'packages/host/src/check.test.ts', title = 'removes the files
 [[mutant]]
 id = 'host: a check keeps the files of a check whose process is gone'
 file = 'packages/host/src/check.ts'
-find = '|| !Number.isInteger(pid) || !isAlive(pid))'
-replace = '|| !Number.isInteger(pid))'
-catcher = { test = 'packages/host/src/check.test.ts', title = 'removes the files of a check whose process is gone and keeps those of one that still runs' }
-
-[[mutant]]
-id = 'host: a check keeps files of an earlier process with its own pid'
-file = 'packages/host/src/check.ts'
-find = 'if (pid === process.pid ||'
-replace = 'if ('
+find = 'if (!Number.isInteger(pid) || !isAlive(pid))'
+replace = 'if (!Number.isInteger(pid))'
 catcher = { test = 'packages/host/src/check.test.ts', title = 'removes the files of a check whose process is gone and keeps those of one that still runs' }
 
 [[mutant]]
@@ -384,24 +377,10 @@ replace = 'Result.isFailure(plugin)'
 catcher = { test = 'packages/host/src/check.test.ts', title = 'counts the plugins that pass, those with a page half apart, and skips one pico.toml turns off, as it skips a home with no plugins' }
 
 [[mutant]]
-id = 'host: a check counts a plugin whose page half does not build as passed'
-file = 'packages/host/src/check.ts'
-find = 'Result.isSuccess(plugin) && !failed.has(pkg)'
-replace = 'Result.isSuccess(plugin)'
-catcher = { test = 'packages/host/src/check.test.ts', title = 'names the plugins a start turns off with the reason the start gives, and only them, runs none of their code and writes nothing the start reads' }
-
-[[mutant]]
-id = 'host: a check leaves out a plugin whose page half does not build'
-file = 'packages/host/src/check.ts'
-find = 'if (reason !== undefined) return [{ package: pkg, reason }];'
-replace = ''
-catcher = { test = 'packages/host/src/check.test.ts', title = 'names the plugins a start turns off with the reason the start gives, and only them, runs none of their code and writes nothing the start reads' }
-
-[[mutant]]
 id = 'host: a check counts a plugin without a page half in the page build'
 file = 'packages/host/src/check.ts'
-find = 'plugin.success.ui !== undefined'
-replace = 'true'
+find = '({ ui }) => ui !== undefined'
+replace = '({ ui }) => true'
 catcher = { test = 'packages/host/src/check.test.ts', title = 'counts the plugins that pass, those with a page half apart, and skips one pico.toml turns off, as it skips a home with no plugins' }
 
 [[mutant]]
@@ -414,7 +393,7 @@ catcher = { test = 'packages/host/src/user-plugins/dependencies.test.ts', title 
 [[mutant]]
 id = 'host: an empty dependencies object lists a package'
 file = 'packages/host/src/user-plugins/dependencies.ts'
-find = 'Object.keys(listed).length > 0'
+find = 'listedPackages(json.success).size > 0'
 replace = 'true'
 catcher = { test = 'packages/host/src/user-plugins/dependencies.test.ts', title = 'tells which package.json lists a package in a field bun installs from, whatever pico.toml says of its plugin' }
 
@@ -445,3 +424,30 @@ file = 'packages/host/src/user-plugins/type-check.ts'
 find = 'listed ? "; run `pico plugins install`"'
 replace = 'false ? "; run `pico plugins install`"'
 catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = 'says how to install an npm package that is missing, and only that' }
+
+[[mutant]]
+id = 'host: a plugin whose page half does not build stays on'
+file = 'packages/host/src/user-plugins/user-plugins.ts'
+find = 'reason === undefined ? plugin : Result.fail(problem(reason))'
+replace = 'reason === undefined ? plugin : plugin'
+catcher = { test = 'packages/host/src/check.test.ts', title = 'names the plugins a start turns off with the reason the start gives, and only them, runs none of their code and writes nothing the start reads' }
+
+[[mutant]]
+id = 'host: a check keeps the files of a killed check when no plugin is left to check'
+file = 'packages/host/src/check.ts'
+find = '''    yield* removeLeftovers(home);
+    const folders = (yield* userFolders(home)) ?? [];
+    if (folders.length === 0) return { typed: 0, paged: 0, off: [] } satisfies PluginsChecked;
+'''
+replace = '''    const folders = (yield* userFolders(home)) ?? [];
+    if (folders.length === 0) return { typed: 0, paged: 0, off: [] } satisfies PluginsChecked;
+    yield* removeLeftovers(home);
+'''
+catcher = { test = 'packages/host/src/check.test.ts', title = 'removes the files of a check whose process is gone also when no plugin is left to check' }
+
+[[mutant]]
+id = 'host: a check fails in a home with no cache/check'
+file = 'packages/host/src/check.ts'
+find = '.pipe(Effect.catchIf(isNotFound, () => Effect.succeed([])))'
+replace = ''
+catcher = { test = 'packages/host/src/check.test.ts', title = 'counts the plugins that pass, those with a page half apart, and skips one pico.toml turns off, as it skips a home with no plugins' }

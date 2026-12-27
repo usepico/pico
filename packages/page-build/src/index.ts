@@ -110,8 +110,6 @@ export interface BuiltPage {
   readonly failed: ReadonlyArray<Failed>;
 }
 
-// Asks the build child for the page of the plugins in <out>/page, then for the page of pico's own
-// alone when that gives no answer, and says which of the user's are not in it. <out> is emptied.
 const askedPage = (options: {
   readonly release: string;
   readonly version: string;
@@ -136,8 +134,6 @@ const askedPage = (options: {
     return { id: outcome.id, failed: [...outcome.failed, ...failed] } satisfies BuiltPage;
   });
 
-// Builds the page of the plugins in <dir>/build/page without touching a home, for a check that starts
-// nothing. <dir> must exist and be the caller's own.
 export const checkedPage = (options: {
   readonly release: string;
   readonly version: string;

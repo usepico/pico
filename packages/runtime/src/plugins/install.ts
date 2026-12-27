@@ -1,59 +1,35 @@
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
-import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { ExitCode } from "@usepico/daemon/exit-code";
 import { type DependencyFolder, dependencyFolders } from "@usepico/daemon/user-plugins";
 import { ExitWith } from "../lifecycle/target.ts";
+import { exitsOnInterrupt } from "./interrupted.ts";
 
-const text = <E>(stream: Stream.Stream<Uint8Array, E>) =>
-  Stream.mkString(Stream.decodeText(stream));
-
-const indented = (output: string) =>
-  output
-    .trim()
-    .split("\n")
-    .map((line) => `  ${line}`);
-
-// Bun's own cache is below the home, as pico keeps Bun's other caches there, unless the user's
-// environment names one.
 const installed = (home: string, { folder, dir }: DependencyFolder) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const child = yield* ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
-        spawner.spawn(
+  Console.log(`${folder}:`).pipe(
+    Effect.andThen(
+      ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
+        spawner.exitCode(
           ChildProcess.make(process.execPath, ["install"], {
             cwd: dir,
             stdin: "ignore",
+            stdout: "inherit",
+            stderr: "inherit",
             extendEnv: true,
             env: {
               BUN_INSTALL_CACHE_DIR: Bun.env.BUN_INSTALL_CACHE_DIR ?? `${home}/cache/bun-install`,
             },
           }),
         ),
-      );
-      const [out, err, code] = yield* Effect.all(
-        [text(child.stdout), text(child.stderr), child.exitCode],
-        { concurrency: "unbounded" },
-      );
-      return { code: Number(code), output: `${err}\n${out}` };
-    }),
-  ).pipe(
+      ),
+    ),
     Effect.catchTag("PlatformError", (error) =>
-      Effect.succeed({ code: 1, output: `could not run ${process.execPath}: ${error.message}` }),
+      Effect.as(Console.error(`could not run ${process.execPath}: ${error.message}`), 1),
     ),
-    Effect.flatMap(({ code, output }) =>
-      code === 0
-        ? Effect.as(Console.log(`${folder}: installed`), true)
-        : Effect.as(
-            Console.error(
-              [`${folder}: bun install exited with code ${code}`, ...indented(output)].join("\n"),
-            ),
-            false,
-          ),
-    ),
+    Effect.map((code) => code === 0),
   );
 
 export const install = (home: string) =>
@@ -66,22 +42,25 @@ export const install = (home: string) =>
         ),
       ),
     );
-    let failed = 0;
+    const failed: Array<string> = [];
     let done = 0;
     for (const folder of folders) {
       if (Result.isFailure(folder.lists)) {
         yield* Console.error(`${folder.folder}: ${folder.lists.failure}`);
-        failed += 1;
+        failed.push(folder.folder);
       } else if (folder.lists.success) {
         if (yield* installed(home, folder)) done += 1;
-        else failed += 1;
+        else failed.push(folder.folder);
       }
     }
     if (done > 0)
       yield* Console.log(
-        "pico keeps running as it is; `pico restart` loads the installed packages.",
+        "pico keeps running as it is; run `pico restart` to load the installed packages.",
       );
-    else if (failed === 0)
+    else if (failed.length === 0)
       yield* Console.log("nothing to install: no plugin in user/plugins/ lists a dependency");
-    if (failed > 0) return yield* new ExitWith({ code: ExitCode.failure });
-  });
+    if (failed.length > 0) {
+      yield* Console.error(`pico: bun install failed in ${failed.join(", ")}`);
+      return yield* new ExitWith({ code: ExitCode.failure });
+    }
+  }).pipe(exitsOnInterrupt);

@@ -94,7 +94,7 @@ describe("pico plugins check", () => {
         expect(yield* pico(root, ["plugins", "check"])).toEqual({
           code: 0,
           stdout:
-            "3 plugins pass the type check, and 1 of them the page build. pico did not run them; `pico restart` loads them.\n",
+            "3 plugins pass the type check, and 1 of them the page build. pico did not run them; run `pico restart` to load them.\n",
           stderr: "",
         });
         expect(yield* exists(`${root}/ran`)).toBe(false);
@@ -130,7 +130,7 @@ describe("pico plugins check", () => {
         expect(yield* pico(root, ["plugins", "check"])).toEqual({
           code: 0,
           stdout:
-            "1 plugin passes the type check and the page build. pico did not run it; `pico restart` loads it.\n",
+            "1 plugin passes the type check and the page build. pico did not run it; run `pico restart` to load it.\n",
           stderr: "",
         });
       }),
@@ -148,6 +148,7 @@ describe("pico plugins check", () => {
           stderr: "",
         };
         expect(yield* pico(root, ["plugins", "check"])).toEqual(nothing);
+        expect(yield* exists(`${root}/home/cache`)).toBe(false);
         yield* writeFile(`${root}/home/user/plugins/.keep`, "");
         expect(yield* pico(root, ["plugins", "check"])).toEqual(nothing);
         yield* written(`${root}/home`, { broken: { ...bare("broken"), "src/index.ts": wrong } });
@@ -159,7 +160,8 @@ describe("pico plugins check", () => {
         yield* written(`${root}/home`, { headless: bare("headless") });
         expect(yield* pico(root, ["plugins", "check"])).toEqual({
           code: 0,
-          stdout: "1 plugin passes the type check. pico did not run it; `pico restart` loads it.\n",
+          stdout:
+            "1 plugin passes the type check. pico did not run it; run `pico restart` to load it.\n",
           stderr: "",
         });
       }),
@@ -208,12 +210,10 @@ describe("pico plugins install", () => {
         expect(missing.stdout).toContain("run `pico plugins install`");
 
         const installed = yield* pico(root, ["plugins", "install"], bare_path);
-        expect(installed).toEqual({
-          code: 0,
-          stdout:
-            "user/plugins/ago: installed\npico keeps running as it is; `pico restart` loads the installed packages.\n",
-          stderr: "",
-        });
+        expect(installed.code).toBe(0);
+        expect(installed.stdout).toMatch(
+          /^user\/plugins\/ago:\n[^]*1 package installed[^]*\npico keeps running as it is; run `pico restart` to load the installed packages\.\n$/u,
+        );
         expect(yield* fileText(`${home}/user/plugins/ago/node_modules/ago/index.js`)).toContain(
           "ago@1.0.0",
         );
@@ -264,10 +264,12 @@ describe("pico plugins install", () => {
         expect(run.code).toBe(1);
         expect(yield* exists(`${root}/users-cache`)).toBe(true);
         expect(yield* exists(`${home}/cache/bun-install`)).toBe(false);
-        expect(run.stdout).toBe(
-          "user/plugins/second: installed\npico keeps running as it is; `pico restart` loads the installed packages.\n",
+        expect(run.stdout).toMatch(
+          /^user\/plugins\/first:\n[^]*\nuser\/plugins\/second:\n[^]*1 package installed[^]*\npico keeps running as it is; run `pico restart` to load the installed packages\.\n$/u,
         );
-        expect(run.stderr).toMatch(/^user\/plugins\/first: bun install exited with code 1\n/u);
+        expect(run.stderr).toMatch(
+          /nowhere[^]*\npico: bun install failed in user\/plugins\/first\n$/u,
+        );
         expect(yield* exists(`${home}/user/plugins/second/node_modules/ago`)).toBe(true);
         expect(yield* exists(`${home}/user/plugins/plain/node_modules`)).toBe(false);
 
@@ -289,31 +291,99 @@ describe("pico plugins install", () => {
   );
 
   it.live(
-    "does not run the install script of a package, and names a folder whose package.json cannot be read",
+    "does not run the install script of a package that Bun does not trust, runs that of one its plugin lists in trustedDependencies, and names a folder whose package.json cannot be read",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
         const url = yield* registry({
           scripted: { version: "1.0.0", scripts: { postinstall: `echo ran > ${root}/script-ran` } },
+          trusted: { version: "1.0.0", scripts: { postinstall: `echo ran > ${root}/trusted-ran` } },
+        });
+        const listing = (name: string, extra: Record<string, unknown> = {}) => ({
+          ...bare(name),
+          "package.json": json({
+            name: `@me/${name}`,
+            exports: { ".": "./src/index.ts" },
+            dependencies: { [name]: "1.0.0" },
+            ...extra,
+          }),
+          "bunfig.toml": registryFile(url),
         });
         yield* written(home, {
-          scripted: {
-            ...bare("scripted"),
-            "package.json": json({
-              name: "@me/scripted",
-              exports: { ".": "./src/index.ts" },
-              dependencies: { scripted: "1.0.0" },
-            }),
-            "bunfig.toml": registryFile(url),
-          },
+          scripted: listing("scripted"),
+          trusted: listing("trusted", { trustedDependencies: ["trusted"] }),
           torn: { "package.json": '{ "dependencies": ' },
         });
         const run = yield* pico(root, ["plugins", "install"]);
         expect(run.code).toBe(1);
-        expect(run.stderr).toMatch(/^user\/plugins\/torn: package\.json: .+\n$/u);
+        expect(run.stdout).toContain("Blocked 1 postinstall");
+        expect(run.stderr).toMatch(/user\/plugins\/torn: package\.json: .+\n/u);
+        expect(run.stderr).toMatch(/pico: bun install failed in user\/plugins\/torn\n$/u);
         expect(yield* exists(`${home}/user/plugins/scripted/node_modules/scripted`)).toBe(true);
         expect(yield* exists(`${root}/script-ran`)).toBe(false);
+        expect(yield* exists(`${root}/trusted-ran`)).toBe(true);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.live(
+    "exits 130 when a signal ends check or install, as the shell reports an interrupted command",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        const asked: Array<string> = [];
+        const server = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            Bun.serve({
+              port: 0,
+              hostname: "127.0.0.1",
+              fetch: (request) => {
+                asked.push(request.url);
+                return new Promise<Response>(() => {});
+              },
+            }),
+          ),
+          (server) => Effect.promise(() => server.stop(true)),
+        );
+        yield* written(home, {
+          one: withUi("one", "export default 1;\n"),
+          two: withUi("two", "export default 2;\n"),
+          hanging: {
+            ...bare("hanging"),
+            "package.json": json({
+              name: "@me/hanging",
+              type: "module",
+              exports: { ".": "./src/index.ts" },
+              dependencies: { ago: "1.0.0" },
+            }),
+            "bunfig.toml": registryFile(`http://127.0.0.1:${server.port}/`),
+          },
+        });
+        const runtime = runtimeOf(shared());
+        const checking = yield* spawned({
+          runtime,
+          args: ["--home", home, "plugins", "check"],
+          root,
+        });
+        while (!(yield* exists(`${home}/cache/check/${checking.pid}`)))
+          yield* Effect.sleep("10 millis");
+        yield* checking.signal("SIGTERM");
+        expect([yield* checking.exited, checking.stdout(), checking.stderr()]).toEqual([
+          130,
+          "",
+          "",
+        ]);
+
+        const installing = yield* spawned({
+          runtime,
+          args: ["--home", home, "plugins", "install"],
+          root,
+        });
+        while (asked.length === 0) yield* Effect.sleep("10 millis");
+        yield* installing.signal("SIGINT");
+        expect(yield* installing.exited).toBe(130);
       }).pipe(Effect.scoped),
     180_000,
   );

@@ -2,9 +2,11 @@ import * as Cause from "effect/Cause";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import { ExitCode, reason } from "@usepico/daemon/exit-code";
+import { checkUserPlugins } from "@usepico/daemon/user-plugins";
 import { pluginsOffText } from "@usepico/daemon/plugins-off-text";
 import { release, versionOf } from "../release.ts";
 import { ExitWith } from "../lifecycle/target.ts";
+import { exitsOnInterrupt } from "./interrupted.ts";
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
@@ -25,9 +27,6 @@ const said = (cause: Cause.Cause<unknown>) => {
 
 export const check = (home: string) =>
   Effect.gen(function* () {
-    const { checkUserPlugins } = yield* Effect.promise(
-      () => import("@usepico/daemon/user-plugins"),
-    );
     const { typed, paged, off } = yield* checkUserPlugins({
       home,
       release,
@@ -44,6 +43,6 @@ export const check = (home: string) =>
     yield* Console.log(
       typed === 0
         ? "nothing to check: no plugin in user/plugins/ is on"
-        : `${passed(typed, paged)}. pico did not run ${typed === 1 ? "it" : "them"}; \`pico restart\` loads ${typed === 1 ? "it" : "them"}.`,
+        : `${passed(typed, paged)}. pico did not run ${typed === 1 ? "it" : "them"}; run \`pico restart\` to load ${typed === 1 ? "it" : "them"}.`,
     );
-  }).pipe(Effect.onError(said));
+  }).pipe(Effect.onError(said), exitsOnInterrupt);

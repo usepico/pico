@@ -571,8 +571,8 @@ catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vite
 [[mutant]]
 id = "runtime: check lets a plugin take the package of pico's daemon plugin"
 file = 'packages/daemon/src/builtins.ts'
-find = 'builtins(Effect.void, Effect.never).map(({ package: pkg }) => pkg)'
-replace = '[]'
+find = 'builtinPackages = [daemonPackage]'
+replace = 'builtinPackages = []'
 catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'lists the plugins that a start would turn off, with exit 1, runs no plugin, and leaves nothing in the home but an empty cache/check' }
 
 [[mutant]]
@@ -599,15 +599,15 @@ catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vite
 [[mutant]]
 id = 'runtime: a failed install stops the others'
 file = 'packages/runtime/src/plugins/install.ts'
-find = '        else failed += 1;'
+find = '        else failed.push(folder.folder);'
 replace = '        else return yield* new ExitWith({ code: ExitCode.failure });'
 catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'installs the other plugins when one cannot be, names that one and exits 1, and says nothing is to install when none lists a package' }
 
 [[mutant]]
 id = 'runtime: install exits 0 after a failed install'
 file = 'packages/runtime/src/plugins/install.ts'
-find = 'if (failed > 0) return yield* new ExitWith({ code: ExitCode.failure });'
-replace = ''
+find = 'if (failed.length > 0) {'
+replace = 'if (false) {'
 catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'installs the other plugins when one cannot be, names that one and exits 1, and says nothing is to install when none lists a package' }
 
 [[mutant]]
@@ -622,7 +622,7 @@ id = 'runtime: install does not name a folder whose package.json cannot be read'
 file = 'packages/runtime/src/plugins/install.ts'
 find = 'yield* Console.error(`${folder.folder}: ${folder.lists.failure}`);'
 replace = ''
-catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'does not run the install script of a package, and names a folder whose package.json cannot be read' }
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'does not run the install script of a package that Bun does not trust, runs that of one its plugin lists in trustedDependencies, and names a folder whose package.json cannot be read' }
 
 [[mutant]]
 id = 'runtime: pico plugins install runs the check'
@@ -637,3 +637,52 @@ file = 'packages/daemon/src/user-plugins.ts'
 find = 'builtin: builtinPackages'
 replace = 'builtin: []'
 catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'lists the plugins that a start would turn off, with exit 1, runs no plugin, and leaves nothing in the home but an empty cache/check' }
+
+[[mutant]]
+id = 'runtime: install names no folder in its last line'
+file = 'packages/runtime/src/plugins/install.ts'
+find = 'pico: bun install failed in ${failed.join(", ")}'
+replace = 'pico: bun install failed'
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'installs the other plugins when one cannot be, names that one and exits 1, and says nothing is to install when none lists a package' }
+
+[[mutant]]
+id = "runtime: install hides Bun's output"
+file = 'packages/runtime/src/plugins/install.ts'
+find = 'stdout: "inherit",'
+replace = 'stdout: "ignore",'
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = "installs what a plugin lists with the release's Bun and no other on the PATH, which turns the plugin on at the next start, and a second run changes nothing" }
+
+[[mutant]]
+id = "runtime: install hides Bun's errors"
+file = 'packages/runtime/src/plugins/install.ts'
+find = 'stderr: "inherit",'
+replace = 'stderr: "ignore",'
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'installs the other plugins when one cannot be, names that one and exits 1, and says nothing is to install when none lists a package' }
+
+[[mutant]]
+id = 'runtime: install does not say which folder Bun runs in'
+file = 'packages/runtime/src/plugins/install.ts'
+find = 'Console.log(`${folder}:`).pipe('
+replace = 'Effect.void.pipe('
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = "installs what a plugin lists with the release's Bun and no other on the PATH, which turns the plugin on at the next start, and a second run changes nothing" }
+
+[[mutant]]
+id = 'runtime: a signal ends check with exit 0'
+file = 'packages/runtime/src/plugins/check.ts'
+find = '}).pipe(Effect.onError(said), exitsOnInterrupt);'
+replace = '}).pipe(Effect.onError(said));'
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'exits 130 when a signal ends check or install, as the shell reports an interrupted command' }
+
+[[mutant]]
+id = 'runtime: a signal ends install with exit 0'
+file = 'packages/runtime/src/plugins/install.ts'
+find = '}).pipe(exitsOnInterrupt);'
+replace = '});'
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'exits 130 when a signal ends check or install, as the shell reports an interrupted command' }
+
+[[mutant]]
+id = 'runtime: a signal ends a plugins command with exit 0'
+file = 'packages/runtime/src/plugins/interrupted.ts'
+find = 'interruptedExit = 130'
+replace = 'interruptedExit = 0'
+catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'exits 130 when a signal ends check or install, as the shell reports an interrupted command' }

@@ -9,6 +9,7 @@ import * as Stream from "effect/Stream";
 import { endsWithParent } from "@usepico/page-build/ends-with-parent";
 import { isPackageName } from "../package-name.ts";
 import { parsedJson } from "../parsed-json.ts";
+import { listedPackages } from "./dependencies.ts";
 import type { UserPlugin } from "./user-folders.ts";
 
 // For all checks together, so that however many hang, the start stays far inside the time
@@ -107,26 +108,11 @@ const firstOwn = (errors: ReadonlyArray<Diagnostic>, release: string, dir: strin
 // do not have.
 const notInPico = /^Module '(.+)' was resolved to '.*\/no-such-module\.d\.in-pico\.ts'/u;
 
-const dependencyFields = [
-  "dependencies",
-  "devDependencies",
-  "optionalDependencies",
-  "peerDependencies",
-];
-
 const listsPackage = (dir: string, name: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(`${dir}/package.json`)).pipe(
     Effect.map((text) => {
       const manifest = parsedJson(text);
-      return (
-        Result.isSuccess(manifest) &&
-        typeof manifest.success === "object" &&
-        manifest.success !== null &&
-        dependencyFields.some((field) => {
-          const listed: unknown = Reflect.get(manifest.success as object, field);
-          return typeof listed === "object" && listed !== null && Object.hasOwn(listed, name);
-        })
-      );
+      return Result.isSuccess(manifest) && listedPackages(manifest.success).has(name);
     }),
     Effect.orElseSucceed(() => false),
   );

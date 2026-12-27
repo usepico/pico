@@ -23,6 +23,7 @@ import {
 import { ExitWith, targetOf } from "./lifecycle/target.ts";
 import { check } from "./plugins/check.ts";
 import { install } from "./plugins/install.ts";
+import { interruptedExit, wasInterrupted } from "./plugins/interrupted.ts";
 import { release, versionOf } from "./release.ts";
 import { update } from "./update/update.ts";
 
@@ -157,11 +158,13 @@ const run = (version: string) =>
 
 const teardown: Runtime.Teardown = (exit, onExit) => {
   const failure = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined;
-  return CliError.isCliError(failure)
-    ? onExit(ExitCode.usage)
-    : failure instanceof ExitWith
-      ? onExit(failure.code)
-      : daemonTeardown(exit, onExit);
+  return Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause) && wasInterrupted()
+    ? onExit(interruptedExit)
+    : CliError.isCliError(failure)
+      ? onExit(ExitCode.usage)
+      : failure instanceof ExitWith
+        ? onExit(failure.code)
+        : daemonTeardown(exit, onExit);
 };
 
 BunRuntime.runMain(

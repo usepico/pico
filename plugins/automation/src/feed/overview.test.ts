@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
-import { nth, world } from "../test/pico.ts";
+import { nth, world } from "../../test/pico.ts";
 
 interface Entry {
   readonly automation: string;

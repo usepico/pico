@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import type { Registration } from "./registration.ts";
+import type { Registration } from "../registration.ts";
 import { oneLine } from "./text.ts";
 
 export const labelOf = (registration: Registration | undefined, payload: object, id: string) =>

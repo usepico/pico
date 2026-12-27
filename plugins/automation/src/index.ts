@@ -10,7 +10,7 @@ import * as Stream from "effect/Stream";
 import { Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { AutomationApi, defaultRetentionDays, logLimit } from "./api.ts";
 import { nextDue, runCrons, wakeAtDue } from "./crons.ts";
-import { labelOf } from "./label.ts";
+import { labelOf } from "./label/label.ts";
 import { type Engine, openEngine } from "./engine.ts";
 import type { Registration } from "./registration.ts";
 import { accepted } from "./accepted.ts";

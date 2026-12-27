@@ -18,7 +18,7 @@ import * as Workflow from "effect/workflow/Workflow";
 import * as WorkflowEngine from "effect/workflow/WorkflowEngine";
 import { cluster, messagesIn } from "./cluster.ts";
 import { encode, endOf } from "./end.ts";
-import { labelOf } from "./label.ts";
+import { labelOf } from "./label/label.ts";
 import { openLine } from "./line.ts";
 import { openLog } from "./log/log.ts";
 import type { AnyWorkflow, PlainSchema, Registration } from "./registration.ts";

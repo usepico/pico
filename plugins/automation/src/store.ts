@@ -7,9 +7,9 @@ import { Sqlite } from "@usepico/sqlite";
 import { type EndStatus, type Execution, type Summary } from "./api.ts";
 import { logStore } from "./log/store.ts";
 import { retentionStore } from "./retention/store.ts";
-import { errorLine } from "./text.ts";
-import { summary, viewStore } from "./views.ts";
-import { type Wake, wakeKeys } from "./wake.ts";
+import { errorLine } from "./label/text.ts";
+import { summary, viewStore } from "./feed/views.ts";
+import { type Wake, wakeKeys } from "./feed/wake.ts";
 import automationTables from "./migrations/0001-automation.ts";
 
 export interface Open {

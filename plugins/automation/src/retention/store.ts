@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type { Atomically, Open } from "../store.ts";
 import { timeOf } from "./id-time.ts";
-import { keys, type Wake, wakeKeys } from "../wake.ts";
+import { keys, type Wake, wakeKeys } from "../feed/wake.ts";
 
 export const retentionStore = (sql: SqlClient.SqlClient, atomically: Atomically, wake: Wake) => {
   // Whether an execution ended before the cutoff, with each one it used and each one that used it: an

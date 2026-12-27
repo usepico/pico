@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { logged } from "../test/logged.ts";
-import { nth, world } from "../test/pico.ts";
+import { logged } from "../../test/logged.ts";
+import { nth, world } from "../../test/pico.ts";
 
 const labelled = "acme/ci/labelled";
 
@@ -65,6 +65,14 @@ describe("the label of an execution", () => {
         const [third, second, first] = yield* list({});
         expect(first?.label).toMatch(/^first second x+…$/u);
         expect(first?.label?.length).toBe(200);
+        yield* start(nth(4), labelled, { text: "b".repeat(200), how: "text" });
+        yield* start(nth(5), labelled, { text: "c".repeat(201), how: "text" });
+        yield* start(nth(6), labelled, { text: `${"d".repeat(198)}😀😀`, how: "text" });
+        for (const n of [4, 5, 6]) yield* ended(nth(n));
+        const [pair, over, exact] = yield* list({});
+        expect(exact?.label).toBe("b".repeat(200));
+        expect(over?.label).toBe(`${"c".repeat(199)}…`);
+        expect(pair?.label).toBe(`${"d".repeat(198)}…`);
         expect(second?.label).toBeNull();
         expect(third?.label).toBeNull();
       }).pipe(Effect.scoped),
@@ -105,6 +113,8 @@ describe("the errorLine of an execution", () => {
         for (const n of [1, 2, 3]) yield* ended(nth(n));
         const [ok, loud, deploy] = yield* list({});
         expect(deploy?.errorLine).toBe('{"host":"web-1","code":7}');
+        yield* start(nth(5), "acme/ci/refused", { name: "r" });
+        expect((yield* ended(nth(5))).errorLine).toBe("refused by the host");
         expect(loud?.errorLine).toMatch(/^error 0 error 1 error 2 .*…$/u);
         expect(loud?.errorLine?.length).toBe(200);
         expect(loud?.errorLine).not.toMatch(/\n/u);

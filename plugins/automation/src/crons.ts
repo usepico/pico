@@ -3,7 +3,7 @@ import * as Cron from "effect/Cron";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import { encode } from "./end.ts";
-import { labelOf } from "./label.ts";
+import { labelOf } from "./label/label.ts";
 import type { Engine } from "./engine.ts";
 import type { Registration } from "./registration.ts";
 import type { Store } from "./store.ts";

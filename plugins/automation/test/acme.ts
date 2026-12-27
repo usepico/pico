@@ -531,6 +531,12 @@ const fanoutBody = ({ name }: typeof Fanout.payloadSchema.Type) =>
     yield* Tests.execute({ sha: `${name}-2` });
   });
 
+// Fails with an error that has a message over two lines.
+const Refused = Workflow.make("acme/ci/refused", {
+  ...named,
+  error: Schema.Struct({ message: Schema.String, code: Schema.Int }),
+});
+
 // Dies with a message of 5,000 characters over many lines.
 const Loud = Workflow.make("acme/ci/loud", named);
 
@@ -575,6 +581,11 @@ export const ci = ({ crons = [], twice = false, asks }: CiOptions = {}) =>
         yield* Automation.define(Pair, pairBody, test);
         yield* Automation.define(Fanout, fanoutBody, { ...test, label: ({ name }) => name });
         yield* Automation.define(Loud, loudBody, test);
+        yield* Automation.define(
+          Refused,
+          () => Effect.fail({ message: "refused\nby   the host", code: 7 }),
+          test,
+        );
         yield* Automation.define(Labelled, labelledBody, { ...test, label: labelOfPayload });
         yield* Automation.define(Broken, () => Effect.die(new Error("no disk")), test);
         yield* Automation.define(Flaky, flakyBody, test);

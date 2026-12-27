@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type { Line } from "../api.ts";
 import type { Atomically } from "../store.ts";
-import { keys, type Wake } from "../wake.ts";
+import { keys, type Wake } from "../feed/wake.ts";
 
 export type NewLine = Omit<Line, "seq"> & { readonly execution: string };
 

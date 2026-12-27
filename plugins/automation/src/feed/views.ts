@@ -3,9 +3,16 @@ import * as Effect from "effect/Effect";
 import type * as Reactivity from "effect/reactivity/Reactivity";
 import type * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
-import { type Execution, type Line, listLimit, type Slot, type Step, type Summary } from "./api.ts";
+import {
+  type Execution,
+  type Line,
+  listLimit,
+  type Slot,
+  type Step,
+  type Summary,
+} from "../api.ts";
 import { live, watched } from "./live.ts";
-import type { Atomically } from "./store.ts";
+import type { Atomically } from "../store.ts";
 import { keys } from "./wake.ts";
 
 type AsText<A, K extends keyof A> = Omit<A, K> & { readonly [Key in K]: string };

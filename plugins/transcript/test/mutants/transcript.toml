@@ -669,3 +669,10 @@ file = "plugins/transcript/src/sessions.ts"
 find = "INSERT INTO deleted_sessions (id, deleted_at) VALUES (${id}, ${now})"
 replace = "INSERT INTO deleted_sessions (id, deleted_at) SELECT id, ${now} FROM sessions WHERE id = ${id}"
 catcher = { test = "plugins/transcript/src/sessions.test.ts", title = "keeps only the id and the time of a deleted session, for ever: no text, and create still answers Deleted after a restart" }
+
+[[mutant]]
+id = "transcript: wasDeleted answers false for every id"
+file = 'plugins/transcript/src/index.ts'
+find = '"was-deleted": { run: ({ session }) => Effect.orDie(stored.wasDeleted(session)) },'
+replace = '"was-deleted": { run: () => Effect.succeed(false) },'
+catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = "create answers Deleted, creating nothing, for the id of a deleted session, through list, session and wasDeleted, while an id that never had a session or whose delete answered NotFound stays free" }

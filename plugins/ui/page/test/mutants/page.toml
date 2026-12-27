@@ -2305,3 +2305,16 @@ file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = 'files.set(id, { ...image, session: to })'
 replace = 'files.set(id, image)'
 catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "stores an image whose bytes were not read yet under the new id" }
+
+[[mutant]]
+id = "page tab: a tab follows its draft to the id it had"
+file = 'plugins/ui/page/src/tab.ts'
+find = '''
+  value === from
+    ? to
+'''
+replace = '''
+  value === from
+    ? from
+'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = "shows the draft at its new id in the place it had, saves that layout, and leaves the other tabs as they are" }

@@ -580,3 +580,13 @@ file = 'plugins/workspaces/src/index.ts'
 find = 'yield* store.leave(session);'
 replace = 'yield* Effect.void;'
 catcher = { test = 'plugins/workspaces/src/open.test.ts', title = "takes the session out of the workspace again when the session is deleted while open joins it, so a create that answers Deleted leaves no row" }
+
+[[mutant]]
+id = "workspaces: open cannot answer SessionDeleted"
+file = 'plugins/workspaces/src/api.ts'
+find = '''
+        SessionInOtherWorkspace,
+        SessionDeleted,
+'''
+replace = '        SessionInOtherWorkspace,'
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = "answers SessionDeleted for the id of a deleted session, putting it in no workspace and making no folder" }

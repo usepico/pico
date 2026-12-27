@@ -116,6 +116,22 @@ describe("the model of a session pico does not have", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("stays in the chip of a tab that still has the id the draft moved from", () =>
+    Effect.gen(function* () {
+      const pico = yield* ready;
+      yield* pico.drafts.begin(s3, w);
+      yield* pico.drafts.update(s3, (draft) => ({
+        ...draft,
+        start: draft.start === null ? null : { ...draft.start, model: alphaLow },
+      }));
+      const window = yield* show(pico, s3);
+      expect(window.chip()).toBe("Alpha One · Low");
+      yield* pico.drafts.move(s3, s4);
+      yield* idle;
+      expect(window.chip()).toBe("Alpha One · Low");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("is the one last switched to in a session pico has, but not one pico refused", () =>
     Effect.gen(function* () {
       const pico = yield* ready;

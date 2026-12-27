@@ -70,4 +70,24 @@ describe("a tab of a draft that moved to another id", () => {
       expect(shownIn(second.container).panels).toStrictEqual([[hello]]);
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
+
+  it.effect("keeps the focus in the field of the tab that had it", () =>
+    Effect.gen(function* () {
+      const context = yield* Layer.build(memoryDrafts());
+      const drafts = Context.get(context, Drafts);
+      const window = yield* showWith(
+        (plugins) => Stream.make(plugins),
+        Layer.succeedContext(context),
+      );
+      yield* open(window.requests, old);
+      yield* settled(() => window.container.querySelector("[aria-label=Greeting]") !== null);
+      window.container.querySelector<HTMLElement>("[aria-label=Greeting]")?.focus();
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("Greeting");
+      yield* drafts.begin(old, workspace);
+      yield* drafts.move(old, fresh);
+      yield* settled(() => window.container.textContent?.includes(`Hello ${fresh}`) === true);
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("Greeting");
+      expect(window.container.contains(document.activeElement)).toBe(true);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
 });

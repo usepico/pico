@@ -575,3 +575,10 @@ file = 'plugins/models-ui/src/ui/model-picker.ts'
 find = 'current.model === null ? "Select model"'
 replace = 'current.model === null ? ""'
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "is chosen in its draft without a call to pico, from a chip that asks for one while there is none, and each new draft starts with it" }
+
+[[mutant]]
+id = "models-ui: the chip of a tab with the id a draft moved from shows no model"
+file = 'plugins/models-ui/src/ui/current-model.ts'
+find = 'draft.session === headOf(all, session)'
+replace = 'draft.session === session'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "stays in the chip of a tab that still has the id the draft moved from" }

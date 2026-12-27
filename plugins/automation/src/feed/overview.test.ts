@@ -143,10 +143,23 @@ describe("pico/automation/overview", () => {
         yield* moveTo(at(5, 10, 10).getTime());
         yield* quiet;
         yield* until("run-tests head-of-r starts");
+        const doingOf = (automation: string) =>
+          of(lists(overview.items).at(-1), automation)?.running[0]?.doing?._tag;
+        // Every write of the running execution is done and seen: the parent waits for its child,
+        // which runs its held step. Held, nothing writes until the release.
+        yield* Effect.repeat(quiet, {
+          until: () =>
+            doingOf("acme/ci/check") === "RunningChild" &&
+            doingOf("acme/tests/run") === "RunningStep",
+        });
         expect(nextOf()).toBe(at(5, 10, 20).getTime());
+        yield* quiet;
+        const before = overview.items.length;
         // The run of this due time is skipped, as the one before it still runs.
         yield* moveTo(at(5, 10, 20).getTime());
         yield* quiet;
+        // The timer alone moves it: one item, and nothing else was written.
+        expect(overview.items.length).toBe(before + 1);
         expect(nextOf()).toBe(at(5, 10, 30).getTime());
         yield* overview.close;
         yield* release("run-tests");

@@ -118,6 +118,25 @@ describe("pico/automation/follow", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("names an execution once when it holds two slots of the group", () =>
+    Effect.gen(function* () {
+      const { pico, quiet } = yield* world();
+      const { reader, start, hold, release, until, slotted } = yield* pico({ groups: { G: 2 } });
+      yield* hold("work-a");
+      yield* start(nth(1), "acme/ci/nests", { name: "a", group: "G" });
+      yield* until("work-a starts");
+      const follow = yield* reader("pico/automation/follow", { execution: nth(2) });
+      yield* start(nth(2), "acme/ci/queued", { name: "b", group: "G" });
+      yield* slotted(nth(2), "waiting");
+      yield* quiet;
+      expect(states(follow.items).at(-1)?.holders).toEqual([
+        { group: "G", executions: [{ id: nth(1), automation: "acme/ci/nests", label: null }] },
+      ]);
+      yield* release("work-a");
+      yield* follow.close;
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "shows each state of an execution with two steps, the second failing once, in order",
     () =>

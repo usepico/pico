@@ -145,8 +145,8 @@ catcher = { test = 'plugins/automation/src/feed/follow.test.ts', title = 'names 
 [[mutant]]
 id = 'automation feed: follow lists the holders of any state'
 file = 'plugins/automation/src/feed/views.ts'
-find = '''AND state = 'held' ORDER BY slots.rowid'''
-replace = 'ORDER BY slots.rowid'
+find = '''AND state = 'held' GROUP BY'''
+replace = 'GROUP BY'
 catcher = { test = 'plugins/automation/src/feed/follow.test.ts', title = 'names who holds the slot an execution waits for, and shows that it holds it once the first ends' }
 
 [[mutant]]
@@ -159,13 +159,8 @@ catcher = { test = 'plugins/automation/src/feed/follow.test.ts', title = 'lists 
 [[mutant]]
 id = 'automation feed: a deleted execution does not wake follow'
 file = 'plugins/automation/src/retention/store.ts'
-find = '''
-            : wake([
-                ...wakeKeys.execution({ id, ...removed.deleted }),
-                ...removed.children.map((child) => keys.execution(child.id)),
-              ]),
-'''
-replace = '            : Effect.void,'
+find = 'removed === undefined ? Effect.void : wake(wakeKeys.execution({ id, ...removed })),'
+replace = 'Effect.void,'
 catcher = { test = 'plugins/automation/src/feed/follow.test.ts', title = 'is null without failing for an id that no execution has, shows it once one starts, and is null again once it is deleted' }
 
 [[mutant]]
@@ -283,8 +278,8 @@ catcher = { test = 'plugins/automation/src/label/label.test.ts', title = 'is nul
 [[mutant]]
 id = 'automation feed: the holders leave out the execution itself'
 file = 'plugins/automation/src/feed/views.ts'
-find = '''WHERE "group" = ${group} AND state = 'held' ORDER BY slots.rowid'''
-replace = '''WHERE "group" = ${group} AND state = 'held' AND id <> ${id} ORDER BY slots.rowid'''
+find = '''WHERE "group" = ${group} AND state = 'held' GROUP BY'''
+replace = '''WHERE "group" = ${group} AND state = 'held' AND id <> ${id} GROUP BY'''
 catcher = { test = 'plugins/automation/src/feed/follow.test.ts', title = 'names an execution that holds a slot and waits for a second one of the group as its own holder' }
 
 [[mutant]]
@@ -300,3 +295,10 @@ file = 'plugins/automation/src/feed/views.ts'
 find = '''WHERE automation = ${automation} AND status <> 'running' ORDER BY rowid DESC LIMIT 1'''
 replace = '''WHERE automation = ${automation} AND status <> 'running' ORDER BY ended DESC LIMIT 1'''
 catcher = { test = 'plugins/automation/src/feed/overview.test.ts', title = 'gives as last the newest started of the executions that ended, not the one that ended last' }
+
+[[mutant]]
+id = 'automation feed: follow names a holder once for each slot it holds'
+file = 'plugins/automation/src/feed/views.ts'
+find = 'GROUP BY id ORDER BY min(slots.rowid)'
+replace = 'ORDER BY slots.rowid'
+catcher = { test = 'plugins/automation/src/feed/follow.test.ts', title = 'names an execution once when it holds two slots of the group' }

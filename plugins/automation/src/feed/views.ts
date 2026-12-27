@@ -82,7 +82,7 @@ export const viewStore = (
           Effect.map(
             sql<Ref>`
               SELECT id, automation, label FROM slots JOIN executions ON id = execution
-              WHERE "group" = ${group} AND state = 'held' ORDER BY slots.rowid
+              WHERE "group" = ${group} AND state = 'held' GROUP BY id ORDER BY min(slots.rowid)
             `,
             (executions) => ({ group, executions }),
           ),

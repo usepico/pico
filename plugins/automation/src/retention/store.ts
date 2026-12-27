@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type { Atomically, Open } from "../store.ts";
 import { timeOf } from "./id-time.ts";
-import { keys, type Wake, wakeKeys } from "../feed/wake.ts";
+import { type Wake, wakeKeys } from "../feed/wake.ts";
 
 export const retentionStore = (sql: SqlClient.SqlClient, atomically: Atomically, wake: Wake) => {
   // Whether an execution ended before the cutoff, with each one it used and each one that used it: an
@@ -31,9 +31,6 @@ export const retentionStore = (sql: SqlClient.SqlClient, atomically: Atomically,
     remove: (id: string, cutoff: number, more: Effect.Effect<void, unknown>) =>
       atomically(
         Effect.gen(function* () {
-          const children = yield* sql<
-            Pick<Open, "id">
-          >`SELECT id FROM executions WHERE parent = ${id}`;
           const [deleted] = yield* sql<Omit<Open, "id"> & { readonly parent: string | null }>`
             DELETE FROM executions WHERE id = ${id} AND ${isOver(cutoff)}
             RETURNING automation, parent
@@ -47,16 +44,11 @@ export const retentionStore = (sql: SqlClient.SqlClient, atomically: Atomically,
               ON CONFLICT (id) DO UPDATE
               SET newest_deleted = max(newest_deleted, excluded.newest_deleted)
             `;
-          return { deleted, children };
+          return deleted;
         }),
       ).pipe(
         Effect.flatMap((removed) =>
-          removed === undefined
-            ? Effect.void
-            : wake([
-                ...wakeKeys.execution({ id, ...removed.deleted }),
-                ...removed.children.map((child) => keys.execution(child.id)),
-              ]),
+          removed === undefined ? Effect.void : wake(wakeKeys.execution({ id, ...removed })),
         ),
       ),
   };

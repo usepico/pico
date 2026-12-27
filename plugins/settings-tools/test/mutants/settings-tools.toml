@@ -1,0 +1,168 @@
+select = ['plugins/settings-tools/**', '!plugins/settings-tools/test/mutants/**']
+
+[[mutant]]
+id = 'settings-tools: settings_list cannot be run again after a restart'
+file = 'plugins/settings-tools/src/group.ts'
+find = '''
+      resume: list.name,
+'''
+replace = '''
+'''
+catcher = { test = 'plugins/settings-tools/src/restart.test.ts', title = 'gives the model the listing for settings_list' }
+
+[[mutant]]
+id = 'settings-tools: settings_save is run again after a restart'
+file = 'plugins/settings-tools/src/group.ts'
+find = '''{ tool: "settings_save", action: save.name, mode: "deferred", outputField: "text" },'''
+replace = '''{
+      tool: "settings_save",
+      action: save.name,
+      resume: save.name,
+      mode: "deferred",
+      outputField: "text",
+    },'''
+catcher = { test = 'plugins/settings-tools/src/restart.test.ts', title = 'tells the model for settings_save that no result was recorded, and saves nothing' }
+
+[[mutant]]
+id = 'settings-tools: the tools are eager'
+file = 'plugins/settings-tools/src/group.ts'
+find = '''      resume: list.name,
+      mode: "deferred",'''
+replace = '''      resume: list.name,
+      mode: "eager",'''
+catcher = { test = 'plugins/settings-tools/src/tools.test.ts', title = 'are not in a request by name, the system prompt names them under their group, and tool_search finds both' }
+
+[[mutant]]
+id = 'settings-tools: the tools leave out the registration of their group'
+file = 'plugins/settings-tools/src/index.ts'
+find = '(groups) => Effect.succeed([...groups, settingsGroup]),'
+replace = '(groups) => Effect.succeed(groups),'
+catcher = { test = 'plugins/settings-tools/src/tools.test.ts', title = 'are not in a request by name, the system prompt names them under their group, and tool_search finds both' }
+
+[[mutant]]
+id = 'settings-tools: a save is allowed to outlast the call that makes it'
+file = 'plugins/settings-tools/src/api.ts'
+find = 'timeout: Duration.seconds(80),'
+replace = 'timeout: Duration.seconds(30),'
+catcher = { test = 'plugins/settings-tools/src/tools.test.ts', title = 'give each call longer than the pico/settings calls inside it' }
+
+[[mutant]]
+id = 'settings-tools: a listing is allowed to outlast the call that makes it'
+file = 'plugins/settings-tools/src/api.ts'
+find = 'timeout: Duration.seconds(40),'
+replace = 'timeout: Duration.seconds(30),'
+catcher = { test = 'plugins/settings-tools/src/tools.test.ts', title = 'give each call longer than the pico/settings calls inside it' }
+
+[[mutant]]
+id = 'settings-tools: an empty save goes through'
+file = 'plugins/settings-tools/src/index.ts'
+find = 'if (setKeys.length === 0 && reset.length === 0)'
+replace = 'if (false)'
+catcher = { test = 'plugins/settings-tools/src/save.test.ts', title = 'saves nothing and says so when set and reset are both left out or empty' }
+
+[[mutant]]
+id = 'settings-tools: a save that only resets is called empty'
+file = 'plugins/settings-tools/src/index.ts'
+find = 'if (setKeys.length === 0 && reset.length === 0)'
+replace = 'if (setKeys.length === 0)'
+catcher = { test = 'plugins/settings-tools/src/save.test.ts', title = 'puts the value of a key in reset back to its default' }
+
+[[mutant]]
+id = 'settings-tools: a save that only sets is called empty'
+file = 'plugins/settings-tools/src/index.ts'
+find = 'if (setKeys.length === 0 && reset.length === 0)'
+replace = 'if (reset.length === 0)'
+catcher = { test = 'plugins/settings-tools/src/save.test.ts', title = 'saves a value and says so, with no word about a restart' }
+
+[[mutant]]
+id = 'settings-tools: a refused save answers as if it had saved'
+file = 'plugins/settings-tools/src/index.ts'
+find = 'return yield* ActionFailed.failed(refusedText(saved.problems));'
+replace = 'return { text: refusedText(saved.problems) };'
+catcher = { test = 'plugins/settings-tools/src/save.test.ts', title = 'fails with every problem, its key and its place, and saves none of the values in the call' }
+
+[[mutant]]
+id = 'settings-tools: a refusal leaves out the place of a problem'
+file = 'plugins/settings-tools/src/model-text.ts'
+find = '`${key}${path.length === 0 ? "" : ` at ${path.join(".")}`}: ${message}`'
+replace = '`${key}: ${message}`'
+catcher = { test = 'plugins/settings-tools/src/save.test.ts', title = 'fails with every problem, its key and its place, and saves none of the values in the call' }
+
+[[mutant]]
+id = 'settings-tools: a refusal does not say nothing was saved'
+file = 'plugins/settings-tools/src/model-text.ts'
+find = '`Nothing was saved. ${problems.length'
+replace = '`${problems.length'
+catcher = { test = 'plugins/settings-tools/src/save.test.ts', title = 'fails with every problem, its key and its place, and saves none of the values in the call' }
+
+[[mutant]]
+id = 'settings-tools: a save names every setting that waits for a restart, not only its own'
+file = 'plugins/settings-tools/src/index.ts'
+find = 'needsRestart && (setKeys.includes(key) || reset.includes(key)),'
+replace = 'needsRestart,'
+catcher = { test = 'plugins/settings-tools/src/save.test.ts', title = 'names only the settings of this call as waiting for a restart' }
+
+[[mutant]]
+id = 'settings-tools: a save leaves out the settings that wait for a restart'
+file = 'plugins/settings-tools/src/index.ts'
+find = 'needsRestart && (setKeys.includes(key) || reset.includes(key)),'
+replace = 'false,'
+catcher = { test = 'plugins/settings-tools/src/save.test.ts', title = 'says a setting that needs a restart applies when pico restarts' }
+
+[[mutant]]
+id = 'settings-tools: a save fails when the list after it cannot be read'
+file = 'plugins/settings-tools/src/index.ts'
+find = 'Effect.catchCause(() => Effect.succeed(null)),'
+replace = ''
+catcher = { test = 'plugins/settings-tools/src/save.test.ts', title = 'still says the values are saved when the list after the save cannot be read' }
+
+[[mutant]]
+id = 'settings-tools: a save that could not read the list says nothing about it'
+file = 'plugins/settings-tools/src/model-text.ts'
+find = '''["Whether a saved setting waits for a restart could not be read; settings_list shows it."]'''
+replace = '''[]'''
+catcher = { test = 'plugins/settings-tools/src/save.test.ts', title = 'still says the values are saved when the list after the save cannot be read' }
+
+[[mutant]]
+id = 'settings-tools: a reset is not named in the answer'
+file = 'plugins/settings-tools/src/model-text.ts'
+find = '...(reset.length === 0 ? [] : [`Reset ${names(reset)} to its default.`]),'
+replace = ''
+catcher = { test = 'plugins/settings-tools/src/save.test.ts', title = 'puts the value of a key in reset back to its default' }
+
+[[mutant]]
+id = 'settings-tools: a listing leaves out the schema'
+file = 'plugins/settings-tools/src/model-text.ts'
+find = '`accepts: ${shown(row.schema)}`,'
+replace = ''
+catcher = { test = 'plugins/settings-tools/src/list.test.ts', title = "shows each setting's text, value, default and the schema that accepts a value" }
+
+[[mutant]]
+id = 'settings-tools: a listing shows the default beside a value that equals it'
+file = 'plugins/settings-tools/src/model-text.ts'
+find = 'shown(row.value) === shown(row.default)'
+replace = 'false'
+catcher = { test = 'plugins/settings-tools/src/list.test.ts', title = "shows each setting's text, value, default and the schema that accepts a value" }
+
+[[mutant]]
+id = 'settings-tools: a listing leaves out why a stored value is not used'
+file = 'plugins/settings-tools/src/model-text.ts'
+find = '''...(row.invalid === null
+      ? []
+      : [`The stored value is not used, so the default applies: ${row.invalid}`]),'''
+replace = ''
+catcher = { test = 'plugins/settings-tools/src/list.test.ts', title = 'says that a saved value waits for a restart, and why a stored value is not used, and nothing else' }
+
+[[mutant]]
+id = 'settings-tools: a listing always says a setting waits for a restart'
+file = 'plugins/settings-tools/src/model-text.ts'
+find = '...(row.needsRestart ? ["The saved value applies when pico restarts."] : []),'
+replace = '"The saved value applies when pico restarts.",'
+catcher = { test = 'plugins/settings-tools/src/list.test.ts', title = "shows each setting's text, value, default and the schema that accepts a value" }
+
+[[mutant]]
+id = 'settings-tools: a listing leaves out that a value waits for a restart'
+file = 'plugins/settings-tools/src/model-text.ts'
+find = '...(row.needsRestart ? ["The saved value applies when pico restarts."] : []),'
+replace = ''
+catcher = { test = 'plugins/settings-tools/src/list.test.ts', title = 'says that a saved value waits for a restart, and why a stored value is not used, and nothing else' }

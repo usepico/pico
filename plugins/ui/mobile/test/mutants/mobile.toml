@@ -797,6 +797,8 @@ file = 'plugins/ui/mobile/src/page/stack/pages.ts'
 find = 'stack = [first, ...rest];'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "shows a page of a draft that moved to another id at its new id, in its place, and saves the stack so" }
+
+[[mutant]]
 id = "phone update: a page that is shown is fetched again"
 file = 'plugins/ui/mobile/src/page/service/updater.ts'
 find = 'page.id === status.shown || page.id === status.refused?.id'

@@ -134,3 +134,29 @@ it.effect(
       expect(asked.answered).toBe(true);
     }).pipe(Effect.scoped),
 );
+
+it.effect(
+  "the page's answer waits also for a draft that is moving to another id, and the database then holds it under the new id alone",
+  () =>
+    Effect.gen(function* () {
+      const database = yield* Layer.build(Layer.orDie(deviceDbAt()));
+      const { drafts } = yield* pageOver(database);
+      const sql = Context.get(database, SqlClient.SqlClient);
+      const fresh = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T2");
+      yield* drafts.update(session, (draft) => ({ ...draft, text: "hello" }));
+      yield* drafts.written;
+      const busy = yield* Deferred.make<void>();
+      yield* sql.withTransaction(Deferred.await(busy)).pipe(Effect.forkScoped);
+      yield* turns;
+      yield* Effect.forkChild(drafts.move(session, fresh));
+      yield* turns;
+      const asked = yield* ask;
+      yield* turns;
+      expect(asked.answered).toBe(false);
+      yield* Deferred.succeed(busy, undefined);
+      yield* turns;
+      expect(asked.answered).toBe(true);
+      const rows = yield* sql<{ readonly session: string }>`SELECT session FROM device_drafts`;
+      expect(rows.map((row) => row.session)).toStrictEqual([fresh]);
+    }).pipe(Effect.scoped),
+);

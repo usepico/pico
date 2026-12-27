@@ -2235,6 +2235,8 @@ file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = 'const session = move?.to ?? asked;'
 replace = 'const session = asked;'
 catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "keeps the newest text, the message and every image, under the new id alone, when the page goes before the database ran the move, with a letter typed and an image attached while the move is under way" }
+
+[[mutant]]
 id = "page plugins: a window that starts online runs the plugins its source ran last first"
 file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'Effect.flatMap((offline) => (offline ? fromLast : Effect.void)),'

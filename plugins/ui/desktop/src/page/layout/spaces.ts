@@ -25,11 +25,8 @@ const shownIn = (
 ): ReadonlyArray<ShownTab> =>
   panels.flatMap(inOrder).map(({ feature, props }) => ({ feature, props }));
 
-const firstFree = (titles: ReadonlyArray<string>) => {
-  let n = 1;
-  while (titles.includes(`Space ${n}`)) n += 1;
-  return `Space ${n}`;
-};
+const firstFree = (titles: ReadonlyArray<string>) =>
+  `Space ${Array.from({ length: titles.length + 1 }, (_, i) => i + 1).find((n) => !titles.includes(`Space ${n}`))}`;
 
 // The window's Spaces, a strip to switch, add, close and drop tabs on them, with status at its end,
 // the controls of their sidebars, and the Layout.open requests of plugin components carried out in

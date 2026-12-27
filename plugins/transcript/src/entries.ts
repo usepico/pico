@@ -30,6 +30,7 @@ const encodeValues = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Sche
 type Range = typeof TranscriptApi.actions.read.input.Type;
 type Across = typeof TranscriptApi.actions.across.input.Type;
 type First = typeof TranscriptApi.actions.first.input.Type;
+type Newest = typeof TranscriptApi.actions.newest.input.Type;
 type Write = typeof TranscriptApi.actions.write.input.Type;
 
 export const entries = (sql: SqlClient.SqlClient, wakeUps: WakeUps) => {
@@ -45,6 +46,10 @@ export const entries = (sql: SqlClient.SqlClient, wakeUps: WakeUps) => {
       `,
       ([row]) => row?.last ?? null,
     );
+  const headOf = Effect.map(
+    sql<{ readonly head: number | null }>`SELECT MAX(seq) AS head FROM entries`,
+    ([row]) => Seq.make(row?.head ?? 0),
+  );
   return {
     read: ({ session, after, before, order = "asc", limit = pageSize, where }: Range) =>
       Effect.gen(function* () {
@@ -91,6 +96,29 @@ export const entries = (sql: SqlClient.SqlClient, wakeUps: WakeUps) => {
           decoded,
         );
       }),
+    newest: ({ sessions, kinds }: Newest) =>
+      Effect.gen(function* () {
+        const ids = yield* Effect.orDie(encodeValues(sessions));
+        const wanted = yield* Effect.orDie(encodeValues(kinds));
+        return yield* sql.withTransaction(
+          Effect.all({
+            entries: Effect.flatMap(
+              sql`
+                SELECT e.seq, e.session_id AS session, e.created_at AS at, e.kind, e.key, e.data
+                FROM json_each(${ids}) AS s
+                CROSS JOIN json_each(${wanted}) AS k
+                CROSS JOIN entries AS e ON e.seq = (
+                  SELECT MAX(seq) FROM entries INDEXED BY entries_session_kind_seq
+                  WHERE session_id = s.value AND kind = k.value
+                )
+                ORDER BY s.key, k.key
+              `,
+              decoded,
+            ),
+            head: headOf,
+          }),
+        );
+      }),
     across: ({ kind, after, limit }: Across) =>
       Effect.flatMap(
         sql`
@@ -102,10 +130,7 @@ export const entries = (sql: SqlClient.SqlClient, wakeUps: WakeUps) => {
         `,
         decodedWithCwd,
       ),
-    head: Effect.map(
-      sql<{ readonly head: number | null }>`SELECT MAX(seq) AS head FROM entries`,
-      ([row]) => Seq.make(row?.head ?? 0),
-    ),
+    head: headOf,
     after: (seq: Seq) =>
       Effect.flatMap(sql`${select} WHERE seq > ${seq} ORDER BY seq LIMIT ${pageSize}`, decoded),
     write: ({ session, entries, expect }: Write) =>

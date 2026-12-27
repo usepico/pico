@@ -1,0 +1,368 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
+import * as Deferred from "effect/Deferred";
+import { Actions, Hooks } from "@usepico/kernel-api";
+import { transcript } from "@usepico/transcript";
+import { TranscriptApi } from "@usepico/transcript/api";
+import { InputId, LoopApi } from "@usepico/loop/api";
+import { ToolCallId, ToolName } from "@usepico/models/api";
+import {
+  answer,
+  asUi,
+  fable,
+  I1,
+  I2,
+  I3,
+  nextRequest,
+  type ReplyOutput,
+  replyWith,
+  runEnds,
+  S1,
+  S2,
+  scriptedModels,
+  started,
+  tempDir,
+  text,
+  until,
+} from "../test/loop.ts";
+
+const { archive, create, interrupt, notify, send } = LoopApi.actions;
+const waitForUser = LoopApi.actions["wait-for-user"];
+
+type Row = (typeof LoopApi.actions.states.output.Type)[number];
+
+const asker = () =>
+  Hooks.on(
+    LoopApi.hooks["tool-call"],
+    (value) =>
+      Effect.gen(function* () {
+        yield* Actions.call(waitForUser, { session: value.session });
+        return { ...value, result: { failed: false, text: "Asked." } };
+      }),
+    { stage: "extend" },
+  );
+
+const ask = replyWith([
+  { type: "call", id: ToolCallId.make("c1"), name: ToolName.make("asker"), input: {} },
+]);
+
+const rejected: ReplyOutput = {
+  _tag: "Error",
+  model: fable,
+  error: { _tag: "Rejected", message: "bad request" },
+};
+
+// The lists of a subscription to states: row waits until the newest list holds a row of session that
+// matches wanted, and gone until it holds none.
+const watching = Effect.gen(function* () {
+  let latest: ReadonlyArray<Row> = [];
+  let count = 0;
+  const lists = yield* Queue.unbounded<ReadonlyArray<Row>>();
+  yield* (yield* Actions.subscribe(LoopApi.actions.states, {})).pipe(
+    Stream.runForEach((list) => {
+      latest = list;
+      count += 1;
+      return Queue.offer(lists, list);
+    }),
+    Effect.forkScoped,
+  );
+  const matches = (session: Row["session"], wanted: Partial<Row>) =>
+    latest.find(
+      (each) =>
+        each.session === session &&
+        Object.entries(wanted).every(
+          ([key, value]) => JSON.stringify(each[key as keyof Row]) === JSON.stringify(value),
+        ),
+    );
+  const row = (session: Row["session"], wanted: Partial<Row>) =>
+    Effect.gen(function* () {
+      while (matches(session, wanted) === undefined) yield* Queue.take(lists);
+      return yield* Effect.fromNullishOr(matches(session, wanted));
+    }).pipe(Effect.orDie);
+  const gone = (session: Row["session"]) =>
+    Effect.gen(function* () {
+      while (latest.some((each) => each.session === session)) yield* Queue.take(lists);
+    });
+  return { row, gone, count: () => count };
+});
+
+const none = { running: false, needsUser: false, archived: false, end: null } as const;
+
+describe("pico/loop/states", () => {
+  it.effect(
+    "follows a session from its start through each run, its question, the notice that runs while the user has not answered, the answer, a failure, an interrupt and an archive, and drops it when deleted",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        yield* asUi(
+          models,
+          Effect.gen(function* () {
+            const { row, gone } = yield* watching;
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            expect(yield* row(S1, none)).toStrictEqual({ session: S1, ...none });
+            yield* Actions.call(send, { session: S1, id: I1, text: "one" });
+            yield* row(S1, { running: true });
+            yield* answer(models, ask);
+            const asked = yield* row(S1, { running: false, needsUser: true });
+            const entries = yield* until(S1, runEnds(1));
+            expect(asked.end).toStrictEqual({
+              seq: entries.findLast(({ kind }) => kind === "run-end")?.seq,
+              tag: "WaitingForUser",
+            });
+            yield* Actions.call(notify, { session: S1, id: I2, text: "Job 7 is done" });
+            yield* row(S1, { running: true, needsUser: true });
+            yield* answer(models, text("noted"));
+            const noticed = yield* row(S1, { running: false, needsUser: true });
+            expect(noticed.end?.tag).toBe("Done");
+            yield* Actions.call(send, { session: S1, id: I3, text: "my answer" });
+            yield* row(S1, { running: true, needsUser: false });
+            yield* answer(models, rejected);
+            expect((yield* row(S1, { running: false })).end?.tag).toBe("Failed");
+            yield* Actions.call(archive, { session: S1, archived: true });
+            yield* row(S1, { archived: true });
+            yield* Actions.call(LoopApi.actions.delete, { session: S1 });
+            yield* gone(S1);
+          }),
+          { more: asker },
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("an interrupt ends the run as Interrupted, and no question is left behind", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      yield* asUi(
+        models,
+        Effect.gen(function* () {
+          const { row } = yield* watching;
+          yield* started;
+          yield* nextRequest(models);
+          yield* row(S1, { running: true });
+          yield* Actions.call(interrupt, { session: S1 });
+          expect((yield* row(S1, { running: false })).end?.tag).toBe("Interrupted");
+        }),
+      );
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "gives each session its own row, and the same rows after a restart from the stored entries",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const archivedNone = { ...none, archived: true };
+        const before = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            const { row } = yield* watching;
+            yield* started;
+            yield* Actions.call(create, { id: S2, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(archive, { session: S2, archived: true });
+            yield* answer(models, ask);
+            yield* until(S1, runEnds(1));
+            return [
+              yield* row(S1, { needsUser: true, running: false }),
+              yield* row(S2, archivedNone),
+            ];
+          }),
+          { dir, more: asker },
+        );
+        const after = yield* asUi(
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            const { row } = yield* watching;
+            return [
+              yield* row(S1, { needsUser: true, running: false }),
+              yield* row(S2, archivedNone),
+            ];
+          }),
+          { dir },
+        );
+        expect(after).toStrictEqual(before);
+        expect(before[0]?.end?.tag).toBe("WaitingForUser");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "finds the question of a session that notices have run on, from the stored entries, and drops it once an input that is not a notice follows, however many notices come first",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        yield* asUi(
+          models,
+          Effect.gen(function* () {
+            const { row } = yield* watching;
+            yield* started;
+            yield* answer(models, ask);
+            yield* until(S1, runEnds(1));
+            for (let notice = 1; notice <= 6; notice += 1) {
+              yield* Actions.call(notify, {
+                session: S1,
+                id: InputId.make(`01KDVDNB2B3W6KX8M3RXZ0Q4Q${notice}`),
+                text: `Job ${notice} is done`,
+              });
+              yield* answer(models, text("noted"));
+              yield* until(S1, runEnds(1 + notice));
+            }
+            yield* row(S1, { needsUser: true, running: false });
+          }),
+          { dir, more: asker },
+        );
+        yield* asUi(
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            const { row } = yield* watching;
+            yield* row(S1, { needsUser: true });
+          }),
+          { dir },
+        );
+        const answered = yield* scriptedModels;
+        yield* asUi(
+          answered,
+          Effect.gen(function* () {
+            yield* Actions.call(send, { session: S1, id: I3, text: "my answer" });
+            yield* answer(answered, text("thanks"));
+            yield* until(S1, runEnds(8));
+            for (let notice = 7; notice <= 12; notice += 1) {
+              yield* Actions.call(notify, {
+                session: S1,
+                id: InputId.make(`01KDVDNC2B3W6KX8M3RXZ0Q4Q${notice % 10}`),
+                text: `Job ${notice} is done`,
+              });
+              yield* answer(answered, text("noted"));
+              yield* until(S1, runEnds(8 + notice - 6));
+            }
+          }),
+          { dir },
+        );
+        yield* asUi(
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            const { row } = yield* watching;
+            yield* row(S1, { needsUser: false, running: false });
+          }),
+          { dir },
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "counts an entry once that its first read and the tail both bring, so no list shows a run that has ended as running",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            yield* answer(models, text("done"));
+            yield* until(S1, runEnds(1));
+          }),
+          { dir },
+        );
+        const held = yield* Deferred.make<void>();
+        const slow: typeof transcript = {
+          ...transcript,
+          setup: (settings) =>
+            Effect.map(transcript.setup(settings), (handlers) => ({
+              ...handlers,
+              newest: {
+                run: (request, call) =>
+                  Effect.andThen(Deferred.await(held), handlers.newest.run(request, call)),
+              },
+            })),
+        };
+        const seen = yield* asUi(
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            const lists: Array<ReadonlyArray<Row>> = [];
+            yield* (yield* Actions.subscribe(LoopApi.actions.states, {})).pipe(
+              Stream.runForEach((list) => Effect.sync(() => void lists.push(list))),
+              Effect.forkScoped,
+            );
+            yield* Actions.call(TranscriptApi.actions.write, {
+              session: S1,
+              entries: [
+                { kind: "run-start", data: {} },
+                { kind: "run-end", data: { _tag: "Done" } },
+              ],
+            });
+            yield* Effect.repeat(Effect.yieldNow, { times: 200 });
+            yield* Deferred.succeed(held, undefined);
+            yield* Effect.repeat(Effect.yieldNow, { times: 200 });
+            return lists;
+          }),
+          { dir, transcript: slow },
+        );
+        expect(seen.length).toBeGreaterThan(0);
+        expect(seen.flat().some(({ running }) => running)).toBe(false);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("reads again a second after a read of the transcript fails", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      let failures = 1;
+      const flaky: typeof transcript = {
+        ...transcript,
+        setup: (settings) =>
+          Effect.map(transcript.setup(settings), (handlers) => ({
+            ...handlers,
+            newest: {
+              run: (request, call) =>
+                failures-- > 0
+                  ? Effect.die("the database is locked")
+                  : handlers.newest.run(request, call),
+            },
+          })),
+      };
+      yield* asUi(
+        models,
+        Effect.gen(function* () {
+          const { row } = yield* watching;
+          yield* started;
+          yield* Effect.repeat(Effect.yieldNow, { times: 100 });
+          yield* TestClock.adjust("1 second");
+          yield* row(S1, { running: true });
+        }),
+        { transcript: flaky },
+      );
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("sends no list for an entry that leaves every row as it was", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      yield* asUi(
+        models,
+        Effect.gen(function* () {
+          const { row, count } = yield* watching;
+          yield* started;
+          yield* answer(models, text("done"));
+          const entries = yield* until(S1, runEnds(1));
+          yield* row(S1, {
+            running: false,
+            end: {
+              seq: entries.findLast(({ kind }) => kind === "run-end")?.seq,
+              tag: "Done",
+            } as never,
+          });
+          yield* Effect.repeat(Effect.yieldNow, { times: 200 });
+          const lists = count();
+          yield* Actions.call(TranscriptApi.actions.write, {
+            session: S1,
+            entries: [{ kind: "input", data: { from: "acme/notes", text: "a note" } }],
+          });
+          yield* Effect.repeat(Effect.yieldNow, { times: 200 });
+          expect(count()).toBe(lists);
+        }),
+      );
+    }).pipe(Effect.scoped),
+  );
+});

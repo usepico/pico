@@ -1090,17 +1090,17 @@ catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "shows no
 [[mutant]]
 id = 'conversation-ui: a run that ended WaitingForUser shows no row'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = 'if (asked) {'
+find = 'if (turn.waiting === seq) {'
 replace = 'if (false) {'
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'gives a run that ended WaitingForUser a row until a message that is not a notice follows its wait-for-user entry, also one that came in during the run, and closes the steps before it' }
 
 [[mutant]]
 id = 'conversation-ui: a run that ended WaitingForUser shows the row after the user answered'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = '''        asked = false;
-        if (waitingRow !== undefined) out.splice(out.indexOf(waitingRow), 1);
+find = '''        if (waitingRow !== undefined) out.splice(out.indexOf(waitingRow), 1);
+        waitingRow = undefined;
 '''
-replace = '''        asked = false;
+replace = '''        waitingRow = undefined;
 '''
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'gives a run that ended WaitingForUser a row until a message that is not a notice follows its wait-for-user entry, also one that came in during the run, and closes the steps before it' }
 
@@ -1109,20 +1109,17 @@ id = 'conversation-ui: a notice takes away the row of a run that waits for the u
 file = 'plugins/conversation-ui/src/rows.ts'
 find = '''
 if (entry.data.notice !== true) {
-        asked = false;
-'''
+        if (waitingRow !== undefined)'''
 replace = '''
 if (true) {
-        asked = false;
-'''
+        if (waitingRow !== undefined)'''
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'gives a run that ended WaitingForUser a row until a message that is not a notice follows its wait-for-user entry, also one that came in during the run, and closes the steps before it' }
 
 [[mutant]]
 id = 'conversation-ui: an answer that came in during the run leaves the row of the run that waited'
-file = 'plugins/conversation-ui/src/rows.ts'
-find = '''        asked = false;
-        if (waitingRow !== undefined)'''
-replace = '''        if (waitingRow !== undefined)'''
+file = 'plugins/loop/src/turn.ts'
+find = 'return entry.data.notice === true ? turn : noTurn;'
+replace = 'return turn;'
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'gives a run that ended WaitingForUser a row until a message that is not a notice follows its wait-for-user entry, also one that came in during the run, and closes the steps before it' }
 
 [[mutant]]

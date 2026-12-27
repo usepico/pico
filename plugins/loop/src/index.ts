@@ -5,6 +5,7 @@ import * as Equal from "effect/Equal";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 import { Actions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { ModelsApi } from "@usepico/models/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
@@ -24,6 +25,7 @@ import { runFibers } from "./run/run-fibers.ts";
 import { endOpenRun, newestArchiveSeq, openRunOf, sessionModel, stateOf } from "./run/run-marks.ts";
 import { sentInput } from "./sent-input.ts";
 import { sessionGates } from "./session-gate.ts";
+import { sharedStates } from "./states.ts";
 import { usageOf } from "./usage.ts";
 
 export const loop = Plugin.define(LoopApi, {
@@ -43,6 +45,7 @@ export const loop = Plugin.define(LoopApi, {
           Effect.annotateLogs({ session }),
         ),
       );
+      const states = yield* Deferred.make<Effect.Success<typeof sharedStates>>();
       const changed = yield* PubSub.unbounded<SessionId>();
       const deleted = deletion(changed);
       type Deletion = Effect.Effect<
@@ -77,6 +80,9 @@ export const loop = Plugin.define(LoopApi, {
               scope,
             );
             yield* Effect.forkIn(recover, scope);
+            const shared = yield* Scope.provide(sharedStates, scope);
+            yield* Deferred.succeed(states, shared);
+            yield* Effect.forkIn(Stream.runDrain(shared), scope);
           }),
         { stage: "init" },
       );
@@ -127,6 +133,7 @@ export const loop = Plugin.define(LoopApi, {
       );
       return {
         usage: { run: ({ after }) => usageOf(after) },
+        states: { run: () => Deferred.await(states) },
         create: {
           run: ({ id, cwd, model }) =>
             Effect.gen(function* () {

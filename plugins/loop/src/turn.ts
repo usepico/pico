@@ -1,0 +1,27 @@
+import type { Seq } from "@usepico/transcript/api";
+import type { OwnEntry } from "./entry.ts";
+
+export interface Turn {
+  readonly asked: boolean;
+  readonly waiting: Seq | null;
+}
+
+export const noTurn: Turn = { asked: false, waiting: null };
+
+// waiting is the seq of the run-end that left the session waiting for the user, or null. A
+// wait-for-user entry asks; the run-end WaitingForUser after it makes the session wait; the next
+// input that is not a notice answers, and no notice, run end or other entry does.
+export const turnAfter = (turn: Turn, entry: OwnEntry): Turn => {
+  switch (entry.kind) {
+    case "wait-for-user":
+      return { ...turn, asked: true };
+    case "input":
+      return entry.data.notice === true ? turn : noTurn;
+    case "run-end":
+      return entry.data._tag === "WaitingForUser" && turn.asked
+        ? { asked: true, waiting: entry.seq }
+        : turn;
+    default:
+      return turn;
+  }
+};

@@ -5,7 +5,17 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Actions } from "@usepico/kernel-api";
 import { JobsApi } from "@usepico/jobs/api";
-import { Archive, Input, ModelResult, RunEnd } from "@usepico/loop/api";
+import {
+  Archive,
+  Input,
+  isForeign,
+  LoopEntry,
+  ModelResult,
+  noTurn,
+  RunEnd,
+  type Turn,
+  turnAfter,
+} from "@usepico/loop/api";
 import { type Entry, type Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import type { Mark } from "./periods.ts";
 
@@ -15,6 +25,7 @@ const decodeEnd = Schema.decodeUnknownEffect(RunEnd);
 const decodeResult = Schema.decodeUnknownEffect(ModelResult);
 const decodeArchive = Schema.decodeUnknownEffect(Archive);
 const decodeInput = Schema.decodeUnknownEffect(Input);
+const decodeLoop = Schema.decodeUnknownEffect(LoopEntry);
 
 const markOf = (
   { seq, kind, data }: Entry,
@@ -144,34 +155,34 @@ const replyOfRun = (session: SessionId, runEnd: Seq) =>
     return Option.getOrUndefined(yield* Stream.runHead(texts));
   });
 
-// The run that asked the user and is still unanswered: the newest run-end WaitingForUser whose
-// wait-for-user entry has no input but a notice after it. Interrupted, failed and open runs are
-// passed over. reply is the last text that run wrote.
+// The run that asked the user and is still unanswered, by the rule of turnAfter in pico/loop: the
+// input that is not a notice resets it, so only the entries after the newest such input are read.
+// Interrupted, failed and open runs are passed over. reply is the last text that run wrote.
 export const questionOf = (session: SessionId) =>
   Effect.gen(function* () {
-    let ended: Seq | undefined;
-    const stop = yield* entriesIn(session, ["input", "run-end", "wait-for-user"], "desc", {}).pipe(
-      Stream.mapEffect((entry) =>
-        Effect.gen(function* () {
-          switch (entry.kind) {
-            case "run-end":
-              if (ended === undefined && (yield* decodeEnd(entry.data))._tag === "WaitingForUser")
-                ended = entry.seq;
-              return "go on" as const;
-            case "wait-for-user":
-              return ended === undefined ? ("go on" as const) : ("asked" as const);
-            default:
-              return (yield* decodeInput(entry.data)).notice === true
-                ? ("go on" as const)
-                : ("answered" as const);
-          }
-        }).pipe(Effect.orDie),
+    const answered = yield* entriesIn(session, ["input"], "desc", {}).pipe(
+      Stream.mapEffect(({ seq, data }) =>
+        Effect.map(Effect.orDie(decodeInput(data)), (input) => ({ seq, notice: input.notice })),
       ),
-      Stream.filter((outcome) => outcome !== "go on"),
+      Stream.filter(({ notice }) => notice !== true),
       Stream.runHead,
     );
-    if (ended === undefined || Option.getOrUndefined(stop) !== "asked") return undefined;
-    return { reply: yield* replyOfRun(session, ended) };
+    let turn: Turn = noTurn;
+    yield* entriesIn(
+      session,
+      ["wait-for-user", "run-end"],
+      "asc",
+      Option.isSome(answered) ? { after: answered.value.seq } : {},
+    ).pipe(
+      Stream.mapEffect((entry) => Effect.orDie(decodeLoop(entry))),
+      Stream.runForEach((entry) =>
+        Effect.sync(() => {
+          if (!isForeign(entry)) turn = turnAfter(turn, entry);
+        }),
+      ),
+    );
+    if (turn.waiting === null) return undefined;
+    return { reply: yield* replyOfRun(session, turn.waiting) };
   });
 
 export const holdsReport = (session: SessionId, after: Seq) =>

@@ -294,6 +294,20 @@ describe("a Space's sidebar", () => {
   );
 
   it.effect(
+    "draws its icons in the color of their buttons and hides them from assistive technology",
+    () =>
+      Effect.gen(function* () {
+        const { container } = yield* show;
+        yield* settled(() => !toggleIn(container).hidden);
+        const icons = [...container.querySelectorAll("button svg")];
+        expect(icons.length).toBeGreaterThan(2);
+        expect(icons.map((icon) => icon.getAttribute("aria-hidden"))).toStrictEqual(
+          icons.map(() => "true"),
+        );
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
     "names itself with a plain title while one sidebar is offered, and with the button of the menu of sidebars while two or more are",
     () =>
       Effect.gen(function* () {

@@ -1142,3 +1142,31 @@ file = 'plugins/ui/desktop/src/shell.ts'
 find = 'transition-duration: 0.01ms !important;'
 replace = 'transition-duration: 0.16s !important;'
 catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = 'stops the transitions of the strip and the Panels under prefers-reduced-motion' }
+
+[[mutant]]
+id = 'desktop preload: the title bar mark is set on the other platforms'
+file = 'plugins/ui/desktop/src/main/preload.ts'
+find = 'if (hasOverlayTitleBar(process.platform))'
+replace = 'if (!hasOverlayTitleBar(process.platform))'
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = "marks its page for a title bar drawn over it on macOS alone, and drags the window by the strip's empty part there" }
+
+[[mutant]]
+id = 'desktop icons: an icon is read out by assistive technology'
+file = 'plugins/ui/desktop/src/page/layout/icons.ts'
+find = 'svg.setAttribute("aria-hidden", "true");'
+replace = 'svg.setAttribute("aria-hidden", "false");'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 'draws its icons in the color of their buttons and hides them from assistive technology' }
+
+[[mutant]]
+id = 'desktop layout: Panels sit against each other'
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = 'const theme: DockviewTheme = { ...themeLight, gap: 8 };'
+replace = 'const theme: DockviewTheme = { ...themeLight, gap: 0 };'
+catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vitest-large', title = 'draws Panels as cards with the radius of a control plus 4 px, 8 px apart and 8 px from the window, on the sidebar token, with a plain title for a lone tab' }
+
+[[mutant]]
+id = 'desktop layout: a Space whose sidebar is hidden is laid out as if it showed one'
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = 'saved === undefined || !showedSidebar(saved.dock)'
+replace = 'saved === undefined'
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'shows after a quit and relaunch the same Spaces, Panels, sizes, tabs and current Space, and sends pico/server no layout' }

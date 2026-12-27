@@ -9,15 +9,52 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 import * as KernelLayer from "@usepico/kernel";
-import { Hooks, Kernel, KernelApi, type Outcome, Plugin, type Uses } from "@usepico/kernel-api";
+import {
+  type ActionFailed,
+  Hooks,
+  Kernel,
+  KernelApi,
+  type Outcome,
+  Plugin,
+  type Uses,
+} from "@usepico/kernel-api";
 import { automation } from "@usepico/automation";
 import { AutomationApi, type Execution } from "@usepico/automation/api";
 import { ci, type CiOptions, tests } from "./acme.ts";
 import { handClock } from "./hand-clock.ts";
 
 export type Call = (action: string, input: Schema.Json) => Effect.Effect<Outcome>;
+
+export type Subscribe = (
+  action: string,
+  input: Schema.Json,
+) => Effect.Effect<Stream.Stream<Schema.Json, ActionFailed>, ActionFailed, Scope.Scope>;
+
+// What a reader of a stream has been given so far, which it takes as it comes, and how to close it.
+export interface Reader {
+  readonly items: Array<Schema.Json>;
+  readonly close: Effect.Effect<void>;
+  readonly isOpen: () => boolean;
+}
+
+const readerOf =
+  (subscribe: Subscribe) =>
+  (action: string, input: Schema.Json): Effect.Effect<Reader> =>
+    Effect.gen(function* () {
+      const scope = yield* Scope.make();
+      const items: Array<Schema.Json> = [];
+      const stream = yield* subscribe(action, input).pipe(Scope.provide(scope), Effect.orDie);
+      let open = true;
+      yield* Stream.runForEach(stream, (item) => Effect.sync(() => items.push(item))).pipe(
+        Effect.ensuring(Effect.sync(() => (open = false))),
+        Effect.forkIn(scope),
+      );
+      return { items, close: Scope.close(scope, Exit.void), isOpen: () => open };
+    });
 
 export const CallRequest = Schema.fromJsonString(
   Schema.Struct({ action: Schema.String, input: Schema.Json }),
@@ -223,7 +260,9 @@ export const booted = (
     yield* Layer.build(KernelLayer.layer({ plugins }));
     const own = yield* Deferred.await(ready);
     const call: Call = (action, input) => Effect.provideContext(Kernel.call(action, input), own);
-    return call;
+    const subscribe: Subscribe = (action, input) =>
+      Effect.provideContext(Kernel.subscribe(action, input), own);
+    return { call, subscribe };
   });
 
 // A directory to run pico on, one after another, on a clock the test moves.
@@ -262,7 +301,7 @@ export const world = (from = newYear) =>
             ),
           );
           settingUp = true;
-          const call = yield* booted(
+          const { call, subscribe } = yield* booted(
             dir,
             options,
             Effect.sync(() => {
@@ -277,7 +316,7 @@ export const world = (from = newYear) =>
               }),
             ),
           );
-          const client = clientOf(dir, call, tick);
+          const client = { ...clientOf(dir, call, tick), reader: readerOf(subscribe) };
           yield* Effect.repeat(
             call(start.name, { id: nth(0), automation: "acme/ci/none", payload: {} }),
             { until: ({ _tag }) => _tag === "Success" },

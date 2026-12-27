@@ -23,24 +23,24 @@ export const requestText = (
 const fence = /^(```|~~~)/u;
 const marks = /^(?:#{1,6}\s+|[-*+>]\s+|\d+[.)]\s+)/u;
 const around = /^(\*\*|\*|`|~~)((?:(?!\1).)+)\1$/u;
-const pairs: ReadonlyArray<readonly [string, string]> = [
-  ['"', '"'],
-  ["'", "'"],
-  ["“", "”"],
-  ["‘", "’"],
-  ["「", "」"],
-  ["『", "』"],
+const pairs: ReadonlyArray<readonly [string, string, boolean]> = [
+  ['"', '"', true],
+  ["'", "'", false],
+  ["“", "”", true],
+  ["‘", "’", false],
+  ["「", "」", true],
+  ["『", "』", true],
 ];
 
 const unquoted = (text: string) => {
-  for (const [open, close] of pairs) {
+  for (const [open, close, lone] of pairs) {
     if (!text.startsWith(open)) continue;
     const rest = text.slice(open.length);
     if (rest.endsWith(close)) {
       const inner = rest.slice(0, -close.length);
       if (!inner.includes(open) && !inner.includes(close)) return inner;
     }
-    if (!rest.includes(open) && !rest.includes(close)) return rest;
+    if (lone && !rest.includes(open) && !rest.includes(close)) return rest;
   }
   return text;
 };

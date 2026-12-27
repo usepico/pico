@@ -172,7 +172,7 @@ catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'leave their first 
 [[mutant]]
 id = 'titles: a second run that ends while the request is open asks again'
 file = 'plugins/titles/src/ask.ts'
-find = 'if (old?.first === first.seq) return;'
+find = 'if (old !== undefined && old.first >= first.seq) return;'
 replace = ''
 catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'asks once for a session a client started, with its first input and the last text of the run that ended, and stores the answer as the title that every list shows' }
 
@@ -234,7 +234,7 @@ catcher = { test = 'plugins/titles/src/ask.test.ts', title = "is the session's o
 [[mutant]]
 id = 'titles: a title goes to a session made again under the id'
 file = 'plugins/titles/src/ask.ts'
-find = 'now?.reply?.seq !== reply'
+find = 'now?.first.seq !== first || now.reply?.seq !== reply'
 replace = 'false'
 catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'stores nothing in a session made again under the id' }
 
@@ -435,7 +435,7 @@ catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'takes a run t
 [[mutant]]
 id = 'titles: a title is stored for a reply that a rewind hid'
 file = 'plugins/titles/src/ask.ts'
-find = 'now?.reply?.seq !== reply'
+find = 'now?.first.seq !== first || now.reply?.seq !== reply'
 replace = 'now === undefined'
 catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'stores nothing when a rewind of a later input hides the run that gave the reply' }
 
@@ -470,15 +470,22 @@ catcher = { test = 'plugins/titles/src/prompt.test.ts', title = 'leaves what is 
 [[mutant]]
 id = 'titles: a lone opening quote stays in the title'
 file = 'plugins/titles/src/prompt.ts'
-find = 'if (!rest.includes(open) && !rest.includes(close)) return rest;'
+find = 'if (lone && !rest.includes(open) && !rest.includes(close)) return rest;'
 replace = ''
 catcher = { test = 'plugins/titles/src/prompt.test.ts', title = 'is the first line with text once quotes and Markdown around it are gone' }
 
 [[mutant]]
 id = 'titles: an opening quote with its partner in the line is taken off'
 file = 'plugins/titles/src/prompt.ts'
-find = 'if (!rest.includes(open) && !rest.includes(close)) return rest;'
+find = 'if (lone && !rest.includes(open) && !rest.includes(close)) return rest;'
 replace = 'return rest;'
+catcher = { test = 'plugins/titles/src/prompt.test.ts', title = 'leaves what is inside the line alone' }
+
+[[mutant]]
+id = 'titles: a lone single quote is taken off'
+file = 'plugins/titles/src/prompt.ts'
+find = 'if (lone && !rest.includes(open) && !rest.includes(close)) return rest;'
+replace = 'if (!rest.includes(open) && !rest.includes(close)) return rest;'
 catcher = { test = 'plugins/titles/src/prompt.test.ts', title = 'leaves what is inside the line alone' }
 
 [[mutant]]
@@ -486,25 +493,27 @@ id = 'titles: a stored title is read before the request is claimed'
 file = 'plugins/titles/src/ask.ts'
 find = '''
     const old = requests.get(session);
-    if (old?.first === first.seq) return;
+    if (old !== undefined && old.first >= first.seq) return;
     requests.set(session, { first: first.seq, fiber: self });
     yield* Effect.gen(function* () {
       if (old !== undefined) yield* Fiber.interrupt(old.fiber);
+      if (first.input?.from !== ServerApi.name) return;
       const {
         entries: [stored],
       } = yield* read({ session, where: kinds(titleKind), limit: 1 });
       if (stored !== undefined) return;
 '''
 replace = '''
+    if (first.input?.from !== ServerApi.name) return;
     const {
       entries: [stored],
     } = yield* read({ session, where: kinds(titleKind), limit: 1 });
     if (stored !== undefined) return;
     const old = requests.get(session);
-    if (old?.first === first.seq) return;
+    if (old !== undefined && old.first >= first.seq) return;
     requests.set(session, { first: first.seq, fiber: self });
-    if (old !== undefined) yield* Fiber.interrupt(old.fiber);
     yield* Effect.gen(function* () {
+      if (old !== undefined) yield* Fiber.interrupt(old.fiber);
 '''
 catcher = { test = 'plugins/titles/src/exchange.test.ts', title = "reads the stored title only once it holds the session's request" }
 
@@ -550,3 +559,30 @@ file = 'plugins/titles/src/ask.ts'
 find = 'if (answer._tag === "NoSession") return;'
 replace = ''
 catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'a session deleted meanwhile ends the try without an entry or a log line' }
+
+[[mutant]]
+id = 'titles: a try that read an older first input stops the request of a newer one'
+file = 'plugins/titles/src/ask.ts'
+find = 'if (old !== undefined && old.first >= first.seq) return;'
+replace = 'if (old?.first === first.seq) return;'
+catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'does not let a try that read the old first input stop the request of the newer one' }
+
+[[mutant]]
+id = 'titles: the exchange is not read again after the try holds its place'
+file = 'plugins/titles/src/ask.ts'
+find = 'exchange?.first.seq !== first.seq || reply === undefined'
+replace = 'reply === undefined'
+catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'asks with no old first input beside the reply of a session made again under its id when the try that read it resumes late' }
+
+[[mutant]]
+id = 'titles: a plugin first input leaves the request of the old one open'
+file = 'plugins/titles/src/ask.ts'
+find = '''
+      if (old !== undefined) yield* Fiber.interrupt(old.fiber);
+      if (first.input?.from !== ServerApi.name) return;
+'''
+replace = '''
+      if (first.input?.from !== ServerApi.name) return;
+      if (old !== undefined) yield* Fiber.interrupt(old.fiber);
+'''
+catcher = { test = 'plugins/titles/src/exchange.test.ts', title = "stops the request of a rewound first input when a plugin's input comes first" }

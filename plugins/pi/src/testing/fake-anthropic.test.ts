@@ -11,4 +11,10 @@ it("takes a request for a title by its system prompt, not by a message that quot
       messages: [{ role: "user", content: sentence }],
     }),
   ).toBe(false);
+  expect(
+    asksTitle({
+      system: [{ type: "text", text: `You are pico. Once asked: ${sentence}` }],
+      messages: [],
+    }),
+  ).toBe(false);
 });

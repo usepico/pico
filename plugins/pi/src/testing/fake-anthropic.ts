@@ -108,12 +108,15 @@ export const anthropicEvents = (blocks: ReadonlyArray<Block>, usage: Usage = usa
     ["message_stop", { type: "message_stop" }],
   ]);
 
-// Whether a request asks pico/titles for the title of a session, by the first line of its system prompt.
-export const asksTitle = (body: unknown) =>
-  typeof body === "object" &&
-  body !== null &&
-  "system" in body &&
-  JSON.stringify(body.system).includes("You write the title of a conversation");
+// Whether a request asks pico/titles for the title of a session, by the start of a system text.
+export const asksTitle = (body: unknown) => {
+  if (typeof body !== "object" || body === null || !("system" in body)) return false;
+  const texts = Array.isArray(body.system) ? body.system : [body.system];
+  return texts.some((part) => {
+    const text = typeof part === "string" ? part : (part as { text?: unknown } | null)?.text;
+    return typeof text === "string" && text.startsWith("You write the title of a conversation");
+  });
+};
 
 // A request that asks for a title is no request of the script: it goes to titleRequests, and the fake
 // answers it with titles, else with no text, so that a session a client sent keeps its first line and

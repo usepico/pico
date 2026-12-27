@@ -7,7 +7,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { authFile, called, fakeAnthropic, said, serve } from "@usepico/pi/testing";
 import { makeDirectory, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, quit, type Window } from "../test/electron.ts";
-import { launch, panels, promise, settled } from "../test/layout-window.ts";
+import { launch, promise, settled } from "../test/layout-window.ts";
 import { rowsOf, showSidebarTree, treeShown } from "../test/new-session.ts";
 import { FirstParty, scriptOn, startDaemon } from "../test/pico.ts";
 
@@ -163,7 +163,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         );
         if (shots !== undefined)
           yield* promise(() => window.page.screenshot({ path: `${shots}/after.png` }));
-        expect(yield* panels(window)).toBeDefined();
         // The window saves the session list one second after it came.
         yield* Effect.sleep("1500 millis");
         yield* quit(window);

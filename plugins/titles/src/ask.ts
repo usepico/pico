@@ -135,12 +135,12 @@ const exchangeOf = (session: SessionId) =>
     return { first, reply: yield* finalReply(session, first.seq, hidden) };
   });
 
-const store = (session: SessionId, reply: Seq, title: string) =>
+const store = (session: SessionId, first: Seq, reply: Seq, title: string) =>
   Effect.gen(function* () {
     for (;;) {
       const { last } = yield* read({ session, order: "desc", limit: 1 });
       const now = yield* exchangeOf(session);
-      if (now?.reply?.seq !== reply) return;
+      if (now?.first.seq !== first || now.reply?.seq !== reply) return;
       const written = yield* Actions.call(TranscriptApi.actions.write, {
         session,
         entries: [newTitle(title)],
@@ -162,23 +162,25 @@ interface Request {
 
 const attempt = (settings: Settings, requests: Map<SessionId, Request>, session: SessionId) =>
   Effect.gen(function* () {
-    const hidden = yield* hiddenIn(session);
-    const first = yield* firstInput(session, hidden);
-    const input = first?.input;
-    if (first === undefined || input?.from !== ServerApi.name) return;
+    const first = yield* firstInput(session, yield* hiddenIn(session));
+    if (first === undefined) return;
     const self = yield* Effect.fiber;
     const old = requests.get(session);
-    if (old?.first === first.seq) return;
+    if (old !== undefined && old.first >= first.seq) return;
     requests.set(session, { first: first.seq, fiber: self });
     yield* Effect.gen(function* () {
       if (old !== undefined) yield* Fiber.interrupt(old.fiber);
+      if (first.input?.from !== ServerApi.name) return;
       const {
         entries: [stored],
       } = yield* read({ session, where: kinds(titleKind), limit: 1 });
       if (stored !== undefined) return;
-      const reply = yield* finalReply(session, first.seq, hidden);
+      const exchange = yield* exchangeOf(session);
+      const reply = exchange?.reply;
+      if (exchange?.first.seq !== first.seq || reply === undefined) return;
+      const input = first.input;
       const model = yield* modelOf(session, settings);
-      if (reply === undefined || model === undefined) return;
+      if (model === undefined) return;
       const answer = yield* Actions.call(CompletionApi.actions.run, {
         session,
         purpose: "title",
@@ -209,7 +211,7 @@ const attempt = (settings: Settings, requests: Map<SessionId, Request>, session:
         return yield* Effect.logWarning(
           `pico/titles could not title session ${session}: the model wrote no title`,
         );
-      yield* store(session, reply.seq, title);
+      yield* store(session, first.seq, reply.seq, title);
     }).pipe(
       Effect.ensuring(
         Effect.sync(() => {

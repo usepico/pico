@@ -105,6 +105,8 @@ describe("the title a model's answer becomes", () => {
         'Rename "report"',
         "修复「登录」",
         '"a" and "b"',
+        "'Tis the season",
+        "‘Tis the season",
       ])
         expect(yield* titleFor(line)).toBe(line);
     }),

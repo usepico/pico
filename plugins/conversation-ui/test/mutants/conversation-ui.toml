@@ -1011,20 +1011,6 @@ replace = 'key === "Escape" && repeat ? Message.HeldEnter() : undefined'
 catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = 'is made again after a lost answer only by a new press: an Enter that stays down in a field or on Create acts once' }
 
 [[mutant]]
-id = "conversation-ui: a notice names the tab"
-file = 'plugins/conversation-ui/src/ui/title.ts'
-find = 'input?.notice !== true'
-replace = 'input !== undefined'
-catcher = { test = 'plugins/conversation-ui/src/title.test.ts', title = "is the first line of the session's first input that is not a notice, which later inputs and the draft leave, once the device has read the entries, and Deleted session once pico deleted it" }
-
-[[mutant]]
-id = "conversation-ui: a later input names the tab when nobody can read the first"
-file = 'plugins/conversation-ui/src/ui/title.ts'
-find = 'if (input?.notice !== true) return input && titleOf(input);'
-replace = 'if (input !== null && input.notice !== true) return titleOf(input);'
-catcher = { test = 'plugins/conversation-ui/src/title.test.ts', title = "is New session when nobody can read the session's first input, as in the session tree, also once a later one came" }
-
-[[mutant]]
 id = "conversation-ui: a draft names the tab before the device has read the session"
 file = 'plugins/conversation-ui/src/ui/title.ts'
 find = 'if (page._tag === "Session" && read._tag === "Unread") return undefined;'
@@ -1072,3 +1058,10 @@ file = 'plugins/conversation-ui/src/ui/title.ts'
 find = 'read._tag === "Failed" ? "Session"'
 replace = 'read._tag === undefined ? "Session"'
 catcher = { test = 'plugins/conversation-ui/src/title.test.ts', title = "is Session, or what its draft is called, once the entries of a session could not be read" }
+
+[[mutant]]
+id = "conversation-ui: a session whose inputs are all notices has no name for its tab"
+file = 'plugins/conversation-ui/src/ui/title.ts'
+find = 'title: titleIn(held) ?? null'
+replace = 'title: titleIn(held) ?? ""'
+catcher = { test = 'plugins/conversation-ui/src/title.test.ts', title = 'is New session for a session without an input' }

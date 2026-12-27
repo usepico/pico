@@ -1,23 +1,9 @@
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { Input, titleOf } from "@usepico/loop/api";
-import type { Entry, SessionId } from "@usepico/transcript/api";
+import { titleIn } from "@usepico/titles/api";
+import type { SessionId } from "@usepico/transcript/api";
 import { type DraftTitle, draftTitle, Drafts, Entries } from "@usepico/ui/client";
 import { type Page, pageOf } from "./page.ts";
-
-const decodeInput = Schema.decodeUnknownOption(Input);
-
-// As pico/loop/titles gives it.
-const titleIn = (entries: ReadonlyArray<Entry>): string | null => {
-  for (const { kind, data } of entries) {
-    if (kind !== "input") continue;
-    const input = Option.getOrNull(decodeInput(data));
-    if (input?.notice !== true) return input && titleOf(input);
-  }
-  return null;
-};
 
 type Read =
   | { readonly _tag: "Unread" }
@@ -48,7 +34,7 @@ export const conversationTitle = ({ session }: { readonly session: SessionId }) 
       const read = Stream.concat(
         Stream.succeed<Read>({ _tag: "Unread" }),
         entries.of(session).pipe(
-          Stream.map((held): Read => ({ _tag: "Held", title: titleIn(held) })),
+          Stream.map((held): Read => ({ _tag: "Held", title: titleIn(held) ?? null })),
           Stream.catch(({ _tag }) => Stream.succeed<Read>({ _tag })),
         ),
       );

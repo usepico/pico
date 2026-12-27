@@ -10,7 +10,8 @@ import { Connection, type Link } from "./connection.ts";
 type Shape = Context.Service.Shape<typeof Daemon>;
 type AnyAction = Parameters<Shape["call"]>[0] | Parameters<Shape["subscribe"]>[0];
 
-const failed = (message: string): DaemonFailed => ({ _tag: "Failed", message });
+const failed = (message: string, invalid = false): DaemonFailed =>
+  invalid ? { _tag: "Failed", message, invalid } : { _tag: "Failed", message };
 
 const oneLine = (error: { readonly message: string }) =>
   error.message.replaceAll(/\s*\n\s*/gu, " ");
@@ -42,7 +43,8 @@ export const subscribeEachLink = <A extends Parameters<Shape["subscribe"]>[0]>(
           Stream.flatMap((json) => Stream.unwrap(link.client.subscribe(action.name, json))),
           Stream.catchTags({
             Disconnected: () => Stream.empty,
-            ActionFailed: (error) => Stream.fail(failed(error.message)),
+            ActionFailed: (error) =>
+              Stream.fail(failed(error.message, error.reason._tag === "Invalid")),
           }),
           Stream.mapEffect((output) => decoded(action, output)),
           Stream.map(Exit.succeed),
@@ -80,7 +82,7 @@ export const DaemonLive = Layer.effect(
           );
           if (outcome._tag === "Success")
             return yield* Effect.mapError(decoded(action, outcome.output), unanswered);
-          const failure = failed(outcome.message);
+          const failure = failed(outcome.message, outcome.code === "invalid");
           return yield* Effect.fail(endedEarly.has(outcome.code) ? unanswered(failure) : failure);
         }),
       subscribe: (action, input) =>

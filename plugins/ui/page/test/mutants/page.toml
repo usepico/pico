@@ -149,30 +149,39 @@ catcher = { test = 'plugins/ui/page/src/service/daemon.test.ts', title = "fails 
 [[mutant]]
 id = "page Daemon: a failure pico/server answers ends a subscription quietly"
 file = 'plugins/ui/page/src/service/daemon.ts'
-find = 'ActionFailed: (error) => Stream.fail(failed(error.message)),'
+find = '''
+            ActionFailed: (error) =>
+              Stream.fail(failed(error.message, error.reason._tag === "Invalid")),'''
 replace = 'ActionFailed: () => Stream.empty,'
 catcher = { test = 'plugins/ui/page/src/service/daemon.test.ts', title = "fails a subscription with Failed when pico/server answers it with a failure" }
+
+[[mutant]]
+id = "page Daemon: a subscription that pico shut down is marked as refused"
+file = 'plugins/ui/page/src/service/daemon.ts'
+find = 'error.reason._tag === "Invalid"'
+replace = 'true'
+catcher = { test = 'plugins/ui/page/src/service/daemon.test.ts', title = "marks only a subscription that pico refused as invalid, not one that pico shut down" }
 
 [[mutant]]
 id = "page plugins: a plugin is loaded again on every list"
 file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'new Map<string, Plugin>(kept.map((plugin) => [keyOf(plugin), plugin]))'
 replace = 'new Map<string, Plugin>()'
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "imports each listed bundle once and builds its layer once, and keeps it across a reconnect while its sha256 is unchanged" }
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "imports each listed module once and builds its layer once, and keeps it across a reconnect while its id is unchanged" }
 
 [[mutant]]
 id = "page plugins: the layer of a plugin no longer listed stays open"
 file = 'plugins/ui/page/src/service/lease.ts'
 find = 'close: Effect.andThen(Deferred.await(idle), Scope.close(scope, Exit.void)),'
 replace = 'close: Deferred.await(idle),'
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "closes the layer of a plugin no longer listed, and loads a changed bundle in place of the old one" }
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "closes the layer of a plugin no longer listed, and loads a changed module in place of the old one" }
 
 [[mutant]]
 id = "page plugins: the window starts with no plugins while pico/server is down"
 file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'const fromLast = Effect.flatMap(source.last, show);'
 replace = 'const fromLast = show([]);'
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins it ran last from the device store, never imports a stored bundle whose text does not match its sha256, and loads pico/server's copy once it is back" }
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins its source ran last, and runs the source's list once pico/server is back" }
 
 [[mutant]]
 id = "page plugins: any default export counts as a UI plugin"
@@ -372,7 +381,7 @@ codes.filter(
                         (plugin) => plugin._tag === "Broken" && plugin.plugin === code.plugin,
                       ),
                   ),'''
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins it ran last from the device store, never imports a stored bundle whose text does not match its sha256, and loads pico/server's copy once it is back" }
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins its source ran last, and runs the source's list once pico/server is back" }
 
 [[mutant]]
 id = "page plugins: every load of a plugin shares one query cache"
@@ -384,21 +393,7 @@ replace = """const shared = Effect.runSync(
 );
 const queriesOf = (_: PluginCode, store: KeyValueStore.KeyValueStore) =>
   Layer.succeedContext(shared).pipe("""
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "gives a changed bundle a query cache of its own, so its queries answer with its definitions rather than the old bundle's" }
-
-[[mutant]]
-id = "page plugins: a window that starts online runs the stored list first"
-file = 'plugins/ui/page/src/service/plugins.ts'
-find = 'Effect.flatMap((offline) => (offline ? fromLast : Effect.void)),'
-replace = 'Effect.flatMap(() => fromLast),'
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "opened while pico/server is up, runs only the plugins pico/server lists, never one the device store kept from before" }
-
-[[mutant]]
-id = "page plugins: a plugin listed twice is loaded twice"
-file = 'plugins/ui/page/src/service/plugins.ts'
-find = '(a, b) => isCode(a) && isCode(b) && keyOf(a) === keyOf(b),'
-replace = '() => false,'
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "runs a plugin that pico/ui/list names twice from one layer, and closes that layer once the plugin leaves the list" }
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "gives a changed module a query cache of its own, so its queries answer with its definitions rather than the old module's" }
 
 [[mutant]]
 id = 'page layout: Layout.open names no calling tab'
@@ -568,7 +563,7 @@ id = 'page front end: the connection status leaves out the port'
 file = 'plugins/ui/page/src/service/front-end.ts'
 find = '{ _tag: "Connected", port: link.port }'
 replace = '{ _tag: "Connected" }'
-catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = 'connects to the one endpoint its source names and loads the plugins pico/server lists there, keeping them under its key prefix' }
+catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = 'connects to the one endpoint its source names and loads the plugins its source lists' }
 
 [[mutant]]
 id = 'page device entries: an entry the outline sends again replaces the full one'
@@ -913,7 +908,7 @@ id = """page plugins: a bundle's layer is built with all the page's services"""
 file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'Effect.setContext(services),'
 replace = 'Effect.provideContext(services),'
-catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a bundle's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }
+catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a module's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }
 
 [[mutant]]
 id = """page plugins: a bundle's queries run with the device store"""
@@ -927,7 +922,7 @@ replace = '''
     ),
     Layer.provide(Layer.succeed(KeyValueStore.KeyValueStore, store)),
 '''
-catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a bundle's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }
+catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a module's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }
 
 [[mutant]]
 id = """page front end: every pico's sessions are kept as one's"""
@@ -1534,7 +1529,7 @@ replace = '''
             Layout,
             Tabs,
           )('''
-catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a bundle's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }
+catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a module's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }
 
 [[mutant]]
 id = 'page front end: every home has the same drafts'
@@ -1646,7 +1641,7 @@ id = "page plugins: a bundle that failed to load is not named"
 file = 'plugins/ui/page/src/service/plugin-source.ts'
 find = '`the ui module of ${plugin} failed to load: ${problem}`'
 replace = 'problem'
-catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "imports each bundle once per window: across three reconnects it imports again neither a bundle whose import failed, nor a ui module that is not valid, nor one whose layer failed to build, and builds that layer again until it builds" }
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "imports each module once per window: across three reconnects it imports again neither a module whose import failed, nor a ui module that is not valid, nor one whose layer failed to build, and builds that layer again until it builds" }
 
 [[mutant]]
 id = "page drafts: a new draft starts without the model chosen last"
@@ -1939,7 +1934,7 @@ id = "page: the shell's folder dialog does not reach the plugins"
 file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'Context.add(FolderDialog, yield* FolderDialog)'
 replace = 'Context.add(FolderDialog, null)'
-catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a bundle's layer the folder dialog of the shell, and null in a shell without one" }
+catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a module's layer the folder dialog of the shell, and null in a shell without one" }
 
 [[mutant]]
 id = "ui page: the title of a closed tab is followed on"
@@ -2097,7 +2092,7 @@ Effect.flatMap(loadApart(code), (plugin) => {
                       loaded.set(keyOf(code), plugin);
                       return SubscriptionRef.set(state, [...loaded.values()]);
                     }),'''
-catcher = { test = 'plugins/ui/page/src/service/plugins-loading.test.ts', title = "shows the plugins that load late together, and imports a bundle still loading when pico/server comes back only once" }
+catcher = { test = 'plugins/ui/page/src/service/plugins-loading.test.ts', title = "shows the plugins that load late together, and imports a module still loading when pico/server comes back only once" }
 
 [[mutant]]
 id = "page plugins: a load holds the window's next connection"

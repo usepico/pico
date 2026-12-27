@@ -1,0 +1,22 @@
+{
+  "name": "@usepico/guide",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/skills": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/images": "workspace:*",
+    "@usepico/kernel": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/models": "workspace:*",
+    "@usepico/pi": "workspace:*",
+    "@usepico/tools": "workspace:*",
+    "@usepico/transcript": "workspace:*"
+  }
+}

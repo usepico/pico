@@ -10,7 +10,7 @@ catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the neare
 [[mutant]]
 id = 'skills: the list keeps the order skills are found in'
 file = 'plugins/skills/src/scan.ts'
-find = '.toSorted((a, b) => byText(a.name, b.name));'
+find = '.toSorted(bySkill);'
 replace = ';'
 catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the nearest skill of each name from cwd up to the git root, the user's skills and the homedir's .agents/skills, sorted by name with each absolute SKILL.md path, in one part before the deferred-tools part" }
 
@@ -68,14 +68,14 @@ catcher = { test = 'plugins/skills/src/skills.test.ts', title = "leaves out a SK
 [[mutant]]
 id = 'skills: a broken file warns on every request'
 file = 'plugins/skills/src/scan.ts'
-find = 'if (warned.get(path) === reason) return Effect.void;'
+find = 'if (warned.get(key) === message) return Effect.void;'
 replace = ''
 catcher = { test = 'plugins/skills/src/skills.test.ts', title = "leaves out a SKILL.md without a description, one without a name and one whose YAML does not parse, warning once for each file, and the run still gets its reply" }
 
 [[mutant]]
 id = 'skills: a broken file warns nothing'
 file = 'plugins/skills/src/scan.ts'
-find = 'yield* warnOnce(warned, file, parsed.reason);'
+find = 'yield* warnOnce(warned, file, skipped(file, parsed.reason));'
 replace = ''
 catcher = { test = 'plugins/skills/src/skills.test.ts', title = "leaves out a SKILL.md without a description, one without a name and one whose YAML does not parse, warning once for each file, and the run still gets its reply" }
 
@@ -156,3 +156,73 @@ file = 'plugins/skills/src/index.ts'
 find = '{ priority: 200, text: skillsPart(listed) }'
 replace = '{ priority: 350, text: skillsPart(listed) }'
 catcher = { test = 'plugins/base/src/order.test.ts', title = "go in priority order: pico/base's 100" }
+
+[[mutant]]
+id = 'skills: a plugin skill takes the name of a user skill'
+file = 'plugins/skills/src/scan.ts'
+find = '''({ name }) => !byName.has(name)'''
+replace = '''() => true'''
+catcher = { test = 'plugins/skills/src/roots.test.ts', title = "leaves out a plugin's skill whose name the user has in any of their folders, hidden or not, and lists it when the user has none" }
+
+[[mutant]]
+id = 'skills: a folder handed over twice lists its skills twice'
+file = 'plugins/skills/src/scan.ts'
+find = '''if (seen.has(resolved)) continue;'''
+replace = ''''''
+catcher = { test = 'plugins/skills/src/roots.test.ts', title = "lists them after the user's own, sorted by name and then path, each plugin's skill of one name apart, and the same folder written three ways once" }
+
+[[mutant]]
+id = 'skills: a folder is compared as written, not resolved'
+file = 'plugins/skills/src/scan.ts'
+find = '''const resolved = path.resolve(folder);'''
+replace = '''const resolved = folder;'''
+catcher = { test = 'plugins/skills/src/roots.test.ts', title = "lists them after the user's own, sorted by name and then path, each plugin's skill of one name apart, and the same folder written three ways once" }
+
+[[mutant]]
+id = 'skills: plugin skills of one name are ordered by plugin, not by path'
+file = 'plugins/skills/src/scan.ts'
+find = ''' || byText(a.path, b.path)'''
+replace = ''''''
+catcher = { test = 'plugins/skills/src/roots.test.ts', title = "lists them after the user's own, sorted by name and then path, each plugin's skill of one name apart, and the same folder written three ways once" }
+
+[[mutant]]
+id = 'skills: a missing folder a plugin handed over is not warned about'
+file = 'plugins/skills/src/scan.ts'
+find = 'missing === undefined ? Effect.void : warnOnce(warned, root, missing)'
+replace = 'Effect.void'
+catcher = { test = 'plugins/skills/src/roots.test.ts', title = "warns once, naming the plugin, about a folder that does not exist or is a file, and once about a broken SKILL.md, over two requests, and lists the other skills" }
+
+[[mutant]]
+id = 'skills: a plugin that is off still brings its skills'
+file = 'plugins/skills/src/index.ts'
+find = '''Effect.forEach(request.plugins, rootsOf'''
+replace = '''Effect.forEach([...request.plugins, "acme/notes" as PluginName], rootsOf'''
+catcher = { test = 'plugins/skills/src/roots.test.ts', title = "lists a plugin's skills only while the plugin is on for the session" }
+
+[[mutant]]
+id = 'skills: roots handlers are not limited to 5 seconds'
+file = 'plugins/skills/src/index.ts'
+find = '''Duration.seconds(5)'''
+replace = '''Duration.hours(5)'''
+catcher = { test = 'plugins/skills/src/roots.test.ts', title = "leaves out only the skills of a plugin whose handler never returns, within 5 seconds and with a warning that names it, and the request still goes out with the rest" }
+
+[[mutant]]
+id = 'skills: a relative folder is accepted'
+file = 'plugins/skills/src/api.ts'
+find = '''value: Schema.Array(Folder)'''
+replace = '''value: Schema.Array(Schema.String)'''
+catcher = { test = 'plugins/skills/src/roots.test.ts', title = "leaves out only the skills of a plugin whose handler fails or returns a relative path, with a warning, and sends every other skill" }
+
+[[mutant]]
+id = 'skills: a missing folder that is a user root is not warned about'
+file = 'plugins/skills/src/scan.ts'
+find = 'const seen = new Set<string>();'
+replace = 'const seen = new Set(roots.map((root) => path.resolve(root)));'
+catcher = { test = 'plugins/skills/src/roots.test.ts', title = "warns once about a missing folder a plugin hands over even when it is one of the user's own folders, over two requests, and lists the other skills" }
+
+[[mutant]]
+id = 'skills: an absolute path of another platform is accepted'
+file = 'plugins/skills/src/api.ts'
+find = 'process.platform === "win32" ? /^(?:[A-Za-z]:[\\/]|\\\\)/u : /^\//u'
+replace = '/^(?:\/|[A-Za-z]:[\\/])/u'
+catcher = { test = 'plugins/skills/src/roots.test.ts', title = "refuses a Windows-style path where pico does not run on Windows, with a warning" }

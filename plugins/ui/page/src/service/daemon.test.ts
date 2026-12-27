@@ -184,7 +184,7 @@ describe("Daemon in the window", () => {
           { _tag: "Failed", message: "interrupted", mayHaveRun: true },
           { _tag: "Failed", message: "failed" },
           { _tag: "Failed", message: "denied" },
-          { _tag: "Failed", message: "invalid" },
+          { _tag: "Failed", message: "invalid", invalid: true },
           {
             _tag: "Failed",
             message: expect.stringContaining("invalid output from acme/todo/add"),
@@ -205,7 +205,55 @@ describe("Daemon in the window", () => {
       expect(failed).toMatchObject({
         _tag: "Failed",
         message: expect.stringContaining("acme/todo/watch"),
+        invalid: true,
       });
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "marks only a subscription that pico refused as invalid, not one that pico shut down",
+    () =>
+      Effect.gen(function* () {
+        const failures = yield* Effect.forEach(
+          [
+            {
+              _tag: "ActionFailed",
+              message: "action acme/todo/watch not found",
+              reason: { _tag: "Invalid", message: "action acme/todo/watch not found" },
+            },
+            {
+              _tag: "ActionFailed",
+              message: "interrupted",
+              reason: { _tag: "Failed", message: "interrupted" },
+            },
+          ],
+          (error) =>
+            Effect.gen(function* () {
+              const client = {
+                call: () => Effect.die("no call"),
+                subscribe: () => Effect.fail(error) as never,
+              };
+              const context = yield* Layer.build(
+                DaemonLive.pipe(
+                  Layer.provideMerge(
+                    Connection.layer(
+                      Effect.succeed({
+                        id: "a",
+                        open: Effect.succeed({ client, closed: Effect.never }),
+                      }),
+                    ),
+                  ),
+                ),
+              );
+              return yield* Context.get(context, Daemon)
+                .subscribe(TodoApi.actions.watch, {})
+                .pipe(Stream.runDrain, Effect.flip);
+            }),
+        );
+        expect(failures).toStrictEqual([
+          { _tag: "Failed", message: "action acme/todo/watch not found", invalid: true },
+          { _tag: "Failed", message: "interrupted" },
+        ]);
+      }).pipe(Effect.scoped),
   );
 });

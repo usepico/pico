@@ -12,6 +12,7 @@
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
     "@usepico/sessions": "workspace:*",
+    "@usepico/titles": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ui": "workspace:*",
     "@usepico/ulid": "workspace:*",

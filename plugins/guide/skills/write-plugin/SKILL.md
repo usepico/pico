@@ -1,0 +1,164 @@
+---
+name: write-plugin
+description: Write, change or fix a pico plugin. Use when pico should get a new tool, work differently through code, or bring a skill with a plugin, and when a plugin in user/plugins/ is off or pico runs without user plugins.
+---
+
+# Write a pico plugin
+
+A user plugin is a folder `<home>/user/plugins/<folder>/` with a `package.json` and TypeScript that pico runs from source. pico loads it only when it starts, so an edit to its code applies after a restart.
+
+## Paths and commands
+
+- This file is `<home>/versions/<version>/plugins/guide/skills/write-plugin/SKILL.md`: take `<home>` and `<version>` from its path.
+- A path below that starts with `../` is relative to this file's folder. It leads into the pico release your plugin runs on. Read there; write only in `<home>/user/`.
+- Run pico as `<home>/bin/pico --home <home>`, with both written out in every command. The `pico` on `PATH` and `PICO_HOME` may belong to another home.
+
+## 1. Choose what to write
+
+| Wanted                                         | Write                                                                                  |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Instructions for the model, no code            | A skill alone: `<home>/user/skills/<name>/SKILL.md`. It needs no plugin and no restart |
+| Something new the model can do                 | A **tool**: an action, registered in `pico/tools/register`                             |
+| Something pico does already, done differently  | A handler on a **hook** of the plugin that does it                                     |
+| Code that other plugins or clients call        | An **action**, without a tool                                                          |
+| A value of yours that other plugins may change | A **hook** of your own                                                                 |
+| A skill that is there while a plugin is on     | A folder handed to `pico/skills/roots`                                                 |
+| Something in pico's window                     | A page half: read `../../../ui/README.md`                                              |
+
+`head -n 3 <home>/versions/<version>/plugins/*/README.md` says what each of pico's plugins does. The `src/api.ts` beside a README has that plugin's actions and hooks, and their descriptions are the rules for using them. Before you write a handler, read the stages in `../../../../packages/kernel-api/README.md`. Small plugins that define hooks, streams and calls between plugins are in `../../../../packages/kernel-api/example/`. pico uses Effect 4, documented in `../../../../packages/kernel-api/node_modules/effect/AGENTS.md`.
+
+## 2. Write the folder
+
+This plugin gives the model a tool, `commits_since`.
+
+`package.json`:
+
+```json
+{
+  "name": "@me/commits",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" }
+}
+```
+
+`src/index.ts`:
+
+```ts
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Action, ActionFailed, Hooks, Plugin } from "@usepico/kernel-api";
+import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
+
+const CommitsApi = Plugin.api("me/commits", {
+  actions: {
+    since: Action.define({
+      description: "List the git commits in the working directory's repository since a date.",
+      input: Schema.Struct({
+        since: Schema.String.annotate({ description: "A date git reads, such as 2026-01-31." }),
+        cwd: Schema.String,
+      }),
+      output: Schema.String,
+    }),
+  },
+});
+
+const commitsGroup: ToolGroup = {
+  group: "commits",
+  description: "Look up git commits.",
+  tools: [
+    {
+      tool: "commits_since",
+      action: CommitsApi.actions.since.name,
+      mode: "eager",
+      context: ["cwd"],
+    },
+  ],
+};
+
+export default Plugin.define(CommitsApi, {
+  requires: [ToolsApi],
+  setup: () =>
+    Effect.gen(function* () {
+      yield* Hooks.on(
+        ToolsApi.hooks.register,
+        (groups) => Effect.succeed([...groups, commitsGroup]),
+        { stage: "extend" },
+      );
+      return {
+        since: {
+          run: ({ since, cwd }) =>
+            Effect.gen(function* () {
+              const git = yield* Effect.tryPromise({
+                try: () => Bun.$`git log --oneline --since=${since}`.cwd(cwd).nothrow().quiet(),
+                catch: (error) => ActionFailed.failed(String(error)),
+              });
+              if (git.exitCode !== 0) return yield* ActionFailed.failed(git.stderr.toString());
+              return git.stdout.toString() || `no commits since ${since}`;
+            }),
+        },
+      };
+    }),
+});
+```
+
+- `context: ["cwd"]` has pico fill `cwd` in, and the model does not see the field. Resolve a relative path the model gives against it: the process's own directory is not the session's.
+- A tool's name must differ from every other tool's: those you have, the deferred ones your system prompt names, and those of the user's other plugins. When the user asks for a name that is taken, give the tool another one and tell the user which.
+- Import `effect` and `@usepico/*` without listing them in `package.json`: they come from the release. `node:` modules and `Bun` are there too. List any other npm package in `dependencies` and run `<home>/bin/pico --home <home> plugins install`.
+- `../../../../packages/host/README.md` has the rules for names, settings in `pico.toml` and what the start checks.
+
+### Bring a skill
+
+Put the skill in `skills/<name>/SKILL.md` in the plugin's folder, with `name` and `description` in its frontmatter as in this file, and hand over the absolute path of `skills/`. `import.meta.dirname` is the folder of the source file, so from `src/index.ts` the path starts with `".."`; from an `index.ts` at the top of the plugin's folder it is `path.join(import.meta.dirname, "skills")`.
+
+```ts
+import path from "node:path";
+import * as Effect from "effect/Effect";
+import { Hooks, Plugin } from "@usepico/kernel-api";
+import { SkillsApi } from "@usepico/skills/api";
+
+export default Plugin.define(Plugin.api("me/reviews", {}), {
+  requires: [SkillsApi],
+  setup: () =>
+    Hooks.on(
+      SkillsApi.hooks.roots,
+      (roots) => Effect.succeed([...roots, path.join(import.meta.dirname, "..", "skills")]),
+      { stage: "extend" },
+    ),
+});
+```
+
+## 3. Check, then restart
+
+Run both in one command:
+
+```sh
+<home>/bin/pico --home <home> plugins check && <home>/bin/pico --home <home> restart
+```
+
+`plugins check` runs the type check of a start. When it fails, pico keeps running as it is:
+
+- Exit 1 lists each plugin that fails the check, with the reason. Fix yours. When only plugins you did not touch are listed, tell the user and run the restart alone.
+- Exit 78 means `<home>/user/pico.toml` is broken. Fix it first: a restart would leave pico stopped.
+
+A clean check is not a running plugin. It runs no plugin code, so it misses settings the plugin refuses, an error thrown while the plugin loads, code that ends the daemon, and a tool name that is taken. Only the restart shows those.
+
+When this pico is the one you run in, the restart stops you too, and your run goes on by itself once pico is back:
+
+- Use the `bash` tool. Its command outlives the daemon; a restart from `repl` dies halfway and leaves pico stopped. Never run `stop`: nothing would start pico again.
+- The call then answers that the command is now a job. The restart has happened, and its output comes as that job's report, in a notice. Wait for the report instead of restarting again.
+
+## 4. See it work
+
+1. Read the restart's output. It lists each plugin that a problem turned off, with the reason; `<home>/bin/pico --home <home> start` prints the list again while pico runs. A plugin with `enabled = false` in `pico.toml` is off and not listed.
+2. Use what you wrote. A new tool is among your tools from the next model request on, or found with `tool_search` when its mode is `deferred`: call it with an input whose answer you know. A new skill has a line in the list of skills in your system prompt, with a path in the plugin's folder.
+3. When the plugin is on and its tool or skill is missing, look for a warning that names the plugin in `<home>/logs/launcher.log`. A skill is missing without a warning when one of the user's own skills has its name.
+
+You are done when no plugin you touched is listed as off and you saw the tool, skill or handler it brings do its job.
+
+## When pico runs without user plugins
+
+A restart that ends with "pico runs without user plugins because its start with them was refused" is a restricted start: one problem between plugins refused the normal start, so all of the user's plugins are off, not only the one at fault. The lines below that sentence name the problem.
+
+- `tool "x" is in both pico/files and me/notes`: two plugins register one name. Give the user's tool another `tool` name, as in step 2.
+- Fix the plugin the problem names, then run the command of step 3 again. Nothing else has to be reset.
+- To get the other plugins back before it is fixed, turn the plugin at fault off in `<home>/user/pico.toml`, with `enabled = false` under `[plugins."<name in its package.json>"]`, and restart.

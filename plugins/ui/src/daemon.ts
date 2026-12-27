@@ -6,10 +6,11 @@ import type { AnyAction } from "@usepico/kernel-api";
 type InputOf<A extends AnyAction> = A["input"]["Type"];
 type OutputOf<A extends AnyAction> = A["output"]["Type"];
 
-// mayHaveRun is on the failure of a call that reached for pico and got no answer the window can read. A
+// invalid is on a Failed that pico answered with the reason Invalid, such as for an action no plugin that is on
+// defines. mayHaveRun is on the failure of a call that reached for pico and got no answer the window can read. A
 // command that is not safe to repeat then waits for the user, who can look whether it ran.
 export type DaemonFailed = (
-  | { readonly _tag: "Failed"; readonly message: string }
+  | { readonly _tag: "Failed"; readonly message: string; readonly invalid?: true }
   | { readonly _tag: "Offline"; readonly reason: string }
 ) & { readonly mayHaveRun?: true };
 

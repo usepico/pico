@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { titleOf } from "@usepico/loop/api";
+import { type Entry, SessionId, Seq } from "@usepico/transcript/api";
+import { titleIn, titleOf } from "./api.ts";
 
 describe("titleOf", () => {
   it("is the first line that has text, without the spaces around it", () => {
@@ -39,5 +40,41 @@ describe("titleOf", () => {
       expect(title.length).toBeLessThan(5_000);
       expect(title.isWellFormed()).toBe(true);
     }
+  });
+});
+
+const entry = (kind: string, data: Entry["data"], seq: number): Entry => ({
+  seq: Seq.make(seq),
+  session: SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR"),
+  at: 0,
+  kind,
+  key: null,
+  data,
+});
+
+const said = (text: string, seq: number, notice?: true) =>
+  entry("input", { from: "acme/notes", text, ...(notice === undefined ? {} : { notice }) }, seq);
+
+describe("titleIn", () => {
+  it("is the title of the first input that is not a notice, whatever entries and later inputs come", () => {
+    expect(
+      titleIn([
+        entry("model", { _tag: "Model" }, 1),
+        said("Job 7 is done", 2, true),
+        entry("tool-result", { text: "Fix the login" }, 3),
+        said("Add a dark mode\nwith a toggle", 4),
+        said("Fix the login", 5),
+      ]),
+    ).toBe("Add a dark mode");
+  });
+
+  it("is null when the input that decides cannot be read, even if a later one can", () => {
+    expect(titleIn([entry("input", "not an input", 1), said("Fix the login", 2)])).toBeNull();
+    expect(titleIn([said("  ", 1)])).toBeNull();
+  });
+
+  it("is undefined while no input decides, which is also when there is no input", () => {
+    expect(titleIn([])).toBeUndefined();
+    expect(titleIn([entry("model", {}, 1), said("Job 7 is done", 2, true)])).toBeUndefined();
   });
 });

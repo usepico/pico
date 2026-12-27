@@ -249,10 +249,10 @@ catcher = { test = 'plugins/ui/mobile/src/page/page.test.ts', title = "shows why
 
 [[mutant]]
 id = "phone start: the theme's colors are not registered as colors"
-file = 'plugins/ui/mobile/src/page/phone.ts'
+file = 'plugins/ui/mobile/src/installed/installed.ts'
 find = '  registerColors();'
 replace = ''
-catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows only the pairing page while it has neither a home file nor a pairing" }
+catcher = { test = 'plugins/ui/mobile/src/page/installed.test.ts', title = "shows only the pairing page while it has neither a home file nor a pairing" }
 
 [[mutant]]
 id = "phone page: the app keeps nothing on the device"
@@ -661,7 +661,7 @@ id = "phone: a link that opened the app is dropped"
 file = 'plugins/ui/mobile/src/page/service/pairing.ts'
 find = '''askPairing(asked, link))'''
 replace = '''Effect.asVoid(Effect.succeed(link)))'''
-catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "puts the link that started it in the form" }
+catcher = { test = 'plugins/ui/mobile/src/page/installed.test.ts', title = "puts the link that started it in the form" }
 
 [[mutant]]
 id = "phone: the front end starts without a pico"
@@ -689,7 +689,7 @@ id = "phone bar: nothing leads to the pairing page"
 file = 'plugins/ui/mobile/src/page/stack/bar.ts'
 find = '''pair.addEventListener("click", actions.pair);'''
 replace = ''''''
-catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows the bar, why there is no pico, and the session list's page when it runs on a home file, and the way to the pairing page" }
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows the bar, why there is no pico, and the session list's page when it runs on a home file, and asks the app for its own page to pair" }
 
 [[mutant]]
 id = "phone bar: every page leads to the pairing page"
@@ -707,7 +707,7 @@ find = '''
 replace = '''
       pair: () => {},
       menu'''
-catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows the bar, why there is no pico, and the session list's page when it runs on a home file, and the way to the pairing page" }
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows the bar, why there is no pico, and the session list's page when it runs on a home file, and asks the app for its own page to pair" }
 
 [[mutant]]
 id = "phone app: a home file that went away reads as one that is damaged"

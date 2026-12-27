@@ -188,3 +188,101 @@ describe("the session tree", () => {
       }).pipe(Effect.scoped),
   );
 });
+
+describe("the session tree while no plugin gives titles", () => {
+  const missing = {
+    _tag: "Failed",
+    message: "action pico/titles/list not found: no plugin that is on defines it",
+    invalid: true,
+  } as const;
+
+  const withoutTitles = Effect.gen(function* () {
+    const daemon = yield* daemonDouble;
+    const demo = workspace(1, "demo");
+    yield* daemon.set.titlesFailure(missing);
+    yield* daemon.set.workspaces([demo]);
+    yield* daemon.set.members(demo.id, [s2, s1, s4]);
+    yield* daemon.set.sessions([s1, s2, s4]);
+    yield* daemon.set.children([{ parent: s1, child: s4 }]);
+    return { daemon, demo };
+  });
+
+  it.effect("lists every session that is not a child, each as Session", () =>
+    Effect.gen(function* () {
+      const { daemon } = yield* withoutTitles;
+      const element = yield* show(daemon.layer);
+      yield* settled(() => treeOf(element).length > 0);
+      expect(treeOf(element)).toStrictEqual([["demo", "Session", "Session"]]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("has no row for a workspace member that is not a session", () =>
+    Effect.gen(function* () {
+      const { daemon, demo } = yield* withoutTitles;
+      const element = yield* show(daemon.layer);
+      yield* settled(() => treeOf(element).length > 0);
+      yield* daemon.set.members(demo.id, [s2, s1, s4, s3]);
+      yield* settled(() => false);
+      expect(treeOf(element)).toStrictEqual([["demo", "Session", "Session"]]);
+      yield* daemon.set.sessions([s1, s2, s3, s4]);
+      yield* settled(() => String(treeOf(element)[0]) === "demo,Session,Session,Session");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("shows the tree as unloadable when the titles fail for any other reason", () =>
+    Effect.gen(function* () {
+      const { daemon } = yield* withoutTitles;
+      yield* daemon.set.titlesFailure({ _tag: "Failed", message: "interrupted", mayHaveRun: true });
+      const element = yield* show(daemon.layer);
+      yield* settled(() => element.querySelector('[role="alert"]') !== null);
+      expect(element.querySelector('[role="alert"]')?.textContent).toBe(
+        "The sessions could not be loaded.",
+      );
+      expect(treeOf(element)).toStrictEqual([]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "returns to the titles at the next connection while the tree alone holds the query, and goes back to Session when they are missing again",
+    () =>
+      Effect.gen(function* () {
+        const { daemon } = yield* withoutTitles;
+        const element = yield* show(daemon.layer);
+        const seen = yield* labelsSeen(element);
+        yield* settled(() => treeOf(element).length > 0);
+        expect(treeOf(element)).toStrictEqual([["demo", "Session", "Session"]]);
+        yield* daemon.set.titles([titled(s1), titled(s2)]);
+        yield* daemon.set.titlesFailure(null);
+        yield* daemon.set.reconnect([s1, s2, s4]);
+        yield* settled(() => String(treeOf(element)[0]) === "demo,Title 2,Title 1");
+        expect(treeOf(element)).toStrictEqual([["demo", "Title 2", "Title 1"]]);
+        yield* daemon.set.titlesFailure(missing);
+        yield* daemon.set.reconnect([s1, s2, s4]);
+        yield* settled(() => String(treeOf(element)[0]) === "demo,Session,Session");
+        expect(treeOf(element)).toStrictEqual([["demo", "Session", "Session"]]);
+        yield* daemon.set.titlesFailure(null);
+        yield* daemon.set.reconnect([s1, s2, s4]);
+        yield* settled(() => String(treeOf(element)[0]) === "demo,Title 2,Title 1");
+        expect(treeOf(element)).toStrictEqual([["demo", "Title 2", "Title 1"]]);
+        expect(seen.has("Session")).toBe(true);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("shows no Session row for a session made after the titles are back", () =>
+    Effect.gen(function* () {
+      const { daemon, demo } = yield* withoutTitles;
+      const element = yield* show(daemon.layer);
+      yield* settled(() => treeOf(element).length > 0);
+      yield* daemon.set.titles([titled(s1), titled(s2)]);
+      yield* daemon.set.titlesFailure(null);
+      yield* daemon.set.reconnect([s1, s2, s4]);
+      yield* settled(() => String(treeOf(element)[0]) === "demo,Title 2,Title 1");
+      const seen = yield* labelsSeen(element);
+      yield* daemon.set.titles([titled(s1), titled(s2), titled(s3)]);
+      yield* daemon.set.sessions([s1, s2, s3, s4]);
+      yield* daemon.set.members(demo.id, [s3, s2, s1, s4]);
+      yield* settled(() => String(treeOf(element)[0]) === "demo,Title 3,Title 2,Title 1");
+      expect([...seen].filter((label) => label.startsWith("Session"))).toStrictEqual([]);
+    }).pipe(Effect.scoped),
+  );
+});

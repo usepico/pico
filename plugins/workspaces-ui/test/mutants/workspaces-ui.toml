@@ -428,8 +428,8 @@ catcher = { test = 'plugins/workspaces-ui/src/new-workspace.test.ts', title = 'o
 [[mutant]]
 id = 'workspaces-ui: a session is New session from its start until its title comes'
 file = 'plugins/workspaces-ui/src/tree.ts'
-find = 'title: title ?? draftTitleOf.get(id) ?? untitled'
-replace = 'title: title ?? untitled'
+find = 'title ?? draftTitleOf.get(id) ?? (titleOf === null ? unknownTitle : untitled)'
+replace = 'title ?? untitled'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'keeps its name as its message goes to pico, in every order of what pico and the device tell of it, until the session has its title, also when the send fails once the session is there' }
 
 [[mutant]]

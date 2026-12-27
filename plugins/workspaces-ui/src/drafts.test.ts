@@ -211,11 +211,11 @@ describe("a draft in the session tree", () => {
       Effect.gen(function* () {
         const { element, drafts, set } = yield* tree;
         yield* set.titlesFailure({ _tag: "Failed", message: "no titles", invalid: true });
-        yield* shows(element, [["demo", "New session"], ["site"]]);
+        yield* shows(element, [["demo", "Session"], ["site"]]);
         yield* drafts.begin(s2, site.id);
         yield* drafts.update(s2, typed("hello\nto you"));
         yield* shows(element, [
-          ["demo", "New session"],
+          ["demo", "Session"],
           ["site", "hello Draft"],
         ]);
         const rows: Array<string> = [];
@@ -225,7 +225,7 @@ describe("a draft in the session tree", () => {
         observer.observe(element as never, { subtree: true, childList: true, characterData: true });
         yield* drafts.update(s2, withMessage("Sending"));
         yield* shows(element, [
-          ["demo", "New session"],
+          ["demo", "Session"],
           ["site", "hello Sending"],
         ]);
         yield* set.members(site.id, [s2]);

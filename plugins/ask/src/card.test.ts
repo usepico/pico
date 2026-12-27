@@ -459,7 +459,7 @@ describe("the card", () => {
     Effect.gen(function* () {
       const double = yield* daemonDouble;
       const element = yield* show(double);
-      const stored = JSON.stringify({ answers: [{ pick: "Yes" }], closed: false });
+      const stored = '{"answers":[{"pick":"Yes"}],"closed":false}';
       const base = "pico/ask/01KDVDNA006WS0A7AS7VS1T4T1/";
       dom.localStorage.setItem(`${base}9999`, stored);
       dom.localStorage.setItem(`${base}1`, stored);

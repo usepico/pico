@@ -58,7 +58,7 @@ describe("the system parts of a request with every first-party plugin on", () =>
         const {
           sent: [system],
           statuses,
-        } = yield* requestsOf(paths(), {}, Effect.andThen(inWorkspace, runIn(P)), undefined, [
+        } = yield* requestsOf(paths(), Effect.andThen(inWorkspace, runIn(P)), undefined, [
           { definition: shell, name: "shell" },
         ]);
         expect(statuses).toMatchObject(

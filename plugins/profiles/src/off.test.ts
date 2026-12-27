@@ -29,7 +29,7 @@ import {
   withKernel,
 } from "../test/profiles.ts";
 
-const quiet = { profiles: { quiet: { off: [FoldApi.name] } } };
+const quiet = [{ name: "quiet", off: [FoldApi.name] }];
 
 const render = (session: SessionId) =>
   Effect.flatMap(Actions.call(LoopApi.actions.render, { session }), (rendered) =>
@@ -131,7 +131,7 @@ describe("a plugin in off of a session's profile", () => {
         const { result: fetchedOff, bodies } = yield* withKernel(
           yield* tempDir,
           [both, [said("不行")], both, [said("好")]],
-          { profiles: { reader: { off: [WebApi.name, ImagesApi.name] } } },
+          [{ name: "reader", off: [WebApi.name, ImagesApi.name] }],
           [files, web.definition],
           Effect.gen(function* () {
             yield* assign(S1, "reader");
@@ -187,7 +187,7 @@ describe("a plugin in off of a session's profile", () => {
         const { result: bare } = yield* withKernel(
           yield* tempDir,
           [reading, [said("空的")]],
-          {},
+          [],
           [notesPlugin],
           Effect.andThen(turn(S1, 1), render(S1)),
         );
@@ -210,7 +210,7 @@ describe("a plugin in off of a session's profile", () => {
             [called("call_1", "shell_run", {})],
             [said("好")],
           ],
-          { profiles: { reader: { off: [ShellApi.name] } } },
+          [{ name: "reader", off: [ShellApi.name] }],
           [notesPlugin, shell.definition],
           Effect.gen(function* () {
             yield* assign(S1, "reader");
@@ -303,7 +303,7 @@ describe("a plugin in off of a session's profile", () => {
         const { bodies } = yield* withKernel(
           yield* tempDir,
           [[said("好")], [said("好")]],
-          { profiles: { reader: { off: [ShellApi.name] } } },
+          [{ name: "reader", off: [ShellApi.name] }],
           [shellPlugin().definition, extraPlugin],
           Effect.gen(function* () {
             yield* assign(S1, "reader");
@@ -356,7 +356,7 @@ describe("a profile a define handler returns", () => {
         const good = yield* withKernel(
           dir,
           [[said("好")]],
-          {},
+          [],
           [kit(ShellApi.name), notesPlugin, shell],
           Effect.andThen(assign(S1, "acme/reader"), turn(S1, 1)),
         );
@@ -364,7 +364,7 @@ describe("a profile a define handler returns", () => {
         const bad = yield* withKernel(
           dir,
           [[said("好")]],
-          {},
+          [],
           [kit(NotesApi.name, PluginName.make("pico/profiles")), notesPlugin, shell],
           turn(S1, 2),
         );

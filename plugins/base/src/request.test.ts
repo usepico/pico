@@ -22,7 +22,7 @@ describe("the system part pico/base adds to each request", () => {
     () =>
       Effect.gen(function* () {
         const { P, paths } = yield* places;
-        const { seen } = yield* requestsOf(paths(), {}, runIn(P));
+        const { seen } = yield* requestsOf(paths(), runIn(P));
         expect(seen).toStrictEqual([
           [
             { priority: 150, text: notesPart },
@@ -43,7 +43,7 @@ describe("the system part pico/base adds to each request", () => {
     () =>
       Effect.gen(function* () {
         const { P, paths } = yield* places;
-        const [system] = yield* systemsOf(paths(), {}, runIn(P));
+        const [system] = yield* systemsOf(paths(), runIn(P));
         const [prompt, ...rest] = String(system?.[0]).split("\n\n# Environment\n");
         expect(rest).toHaveLength(1);
         expect(prompt).toBe(baseText);
@@ -54,7 +54,7 @@ describe("the system part pico/base adds to each request", () => {
   it.effect("adds no part when pico/base is off", () =>
     Effect.gen(function* () {
       const { P, paths } = yield* places;
-      const [system] = yield* systemsOf(paths(), "off", runIn(P));
+      const [system] = yield* systemsOf(paths(), runIn(P), undefined, false);
       expect(system).toStrictEqual([
         notesPart,
         skillsPart,
@@ -70,7 +70,7 @@ describe("the system part pico/base adds to each request", () => {
   it.effect("sends the same first part to every request of a session", () =>
     Effect.gen(function* () {
       const { P, paths } = yield* places;
-      const systems = yield* systemsOf(paths(), {}, runIn(P), [
+      const systems = yield* systemsOf(paths(), runIn(P), [
         [called("call_1", "notes_list", {})],
         [said("好")],
       ]);
@@ -81,27 +81,15 @@ describe("the system part pico/base adds to each request", () => {
   );
 
   it.effect(
-    "leaves a line out of the environment for each setting set to false, and the heading too when both are, so sessions in any cwd get the base prompt alone",
+    "names the working directory of each session in the environment, with the platform",
     () =>
       Effect.gen(function* () {
         const { P, Q, paths } = yield* places;
-        const first = (settings: { readonly cwd?: boolean; readonly os?: boolean }) =>
-          Effect.map(systemsOf(paths(), settings, runIn(P, Q)), (systems) =>
-            systems.map((system) => system[0]),
-          );
-        expect(yield* first({ cwd: true, os: true })).toStrictEqual([
+        const systems = yield* systemsOf(paths(), runIn(P, Q));
+        expect(systems.map((system) => system[0])).toStrictEqual([
           baseText + environment(workingDirectory(P), platform),
           baseText + environment(workingDirectory(Q), platform),
         ]);
-        expect(yield* first({ cwd: false })).toStrictEqual([
-          baseText + environment(platform),
-          baseText + environment(platform),
-        ]);
-        expect(yield* first({ os: false })).toStrictEqual([
-          baseText + environment(workingDirectory(P)),
-          baseText + environment(workingDirectory(Q)),
-        ]);
-        expect(yield* first({ cwd: false, os: false })).toStrictEqual([baseText, baseText]);
       }).pipe(Effect.scoped),
   );
 });

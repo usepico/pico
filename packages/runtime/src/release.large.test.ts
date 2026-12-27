@@ -227,7 +227,7 @@ describe("a release", () => {
         const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
         yield* writeFile(
           `${home}/user/pico.toml`,
-          `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n\n[plugins."@usepico/base"]\ncwd = false\n`,
+          `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n`,
         );
         const provider = fakeAnthropic(() => [said("Hello from the fake model.")]);
         const skill = `${root}/.agents/skills/greet/SKILL.md`;
@@ -273,7 +273,7 @@ describe("a release", () => {
               {
                 text: expect.stringMatching(
                   new RegExp(
-                    `^You are pico, an agent working on the user's machine\\. .+\\n\\n# Environment\\nPlatform: ${process.platform} ${process.arch}$`,
+                    `^You are pico, an agent working on the user's machine\\. .+\\n\\n# Environment\\nWorking directory: ${RegExp.escape(root)}\\nPlatform: ${process.platform} ${process.arch}$`,
                     "su",
                   ),
                 ),

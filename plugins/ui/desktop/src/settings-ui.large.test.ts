@@ -47,7 +47,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => field("bar:main").click());
         yield* promise(() => page.getByText("Saved.").waitFor());
         yield* promise(() => page.reload());
-        yield* promise(() => page.locator('[id="tab:settings"]').waitFor());
+        yield* promise(() => page.locator('[data-field="tab:settings"]').first().waitFor());
         expect(yield* promise(() => retention.inputValue())).toBe("30");
         expect(yield* promise(() => field("acme/settings-notes/sort").inputValue())).toBe(
           '"oldest"',
@@ -64,9 +64,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => retention.getAttribute("aria-invalid"))).toBe("true");
         yield* promise(() => retention.fill("45"));
         yield* promise(() => page.reload());
-        yield* promise(() => page.locator('[id="tab:settings"]').waitFor());
+        yield* promise(() => page.locator('[data-field="tab:settings"]').first().waitFor());
         expect(yield* promise(() => retention.inputValue())).toBe("45");
-        yield* promise(() => page.locator('[id="tab:plugins"]').click());
+        yield* promise(() => page.locator('[data-field="tab:plugins"]').first().click());
         yield* promise(() => page.getByText("Off: its setup failed").waitFor());
         yield* promise(() => field("plugin:@usepico/fold").uncheck());
         yield* promise(() => field("bar:main").click());

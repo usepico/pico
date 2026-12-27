@@ -125,7 +125,11 @@ export const pluginsPane = (h: H, model: Model, shown: Shown) => {
   };
   return h.div
     .class(styles.pane)
-    .attrs({ role: "tabpanel", id: `${model.id}:pane:plugins`, "aria-labelledby": `${model.id}:tab:plugins` })
+    .attrs({
+      role: "tabpanel",
+      id: `${model.id}:pane:plugins`,
+      "aria-labelledby": `${model.id}:tab:plugins`,
+    })
     .children(
       findBox(h, "plugins", find, "Find a plugin"),
       plugins._tag === "Loading" && h.p.class(styles.muted).children("Loading the plugins…"),
@@ -151,7 +155,10 @@ export const pluginsPane = (h: H, model: Model, shown: Shown) => {
             .class(styles.section, styles.plugs)
             .attr("aria-labelledby", `${model.id}:section:${id}`)
             .children(
-              h.h2.class(styles.sectionTitle).attr("id", `${model.id}:section:${id}`).children(title),
+              h.h2
+                .class(styles.sectionTitle)
+                .attr("id", `${model.id}:section:${id}`)
+                .children(title),
               h.div.children(inSection.map(row)),
             )
         );

@@ -335,3 +335,7 @@ export const open = (built: Layer.Layer<never>) =>
   });
 
 export type Page = Effect.Success<ReturnType<typeof open>>;
+
+// What an earlier page of the window left in its session storage.
+export const leaveUnsaved = (stored: object) =>
+  globalThis.sessionStorage.setItem("pico/settings-ui/unsaved", JSON.stringify(stored));

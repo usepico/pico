@@ -134,7 +134,7 @@ it("gives a type named like an action, such as acme/notes/Color, the JSON field 
 });
 
 it("makes an enum with null among its values a pick that offers None", () => {
-  expect(controlOf(json(Schema.Literals(["red", "blue", null])))).toStrictEqual({
+  expect(controlOf(json(Schema.Literals(["red", "blue", null] as never)))).toStrictEqual({
     kind: "pick",
     nullable: true,
     options: [

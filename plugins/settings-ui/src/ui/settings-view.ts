@@ -110,7 +110,11 @@ export const settingsPane = (h: H, model: Model, shown: Shown) => {
   const byKey = new Map(shown.entries.map((entry) => [entry.row.key, entry]));
   return h.div
     .class(styles.pane)
-    .attrs({ role: "tabpanel", id: `${model.id}:pane:settings`, "aria-labelledby": `${model.id}:tab:settings` })
+    .attrs({
+      role: "tabpanel",
+      id: `${model.id}:pane:settings`,
+      "aria-labelledby": `${model.id}:tab:settings`,
+    })
     .children(
       findBox(h, "settings", find, "Find a setting"),
       rows._tag === "Loading" && h.p.class(styles.muted).children("Loading the settings…"),
@@ -128,7 +132,10 @@ export const settingsPane = (h: H, model: Model, shown: Shown) => {
           .class(styles.section)
           .attr("aria-labelledby", `${model.id}:section:${owner}`)
           .children(
-            h.h2.class(styles.sectionTitle).attr("id", `${model.id}:section:${owner}`).children(owner),
+            h.h2
+              .class(styles.sectionTitle)
+              .attr("id", `${model.id}:section:${owner}`)
+              .children(owner),
             h.div.children(
               inSection.map((each) => {
                 const entry = byKey.get(each.key);

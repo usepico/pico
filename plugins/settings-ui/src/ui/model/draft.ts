@@ -257,8 +257,7 @@ export const itemAt = (draft: Draft, path: ReadonlyArray<string | number>): numb
   const [first] = path;
   if (first === undefined) return null;
   if (draft.t === "list") return draft.items[Number(first)]?.id ?? null;
-  if (draft.t === "dict")
-    return draft.items.find(({ name }) => name === String(first))?.id ?? null;
+  if (draft.t === "dict") return draft.items.find(({ name }) => name === String(first))?.id ?? null;
   return null;
 };
 

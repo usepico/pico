@@ -423,7 +423,7 @@ catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "kee
 
 [[mutant]]
 id = "settings-ui: a change is not kept by the update that made it"
-file = 'plugins/settings-ui/src/ui/page.ts'
+file = 'plugins/settings-ui/src/ui/commit.ts'
 find = 'if (JSON.stringify(unsavedOf(next)) !== JSON.stringify(unsavedOf(model))) keep(unsavedOf(next));'
 replace = 'if (false) keep(unsavedOf(next));'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "are one state for every Settings tab of the window, kept at once by the edit" }

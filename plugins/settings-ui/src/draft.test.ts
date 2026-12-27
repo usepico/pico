@@ -123,7 +123,15 @@ it("sends the names of a dict as they are, so that saving a value does not renam
   const next = itemEdited(same, 0, { t: "text", text: "3" });
   expect(valueOf(dict, next)).toStrictEqual({ " ci ": 3, "a b": 1 });
   expect(itemAt(next, [" ci "])).toBe(0);
-  expect(valueOf(dict, { t: "dict", items: [...same.items, { id: 5, name: "ci", draft: { t: "text", text: "1" } }] } as never)).toStrictEqual({ " ci ": 2, "a b": 1, ci: 1 });
+  expect(
+    valueOf(dict, {
+      t: "dict",
+      items: [
+        ...(same as { items: ReadonlyArray<never> }).items,
+        { id: 5, name: "ci", draft: { t: "text", text: "1" } },
+      ],
+    } as never),
+  ).toStrictEqual({ " ci ": 2, "a b": 1, ci: 1 });
 });
 
 it("compares a saved value with the one a draft reads as, so that a change someone saved to the typed value is no change", () => {

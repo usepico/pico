@@ -114,7 +114,8 @@ export const offBelow = (
   all: ReadonlyArray<Switch>,
   chosen: Chosen,
   one: Switch,
-): ReadonlyArray<Switch> => requiredBy(all, one).filter((required) => !isChosenOn(required, chosen));
+): ReadonlyArray<Switch> =>
+  requiredBy(all, one).filter((required) => !isChosenOn(required, chosen));
 
 // The plugins this one needs that were off when this start read pico.toml, which is why it did not start.
 export const offAtStartBelow = (all: ReadonlyArray<Switch>, one: Switch): ReadonlyArray<Switch> =>

@@ -52,7 +52,8 @@ export const polled = (
   if (model.restart !== "restarting") return { model, back: false };
   const waited = model.waited + 1;
   if (!heard.connected) {
-    if (waited >= giveUpGone) return { model: { ...model, restart: "none", waited: 0 }, back: false };
+    if (waited >= giveUpGone)
+      return { model: { ...model, restart: "none", waited: 0 }, back: false };
     return { model: { ...model, sawDown: true, waited }, back: false };
   }
   // A restart that applied what waited for it has no change left that waits.
@@ -84,7 +85,8 @@ const baselineOf = (model: Model, one: { readonly package: string; readonly enab
 export const chose = (model: Model, pkg: string, on: boolean): Model | null => {
   const one = switchesOf(model).find((each) => each.package === pkg);
   if (one === undefined) return null;
-  const chosen = on === baselineOf(model, one) ? without(model.chosen, pkg) : { ...model.chosen, [pkg]: on };
+  const chosen =
+    on === baselineOf(model, one) ? without(model.chosen, pkg) : { ...model.chosen, [pkg]: on };
   return { ...model, chosen, outcome: calm(model.outcome, "plugins") };
 };
 

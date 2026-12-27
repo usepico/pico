@@ -145,7 +145,7 @@
   --first-row: 8px;
 }
 
-.sectionTitle {
+.section .sectionTitle {
   padding-top: var(--first-row, 12px);
   font-size: 15px;
   line-height: 24px;
@@ -684,7 +684,7 @@ textarea.input {
     padding: 14px 0 2px;
   }
 
-  .sectionTitle {
+  .section .sectionTitle {
     padding: 6px 0 4px;
   }
 

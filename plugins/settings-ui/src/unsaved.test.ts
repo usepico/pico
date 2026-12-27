@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
+  leaveUnsaved,
   open,
   type Page,
   picoDouble,
@@ -60,7 +61,9 @@ describe("changes that are not saved yet", () => {
       const second = yield* mount(pico);
       const input = first.field(retention.key) as HTMLInputElement;
       input.value = "30";
-      input.dispatchEvent(new (globalThis as never as { Event: typeof Event }).Event("input", { bubbles: true }));
+      input.dispatchEvent(
+        new (globalThis as never as { Event: typeof Event }).Event("input", { bubbles: true }),
+      );
       expect(globalThis.sessionStorage.getItem("pico/settings-ui/unsaved")).toContain("30");
       yield* settled();
       expect(value(second, retention.key)).toBe("30");
@@ -81,7 +84,12 @@ describe("changes that are not saved yet", () => {
       expect(globalThis.document.activeElement?.closest("[data-settings-ui]")).toBe(
         first.one("[data-settings-ui]"),
       );
-      expect(first.all('[id]').map((each) => each.id).filter((id) => second.element.querySelector(`[id="${id}"]`) !== null)).toStrictEqual([]);
+      expect(
+        first
+          .all("[id]")
+          .map((each) => each.id)
+          .filter((id) => second.element.querySelector(`[id="${id}"]`) !== null),
+      ).toStrictEqual([]);
     }).pipe(Effect.scoped),
   );
 
@@ -195,41 +203,42 @@ describe("a restart of pico", () => {
 
   const waitingFold = plugin("pico/fold", [], { enabled: false, enabledAtStart: true });
 
-  it.effect("says that pico is back while changes are unsaved, and still offers Review, Discard and Save", () =>
-    Effect.gen(function* () {
-      globalThis.sessionStorage.setItem(
-        "pico/settings-ui/unsaved",
-        JSON.stringify({
+  it.effect(
+    "says that pico is back while changes are unsaved, and still offers Review, Discard and Save",
+    () =>
+      Effect.gen(function* () {
+        leaveUnsaved({
           drafts: { [retention.key]: { t: "text", text: "7" } },
           chosen: {},
           restarting: true,
-        }),
-      );
-      const page = yield* open(picoDouble([retention], plugins).layer);
-      expect(page.bar()).toBe("pico is back. 1 unsaved change.");
-      expect(page.all("[data-bar] button").map((each) => each.textContent)).toStrictEqual([
-        "Review",
-        "Discard",
-        "Save",
-      ]);
-      expect(page.field("bar:main")?.getAttribute("aria-disabled")).toBe("false");
-      yield* wait("2 seconds");
-      expect(page.bar()).toBe("1 unsaved change");
-    }).pipe(Effect.scoped),
+        });
+        const page = yield* open(picoDouble([retention], plugins).layer);
+        expect(page.bar()).toBe("pico is back. 1 unsaved change.");
+        expect(page.all("[data-bar] button").map((each) => each.textContent)).toStrictEqual([
+          "Review",
+          "Discard",
+          "Save",
+        ]);
+        expect(page.field("bar:main")?.getAttribute("aria-disabled")).toBe("false");
+        yield* wait("2 seconds");
+        expect(page.bar()).toBe("1 unsaved change");
+      }).pipe(Effect.scoped),
   );
 
-  it.effect("does not say pico is back when it never went away and still has the changes waiting, and ends", () =>
-    Effect.gen(function* () {
-      const pico = picoDouble([], [waitingFold, models]);
-      const page = yield* mount(pico, "plugins");
-      yield* page.click(page.field("bar:main"));
-      expect(page.bar()).toBe("Restarting. Running sessions pick up where they were.");
-      yield* wait("14 seconds");
-      expect(page.bar()).not.toBe("pico is back.");
-      yield* wait("3 seconds");
-      expect(page.bar()).toBe("pico did not restart. Press Restart pico to try again.");
-      expect(page.field("bar:main")?.textContent).toBe("Restart pico");
-    }).pipe(Effect.scoped),
+  it.effect(
+    "does not say pico is back when it never went away and still has the changes waiting, and ends",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble([], [waitingFold, models]);
+        const page = yield* mount(pico, "plugins");
+        yield* page.click(page.field("bar:main"));
+        expect(page.bar()).toBe("Restarting. Running sessions pick up where they were.");
+        yield* wait("14 seconds");
+        expect(page.bar()).not.toBe("pico is back.");
+        yield* wait("3 seconds");
+        expect(page.bar()).toBe("pico did not restart. Press Restart pico to try again.");
+        expect(page.field("bar:main")?.textContent).toBe("Restart pico");
+      }).pipe(Effect.scoped),
   );
 
   it.effect("is back once what waited for it is applied, also when no poll saw pico gone", () =>
@@ -238,23 +247,28 @@ describe("a restart of pico", () => {
       const page = yield* mount(pico, "plugins");
       yield* page.click(page.field("bar:main"));
       expect(page.bar()).toContain("Restarting");
-      pico.state.plugins = pico.state.plugins.map((one) => ({ ...one, enabledAtStart: one.enabled }));
+      pico.state.plugins = pico.state.plugins.map((one) => ({
+        ...one,
+        enabledAtStart: one.enabled,
+      }));
       yield* wait("2 seconds");
       expect(page.bar()).toBe("pico is back.");
     }).pipe(Effect.scoped),
   );
 
-  it.effect("stops saying it restarts when pico does not come back, and says it is not connected", () =>
-    Effect.gen(function* () {
-      const pico = picoDouble([], [waitingFold, models]);
-      const page = yield* mount(pico, "plugins");
-      yield* page.click(page.field("bar:main"));
-      pico.state.connected = false;
-      yield* wait("30 seconds");
-      expect(page.bar()).toContain("Restarting");
-      yield* wait("40 seconds");
-      expect(page.bar()).toBe("pico is not connected.");
-    }).pipe(Effect.scoped),
+  it.effect(
+    "stops saying it restarts when pico does not come back, and says it is not connected",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble([], [waitingFold, models]);
+        const page = yield* mount(pico, "plugins");
+        yield* page.click(page.field("bar:main"));
+        pico.state.connected = false;
+        yield* wait("30 seconds");
+        expect(page.bar()).toContain("Restarting");
+        yield* wait("40 seconds");
+        expect(page.bar()).toBe("pico is not connected.");
+      }).pipe(Effect.scoped),
   );
 });
 

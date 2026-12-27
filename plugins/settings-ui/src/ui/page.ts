@@ -1,21 +1,19 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import * as Html from "effect/ui/html/Html";
-import * as Query from "effect/ui/Query";
 import * as Subscription from "effect/ui/Subscription";
 import { Daemon } from "@usepico/ui/client";
-import { Settings, SettingsUi } from "../api.ts";
+import { Settings } from "../api.ts";
 import { barView } from "./bar-view.ts";
-import { commandsOver, Focus, kept, poll, rows, Wait } from "./data.ts";
+import { commandsOver, kept, poll, rows, Wait } from "./data.ts";
 import { draftFor } from "./derive.ts";
 import { Message } from "./state.ts";
+import { ControlMap, controls, type Supplied, suppliedOf } from "./supplied.ts";
 import type { Outcome } from "./model/bar.ts";
 import { added, afterEdit, draftOf, itemEdited, removed, renamed } from "./model/draft.ts";
-import { keep, keepRestarting, load, type Unsaved } from "./model/stored.ts";
+import { load } from "./model/stored.ts";
+import { focus, put, unsavedOf } from "./commit.ts";
 import { pluginsPane } from "./plugins-view.ts";
 import { settingsPane } from "./settings-view.ts";
 import styles from "./settings.module.css";
@@ -26,27 +24,6 @@ import { calm, settled } from "./transition/outcome.ts";
 import { without } from "./model/keyed.ts";
 import { chose, polled, switched, toSwitch, undone } from "./transition/plugins.ts";
 import { edited, listed, refused, saved, send } from "./transition/settings.ts";
-
-class ControlMap extends Query.StreamService<ControlMap>()("pico/settings-ui/Controls", {
-  args: {},
-  success: Schema.Record(Schema.String, Schema.String),
-  error: Schema.Never,
-}) {}
-
-// The controls hook's value, run again each time the UI plugins change.
-const controls = ControlMap.toLayer(
-  Effect.map(
-    SettingsUi.hooks.controls.runner,
-    (run) => () => run(Stream.succeed<Readonly<Record<string, string>>>({})),
-  ),
-);
-
-type Supplied = Readonly<Record<string, string>>;
-
-const suppliedOf = (result: AsyncResult.AsyncResult<Supplied, never>) =>
-  Option.getOrElse(AsyncResult.value(result), (): Supplied => ({}));
-
-const unsavedOf = (model: Model): Unsaved => ({ drafts: model.drafts, chosen: model.chosen });
 
 interface Stepping {
   readonly model: Model;
@@ -59,22 +36,6 @@ const entryOf = ($: Stepping, key: string) =>
   shownNow($).entries.find(({ row }) => row.key === key);
 
 const gone = (outcome: Outcome): Outcome => (outcome._tag === "Saved" ? { _tag: "None" } : outcome);
-
-const focus = (model: Model, field: string) => Focus.make({ root: model.id, field });
-
-// Sets the next model, and keeps what it changes in what is unsaved or in the restart at once, in the update
-// that made the change, so that a reload right after an edit finds it, and so that every Settings tab of the
-// window shows the same changes.
-const put = <S>(
-  $: { readonly model: Model; readonly set: (model: Model) => S },
-  next: Model,
-): S => {
-  const { model } = $;
-  if (JSON.stringify(unsavedOf(next)) !== JSON.stringify(unsavedOf(model))) keep(unsavedOf(next));
-  if ((next.restart === "restarting") !== (model.restart === "restarting"))
-    keepRestarting(next.restart === "restarting");
-  return $.set(next);
-};
 
 const viewOver = (link: Daemon["Service"]) => {
   const { SaveSettings, SavePlugins, Restart } = commandsOver(link);
@@ -98,7 +59,8 @@ const viewOver = (link: Daemon["Service"]) => {
         const restarting = stored.restarting && model.restart === "none";
         if (
           !restarting &&
-          JSON.stringify(unsavedOf(model)) === JSON.stringify({ drafts: stored.drafts, chosen: stored.chosen })
+          JSON.stringify(unsavedOf(model)) ===
+            JSON.stringify({ drafts: stored.drafts, chosen: stored.chosen })
         )
           return model;
         return $.set({
@@ -113,7 +75,8 @@ const viewOver = (link: Daemon["Service"]) => {
           waited: restarting ? 0 : model.waited,
         });
       },
-      Listed: ($, { rows: fresh }) => put($, listed($.model, fresh, suppliedOf($.queries.controls))),
+      Listed: ($, { rows: fresh }) =>
+        put($, listed($.model, fresh, suppliedOf($.queries.controls))),
       ListFailed: ($, { text }) =>
         $.model.rows._tag === "Listed"
           ? $.model
@@ -171,7 +134,10 @@ const viewOver = (link: Daemon["Service"]) => {
             : undefined;
         return put($, {
           ...$.model,
-          drafts: draft === undefined ? without($.model.drafts, key) : { ...$.model.drafts, [key]: draft },
+          drafts:
+            draft === undefined
+              ? without($.model.drafts, key)
+              : { ...$.model.drafts, [key]: draft },
           problems: without($.model.problems, key),
           outcome: calm($.model.outcome, "settings"),
         }).run(focus($.model, $.model.review ? "bar:review" : key));

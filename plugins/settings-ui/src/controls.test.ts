@@ -6,7 +6,7 @@ import * as Html from "effect/ui/html/Html";
 import * as UiSchema from "effect/ui/UiSchema";
 import { Control, ControlEvent, SettingsUi } from "@usepico/settings-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
-import { open, picoDouble, setting } from "../test/settings-ui.ts";
+import { leaveUnsaved, open, picoDouble, setting } from "../test/settings-ui.ts";
 
 const Color = Schema.String.annotate({ identifier: "acme/notes/Color" });
 const Level = Schema.Literals(["low", "high"]).annotate({ identifier: "acme/notes/Level" });
@@ -113,14 +113,11 @@ describe("a control a plugin supplies for a named type", () => {
         expect(field.value).toBe('"#00f"');
         yield* page.type(field, '"#abc"');
         expect(page.bar()).toBe("1 unsaved change");
-        globalThis.sessionStorage.setItem(
-          "pico/settings-ui/unsaved",
-          JSON.stringify({
-            drafts: { "acme/notes/color": { t: "text", text: "red" } },
-            chosen: {},
-            restarting: false,
-          }),
-        );
+        leaveUnsaved({
+          drafts: { "acme/notes/color": { t: "text", text: "red" } },
+          chosen: {},
+          restarting: false,
+        });
         const other = yield* open(picoDouble(colors.slice(0, 1)).layer);
         expect((other.field("acme/notes/color") as HTMLTextAreaElement).value).toBe('"#00f"');
         expect(other.bar()).toBe("");

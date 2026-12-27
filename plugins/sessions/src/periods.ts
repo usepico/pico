@@ -8,7 +8,6 @@ export type Mark =
   | { readonly seq: Seq; readonly kind: "reply"; readonly text: string };
 
 export interface Run {
-  readonly seq: Seq;
   readonly end: RunEnd;
   readonly reply: string | undefined;
 }
@@ -21,7 +20,6 @@ export interface Period {
 
 export interface Periods {
   readonly closed: ReadonlyArray<Period>;
-  readonly ended: ReadonlyArray<Run>;
   readonly open: boolean;
 }
 
@@ -31,7 +29,6 @@ export const periods = (marks: ReadonlyArray<Mark>): Periods => {
   const closed: Array<Period> = [];
   let runs: Array<Run> = [];
   let reply: string | undefined;
-  const ended: Array<Run> = [];
   let open = false;
   marks.forEach((mark, at) => {
     switch (mark.kind) {
@@ -43,8 +40,7 @@ export const periods = (marks: ReadonlyArray<Mark>): Periods => {
         reply = mark.text;
         return;
       case "run-end": {
-        runs.push({ seq: mark.seq, end: mark.end, reply });
-        ended.push({ seq: mark.seq, end: mark.end, reply });
+        runs.push({ end: mark.end, reply });
         open = false;
         const next = marks[at + 1];
         if (next?.kind === "run-start" && next.seq === mark.seq + 1) return;
@@ -53,7 +49,7 @@ export const periods = (marks: ReadonlyArray<Mark>): Periods => {
       }
     }
   });
-  return { closed, ended, open };
+  return { closed, open };
 };
 
 export const endStateOf = (end: RunEnd): EndState => {

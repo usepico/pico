@@ -88,13 +88,13 @@ export const settling = ({ store, childrenOf, reportRuns }: Family) => {
       const exists = yield* Actions.call(TranscriptApi.actions.session, { session });
       if (exists === null || (yield* newestArchive(session))?.deleting === true)
         return { _tag: "NoSession" } as const;
-      const { closed, ended, open } = periods(yield* marksAfter(session, after));
+      const { closed, open } = periods(yield* marksAfter(session, after));
       const asked = yield* questionOf(session);
       if (asked !== undefined)
         return {
           _tag: "Settled",
           end: { _tag: "WaitingForUser" },
-          reply: ended.find(({ seq }) => seq === asked)?.reply ?? null,
+          reply: asked.reply ?? null,
         } as const;
       const last = closed.at(-1);
       if (open || last === undefined) return undefined;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
@@ -35,6 +36,8 @@ const AskerApi = Plugin.api("acme/asker", {
   },
 });
 
+const gates: Array<Deferred.Deferred<void>> = [];
+
 const asker = Plugin.define(AskerApi, {
   requires: [ToolsApi, LoopApi],
   setup: () =>
@@ -62,7 +65,12 @@ const asker = Plugin.define(AskerApi, {
       return {
         ask: {
           run: ({ session }) =>
-            Effect.as(Actions.call(LoopApi.actions["wait-for-user"], { session }), "Asked."),
+            Effect.gen(function* () {
+              yield* Actions.call(LoopApi.actions["wait-for-user"], { session });
+              const gate = gates.shift();
+              if (gate !== undefined) yield* Deferred.await(gate);
+              return "Asked.";
+            }),
         },
       };
     }),
@@ -298,6 +306,66 @@ describe("a session that waits for the user", () => {
           end: { _tag: "Done" },
           reply: "The child noted the scan.",
         });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps answering the first question while the run a notice started asks again and has not returned, and after that run is interrupted",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const first = yield* Deferred.make<void>();
+        yield* Deferred.succeed(first, undefined);
+        gates.push(first, yield* Deferred.make<void>());
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            const after = yield* seqOf(started(R1, dir));
+            yield* answer(models, R1, asking("Which printer?"));
+            yield* until(R1, runEnds(1));
+            yield* Actions.call(LoopApi.actions.notify, { session: R1, id: I2, text: "job done" });
+            yield* answer(models, R1, asking("Which printer again?"));
+            yield* until(
+              R1,
+              (all) => all.filter(({ kind }) => kind === "wait-for-user").length === 2,
+            );
+            const open = yield* settled(after);
+            yield* Actions.call(LoopApi.actions.interrupt, { session: R1 });
+            return { open, interrupted: yield* settled(after) };
+          }),
+          { more: [asker] },
+        );
+        expect([seen.open, seen.interrupted]).toStrictEqual([
+          waiting("Which printer?"),
+          waiting("Which printer?"),
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers with the question when the user's message came in after the model request was sent and before the tool asked",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const atOnce = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* started(R1, dir);
+            const held = yield* models.next(R1);
+            const after = yield* seqOf(
+              Actions.call(LoopApi.actions.send, { session: R1, id: I3, text: "the cheap one" }),
+            );
+            yield* reply(held, asking("Which printer?"));
+            yield* models.next(R1);
+            return yield* settled(after);
+          }),
+          { more: [asker] },
+        );
+        expect(atOnce).toStrictEqual(waiting("Which printer?"));
       }).pipe(Effect.scoped),
   );
 });

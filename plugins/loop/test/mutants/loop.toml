@@ -519,7 +519,7 @@ catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'runs befo
 [[mutant]]
 id = 'loop: a Reply whose calls are answered ends the run Done'
 file = 'plugins/loop/src/run/next-step.ts'
-find = 'if (!result.content.some((part) => part.type === "call"))'
+find = 'if (run.waitsForUser || !result.content.some((part) => part.type === "call"))'
 replace = 'if (true)'
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'answers its calls one at a time in order through the tool-call hook, writes a tool-result for each, then sends the next request with the results after the reply' }
 
@@ -2241,7 +2241,7 @@ catcher = { test = "plugins/loop/src/usage.test.ts", title = "answers a record f
 [[mutant]]
 id = 'loop: a run that called wait-for-user asks the model again'
 file = 'plugins/loop/src/run/next-step.ts'
-find = 'if (run.waitsForUser) return { _tag: "End", end: { _tag: "Done" } };'
+find = 'run.waitsForUser ||'
 replace = ''
 catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = 'ends the run WaitingForUser after the other calls of the reply have results, with one model request' }
 

@@ -253,7 +253,9 @@ describe("a release", () => {
           if (answer._tag !== "Success") return yield* Effect.die(answer);
           entries = (yield* Schema.decodeUnknownEffect(Transcript)(answer.output)).entries;
         }
-        expect(entries.map(({ kind, data }) => ({ kind, data }))).toEqual([
+        // pico/titles asks for a title when the run ends and records the request as a completion entry.
+        const own = entries.filter(({ kind }) => kind !== "completion");
+        expect(own.map(({ kind, data }) => ({ kind, data }))).toEqual([
           { kind: "model", data: { model: { provider: "anthropic", model: "claude-fable-5" } } },
           { kind: "input", data: { from: "pico/server", text: "Hi." } },
           { kind: "run-start", data: {} },

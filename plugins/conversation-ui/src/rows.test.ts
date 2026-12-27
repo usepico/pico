@@ -97,6 +97,7 @@ describe("pico/conversation-ui's init handler", () => {
       input(1, 1000, "go"),
       reply(2, 2000, [{ type: "call", id: "call-1", name: "bash", input: {} }]),
       entry(3, 2500, "completion", { purpose: "guard", model, usage }),
+      entry(6, 2700, "title", { title: "Go" }, "title"),
       entry(4, 3000, "tool-result", { call: "call-1", failed: false, text: "ok" }),
       entry(5, 3500, "completion", { purpose: "guard", model, usage }),
     ]);
@@ -245,6 +246,19 @@ describe("pico/conversation-ui's init handler", () => {
       seeds[3],
       theirs,
       seeds[4],
+    ]);
+  });
+
+  it("shows nothing for the title entry pico/titles writes, whatever its data", () => {
+    const entries = [
+      input(1, 0, "hi"),
+      entry(2, 0, "title", { title: "Greeting" }, "title"),
+      entry(3, 0, "title", { text: 3 }, "other"),
+      reply(4, 0, [{ type: "text", text: "hello" }]),
+    ];
+    expect(folded(entries).map(({ type }) => type)).toStrictEqual([
+      "pico/conversation-ui/user",
+      "pico/conversation-ui/assistant",
     ]);
   });
 

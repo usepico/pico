@@ -77,4 +77,20 @@ describe("titleIn", () => {
     expect(titleIn([])).toBeUndefined();
     expect(titleIn([entry("model", {}, 1), said("Job 7 is done", 2, true)])).toBeUndefined();
   });
+
+  it("is the stored title, before the first input and whatever inputs come after it", () => {
+    const stored = (title: string, seq: number) => entry("title", { title }, seq);
+    expect(titleIn([said("Fix the login", 1), stored("Login timeouts", 2)])).toBe("Login timeouts");
+    expect(titleIn([stored("Login timeouts", 1), said("Fix the login", 2)])).toBe("Login timeouts");
+    expect(titleIn([stored("Login timeouts", 1)])).toBe("Login timeouts");
+  });
+
+  it("is the first line when the stored title cannot be read", () => {
+    expect(titleIn([said("Fix the login", 1), entry("title", { name: "x" }, 2)])).toBe(
+      "Fix the login",
+    );
+    expect(titleIn([said("Fix the login", 1), entry("title", { title: " " }, 2)])).toBe(
+      "Fix the login",
+    );
+  });
 });

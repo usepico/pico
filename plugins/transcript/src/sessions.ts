@@ -5,6 +5,7 @@ import type { SessionId } from "./ids.ts";
 
 export const sessions = (sql: SqlClient.SqlClient, changed: Effect.Effect<void>) => {
   const watching = new Map<SessionId, Set<{ replaced: boolean }>>();
+  let newest = 0;
   const find = (id: SessionId) =>
     Effect.map(sql<{ readonly cwd: string }>`SELECT cwd FROM sessions WHERE id = ${id}`, ([row]) =>
       row === undefined ? null : { id, cwd: row.cwd },
@@ -13,7 +14,8 @@ export const sessions = (sql: SqlClient.SqlClient, changed: Effect.Effect<void>)
     create: (id: SessionId, cwd: string) =>
       sql.withTransaction(
         Effect.gen(function* () {
-          const at = yield* Clock.currentTimeMillis;
+          newest = Math.max(yield* Clock.currentTimeMillis, newest + 1);
+          const at = newest;
           const created = yield* sql`
             INSERT INTO sessions (id, cwd, created_at) VALUES (${id}, ${cwd}, ${at})
             ON CONFLICT (id) DO NOTHING
@@ -62,7 +64,8 @@ export const sessions = (sql: SqlClient.SqlClient, changed: Effect.Effect<void>)
     list: sql<{
       readonly id: SessionId;
       readonly cwd: string;
-    }>`SELECT id, cwd FROM sessions ORDER BY id`,
+      readonly createdAt: number;
+    }>`SELECT id, cwd, created_at AS createdAt FROM sessions ORDER BY id`,
     find,
     delete: (id: SessionId) =>
       Effect.gen(function* () {

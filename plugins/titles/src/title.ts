@@ -2,13 +2,15 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Input } from "@usepico/loop/api";
 import type { Entry } from "@usepico/transcript/api";
+import { storedIn, titleKind } from "./entry.ts";
 
 const longest = 1_000;
 const characters = new Intl.Segmenter();
 
-const bounded = (line: string) => {
-  if (line.length <= longest) return line;
-  const end = characters.segment(line).containing(longest)?.index || longest;
+// At most longest UTF-16 units, so also at most that many code points and graphemes, cut between graphemes.
+export const bounded = (line: string, limit: number) => {
+  if (line.length <= limit) return line;
+  const end = characters.segment(line).containing(limit)?.index || limit;
   return line.slice(0, end).replace(/\p{Surrogate}$/u, "");
 };
 
@@ -20,18 +22,26 @@ export const titleOf = ({
   readonly images?: ReadonlyArray<unknown>;
 }): string | null => {
   const [line = ""] = /^.*/u.exec(text.trim()) ?? [];
-  if (line !== "") return bounded(line.trimEnd());
+  if (line !== "") return bounded(line.trimEnd(), longest);
   if (images.length === 0) return null;
   return images.length === 1 ? "1 image" : `${images.length} images`;
 };
 
 const decodeInput = Schema.decodeUnknownOption(Input);
 
+// The stored title of a session, else the title of its first input that is not a notice. undefined
+// while neither exists. It reads the entries only as far as it needs: a session with a stored title ends
+// at that entry.
 export const titleIn = (entries: ReadonlyArray<Entry>): string | null | undefined => {
+  let first: string | null | undefined;
   for (const { kind, data } of entries) {
-    if (kind !== "input") continue;
-    const input = Option.getOrNull(decodeInput(data));
-    if (input?.notice !== true) return input && titleOf(input);
+    if (kind === titleKind) {
+      const stored = storedIn(data);
+      if (stored !== undefined) return stored;
+    } else if (kind === "input" && first === undefined) {
+      const input = Option.getOrNull(decodeInput(data));
+      if (input?.notice !== true) first = input && titleOf(input);
+    }
   }
-  return undefined;
+  return first;
 };

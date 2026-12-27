@@ -4,6 +4,7 @@ import * as Struct from "effect/Struct";
 import { completionKind } from "@usepico/completion/api";
 import { ActionName } from "@usepico/kernel-api";
 import { isForeign, LoopEntry } from "@usepico/loop/api";
+import { titleKind } from "@usepico/titles/api";
 import type { Entry, Seq } from "@usepico/transcript/api";
 import { type Row, rowTypes } from "./api.ts";
 import { outlineEntry } from "./outline.ts";
@@ -72,10 +73,10 @@ const row = (type: string, key: string, seqs: ReadonlyArray<Seq>, data: Schema.J
 // model-switch row; the model entry pico/loop/create writes is no switch, and only it has a key. A
 // run that ended Interrupted or Failed gets a run-end row, and so does the newest run that ended
 // WaitingForUser, until a message that is not a notice follows its wait-for-user entry; run-start,
-// resume, wait-for-user, archive, a run that ended Done, a model error and a completion entry show
-// nothing, as the run-end row of a failed run holds its error. A tool result answers the first
-// unanswered call with its id in the last reply that made a call with that id, as pico/loop pairs
-// them, and stays a seed row when no such call waits for it.
+// resume, wait-for-user, archive, a run that ended Done, a model error, a completion entry and
+// pico/titles' title entry show nothing, as the run-end row of a failed run holds its error. A tool
+// result answers the first unanswered call with its id in the last reply that made a call with
+// that id, as pico/loop pairs them, and stays a seed row when no such call waits for it.
 export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
   const out: Array<Row | Steps> = [];
   let open: Steps | undefined;
@@ -111,6 +112,7 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
       continue;
     }
     if (seed.kind === completionKind) continue;
+    if (seed.kind === titleKind) continue;
     const at = seed.at;
     const entry = loopEntryOf(seq, seed);
     if (entry === undefined) shown(each, at);

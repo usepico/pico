@@ -2239,10 +2239,10 @@ replace = "usages: readUsage,"
 catcher = { test = "plugins/loop/src/usage.test.ts", title = "answers a record for each reply with usage, never one for a request that failed, however many failures come before it, and [] after the last" }
 
 [[mutant]]
-id = 'loop: a run that called wait-for-user ends Done'
+id = 'loop: a run that called wait-for-user asks the model again'
 file = 'plugins/loop/src/run/next-step.ts'
-find = 'if (run.waitsForUser) return { _tag: "End", end: { _tag: "WaitingForUser" } };'
-replace = 'if (run.waitsForUser) return { _tag: "End", end: { _tag: "Done" } };'
+find = 'if (run.waitsForUser || !result.content'
+replace = 'if (!result.content'
 catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = 'ends the run WaitingForUser after the other calls of the reply have results, with one model request' }
 
 [[mutant]]

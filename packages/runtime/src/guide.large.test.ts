@@ -89,6 +89,14 @@ describe("the skill write-plugin in a release", () => {
             stderr: "",
           });
 
+        const overview = (/`(head [^`]+)`/u.exec(skill)?.[1] ?? "no head command")
+          .replaceAll("<home>", home)
+          .replaceAll("<version>", status().current ?? "");
+        expect(shell(overview, yield* tempDir)).toEqual({
+          code: 0,
+          output: expect.stringMatching(/# @usepico\/guide\n\n\S.+# @usepico\/tools\n\n\S/su),
+        });
+
         const repo = yield* tempDir;
         const plain = yield* tempDir;
         const commit = "git -c user.name=Ada -c user.email=ada@example.com commit";

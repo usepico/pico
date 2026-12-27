@@ -20,3 +20,10 @@ file = 'plugins/guide/skills/write-plugin/SKILL.md'
 find = 'path.join(import.meta.dirname, "..", "skills")'
 replace = 'path.join(import.meta.dirname, "skills", "skills")'
 catcher = { test = 'packages/runtime/src/guide.large.test.ts', harness = 'vitest-large', title = "is listed in a default home's model request and not with pico/guide off; its commands run, and its two example plugins pass the check, start, answer a tool call and bring their skill" }
+
+[[mutant]]
+id = "guide: the command that lists pico's plugins runs only from the skill's own folder"
+file = 'plugins/guide/skills/write-plugin/SKILL.md'
+find = 'head -n 3 <home>/versions/<version>/plugins/*/README.md'
+replace = 'head -n 3 ../../../*/README.md'
+catcher = { test = 'packages/runtime/src/guide.large.test.ts', harness = 'vitest-large', title = "is listed in a default home's model request and not with pico/guide off; its commands run, and its two example plugins pass the check, start, answer a tool call and bring their skill" }

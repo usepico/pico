@@ -9,7 +9,7 @@ A user plugin is a folder `<home>/user/plugins/<folder>/` with a `package.json` 
 
 ## Paths and commands
 
-- This file is `<home>/versions/<version>/plugins/guide/skills/write-plugin/SKILL.md`: take `<home>` from its path.
+- This file is `<home>/versions/<version>/plugins/guide/skills/write-plugin/SKILL.md`: take `<home>` and `<version>` from its path.
 - A path below that starts with `../` is relative to this file's folder. It leads into the pico release your plugin runs on. Read there; write only in `<home>/user/`.
 - Run pico as `<home>/bin/pico --home <home>`, with both written out in every command. The `pico` on `PATH` and `PICO_HOME` may belong to another home.
 
@@ -25,7 +25,7 @@ A user plugin is a folder `<home>/user/plugins/<folder>/` with a `package.json` 
 | A skill that is there while a plugin is on     | A folder handed to `pico/skills/roots`                                                 |
 | Something in pico's window                     | A page half: read `../../../ui/README.md`                                              |
 
-`head -n 3 ../../../*/README.md` says what each of pico's plugins does. The `src/api.ts` beside a README has that plugin's actions and hooks, and their descriptions are the rules for using them. Before you write a handler, read the stages in `../../../../packages/kernel-api/README.md`. Small plugins that define hooks, streams and calls between plugins are in `../../../../packages/kernel-api/example/`. pico uses Effect 4: for more of it than the example below shows, read `../../../../packages/kernel-api/node_modules/effect/AGENTS.md`.
+`head -n 3 <home>/versions/<version>/plugins/*/README.md` says what each of pico's plugins does. The `src/api.ts` beside a README has that plugin's actions and hooks, and their descriptions are the rules for using them. Before you write a handler, read the stages in `../../../../packages/kernel-api/README.md`. Small plugins that define hooks, streams and calls between plugins are in `../../../../packages/kernel-api/example/`. pico uses Effect 4, documented in `../../../../packages/kernel-api/node_modules/effect/AGENTS.md`.
 
 ## 2. Write the folder
 
@@ -137,7 +137,7 @@ Run both in one command:
 
 `plugins check` runs the type check of a start. When it fails, pico keeps running as it is:
 
-- Exit 1 lists each plugin that would be off, with the reason. Fix yours. When only plugins you did not touch are listed, tell the user and run the restart alone.
+- Exit 1 lists each plugin that fails the check, with the reason. Fix yours. When only plugins you did not touch are listed, tell the user and run the restart alone.
 - Exit 78 means `<home>/user/pico.toml` is broken. Fix it first: a restart would leave pico stopped.
 
 A clean check is not a running plugin. It runs no plugin code, so it misses settings the plugin refuses, an error thrown while the plugin loads, code that ends the daemon, and a tool name that is taken. Only the restart shows those.
@@ -150,15 +150,15 @@ When this pico is the one you run in, the restart stops you too, and your run go
 ## 4. See it work
 
 1. Read the restart's output. It lists each plugin that a problem turned off, with the reason; `<home>/bin/pico --home <home> start` prints the list again while pico runs. A plugin with `enabled = false` in `pico.toml` is off and not listed.
-2. Use what you wrote. A new tool is among your tools from the next model request on, or found with `tool_search` when its mode is `deferred`: call it with an input whose answer you know. A new skill has its line in the list of skills in your system prompt.
-3. When the plugin is on and its tool or skill is missing, look for a warning that names the plugin in `<home>/logs/launcher.log`.
+2. Use what you wrote. A new tool is among your tools from the next model request on, or found with `tool_search` when its mode is `deferred`: call it with an input whose answer you know. A new skill has a line in the list of skills in your system prompt, with a path in the plugin's folder.
+3. When the plugin is on and its tool or skill is missing, look for a warning that names the plugin in `<home>/logs/launcher.log`. A skill is missing without a warning when one of the user's own skills has its name.
 
-You are done when no plugin you touched is listed as off and the tool gave the right answer.
+You are done when no plugin you touched is listed as off and you saw the tool, skill or handler it brings do its job.
 
 ## When pico runs without user plugins
 
-A restart that ends with "pico runs without user plugins because its start with them was refused" is a restricted start: one problem between plugins refused the normal start, so pico came up with only its own plugins, and all of the user's are off, not only the one at fault. The lines below that sentence name the problem.
+A restart that ends with "pico runs without user plugins because its start with them was refused" is a restricted start: one problem between plugins refused the normal start, so all of the user's plugins are off, not only the one at fault. The lines below that sentence name the problem.
 
 - `tool "x" is in both pico/files and me/notes`: two plugins register one name. Give the user's tool another `tool` name, as in step 2.
-- Fix the plugin the problem names, then run the command of step 3 again. The next restart is a normal start; nothing else has to be reset.
+- Fix the plugin the problem names, then run the command of step 3 again. Nothing else has to be reset.
 - To get the other plugins back before it is fixed, turn the plugin at fault off in `<home>/user/pico.toml`, with `enabled = false` under `[plugins."<name in its package.json>"]`, and restart.

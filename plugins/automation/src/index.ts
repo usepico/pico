@@ -126,7 +126,6 @@ export const automation = Plugin.define(AutomationApi, {
               );
               return Stream.unwrap(
                 Effect.as(
-                  // Only while a reader is there, so that nothing runs for nobody.
                   Effect.forkScoped(wakeAtDue(timed, store.due)),
                   store.watchOverview([...pico.registrations.keys()], (name, now) =>
                     nextDue(pico.registrations.get(name)?.crons ?? [], now),

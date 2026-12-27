@@ -4,7 +4,6 @@ export const oneLineLimit = 200;
 
 const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff;
 
-// Runs of whitespace and line breaks become one space. A longer text is cut to end in "…" within the limit.
 export const oneLine = (text: string) => {
   const line = text.replace(/\s+/gu, " ").trim();
   if (line.length <= oneLineLimit) return line;

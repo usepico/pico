@@ -73,9 +73,9 @@ describe("pico/automation/follow", () => {
         yield* quiet;
         expect(
           states(follow.items).some(
-            ({ slots, holders } = {} as Followed) =>
-              slots[0]?.state === "waiting" &&
-              holders[0]?.executions.map(({ id }) => id).join() === nth(3),
+            (state) =>
+              state?.slots[0]?.state === "waiting" &&
+              state.holders[0]?.executions.map(({ id }) => id).join() === nth(3),
           ),
         ).toBe(true);
         // A third execution that enters the line changes nothing for it, and gives no item.

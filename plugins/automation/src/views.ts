@@ -125,7 +125,6 @@ export const viewStore = (
           const slotOf = new Map(waiting.map((slot) => [slot.execution, slot]));
           const stepOf = new Map(steps.map((step) => [step.execution, step]));
           const childOf = new Map<string, Summary>();
-          // Newest first, so the first child seen is the newest.
           for (const each of running)
             if (each.parent !== null && !childOf.has(each.parent)) childOf.set(each.parent, each);
           const doing = ({ id }: Summary): Doing | null => {

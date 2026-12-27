@@ -2,8 +2,6 @@ import * as Effect from "effect/Effect";
 import type { Registration } from "./registration.ts";
 import { oneLine } from "./text.ts";
 
-// The label of an execution of the registration, saved with it. A label function that throws or answers
-// no text gives null and a log line; text of whitespace only is null as well.
 export const labelOf = (registration: Registration | undefined, payload: object, id: string) =>
   Effect.suspend(() => {
     const label = registration?.label;

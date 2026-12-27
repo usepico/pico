@@ -21,7 +21,6 @@ const latestDue = ({ crons }: Registration, after: number, now: number) =>
     .filter(({ due }) => due.getTime() > after)
     .toSorted((a, b) => b.due.getTime() - a.due.getTime())[0];
 
-// The earliest next due time of the crons after now, and null without one.
 export const nextDue = (crons: Registration["crons"], now: number) =>
   crons.length === 0
     ? null
@@ -35,8 +34,7 @@ const untilNext = (registrations: ReadonlyArray<Registration>, now: number) =>
     ...registrations.map(({ crons }) => (nextDue(crons, now) ?? Infinity) - now),
   );
 
-// Calls wake once a due time of the registrations has passed. It looks at the clock at least every
-// longestSleep, as runCrons does, so that a sleep of the machine does not delay it.
+// A timer may stand still while the machine sleeps, so it reads the clock at least every longestSleep.
 export const wakeAtDue = (registrations: ReadonlyArray<Registration>, wake: Effect.Effect<void>) =>
   Effect.gen(function* () {
     while (registrations.length > 0) {

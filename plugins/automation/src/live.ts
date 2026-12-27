@@ -8,12 +8,9 @@ import * as Stream from "effect/Stream";
 export interface Round<S, A> {
   readonly items: ReadonlyArray<A>;
   readonly state: S;
-  // Reads again at once, without waiting for a write: a full page was read.
   readonly again?: boolean;
 }
 
-// Reads, then again after each write that wakes one of the keys of the state it reached. Reading stays
-// behind the consumer, and writes meanwhile leave one wake-up, so a slow consumer reads the newest.
 // A key is registered before the read it belongs to, so that no write is missed in between.
 export const live = <S, A>(
   ends: Reactivity.Reactivity,
@@ -51,7 +48,6 @@ export const live = <S, A>(
     }),
   );
 
-// Whole states: the first read, then each one that differs from the one before.
 export const watched = <A>(
   ends: Reactivity.Reactivity,
   keysOf: (answer: A | undefined) => ReadonlyArray<string>,

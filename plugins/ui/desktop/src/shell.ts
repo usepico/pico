@@ -105,7 +105,7 @@ const styles = (id: string) => `
   .pico-docks .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash { padding: 1px 0; translate: 0 2px; }
   .pico-docks .dv-left-actions-container, .pico-docks .dv-right-actions-container { display: flex; align-items: center; height: 100%; }
   .pico-docks .dv-right-actions-container { position: relative; }
-  .pico-panel-add { margin-left: 4px; }
+  .pico-panel-add { position: relative; z-index: 1; margin-left: 4px; }
   .pico-panel-close { position: absolute; right: 0; top: 50%; translate: 0 -50%; opacity: 0; pointer-events: none; background: var(--background); }
   .pico-docks .dv-groupview:hover .pico-panel-close, .pico-panel-close:focus-visible { opacity: 1; pointer-events: auto; }
   .pico-sidebar { height: 100%; display: flex; flex-direction: column; }

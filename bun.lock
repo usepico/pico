@@ -149,6 +149,28 @@
         "@usepico/kernel": "workspace:*",
       },
     },
+    "plugins/ask": {
+      "name": "@usepico/ask",
+      "dependencies": {
+        "@usepico/composer-ui": "workspace:*",
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/sessions": "workspace:*",
+        "@usepico/tools": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "@usepico/ulid": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/jobs": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/rewind": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
     "plugins/automation": {
       "name": "@usepico/automation",
       "dependencies": {
@@ -1742,6 +1764,8 @@
     "@typescript/typescript-win32-x64": ["@typescript/typescript-win32-x64@7.0.2", "", { "os": "win32", "cpu": "x64" }, "sha512-0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g=="],
 
     "@usepico/aside": ["@usepico/aside@workspace:plugins/aside"],
+
+    "@usepico/ask": ["@usepico/ask@workspace:plugins/ask"],
 
     "@usepico/automation": ["@usepico/automation@workspace:plugins/automation"],
 

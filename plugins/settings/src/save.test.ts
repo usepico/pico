@@ -39,7 +39,14 @@ const tools = {
   restart: true,
 } as const;
 
-const notes = owner("acme/notes", declare(url), declare(days));
+const pair = {
+  key: "acme/notes/pair",
+  title: "Pair",
+  description: "Two numbers.",
+  schema: Schema.Struct({ a: Schema.Int, b: Schema.Int }),
+  default: { a: 1, b: 2 },
+};
+const notes = owner("acme/notes", declare(url), declare(days), declare(pair));
 const ci = owner("acme/ci", declare(groups), declare(tools));
 
 const list = Actions.call(SettingsApi.actions.list, {});
@@ -69,6 +76,7 @@ describe("list", () => {
             "acme/ci/groups",
             "acme/ci/tools",
             "acme/notes/days",
+            "acme/notes/pair",
             "acme/notes/url",
           ]);
         }),
@@ -107,8 +115,14 @@ describe("save", () => {
   it.effect("lists each bad place of a value, with its path", () =>
     Effect.scoped(
       run(
-        [ci],
+        [ci, notes],
         Effect.gen(function* () {
+          expect(yield* save({ "acme/notes/pair": { a: "x", b: "y" } })).toMatchObject({
+            problems: [
+              { key: "acme/notes/pair", path: ["a"] },
+              { key: "acme/notes/pair", path: ["b"] },
+            ],
+          });
           const answer = yield* save({ "acme/ci/groups": { a: 0, b: 1, c: -1 } });
           expect(answer).toMatchObject({
             _tag: "Refused",

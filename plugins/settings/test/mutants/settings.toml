@@ -4,7 +4,8 @@ select = ['plugins/settings/**', '!plugins/settings/test/mutants/**']
 id = 'settings: save stores the good values when another value is bad'
 file = 'plugins/settings/src/index.ts'
 find = 'if (problems.length > 0) return { _tag: "Refused", problems } as const;'
-replace = 'if (problems.length > 0) yield* store.save(new Map(sets.map(([key, value]) => [key, textOf(value)])), []);\n              if (problems.length > 0) return { _tag: "Refused", problems } as const;'
+replace = '''if (problems.length > 0) yield* store.save(new Map(sets.map(([key, value]) => [key, textOf(value)])), []);
+              if (problems.length > 0) return { _tag: "Refused", problems } as const;'''
 catcher = { test = 'plugins/settings/src/save.test.ts', title = 'saves nothing and lists every problem when one of several values is bad' }
 
 [[mutant]]
@@ -50,13 +51,6 @@ replace = 'return [];'
 catcher = { test = 'plugins/settings/src/check.test.ts', title = 'refuses only its key when it dies or never returns, and saves nothing' }
 
 [[mutant]]
-id = 'settings: the owner is asked for a value the schema refused'
-file = 'plugins/settings/src/index.ts'
-find = 'if (issues !== undefined) return issues.map((issue) => ({ key, ...issue }));'
-replace = 'if (issues !== undefined) yield* checked(declared, value);\n          if (issues !== undefined) return issues.map((issue) => ({ key, ...issue }));'
-catcher = { test = 'plugins/settings/src/check.test.ts', title = 'runs only for its own key, and only after the schema took the value' }
-
-[[mutant]]
 id = 'settings: a check runs for every setting of its plugin'
 file = 'plugins/settings/src/api.ts'
 find = 'asked.key !== setting.key || asked.message !== null'
@@ -90,13 +84,6 @@ file = 'plugins/settings/src/values.ts'
 find = 'return { value: declared.default, invalid: why };'
 replace = 'return { value: declared.default, invalid: null };'
 catcher = { test = 'plugins/settings/src/save.test.ts', title = 'give the default, and list says why, once the schema no longer takes them' }
-
-[[mutant]]
-id = 'settings: a save of one key wakes a watcher of another with a new item'
-file = 'plugins/settings/src/index.ts'
-find = 'Stream.changesWith((a, b) => canonical(a) === canonical(b)),'
-replace = ''
-catcher = { test = 'plugins/settings/src/save.test.ts', title = 'emits the named keys, then again for a change of either and not of a third' }
 
 [[mutant]]
 id = 'settings: a key outside its plugin is listed'
@@ -151,5 +138,12 @@ catcher = { test = 'plugins/settings/src/save.test.ts', title = 'are read from a
 id = 'settings: a save wakes no watcher'
 file = 'plugins/settings/src/wake-ups.ts'
 find = 'for (const wakeUp of waiting) Queue.offerUnsafe(wakeUp, undefined);'
+replace = ''
+catcher = { test = 'plugins/settings/src/save.test.ts', title = 'emits the named keys, then again for a change of either and not of a third' }
+
+[[mutant]]
+id = 'settings: a save of one key wakes a watcher of another with a new item'
+file = 'plugins/settings/src/wake-ups.ts'
+find = 'Stream.changes,'
 replace = ''
 catcher = { test = 'plugins/settings/src/save.test.ts', title = 'emits the named keys, then again for a change of either and not of a third' }

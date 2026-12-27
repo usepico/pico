@@ -98,12 +98,7 @@ export const settings = Plugin.define(SettingsApi, {
             }),
         },
         watch: {
-          run: ({ keys }) =>
-            Effect.succeed(
-              Stream.unwrap(store.watched(snapshot(keys))).pipe(
-                Stream.changesWith((a, b) => canonical(a) === canonical(b)),
-              ),
-            ),
+          run: ({ keys }) => Effect.succeed(Stream.unwrap(store.watched(snapshot(keys)))),
         },
         save: {
           run: ({ set, reset }) =>

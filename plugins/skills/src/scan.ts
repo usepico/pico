@@ -22,12 +22,14 @@ const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const absent = (error: PlatformError.PlatformError) =>
   error.reason._tag === "NotFound" || error.reason._tag === "BadResource";
 
-const warnOnce = (warned: Warned, path: string, reason: string) =>
+export const warnOnce = (warned: Warned, key: string, message: string) =>
   Effect.suspend(() => {
-    if (warned.get(path) === reason) return Effect.void;
-    warned.set(path, reason);
-    return Effect.logWarning(`skipped skill ${path}: ${reason}`);
+    if (warned.get(key) === message) return Effect.void;
+    warned.set(key, message);
+    return Effect.logWarning(message);
   });
+
+const skipped = (file: string, reason: string) => `skipped skill ${file}: ${reason}`;
 
 const anchored = (path: Path.Path, cwd: string, homedir: string) =>
   cwd === "~" || cwd.startsWith("~/")
@@ -69,7 +71,7 @@ const read = (file: string, warned: Warned) =>
     Effect.catch((error) =>
       absent(error)
         ? Effect.undefined
-        : Effect.as(warnOnce(warned, file, error.message), undefined),
+        : Effect.as(warnOnce(warned, file, skipped(file, error.message)), undefined),
     ),
   );
 
@@ -78,17 +80,16 @@ interface Handed {
   readonly folder: string;
 }
 
-const skillsIn = (root: string, warned: Warned, handedBy?: PluginName) =>
+const skillsIn = (root: string, warned: Warned, missing?: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const missing = `${handedBy} handed over this folder, but it does not exist`;
     const names = yield* Effect.catch(
       Effect.tap(fs.readDirectory(root), () => Effect.sync(() => warned.delete(root))),
       (error) =>
         absent(error)
-          ? Effect.as(handedBy === undefined ? Effect.void : warnOnce(warned, root, missing), [])
-          : Effect.as(warnOnce(warned, root, error.message), []),
+          ? Effect.as(missing === undefined ? Effect.void : warnOnce(warned, root, missing), [])
+          : Effect.as(warnOnce(warned, root, skipped(root, error.message)), []),
     );
     const found: Array<Found> = [];
     for (const name of names.toSorted(byText)) {
@@ -96,7 +97,7 @@ const skillsIn = (root: string, warned: Warned, handedBy?: PluginName) =>
       const parsed = yield* read(file, warned);
       if (parsed === undefined) continue;
       if (parsed._tag === "Broken") {
-        yield* warnOnce(warned, file, parsed.reason);
+        yield* warnOnce(warned, file, skipped(file, parsed.reason));
         continue;
       }
       warned.delete(file);
@@ -121,16 +122,20 @@ export const scan = (roots: ReadonlyArray<string>, handed: ReadonlyArray<Handed>
     for (const root of roots)
       for (const found of yield* skillsIn(root, warned))
         if (!byName.has(nameOf(found))) byName.set(nameOf(found), found);
-    const seen = new Set(roots.map((root) => path.resolve(root)));
+    const seen = new Set<string>();
     const brought: Array<Skill> = [];
     for (const { plugin, folder } of handed) {
       const resolved = path.resolve(folder);
       if (seen.has(resolved)) continue;
       seen.add(resolved);
       brought.push(
-        ...listed(yield* skillsIn(resolved, warned, plugin)).filter(
-          ({ name }) => !byName.has(name),
-        ),
+        ...listed(
+          yield* skillsIn(
+            resolved,
+            warned,
+            `skipped the skills folder ${resolved} of ${plugin}: it does not exist or is not a folder`,
+          ),
+        ).filter(({ name }) => !byName.has(name)),
       );
     }
     return [...listed([...byName.values()]), ...brought].toSorted(bySkill);

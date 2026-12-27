@@ -38,13 +38,16 @@ const places = Effect.gen(function* () {
   };
 });
 
-const handing = (
-  name: string,
-  roots: (folders: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>>,
-) =>
+type Roots = (folders: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>>;
+
+const handing = (name: string, ...handlers: ReadonlyArray<Roots>) =>
   Plugin.define(Plugin.api(name as "acme/x", {}), {
     requires: [SkillsApi],
-    setup: () => Hooks.on(SkillsApi.hooks.roots, roots, { stage: "extend" }),
+    setup: () =>
+      Effect.gen(function* () {
+        for (const roots of handlers)
+          yield* Hooks.on(SkillsApi.hooks.roots, roots, { stage: "extend" });
+      }),
   });
 
 const bringing = (name: string, ...folders: ReadonlyArray<string>) =>
@@ -205,9 +208,9 @@ describe("the skills a plugin brings through pico/skills/roots", () => {
         const listed = [part(`- good: works (${notes}/good/SKILL.md)`)];
         expect(bodies.map(systemIn)).toStrictEqual([listed, listed]);
         expect(warnings.toSorted()).toStrictEqual([
-          `skipped skill ${dir}/file: acme/notes handed over this folder, but it does not exist`,
-          `skipped skill ${dir}/gone: acme/notes handed over this folder, but it does not exist`,
           `skipped skill ${notes}/bad/SKILL.md: missing field \`description\``,
+          `skipped the skills folder ${dir}/file of acme/notes: it does not exist or is not a folder`,
+          `skipped the skills folder ${dir}/gone of acme/notes: it does not exist or is not a folder`,
         ]);
       }),
   );
@@ -220,12 +223,26 @@ describe("the skills a plugin brings through pico/skills/roots", () => {
         const memo = `${dir}/memo/skills`;
         yield* skill(memo, "m", "name: m", "description: memo m");
         yield* skill(`${dir}/rel`, "r", "name: r", "description: relative");
+        const dies = `${dir}/dies/skills`;
+        const both = `${dir}/both/skills`;
+        yield* skill(dies, "d", "name: d", "description: dies after the list");
+        yield* skill(both, "b", "name: b", "description: from the good handler");
         const warnings: Array<string> = [];
         const { bodies } = yield* withKernel(
           paths,
           [
             bringing("acme/memo", memo),
-            handing("acme/fails", () => Effect.die("boom")),
+            handing("acme/fails", (roots) =>
+              Effect.andThen(
+                Effect.sync(() => [...roots, dies]),
+                Effect.die("boom"),
+              ),
+            ),
+            handing(
+              "acme/both",
+              (roots) => Effect.succeed([...roots, both]),
+              () => Effect.die("boom"),
+            ),
             handing("acme/relative", (roots) =>
               Effect.succeed([
                 ...roots,
@@ -235,7 +252,14 @@ describe("the skills a plugin brings through pico/skills/roots", () => {
           ],
           runs(cwd, [Effect.void]),
         ).pipe(Effect.provide(warningsInto(warnings)));
-        expect(bodies.map(systemIn)).toStrictEqual([[part(`- m: memo m (${memo}/m/SKILL.md)`)]]);
+        expect(bodies.map(systemIn)).toStrictEqual([
+          [
+            part(
+              `- b: from the good handler (${both}/b/SKILL.md)`,
+              `- m: memo m (${memo}/m/SKILL.md)`,
+            ),
+          ],
+        ]);
         expect(warnings.some((warning) => warning.includes("acme/fails"))).toBe(true);
         expect(warnings.some((warning) => warning.includes("acme/relative"))).toBe(true);
       }),
@@ -248,6 +272,8 @@ describe("the skills a plugin brings through pico/skills/roots", () => {
         const { dir, cwd, paths } = yield* places;
         const memo = `${dir}/memo/skills`;
         yield* skill(memo, "m", "name: m", "description: memo m");
+        const hung = `${dir}/hung/skills`;
+        yield* skill(hung, "h", "name: h", "description: hangs after the list");
         const warnings: Array<string> = [];
         const started = yield* Deferred.make<void>();
         const fiber = yield* Effect.forkChild(
@@ -255,8 +281,11 @@ describe("the skills a plugin brings through pico/skills/roots", () => {
             paths,
             [
               bringing("acme/memo", memo),
-              handing("acme/hangs", () =>
-                Effect.andThen(Deferred.succeed(started, undefined), Effect.never),
+              handing("acme/hangs", (roots) =>
+                Effect.andThen(
+                  Effect.sync(() => [...roots, hung]),
+                  Effect.andThen(Deferred.succeed(started, undefined), Effect.never),
+                ),
               ),
             ],
             runs(cwd, [Effect.void]),
@@ -277,5 +306,43 @@ describe("the skills a plugin brings through pico/skills/roots", () => {
           expect.stringContaining("the skills of acme/hangs are left out"),
         ]);
       }),
+  );
+
+  it.effect(
+    "warns once about a missing folder a plugin hands over even when it is one of the user's own folders, over two requests, and lists the other skills",
+    () =>
+      Effect.gen(function* () {
+        const { dir, cwd, paths, H } = yield* places;
+        const notes = `${dir}/notes/skills`;
+        yield* skill(notes, "good", "name: good", "description: works");
+        const warnings: Array<string> = [];
+        const { bodies } = yield* withKernel(
+          paths,
+          [bringing("acme/notes", H, notes)],
+          runs(cwd, [Effect.void, Effect.void]),
+        ).pipe(Effect.provide(warningsInto(warnings)));
+        const listed = [part(`- good: works (${notes}/good/SKILL.md)`)];
+        expect(bodies.map(systemIn)).toStrictEqual([listed, listed]);
+        expect(warnings).toStrictEqual([
+          `skipped the skills folder ${H} of acme/notes: it does not exist or is not a folder`,
+        ]);
+      }),
+  );
+
+  it.effect("refuses a Windows-style path where pico does not run on Windows, with a warning", () =>
+    Effect.gen(function* () {
+      const { dir, cwd, paths } = yield* places;
+      const memo = `${dir}/memo/skills`;
+      yield* skill(memo, "m", "name: m", "description: memo m");
+      const warnings: Array<string> = [];
+      const { bodies } = yield* withKernel(
+        paths,
+        [bringing("acme/memo", memo), bringing("acme/win", "C:/skills")],
+        runs(cwd, [Effect.void]),
+      ).pipe(Effect.provide(warningsInto(warnings)));
+      expect(bodies.map(systemIn)).toStrictEqual([[part(`- m: memo m (${memo}/m/SKILL.md)`)]]);
+      expect(warnings).toStrictEqual([expect.stringContaining("acme/win")]);
+      expect(warnings[0]).toContain("pico/skills/roots");
+    }),
   );
 });

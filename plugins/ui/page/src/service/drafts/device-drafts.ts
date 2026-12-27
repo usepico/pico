@@ -40,69 +40,85 @@ const decodeModels = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ mod
 export const isEmpty = ({ start, text, images, messages }: Draft) =>
   start === null && text === "" && images.length === 0 && messages.length === 0;
 
-const over = (sql: SqlClient.SqlClient, pico: string) => ({
-  // Each draft that can be read, with the ids of its images whose bytes are here. Those the last window
-  // discarded leave the device first.
-  all: sql`
-    DELETE FROM device_drafts
-    WHERE pico = ${pico} AND CASE WHEN json_valid(draft) THEN draft ->> 'discarded' END
-  `.pipe(
-    Effect.catch((error) => Effect.logWarning("the discarded drafts could not be removed", error)),
-    Effect.andThen(sql`
-    SELECT session, draft, (
-      SELECT json_group_array(image) FROM device_draft_images AS images
-      WHERE images.pico = device_drafts.pico AND images.session = device_drafts.session
-    ) AS stored
-    FROM device_drafts WHERE pico = ${pico}
-  `),
-    Effect.flatMap((rows) => Effect.partition(rows, (row) => decodeRow(row))),
-    Effect.tap(([, unread]) =>
-      Effect.forEach(unread, (error) =>
-        Effect.logWarning("a stored draft could not be read", error),
-      ),
-    ),
-    Effect.map(([read]) =>
-      read.flatMap(({ session, draft: { discarded, ...draft }, stored }) =>
-        discarded === true ? [] : [{ draft: { session, ...draft }, stored }],
-      ),
-    ),
-  ),
+const over = (sql: SqlClient.SqlClient, pico: string) => {
   // The one statement that stores the draft as it is now.
-  save: ({ draft, discarded }: Held) =>
+  const save = ({ draft, discarded }: Held) =>
     isEmpty(draft)
       ? sql`DELETE FROM device_drafts WHERE pico = ${pico} AND session = ${draft.session}`
       : sql`
           INSERT INTO device_drafts (pico, session, draft)
           VALUES (${pico}, ${draft.session}, ${encodeDraft(discarded ? { ...draft, discarded } : draft)})
           ON CONFLICT (pico, session) DO UPDATE SET draft = excluded.draft
-        `,
-  // The page that goes adds an image again that a write under way may have added.
-  addImage: (session: SessionId, image: DraftImageId, type: string, bytes: Uint8Array) => sql`
+        `;
+  return {
+    save,
+    // Each draft that can be read, with the ids of its images whose bytes are here. Those the last window
+    // discarded leave the device first.
+    all: sql`
+    DELETE FROM device_drafts
+    WHERE pico = ${pico} AND CASE WHEN json_valid(draft) THEN draft ->> 'discarded' END
+  `.pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("the discarded drafts could not be removed", error),
+      ),
+      Effect.andThen(sql`
+    SELECT session, draft, (
+      SELECT json_group_array(image) FROM device_draft_images AS images
+      WHERE images.pico = device_drafts.pico AND images.session = device_drafts.session
+    ) AS stored
+    FROM device_drafts WHERE pico = ${pico}
+  `),
+      Effect.flatMap((rows) => Effect.partition(rows, (row) => decodeRow(row))),
+      Effect.tap(([, unread]) =>
+        Effect.forEach(unread, (error) =>
+          Effect.logWarning("a stored draft could not be read", error),
+        ),
+      ),
+      Effect.map(([read]) =>
+        read.flatMap(({ session, draft: { discarded, ...draft }, stored }) =>
+          discarded === true ? [] : [{ draft: { session, ...draft }, stored }],
+        ),
+      ),
+    ),
+    // The statements that move the stored draft of from, and its images, to the session of the draft and
+    // then store the draft as it is now; a page that goes between the two leaves the draft moved.
+    move: (from: SessionId, held: Held) => [
+      sql`
+      UPDATE device_drafts SET session = ${held.draft.session}, draft = ${encodeDraft(held.draft)}
+      WHERE pico = ${pico} AND session = ${from}
+    `,
+      save(held),
+    ],
+    // The page that goes adds an image again that a write under way may have added.
+    addImage: (session: SessionId, image: DraftImageId, type: string, bytes: Uint8Array) => sql`
     INSERT INTO device_draft_images (pico, session, image, type, bytes)
     VALUES (${pico}, ${session}, ${image}, ${type}, ${bytes})
     ON CONFLICT DO NOTHING
   `,
-  image: (session: SessionId, image: DraftImageId) =>
-    sql`
+    image: (session: SessionId, image: DraftImageId) =>
+      sql`
       SELECT type, bytes FROM device_draft_images
       WHERE pico = ${pico} AND session = ${session} AND image = ${image}
     `.pipe(
-      Effect.flatMap(decodeImages),
-      Effect.map(([row]) => (row === undefined ? null : new Blob([row.bytes], { type: row.type }))),
+        Effect.flatMap(decodeImages),
+        Effect.map(([row]) =>
+          row === undefined ? null : new Blob([row.bytes], { type: row.type }),
+        ),
+      ),
+    lastModel: sql`SELECT model FROM device_last_models WHERE pico = ${pico}`.pipe(
+      Effect.flatMap(decodeModels),
+      Effect.map(([row]) => row?.model ?? null),
     ),
-  lastModel: sql`SELECT model FROM device_last_models WHERE pico = ${pico}`.pipe(
-    Effect.flatMap(decodeModels),
-    Effect.map(([row]) => row?.model ?? null),
-  ),
-  saveModel: (model: ModelRef) => sql`
+    saveModel: (model: ModelRef) => sql`
     INSERT INTO device_last_models (pico, model) VALUES (${pico}, ${encodeModel(model)})
     ON CONFLICT (pico) DO UPDATE SET model = excluded.model
   `,
-  forget: (sessions: ReadonlyArray<SessionId>) => sql`
+    forget: (sessions: ReadonlyArray<SessionId>) => sql`
     DELETE FROM device_drafts
     WHERE pico = ${pico} AND session IN (SELECT value FROM json_each(${encodeSessions(sessions)}))
   `,
-});
+  };
+};
 
 // The drafts the device holds for one pico, with their images in rows of their own, so that storing a
 // text writes no image again.

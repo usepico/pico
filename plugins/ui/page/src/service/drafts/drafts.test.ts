@@ -196,6 +196,7 @@ describe("a change of a draft", () => {
         "discard",
         "discarded",
         "image",
+        "move",
         "of",
         "restore",
         "update",

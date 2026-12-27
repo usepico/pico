@@ -12,6 +12,7 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import type { ShownTabs } from "@usepico/ui/client";
+import { memoryDrafts } from "@usepico/ui/testing";
 import { type OpenRequest, type Plugin, Plugins, shownTabs } from "@usepico/ui-page/front-end";
 import { showStack } from "@usepico/ui-mobile/pages";
 import { StackStore } from "@usepico/ui-mobile/stack-store";
@@ -96,6 +97,7 @@ const show = Effect.gen(function* () {
   ).pipe(Effect.forkScoped);
   yield* showStack({ bar, pages, pair: () => {} }, requests, tabs).pipe(
     Effect.provideService(Plugins, Plugins.of({ plugins: Stream.make([workspaces, todo]) })),
+    Effect.provide(memoryDrafts()),
     Scope.provide(scope),
   );
   const shown = () => [...pages.querySelectorAll<HTMLElement>(".pico-tab")];

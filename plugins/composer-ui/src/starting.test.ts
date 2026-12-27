@@ -309,6 +309,85 @@ describe("the first message of a session pico does not have", () => {
   );
 });
 
+describe("the draft of a session that pico deleted before its first message got there", () => {
+  it.effect(
+    "is sent by one Retry as one message of a new session with its image, model and workspace, and the tab that showed it shows it, with nothing about a deletion",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* picoWith([newDraft(s, "hello")]);
+        yield* pico.unlist;
+        const { element, field } = yield* pico.window.show(s);
+        pick(element, [fileOf("a.png")]);
+        yield* settled(() => attached(element).length === 1);
+        yield* pico.cutAfter("create");
+        pressEnter(field, {});
+        yield* settled(() => unsent(element).length === 1);
+        yield* pico.remove(s);
+        click(element, '[aria-label="Unsent message"] button');
+        yield* settled(() => pico.sent.length === 1);
+        yield* idle;
+        const [fresh] = [...pico.sessions.keys()];
+        expect([...pico.sessions.keys()]).toHaveLength(1);
+        expect(fresh).not.toBe(s);
+        expect(pico.sessions.get(fresh ?? s)).toStrictEqual({ workspace: p, model: fable });
+        expect(pico.sent).toMatchObject([
+          { session: fresh, text: "hello", images: [{ session: fresh }] },
+        ]);
+        expect(pico.calls.filter((call) => call === "send")).toHaveLength(1);
+        expect(yield* pico.drafts.of(s)).toMatchObject({
+          session: fresh,
+          start: null,
+          messages: [],
+        });
+        expect(unsent(element)).toStrictEqual([]);
+        expect(element.textContent?.toLowerCase()).not.toMatch(/delet|new session/u);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "moves once for Retry and Enter together, and sends every message of the draft once, in order, to the new session",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* picoWith([newDraft(s, "first")]);
+        yield* pico.remove(s);
+        const { element, field } = yield* pico.window.show(s);
+        const open = yield* pico.hold("open");
+        pressEnter(field, {});
+        typeInto(field, "second");
+        pressEnter(field, {});
+        yield* settled(() => pico.calls.length === 1);
+        yield* open;
+        yield* settled(() => pico.sent.length === 2);
+        yield* idle;
+        expect(pico.sent.map(({ text }) => text)).toStrictEqual(["first", "second"]);
+        expect(new Set(pico.sent.map((input) => input.session)).size).toBe(1);
+        expect(pico.sent[0]?.session).not.toBe(s);
+        expect([...pico.sessions.keys()]).toStrictEqual([pico.sent[0]?.session]);
+        expect(unsent(element)).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("is not sent, and keeps its id, when pico lists no session for it", () =>
+    Effect.gen(function* () {
+      const id = InputId.make("01KDVDNAZ9GMVY4WD7SY5WV001");
+      const pico = yield* picoWith([
+        {
+          ...newDraft(s, ""),
+          messages: [{ id, text: "hello", images: [], state: DraftMessageState.Interrupted() }],
+        },
+      ]);
+      yield* pico.remove(s);
+      yield* pico.window.show(s);
+      pico.sessions.set(s, { workspace: p, model: opus });
+      yield* pico.list(s);
+      yield* settled(() => pico.calls.length > 0);
+      yield* idle;
+      expect(pico.sent).toStrictEqual([]);
+      expect((yield* pico.drafts.of(s)).session).toBe(s);
+    }).pipe(Effect.scoped),
+  );
+});
+
 it.effect("a message field asks for the focus only while pico does not have the session", () =>
   Effect.gen(function* () {
     const pico = yield* picoWith([newDraft(s, "hello")]);

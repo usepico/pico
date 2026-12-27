@@ -488,7 +488,7 @@ describe("a device database that fails", () => {
   );
 
   it.effect(
-    "to remove a deleted session shows it as deleted all the same, also when it is opened again while pico/server is away, and removes it on the next connection, after which its id can be used again",
+    "to remove a deleted session shows it as deleted all the same, also when it is opened again while pico/server is away, and removes it on the next connection",
     () =>
       Effect.gen(function* () {
         const pico = yield* makePico;
@@ -522,12 +522,6 @@ describe("a device database that fails", () => {
         yield* until("gone again", () => window.received("gone").length > 1);
         yield* quiet;
         expect(yield* sessions).toStrictEqual([]);
-
-        yield* pico.create(s1);
-        yield* pico.write(s1, note("anew"));
-        const anew = yield* window.read(window.entries.of(s1));
-        yield* until("the new session", () => anew.seen.length > 0);
-        expect(anew.seen[0]?.map(({ data }) => data)).toStrictEqual(["anew"]);
       }).pipe(Effect.scoped),
     30_000,
   );

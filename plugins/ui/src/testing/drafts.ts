@@ -5,7 +5,7 @@ import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
 import type { ModelRef } from "@usepico/models/api";
 import type { SessionId } from "@usepico/transcript/api";
-import { type Draft, DraftImageId, Drafts, isBlank, isSending } from "@usepico/ui/client";
+import { type Draft, DraftImageId, Drafts, headOf, isBlank, isSending } from "@usepico/ui/client";
 
 // The drafts of a window without a device: they start with those given and end with the layer.
 export const memoryDrafts = (given: ReadonlyArray<Draft> = []) =>
@@ -18,8 +18,11 @@ export const memoryDrafts = (given: ReadonlyArray<Draft> = []) =>
       let last: ModelRef | null = null;
       const shown = yield* PubSub.unbounded<ReadonlyArray<Draft>>({ replay: 1 });
       const taken = yield* PubSub.unbounded<ReadonlyArray<Draft>>({ replay: 1 });
-      const draftOf = (session: SessionId): Draft =>
-        drafts.get(session) ?? { session, start: null, text: "", images: [], messages: [] };
+      const headId = (session: SessionId) => headOf([...drafts.values()], session);
+      const draftOf = (given: SessionId): Draft => {
+        const session = headId(given);
+        return drafts.get(session) ?? { session, start: null, text: "", images: [], messages: [] };
+      };
       const show = () => {
         PubSub.publishUnsafe(
           shown,
@@ -30,7 +33,8 @@ export const memoryDrafts = (given: ReadonlyArray<Draft> = []) =>
         PubSub.publishUnsafe(taken, [...discarded.values()]);
       };
       show();
-      const update = (session: SessionId, change: (draft: Draft) => Draft) => {
+      const update = (given: SessionId, change: (draft: Draft) => Draft) => {
+        const session = headId(given);
         if (discarded.has(session)) return draftOf(session);
         const draft = { ...change(draftOf(session)), session };
         drafts.set(session, draft);
@@ -62,6 +66,16 @@ export const memoryDrafts = (given: ReadonlyArray<Draft> = []) =>
           Effect.sync(() =>
             update(session, (draft) => ({ ...draft, start: { workspace, model: last } })),
           ),
+        move: (from, to) =>
+          Effect.sync(() => {
+            const head = headId(from);
+            const draft = drafts.get(head);
+            if (head !== from || draft === undefined) return head;
+            drafts.delete(from);
+            drafts.set(to, { ...draft, session: to, from });
+            show();
+            return to;
+          }),
         chose: (model) => Effect.sync(() => void (last = model)),
         discard: (session) =>
           Effect.sync(() => {

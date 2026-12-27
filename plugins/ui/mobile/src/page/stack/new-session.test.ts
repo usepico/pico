@@ -133,6 +133,7 @@ const phone = Effect.gen(function* () {
   document.body.replaceChildren(bar, pages);
   yield* showStack({ bar, pages, pair: () => {} }, requests, tabs).pipe(
     Effect.provideService(Plugins, Plugins.of({ plugins: Stream.make(plugins) })),
+    Effect.provideContext(drafts),
   );
   const button = (label: string) =>
     [...document.querySelectorAll("button")].find(

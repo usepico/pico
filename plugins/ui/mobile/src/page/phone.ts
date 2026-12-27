@@ -6,6 +6,7 @@ import * as Query from "effect/ui/Query";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import { Theme } from "@usepico/ui/client";
 import {
+  DraftsLive,
   type DeviceStore,
   type ImportBundle,
   type OpenRequest,
@@ -43,14 +44,17 @@ const front = (
       Layer.mergeAll(
         BrowserHost.mount(Status, {}, elementById("status")),
         Layer.effectDiscard(
-          showStack(
-            {
-              bar: elementById("bar"),
-              pages: elementById("pages"),
-              pair: () => Effect.runFork(askPairing(asked, null)),
-            },
-            requests,
-            tabs,
+          Effect.provide(
+            showStack(
+              {
+                bar: elementById("bar"),
+                pages: elementById("pages"),
+                pair: () => Effect.runFork(askPairing(asked, null)),
+              },
+              requests,
+              tabs,
+            ),
+            DraftsLive,
           ),
         ),
         Layer.effectDiscard(showTheme(document.documentElement, written)),

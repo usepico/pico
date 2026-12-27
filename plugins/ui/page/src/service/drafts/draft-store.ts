@@ -17,6 +17,7 @@ import {
   DraftImageId,
   DraftMessageState,
   type Drafts,
+  headOf,
   isBlank,
   isSending,
 } from "@usepico/ui/client";
@@ -67,6 +68,8 @@ export class DraftStore extends Context.Service<
   Context.Service.Shape<typeof Drafts> & {
     // Waits until the session is no longer one that only this device knows, by a start or as discarded.
     readonly started: (session: SessionId) => Effect.Effect<void>;
+    // The id the draft of a session has now, as Drafts.move gave it.
+    readonly head: (session: SessionId) => Effect.Effect<SessionId>;
     // Removes the drafts of sessions pico deleted.
     readonly forget: (sessions: ReadonlyArray<SessionId>) => Effect.Effect<void, SqlError.SqlError>;
     // Ends once each draft and image was written, those that failed before included, and the model
@@ -93,9 +96,16 @@ export class DraftStore extends Context.Service<
         let lastModel = yield* Effect.catch(table.lastModel, (error) =>
           Effect.as(Effect.logWarning("the last chosen model could not be read", error), null),
         );
-        const isDiscarded = (session: SessionId) => held.get(session)?.discarded === true;
-        const draftOf = (session: SessionId) =>
-          (isDiscarded(session) ? undefined : held.get(session)?.draft) ?? emptyOf(session);
+        const resolve = (session: SessionId) =>
+          headOf(
+            [...held.values()].map(({ draft }) => draft),
+            session,
+          );
+        const isDiscarded = (given: SessionId) => held.get(resolve(given))?.discarded === true;
+        const draftOf = (given: SessionId) => {
+          const session = resolve(given);
+          return (isDiscarded(session) ? undefined : held.get(session)?.draft) ?? emptyOf(session);
+        };
         const draftsThat = (discarded: boolean) =>
           [...held.values()].flatMap((each) => (each.discarded === discarded ? [each.draft] : []));
         // A slow reader gets the newest drafts, not each state before them.
@@ -108,6 +118,8 @@ export class DraftStore extends Context.Service<
         // Every draft, and the model chosen last, that the database does not hold yet as they are now, also
         // after a write that failed.
         const unwritten = new Map<SessionId, Held>();
+        // The id each unwritten draft that was moved had when the database last held it.
+        const unmoved = new Map<SessionId, SessionId>();
         let unwrittenModel: { readonly model: ModelRef } | undefined;
         // The images whose bytes the database does not hold yet, each read as soon as it is attached: a
         // page that goes has no time to read one.
@@ -122,19 +134,24 @@ export class DraftStore extends Context.Service<
         const texts = () => {
           const chosen = unwrittenModel;
           return [
-            ...[...unwritten].map(([session, each]) => ({
-              key: each,
-              statement: table.save(each),
-              stored: () => {
-                if (unwritten.get(session) === each) unwritten.delete(session);
-              },
-            })),
+            ...[...unwritten].map(([session, each]) => {
+              const from = unmoved.get(session);
+              return {
+                key: each,
+                statements: from === undefined ? [table.save(each)] : table.move(from, each),
+                stored: () => {
+                  if (unwritten.get(session) !== each) return;
+                  unwritten.delete(session);
+                  unmoved.delete(session);
+                },
+              };
+            }),
             ...(chosen === undefined
               ? []
               : [
                   {
                     key: chosen,
-                    statement: table.saveModel(chosen.model),
+                    statements: [table.saveModel(chosen.model)],
                     stored: () => {
                       if (unwrittenModel === chosen) unwrittenModel = undefined;
                     },
@@ -150,7 +167,7 @@ export class DraftStore extends Context.Service<
                   {
                     key: id,
                     session,
-                    statement: table.addImage(session, id, file.type, read.value),
+                    statements: [table.addImage(session, id, file.type, read.value)],
                     stored: () => void files.delete(id),
                   },
                 ]
@@ -181,7 +198,9 @@ export class DraftStore extends Context.Service<
                 .filter(({ session, bytes }) => !bytes.pollUnsafe() && !unwritten.has(session))
                 .map(({ bytes }) => bytes);
             tried.add(next.key);
-            yield* next.statement.pipe(
+            yield* Effect.forEach(next.statements, (statement) => statement, {
+              discard: true,
+            }).pipe(
               Effect.andThen(Effect.sync(next.stored)),
               Effect.catchCause((cause) => Effect.logWarning("a draft could not be stored", cause)),
             );
@@ -193,7 +212,9 @@ export class DraftStore extends Context.Service<
           yield* Fiber.awaitAll(reads);
           yield* written;
         });
-        yield* leaving.run(() => [...texts(), ...readImages()].map(({ statement }) => statement));
+        yield* leaving.run(() =>
+          [...texts(), ...readImages()].flatMap(({ statements }) => statements),
+        );
 
         const hold = (each: Held) => {
           const { session } = each.draft;
@@ -211,7 +232,7 @@ export class DraftStore extends Context.Service<
           Effect.suspend(() => {
             const before = draftOf(session);
             if (isDiscarded(session)) return Effect.succeed(before);
-            const draft = { ...to(before), session };
+            const draft = { ...to(before), session: before.session };
             const named = new Set(imagesOf(draft).map(({ id }) => id));
             for (const { id } of imagesOf(before)) if (!named.has(id)) files.delete(id);
             return Effect.as(hold({ draft, discarded: false }), draft);
@@ -262,12 +283,31 @@ export class DraftStore extends Context.Service<
               const image = files.get(id);
               return image !== undefined
                 ? Effect.succeed(image.file)
-                : Effect.catch(table.image(session, id), (error) =>
+                : Effect.catch(table.image(resolve(session), id), (error) =>
                     Effect.as(
                       Effect.logWarning("an image of a draft could not be read", error),
                       null,
                     ),
                   );
+            }),
+          move: (from, to) =>
+            Effect.gen(function* () {
+              const each = held.get(from);
+              if (resolve(from) !== from || each === undefined || each.discarded)
+                return resolve(from);
+              const moved = { draft: { ...each.draft, session: to, from }, discarded: false };
+              held.delete(from);
+              held.set(to, moved);
+              unwritten.delete(from);
+              unwritten.set(to, moved);
+              unmoved.set(to, unmoved.get(from) ?? from);
+              unmoved.delete(from);
+              for (const [id, image] of files)
+                if (image.session === from) files.set(id, { ...image, session: to });
+              Queue.offerUnsafe(writes, write);
+              yield* show;
+              yield* written;
+              return to;
             }),
           begin: (session, workspace) =>
             change(session, (draft) => ({ ...draft, start: { workspace, model: lastModel } })),
@@ -298,10 +338,11 @@ export class DraftStore extends Context.Service<
           discarded: Stream.fromPubSub(taken),
           started: (session) =>
             Stream.fromPubSub(shown).pipe(
-              Stream.filter(() => (held.get(session)?.draft.start ?? null) === null),
+              Stream.filter(() => (held.get(resolve(session))?.draft.start ?? null) === null),
               Stream.runHead,
               Effect.asVoid,
             ),
+          head: (session) => Effect.sync(() => resolve(session)),
           forget,
           written,
         });

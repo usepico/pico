@@ -47,8 +47,16 @@ export const Draft = Schema.Struct({
   images: Schema.Array(DraftImage),
   // Sent from the field, in the order of sending, and not known to be in the session.
   messages: Schema.Array(DraftMessage),
+  // The id the draft had before pico refused it as a deleted session's, set by Drafts.move.
+  from: Schema.optionalKey(SessionId),
 });
 export type Draft = typeof Draft.Type;
+
+// The id a session's draft has now: the one that holds it in from, followed along each move.
+export const headOf = (drafts: ReadonlyArray<Draft>, session: SessionId): SessionId => {
+  const next = drafts.find((draft) => draft.from === session);
+  return next === undefined ? session : headOf(drafts, next.session);
+};
 
 // Whether the user has put nothing in it yet; spaces alone are nothing.
 export const isBlank = ({ text, images, messages }: Draft) =>
@@ -99,6 +107,11 @@ export class Drafts extends Context.Service<
     // Gives a session pico does not have, by a ULID you choose, a draft with a start, whose model is the
     // one last chosen on this device.
     readonly begin: (session: SessionId, workspace: WorkspaceId) => Effect.Effect<Draft>;
+    // Gives the draft of from the id to, one write on the device that also moves its images, for when
+    // pico/loop/create or pico/workspaces/open refuses from as a deleted session's. Answers the id the
+    // draft has after it: to, or the id an earlier move gave, so that every message of the draft moves
+    // once. Until the draft is gone, of, update, attach, image and discard take from for its draft.
+    readonly move: (from: SessionId, to: SessionId) => Effect.Effect<SessionId>;
     // Tells which model the user chose, in a draft or in a session.
     readonly chose: (model: ModelRef) => Effect.Effect<void>;
     // Takes away a draft with a start, unless a message of it is on its way, and answers whether restore

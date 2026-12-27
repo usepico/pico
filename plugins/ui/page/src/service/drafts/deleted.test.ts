@@ -122,7 +122,7 @@ describe("the draft of a deleted session", () => {
   );
 
   it.effect(
-    "stays away when a message of it fails after the deletion, and its id can have a draft again once pico has a session with it",
+    "stays away when a message of it fails after the deletion",
     () =>
       Effect.gen(function* () {
         const { pico, open, drafts, sessions } = yield* device;
@@ -154,12 +154,6 @@ describe("the draft of a deleted session", () => {
         const empty = { session: s1, start: null, text: "", images: [], messages: [] };
         expect([yield* window.drafts.of(s1), composer.shown(s1)]).toStrictEqual([empty, empty]);
         expect([yield* drafts, yield* sessions]).toStrictEqual([[], []]);
-
-        yield* one.leave;
-        yield* pico.create(s1);
-        yield* composer.type(s1, "again");
-        expect(yield* holds(drafts, 1)).toStrictEqual([s1]);
-        expect(composer.shown(s1).text).toBe("again");
       }).pipe(Effect.scoped),
     30_000,
   );

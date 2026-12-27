@@ -9,6 +9,7 @@ export {
   type DraftStart,
   type DraftTitle,
   draftTitle,
+  headOf,
   isBlank,
   isSending,
 } from "./drafts.ts";

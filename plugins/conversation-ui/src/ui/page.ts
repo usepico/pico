@@ -4,7 +4,7 @@ import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
 import * as UiSchema from "effect/ui/UiSchema";
 import { SessionId } from "@usepico/transcript/api";
-import { type Draft, Drafts, isSending } from "@usepico/ui/client";
+import { type Draft, Drafts, headOf, isSending } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
 
 // What a conversation shows above its message field.
@@ -26,7 +26,8 @@ export const pageOf = (
   drafts: ReadonlyArray<Draft>,
   discarded: ReadonlyArray<Draft>,
 ): Page => {
-  const draft = drafts.find((each) => each.session === session);
+  const head = headOf(drafts, session);
+  const draft = drafts.find((each) => each.session === head);
   if (draft === undefined && discarded.some((each) => each.session === session))
     return Page.Discarded();
   if (draft === undefined || draft.start === null) return Page.Session();

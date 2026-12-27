@@ -4,10 +4,11 @@ import type * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
-import type { ShownTabs } from "@usepico/ui/client";
+import { Drafts, type ShownTabs } from "@usepico/ui/client";
 import { type OpenRequest, type Plugin, Plugins, tellTabs } from "@usepico/ui-page/front-end";
 import { makeMenu, offersOf } from "@usepico/ui-page/menu";
 import { makeTabRoots } from "@usepico/ui-page/roots";
+import { followed } from "@usepico/ui-page/tab";
 import { makeTabTitles } from "@usepico/ui-page/titles";
 import { StackStore } from "../service/stack-store.ts";
 import { makeBar } from "./bar.ts";
@@ -44,6 +45,7 @@ export const showStack = (
   Effect.gen(function* () {
     const roots = yield* makeTabRoots;
     const store = yield* StackStore;
+    const drafts = yield* Drafts;
     const { plugins } = yield* Plugins;
     const run = yield* FiberSet.makeRuntime<never, unknown, never>();
     const slide = makeSlide();
@@ -208,6 +210,31 @@ export const showStack = (
     yield* Effect.forkScoped(
       Effect.forever(
         Effect.flatMap(Queue.take(requests), (request) => Effect.sync(() => open(request))),
+      ),
+    );
+    // A page of a draft that moved to another id shows the draft at its new id, also when the app was
+    // closed between the move and the write of the stack.
+    yield* Effect.forkScoped(
+      Stream.runForEach(drafts.all, (all) =>
+        Effect.gen(function* () {
+          for (const { session, from } of all) {
+            if (from === undefined) continue;
+            const pages = stack.map((page) => ({ page, tab: followed(page.tab, from, session) }));
+            if (pages.every(({ tab }) => tab === undefined)) continue;
+            const [first, ...rest] = pages.map(({ page, tab }) =>
+              tab === undefined ? page : { id: page.id, tab },
+            );
+            if (first === undefined) continue;
+            stack = [first, ...rest];
+            for (const { page, tab } of pages) {
+              if (tab === undefined) continue;
+              tabTitles.show(page.id, tab);
+              yield* roots.show(page.id, tab);
+            }
+            store.save(stack.slice(1).map(({ tab }) => tab));
+            tell();
+          }
+        }),
       ),
     );
     const showOffer = ({ plugins, openers }: Parameters<typeof menu.update>[0]) =>

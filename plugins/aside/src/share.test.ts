@@ -4,7 +4,9 @@ import * as Fiber from "effect/Fiber";
 import {
   asides,
   call,
+  completions,
   failureOf,
+  fable,
   readAll,
   render,
   replyWith,
@@ -64,14 +66,13 @@ describe("pico/aside/share", () => {
             note: "room 4",
             text: message,
             input: output._tag === "Shared" ? output.input : undefined,
-            usage: { input: 10, output: 5, cacheRead: 3, cacheWrite: 1 },
           });
         }),
       ),
   );
 
   it.effect(
-    "refuses the tool calls of the share's reply, sends the text of the next, and records the usage of both calls",
+    "refuses the tool calls of the share's reply, sends the text of the next, and records the usage of both calls in completion entries, not in its own",
     () =>
       withKernel((kit) =>
         Effect.gen(function* () {
@@ -83,10 +84,14 @@ describe("pico/aside/share", () => {
           yield* kit.answer(text("ok"));
           expect(yield* Fiber.join(sharing)).toMatchObject({ _tag: "Shared", text: message });
           expect(kit.ran).toStrictEqual([]);
-          expect(asides(yield* readAll(S1)).at(-1)).toMatchObject({
-            _tag: "Shared",
-            usage: { input: 20, output: 10, cacheRead: 6, cacheWrite: 2 },
-          });
+          expect(asides(yield* readAll(S1)).at(-1)).not.toHaveProperty("usage");
+          expect(completions(yield* readAll(S1)).slice(-2)).toStrictEqual(
+            Array.from({ length: 2 }, () => ({
+              purpose: "aside",
+              model: fable,
+              usage: { input: 10, output: 5, cacheRead: 3, cacheWrite: 1 },
+            })),
+          );
         }),
       ),
   );

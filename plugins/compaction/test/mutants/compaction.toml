@@ -3,8 +3,8 @@ select = ['plugins/compaction/**', '!plugins/compaction/test/mutants/**']
 [[mutant]]
 id = 'compaction: the summary request leaves out the rendered messages'
 file = 'plugins/compaction/src/compact.ts'
-find = 'const messages = [...rendered.messages, userMessage(summarizeText)];'
-replace = 'const messages = [userMessage(summarizeText)];'
+find = 'messages: [...rendered.messages, userMessage(summarizeText)],'
+replace = 'messages: [userMessage(summarizeText)],'
 catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summary beside the run: the run's next request goes out unchanged" }
 
 [[mutant]]
@@ -62,8 +62,8 @@ catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summ
 [[mutant]]
 id = "compaction: the compaction entry's upTo is not the render's through"
 file = 'plugins/compaction/src/compact.ts'
-find = '      { upTo: rendered.through, summary, usage },'
-replace = '      { upTo: Seq.make(rendered.through - 1), summary, usage },'
+find = '{ upTo: rendered.through, summary }'
+replace = '{ upTo: Seq.make(rendered.through - 1), summary }'
 catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summary beside the run: the run's next request goes out unchanged" }
 
 [[mutant]]
@@ -219,7 +219,7 @@ find = '''
       return yield* ActionFailed.failed("the model wrote no summary, so nothing was written");
 '''
 replace = ''
-catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'fails and writes nothing when the model call fails or its reply holds no text' }
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'fails and writes no compaction when the model call fails or its reply holds no text, and the completion entries hold the error and the tokens the blank summary used' }
 
 [[mutant]]
 id = 'compaction: two summaries of a session run at once'
@@ -241,34 +241,6 @@ file = 'plugins/compaction/src/index.ts'
 find = ': Effect.asVoid(jobs.start(session, inBackground(auto(session, model, found))));'
 replace = ': Effect.asVoid(jobs.start(session, auto(session, model, found)));'
 catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'starts a summary at the next render of the session' }
-
-[[mutant]]
-id = 'compaction: a tool call in the summary is not refused'
-file = 'plugins/compaction/src/compact.ts'
-find = '''
-    const last =
-      callsOf(first.content).length === 0
-        ? first
-        : yield* reply(rendered, [...messages, ...refused(first)]);
-'''
-replace = '''
-    const last = first;
-'''
-catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'with a tool call runs no tool' }
-
-[[mutant]]
-id = 'compaction: the refused call gets no failed result'
-file = 'plugins/compaction/src/prompt.ts'
-find = '    failed: true,'
-replace = '    failed: false,'
-catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'with a tool call runs no tool' }
-
-[[mutant]]
-id = "compaction: the usage leaves out the refused call's"
-file = 'plugins/compaction/src/compact.ts'
-find = 'return { summary, usage: last === first ? first.usage : addUsage(first.usage, last.usage) };'
-replace = 'return { summary, usage: last.usage };'
-catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'with a tool call runs no tool' }
 
 [[mutant]]
 id = 'compaction: compact on a session with no reply calls the model'
@@ -425,3 +397,30 @@ file = 'plugins/compaction/src/collapse.ts'
 find = 'data: { from, text: summaryText(summary) }'
 replace = 'data: { ...entry.data, from, text: summaryText(summary) }'
 catcher = { test = 'plugins/compaction/src/compact.test.ts', title = "summarizes a session whose only message is an image without a text, and the next run's request sends the summary in place of the image" }
+[[mutant]]
+id = 'compaction: the summary request is sent for another purpose'
+file = 'plugins/compaction/src/compact.ts'
+find = 'purpose: "compaction",'
+replace = 'purpose: "summary",'
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'fails and writes no compaction when the model call fails or its reply holds no text, and the completion entries hold the error and the tokens the blank summary used' }
+
+[[mutant]]
+id = 'compaction: the compaction entry holds the usage of the summary request'
+file = 'plugins/compaction/src/compact.ts'
+find = '{ upTo: rendered.through, summary }'
+replace = '{ upTo: rendered.through, summary, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summary beside the run: the run's next request goes out unchanged, the summary request is the render with one user message asking for the summary, and the compaction entry holds the render's through and the summary" }
+
+[[mutant]]
+id = 'compaction: the refusal does not say that tools are not available'
+file = 'plugins/compaction/src/prompt.ts'
+find = 'Tools are not available while you write the summary, so this call did not run.'
+replace = 'This call did not run.'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'with a tool call runs no tool' }
+
+[[mutant]]
+id = 'compaction: the plugin does not require pico/completion'
+file = 'plugins/compaction/src/index.ts'
+find = 'requires: [CompletionApi, LoopApi, ModelsApi, TranscriptApi],'
+replace = 'requires: [LoopApi, ModelsApi, TranscriptApi],'
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'fails and writes no compaction when the model call fails or its reply holds no text, and the completion entries hold the error and the tokens the blank summary used' }

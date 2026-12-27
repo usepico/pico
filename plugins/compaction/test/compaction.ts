@@ -4,6 +4,7 @@
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { compaction } from "@usepico/compaction";
+import { completion } from "@usepico/completion";
 import { CompactionApi } from "@usepico/compaction/api";
 import { type Script, tempDir, withKernel as boot } from "@usepico/kernel/testing";
 import {
@@ -39,7 +40,7 @@ import { rewind } from "@usepico/rewind";
 import { transcript } from "@usepico/transcript";
 import { type Entry, type Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 
-export { type HeldRequest, type ReplyInput } from "@usepico/models/testing";
+export { fable, type HeldRequest, type ReplyInput } from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S9 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T9");
@@ -88,6 +89,9 @@ export const readAll = (session: SessionId = S1) => readSession(session);
 
 export const compactions = (entries: ReadonlyArray<Entry>) =>
   entries.filter(({ kind }) => kind === "compaction");
+
+export const completions = (entries: ReadonlyArray<Entry>) =>
+  entries.filter(({ kind }) => kind === "completion").map(({ data }) => data);
 
 // Waits, without polling, until the session has count run-end entries.
 export const untilRunEnds = (count: number, session: SessionId = S1) =>
@@ -250,6 +254,7 @@ export const withKernel = <A>(script: (kit: Kit) => Script<A>, options: Options 
         ["transcript", transcript],
         ["models", windowed],
         ["loop", loop],
+        ["completion", completion],
         ["compaction", compaction],
         ["rewind", rewind],
       ],

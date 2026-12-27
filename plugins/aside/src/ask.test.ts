@@ -10,6 +10,7 @@ import {
   failureOf,
   ask,
   asides,
+  completions,
   call,
   fable,
   lpstat,
@@ -35,7 +36,7 @@ const answered = <A extends { readonly _tag: string }>(output: A) =>
 
 describe("pico/aside/ask", () => {
   it.effect(
-    "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer, render's through and the reply's usage",
+    "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer and render's through, and one completion entry with the reply's usage",
     () =>
       withKernel((kit) =>
         Effect.gen(function* () {
@@ -72,9 +73,13 @@ describe("pico/aside/ask", () => {
               question: "which printer is it?",
               answer: "the one in room 4",
               through: rendered.through,
-              usage: { input: 10, output: 5, cacheRead: 3, cacheWrite: 1 },
             },
           ]);
+          expect(completions(yield* readAll(S1)).at(-1)).toStrictEqual({
+            purpose: "aside",
+            model: fable,
+            usage: { input: 10, output: 5, cacheRead: 3, cacheWrite: 1 },
+          });
         }),
       ),
   );
@@ -138,7 +143,6 @@ describe("pico/aside/ask", () => {
             question: `q${nth}`,
             answer: `a${nth}`,
             through: Seq.make(1),
-            usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
           },
         });
         yield* Actions.call(TranscriptApi.actions.write, {
@@ -220,8 +224,15 @@ describe("pico/aside/ask", () => {
             _tag: "Asked",
             question: "how many jobs wait?",
             answer: "fine",
-            usage: { input: 20, output: 10, cacheRead: 6, cacheWrite: 2 },
           });
+          expect(stored).not.toHaveProperty("usage");
+          expect(completions(yield* readAll(S1))).toStrictEqual(
+            Array.from({ length: 2 }, () => ({
+              purpose: "aside",
+              model: fable,
+              usage: { input: 10, output: 5, cacheRead: 3, cacheWrite: 1 },
+            })),
+          );
           const followUp = yield* Effect.forkChild(ask("and now?", thread));
           const request = yield* kit.answer(replyWith([call("toolu_one")]));
           yield* kit.answer(replyWith([call("toolu_two")]));
@@ -305,7 +316,6 @@ describe("pico/aside/ask", () => {
             thread,
             text: "use room 4",
             input: shared._tag === "Shared" ? shared.input : undefined,
-            usage: { input: 10, output: 5, cacheRead: 3, cacheWrite: 1 },
           });
         }),
       ),

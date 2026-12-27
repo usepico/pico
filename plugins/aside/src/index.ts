@@ -1,12 +1,13 @@
 import * as Effect from "effect/Effect";
 import { ActionFailed, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { InputId, LoopApi } from "@usepico/loop/api";
-import { addUsage, callsOf, type Message, ModelsApi, textOf } from "@usepico/models/api";
+import { CompletionApi, runRefusingTools } from "@usepico/completion/api";
+import { textOf } from "@usepico/models/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { newUlid } from "@usepico/ulid";
 import { AsideApi } from "./api.ts";
 import { type AsideEntry, asideKind } from "./entry.ts";
-import { askText, exchangeMessages, refused, shareText, userMessage } from "./prompt.ts";
+import { askText, exchangeMessages, refusalText, shareText, userMessage } from "./prompt.ts";
 import { exchangesOf } from "./thread.ts";
 import { ThreadId } from "./thread-id.ts";
 import { sessionWork } from "./session-work.ts";
@@ -14,37 +15,28 @@ import { threadLocks } from "./thread-lock.ts";
 
 type Rendered = Exclude<typeof LoopApi.actions.render.output.Type, { readonly _tag: "NoSession" }>;
 
-const reply = (rendered: Rendered, messages: ReadonlyArray<Message>) =>
-  Effect.gen(function* () {
-    const answer = yield* Actions.call(ModelsApi.actions.reply, {
-      model: rendered.model,
-      system: rendered.system,
-      tools: rendered.tools,
-      messages,
-      cacheKey: rendered.cacheKey,
-    });
-    if (answer._tag === "Error")
-      return yield* ActionFailed.failed(`the model call failed: ${answer.error.message}`);
-    return answer;
-  });
-
 const converse = (
+  session: SessionId,
   rendered: Rendered,
   exchanges: Parameters<typeof exchangeMessages>[1],
   last: string,
 ) =>
-  Effect.gen(function* () {
-    const messages = [
-      ...rendered.messages,
-      ...exchangeMessages(rendered.model, exchanges),
-      userMessage(last),
-    ];
-    const first = yield* reply(rendered, messages);
-    if (callsOf(first.content).length === 0)
-      return { text: textOf(first.content), usage: first.usage };
-    const second = yield* reply(rendered, [...messages, ...refused(first)]);
-    return { text: textOf(second.content), usage: addUsage(first.usage, second.usage) };
-  });
+  runRefusingTools(
+    {
+      session,
+      purpose: "aside",
+      model: rendered.model,
+      system: rendered.system,
+      tools: rendered.tools,
+      messages: [
+        ...rendered.messages,
+        ...exchangeMessages(rendered.model, exchanges),
+        userMessage(last),
+      ],
+      cacheKey: rendered.cacheKey,
+    },
+    refusalText,
+  );
 
 const write = (session: SessionId, aside: AsideEntry) =>
   Actions.call(TranscriptApi.actions.write, {
@@ -58,7 +50,7 @@ const noSessionOrThread = (session: SessionId) =>
   );
 
 export const aside = Plugin.define(AsideApi, {
-  requires: [LoopApi, ModelsApi, TranscriptApi],
+  requires: [CompletionApi, LoopApi, TranscriptApi],
   setup: () =>
     Effect.gen(function* () {
       const alone = threadLocks();
@@ -87,14 +79,15 @@ export const aside = Plugin.define(AsideApi, {
                     return yield* noSessionOrThread(session);
                   const rendered = yield* Actions.call(LoopApi.actions.render, { session });
                   if ("_tag" in rendered) return rendered;
-                  const { text, usage } = yield* converse(rendered, exchanges, askText(question));
+                  const answer = yield* converse(session, rendered, exchanges, askText(question));
+                  if (answer._tag === "NoSession") return answer;
+                  const text = textOf(answer.content);
                   const written = yield* write(session, {
                     _tag: "Asked",
                     thread,
                     question,
                     answer: text,
                     through: rendered.through,
-                    usage,
                   });
                   if (written._tag === "NoSession") return written;
                   return { _tag: "Answered", thread, answer: text } as const;
@@ -112,7 +105,9 @@ export const aside = Plugin.define(AsideApi, {
                 if (exchanges.length === 0) return yield* noSessionOrThread(session);
                 const rendered = yield* Actions.call(LoopApi.actions.render, { session });
                 if ("_tag" in rendered) return rendered;
-                const { text, usage } = yield* converse(rendered, exchanges, shareText(note));
+                const answer = yield* converse(session, rendered, exchanges, shareText(note));
+                if (answer._tag === "NoSession") return answer;
+                const text = textOf(answer.content);
                 if (text === "")
                   return yield* ActionFailed.failed(
                     "the model wrote no message to share, so nothing was sent",
@@ -128,7 +123,6 @@ export const aside = Plugin.define(AsideApi, {
                   ...(note === undefined ? {} : { note }),
                   text,
                   input,
-                  usage,
                 });
                 if (written._tag === "NoSession") return written;
                 return { _tag: "Shared", text, input } as const;

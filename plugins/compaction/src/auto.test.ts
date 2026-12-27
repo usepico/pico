@@ -10,7 +10,9 @@ import {
   calling,
   compact,
   compactions,
+  completions,
   create,
+  fable,
   failure,
   filled,
   type HeldRequest,
@@ -139,6 +141,10 @@ describe("a reply that filled more than 75% of the model's context window", () =
           expect(marker?.data).toStrictEqual({
             upTo: rendered.through,
             summary: "SUMMARY-1",
+          });
+          expect(completions(yield* readAll()).at(-1)).toStrictEqual({
+            purpose: "compaction",
+            model: fable,
             usage: filled(0.05),
           });
         }),
@@ -372,15 +378,12 @@ describe("a summary the model refuses", () => {
           expect(shown(retry.input.messages).at(-1)).toMatch(/tools are not available/iu);
           yield* kit.reply(retry, text("SUMMARY-1", filled(0.06)));
           const [marker] = compactions(yield* untilCompactions(1));
-          expect(marker?.data).toMatchObject({
-            summary: "SUMMARY-1",
-            usage: {
-              input: filled(0.05).input + filled(0.06).input,
-              output: 100,
-              cacheRead: filled(0.05).cacheRead + filled(0.06).cacheRead,
-              cacheWrite: filled(0.05).cacheWrite + filled(0.06).cacheWrite,
-            },
-          });
+          expect(marker?.data).toMatchObject({ summary: "SUMMARY-1" });
+          expect(marker?.data).not.toHaveProperty("usage");
+          expect(completions(yield* readAll()).slice(-2)).toStrictEqual([
+            { purpose: "compaction", model: fable, usage: filled(0.05) },
+            { purpose: "compaction", model: fable, usage: filled(0.06) },
+          ]);
           yield* kit.reply(run, text("printed"));
           yield* untilRunEnds(1);
           expect(kit.ran).toEqual(["c1"]);
@@ -487,7 +490,7 @@ describe("a compaction written after the reply that filled the window", () => {
                 entries: [
                   {
                     kind: "compaction",
-                    data: { upTo: first, summary: "SUMMARY-0", usage: filled(0.05) },
+                    data: { upTo: first, summary: "SUMMARY-0" },
                   },
                 ],
               });

@@ -20,6 +20,7 @@
   },
   "devDependencies": {
     "@usepico/compaction": "workspace:*",
+    "@usepico/completion": "workspace:*",
     "@usepico/kernel": "workspace:*",
     "@usepico/models": "workspace:*",
     "@usepico/rewind": "workspace:*"

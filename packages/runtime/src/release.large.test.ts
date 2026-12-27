@@ -76,7 +76,9 @@ type Transcript = typeof Transcript.Type;
 
 const PhonePage = Schema.Struct({
   id: Schema.String,
-  files: Schema.Array(Schema.Struct({ path: Schema.String })),
+  files: Schema.Array(
+    Schema.Struct({ path: Schema.String, sha256: Schema.String, size: Schema.Number }),
+  ),
 });
 
 const shared = sharedRelease();
@@ -404,13 +406,18 @@ describe("a release", () => {
           "composer conversation images markdown mermaid models relay tree workspaces".split(" ");
         for (const name of names) {
           const path = `plugin.@usepico+${name}-ui.js`;
-          expect(page.files.map((file) => file.path)).toContain(path);
+          const entry = page.files.find((file) => file.path === path);
+          expect(entry?.size).toBeGreaterThan(0);
           const given = yield* called(home, "pico/daemon/page-file", { id: page.id, path });
           if (given._tag !== "Success") return yield* Effect.die(given);
           const { base64 } = yield* Schema.decodeUnknownEffect(
             Schema.Struct({ base64: Schema.String }),
           )(given.output);
-          expect(Buffer.from(base64, "base64").toString()).toContain(`"pico/${name}-ui`);
+          const bytes = Buffer.from(base64, "base64");
+          expect([
+            bytes.length,
+            new Bun.CryptoHasher("sha256").update(bytes).digest("hex"),
+          ]).toStrictEqual([entry?.size, entry?.sha256]);
         }
       }).pipe(Effect.scoped),
     120_000,

@@ -739,6 +739,20 @@
         "@usepico/transcript": "workspace:*",
       },
     },
+    "plugins/settings-ui": {
+      "name": "@usepico/settings-ui",
+      "dependencies": {
+        "@usepico/daemon": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/settings": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
     "plugins/shell": {
       "name": "@usepico/shell",
       "dependencies": {
@@ -979,6 +993,15 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/color-ui": {
+      "name": "@acme/color-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/settings-ui": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/crashing-md-ui": {
       "name": "@acme/crashing-md-ui",
       "dependencies": {
@@ -1083,6 +1106,21 @@
         "@usepico/conversation-ui": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/settings-notes": {
+      "name": "@acme/settings-notes",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/settings": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/setup-throws": {
+      "name": "@acme/setup-throws",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
         "effect": "catalog:",
       },
     },
@@ -1282,6 +1320,8 @@
 
     "@acme/bubbles-ui": ["@acme/bubbles-ui@workspace:plugins/ui/test/fixtures/bubbles-ui"],
 
+    "@acme/color-ui": ["@acme/color-ui@workspace:plugins/ui/test/fixtures/color-ui"],
+
     "@acme/crashing-md-ui": ["@acme/crashing-md-ui@workspace:plugins/ui/test/fixtures/crashing-md-ui"],
 
     "@acme/crashing-row-ui": ["@acme/crashing-row-ui@workspace:plugins/ui/test/fixtures/crashing-row-ui"],
@@ -1305,6 +1345,10 @@
     "@acme/read-only-ui": ["@acme/read-only-ui@workspace:plugins/ui/test/fixtures/read-only-ui"],
 
     "@acme/rival-chat-ui": ["@acme/rival-chat-ui@workspace:plugins/ui/test/fixtures/rival-chat-ui"],
+
+    "@acme/settings-notes": ["@acme/settings-notes@workspace:plugins/ui/test/fixtures/settings-notes"],
+
+    "@acme/setup-throws": ["@acme/setup-throws@workspace:plugins/ui/test/fixtures/setup-throws"],
 
     "@acme/solarized-ui": ["@acme/solarized-ui@workspace:plugins/ui/test/fixtures/solarized-ui"],
 
@@ -1935,6 +1979,8 @@
     "@usepico/settings": ["@usepico/settings@workspace:plugins/settings"],
 
     "@usepico/settings-tools": ["@usepico/settings-tools@workspace:plugins/settings-tools"],
+
+    "@usepico/settings-ui": ["@usepico/settings-ui@workspace:plugins/settings-ui"],
 
     "@usepico/shell": ["@usepico/shell@workspace:plugins/shell"],
 

@@ -1,5 +1,6 @@
 {
   "name": "@usepico/unread",
+  "description": "Remembers how far you have read each session, on all your devices, and marks the ones that need a look.",
   "private": true,
   "type": "module",
   "exports": {

@@ -1,5 +1,6 @@
 {
   "name": "@usepico/settings-tools",
+  "description": "Lets the model list the settings of plugins and change them.",
   "private": true,
   "type": "module",
   "exports": {

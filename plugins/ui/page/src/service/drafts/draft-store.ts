@@ -53,8 +53,18 @@ export class DraftStore extends Context.Service<
         const stored = yield* Effect.catch(table.all, (error) =>
           Effect.as(Effect.logWarning("the stored drafts could not be read", error), []),
         );
+        // A page that went while a move was under way may have stored the old id again beside the new one.
+        const superseded = new Set(stored.flatMap(({ draft }) => draft.earlier ?? []));
+        const strays = stored.flatMap(({ draft }) =>
+          superseded.has(draft.session) ? [draft.session] : [],
+        );
+        if (strays.length > 0)
+          yield* Effect.catch(table.forget(strays), (error) =>
+            Effect.logWarning("a draft that was moved could not be removed", error),
+          );
         const held = new Map<SessionId, Held>(
           stored
+            .filter(({ draft }) => !superseded.has(draft.session))
             .map(leftBehind)
             .filter((draft) => !isEmpty(draft))
             .map((draft) => [draft.session, { draft, discarded: false }]),
@@ -282,7 +292,8 @@ export class DraftStore extends Context.Service<
             PubSub.publishUnsafe(moves, { from, to: draft.session });
         const mover = yield* Semaphore.make(1);
         // The database changes first, in one statement that also moves the images, and the draft in memory
-        // only after it did: a move the device could not store leaves the draft where it was.
+        // in the same task of the write queue, so that no write of the old id runs between the two. A move the
+        // device could not store leaves the draft where it was.
         const move = (from: SessionId, to: SessionId) =>
           mover.withPermits(1)(
             Effect.gen(function* () {
@@ -291,25 +302,28 @@ export class DraftStore extends Context.Service<
               const before = held.get(from);
               if (before === undefined) return from;
               const earlier = [...(before.draft.earlier ?? []), from];
+              const switchTo = () => {
+                const latest = held.get(from)?.draft ?? before.draft;
+                const moved = { draft: { ...latest, session: to, earlier }, discarded: false };
+                held.delete(from);
+                held.set(to, moved);
+                unwritten.delete(from);
+                unwritten.set(to, moved);
+                for (const [id, image] of files)
+                  if (image.session === from) files.set(id, { ...image, session: to });
+                Queue.offerUnsafe(writes, write);
+                PubSub.publishUnsafe(moves, { from, to });
+              };
               const stored = yield* queued(
                 table.move(from, { ...before.draft, session: to, earlier }).pipe(
                   Effect.map((rows) => rows.length === 1),
                   Effect.catchCause((cause) =>
                     Effect.as(Effect.logWarning("a draft could not be moved", cause), false),
                   ),
+                  Effect.tap((done) => (done ? Effect.sync(switchTo) : Effect.void)),
                 ),
               );
               if (!stored) return from;
-              const latest = held.get(from)?.draft ?? before.draft;
-              const moved = { draft: { ...latest, session: to, earlier }, discarded: false };
-              held.delete(from);
-              held.set(to, moved);
-              unwritten.delete(from);
-              unwritten.set(to, moved);
-              for (const [id, image] of files)
-                if (image.session === from) files.set(id, { ...image, session: to });
-              Queue.offerUnsafe(writes, write);
-              PubSub.publishUnsafe(moves, { from, to });
               yield* show;
               return to;
             }),

@@ -40,8 +40,13 @@ export const fold = Plugin.define(FoldApi, {
     Effect.gen(function* () {
       const store = yield* openStore(yield* Paths.data);
       yield* Hooks.on(KernelApi.hooks.started, () => forgetDeleted(store), { stage: "extend" });
+      // A write after the deleted hook ran and before pico/transcript deleted the session would keep its
+      // text until the next start.
+      const deleting = new Set<SessionId>();
       const add = (session: SessionId, version: NewVersion) =>
         Effect.gen(function* () {
+          if (deleting.has(session))
+            return yield* ActionFailed.failed(`no session has the id ${session}`);
           const { last } = yield* Actions.call(TranscriptApi.actions.read, { session, limit: 1 });
           if (last === null) return yield* ActionFailed.failed(`no session has the id ${session}`);
           const at = yield* Clock.currentTimeMillis;
@@ -99,7 +104,14 @@ export const fold = Plugin.define(FoldApi, {
       );
       yield* Hooks.on(
         LoopApi.hooks.deleted,
-        (deleted) => Effect.as(store.drop(deleted.session), deleted),
+        (deleted) =>
+          Effect.as(
+            Effect.andThen(
+              Effect.sync(() => deleting.add(deleted.session)),
+              store.drop(deleted.session),
+            ),
+            deleted,
+          ),
         { stage: "extend" },
       );
       return {

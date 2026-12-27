@@ -155,7 +155,7 @@ export const sessions = Plugin.define(SessionsApi, {
           Effect.annotateLogs({ child }),
         );
       yield* archiving({
-        childrenOf: (parent) => rows.childrenOf(parent, gone),
+        childrenOf: rows.childrenOf,
         forgetDeleted: (child) =>
           locked(child)(
             Effect.gen(function* () {
@@ -264,7 +264,7 @@ export const sessions = Plugin.define(SessionsApi, {
                 : ({ _tag: "Deleted", child, text: sendText.deleted(child) } as const);
             }),
         },
-        children: { run: () => childPairs(store, rows) },
+        children: { run: () => childPairs(store) },
         parent: {
           run: ({ session }) =>
             Effect.flatMap(rows.isChild(session), (child) =>
@@ -277,7 +277,7 @@ export const sessions = Plugin.define(SessionsApi, {
           timeout: ({ timeout }) => Duration.seconds(timeout + 5),
           run: settling({
             store,
-            childrenOf: (parent) => rows.childrenOf(parent, gone),
+            childrenOf: rows.childrenOf,
             reportRuns: (child) => locked(child)(reconcile(child)),
           }),
         },

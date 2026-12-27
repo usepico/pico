@@ -113,15 +113,13 @@ export const workspaces = Plugin.define(WorkspacesApi, {
             Effect.gen(function* () {
               if ((yield* store.find(workspace)) === undefined)
                 return { _tag: "WorkspaceNotFound" } as const;
+              const refused = Effect.as(store.leave(session), { _tag: "SessionDeleted" } as const);
               if (yield* Actions.call(TranscriptApi.actions["was-deleted"], { session }))
-                return { _tag: "SessionDeleted" } as const;
+                return yield* refused;
               const cwd = `${data}/${workspace}/${session}`;
               const recorded = yield* store.join(session, workspace, made(cwd));
               if (recorded === undefined) return { _tag: "WorkspaceArchived" } as const;
-              if (deleting.has(session)) {
-                yield* store.leave(session);
-                return { _tag: "SessionDeleted" } as const;
-              }
+              if (deleting.has(session)) return yield* refused;
               if (recorded !== workspace)
                 return { _tag: "SessionInOtherWorkspace", workspace: recorded } as const;
               return { _tag: "Opened", cwd } as const;

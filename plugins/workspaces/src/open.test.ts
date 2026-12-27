@@ -173,6 +173,30 @@ describe("after a restart", () => {
   );
 
   it.effect(
+    "takes the row of a deleted session away when it answers SessionDeleted, as one that pico/transcript deleted without the hook leaves",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const seen = yield* asUi(dir, () =>
+          Effect.gen(function* () {
+            const w1 = yield* create("one", []);
+            yield* Actions.call(TranscriptApi.actions.create, { id: S1, cwd: "/tmp/w" });
+            yield* open(w1, S1);
+            const before = yield* of(S1);
+            yield* Actions.call(TranscriptApi.actions.delete, { session: S1 });
+            const answer = yield* open(w1, S1);
+            return { before: before?.id === w1, answer, after: yield* of(S1) };
+          }),
+        );
+        expect(seen).toStrictEqual({
+          before: true,
+          answer: { _tag: "SessionDeleted" },
+          after: null,
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "answers SessionDeleted, and leaves no row, for a session whose delete has run the workspaces' hook and not yet pico/transcript's",
     () =>
       Effect.gen(function* () {

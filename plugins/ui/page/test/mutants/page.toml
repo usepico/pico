@@ -2353,3 +2353,17 @@ file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = 'PubSub.unbounded<Move>({ replay: Number.POSITIVE_INFINITY })'
 replace = 'PubSub.sliding<Move>({ capacity: 1, replay: Number.POSITIVE_INFINITY })'
 catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "tells each move to a reader that is busy meanwhile, once and in order" }
+
+[[mutant]]
+id = "page drafts: the old id a page stored again beside the new one stays a draft"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = '.filter(({ draft }) => !superseded.has(draft.session))'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "leaves one draft after a restart when the page that goes stored the old id again beside the new one" }
+
+[[mutant]]
+id = "page drafts: the draft in memory follows the move after the write queue ran the next write"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'Effect.tap((done) => (done ? Effect.sync(switchTo) : Effect.void)),'
+replace = 'Effect.tap(() => Effect.void), Effect.tap((done) => (done ? Effect.sync(switchTo) : Effect.void)),'
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "holds a letter typed under the old id while the move waits for the database once, under the new id, also after a restart" }

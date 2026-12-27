@@ -381,3 +381,48 @@ describe("the start-up sweep", () => {
       }).pipe(Effect.scoped),
   );
 });
+
+// After pico/fold's deleted handler and before pico/transcript deletes the session, writes a ledger version
+// of the session and keeps pico/fold's answer.
+const answers: Array<string> = [];
+const writesInDelete = Plugin.define(Plugin.api("acme/write-in-delete", {}), {
+  requires: [FoldApi, LoopApi],
+  setup: () =>
+    Hooks.on(
+      LoopApi.hooks.deleted,
+      (deleted) =>
+        Effect.map(
+          Effect.result(
+            Actions.call(FoldApi.actions.write, {
+              session: deleted.session,
+              key: "status/late",
+              summary: "late text",
+            }),
+          ),
+          (result) => {
+            answers.push(result._tag === "Failure" ? result.failure.message : "written");
+            return deleted;
+          },
+        ),
+      { stage: "filter" },
+    ),
+});
+
+describe("a write made while its session is being deleted", () => {
+  it.effect("is refused, so its text is not kept until the next start", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      yield* withLedger(
+        () =>
+          Effect.gen(function* () {
+            yield* create(S1);
+            yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
+            yield* Actions.call(LoopApi.actions.delete, { session: S1 });
+          }),
+        { dir, plugins: [["write-in-delete", writesInDelete]] },
+      );
+      expect(answers).toStrictEqual([`no session has the id ${S1}`]);
+      expect(yield* sessionsIn(dir)).toStrictEqual([]);
+    }).pipe(Effect.scoped),
+  );
+});

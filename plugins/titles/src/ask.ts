@@ -177,7 +177,7 @@ const attempt = (settings: Settings, requests: Map<SessionId, Request>, session:
       if (stored !== undefined) return;
       const exchange = yield* exchangeOf(session);
       const reply = exchange?.reply;
-      if (reply === undefined) return;
+      if (exchange?.first.seq !== first.seq || reply === undefined) return;
       const input = first.input;
       const model = yield* modelOf(session, settings);
       if (model === undefined) return;

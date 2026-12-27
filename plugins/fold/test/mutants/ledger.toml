@@ -159,8 +159,10 @@ catcher = { test = 'plugins/fold/src/read.test.ts', title = 'read a version with
 [[mutant]]
 id = 'ledger: a deleted session keeps its versions'
 file = 'plugins/fold/src/index.ts'
-find = 'Effect.as(store.drop(deleted.session), deleted)'
-replace = 'Effect.succeed(deleted)'
+find = '''
+              store.drop(deleted.session),
+'''
+replace = 'Effect.void,'
 catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'has its ledger versions removed' }
 
 [[mutant]]
@@ -595,3 +597,10 @@ file = 'plugins/fold/src/api.ts'
 find = 'Schema.Int.check(Schema.isBetween({ minimum, maximum }))'
 replace = 'Schema.Number.check(Schema.isBetween({ minimum, maximum }))'
 catcher = { test = 'plugins/fold/src/search.test.ts', title = 'refuses as invalid a limit below 1 or above 50' }
+
+[[mutant]]
+id = "ledger: a write while the session is being deleted keeps its text"
+file = 'plugins/fold/src/index.ts'
+find = 'if (deleting.has(session))'
+replace = 'if (false)'
+catcher = { test = 'plugins/fold/src/deleted.test.ts', title = "is refused, so its text is not kept until the next start" }

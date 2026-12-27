@@ -1,9 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import { SessionId } from "@usepico/transcript/api";
+import { deviceDbAt } from "@usepico/ui-page/testing";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import {
   allOf,
@@ -195,5 +199,69 @@ describe("a draft that moves to another id", () => {
       const next = yield* openDrafts(file);
       expect(yield* textOf(next, s2, a)).toBe("image/png: image a");
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "holds a letter typed under the old id while the move waits for the database once, under the new id, also after a restart",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* deviceFile;
+        const window = yield* openDrafts(file);
+        yield* window.drafts.begin(s1, workspace);
+        yield* window.drafts.update(s1, typed("hello"));
+        yield* window.written;
+        const busy = yield* Deferred.make<void>();
+        yield* window.sql.withTransaction(Deferred.await(busy)).pipe(Effect.forkScoped);
+        yield* Effect.yieldNow;
+        const moving = yield* Effect.forkChild(window.drafts.move(s1, s2));
+        yield* window.stored;
+        yield* window.drafts.update(s1, typed("hello!"));
+        yield* window.stored;
+        yield* Deferred.succeed(busy, undefined);
+        expect(yield* Fiber.join(moving)).toBe(s2);
+        yield* window.written;
+        expect((yield* window.rows).map((row) => row.slice(0, 26))).toStrictEqual([s2]);
+        yield* window.close;
+        const next = yield* openDrafts(file);
+        const all = (yield* allOf(next)) ?? [];
+        expect(all.map(({ session, text }) => [session, text])).toStrictEqual([[s2, "hello!"]]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "leaves one draft after a restart when the page that goes stored the old id again beside the new one",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* deviceFile;
+        const window = yield* openDrafts(file);
+        yield* window.drafts.begin(s1, workspace);
+        yield* window.drafts.update(s1, typed("hello"));
+        yield* window.written;
+        const busy = yield* Deferred.make<void>();
+        yield* window.sql.withTransaction(Deferred.await(busy)).pipe(Effect.forkScoped);
+        yield* Effect.yieldNow;
+        yield* Effect.forkChild(window.drafts.move(s1, s2));
+        yield* window.stored;
+        yield* window.drafts.update(s1, typed("hello!"));
+        yield* window.stored;
+        const handed = window.leave();
+        yield* Deferred.succeed(busy, undefined);
+        yield* window.written;
+        yield* window.close;
+
+        const database = yield* Layer.build(Layer.orDie(deviceDbAt(file)));
+        const sql = Context.get(database, SqlClient.SqlClient);
+        // What the page handed over runs after the move, as the worker runs it once the move is done.
+        yield* sql`INSERT INTO device_drafts (pico, session, draft)
+          SELECT pico, ${s1}, draft FROM device_drafts WHERE session = ${s2}`;
+        for (const statement of handed) yield* sql.unsafe(...statement.compile());
+        expect(
+          (yield* sql<{ readonly session: string }>`SELECT session FROM device_drafts`).length,
+        ).toBe(2);
+
+        const next = yield* openDrafts(file);
+        expect(((yield* allOf(next)) ?? []).map(({ session }) => session)).toStrictEqual([s2]);
+        expect((yield* next.rows).map((row) => row.slice(0, 26))).toStrictEqual([s2]);
+      }).pipe(Effect.scoped),
   );
 });

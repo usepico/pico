@@ -19,25 +19,19 @@ export const childRows = (store: Store, children: Set<SessionId>) => {
         deleting.delete(child);
       }),
     );
-  const stands = hasEntries;
   const rowOf = <E, R>(id: string, gone: (row: Child) => Effect.Effect<void, E, R>) =>
     Effect.gen(function* () {
       const row = yield* Effect.orDie(store.child(id));
       if (row === undefined) return undefined;
-      if (yield* stands(row.child)) return row;
+      if (yield* hasEntries(row.child)) return row;
       yield* gone(row);
       yield* forget(row.child);
       return undefined;
     });
   return {
-    listedStands: (child: SessionId) =>
-      deleting.has(child) ? stands(child) : Effect.succeed(true),
     rowOf,
     forget,
-    childrenOf: <E, R>(parent: SessionId, gone: (row: Child) => Effect.Effect<void, E, R>) =>
-      Effect.flatMap(Effect.orDie(store.childrenOf(parent)), (rows) =>
-        Effect.filter(rows, (child) => Effect.map(rowOf(child, gone), (row) => row !== undefined)),
-      ),
+    childrenOf: (parent: SessionId) => Effect.orDie(store.childrenOf(parent)),
     deleting: (session: SessionId) =>
       Effect.sync(() => {
         if (children.has(session)) deleting.add(session);

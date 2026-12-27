@@ -497,6 +497,15 @@ const Hasten = Workflow.make("acme/ci/hasten", {
 
 const Itself = Workflow.make("acme/ci/itself", named);
 
+// Holds a slot of its group and asks for a second one of it, so that it waits for itself.
+const Nests = Workflow.make("acme/ci/nests", {
+  ...named,
+  payload: { name: Schema.String, group: Schema.String },
+});
+
+const nestsBody = ({ name, group }: typeof Nests.payloadSchema.Type) =>
+  Automation.slot("outer", { group }, Automation.slot("inner", { group }, traced(`work-${name}`)));
+
 const itselfBody = ({
   name,
 }: typeof Itself.payloadSchema.Type): ReturnType<typeof Itself.execute> => Itself.execute({ name });
@@ -545,7 +554,10 @@ const loudBody = () =>
 
 // Its label function says what its payload tells it to.
 const Labelled = Workflow.make("acme/ci/labelled", {
-  payload: { text: Schema.String, how: Schema.Literals(["text", "throws", "number", "child"]) },
+  payload: {
+    text: Schema.String,
+    how: Schema.Literals(["text", "throws", "hostile", "wordy", "number", "child"]),
+  },
   idempotencyKey: ({ text }) => text,
 });
 
@@ -554,6 +566,9 @@ const labelledBody = ({ text, how }: typeof Labelled.payloadSchema.Type) =>
 
 const labelOfPayload = ({ text, how }: typeof Labelled.payloadSchema.Type) => {
   if (how === "throws") throw new Error("no label today");
+  if (how === "hostile") throw Object.create(null);
+  if (how === "wordy")
+    throw new Error(Array.from({ length: 500 }, (_, n) => `why ${n}`).join("\n"));
   return how === "number" ? (5 as unknown as string) : text;
 };
 
@@ -571,7 +586,10 @@ export const ci = ({ crons = [], twice = false, asks }: CiOptions = {}) =>
       Effect.gen(function* () {
         yield* Automation.define(Check, checkBody, {
           description: "Checks a repo's head and runs its tests.",
-          label: ({ repo }) => `${repo} head`,
+          label: ({ repo }) => {
+            if (repo === "loud") throw new Error("no label today");
+            return `${repo} head`;
+          },
           crons,
         });
         if (twice)
@@ -611,6 +629,7 @@ export const ci = ({ crons = [], twice = false, asks }: CiOptions = {}) =>
         yield* Automation.define(Either, eitherBody, test);
         yield* Automation.define(Halt, haltBody, test);
         yield* Automation.define(Itself, itselfBody, test);
+        yield* Automation.define(Nests, nestsBody, test);
         yield* Automation.define(Unlinked, unlinkedBody, test);
         yield* Automation.define(Talk, talkBody, test);
         yield* Automation.define(Chatter, chatterBody, test);

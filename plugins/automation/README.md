@@ -2,7 +2,7 @@
 
 Runs the workflows other plugins register, on request or on a cron, lets each execution go on after a crash or a restart of pico, and keeps its steps, result and log until some days after its end.
 
-Owns: the terms automation, execution, step, slot and group, the label of an execution, the `define` hook, the streams `overview`, `watch`, `follow` and `tail` that tell a window what its pages show, and two settings: `groups`, how many slots each group has, such as `{ "ci-tests" = 2 }`, where a group it leaves out has one, and `retentionDays`, after how many days an execution that ended is deleted, 90 by default.
+Owns: the terms automation, execution, step, slot and group, the label of an execution, the `define` hook, the list of automations with their next due time and what runs now, the list of executions, and the page of one execution with its children, its slot holders and its log, all of which it tells a window live, and two settings: `groups`, how many slots each group has, such as `{ "ci-tests" = 2 }`, where a group it leaves out has one, and `retentionDays`, after how many days an execution that ended is deleted, 90 by default.
 
 Rules for other plugins:
 

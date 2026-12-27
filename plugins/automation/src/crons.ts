@@ -69,7 +69,7 @@ export const runCrons = (
           id,
           automation,
           parent: null,
-          label: yield* labelOf(registration, made, id),
+          label: labelOf(registration, made, id),
           compensates: false,
           payload,
           started: now,

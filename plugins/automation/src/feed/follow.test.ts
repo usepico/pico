@@ -22,7 +22,7 @@ interface Followed {
     readonly label: string | null;
     readonly status: string;
   }>;
-  readonly parentOf: {
+  readonly startedBy: {
     readonly id: string;
     readonly automation: string;
     readonly label: string | null;
@@ -102,6 +102,23 @@ describe("pico/automation/follow", () => {
   );
 
   it.effect(
+    "names an execution that holds a slot and waits for a second one of the group as its own holder",
+    () =>
+      Effect.gen(function* () {
+        const { pico, quiet } = yield* world();
+        const { reader, start, slotted } = yield* pico();
+        const follow = yield* reader("pico/automation/follow", { execution: nth(1) });
+        yield* start(nth(1), "acme/ci/nests", { name: "a", group: "G" });
+        yield* slotted(nth(1), "waiting");
+        yield* quiet;
+        expect(states(follow.items).at(-1)?.holders).toEqual([
+          { group: "G", executions: [{ id: nth(1), automation: "acme/ci/nests", label: null }] },
+        ]);
+        yield* follow.close;
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "shows each state of an execution with two steps, the second failing once, in order",
     () =>
       Effect.gen(function* () {
@@ -161,12 +178,12 @@ describe("pico/automation/follow", () => {
           ]),
         ).toBe(true);
         expect(states(follow.items).at(-1)?.status).toBe("succeeded");
-        expect(states(asChild.items).at(-1)?.parentOf).toEqual({
+        expect(states(asChild.items).at(-1)?.startedBy).toEqual({
           id: nth(1),
           automation: "acme/ci/fanout",
           label: "f",
         });
-        expect(states(follow.items).at(-1)?.parentOf).toBeNull();
+        expect(states(follow.items).at(-1)?.startedBy).toBeNull();
         yield* follow.close;
         yield* asChild.close;
       }).pipe(Effect.scoped),

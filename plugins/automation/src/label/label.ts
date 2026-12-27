@@ -2,6 +2,15 @@ import * as Effect from "effect/Effect";
 import type { Registration } from "../registration.ts";
 import { oneLine } from "./text.ts";
 
+// A thrown value may have no text: Object.create(null) has no toString, and a getter may throw.
+const described = (error: unknown) => {
+  try {
+    return oneLine(error instanceof Error ? error.message : String(error));
+  } catch {
+    return "a value that has no text";
+  }
+};
+
 export const labelOf = (registration: Registration | undefined, payload: object, id: string) =>
   Effect.suspend(() => {
     const label = registration?.label;
@@ -14,6 +23,6 @@ export const labelOf = (registration: Registration | undefined, payload: object,
       const line = oneLine(text);
       return Effect.succeed(line === "" ? null : line);
     } catch (error) {
-      return refuse(`threw ${error instanceof Error ? error.message : String(error)}`);
+      return refuse(`threw: ${described(error)}`);
     }
   });

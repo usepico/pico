@@ -70,6 +70,29 @@ describe("pico/automation/overview", () => {
   );
 
   it.effect(
+    "gives as last the newest started of the executions that ended, not the one that ended last",
+    () =>
+      Effect.gen(function* () {
+        const { pico, quiet } = yield* world();
+        const { reader, start, hold, release, until, ended } = yield* pico();
+        yield* hold("work-a");
+        yield* hold("work-b");
+        const overview = yield* reader("pico/automation/overview", {});
+        yield* start(nth(1), "acme/ci/queued", { name: "a", group: "G1" });
+        yield* until("work-a starts");
+        yield* start(nth(2), "acme/ci/queued", { name: "b", group: "G2" });
+        yield* until("work-b starts");
+        yield* release("work-b");
+        yield* ended(nth(2));
+        yield* release("work-a");
+        yield* ended(nth(1));
+        yield* quiet;
+        expect(of(lists(overview.items).at(-1), "acme/ci/queued")?.last?.id).toBe(nth(2));
+        yield* overview.close;
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "says a child is what its parent does while it waits for it, and null while it sleeps",
     () =>
       Effect.gen(function* () {

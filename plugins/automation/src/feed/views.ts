@@ -7,37 +7,22 @@ import {
   type Execution,
   type Line,
   listLimit,
+  logLimit,
   type Slot,
   type Step,
   type Summary,
 } from "../api.ts";
+import type { Doing, Ref, Running } from "../shapes.ts";
 import { live, watched } from "./live.ts";
 import type { Atomically } from "../store.ts";
 import { keys } from "./wake.ts";
 
-type AsText<A, K extends keyof A> = Omit<A, K> & { readonly [Key in K]: string };
+export type AsText<A, K extends keyof A> = Omit<A, K> & { readonly [Key in K]: string };
 
-const decoded = (text: string): Schema.Json => JSON.parse(text);
+export const decoded = (text: string): Schema.Json => JSON.parse(text);
 
 export const summary =
   "id, automation, parent, label, status, error_line AS errorLine, started, ended";
-
-const tailPage = 1000;
-
-interface Ref {
-  readonly id: string;
-  readonly automation: string;
-  readonly label: string | null;
-}
-
-type Doing =
-  | { readonly _tag: "WaitingForSlot"; readonly group: string; readonly since: number }
-  | { readonly _tag: "RunningStep"; readonly name: string; readonly since: number }
-  | ({ readonly _tag: "RunningChild"; readonly since: number } & Ref);
-
-export interface Running extends Summary {
-  readonly doing: Doing | null;
-}
 
 export const viewStore = (
   sql: SqlClient.SqlClient,
@@ -82,7 +67,7 @@ export const viewStore = (
         const children = yield* sql<Summary>`
           SELECT ${sql.literal(summary)} FROM executions WHERE parent = ${id} ORDER BY rowid
         `;
-        const [parentOf = null] =
+        const [startedBy = null] =
           execution.parent === null
             ? []
             : yield* sql<Ref>`
@@ -97,12 +82,12 @@ export const viewStore = (
           Effect.map(
             sql<Ref>`
               SELECT id, automation, label FROM slots JOIN executions ON id = execution
-              WHERE "group" = ${group} AND state = 'held' AND id <> ${id} ORDER BY slots.rowid
+              WHERE "group" = ${group} AND state = 'held' ORDER BY slots.rowid
             `,
             (executions) => ({ group, executions }),
           ),
         );
-        return { ...execution, parentOf, children, holders };
+        return { ...execution, startedBy, children, holders };
       }),
     ).pipe(Effect.orDie);
 
@@ -121,13 +106,17 @@ export const viewStore = (
       atomically(
         Effect.gen(function* () {
           const running = yield* sql<Summary>`
-          SELECT ${sql.literal(summary)} FROM executions WHERE status = 'running' ORDER BY rowid DESC
+          SELECT ${sql.literal(summary)} FROM executions INDEXED BY executions_running
+          WHERE status = 'running' ORDER BY rowid DESC
         `;
           const waiting = yield* sql<{ execution: string; group: string; since: number }>`
           SELECT execution, "group", since FROM slots WHERE state = 'waiting'
         `;
           const steps = yield* sql<{ execution: string; name: string; started: number }>`
-          SELECT execution, name, started FROM steps WHERE status = 'running' ORDER BY rowid
+          SELECT s.execution, s.name, s.started
+          FROM executions e INDEXED BY executions_running CROSS JOIN steps s
+          WHERE e.status = 'running' AND s.execution = e.id AND s.status = 'running'
+          ORDER BY s.rowid
         `;
           const slotOf = new Map(waiting.map((slot) => [slot.execution, slot]));
           const stepOf = new Map(steps.map((step) => [step.execution, step]));
@@ -209,12 +198,12 @@ export const viewStore = (
           Effect.map(
             Effect.orDie(sql<Line>`
               SELECT seq, at, level, step, attempt, text FROM log
-              WHERE execution = ${id} AND seq > ${cursor} ORDER BY seq LIMIT ${tailPage}
+              WHERE execution = ${id} AND seq > ${cursor} ORDER BY seq LIMIT ${logLimit.max}
             `),
             (lines) => ({
               items: lines.length === 0 ? [] : [lines],
               state: lines.at(-1)?.seq ?? cursor,
-              again: lines.length === tailPage,
+              again: lines.length === logLimit.max,
             }),
           ),
       ),

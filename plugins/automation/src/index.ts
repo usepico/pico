@@ -101,7 +101,7 @@ export const automation = Plugin.define(AutomationApi, {
                 id,
                 automation: name,
                 parent: null,
-                label: yield* labelOf(registration, checked.success, id),
+                label: labelOf(registration, checked.success, id),
                 compensates: false,
                 payload,
                 started,

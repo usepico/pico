@@ -52,6 +52,32 @@ describe("the label of an execution", () => {
   );
 
   it.effect(
+    "is null with one bounded line of log, and a run, when the label function throws a value with no text or a long message",
+    () =>
+      Effect.gen(function* () {
+        const { pico, quiet } = yield* world();
+        const client = yield* pico();
+        const { value: seen, lines } = yield* logged(
+          Effect.gen(function* () {
+            yield* client.start(nth(1), labelled, { text: "a", how: "hostile" });
+            yield* client.start(nth(2), labelled, { text: "b", how: "wordy" });
+            yield* client.start(nth(3), labelled, { text: "c", how: "throws" });
+            return yield* Effect.forEach([nth(1), nth(2), nth(3)], (id) => client.ended(id));
+          }),
+        );
+        yield* quiet;
+        expect(seen.map(({ status }) => status)).toEqual(["succeeded", "succeeded", "succeeded"]);
+        expect((yield* client.list({})).map(({ label }) => label)).toEqual([null, null, null]);
+        const own = (id: string) => lines.filter(({ text }) => text.includes(`${id} has no label`));
+        expect(own(nth(1))).toHaveLength(1);
+        expect(own(nth(2))).toHaveLength(1);
+        expect(own(nth(2))[0]?.text.length).toBeLessThan(300);
+        expect(own(nth(2))[0]?.text).not.toContain("\n");
+        expect(own(nth(3))[0]?.text).toContain("its label function threw: no label today");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "is one line of at most 200 characters, and null for blank text or without a label function",
     () =>
       Effect.gen(function* () {

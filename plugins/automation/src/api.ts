@@ -117,7 +117,7 @@ export const AutomationApi = Plugin.api("pico/automation", {
       output: Schema.Array(Overview),
     }),
     watch: Action.define({
-      description: `Stream the list that list answers for the same input. The first item is the current list; after an execution starts or ends or is deleted, the next item is the whole new list. A reader that falls behind gets the newest list, not each list in between, and no item equals the one before it. It stays open after an execution ends, and reads nothing while no plugin that is on registers an automation.`,
+      description: `Stream the list that list answers for the same input. The first item is the current list; after an execution starts or ends or is deleted, the next item is the whole new list. A reader that falls behind gets the newest list, not each list in between, and no item equals the one before it. It stays open after an execution ends, and it lists the executions that exist also while no plugin that is on registers an automation.`,
       stream: true,
       input: Schema.Struct({ automation: Schema.optionalKey(Schema.String) }),
       output: Schema.Array(Summary),

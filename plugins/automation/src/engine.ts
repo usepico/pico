@@ -175,10 +175,7 @@ export const openEngine = (
           id,
           automation: workflow._tag,
           parent: detached ? null : parent.executionId,
-          label:
-            (yield* retried(store.find(id))) === undefined
-              ? yield* labelOf(registrations.get(workflow._tag), payload, id)
-              : null,
+          label: labelOf(registrations.get(workflow._tag), payload, id),
           compensates: compensating,
           payload: yield* encode(workflow.payloadSchema, payload),
           started: yield* Clock.currentTimeMillis,

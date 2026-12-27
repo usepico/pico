@@ -8,7 +8,7 @@ import { type EndStatus, type Execution, type Summary } from "./api.ts";
 import { logStore } from "./log/store.ts";
 import { retentionStore } from "./retention/store.ts";
 import { errorLine } from "./label/text.ts";
-import { summary, viewStore } from "./feed/views.ts";
+import { type AsText, decoded, summary, viewStore } from "./feed/views.ts";
 import { type Wake, wakeKeys } from "./feed/wake.ts";
 import automationTables from "./migrations/0001-automation.ts";
 
@@ -23,7 +23,8 @@ export interface Saved extends Open {
 
 interface NewExecution extends Saved {
   readonly parent: string | null;
-  readonly label: string | null;
+  // Runs only when the execution is saved.
+  readonly label: Effect.Effect<string | null>;
   // Started to undo a step of its parent.
   readonly compensates: boolean;
   readonly started: number;
@@ -46,10 +47,7 @@ interface AskedSlot extends StepKey {
   readonly priority: number;
 }
 
-type AsText<A, K extends keyof A> = Omit<A, K> & { readonly [Key in K]: string };
-
 const encoded = (value: Schema.Json) => JSON.stringify(value);
-const decoded = (text: string): Schema.Json => JSON.parse(text);
 const some = (rows: ReadonlyArray<unknown>) => rows.length > 0;
 
 export type Atomically = <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A>;
@@ -60,18 +58,25 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
     { id, automation, parent, label, compensates, payload, started }: NewExecution,
     unless: Statement.Fragment,
   ) =>
-    Effect.map(
-      sql`
-        INSERT INTO executions (id, automation, parent, label, compensates, payload, started)
-        SELECT
-          ${id}, ${automation}, ${parent}, ${label}, ${Number(compensates)}, ${encoded(payload)},
-          ${started}
-        WHERE NOT EXISTS (${unless})
-        ON CONFLICT (id) DO NOTHING
-        RETURNING id
-      `,
-      some,
-    );
+    Effect.gen(function* () {
+      const free = some(
+        yield* sql`
+          SELECT 1 WHERE NOT EXISTS (${unless}) AND NOT EXISTS (SELECT 1 FROM executions WHERE id = ${id})
+        `,
+      );
+      if (!free) return false;
+      return some(
+        yield* sql`
+          INSERT INTO executions (id, automation, parent, label, compensates, payload, started)
+          VALUES (
+            ${id}, ${automation}, ${parent}, ${yield* label}, ${Number(compensates)},
+            ${encoded(payload)}, ${started}
+          )
+          ON CONFLICT (id) DO NOTHING
+          RETURNING id
+        `,
+      );
+    });
   const left = (execution: string) => (rows: ReadonlyArray<{ readonly group: string }>) =>
     some(rows)
       ? wake(
@@ -95,7 +100,7 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
     ...retentionStore(sql, atomically, wake),
     ...viewStore(sql, atomically, ends),
     insert: (execution: NewExecution) =>
-      Effect.orDie(insert(execution, sql`SELECT 1 WHERE 0`)).pipe(Effect.tap(wakeIfNew(execution))),
+      atomically(insert(execution, sql`SELECT 1 WHERE 0`)).pipe(Effect.tap(wakeIfNew(execution))),
     // Records that user uses the child, also one that exists already. An interrupted user starts no child
     // but to undo a step.
     insertChild: (child: NewExecution, user: string) =>
@@ -248,44 +253,35 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
       atomically(
         Effect.gen(function* () {
           const { execution, name, attempt } = asked;
-          const known = some(
-            yield* sql`SELECT 1 FROM slots WHERE execution = ${execution} AND name = ${name}`,
-          );
-          const [{ group } = asked] = yield* sql<Pick<AskedSlot, "group">>`
+          // since is the time of this ask only for a row it has just made, or one taken in this very
+          // millisecond, so that a first ask wakes the streams without a read of its own.
+          const [{ group, state, fresh } = { ...asked, state: "waiting", fresh: 1 }] = yield* sql<
+            Pick<AskedSlot, "group"> & { readonly state: string; readonly fresh: number }
+          >`
             INSERT INTO slots (execution, name, attempt, "group", priority, since)
             VALUES (${execution}, ${name}, ${attempt}, ${asked.group}, ${asked.priority}, ${at})
             ON CONFLICT (execution, name) DO UPDATE SET attempt = excluded.attempt
-            RETURNING "group"
+            RETURNING "group", state, since = ${at} AS fresh
           `;
-          const taken = yield* sql<{ readonly execution: string }>`
-            UPDATE slots SET state = 'held', since = ${at}
-            WHERE execution = ${execution} AND name = ${name} AND state = 'waiting' AND rowid IN (
-              SELECT slots.rowid FROM slots JOIN executions ON id = execution
-              WHERE "group" = ${group} AND state = 'waiting' AND ${sql.in("automation", automations)}
-              ORDER BY priority DESC, slots.rowid
-              LIMIT max(0, ${groups.get(group) ?? 1} - (
-                SELECT count(*) FROM slots WHERE "group" = ${group} AND state = 'held'
-              ))
-            )
-            RETURNING execution
-          `;
-          const held = some(
+          const taken = some(
             yield* sql`
-              SELECT 1 FROM slots
-              WHERE execution = ${execution} AND name = ${name} AND state = 'held'
+              UPDATE slots SET state = 'held', since = ${at}
+              WHERE execution = ${execution} AND name = ${name} AND state = 'waiting' AND rowid IN (
+                SELECT slots.rowid FROM slots JOIN executions ON id = execution
+                WHERE "group" = ${group} AND state = 'waiting' AND ${sql.in("automation", automations)}
+                ORDER BY priority DESC, slots.rowid
+                LIMIT max(0, ${groups.get(group) ?? 1} - (
+                  SELECT count(*) FROM slots WHERE "group" = ${group} AND state = 'held'
+                ))
+              )
+              RETURNING 1
             `,
           );
-          return {
-            held,
-            group,
-            changed: [...(known ? [] : [execution]), ...taken.map((row) => row.execution)],
-          };
+          return { held: taken || state === "held", group, changed: taken || fresh === 1 };
         }),
       ).pipe(
         Effect.tap(({ group, changed }) =>
-          Effect.forEach(new Set(changed), (id) => wake(wakeKeys.slots(id, [group])), {
-            discard: true,
-          }),
+          changed ? wake(wakeKeys.slots(asked.execution, [group])) : Effect.void,
         ),
         Effect.map(({ held }) => held),
       ),

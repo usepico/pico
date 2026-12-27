@@ -60,6 +60,7 @@ const Ref = Schema.Struct({
   automation: Schema.String,
   label: Schema.NullOr(Schema.String),
 });
+export type Ref = typeof Ref.Type;
 
 const Doing = Schema.NullOr(
   Schema.Union([
@@ -86,6 +87,10 @@ export const Overview = Schema.Struct({
   }),
 });
 
+export type Overview = typeof Overview.Type;
+export type Running = Overview["running"][number];
+export type Doing = Running["doing"];
+
 export const Execution = Schema.Struct({
   ...Summary.fields,
   ...outcome,
@@ -98,7 +103,7 @@ export type Execution = typeof Execution.Type;
 export const Followed = Schema.NullOr(
   Schema.Struct({
     ...Execution.fields,
-    parentOf: Schema.NullOr(Ref).annotate({
+    startedBy: Schema.NullOr(Ref).annotate({
       description: "The execution that started it; null when none did or it is deleted",
     }),
     children: Schema.Array(Summary).annotate({
@@ -108,7 +113,7 @@ export const Followed = Schema.NullOr(
       Schema.Struct({ group: Schema.String, executions: Schema.Array(Ref) }),
     ).annotate({
       description:
-        "For each group it waits in a slot for, the other executions that hold a slot of that group now",
+        "For each group it waits in a slot for, the executions that hold a slot of that group now, itself too when it holds one",
     }),
   }),
 );

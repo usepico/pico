@@ -73,22 +73,22 @@ catcher = { test = 'plugins/automation/src/label/label.test.ts', title = 'is nul
 [[mutant]]
 id = 'automation feed: a start saves no label'
 file = 'plugins/automation/src/index.ts'
-find = 'label: yield* labelOf(registration, checked.success, id),'
-replace = 'label: null,'
+find = 'label: labelOf(registration, checked.success, id),'
+replace = 'label: Effect.succeed(null),'
 catcher = { test = 'plugins/automation/src/label/label.test.ts', title = 'is made from the payload when a start, a cron run and a child save it' }
 
 [[mutant]]
 id = 'automation feed: a cron run saves no label'
 file = 'plugins/automation/src/crons.ts'
-find = 'label: yield* labelOf(registration, made, id),'
-replace = 'label: null,'
+find = 'label: labelOf(registration, made, id),'
+replace = 'label: Effect.succeed(null),'
 catcher = { test = 'plugins/automation/src/label/label.test.ts', title = 'is made from the payload when a start, a cron run and a child save it' }
 
 [[mutant]]
 id = 'automation feed: a child saves no label'
 file = 'plugins/automation/src/engine.ts'
-find = '? yield* labelOf(registrations.get(workflow._tag), payload, id)'
-replace = '? null'
+find = 'label: labelOf(registrations.get(workflow._tag), payload, id),'
+replace = 'label: Effect.succeed(null),'
 catcher = { test = 'plugins/automation/src/label/label.test.ts', title = 'is made from the payload when a start, a cron run and a child save it' }
 
 [[mutant]]
@@ -145,8 +145,8 @@ catcher = { test = 'plugins/automation/src/feed/follow.test.ts', title = 'names 
 [[mutant]]
 id = 'automation feed: follow lists the holders of any state'
 file = 'plugins/automation/src/feed/views.ts'
-find = '''AND state = 'held' AND id <> ${id}'''
-replace = 'AND id <> ${id}'
+find = '''AND state = 'held' ORDER BY slots.rowid'''
+replace = 'ORDER BY slots.rowid'
 catcher = { test = 'plugins/automation/src/feed/follow.test.ts', title = 'names who holds the slot an execution waits for, and shows that it holds it once the first ends' }
 
 [[mutant]]
@@ -178,15 +178,15 @@ catcher = { test = 'plugins/automation/src/feed/tail.test.ts', title = 'gives ea
 [[mutant]]
 id = 'automation feed: tail waits after a full page'
 file = 'plugins/automation/src/feed/views.ts'
-find = 'again: lines.length === tailPage,'
+find = 'again: lines.length === logLimit.max,'
 replace = 'again: false,'
 catcher = { test = 'plugins/automation/src/feed/tail.test.ts', title = 'pages at most 1000 lines in one item and drops none' }
 
 [[mutant]]
 id = 'automation feed: tail pages 5000 lines'
 file = 'plugins/automation/src/feed/views.ts'
-find = 'const tailPage = 1000;'
-replace = 'const tailPage = 5000;'
+find = 'LIMIT ${logLimit.max}'
+replace = 'LIMIT 5000'
 catcher = { test = 'plugins/automation/src/feed/tail.test.ts', title = 'pages at most 1000 lines in one item and drops none' }
 
 [[mutant]]
@@ -265,3 +265,38 @@ file = 'plugins/automation/src/shapes.ts'
 find = 'label: Schema.NullOr(Schema.String).annotate({'
 replace = 'label: Schema.String.annotate({'
 catcher = { test = 'plugins/automation/src/label/label.test.ts', title = 'is null with one log line, and an execution that succeeds, when the label function throws or answers no text' }
+
+[[mutant]]
+id = 'automation feed: a thrown value with no text fails the start'
+file = 'plugins/automation/src/label/label.ts'
+find = '    return "a value that has no text";'
+replace = '    throw error;'
+catcher = { test = 'plugins/automation/src/label/label.test.ts', title = 'is null with one bounded line of log, and a run, when the label function throws a value with no text or a long message' }
+
+[[mutant]]
+id = 'automation feed: a thrown message is logged as it is'
+file = 'plugins/automation/src/label/label.ts'
+find = 'return oneLine(error instanceof Error ? error.message : String(error));'
+replace = 'return error instanceof Error ? error.message : String(error);'
+catcher = { test = 'plugins/automation/src/label/label.test.ts', title = 'is null with one bounded line of log, and a run, when the label function throws a value with no text or a long message' }
+
+[[mutant]]
+id = 'automation feed: the holders leave out the execution itself'
+file = 'plugins/automation/src/feed/views.ts'
+find = '''WHERE "group" = ${group} AND state = 'held' ORDER BY slots.rowid'''
+replace = '''WHERE "group" = ${group} AND state = 'held' AND id <> ${id} ORDER BY slots.rowid'''
+catcher = { test = 'plugins/automation/src/feed/follow.test.ts', title = 'names an execution that holds a slot and waits for a second one of the group as its own holder' }
+
+[[mutant]]
+id = 'automation feed: a skipped cron run still makes its label'
+file = 'plugins/automation/src/store.ts'
+find = 'if (!free) return false;'
+replace = 'if (!free) return (yield* label, false);'
+catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'makes no label for a due time it skips' }
+
+[[mutant]]
+id = 'automation feed: last is the one that ended last'
+file = 'plugins/automation/src/feed/views.ts'
+find = '''WHERE automation = ${automation} AND status <> 'running' ORDER BY rowid DESC LIMIT 1'''
+replace = '''WHERE automation = ${automation} AND status <> 'running' ORDER BY ended DESC LIMIT 1'''
+catcher = { test = 'plugins/automation/src/feed/overview.test.ts', title = 'gives as last the newest started of the executions that ended, not the one that ended last' }

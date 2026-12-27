@@ -68,6 +68,7 @@ describe("pico/automation/watch", () => {
         expect(overview.items).toEqual([[]]);
         yield* its.quiet;
         expect(overview.items).toEqual([[]]);
+        expect(overview.isOpen()).toBe(true);
       }).pipe(Effect.scoped),
   );
 });

@@ -45,6 +45,9 @@ describe("the label of an execution", () => {
         expect((yield* client.list({})).map(({ label }) => label)).toEqual([null, null]);
         expect(lines.filter(({ text }) => text.includes("has no label"))).toHaveLength(2);
         expect(lines.filter(({ text }) => text.includes(nth(1)))).toHaveLength(1);
+        expect(lines.filter(({ text }) => text.includes("answered number, not text"))).toHaveLength(
+          1,
+        );
       }).pipe(Effect.scoped),
   );
 

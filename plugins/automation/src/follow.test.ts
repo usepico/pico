@@ -51,10 +51,13 @@ describe("pico/automation/follow", () => {
         const { pico, quiet } = yield* world();
         const { reader, start, hold, release, until, slotted } = yield* pico();
         yield* hold("work-a");
+        yield* hold("work-c");
         yield* start(nth(1), "acme/ci/queued", { name: "a", group: "G" });
         yield* until("work-a starts");
         yield* start(nth(2), "acme/ci/queued", { name: "b", group: "G" });
         yield* slotted(nth(2), "waiting");
+        yield* start(nth(3), "acme/ci/queued", { name: "c", group: "G", priority: 5 });
+        yield* slotted(nth(3), "waiting");
         const follow = yield* reader("pico/automation/follow", { execution: nth(2) });
         yield* quiet;
         const waiting = states(follow.items).at(-1);
@@ -66,6 +69,22 @@ describe("pico/automation/follow", () => {
           },
         ]);
         yield* release("work-a");
+        yield* until("work-c starts");
+        yield* quiet;
+        expect(
+          states(follow.items).some(
+            ({ slots, holders } = {} as Followed) =>
+              slots[0]?.state === "waiting" &&
+              holders[0]?.executions.map(({ id }) => id).join() === nth(3),
+          ),
+        ).toBe(true);
+        // A third execution that enters the line changes nothing for it, and gives no item.
+        expect(
+          follow.items.every(
+            (item, n) => n === 0 || JSON.stringify(item) !== JSON.stringify(follow.items[n - 1]),
+          ),
+        ).toBe(true);
+        yield* release("work-c");
         yield* until("work-b ends");
         yield* quiet;
         const done = states(follow.items).at(-1);

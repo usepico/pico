@@ -214,7 +214,7 @@ catcher = { test = 'plugins/automation/src/overview.test.ts', title = 'lists eve
 id = 'automation feed: overview names no running child'
 file = 'plugins/automation/src/views.ts'
 find = 'if (each.parent !== null && !childOf.has(each.parent)) childOf.set(each.parent, each);'
-replace = ''
+replace = 'void each;'
 catcher = { test = 'plugins/automation/src/overview.test.ts', title = 'says a child is what its parent does while it waits for it, and null while it sleeps' }
 
 [[mutant]]

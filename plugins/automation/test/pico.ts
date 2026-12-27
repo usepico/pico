@@ -38,6 +38,7 @@ export type Subscribe = (
 export interface Reader {
   readonly items: Array<Schema.Json>;
   readonly close: Effect.Effect<void>;
+  readonly isOpen: () => boolean;
 }
 
 const readerOf =
@@ -47,10 +48,12 @@ const readerOf =
       const scope = yield* Scope.make();
       const items: Array<Schema.Json> = [];
       const stream = yield* subscribe(action, input).pipe(Scope.provide(scope), Effect.orDie);
+      let open = true;
       yield* Stream.runForEach(stream, (item) => Effect.sync(() => items.push(item))).pipe(
+        Effect.ensuring(Effect.sync(() => (open = false))),
         Effect.forkIn(scope),
       );
-      return { items, close: Scope.close(scope, Exit.void) };
+      return { items, close: Scope.close(scope, Exit.void), isOpen: () => open };
     });
 
 export const CallRequest = Schema.fromJsonString(

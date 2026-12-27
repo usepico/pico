@@ -276,19 +276,22 @@
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--thumb) transparent;
+  container-type: inline-size;
 }
 
 .page {
   box-sizing: border-box;
   max-width: 880px;
   margin: 0 auto;
-  padding: 22px 26px 48px;
+  padding: 22px 14px 48px;
   container-type: inline-size;
 }
 
-/* The desktop's tab has 12px of its own, so the content starts 26px from the Panel's edge there as on the phone. */
-:global(.pico-tab) .page {
-  padding-inline: 14px;
+/* The shell's tab pads 12px on the desktop and 16px on the phone, so the page adds the rest of 26px (18px when narrow). */
+@media (pointer: coarse) {
+  .page {
+    padding-inline: 10px;
+  }
 }
 
 .title {
@@ -751,11 +754,13 @@
 
 @container (max-width: 560px) {
   .page {
-    padding-inline: 18px;
+    padding-inline: 6px;
   }
 
-  :global(.pico-tab) .page {
-    padding-inline: 6px;
+  @media (pointer: coarse) {
+    .page {
+      padding-inline: 2px;
+    }
   }
 
   .when {

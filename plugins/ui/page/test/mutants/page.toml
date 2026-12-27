@@ -2124,16 +2124,30 @@ catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'comes from the
 [[mutant]]
 id = "ui page: a tab waits for its title without a word"
 file = 'plugins/ui/page/src/titles.ts'
-find = '!entry.titled && show(id, "Loading…")'
+find = '!entry.titled && show(id, loading)'
 replace = 'entry.titled && show(id, "")'
 catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'says Loading… once its plugin took a while to load or to give one, unless the tab has one from the last window' }
 
 [[mutant]]
 id = "ui page: a tab with a title from the last window says that it loads"
 file = 'plugins/ui/page/src/titles.ts'
-find = '!entry.titled && show(id, "Loading…")'
-replace = 'show(id, "Loading…")'
+find = '!entry.titled && show(id, loading)'
+replace = 'show(id, loading)'
 catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'says Loading… once its plugin took a while to load or to give one, unless the tab has one from the last window' }
+
+[[mutant]]
+id = "ui page: a tab saved without a title has the blank one for good"
+file = 'plugins/ui/page/src/titles.ts'
+find = 'saved.trim() !== "" && saved !== loading'
+replace = 'saved !== loading'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = 'are the names of their Features once the plugins are there without theirs, when the last window saved them blank or as Loading…' }
+
+[[mutant]]
+id = "ui page: a tab saved as Loading… says so for good"
+file = 'plugins/ui/page/src/titles.ts'
+find = 'saved.trim() !== "" && saved !== loading'
+replace = 'saved.trim() !== ""'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = 'are the names of their Features once the plugins are there without theirs, when the last window saved them blank or as Loading…' }
 
 [[mutant]]
 id = "ui page: a title gets no service of the window"

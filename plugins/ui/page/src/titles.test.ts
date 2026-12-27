@@ -80,10 +80,10 @@ const tabs = Effect.gen(function* () {
   const show = (
     id: string,
     tab: { readonly feature: string; readonly props: unknown },
-    titled = false,
+    saved?: string,
   ) =>
     Effect.andThen(
-      Effect.sync(() => titles.show(id, tab, { titled })),
+      Effect.sync(() => titles.show(id, tab, saved)),
       settle,
     );
   const list = (...plugins: ReadonlyArray<Plugin>) =>
@@ -203,7 +203,7 @@ describe("the title of a tab", () => {
       Effect.gen(function* () {
         const { shown, notes, say, show, list } = yield* tabs;
         yield* show("early", note("1"));
-        yield* show("saved", note("2"), true);
+        yield* show("saved", note("2"), "Rent");
         yield* TestClock.adjust("1 second");
         yield* list(plugin("acme/notes", [notes]));
         yield* show("late", note("3"));

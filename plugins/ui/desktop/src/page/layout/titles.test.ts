@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as TestClock from "effect/testing/TestClock";
 import type { ShownTab } from "@usepico/ui/client";
 import type { OpenRequest, Plugin } from "@usepico/ui-page/front-end";
 import {
@@ -98,6 +99,30 @@ describe("the titles of the window's tabs", () => {
         yield* second.shows([["Bye Bob"]]);
         yield* second.load;
         yield* second.shows([["Hello Bob"]]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "are the names of their Features once the plugins are there without theirs, when the last window saved them blank or as Loading…",
+    () =>
+      Effect.gen(function* () {
+        const first = yield* titled;
+        yield* first.ask(greeting("Ada"), "tab");
+        yield* first.shows([[""]]);
+        yield* stored((json) => json.includes("Ada"));
+        yield* first.close;
+
+        const second = yield* titled;
+        yield* second.shows([[""]]);
+        yield* TestClock.adjust("1 second");
+        yield* second.shows([["Loading…"]]);
+        yield* stored((json) => json.includes("Loading…"));
+        yield* second.close;
+
+        const third = yield* titled;
+        yield* third.shows([["Loading…"]]);
+        yield* third.unload;
+        yield* third.shows([[hello]]);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

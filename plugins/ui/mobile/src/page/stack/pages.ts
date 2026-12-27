@@ -128,7 +128,7 @@ export const showStack = (
         if (!before.includes(page)) {
           container.append(elementOf(page));
           run(roots.show(page.id, page.tab));
-          tabTitles.show(page.id, page.tab, { titled: false });
+          tabTitles.show(page.id, page.tab);
         }
       giveTouchesToTop(before);
       store.save(next.slice(1).map(({ tab }) => tab));
@@ -199,7 +199,7 @@ export const showStack = (
     for (const page of stack) {
       container.append(elementOf(page));
       yield* roots.show(page.id, page.tab);
-      tabTitles.show(page.id, page.tab, { titled: false });
+      tabTitles.show(page.id, page.tab);
     }
     showBar();
     giveTouchesToTop(stack);

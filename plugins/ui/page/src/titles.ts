@@ -12,6 +12,8 @@ const ownerOf = (plugins: ReadonlyArray<Plugin>, feature: string) =>
 const titleOf = (owner: ReturnType<typeof ownerOf>, feature: string) =>
   owner?.titles.find(({ key }) => key === `feature/${feature}`)?.of;
 
+const loading = "Loading…";
+
 const orElse = (title: string, name: string) => (title.trim() === "" ? name : title);
 
 // What the menus call a Feature: its title where that is one string, or its name.
@@ -28,8 +30,8 @@ interface Followed {
 }
 
 // Tells show the title of each tab, now and after each change, as the plugin that owns its Feature gives it,
-// or what nameless makes of the Feature's name when that gives none. A tab that is titled keeps its title
-// until then.
+// or what nameless makes of the Feature's name when that gives none. A tab with a saved title keeps it until
+// then.
 export const makeTabTitles = (
   show: (id: string, title: string) => void,
   nameless: (feature: string) => string = (feature) => feature,
@@ -42,7 +44,7 @@ export const makeTabTitles = (
 
     const waiting = (id: string, entry: Followed) =>
       Effect.delay(
-        Effect.sync(() => !entry.titled && show(id, "Loading…")),
+        Effect.sync(() => !entry.titled && show(id, loading)),
         "200 millis",
       );
 
@@ -91,7 +93,8 @@ export const makeTabTitles = (
     };
 
     return {
-      show: (id: string, tab: Tab, { titled }: { readonly titled: boolean }) => {
+      show: (id: string, tab: Tab, saved = "") => {
+        const titled = saved.trim() !== "" && saved !== loading;
         const entry: Followed = { tab, key: null, titled };
         tabs.set(id, entry);
         follow(id, entry);

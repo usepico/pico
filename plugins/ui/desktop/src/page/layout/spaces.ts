@@ -161,7 +161,7 @@ export const showLayout = (
         params: tab,
         ...(position === undefined ? {} : { position }),
       });
-      if (moved === undefined) titles.show(panel.id, tab, { titled: false });
+      if (moved === undefined) titles.show(panel.id, tab);
       return panel;
     };
 
@@ -248,7 +248,7 @@ export const showLayout = (
             const panel = space.api.getPanel(decision.tab);
             if (panel === undefined) return;
             panel.api.updateParameters(tab);
-            titles.show(panel.id, tab, { titled: false });
+            titles.show(panel.id, tab);
             panel.api.setActive();
             yield* roots.show(panel.id, tab);
             save();
@@ -276,11 +276,11 @@ export const showLayout = (
             .flatMap(({ id, dock }) => [id, ...Object.keys(dock.panels)])
             .map((id) => Number(/-(\d+)$/u.exec(id)?.[1] ?? 0)),
         );
-        for (const { title, ...space } of saved.spaces)
-          for (const { id, feature, props } of (panelsOf(addSpace(title, space)) ?? []).flatMap(
-            ({ tabs }) => tabs,
-          ))
-            titles.show(id, { feature, props }, { titled: true });
+        for (const { title, ...dock } of saved.spaces) {
+          const space = addSpace(title, dock);
+          for (const { id, feature, props } of (panelsOf(space) ?? []).flatMap(({ tabs }) => tabs))
+            titles.show(id, { feature, props }, space.api.getPanel(id)?.title);
+        }
         current = saved.current;
       });
 

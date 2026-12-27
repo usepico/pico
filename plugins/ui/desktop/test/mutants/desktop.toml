@@ -937,7 +937,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = 
 id = "desktop: a replaced tab keeps the title of what it showed"
 file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
 find = '''
-            titles.show(panel.id, tab, { titled: false });
+            titles.show(panel.id, tab);
             panel.api.setActive();'''
 replace = '''
             panel.api.setActive();'''
@@ -946,7 +946,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = 
 [[mutant]]
 id = "desktop: the tabs of the last window follow no title"
 file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = 'titles.show(id, { feature, props }, { titled: true });'
+find = 'titles.show(id, { feature, props }, space.api.getPanel(id)?.title);'
 replace = 'void [id, feature, props];'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = 'are what their plugins call them, in every Space and also after a replace, are saved with the layout, and show from the start of the next window, also while no plugin is there' }
 

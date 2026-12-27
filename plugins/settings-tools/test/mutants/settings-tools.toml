@@ -84,8 +84,15 @@ catcher = { test = 'plugins/settings-tools/src/save.test.ts', title = 'fails wit
 [[mutant]]
 id = 'settings-tools: a refusal leaves out the place of a problem'
 file = 'plugins/settings-tools/src/model-text.ts'
-find = '`${key}${path.length === 0 ? "" : ` at ${path.join(".")}`}: ${message}`'
+find = '`${key}${path.length === 0 ? "" : ` at ${JSON.stringify(path)}`}: ${message}`'
 replace = '`${key}: ${message}`'
+catcher = { test = 'plugins/settings-tools/src/save.test.ts', title = 'fails with every problem, its key and its place, and saves none of the values in the call' }
+
+[[mutant]]
+id = 'settings-tools: a refusal joins the place of a problem with dots'
+file = 'plugins/settings-tools/src/model-text.ts'
+find = '${JSON.stringify(path)}'
+replace = '${path.join(".")}'
 catcher = { test = 'plugins/settings-tools/src/save.test.ts', title = 'fails with every problem, its key and its place, and saves none of the values in the call' }
 
 [[mutant]]
@@ -126,7 +133,7 @@ catcher = { test = 'plugins/settings-tools/src/save.test.ts', title = 'still say
 [[mutant]]
 id = 'settings-tools: a reset is not named in the answer'
 file = 'plugins/settings-tools/src/model-text.ts'
-find = '...(reset.length === 0 ? [] : [`Reset ${names(reset)} to its default.`]),'
+find = '...(reset.length === 0 ? [] : [`Reset to the default: ${names(reset)}.`]),'
 replace = ''
 catcher = { test = 'plugins/settings-tools/src/save.test.ts', title = 'puts the value of a key in reset back to its default' }
 

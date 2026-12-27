@@ -20,7 +20,7 @@ describe("settings_save", () => {
       expect(seen.answers).toStrictEqual([
         {
           failed: false,
-          text: "Saved acme/dial/tuner. acme/dial/tuner applies when pico restarts.",
+          text: "Saved acme/dial/tuner. Applies when pico restarts: acme/dial/tuner.",
         },
       ]);
       expect(seen.tuner).toBe(true);
@@ -45,7 +45,7 @@ describe("settings_save", () => {
           [
             "settings_save",
             {
-              set: { [volume.key]: 3, "acme/dial/groups": { ci: 0 }, "acme/dial/nope": 1 },
+              set: { [volume.key]: 3, "acme/dial/groups": { ci: 0, "ci.tests": 0 }, "acme/dial/nope": 1 },
             },
           ],
         ]);
@@ -54,7 +54,8 @@ describe("settings_save", () => {
             failed: true,
             text: [
               "settings_save (pico/settings-tools/save) failed: Nothing was saved. The problems are:",
-              "- acme/dial/groups at ci: Expected a value greater than 0",
+              '- acme/dial/groups at ["ci"]: Expected a value greater than 0',
+              '- acme/dial/groups at ["ci.tests"]: Expected a value greater than 0',
               "- acme/dial/nope: acme/dial/nope is not a known setting",
             ].join("\n"),
           },
@@ -70,7 +71,7 @@ describe("settings_save", () => {
         seed: { [volume.key]: 8 },
       });
       expect(seen.answers).toStrictEqual([
-        { failed: false, text: "Reset acme/dial/volume to its default." },
+        { failed: false, text: "Reset to the default: acme/dial/volume." },
       ]);
       expect(seen.volume).toBe(5);
     }).pipe(Effect.scoped),
@@ -85,7 +86,7 @@ describe("settings_save", () => {
       expect(seen.answers).toStrictEqual([
         {
           failed: false,
-          text: "Saved acme/dial/tuner. Reset acme/dial/volume to its default. acme/dial/tuner applies when pico restarts.",
+          text: "Saved acme/dial/tuner. Reset to the default: acme/dial/volume. Applies when pico restarts: acme/dial/tuner.",
         },
       ]);
       expect([seen.volume, seen.tuner]).toStrictEqual([5, true]);

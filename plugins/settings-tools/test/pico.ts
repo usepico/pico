@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as Kernel from "@usepico/kernel";
 import { type Script, tempDir, withKernel as boot } from "@usepico/kernel/testing";
-import { Action, ActionFailed, Actions, Hooks, Plugin } from "@usepico/kernel-api";
+import { ActionFailed, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { images } from "@usepico/images";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
@@ -23,9 +23,10 @@ import { transcript } from "@usepico/transcript";
 import { SessionId } from "@usepico/transcript/api";
 import { runEnds, until } from "@usepico/loop/testing";
 
-export { tempDir };
 import { toolResults } from "@usepico/loop/testing";
 import type { Entry } from "@usepico/transcript/api";
+
+export { tempDir };
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 const inputs = [
@@ -58,13 +59,9 @@ export const tuner = {
 
 export type Hang = "define" | "check";
 
-const DialApi = Plugin.api("acme/dial", {
-  actions: {
-    current: Action.define({ description: "The volume.", output: Schema.Json }),
-  },
-});
+const DialApi = Plugin.api("acme/dial", {});
 
-// acme/dial declares three settings and refuses the volume 7. With hang set, it stops pico's wait
+// acme/dial declares three settings. With hang set, it stops pico's wait
 // for its settings, or for the check of its volume, until pico stops, and signals reached.
 const dial = (hang: Hang | undefined, reached: Deferred.Deferred<void>) =>
   Plugin.define(DialApi, {
@@ -79,10 +76,8 @@ const dial = (hang: Hang | undefined, reached: Deferred.Deferred<void>) =>
           yield* Hooks.on(SettingsApi.hooks.define, (all) => Effect.as(hangs, all), {
             stage: "extend",
           });
-        yield* Setting.check(volume, (value) =>
-          hang === "check" ? hangs : Effect.succeed(value === 7 ? "7 is taken by the radio" : null),
-        );
-        return { current: { run: () => Effect.map(Setting.get(volume), (value) => value) } };
+        if (hang === "check") yield* Setting.check(volume, () => hangs);
+        return {};
       }),
   });
 
@@ -182,11 +177,10 @@ export const closing: Reply = [said("ok")];
 export const calling = (
   tools: ReadonlyArray<readonly [tool: string, args: Schema.Json]>,
   options: Options = {},
-  dir?: string,
 ) =>
   Effect.gen(function* () {
     const { result } = yield* withKernel(
-      dir ?? (yield* tempDir),
+      yield* tempDir,
       [...tools.map(([tool, args], at) => via(`c${at}`, tool, args)), closing],
       () =>
         Effect.gen(function* () {

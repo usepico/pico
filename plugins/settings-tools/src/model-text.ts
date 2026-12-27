@@ -38,16 +38,16 @@ export const savedText = (
 ) =>
   [
     ...(set.length === 0 ? [] : [`Saved ${names(set)}.`]),
-    ...(reset.length === 0 ? [] : [`Reset ${names(reset)} to its default.`]),
+    ...(reset.length === 0 ? [] : [`Reset to the default: ${names(reset)}.`]),
     ...(restart === null
       ? ["Whether a saved setting waits for a restart could not be read; settings_list shows it."]
       : restart.length === 0
         ? []
-        : [`${names(restart)} applies when pico restarts.`]),
+        : [`Applies when pico restarts: ${names(restart)}.`]),
   ].join(" ");
 
 const problemText = ({ key, path, message }: Problem) =>
-  `${key}${path.length === 0 ? "" : ` at ${path.join(".")}`}: ${message}`;
+  `${key}${path.length === 0 ? "" : ` at ${JSON.stringify(path)}`}: ${message}`;
 
 export const refusedText = (problems: ReadonlyArray<Problem>) =>
   `Nothing was saved. ${problems.length === 1 ? "The problem is" : "The problems are"}:\n${problems.map((each) => `- ${problemText(each)}`).join("\n")}`;

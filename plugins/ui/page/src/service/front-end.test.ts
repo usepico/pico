@@ -38,7 +38,7 @@ const servingNotes = Effect.gen(function* () {
 const listsNotes = Layer.succeed(PluginSource, {
   now: Effect.succeed([
     {
-      _tag: "Code",
+      _tag: "Code" as const,
       plugin: "acme/notes",
       id: notesSha256,
       load: Effect.mapError(Effect.succeed(notes), notLoaded("acme/notes")),

@@ -17,6 +17,8 @@ import { deviceDbAt } from "@usepico/ui-page/testing";
 import { phoneDocument, settled, textOf } from "../../test/document.ts";
 import { phoneShell } from "../../test/shell.ts";
 
+const json = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+
 beforeEach(() => {
   phoneDocument();
 });
@@ -95,7 +97,7 @@ it.effect("tells the plugins it runs which pages it has", () =>
     // What pico last answered, which the page keeps for a start while pico is stopped.
     yield* store.set(
       "/pico/ui/started",
-      JSON.stringify({
+      json({
         page: "aaaaaaaaaaaa",
         plugins: [{ package: "@acme/listing", name: "pico/workspaces-ui", status: { _tag: "On" } }],
       }),

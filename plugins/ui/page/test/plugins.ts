@@ -79,10 +79,7 @@ export const bundles = (
           );
           memo.set(text, done);
         }
-        return Effect.flatMap(
-          Effect.promise(() => done),
-          (exit) => exit,
-        );
+        return Effect.flatten(Effect.promise(() => done));
       }),
   };
 };

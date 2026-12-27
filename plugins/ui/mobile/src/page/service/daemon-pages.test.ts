@@ -2,10 +2,12 @@ import { describe, expect, it } from "@effect/vitest";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Schema from "effect/Schema";
 import { daemonPlugin } from "@usepico/daemon/plugin";
 import { loopback } from "@usepico/ui-page/front-end";
 import { picoHome, startServer } from "@usepico/ui-page/testing";
 
+const json = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const id = "aaaaaaaaaaaa";
 const sha256 = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 
@@ -26,7 +28,7 @@ const picoWith = (page: string) =>
     };
     yield* fs.writeFileString(
       `${home}/page/${id}/page.json`,
-      JSON.stringify({ id, version: "v1", shells: { desktop: [], phone: [file] } }),
+      json({ id, version: "v1", shells: { desktop: [], phone: [file] } }),
     );
     const server = yield* startServer(home, serverDir, [
       {
@@ -83,7 +85,7 @@ describe("the page pico/daemon gives the phone", () => {
         const call = yield* picoWith("cccccccccccc");
         const answer = yield* call("pico/daemon/page");
         expect(answer).toMatchObject({ _tag: "Failure" });
-        expect(JSON.stringify(answer)).toContain("cccccccccccc");
+        expect(json(answer)).toContain("cccccccccccc");
       }).pipe(Effect.scoped),
     30_000,
   );

@@ -92,8 +92,8 @@ export const layer = (options: {
           Effect.ensuring(faults.done(pkg)),
           Effect.map((definition) => ({
             ...definition,
-            setup: (settings: Parameters<typeof definition.setup>[0]) =>
-              Effect.flatMap(faults.loading(pkg, "setup"), () => definition.setup(settings)).pipe(
+            setup: () =>
+              Effect.flatMap(faults.loading(pkg, "setup"), () => definition.setup()).pipe(
                 Effect.ensuring(faults.done(pkg)),
               ),
           })),
@@ -146,17 +146,12 @@ export const layer = (options: {
       );
       const on = [...options.plugins, ...own.loaded];
       const others = withoutOwnNames(yield* loadPlugins(checked.user, 1), on);
-      const plan = yield* planOf(
-        toml,
-        [...on, ...others.loaded],
-        [...own.unloaded, ...others.unloaded],
-      );
+      const plan = planOf(toml, [...on, ...others.loaded], [...own.unloaded, ...others.unloaded]);
       const started = new Map<HostPlugin, Kernel.Enabled>();
       for (const { plugin, decision } of plan.plugins)
         if (decision._tag === "Start")
           started.set(plugin, {
             definition: plugin.definition,
-            settings: decision.settings,
             paths: {
               data: dataDir(options.home, plugin.package),
               user: userDir(options.home),

@@ -11,7 +11,6 @@ export const entry = (
   options: Partial<Omit<Kernel.Enabled, "definition">> = {},
 ): Kernel.Enabled => ({
   definition,
-  settings: {},
   paths: { data: `/data/${definition.api.name}`, user: "/user", homedir: "/home/ada" },
   ...options,
 });

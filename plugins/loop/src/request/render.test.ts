@@ -383,8 +383,8 @@ describe("pico/loop/render", () => {
       let armed = false;
       const pausing: typeof transcript = {
         ...transcript,
-        setup: (settings) =>
-          Effect.map(transcript.setup(settings), (handlers) => ({
+        setup: () =>
+          Effect.map(transcript.setup(), (handlers) => ({
             ...handlers,
             read: {
               run: (read, call) => {

@@ -66,7 +66,7 @@ export const openEngine = (
   sql: SqlClient.SqlClient,
   store: Store,
   registrations: ReadonlyMap<string, Registration>,
-  groups: ReadonlyMap<string, number>,
+  groups: Effect.Effect<ReadonlyMap<string, number>>,
 ) =>
   Effect.gen(function* () {
     const scope = yield* Effect.scope;
@@ -307,6 +307,8 @@ export const openEngine = (
 
     return {
       begin,
+      // Lets the executions that wait for a slot ask again, after the groups changed.
+      slotsChanged: freeing(Effect.void),
       remove: (execution: Open, cutoff: number) =>
         store.remove(execution.id, cutoff, messages.clearAll(execution)),
       interrupt: (executions: ReadonlyArray<Open>) =>

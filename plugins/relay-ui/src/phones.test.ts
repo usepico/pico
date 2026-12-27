@@ -13,8 +13,7 @@ const link = "usepico://pair?offer=first";
 const drawn = (text: string) => toSvgPath(generate(text, { minCorrectionLevel: correction.M }));
 
 const block = `[plugins."@usepico/relay"]
-enabled = true
-url = "wss://relay.example"`;
+enabled = true`;
 
 const one = phone(1, "Test iPhone");
 const two = phone(2, "Test iPhone", 61_000);

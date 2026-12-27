@@ -162,8 +162,8 @@ describe("pico/loop/wait-for-user", () => {
         let late = false;
         const racing: typeof transcript = {
           ...transcript,
-          setup: (settings) =>
-            Effect.map(transcript.setup(settings), (handlers) => ({
+          setup: () =>
+            Effect.map(transcript.setup(), (handlers) => ({
               ...handlers,
               write: {
                 run: (write, call) =>
@@ -217,8 +217,8 @@ describe("pico/loop/wait-for-user", () => {
       const models = yield* scriptedModels;
       const gone: typeof transcript = {
         ...transcript,
-        setup: (settings) =>
-          Effect.map(transcript.setup(settings), (handlers) => ({
+        setup: () =>
+          Effect.map(transcript.setup(), (handlers) => ({
             ...handlers,
             write: {
               run: (write, call) =>

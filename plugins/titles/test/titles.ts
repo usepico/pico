@@ -33,7 +33,7 @@ export const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
 export const I3 = InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QT");
 
-type Models = Pick<Kernel.Enabled, "definition" | "settings">;
+type Models = Pick<Kernel.Enabled, "definition">;
 
 export interface Options {
   readonly dir?: string;
@@ -52,7 +52,7 @@ export const asTitles = <A>(models: Models, script: Script<A>, options: Options 
   withKernel(
     [
       ["transcript", options.transcript ?? transcript],
-      ["models", models.definition, models.settings],
+      ["models", models.definition],
       ["completion", completion],
       ["loop", loop],
       ["titles", titles, options.settings ?? {}],

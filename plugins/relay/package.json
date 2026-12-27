@@ -11,6 +11,7 @@
     "@usepico/kernel-api": "workspace:*",
     "@usepico/relay-channel": "workspace:*",
     "@usepico/server": "workspace:*",
+    "@usepico/settings": "workspace:*",
     "@usepico/sqlite": "workspace:*",
     "@usepico/ulid": "workspace:*",
     "effect": "catalog:"

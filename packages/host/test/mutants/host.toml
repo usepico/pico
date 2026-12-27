@@ -19,66 +19,14 @@ id = 'host: a plugin that is off by default starts without a table'
 file = 'packages/host/src/plan.ts'
 find = 'if (table.enabled === undefined && !defaultEnabled)'
 replace = 'if (table.enabled === undefined && false)'
-catcher = { test = 'packages/host/src/plan.test.ts', title = 'starts each plugin enabled by default with its settings decoded from an empty table when pico.toml is empty' }
-
-[[mutant]]
-id = 'host: a disabled plugin has its settings decoded first'
-file = 'packages/host/src/plan.ts'
-find = '  if (unchosen !== undefined) return Effect.succeed(off(unchosen));'
-replace = '''
-  const { enabled: _on, ...rest } = table;
-  const valid = SchemaParser.decodeUnknownResult(definition.settings ?? NoSettings, strict)(rest);
-  if (unchosen !== undefined && Result.isSuccess(valid)) return Effect.succeed(off(unchosen));'''
-catcher = { test = 'packages/host/src/plan.test.ts', title = 'lets enabled = true start a plugin that is off by default, and enabled = false stop one that is on' }
-
-[[mutant]]
-id = 'host: a setting the schema does not know is dropped'
-file = 'packages/host/src/plan.ts'
-find = '{ onExcessProperty: "error", errors: "all" }'
-replace = '{ errors: "all" }'
-catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin whose table fails its settings schema, naming every bad key' }
-
-[[mutant]]
-id = 'host: bad settings name only the first bad key'
-file = 'packages/host/src/plan.ts'
-find = '{ onExcessProperty: "error", errors: "all" }'
-replace = '{ onExcessProperty: "error" }'
-catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin whose table fails its settings schema, naming every bad key' }
-
-[[mutant]]
-id = 'host: a plugin without settings accepts any key'
-file = 'packages/host/src/plan.ts'
-find = 'return Object.keys(input).map((key) => [...path, key].join("."));'
-replace = 'return [];'
-catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin whose table fails its settings schema, naming every bad key' }
-
-[[mutant]]
-id = 'host: an empty struct inside the settings accepts any key'
-file = 'packages/host/src/plan.ts'
-find = '? keysOfEmptyStructs(type, input[name], [...path, name])'
-replace = '? []'
-catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin whose table fails its settings schema, naming every bad key' }
-
-[[mutant]]
-id = 'host: settings decode synchronously'
-file = 'packages/host/src/plan.ts'
-find = 'return SchemaParser.decodeEffect(codec, strict)(table).pipe(Effect.mapError(messageOf));'
-replace = 'return Effect.fromResult(SchemaParser.decodeResult(codec, strict)(table)).pipe(Effect.mapError(messageOf));'
-catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'decodes settings through a codec whose transformation is an effect' }
-
-[[mutant]]
-id = 'host: enabled reaches the settings schema'
-file = 'packages/host/src/plan.ts'
-find = 'return settingsOf(definition.settings ?? NoSettings, settings).pipe('
-replace = 'return settingsOf(definition.settings ?? NoSettings, table).pipe('
-catcher = { test = 'packages/host/src/plan.test.ts', title = 'lets enabled = true start a plugin that is off by default, and enabled = false stop one that is on' }
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'starts each plugin enabled by default when pico.toml is empty' }
 
 [[mutant]]
 id = 'host: enabled may be any value'
 file = 'packages/host/src/plan.ts'
 find = 'Schema.Struct({ enabled: Schema.optionalKey(Schema.Boolean) })'
 replace = 'Schema.Struct({ enabled: Schema.optionalKey(Schema.Unknown) })'
-catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin whose table fails its settings schema, naming every bad key' }
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin whose table has a key besides enabled, naming each, or an enabled that is not a boolean' }
 
 [[mutant]]
 id = 'host: no warning for a table that matches no plugin'
@@ -167,45 +115,6 @@ file = 'packages/host/src/bad-config.ts'
 find = '"BadConfig",'
 replace = '"ConfigError",'
 catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'fails with BadConfig when pico.toml cannot be read' }
-
-[[mutant]]
-id = "host: the settings codec runs before an empty struct's excess keys are returned"
-file = 'packages/host/src/plan.ts'
-find = '''
-    if (excess.length > 0)
-      return Effect.fail(excess.map((key) => `${key}: Expected no excess property`).join("; "));
-    return SchemaParser.decodeEffect(codec, strict)(table).pipe(Effect.mapError(messageOf));'''
-replace = '''
-    return SchemaParser.decodeEffect(codec, strict)(table).pipe(
-      Effect.mapError(messageOf),
-      Effect.andThen((decoded) =>
-        excess.length > 0
-          ? Effect.fail(excess.map((key) => `${key}: Expected no excess property`).join("; "))
-          : Effect.succeed(decoded),
-      ),
-    );'''
-catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a plugin whose empty settings struct meets a key without running a codec that never ends' }
-
-[[mutant]]
-id = 'host: a settings codec that dies fails the boot'
-file = 'packages/host/src/plan.ts'
-find = '''
-    Effect.catchDefect((defect) =>
-      Effect.fail(
-        Cause.prettyErrors(Cause.die(defect))
-          .map((error) => error.message)
-          .join("; "),
-      ),
-    ),'''
-replace = ''
-catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a plugin whose settings codec dies, naming the defect, and boots the others' }
-
-[[mutant]]
-id = 'host: a settings schema that throws while it is built fails the boot'
-file = 'packages/host/src/plan.ts'
-find = '  Effect.suspend(() => {'
-replace = '  ((body: () => Effect.Effect<unknown, string>) => body())(() => {'
-catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a plugin whose settings schema throws when it is built, and boots the others' }
 
 [[mutant]]
 id = 'host: a plugin package may be any path'
@@ -722,3 +631,17 @@ file = 'packages/host/src/pico-toml.ts'
 find = 'if (!isTable(table))'
 replace = 'if (false)'
 catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "refuses each pico.toml here with its reason, and leaves the file as it was" }
+
+[[mutant]]
+id = 'host: a key besides enabled is accepted in a plugin table'
+file = 'packages/host/src/plan.ts'
+find = 'if (unknown.length > 0)'
+replace = 'if (false)'
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a plugin whose table has a key besides enabled, naming it, and starts one whose table has enabled alone' }
+
+[[mutant]]
+id = 'host: a plugin table names only the first key besides enabled'
+file = 'packages/host/src/plan.ts'
+find = '${unknown.join(", ")}'
+replace = '${unknown[0]}'
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin whose table has a key besides enabled, naming each, or an enabled that is not a boolean' }

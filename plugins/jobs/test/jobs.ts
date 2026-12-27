@@ -76,8 +76,8 @@ export const watchedLoop = (fails: Partial<Record<string, "before" | "after" | "
   const answered: Array<string> = [];
   const definition: typeof loop = {
     ...loop,
-    setup: (settings) =>
-      Effect.map(loop.setup(settings), (handlers) => ({
+    setup: () =>
+      Effect.map(loop.setup(), (handlers) => ({
         ...handlers,
         notify: {
           run: (input, call) => {
@@ -111,8 +111,8 @@ export const watchedTranscript = Effect.gen(function* () {
   const looks = yield* Queue.unbounded<SessionId>();
   const definition: typeof transcript = {
     ...transcript,
-    setup: (settings) =>
-      Effect.map(transcript.setup(settings), (handlers) => ({
+    setup: () =>
+      Effect.map(transcript.setup(), (handlers) => ({
         ...handlers,
         read: {
           run: (read, call) =>

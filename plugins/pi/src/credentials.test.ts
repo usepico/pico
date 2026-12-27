@@ -33,7 +33,7 @@ describe("pico/pi credentials", () => {
           model: opusRef,
           error: {
             _tag: "Rejected",
-            message: `cannot read the credentials for github-copilot from ${file}: the file does not exist; log in to github-copilot with omp, or set authFile in [plugins."@usepico/pi"]`,
+            message: `cannot read the credentials for github-copilot from ${file}: the file does not exist; log in to github-copilot with omp, or set pico/pi/authFile, the path of a login file, in pico's settings`,
           },
         });
         expect(fake.seen).toEqual([]);
@@ -54,7 +54,7 @@ describe("pico/pi credentials", () => {
           model: opusRef,
           error: {
             _tag: "Rejected",
-            message: `found no credentials for github-copilot in ${file}; log in to github-copilot with omp, or set authFile in [plugins."@usepico/pi"]`,
+            message: `found no credentials for github-copilot in ${file}; log in to github-copilot with omp, or set pico/pi/authFile, the path of a login file, in pico's settings`,
           },
         });
         expect(fake.seen).toEqual([]);
@@ -245,7 +245,7 @@ describe("pico/pi's keys", () => {
         const models = yield* startModels({ authFile: none }, { fakeUrl: fake.url });
         expect(yield* models.reply(request(fable, [user("Hi.")]))).toMatchObject({
           error: {
-            message: `found no credentials for anthropic in ${none}; log in to anthropic with omp, or set authFile in [plugins."@usepico/pi"]`,
+            message: `found no credentials for anthropic in ${none}; log in to anthropic with omp, or set pico/pi/authFile, the path of a login file, in pico's settings`,
           },
         });
         const expiredDir = yield* tempDir;

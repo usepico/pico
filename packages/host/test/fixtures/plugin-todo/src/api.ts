@@ -13,7 +13,7 @@ export const TodoApi = Plugin.api("acme/todo", {
       output: Schema.Struct({ count: Schema.Int }),
     }),
     list: Action.define({
-      description: "List the todos and the limit the plugin was set up with.",
+      description: "List the todos and its limit setting.",
       output: Schema.Struct({
         titles: Schema.Array(Schema.String),
         limit: Schema.NullOr(Schema.Int),

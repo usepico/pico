@@ -73,8 +73,8 @@ const gatedStart = (
   gate: Effect.Success<typeof makeGate>,
 ): typeof jobs => ({
   ...jobs,
-  setup: (settings) =>
-    Effect.map(jobs.setup(settings), (handlers) => ({
+  setup: () =>
+    Effect.map(jobs.setup(), (handlers) => ({
       ...handlers,
       start: {
         run: (input, call) =>

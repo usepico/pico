@@ -33,8 +33,8 @@ const lookingUp = (...lookups: ReadonlyArray<ReadonlyArray<PluginName> | "fails"
   let ran = 0;
   const talking: typeof definition = {
     ...definition,
-    setup: (settings) =>
-      Effect.tap(definition.setup(settings), () =>
+    setup: () =>
+      Effect.tap(definition.setup(), () =>
         Hooks.on(
           LoopApi.hooks.request,
           (request) =>

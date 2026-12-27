@@ -18,7 +18,7 @@ import {
 import { layer } from "../layer.ts";
 import type { Definition } from "../boot/plugin.ts";
 
-export type Mounted = readonly [name: string, definition: Definition, settings?: unknown];
+export type Mounted = readonly [name: string, definition: Definition];
 
 export type Script<A, E = ActionFailed> = Effect.Effect<
   A,
@@ -88,9 +88,8 @@ export const withKernel = <A, E = ActionFailed>(
       Effect.andThen(
         Layer.build(
           layer({
-            plugins: all.map(([name, definition, settings = {}]) => ({
+            plugins: all.map(([name, definition]) => ({
               definition,
-              settings,
               paths: {
                 data: `${root}/${name}`,
                 user: user ?? `${root}/user`,

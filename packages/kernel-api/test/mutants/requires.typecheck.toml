@@ -118,8 +118,8 @@ catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harne
 [[mutant]]
 id = 'kernel-api: (requires, setup) setup may carry Uses of any plugin'
 file = 'packages/kernel-api/src/plugin.ts'
-find = '  ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Uses<Allowed>>;'
-replace = '  ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Uses<string>>;'
+find = '  readonly setup: () => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Uses<Allowed>>;'
+replace = '  readonly setup: () => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Uses<string>>;'
 catcher = { test = 'packages/kernel-api/test/types/requires.type-test.ts', harness = 'typecheck', lines = [
   '    // @ts-expect-error undeclared call in a hook handler',
 ] }

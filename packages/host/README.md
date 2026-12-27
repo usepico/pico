@@ -1,8 +1,8 @@
 # @usepico/host
 
-Decides which plugins start on a home, pico's own and the user's, all from source, and with what settings, has the page built from their page halves, then starts them on the kernel.
+Decides which plugins start on a home, pico's own and the user's, all from source, has the page built from their page halves, then starts them on the kernel.
 
-Owns: in the home, `user/pico.toml` with its `[plugins."<package>"]` tables and their `enabled` key, the user's plugins in `user/plugins/`, each plugin's data directory `data/<package>/`, and `state/plugin-faults.json`, which names the user plugin the daemon is loading and those that ended it.
+Owns: in the home, `user/pico.toml` with its `[plugins."<package>"]` tables and their `enabled` key, the only key a table takes, the user's plugins in `user/plugins/`, each plugin's data directory `data/<package>/`, and `state/plugin-faults.json`, which names the user plugin the daemon is loading and those that ended it.
 
 Rules for other plugins:
 
@@ -13,7 +13,7 @@ Rules for other plugins:
 - pico writes `user/plugins/tsconfig.json`, so an editor that opens the folder there shows the start's errors at the same line and column, unless the folder has a `tsconfig.json` of its own. The editor also shows errors in files no export reaches and in an npm package's own `.ts` files, and has TypeScript's words, not pico's, for an import of a module that pico's `effect` or packages lack.
 - Two plugins with one package name are both off. One with the package name of pico's own plugin is always off; one with its plugin name is off unless `pico.toml` sets `enabled = false` for pico's own, also when pico's own is off by default.
 - One of pico's own plugins that is off only because the user turned off one it requires is off by that choice, not for a problem.
-- A plugin's settings are its `[plugins."<package>"]` table in `pico.toml`, without `enabled`. A plugin that sets `defaultEnabled: false` starts only with `enabled = true`.
+- `pico.toml` only turns plugins on and off: a table with any key besides `enabled` turns its plugin off, with the key in the reason. Every other setting is declared by the plugin that owns it and kept by `pico/settings`. A plugin that sets `defaultEnabled: false` starts only with `enabled = true`.
 - Edit a plugin or run `pico plugins install` while pico is stopped, or restart after it: a lazy `import()` in a running plugin loads the edited file or the installed package.
 - Code outside a plugin finds the plugin's files under `<home>/data/<package>/`, as the desktop app finds `@usepico/server`'s `server.json`.
 - A user plugin that ends the daemon is off alone until the user starts pico again (`pico restart`, `pico stop` and `pico start`, `pico update`). That covers `process.exit`, an error or rejection that nothing catches and whose stack names the plugin's folder, and a daemon killed or stuck while the plugin loads.

@@ -36,6 +36,7 @@
     "@usepico/images": "workspace:*",
     "@usepico/kernel": "workspace:*",
     "@usepico/pi": "workspace:*",
+    "@usepico/settings": "workspace:*",
     "electron": "catalog:",
     "happy-dom": "catalog:",
     "playwright": "catalog:"

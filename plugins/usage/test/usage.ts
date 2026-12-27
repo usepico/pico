@@ -48,7 +48,7 @@ export const boot = <A>(home: Home, script: Script<A>) =>
   withKernel(
     [
       ["transcript", transcript],
-      ["models", home.models.definition, home.models.settings],
+      ["models", home.models.definition],
       ["loop", loop],
       ["completion", completion],
       ...(home.usage === false ? [] : ([["usage", usage]] as const)),

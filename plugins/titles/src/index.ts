@@ -13,7 +13,7 @@ import { Settings } from "./settings.ts";
 export const titles = Plugin.define(TitlesApi, {
   requires: [KernelApi, TranscriptApi, LoopApi, CompletionApi],
   settings: Settings,
-  setup: (settings) =>
+  setup: () =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
       const { asking, stop } = titling(settings, scope);

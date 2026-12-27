@@ -49,8 +49,8 @@ catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "nam
 [[mutant]]
 id = 'host: no record names the running setup'
 file = 'packages/host/src/layer.ts'
-find = 'Effect.flatMap(faults.loading(pkg, "setup"), () => definition.setup(settings))'
-replace = 'definition.setup(settings)'
+find = 'Effect.flatMap(faults.loading(pkg, "setup"), () => definition.setup())'
+replace = 'definition.setup()'
 catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "names the plugin whose module is loading before its code runs, and the plugin whose setup runs, one plugin at a time, and names none once every setup has ended" }
 
 [[mutant]]
@@ -127,11 +127,11 @@ catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is 
 id = 'host: the setup phase keeps naming its plugin once the setup has ended'
 file = 'packages/host/src/layer.ts'
 find = '''
-definition.setup(settings)).pipe(
+definition.setup()).pipe(
                 Effect.ensuring(faults.done(pkg)),
               ),
 '''
-replace = 'definition.setup(settings)),'
+replace = 'definition.setup()),'
 catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none once its own module and setup have ended, whatever a started handler does later, for a plugin that sets up" }
 
 [[mutant]]

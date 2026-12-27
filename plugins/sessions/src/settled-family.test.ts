@@ -42,8 +42,8 @@ const gatedLaterStarts = (gate: Effect.Success<typeof makeGate>): typeof jobs =>
   const seen = new Set<string>();
   return {
     ...jobs,
-    setup: (settings) =>
-      Effect.map(jobs.setup(settings), (handlers) => ({
+    setup: () =>
+      Effect.map(jobs.setup(), (handlers) => ({
         ...handlers,
         start: {
           run: (input, call) =>

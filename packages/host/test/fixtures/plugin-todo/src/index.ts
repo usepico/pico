@@ -3,15 +3,25 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Hooks, Plugin } from "@usepico/kernel-api";
+import { Setting, SettingsApi } from "@usepico/settings/api";
 import { TodoApi } from "./api.ts";
+
+const limit = {
+  key: "acme/todo/limit",
+  title: "Limit",
+  description: "How many todos to keep.",
+  schema: Schema.NullOr(Schema.Int),
+  default: null,
+} as const;
 
 // A marker beside the bundle shows whether the daemon imported it.
 await Bun.write(new URL("./imported", import.meta.url), "");
 
 export default Plugin.define(TodoApi, {
-  settings: Schema.Struct({ limit: Schema.optionalKey(Schema.FiniteFromString) }),
-  setup: ({ limit }) =>
+  requires: [SettingsApi],
+  setup: () =>
     Effect.gen(function* () {
+      yield* Setting.define(limit);
       const titles = yield* Ref.make<ReadonlyArray<string>>([]);
       return {
         add: {
@@ -23,7 +33,11 @@ export default Plugin.define(TodoApi, {
             }),
         },
         list: {
-          run: () => Effect.map(Ref.get(titles), (all) => ({ titles: all, limit: limit ?? null })),
+          run: () =>
+            Effect.zipWith(Ref.get(titles), Setting.get(limit), (all, current) => ({
+              titles: all,
+              limit: current,
+            })),
         },
         count: { run: ({ n }) => Effect.succeed(Stream.range(1, n)) },
       };

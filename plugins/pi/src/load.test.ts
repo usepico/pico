@@ -16,6 +16,8 @@ import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@usepico/kernel-ap
 import { images } from "@usepico/images";
 import { models } from "@usepico/models";
 import { type ModelRef, ModelsApi } from "@usepico/models/api";
+import { settings } from "@usepico/settings";
+import { seedSettings } from "@usepico/settings/testing";
 import { piPlugin } from "@usepico/pi";
 import { fakeModel, redirectTo, reply } from "../test/fake-model.ts";
 import { authFile, type ReplyInput, tempDir, user } from "../test/models.ts";
@@ -43,6 +45,7 @@ const boot = (beforeLoad: Effect.Effect<void>, scope: Scope.Scope) =>
     const fake = yield* fakeModel;
     const dir = yield* tempDir;
     const file = yield* authFile(dir, { openai: "sk-test-0123456789" });
+    yield* seedSettings(`${dir}/settings`, { "pico/pi/authFile": file });
     const caller = yield* Deferred.make<Context.Context<Caller>>();
     const later = Plugin.define(LaterApi, {
       requires: [ModelsApi, KernelApi],
@@ -61,14 +64,14 @@ const boot = (beforeLoad: Effect.Effect<void>, scope: Scope.Scope) =>
     yield* Layer.buildWithScope(
       Kernel.layer({
         plugins: [
-          { definition: images, settings: {}, paths: pathsIn(dir, "images") },
-          { definition: models, settings: {}, paths: pathsIn(dir, "models") },
+          { definition: images, paths: pathsIn(dir, "images") },
+          { definition: models, paths: pathsIn(dir, "models") },
+          { definition: settings, paths: pathsIn(dir, "settings") },
           {
             definition: piPlugin({ beforeLoad, fetch: redirectTo(fake.url) }),
-            settings: { authFile: file },
             paths: pathsIn(dir, "pi"),
           },
-          { definition: later, settings: {}, paths: pathsIn(dir, "later") },
+          { definition: later, paths: pathsIn(dir, "later") },
         ],
       }),
       scope,
@@ -127,18 +130,19 @@ describe("pico/pi's pi-ai load", () => {
               stage: "init",
             }),
         });
+        yield* seedSettings(`${dir}/settings`, { "pico/pi/authFile": file });
         fake.answer([reply([{ type: "text", text: "先看一下电源" }])]);
         yield* Layer.buildWithScope(
           Kernel.layer({
             plugins: [
-              { definition: images, settings: {}, paths: pathsIn(dir, "images") },
-              { definition: models, settings: {}, paths: pathsIn(dir, "models") },
+              { definition: images, paths: pathsIn(dir, "images") },
+              { definition: models, paths: pathsIn(dir, "models") },
+              { definition: settings, paths: pathsIn(dir, "settings") },
               {
                 definition: piPlugin({ fetch: redirectTo(fake.url) }),
-                settings: { authFile: file },
                 paths: pathsIn(dir, "pi"),
               },
-              { definition: early, settings: {}, paths: pathsIn(dir, "early") },
+              { definition: early, paths: pathsIn(dir, "early") },
             ],
           }),
           yield* Effect.scope,

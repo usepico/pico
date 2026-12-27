@@ -1,9 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import * as Schema from "effect/Schema";
-import { automation } from "@usepico/automation";
 import { logged } from "../../test/logged.ts";
 import { type Client, idAt, nth, type PicoOptions, world } from "../../test/pico.ts";
 
@@ -559,14 +556,4 @@ describe("what reaches an execution long after it ended", () => {
         expect(yield* strays(its)).toEqual([]);
       }).pipe(Effect.scoped),
   );
-});
-
-describe("the setting retentionDays", () => {
-  it("is a whole number of days above 0", () => {
-    const settings = automation.settings;
-    if (settings === undefined) throw new Error("pico/automation has no settings");
-    const isTaken = (retentionDays: number) =>
-      Exit.isSuccess(Schema.decodeExit(settings)({ retentionDays }));
-    expect([1, 365, 0, -1, 1.5].map(isTaken)).toEqual([true, true, false, false, false]);
-  });
 });

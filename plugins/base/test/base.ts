@@ -216,37 +216,36 @@ export const requestsOf = <A>(
     const { data, user, homedir } = paths;
     const pi = yield* anthropicPi(fake, data);
     const enabled = [
-      { definition: transcript, name: "transcript", settings: {} },
-      { definition: images, name: "images", settings: {} },
-      { definition: models, name: "models", settings: {} },
-      { ...pi, name: "pi" },
-      { definition: loop, name: "loop", settings: {} },
-      { definition: tools, name: "tools", settings: {} },
-      { definition: skills, name: "skills", settings: {} },
-      { definition: instructions, name: "instructions", settings: {} },
-      { definition: fold, name: "fold", settings: {} },
-      { definition: rewind, name: "rewind", settings: {} },
-      { definition: files, name: "files", settings: {} },
-      { definition: jobs, name: "jobs", settings: {} },
-      { definition: profiles, name: "profiles", settings: {} },
-      { definition: scratch, name: "scratch", settings: {} },
-      { definition: server, name: "server", settings: {} },
-      { definition: sessionsPlugin, name: "sessions", settings: {} },
-      { definition: workspaces, name: "workspaces", settings: {} },
-      { definition: notes, name: "notes", settings: {} },
-      { definition: watching(seen), name: "watch", settings: {} },
-      ...(withBase ? [{ definition: base, name: "base", settings: {} }] : []),
-      ...also.map(({ definition, name }) => ({ definition, name, settings: {} })),
-      { definition: ui, name: "ui", settings: {} },
+      { definition: transcript, name: "transcript" },
+      { definition: images, name: "images" },
+      { definition: models, name: "models" },
+      ...pi.mounts.map(([name, definition]) => ({ definition, name })),
+      { definition: loop, name: "loop" },
+      { definition: tools, name: "tools" },
+      { definition: skills, name: "skills" },
+      { definition: instructions, name: "instructions" },
+      { definition: fold, name: "fold" },
+      { definition: rewind, name: "rewind" },
+      { definition: files, name: "files" },
+      { definition: jobs, name: "jobs" },
+      { definition: profiles, name: "profiles" },
+      { definition: scratch, name: "scratch" },
+      { definition: server, name: "server" },
+      { definition: sessionsPlugin, name: "sessions" },
+      { definition: workspaces, name: "workspaces" },
+      { definition: notes, name: "notes" },
+      { definition: watching(seen), name: "watch" },
+      ...(withBase ? [{ definition: base, name: "base" }] : []),
+      ...also.map(({ definition, name }) => ({ definition, name })),
+      { definition: ui, name: "ui" },
     ];
     for (const { name } of enabled) yield* makeDir(`${data}/${name}`);
     const statuses = yield* Effect.scoped(
       Effect.flatMap(
         Layer.build(
           Kernel.layer({
-            plugins: enabled.map(({ definition, name, settings }) => ({
+            plugins: enabled.map(({ definition, name }) => ({
               definition,
-              settings,
               paths: { data: `${data}/${name}`, user, homedir },
             })),
           }),

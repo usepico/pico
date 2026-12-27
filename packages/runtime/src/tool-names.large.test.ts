@@ -11,6 +11,7 @@ import {
   serve,
   toolNamesIn,
 } from "@usepico/pi/testing";
+import { seedSettings } from "@usepico/settings/testing";
 import { homeWith, launchLog, built } from "../test/lifecycle-process.ts";
 import { sharedRelease } from "../test/release.ts";
 import { report } from "../test/first-party.ts";
@@ -33,10 +34,7 @@ describe("the tool names of pico's own plugins", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        yield* writeFile(
-          `${home}/user/pico.toml`,
-          '[plugins."@usepico/workspaces"]\ntools = true\n',
-        );
+        yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/workspaces/tools": true });
         const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
         yield* daemon.ready;
         expect(daemon.stdout().split("\n")).toEqual(report());
@@ -58,6 +56,7 @@ const noting = (
   "package.json": manifest(`@me/${name}`),
   "src/index.ts": `import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { seedSettings } from "@usepico/settings/testing";
 import { Action, Hooks, Plugin } from "@usepico/kernel-api";
 import { ToolsApi } from "@usepico/tools/api";
 
@@ -156,10 +155,7 @@ describe("a daemon whose plugins register tools", () => {
           [called("c3", "read", {})],
           [said("a note")],
         ]);
-        yield* writeFile(
-          `${home}/user/pico.toml`,
-          `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n`,
-        );
+        yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
         yield* written(home, { notes: noting(["read"]) });
         const started = yield* run(["start"], env);
         expect(started.code).toBe(0);
@@ -189,10 +185,8 @@ describe("a daemon whose plugins register tools", () => {
           expect.arrayContaining(["read", "read_note"]),
         );
 
-        yield* writeFile(
-          `${home}/user/pico.toml`,
-          `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n[plugins."@usepico/files"]\nenabled = false\n`,
-        );
+        yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
+        yield* writeFile(`${home}/user/pico.toml`, '[plugins."@usepico/files"]\nenabled = false\n');
         yield* written(home, { notes: noting(["read"]) });
         expect((yield* run(["restart"], env)).stdout).not.toContain("is in both");
         expect(
@@ -238,10 +232,7 @@ describe("a daemon whose plugins register tools", () => {
       Effect.gen(function* () {
         const { home, run } = yield* homeWith(built, "plain", shared());
         const { root, auth, provider, env } = yield* asking([[said("ok")]]);
-        yield* writeFile(
-          `${home}/user/pico.toml`,
-          `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n`,
-        );
+        yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
         yield* written(home, {
           dies: noting(["dies_tool"], "dies", "dies"),
           hangs: noting(["hangs_tool"], "hangs", "hangs"),

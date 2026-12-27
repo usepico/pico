@@ -41,6 +41,7 @@ const plugins = [
   "scratch",
   "server",
   "sessions",
+  "settings",
   "shell",
   "skills",
   "titles",

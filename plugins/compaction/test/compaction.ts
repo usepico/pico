@@ -157,8 +157,8 @@ export const withKernel = <A>(script: (kit: Kit) => Script<A>, options: Options 
     const contextWindow = options.contextWindow === undefined ? window : options.contextWindow;
     const windowed: typeof models.definition = {
       ...models.definition,
-      setup: (settings) =>
-        Effect.map(models.definition.setup(settings), (handlers) => ({
+      setup: () =>
+        Effect.map(models.definition.setup(), (handlers) => ({
           ...handlers,
           check: { run: () => Effect.succeed({ contextWindow }) },
         })),

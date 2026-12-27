@@ -15,20 +15,16 @@ catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vites
 [[mutant]]
 id = 'relay: it dials a relay before one is set'
 file = 'plugins/relay/src/index.ts'
-find = '''
-if (url !== undefined) {
-        const route = { relay: url, routeSecret };'''
-replace = '''
-{
-        const route = { relay: url ?? "ws://127.0.0.1:9", routeSecret };'''
-catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'keeps pico/relay off the network while it is not set, and offer says to set it, and is dialed once it is set' }
+find = 'url === null ? Stream.never : Stream.fromEffect(holdRelay(url))'
+replace = 'Stream.fromEffect(holdRelay(url ?? "ws://127.0.0.1:9"))'
+catcher = { test = 'plugins/relay/src/url.test.ts', title = 'keeps pico/relay off the network while no address is saved, and offer says to set one, and is dialed once one is saved' }
 
 [[mutant]]
 id = 'relay: offer answers a link with no relay set'
 file = 'plugins/relay/src/index.ts'
-find = 'return yield* ActionFailed.failed(noRelay)'
-replace = 'url = "ws://127.0.0.1:9"'
-catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'keeps pico/relay off the network while it is not set, and offer says to set it, and is dialed once it is set' }
+find = 'if (url === null) return yield* ActionFailed.failed(noRelay);'
+replace = ''
+catcher = { test = 'plugins/relay/src/url.test.ts', title = 'keeps pico/relay off the network while no address is saved, and offer says to set one, and is dialed once one is saved' }
 
 [[mutant]]
 id = 'relay: the private key is in the link'
@@ -42,77 +38,77 @@ id = 'relay: a ws:// relay may be anywhere'
 file = 'plugins/relay/src/relay-url.ts'
 find = 'protocol === "wss:" || loopback.test(hostname)'
 replace = 'true'
-catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects ws://192.168.1.2:8787 without quoting it' }
+catcher = { test = 'plugins/relay/src/url.test.ts', title = 'refuses ws://192.168.1.2:8787 without quoting it, and saves nothing' }
 
 [[mutant]]
 id = 'relay: a host that starts like a loopback one is a loopback one'
 file = 'plugins/relay/src/relay-url.ts'
 find = '|\[::1\])$/u'
 replace = '|\[::1\])/u'
-catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects ws://127.0.0.1.evil.example without quoting it' }
+catcher = { test = 'plugins/relay/src/url.test.ts', title = 'refuses ws://127.0.0.1.evil.example without quoting it, and saves nothing' }
 
 [[mutant]]
 id = 'relay: ws:// is taken for no relay'
 file = 'plugins/relay/src/relay-url.ts'
 find = 'protocol === "wss:" || loopback.test(hostname)'
 replace = 'protocol === "wss:"'
-catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'takes ws://127.0.0.1:8787 as ws://127.0.0.1:8787' }
+catcher = { test = 'plugins/relay/src/url.test.ts', title = 'takes ws://127.0.0.1:8787 and keeps ws://127.0.0.1:8787' }
 
 [[mutant]]
 id = 'relay: only 127.0.0.1 is a loopback address'
 file = 'plugins/relay/src/relay-url.ts'
 find = '127\.\d+\.\d+\.\d+'
 replace = '127\.0\.0\.1'
-catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'takes ws://127.8.8.8:8787 as ws://127.8.8.8:8787' }
+catcher = { test = 'plugins/relay/src/url.test.ts', title = 'takes ws://127.8.8.8:8787 and keeps ws://127.8.8.8:8787' }
 
 [[mutant]]
 id = 'relay: any scheme is taken'
 file = 'plugins/relay/src/relay-url.ts'
 find = '/^wss?:'
 replace = '/^[a-z]+:'
-catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects http://127.0.0.1:8787 without quoting it' }
+catcher = { test = 'plugins/relay/src/url.test.ts', title = 'refuses http://127.0.0.1:8787 without quoting it, and saves nothing' }
 
 [[mutant]]
 id = 'relay: a path in the url is dropped without a word'
 file = 'plugins/relay/src/relay-url.ts'
 find = '@]+\/?$/iu'
 replace = '@]+(?:\/[^?#]*)?$/iu'
-catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects wss://relay.example/path without quoting it' }
+catcher = { test = 'plugins/relay/src/url.test.ts', title = 'refuses wss://relay.example/path without quoting it, and saves nothing' }
 
 [[mutant]]
 id = 'relay: a password in the url is dropped without a word'
 file = 'plugins/relay/src/relay-url.ts'
 find = '[^\s\\/?#@]+'
 replace = '[^\s\\/?#]+'
-catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects wss://user:hunter2@relay.example without quoting it' }
+catcher = { test = 'plugins/relay/src/url.test.ts', title = 'refuses wss://user:hunter2@relay.example without quoting it, and saves nothing' }
 
 [[mutant]]
 id = 'relay: a query in the url is dropped without a word'
 file = 'plugins/relay/src/relay-url.ts'
 find = '[^\s\\/?#@]+'
 replace = '[^\s\\/#@]+'
-catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects wss://relay.example?a=b without quoting it' }
+catcher = { test = 'plugins/relay/src/url.test.ts', title = 'refuses wss://relay.example?a=b without quoting it, and saves nothing' }
 
 [[mutant]]
 id = 'relay: a path that resolves to none is dropped without a word'
 file = 'plugins/relay/src/relay-url.ts'
 find = 'if (!bare.test(text) || !URL.canParse(text)) return undefined;'
 replace = 'if (!URL.canParse(text) || !bare.test(new URL(text).href)) return undefined;'
-catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects wss://relay.example/hidden/.. without quoting it' }
+catcher = { test = 'plugins/relay/src/url.test.ts', title = 'refuses wss://relay.example/hidden/.. without quoting it, and saves nothing' }
 
 [[mutant]]
 id = 'relay: an empty fragment is dropped without a word'
 file = 'plugins/relay/src/relay-url.ts'
 find = '[^\s\\/?#@]+'
 replace = '[^\s\\/?@]+'
-catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects wss://relay.example# without quoting it' }
+catcher = { test = 'plugins/relay/src/url.test.ts', title = 'refuses wss://relay.example# without quoting it, and saves nothing' }
 
 [[mutant]]
 id = 'relay: a trailing slash stays in the url'
 file = 'plugins/relay/src/relay-url.ts'
 find = 'decode: (text) => originOf(text) ?? text'
 replace = 'decode: (text) => text'
-catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'takes wss://relay.example/ as wss://relay.example' }
+catcher = { test = 'plugins/relay/src/url.test.ts', title = 'takes wss://relay.example/ and keeps wss://relay.example' }
 
 [[mutant]]
 id = 'relay: the link has another scheme'
@@ -659,8 +655,8 @@ catcher = { test = 'plugins/relay/src/pairing.test.ts', title = "admits the firs
 [[mutant]]
 id = 'relay: the control connection stays open when pico stops'
 file = 'plugins/relay/src/index.ts'
-find = 'Effect.forkIn(holdControl(route, connections), scope)'
-replace = 'Effect.forkDetach(holdControl(route, connections))'
+find = 'Scope.provide(scope), Effect.forkIn(scope), Effect.asVoid'
+replace = 'Scope.provide(scope), Effect.forkDetach, Effect.asVoid'
 catcher = { test = 'plugins/relay/src/stop.test.ts', title = "closes its connection to the relay and every phone's" }
 
 [[mutant]]
@@ -708,3 +704,10 @@ replace = '''
       stream: true,
       output: Schema.Array(Schema.Struct({ id: DeviceId, name: Schema.String })),'''
 catcher = { test = 'plugins/relay/src/devices.test.ts', title = 'first answers the paired phones, then the whole list once for each phone that pairs or is revoked, and nothing for a phone that connects again, a link that is made or a revoke that changes nothing' }
+
+[[mutant]]
+id = 'relay: a new address keeps the connections of the old one'
+file = 'plugins/relay/src/index.ts'
+find = 'Stream.switchMap(urls, (url) =>'
+replace = 'Stream.flatMap(urls, (url) =>'
+catcher = { test = 'plugins/relay/src/url.test.ts', title = "connects to the first address, then drops its connections, the phones' too, and connects to the second" }

@@ -75,8 +75,8 @@ export const delivering = (
   base: typeof transcript = transcript,
 ): typeof transcript => ({
   ...base,
-  setup: (settings) =>
-    Effect.map(base.setup(settings), (handlers) => ({
+  setup: () =>
+    Effect.map(base.setup(), (handlers) => ({
       ...handlers,
       sessions: {
         run: (request, call) =>

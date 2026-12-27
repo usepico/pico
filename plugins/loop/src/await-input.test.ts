@@ -434,8 +434,8 @@ describe("await-input", () => {
         const reads = { slow: false };
         const slowed: typeof transcript = {
           ...transcript,
-          setup: (settings) =>
-            Effect.map(transcript.setup(settings), (handlers) => ({
+          setup: () =>
+            Effect.map(transcript.setup(), (handlers) => ({
               ...handlers,
               read: {
                 run: (read, call) =>
@@ -491,8 +491,8 @@ describe("await-input", () => {
         };
         const gated: typeof transcript = {
           ...transcript,
-          setup: (settings) =>
-            Effect.map(transcript.setup(settings), (handlers) => ({
+          setup: () =>
+            Effect.map(transcript.setup(), (handlers) => ({
               ...handlers,
               read: {
                 run: (read, call) =>

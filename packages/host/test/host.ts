@@ -5,7 +5,6 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import type * as Schema from "effect/Schema";
 import * as Host from "@usepico/host";
 import { Plugin } from "@usepico/kernel-api";
 
@@ -49,27 +48,23 @@ export const makeDirWithMode = (path: string, mode: number) =>
 
 const CountedApi = Plugin.api("test/counted", {});
 
-// A plugin that counts its setups and keeps the settings the last one received.
+// A plugin that counts its setups.
 export const counted = (
   options: {
     readonly defaultEnabled?: boolean;
-    readonly settings?: Schema.Codec<unknown, unknown>;
   } = {},
 ) => {
   let setups = 0;
-  let received: unknown;
   const definition = Plugin.define(CountedApi, {
     ...options,
-    setup: (settings) =>
+    setup: () =>
       Effect.sync(() => {
         setups++;
-        received = settings;
       }),
   });
   return {
     plugin: { package: "@usepico/test-counted", definition },
     setups: () => setups,
-    received: () => received,
   };
 };
 

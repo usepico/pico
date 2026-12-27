@@ -224,7 +224,7 @@ describe("pico/models/list with ready", () => {
       "is missing",
       (dir: string) => Effect.succeed(`${dir}/agent.db`),
       (file: string) =>
-        `cannot read the credentials for github-copilot from ${file}: the file does not exist; log in to github-copilot with omp, or set authFile in [plugins."@usepico/pi"]`,
+        `cannot read the credentials for github-copilot from ${file}: the file does not exist; log in to github-copilot with omp, or set pico/pi/authFile, the path of a login file, in pico's settings`,
     ],
     [
       "is not SQLite",

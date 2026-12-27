@@ -3,11 +3,13 @@ import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
+import { Setting, SettingsApi } from "@usepico/settings/api";
 import { AutomationApi, defaultRetentionDays, logLimit } from "./api.ts";
 import { nextDue, runCrons, wakeAtDue } from "./crons.ts";
 import { labelOf } from "./label/label.ts";
@@ -23,12 +25,26 @@ interface Running {
   readonly engine: Engine;
 }
 
-const Settings = Schema.Struct({
-  groups: Schema.optionalKey(
-    Schema.Record(Schema.String, Schema.Int.check(Schema.isGreaterThan(0))),
-  ),
-  retentionDays: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
-});
+const groupsSetting = {
+  key: "pico/automation/groups",
+  title: "Slot groups",
+  description:
+    'How many slots each group has, such as { "ci-tests": 2 }. A group that is left out has one. Raising a number lets waiting executions in at once, and lowering it takes no slot away from an execution that holds one.',
+  schema: Schema.Record(Schema.String, Schema.Int.check(Schema.isGreaterThan(0))),
+  default: {},
+} as const;
+
+const retentionDaysSetting = {
+  key: "pico/automation/retentionDays",
+  title: "Days to keep executions",
+  description:
+    "After how many days an execution that ended is deleted. Old executions are cleaned once a day, so a new value deletes nothing at once and counts at the next clean.",
+  schema: Schema.Int.check(Schema.isGreaterThan(0)),
+  default: defaultRetentionDays,
+} as const;
+
+const groupsOf = (groups: Readonly<Record<string, number>>): ReadonlyMap<string, number> =>
+  new Map(Object.entries(groups));
 
 const jsonSchema = (payload: Schema.Constraint) => {
   const { schema, definitions } = Schema.toJsonSchemaDocument(payload);
@@ -38,9 +54,11 @@ const jsonSchema = (payload: Schema.Constraint) => {
 };
 
 export const automation = Plugin.define(AutomationApi, {
-  settings: Settings,
-  setup: ({ groups = {}, retentionDays = defaultRetentionDays }) =>
+  requires: [SettingsApi],
+  setup: () =>
     Effect.gen(function* () {
+      yield* Setting.define(groupsSetting);
+      yield* Setting.define(retentionDaysSetting);
       const scope = yield* Scope.Scope;
       const { sql, store } = yield* openStore(yield* Paths.data);
       // None while no automation is registered: the engine then stays closed and polls nothing.
@@ -49,15 +67,25 @@ export const automation = Plugin.define(AutomationApi, {
         const all = yield* Hooks.run(AutomationApi.hooks.define, [], { plugins: "all" });
         const registrations = yield* accepted(all);
         if (registrations.size === 0) return undefined;
-        const engine = yield* openEngine(
-          sql,
-          store,
-          registrations,
-          new Map(Object.entries(groups)),
-        );
+        // The kept values are read where the workflows run, which may be another plugin's body that
+        // has no right to call pico/settings.
+        const groups = yield* Ref.make(groupsOf(yield* Setting.get(groupsSetting)));
+        const days = yield* Ref.make(yield* Setting.get(retentionDaysSetting));
+        const engine = yield* openEngine(sql, store, registrations, Ref.get(groups));
+        // The first item is the value just read, which waits for nothing new.
+        yield* Stream.runForEach(
+          Stream.zipWithPrevious(yield* Setting.changes(groupsSetting)),
+          ([previous, changed]) =>
+            Ref.set(groups, groupsOf(changed)).pipe(
+              Effect.andThen(Option.isSome(previous) ? engine.slotsChanged : Effect.void),
+            ),
+        ).pipe(Effect.forkIn(scope));
+        yield* Stream.runForEach(yield* Setting.changes(retentionDaysSetting), (changed) =>
+          Ref.set(days, changed),
+        ).pipe(Effect.forkIn(scope));
         const timed = [...registrations.values()].filter(({ crons }) => crons.length > 0);
         if (timed.length > 0) yield* Effect.forkIn(runCrons(store, engine, timed), scope);
-        yield* Effect.forkIn(runRetention(store, engine, retentionDays), scope);
+        yield* Effect.forkIn(runRetention(store, engine, Ref.get(days)), scope);
         return { registrations, engine };
       }).pipe(
         Effect.tapCause((cause) => Effect.logError("pico/automation could not start", cause)),

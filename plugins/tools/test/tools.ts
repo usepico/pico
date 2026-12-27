@@ -260,7 +260,7 @@ export const withKernel = <A>(
         ["transcript", transcript],
         ["images", images],
         ["models", models],
-        ["pi", pi.definition, pi.settings],
+        ...pi.mounts,
         ["loop", loop],
         ["tools", tools],
         ...plugins.map((definition, at) => [`plugin-${at}`, definition] as const),

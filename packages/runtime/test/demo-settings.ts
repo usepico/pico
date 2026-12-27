@@ -45,6 +45,97 @@ const stubRelay = Effect.acquireRelease(
   ({ server }) => Effect.promise(() => server.stop(true)),
 );
 
+const settingsOfUser = (size: string) => ({
+  "package.json": JSON.stringify({
+    name: "@me/ci",
+    type: "module",
+    exports: { ".": "./src/index.ts" },
+  }),
+  "src/index.ts": `import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Action, Actions, Plugin } from "@usepico/kernel-api";
+import { Setting, SettingsApi } from "@usepico/settings/api";
+
+const KnownApi = Plugin.api("me/known", {
+  actions: {
+    has: Action.define({
+      description: "Whether a name is known.",
+      input: Schema.Struct({ name: Schema.String }),
+      output: Schema.Null,
+    }),
+  },
+});
+
+const text = (name: string) => ({
+  key: "me/ci/" + name,
+  title: name,
+  description: "A text.",
+  schema: Schema.String,
+  default: "",
+});
+const who = text("who");
+const dies = text("dies");
+const hangs = text("hangs");
+const size = {
+  key: "me/ci/size",
+  title: "Size",
+  description: "A size.",
+  schema: ${size},
+  default: 20,
+};
+
+export default Plugin.define(Plugin.api("me/ci", {}), {
+  requires: [SettingsApi, KnownApi],
+  setup: () =>
+    Effect.gen(function* () {
+      for (const each of [who, dies, hangs]) yield* Setting.define(each);
+      yield* Setting.define(size);
+      yield* Setting.check(who, (name) =>
+        Actions.call(KnownApi.actions.has, { name }).pipe(
+          Effect.as(null),
+          Effect.catchTag("ActionFailed", (error) => Effect.succeed(error.message)),
+        ),
+      );
+      yield* Setting.check(dies, () => Effect.die("boom"));
+      yield* Setting.check(hangs, () => Effect.never);
+      return {};
+    }),
+});
+`,
+});
+
+const knownPlugin = {
+  "package.json": JSON.stringify({
+    name: "@me/known",
+    type: "module",
+    exports: { ".": "./src/index.ts" },
+  }),
+  "src/index.ts": `import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Action, ActionFailed, Plugin } from "@usepico/kernel-api";
+
+const KnownApi = Plugin.api("me/known", {
+  actions: {
+    has: Action.define({
+      description: "Whether a name is known.",
+      input: Schema.Struct({ name: Schema.String }),
+      output: Schema.Null,
+    }),
+  },
+});
+
+export default Plugin.define(KnownApi, {
+  setup: () =>
+    Effect.succeed({
+      has: {
+        run: ({ name }: { readonly name: string }) =>
+          name === "ada" ? Effect.succeed(null) : Effect.fail(ActionFailed.failed("no one is called " + name)),
+      },
+    }),
+});
+`,
+};
+
 const main = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   let failed = 0;
@@ -264,6 +355,73 @@ const main = Effect.gen(function* () {
   yield* check(
     "pico/pi is off with a reason naming pico/settings",
     /off\s+it requires pico\/settings/u.test(pi),
+  );
+  yield* pico("stop");
+
+  yield* say(
+    "== 9. user plugins: the owner's check, a plugin that is off for one start, a schema that changed",
+  );
+  const writeUser = (folders: Record<string, Record<string, string>>) =>
+    Effect.forEach(Object.entries(folders), ([folder, files]) =>
+      Effect.forEach(Object.entries(files), ([path, text]) =>
+        Effect.gen(function* () {
+          const file = `${home}/user/plugins/${folder}/${path}`;
+          yield* fs.makeDirectory(file.slice(0, file.lastIndexOf("/")), { recursive: true });
+          yield* fs.writeFileString(file, text);
+        }),
+      ),
+    );
+  yield* writeUser({ known: knownPlugin, ci: settingsOfUser("Schema.Int") });
+  yield* fs.writeFileString(`${home}/user/pico.toml`, "");
+  const userStart = yield* pico("start");
+  yield* check("the daemon starts with the two user plugins", userStart.code === 0);
+  const refusedCheck = yield* save({ "me/ci/who": "bob", "me/ci/size": 5 });
+  yield* say(Formatter.formatJson(refusedCheck, { space: 1 }));
+  yield* check(
+    "5. a check that calls a plugin it requires refuses with that plugin's message",
+    Formatter.formatJson(refusedCheck).includes("no one is called bob"),
+  );
+  const hardChecks = yield* save({ "me/ci/dies": "a", "me/ci/hangs": "b", "me/ci/who": "ada" });
+  yield* say(Formatter.formatJson(hardChecks, { space: 1 }));
+  const problems = Formatter.formatJson(hardChecks);
+  yield* check(
+    "5. a check that dies and one that never returns each refuse their key, saying it could not be checked",
+    problems.includes("me/ci/dies") &&
+      problems.includes("me/ci/hangs") &&
+      !problems.includes("me/ci/who") &&
+      (problems.match(/could not be checked/gu)?.length ?? 0) === 2,
+  );
+  yield* check(
+    "5. nothing was saved by either refused call",
+    (yield* row("me/ci/who"))?.value === "" && (yield* row("me/ci/size"))?.value === 20,
+  );
+  yield* save({ "me/ci/who": "ada", "me/ci/size": 5 });
+  yield* check("5. a good value saves", (yield* row("me/ci/who"))?.value === "ada");
+
+  yield* say("== 6. the plugin is off for one start, and the value is kept");
+  yield* fs.writeFileString(`${home}/user/pico.toml`, '[plugins."@me/ci"]\nenabled = false\n');
+  yield* pico("restart");
+  yield* check(
+    "while the plugin is off its settings are not listed",
+    (yield* row("me/ci/who")) === undefined,
+  );
+  yield* fs.writeFileString(`${home}/user/pico.toml`, "");
+  yield* pico("restart");
+  yield* check(
+    "6. the value is there after the plugin was off for one start",
+    (yield* row("me/ci/who"))?.value === "ada" && (yield* row("me/ci/size"))?.value === 5,
+  );
+
+  yield* say("== 7. a schema that changed so that the stored value no longer fits");
+  yield* writeUser({
+    ci: settingsOfUser("Schema.Int.check(Schema.isGreaterThan(10))"),
+  });
+  yield* pico("restart");
+  const stale = yield* row("me/ci/size");
+  yield* say(Formatter.formatJson(stale, { space: 1 }));
+  yield* check(
+    "7. the value is the default and list says why",
+    stale?.value === 20 && typeof stale.invalid === "string",
   );
   yield* pico("stop");
   yield* say(failed === 0 ? "ALL PASS" : `${failed} FAILED`);

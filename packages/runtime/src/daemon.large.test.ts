@@ -313,8 +313,8 @@ describe("pico-runtime daemon", () => {
         const daemon = yield* started(root, home);
         expect(daemon.stdout().split("\n")).toEqual(
           report({
-            relay: ["-", "off  unknown key url: a plugin's table takes only enabled"],
-            pi: ["-", "off  unknown key authFile: a plugin's table takes only enabled"],
+            relay: ["pico/relay", "off  unknown key url: a plugin's table takes only enabled"],
+            pi: ["pico/pi", "off  unknown key authFile: a plugin's table takes only enabled"],
           }),
         );
         const client = yield* clientOf(home);

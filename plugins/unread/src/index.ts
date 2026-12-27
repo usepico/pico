@@ -7,24 +7,29 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { Actions, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { Archive, LoopApi } from "@usepico/loop/api";
-import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { UnreadApi } from "./api.ts";
 import { sharedLists } from "./list.ts";
 import { openStore } from "./store.ts";
 
 const decodeArchive = Schema.decodeUnknownEffect(Archive);
 
-const isDeleting = (session: SessionId) =>
+// The session's newest seq, or null when it has no entries, as a session that does not exist, or a delete of it
+// has begun.
+const newestOf = (session: SessionId) =>
   Effect.gen(function* () {
     const {
       entries: [mark],
+      last,
     } = yield* Actions.call(TranscriptApi.actions.read, {
       session,
       where: { _tag: "In", field: "kind", values: ["archive"] },
       order: "desc",
       limit: 1,
     });
-    return mark !== undefined && (yield* Effect.orDie(decodeArchive(mark.data))).deleting === true;
+    const deleting =
+      mark !== undefined && (yield* Effect.orDie(decodeArchive(mark.data))).deleting === true;
+    return deleting ? null : last;
   });
 
 export const unread = Plugin.define(UnreadApi, {
@@ -85,12 +90,11 @@ export const unread = Plugin.define(UnreadApi, {
           run: ({ session, through }) =>
             writes.withPermit(
               Effect.gen(function* () {
-                if (
-                  (yield* Actions.call(TranscriptApi.actions.session, { session })) === null ||
-                  (yield* isDeleting(session))
-                )
-                  return { _tag: "NoSession" } as const;
-                const now = yield* Effect.orDie(store.move(session, through));
+                const newest = yield* newestOf(session);
+                if (newest === null) return { _tag: "NoSession" } as const;
+                const now = yield* Effect.orDie(
+                  store.move(session, Seq.make(Math.min(through, newest))),
+                );
                 positions.set(session, now);
                 yield* PubSub.publish(changed, undefined);
                 return { _tag: "Read", through: now } as const;

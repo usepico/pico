@@ -155,6 +155,13 @@ describe("pico/unread/list", () => {
           });
           yield* Effect.yieldNow;
           expect(a.rowOf(S1)).toMatchObject({ mark: "unread", readThrough: before });
+          const newest = Seq.make((yield* readAll(S1)).at(-1)?.seq ?? 0);
+          expect(
+            yield* Actions.call(read, { session: S1, through: Seq.make(newest + 1_000) }),
+          ).toStrictEqual({
+            _tag: "Read",
+            through: newest,
+          });
         }),
       );
     }).pipe(Effect.scoped),

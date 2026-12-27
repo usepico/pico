@@ -87,17 +87,10 @@ replace = 'INSERT OR IGNORE INTO positions (session, through) VALUES (${session}
 catcher = { test = 'plugins/unread/src/start.test.ts', title = "keeps a position that was reported across a restart" }
 
 [[mutant]]
-id = 'unread: a session that does not exist has a position'
-file = 'plugins/unread/src/index.ts'
-find = '(yield* Actions.call(TranscriptApi.actions.session, { session })) === null ||'
-replace = ''
-catcher = { test = 'plugins/unread/src/delete.test.ts', title = "drops the row of the session, and answers NoSession for a report that comes while its delete runs and after it" }
-
-[[mutant]]
 id = 'unread: a session whose delete began has a position'
 file = 'plugins/unread/src/index.ts'
-find = '(yield* isDeleting(session))'
-replace = 'false'
+find = 'return deleting ? null : last;'
+replace = 'return last;'
 catcher = { test = 'plugins/unread/src/delete.test.ts', title = "drops the row of the session, and answers NoSession for a report that comes while its delete runs and after it" }
 
 [[mutant]]
@@ -160,3 +153,10 @@ file = 'plugins/unread/src/migrations/0001-unread.ts'
 find = 'session TEXT PRIMARY KEY,'
 replace = 'session TEXT,'
 catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a session running while its run is open, unread when it ends Done, for every client at once, and clears it for all of them when one reports through the run's end, which a later older report does not undo" }
+
+[[mutant]]
+id = 'unread: a position goes beyond the session'
+file = 'plugins/unread/src/index.ts'
+find = 'Math.min(through, newest)'
+replace = 'through'
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "a report through a seq before the run's end leaves it unread" }

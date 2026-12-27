@@ -1,0 +1,123 @@
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { tempDir } from "@usepico/kernel/testing";
+import { makeDirectory } from "@usepico/ui-page/testing";
+import { BuiltApp, envWith, openApp } from "../test/electron.ts";
+import { openFromTree, panels, promise, settled } from "../test/layout-window.ts";
+import { asking, FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
+
+const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
+const model = { provider: "anthropic", model: "claude-fable-5" };
+
+const three = [
+  {
+    question: "Which model reviews commands?",
+    options: [{ label: "The cheap one", detail: "About 2 s each" }, { label: "The session's" }],
+  },
+  { question: "Show refused commands in the conversation?", options: [{ label: "Yes" }] },
+  { question: "What should happen on a timeout?" },
+];
+
+const lastUserText = (body: unknown) => {
+  const { messages } = body as {
+    readonly messages: ReadonlyArray<{ readonly role: string; readonly content: unknown }>;
+  };
+  const content = messages.filter(({ role }) => role === "user").at(-1)?.content;
+  return typeof content === "string"
+    ? content
+    : (content as ReadonlyArray<{ readonly text?: string }>).map(({ text }) => text ?? "").join("");
+};
+
+const start = (text: string) =>
+  Effect.gen(function* () {
+    const home = yield* picoHomeWith();
+    yield* startDaemon(home);
+    const script = yield* scriptOn(home.home);
+    const project = `${home.dir}/demo`;
+    yield* makeDirectory(project);
+    const { id } = (yield* script("pico/workspaces/create", {
+      name: "demo",
+      projects: [project],
+    })) as { readonly id: string };
+    yield* script("pico/loop/create", { id: s1, cwd: project, model });
+    yield* script("pico/workspaces/open", { workspace: id, session: s1 });
+    yield* script("pico/loop/send", {
+      session: s1,
+      id: "01KDVDNAZ9GMVY4WV0000000A1",
+      text,
+    });
+    const window = yield* openApp(yield* BuiltApp, {
+      userData: yield* tempDir,
+      args: ["--home", home.home],
+      env: envWith(yield* tempDir),
+    });
+    yield* settled(panels(window), (shown) => shown.length === 1);
+    yield* openFromTree(window, s1);
+    return {
+      home,
+      script,
+      window,
+      conversation: window.page.locator('[aria-label="Conversation"]'),
+    };
+  });
+
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
+  excludeTestServices: true,
+  timeout: "3 minutes",
+})("the ask card in the desktop window", (it) => {
+  it.effect(
+    "takes the message field's place for three questions, keeps the picks through a reload, and sends one message that the model reads after the work before the question",
+    () =>
+      Effect.gen(function* () {
+        const { home, window, conversation } = yield* start(asking(three));
+        const { page } = window;
+        const card = page.locator("[data-ask-card]");
+        yield* promise(() => card.waitFor({ timeout: 20_000 }));
+        expect(yield* promise(() => page.getByRole("textbox", { name: "Message" }).count())).toBe(
+          0,
+        );
+        expect(yield* promise(() => card.getByText("1 of 3").count())).toBe(1);
+        expect(home.requests).toHaveLength(1);
+
+        yield* promise(() => card.getByRole("radio", { name: /The cheap one/u }).check());
+        yield* promise(() => card.getByRole("button", { name: "Next", exact: true }).click());
+        yield* promise(() => card.getByText("2 of 3").waitFor());
+        yield* promise(() => card.getByRole("button", { name: "Skip" }).click());
+        yield* promise(() => card.getByText("3 of 3").waitFor());
+        yield* promise(() =>
+          card.getByRole("textbox", { name: "Your own answer" }).fill("refuse on timeout"),
+        );
+
+        yield* promise(() => page.reload());
+        yield* promise(() => card.waitFor({ timeout: 20_000 }));
+        expect(
+          yield* promise(() => card.getByRole("radio", { name: /The cheap one/u }).isChecked()),
+        ).toBe(true);
+        for (let n = 0; n < 3; n += 1)
+          yield* promise(() => card.getByRole("button", { name: "Next question" }).click());
+        yield* promise(() => card.getByRole("heading", { name: "Review your answers" }).waitFor());
+        yield* promise(() => card.getByRole("button", { name: "Send", exact: true }).click());
+
+        yield* promise(() =>
+          conversation
+            .getByText("Reply to: 1. Which model reviews commands?", { exact: false })
+            .first()
+            .waitFor({ timeout: 20_000 }),
+        );
+        expect(yield* promise(() => card.count())).toBe(0);
+        const message = lastUserText(home.requests.at(-1)?.body);
+        expect(message).toBe(
+          [
+            "1. Which model reviews commands?",
+            "→ The cheap one: About 2 s each",
+            "2. Show refused commands in the conversation?",
+            "→ (no answer)",
+            "3. What should happen on a timeout?",
+            "→ refuse on timeout",
+          ].join("\n"),
+        );
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+});

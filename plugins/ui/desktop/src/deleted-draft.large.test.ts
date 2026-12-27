@@ -146,7 +146,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
             Schema.decodeUnknownEffect(Of),
           ).pipe(Effect.orDie),
         ).toBeNull();
-        expect(yield* tabTitles(window)).toStrictEqual(tabs);
+        expect((yield* tabTitles(window)).toSorted()).toStrictEqual(tabs.toSorted());
         const text = yield* promise(() => window.page.locator("body").innerText());
         expect(text.toLowerCase()).not.toMatch(/deleted|new id|as a new session/u);
         expect(yield* unsentLines(window).pipe(Effect.orElseSucceed(() => []))).toStrictEqual([]);

@@ -12,6 +12,10 @@ const stateOf = (client: { readonly automations: Effect.Effect<ReadonlyArray<unk
     ),
   );
 
+// Runs the call inside a payload function, which cannot wait: the call answers before the run is saved.
+const savedNow = (call: Effect.Effect<{ readonly _tag: string }>) =>
+  Effect.runSync(call)._tag === "Saved";
+
 describe("the switch of the crons", () => {
   it.effect(
     "off by the plugin's default: no timed run, the crons shown with the switch off and no next time, and a start by hand runs",
@@ -166,25 +170,28 @@ describe("the switch of the crons", () => {
   );
 
   it.effect("turned off while the payload of its run is made lets that run not begin", () =>
-    scenario(({ jumpTo, quiet, pico, sql }) =>
+    scenario(({ jumpTo, quiet, pico }) =>
       Effect.gen(function* () {
-        let turnOff = false;
+        let turnOff: (() => void) | undefined;
+        let answered = false;
         const client = yield* pico({
           crons: always({
             ...every,
             payload: () => {
-              // What a set-crons to off that is answered at this moment leaves in the database.
-              if (turnOff) Effect.runSync(sql("UPDATE crons SET chosen = 0, expressions = '[]'"));
+              turnOff?.();
+              turnOff = undefined;
               return { repo: "pico" };
             },
           }),
         });
         yield* quiet;
-        turnOff = true;
+        turnOff = () => {
+          answered = savedNow(client.setCrons(check, false));
+        };
         yield* jumpTo(5, 10, 1, 5);
         yield* quiet;
+        expect(answered).toBe(true);
         expect(yield* runs(client)).toEqual([]);
-        turnOff = false;
         yield* jumpTo(5, 10, 2, 10);
         yield* quiet;
         expect(yield* runs(client)).toEqual([]);
@@ -223,23 +230,6 @@ describe("the switch of the crons", () => {
           yield* overview.close;
         }),
       ),
-  );
-
-  it.effect("turned off marks its counting as ended in the database at once", () =>
-    scenario(({ jumpTo, quiet, pico, query }) =>
-      Effect.gen(function* () {
-        let silent = false;
-        const client = yield* pico({
-          crons: () => (silent ? Effect.never : Effect.succeed([every])),
-        });
-        yield* quiet;
-        silent = true;
-        yield* jumpTo(5, 10, 2);
-        yield* client.setCrons(check, false);
-        const [row] = yield* query("SELECT chosen, expressions FROM crons");
-        expect(row).toEqual({ chosen: 0, expressions: "[]" });
-      }),
-    ),
   );
 
   it.effect("for an automation no plugin registers answers NoAutomation and saves nothing", () =>

@@ -1,9 +1,10 @@
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Cron from "effect/Cron";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
+import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import { encode } from "./end.ts";
@@ -78,7 +79,24 @@ export const openCrons = (
     const failures = new Map<string, string>();
     const firstKnown = new Map<string, number>();
     const busy = new Set<string>();
+    const again = new Set<string>();
     const kick = yield* Queue.sliding<void>(1);
+
+    // A start that finds an automation off, or without a crons function, ends its counting here, so that a
+    // later start with the crons on counts from then and does not run what was missed in between.
+    yield* store
+      .settle(
+        [...registrations.values()].map(({ workflow, crons, cronsOn }) => ({
+          automation: workflow._tag,
+          scheduled: crons !== undefined,
+          cronsOn,
+        })),
+      )
+      .pipe(
+        Effect.catchCause((cause) =>
+          Effect.logError("the counting of the crons could not be settled at the start", cause),
+        ),
+      );
 
     const schedule: Schedule = (automation, chosen, now) => {
       const registration = registrations.get(automation);
@@ -96,16 +114,29 @@ export const openCrons = (
         return same(before, answer) ? Effect.void : changed;
       });
 
+    // The function runs on a fiber of its own, so the limit holds also when it ignores an interrupt.
     const ask = (registration: Timed) =>
-      Effect.suspend(registration.crons).pipe(
-        Effect.timeoutOption(askLimit),
-        Effect.map((answered): Asked =>
-          Option.isNone(answered)
-            ? { failed: `it did not answer in ${Duration.toSeconds(askLimit)} seconds` }
-            : checked(answered.value),
-        ),
-        Effect.catchCause((cause) => Effect.succeed<Asked>({ failed: Cause.pretty(cause) })),
-      );
+      Effect.gen(function* () {
+        const done = yield* Deferred.make<Asked>();
+        const fiber = yield* Effect.forkDetach(
+          Effect.suspend(registration.crons).pipe(
+            Effect.map(checked),
+            Effect.catchCause((cause) => Effect.succeed<Asked>({ failed: Cause.pretty(cause) })),
+            Effect.flatMap((asked) => Deferred.succeed(done, asked)),
+          ),
+          { startImmediately: true },
+        );
+        return yield* Deferred.await(done).pipe(
+          Effect.timeoutOrElse({
+            duration: askLimit,
+            orElse: () =>
+              Effect.succeed<Asked>({
+                failed: `it did not answer in ${Duration.toSeconds(askLimit)} seconds`,
+              }),
+          }),
+          Effect.ensuring(Effect.asVoid(Effect.forkDetach(Fiber.interrupt(fiber)))),
+        );
+      });
 
     const evaluate = (registration: Timed) =>
       Effect.gen(function* () {
@@ -176,12 +207,20 @@ export const openCrons = (
     const wake = (registration: Timed) =>
       Effect.suspend(() => {
         const automation = registration.workflow._tag;
-        if (busy.has(automation)) return Effect.void;
+        if (busy.has(automation)) {
+          again.add(automation);
+          return Effect.void;
+        }
         busy.add(automation);
         return Effect.asVoid(
           Effect.forkChild(
             Effect.ensuring(
-              evaluate(registration),
+              Effect.gen(function* () {
+                do {
+                  again.delete(automation);
+                  yield* evaluate(registration);
+                } while (again.has(automation));
+              }),
               Effect.sync(() => busy.delete(automation)),
             ),
             { startImmediately: true },
@@ -215,9 +254,12 @@ export const openCrons = (
       while (true) {
         const now = yield* Clock.currentTimeMillis;
         const due = yield* nextOfTimed;
-        const slept = yield* Effect.raceFirst(
-          Effect.as(Effect.sleep(Math.max(1, Math.min(longestSleep, due - now))), true),
-          Effect.as(Queue.take(kick), false),
+        const slept = yield* Queue.take(kick).pipe(
+          Effect.as(false),
+          Effect.timeoutOrElse({
+            duration: Math.max(1, Math.min(longestSleep, due - now)),
+            orElse: () => Effect.succeed(true),
+          }),
         );
         if (slept) return;
       }

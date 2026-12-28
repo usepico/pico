@@ -72,6 +72,25 @@ export const cronStore = (sql: SqlClient.SqlClient, atomically: Atomically, wake
             `;
         }),
       ).pipe(Effect.tap(() => wake([keys.due]))),
+    settle: (
+      automations: ReadonlyArray<{
+        readonly automation: string;
+        readonly scheduled: boolean;
+        readonly cronsOn: boolean;
+      }>,
+    ) =>
+      atomically(
+        Effect.forEach(
+          automations,
+          ({ automation, scheduled, cronsOn }) => sql`
+            UPDATE crons SET expressions = ${noCrons}
+            WHERE automation = ${automation}
+              AND (expressions IS NULL OR expressions != ${noCrons})
+              AND (${Number(!scheduled)} = 1 OR coalesce(chosen, ${Number(cronsOn)}) = 0)
+          `,
+          { discard: true },
+        ),
+      ),
     chosen: Effect.orDie(
       Effect.map(
         sql<{ readonly automation: string; readonly chosen: number }>`

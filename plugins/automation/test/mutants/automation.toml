@@ -275,7 +275,7 @@ catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'gives its pa
 id = 'automation: a second registration replaces the first'
 file = 'plugins/automation/src/accepted.ts'
 find = 'if (registrations.has(automation))'
-replace = 'else if (automation === "")'
+replace = 'if (registrations.has(automation) && false)'
 catcher = { test = 'plugins/automation/src/registration.test.ts', title = 'of a name that is taken is logged by name, and the first one runs' }
 
 [[mutant]]
@@ -616,7 +616,7 @@ id = 'automation: a switch that goes off keeps counting'
 file = 'plugins/automation/src/cron-store.ts'
 find = 'if (was && !on)'
 replace = 'if (false)'
-catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "turned off marks its counting as ended in the database at once" }
+catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "turned off while the payload of its run is made lets that run not begin" }
 
 [[mutant]]
 id = 'automation: a run begins after its crons turned off'
@@ -635,21 +635,8 @@ catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "turne
 [[mutant]]
 id = 'automation: a slow crons function holds up the other automations'
 file = 'plugins/automation/src/crons.ts'
-find = '''
-        return Effect.asVoid(
-          Effect.forkChild(
-            Effect.ensuring(
-              evaluate(registration),
-              Effect.sync(() => busy.delete(automation)),
-            ),
-            { startImmediately: true },
-          ),
-        );'''
-replace = '''
-        return Effect.ensuring(
-          evaluate(registration),
-          Effect.sync(() => busy.delete(automation)),
-        );'''
+find = 'Effect.forkChild('
+replace = 'Effect.andThen(Effect.void, '
 catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "that has not answered yet holds up no other automation's due run, not even up to its timeout" }
 
 [[mutant]]
@@ -662,8 +649,8 @@ catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "that 
 [[mutant]]
 id = 'automation: a crons function that hangs holds its automation for ever'
 file = 'plugins/automation/src/crons.ts'
-find = 'Effect.timeoutOption(askLimit),'
-replace = 'Effect.map(Option.some),'
+find = 'duration: askLimit,'
+replace = 'duration: Duration.days(1),'
 catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "that fails, hangs or answers an expression that never comes due is logged by name once, runs nothing for its automation, holds up no other, and is used again when it recovers" }
 
 [[mutant]]
@@ -749,3 +736,24 @@ file = 'plugins/automation/src/shapes.ts'
 find = 'crons: Schema.NullOr(Schema.Array(Schema.String))'
 replace = 'crons: Schema.Array(Schema.String)'
 catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "that fails, hangs or answers an expression that never comes due is logged by name once, runs nothing for its automation, holds up no other, and is used again when it recovers" }
+
+[[mutant]]
+id = 'automation: a crons function that ignores an interrupt holds its ask for ever'
+file = 'plugins/automation/src/crons.ts'
+find = 'Effect.ensuring(Effect.asVoid(Effect.forkDetach(Fiber.interrupt(fiber))))'
+replace = 'Effect.ensuring(Fiber.interrupt(fiber))'
+catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = 'that ignores an interrupt is logged after 10 seconds, holds up no other, and is asked again when it recovers' }
+
+[[mutant]]
+id = 'automation: a start with the crons off keeps the old counting'
+file = 'plugins/automation/src/cron-store.ts'
+find = 'AND (${Number(!scheduled)} = 1 OR coalesce(chosen, ${Number(cronsOn)}) = 0)'
+replace = 'AND ${Number(!scheduled)} = 1'
+catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = 'of an automation that was off, or had no crons function, at a start ends its counting, so that a later start with the crons on runs nothing missed in between' }
+
+[[mutant]]
+id = 'automation: a start without a crons function keeps the old counting'
+file = 'plugins/automation/src/cron-store.ts'
+find = 'AND (${Number(!scheduled)} = 1 OR coalesce(chosen, ${Number(cronsOn)}) = 0)'
+replace = 'AND coalesce(chosen, ${Number(cronsOn)}) = 0'
+catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = 'of an automation with no crons function at a start, and a hanging one while off, end their counting the same way' }

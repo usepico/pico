@@ -21,6 +21,11 @@ const errorsOf = (lines: ReadonlyArray<Line>, automation: string) =>
     .filter(({ level, text }) => level === "Error" && text.includes(automation))
     .map(({ text }) => text);
 
+const hangs = {
+  "ignores an interrupt": () => Effect.uninterruptible(Effect.never),
+  "has a finalizer that hangs": () => Effect.onInterrupt(Effect.never, () => Effect.never),
+};
+
 describe("the crons function", () => {
   it.effect(
     "is followed while pico runs: runs begin at the new expression, and the overview shows it with its next time",
@@ -208,13 +213,14 @@ describe("the crons function", () => {
   );
 
   it.effect("runs as its plugin, so it may call the actions its plugin may call", () =>
-    scenario(({ quiet, pico }) =>
+    scenario(({ tick, pico }) =>
       Effect.gen(function* () {
         const client = yield* pico({ readsHead: true });
-        yield* quiet;
+        const listed = () =>
+          Effect.map(client.automations, (all) => all.find(({ name }) => name === check));
+        while ((yield* listed())?.crons === null) yield* tick;
         expect(yield* client.did).toContain("head cron for acme/ci");
-        const listed = (yield* client.automations).find(({ name }) => name === check);
-        expect(listed?.crons).toEqual(["* * * * *"]);
+        expect((yield* listed())?.crons).toEqual(["* * * * *"]);
       }),
     ),
   );
@@ -240,5 +246,94 @@ describe("the crons function", () => {
         expect((yield* client.ended(id)).payload).toEqual({ days: 5 });
       }),
     ),
+  );
+
+  for (const [kind, hang] of Object.entries(hangs))
+    it.effect(
+      `that ${kind} is logged after 10 seconds, holds up no other, and is asked again when it recovers`,
+      () =>
+        scenario(({ jumpTo, quiet, pico }) =>
+          Effect.gen(function* () {
+            const lines: Array<Line> = [];
+            let answers = false;
+            const client = yield* logged(
+              pico({
+                crons: always(every("* * * * *")),
+                deploy: {
+                  crons: () =>
+                    answers
+                      ? Effect.succeed([
+                          { expression: "* * * * *", payload: () => ({ name: "d" }) },
+                        ])
+                      : hang(),
+                },
+              }),
+              lines,
+            ).pipe(Effect.map(({ value }) => value));
+            yield* quiet;
+            for (const minute of [1, 2]) {
+              yield* jumpTo(5, 10, minute);
+              yield* quiet;
+              yield* client.ended(runAt(5, 10, minute));
+            }
+            expect(errorsOf(lines, "acme/ci/deploy")).toEqual([
+              expect.stringContaining("did not answer in 10 seconds"),
+            ]);
+            answers = true;
+            yield* jumpTo(5, 10, 3);
+            yield* quiet;
+            yield* jumpTo(5, 10, 4);
+            yield* quiet;
+            const deployed = (yield* client.list({ automation: "acme/ci/deploy" })).map(
+              ({ id }) => id,
+            );
+            expect(deployed).toContain(`acme/ci/deploy@${at(5, 10, 4).toISOString()}`);
+          }),
+        ),
+    );
+
+  it.effect(
+    "of an automation that was off, or had no crons function, at a start ends its counting, so that a later start with the crons on runs nothing missed in between",
+    () =>
+      scenario(({ jumpTo, quiet, pico }) =>
+        Effect.gen(function* () {
+          const failing = { crons: () => Effect.fail("no disk") };
+          yield* Effect.gen(function* () {
+            const client = yield* pico({ crons: always(nightly) });
+            yield* jumpTo(6, 3);
+            yield* quiet;
+            yield* client.ended(runAt(6, 3));
+          }).pipe(Effect.scoped);
+          yield* jumpTo(7, 4);
+          yield* Effect.scoped(Effect.andThen(pico({ ...failing, cronsOn: false }), quiet));
+          yield* jumpTo(9, 8);
+          const client = yield* pico({ crons: always(nightly) });
+          yield* quiet;
+          expect(yield* runs(client)).toEqual([runAt(6, 3)]);
+          yield* jumpTo(10, 3);
+          yield* client.ended(runAt(10, 3));
+        }),
+      ),
+  );
+
+  it.effect(
+    "of an automation with no crons function at a start, and a hanging one while off, end their counting the same way",
+    () =>
+      scenario(({ jumpTo, quiet, pico }) =>
+        Effect.gen(function* () {
+          yield* Effect.gen(function* () {
+            const client = yield* pico({ crons: always(nightly) });
+            yield* jumpTo(6, 3);
+            yield* quiet;
+            yield* client.ended(runAt(6, 3));
+          }).pipe(Effect.scoped);
+          yield* jumpTo(7, 4);
+          yield* Effect.scoped(Effect.andThen(pico(), quiet));
+          yield* jumpTo(9, 8);
+          const client = yield* pico({ crons: always(nightly) });
+          yield* quiet;
+          expect(yield* runs(client)).toEqual([runAt(6, 3)]);
+        }),
+      ),
   );
 });

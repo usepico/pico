@@ -221,6 +221,41 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
   );
 
   it.effect(
+    "is kept without a workspace across a quit, with its text, in a group called No workspace, and can be discarded and restored",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith();
+        yield* startDaemon(home);
+        const userData = yield* tempDir;
+        let window = yield* launch(home.home, userData);
+        yield* showSidebarTree(window);
+        yield* pressNew(window);
+        yield* promise(() => newPage(window).field.fill("a draft"));
+        yield* settled(rowsOf(window), (rows) => rows.length === 1);
+        expect(yield* rowsOf(window)).toStrictEqual([["No workspace", "a draft Draft"]]);
+        yield* quit(window);
+        window = yield* launch(home.home, userData);
+        yield* treeShown(window);
+        expect(yield* rowsOf(window)).toStrictEqual([["No workspace", "a draft Draft"]]);
+        const inTree = (name: string) =>
+          promise(() =>
+            window.page
+              .getByRole("navigation", { name: "Sessions" })
+              .getByRole("button", { name })
+              .click(),
+          );
+        yield* inTree("Discard draft a draft");
+        yield* settled(rowsOf(window), (rows) => rows.length === 0);
+        yield* inTree("Undo");
+        yield* settled(rowsOf(window), (rows) => rows.length === 1);
+        yield* openDraft(window, "a draft");
+        yield* showsDraft(window, ["a draft", "Select model", "Choose a workspace", 0]);
+        expect(yield* workspacesOf(home.home)).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
     "is offered while there is no workspace, in the tree and in the + menu, and opens a page that asks for the workspace at its first send",
     () =>
       Effect.gen(function* () {

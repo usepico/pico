@@ -1,4 +1,3 @@
-import { readdirSync, rmSync } from "node:fs";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -222,7 +221,9 @@ describe("pico restart in a release, called from a tool of a session", () => {
         const { home, run, status } = yield* homeWith(built);
         expect((yield* run(["start"])).code).toBe(0);
         const store = `${home}/data/@usepico/profiles`;
-        for (const name of readdirSync(store)) rmSync(`${store}/${name}`, { recursive: true });
+        const fs = yield* FileSystem.FileSystem;
+        for (const name of yield* fs.readDirectory(store))
+          yield* fs.remove(`${store}/${name}`, { recursive: true });
         // The store of pico/profiles cannot be opened when its database file is a directory.
         yield* writeFile(`${store}/profiles.db/keep`, "");
         const restarted = yield* run(["restart"]);
@@ -230,7 +231,7 @@ describe("pico restart in a release, called from a tool of a session", () => {
         expect(restarted.stderr).toContain("pico/profiles is on but did not start");
         expect(status().launcher).toBeNull();
         expect(helpersOf(home)).toEqual([]);
-      }).pipe(Effect.scoped),
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
     180_000,
   );
 

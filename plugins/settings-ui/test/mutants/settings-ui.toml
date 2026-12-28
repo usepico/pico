@@ -998,11 +998,41 @@ replace = '''    Stream.catch(() => Stream.empty),
 catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "lists the secrets when the page opens and when pico connects again, not on a timer" }
 
 [[mutant]]
-id = "settings-ui: a list is not asked for again when pico connects again"
+id = "settings-ui: a list is asked for only at the first connection"
 file = 'plugins/settings-ui/src/ui/data.ts'
-find = '''Stream.filter(([, at]) => at === 0),'''
-replace = '''Stream.filter(([, at]) => at === 0 && lastTicket === 0),'''
-catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "lists the secrets when the page opens and when pico connects again, not on a timer" }
+find = '''    Stream.switchMap(() => untilSecretsListed(link)),'''
+replace = '''    Stream.take(1),
+    Stream.switchMap(() => untilSecretsListed(link)),'''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "shows a secret that another client changed once pico connects again" }
+
+[[mutant]]
+id = "settings-ui: a save of a setting lists the secrets again"
+file = 'plugins/settings-ui/src/ui/data.ts'
+find = '''link.subscribe(settings.watch, { keys: [] }).pipe('''
+replace = '''link.subscribe(settings.watch, { keys: null }).pipe('''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "does not list the secrets again for a save of a setting" }
+
+[[mutant]]
+id = "settings-ui: a list that failed after a save is not asked for again"
+file = 'plugins/settings-ui/src/ui/settings-page.ts'
+find = '''        return fresh === null ? focused.run(ListSecrets.make({})) : focused;
+      },
+      FailedSecret'''
+replace = '''        return focused;
+      },
+      FailedSecret'''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "asks for the list again until it answers when the list after a save failed" }
+
+[[mutant]]
+id = "settings-ui: a list that failed after a failed save is not asked for again"
+file = 'plugins/settings-ui/src/ui/settings-page.ts'
+find = '''        return fresh === null ? focused.run(ListSecrets.make({})) : focused;
+      },
+      Found'''
+replace = '''        return focused;
+      },
+      Found'''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "asks for the list again too when the save failed and the list after it did" }
 
 [[mutant]]
 id = "settings-ui: a list whose call failed is not asked for again"

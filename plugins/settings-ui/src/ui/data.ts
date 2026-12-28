@@ -114,11 +114,10 @@ const untilSecretsListed = (link: Link): Stream.Stream<typeof SettingsMessage.Ty
 // The secrets, listed when the page opens and each time a connection opens again, apart from the settings so
 // that a keychain that does not answer holds nothing else back. No timer: every list reads the keychain, which
 // may ask the person at the OS. A list whose call failed is asked for again; one that came back with a row
-// whose keychain read failed is not.
+// whose keychain read failed is not. Watching no key answers once for each connection and never for a save,
+// and the stream goes on across connections, so each item starts a list.
 export const secretRows = (link: Link) =>
-  link.subscribe(settings.watch, { keys: null }).pipe(
-    Stream.zipWithIndex,
-    Stream.filter(([, at]) => at === 0),
+  link.subscribe(settings.watch, { keys: [] }).pipe(
     Stream.switchMap(() => untilSecretsListed(link)),
     Stream.catch(() => Stream.empty),
     Stream.repeat(Schedule.spaced("1 second")),
@@ -152,13 +151,17 @@ const listedAfter = (link: Link) =>
   });
 
 export const commandsOver = (link: Link) => ({
+  ListSecrets: Command.make("pico/settings-ui/ListSecrets", { args: {} }, () =>
+    untilSecretsListed(link).pipe(
+      Stream.filter((message) => message._tag === "SecretsListed"),
+      Stream.runHead,
+      Effect.map(Option.getOrThrow),
+    ),
+  ),
   SaveSettings: Command.make(
     "pico/settings-ui/SaveSettings",
     {
-      args: {
-        set: Schema.Record(Schema.String, Schema.Json),
-        reset: Schema.Array(Schema.String),
-      },
+      args: { set: Schema.Record(Schema.String, Schema.Json), reset: Schema.Array(Schema.String) },
     },
     ({ set, reset }) =>
       Effect.gen(function* () {
@@ -213,9 +216,7 @@ export const commandsOver = (link: Link) => ({
         if (answer._tag === "Refused")
           return PluginsMessage.RefusedSwitch({ message: answer.message });
         const switches = yield* Effect.option(link.call(daemonActions.switches, {}));
-        return PluginsMessage.SwitchedPlugins({
-          switches: Option.getOrNull(switches),
-        });
+        return PluginsMessage.SwitchedPlugins({ switches: Option.getOrNull(switches) });
       }).pipe(Effect.catch((failed) => Effect.succeed(failedSave(failed)))),
   ),
   Restart: Command.make("pico/settings-ui/Restart", { args: {} }, () =>

@@ -181,4 +181,44 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }).pipe(Effect.scoped),
     240_000,
   );
+
+  it.effect(
+    "shows a secret that changed while pico was down once pico is back, without a reload",
+    () =>
+      Effect.gen(function* () {
+        const picoHome = yield* picoHomeWith(users);
+        const vault = yield* tempDir;
+        yield* writeFile(
+          `${picoHome.release}/plugins/settings/src/keychain.ts`,
+          fakeKeychainSource,
+        );
+        const home = { ...picoHome, env: { ...picoHome.env, FAKE_KEYCHAIN: vault } };
+        let daemon = yield* startDaemon(home);
+        const window = yield* openApp(yield* BuiltApp, {
+          userData: yield* tempDir,
+          args: ["--home", home.home],
+          env: envWith(yield* tempDir),
+        });
+        const { page } = window;
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* openFromMenu(window, 0, "Settings");
+        const row = page.locator(`[data-setting="${key}"]`);
+        const field = page.locator(`[data-field="secret:${key}"]`);
+        yield* promise(() => row.locator('[data-secret-state="not-set"]').waitFor());
+        yield* promise(() => row.getByRole("button", { name: "Set Linear API key" }).click());
+        yield* promise(() => field.fill(typed));
+        yield* promise(() => field.press("Enter"));
+        yield* promise(() => row.locator('[data-secret-state="set"]').waitFor());
+
+        yield* daemon.stop;
+        for (const name of yield* entriesOf(vault)) {
+          yield* Effect.promise(() => Bun.file(`${vault}/${name}`).delete());
+        }
+        daemon = yield* startDaemon(home);
+        yield* promise(() => row.locator('[data-secret-state="not-set"]').waitFor());
+        expect(yield* promise(() => row.innerText())).not.toContain("Remove");
+        yield* daemon.stop;
+      }).pipe(Effect.scoped),
+    240_000,
+  );
 });

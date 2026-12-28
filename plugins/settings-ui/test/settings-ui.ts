@@ -1,6 +1,6 @@
 // Shows pico/settings-ui's Settings or Plugins Feature from its ./ui module in a happy-dom element, over a Daemon double
 // that stands for a pico with settings and plugins the test declares, saves it answers as the test says, and
-// a connection it cuts.
+// a connection that starts again.
 import type * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
@@ -157,11 +157,27 @@ export const picoDouble = (
       | undefined
       | (() => Effect.Effect<ReadonlyArray<Setting>, DaemonFailed>),
   };
-  const watchers = new Set<Queue.Queue<Schema.Json, Cause.Done>>();
-  const values = () => Object.fromEntries(state.settings.map((each) => [each.key, each.value]));
-  const tellOfSaves = Effect.forEach(watchers, (queue) => Queue.offer(queue, values()), {
-    discard: true,
-  });
+  const watchers = new Map<
+    Queue.Queue<Schema.Json, Cause.Done>,
+    { readonly keys: ReadonlyArray<string> | null; last: Schema.Json }
+  >();
+  const valuesOf = (keys: ReadonlyArray<string> | null) =>
+    Object.fromEntries(
+      state.settings
+        .filter((each) => keys === null || keys.includes(each.key))
+        .map((each) => [each.key, each.value]),
+    );
+  // Like pico/settings watch: one item for a subscription, then one for each change of the keys it asked for.
+  const tellOfSaves = Effect.forEach(
+    watchers,
+    ([queue, watcher]) => {
+      const now = valuesOf(watcher.keys);
+      if (JSON.stringify(now) === JSON.stringify(watcher.last)) return Effect.void;
+      watcher.last = now;
+      return Queue.offer(queue, now);
+    },
+    { discard: true },
+  );
   const daemon = Layer.succeed(
     Daemon,
     Daemon.of({
@@ -242,7 +258,10 @@ export const picoDouble = (
               return Effect.die(`the double answers no ${action.name}`);
           }
         })) as never,
-      subscribe: ((action: { readonly name: string }) =>
+      subscribe: ((
+        action: { readonly name: string },
+        input: { keys: ReadonlyArray<string> | null },
+      ) =>
         Stream.unwrap(
           Effect.gen(function* () {
             if (action.name !== "pico/settings/watch")
@@ -250,10 +269,12 @@ export const picoDouble = (
             if (!state.connected) return Stream.fail(offline);
             const queue = yield* Queue.unbounded<Schema.Json, Cause.Done>();
             yield* Effect.acquireRelease(
-              Effect.sync(() => void watchers.add(queue)),
+              Effect.sync(
+                () => void watchers.set(queue, { keys: input.keys, last: valuesOf(input.keys) }),
+              ),
               () => Effect.sync(() => void watchers.delete(queue)),
             );
-            yield* Queue.offer(queue, values());
+            yield* Queue.offer(queue, valuesOf(input.keys));
             return Stream.fromQueue(queue);
           }),
         )) as never,
@@ -262,7 +283,13 @@ export const picoDouble = (
   return {
     state,
     // Ends every watch, as a restarted pico does. The page watches again a second later.
-    cut: Effect.forEach(watchers, (queue) => Queue.end(queue), { discard: true }),
+    // The Daemon of the page goes on with each subscription across connections: pico starting again answers
+    // every watch again with its first item, and the stream does not end.
+    reconnect: Effect.forEach(
+      watchers,
+      ([queue, watcher]) => Queue.offer(queue, valuesOf(watcher.keys)),
+      { discard: true },
+    ),
     // Another device saved these values: the double changes them and tells every watcher.
     savedElsewhere: (changes: Record<string, Schema.Json>) =>
       Effect.andThen(

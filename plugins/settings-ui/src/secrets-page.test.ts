@@ -206,12 +206,39 @@ describe("a secret on the Settings page", () => {
         expect(asks()).toBe(1);
         yield* wait("60 seconds");
         expect(asks()).toBe(1);
-        yield* pico.cut;
+        yield* pico.reconnect;
         yield* wait("3 seconds");
         expect(asks()).toBe(2);
         yield* wait("60 seconds");
         expect(asks()).toBe(2);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("shows a secret that another client changed once pico connects again", () =>
+    Effect.gen(function* () {
+      const pico = withToken();
+      const page = yield* mount(pico);
+      const row = () => page.one(`[data-setting="${token.key}"]`)?.textContent;
+      expect(row()).toContain("Not set");
+      pico.state.secrets = pico.state.secrets.map((each) => ({ ...each, isSet: true }));
+      yield* wait("30 seconds");
+      expect(row()).toContain("Not set");
+      yield* pico.reconnect;
+      yield* wait("2 seconds");
+      expect(row()).not.toContain("Not set");
+      expect(pico.state.calls.get("pico/settings/secrets")).toBe(2);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("does not list the secrets again for a save of a setting", () =>
+    Effect.gen(function* () {
+      const pico = withToken();
+      const page = yield* mount(pico);
+      yield* pico.savedElsewhere({ [days.key]: 30 });
+      yield* wait("3 seconds");
+      expect(pico.state.calls.get("pico/settings/secrets")).toBe(1);
+      expect(page.field(days.key)).toBeDefined();
+    }).pipe(Effect.scoped),
   );
 
   it.effect("asks again, apart, when the call failed, and never when a row is in error", () =>
@@ -334,6 +361,50 @@ describe("a secret on the Settings page", () => {
       }).pipe(Effect.scoped),
     );
 
+    it.effect("asks for the list again until it answers when the list after a save failed", () =>
+      Effect.gen(function* () {
+        const pico = withToken();
+        const page = yield* mount(pico);
+        let refusals = 3;
+        pico.state.secretsAnswer = () =>
+          refusals-- > 0
+            ? Effect.fail({ _tag: "Failed", message: "no keychain" })
+            : Effect.succeed(pico.state.secrets);
+        yield* open(page);
+        yield* page.type(input(page), typed);
+        yield* page.click(saveOf(page));
+        yield* settled();
+        yield* wait("30 seconds");
+        const row = page.one(`[data-setting="${token.key}"]`);
+        expect(row?.textContent).not.toContain("Not set");
+        expect(page.field(`secret:${token.key}:remove`)).toBeDefined();
+        expect(refusals).toBe(-1);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("asks for the list again too when the save failed and the list after it did", () =>
+      Effect.gen(function* () {
+        const pico = withToken();
+        const [first] = yield* held(pico, 1);
+        const page = yield* mount(pico);
+        let refusals = 2;
+        pico.state.secretsAnswer = () =>
+          refusals-- > 0
+            ? Effect.fail({ _tag: "Failed", message: "no keychain" })
+            : Effect.succeed(pico.state.secrets);
+        yield* open(page);
+        yield* page.type(input(page), typed);
+        yield* page.click(saveOf(page));
+        yield* Deferred.succeed(first as Deferred.Deferred<string>, "the keychain is locked");
+        yield* settled();
+        yield* wait("30 seconds");
+        yield* page.click(page.field(`secret:${token.key}:cancel`));
+        expect(page.one(`[data-setting="${token.key}"]`)?.textContent).not.toContain("Not set");
+        expect(page.field(`secret:${token.key}:remove`)).toBeDefined();
+        expect(refusals).toBe(-1);
+      }).pipe(Effect.scoped),
+    );
+
     it.effect("is not overwritten by a list that was asked for before the save", () =>
       Effect.gen(function* () {
         const pico = withToken();
@@ -347,7 +418,7 @@ describe("a secret on the Settings page", () => {
               ? Effect.as(Deferred.await(slow), before)
               : Effect.succeed(pico.state.secrets);
           });
-        yield* pico.cut;
+        yield* pico.reconnect;
         yield* wait("3 seconds");
         yield* open(page);
         yield* page.type(input(page), typed);

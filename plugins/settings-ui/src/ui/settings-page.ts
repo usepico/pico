@@ -38,9 +38,7 @@ import {
 
 interface Stepping {
   readonly model: Model;
-  readonly queries: {
-    readonly controls: AsyncResult.AsyncResult<Supplied, never>;
-  };
+  readonly queries: { readonly controls: AsyncResult.AsyncResult<Supplied, never> };
 }
 
 const shownNow = ($: Stepping) => settingsShownOf($.model, suppliedOf($.queries.controls));
@@ -63,7 +61,7 @@ const initial = (): Model => {
 };
 
 const viewOver = (link: Daemon["Service"]) => {
-  const { SaveSettings, SaveSecret, Restart } = commandsOver(link);
+  const { SaveSettings, SaveSecret, ListSecrets, Restart } = commandsOver(link);
 
   // Sets the next model, and keeps the drafts and how many of them count as changes where the window's other
   // tabs and the tab's title read them.
@@ -71,10 +69,7 @@ const viewOver = (link: Daemon["Service"]) => {
     held: (model) => model.drafts,
     count: (model) => settingsShownOf(model, suppliedOf($.queries.controls)).changes,
     keep: (drafts, count) =>
-      settingsRecord.keep({
-        drafts: drafts ?? settingsRecord.load().drafts,
-        count,
-      }),
+      settingsRecord.keep({ drafts: drafts ?? settingsRecord.load().drafts, count }),
   });
   const put = <S>($: Stepping & { readonly set: (model: Model) => S }, next: Model): S =>
     commit($, next, keepingOf($));
@@ -156,9 +151,12 @@ const viewOver = (link: Daemon["Service"]) => {
         const current = Secrets.isInFlight($.model.secretEdits, key, id);
         const edits = Secrets.answered($.model.secretEdits, key, id);
         const next = withSecrets({ ...$.model, secretEdits: edits }, fresh, ticket);
-        return current && !Object.hasOwn(edits, key)
-          ? $.set(next).run(focus($.model, `secret:${key}:open`))
-          : $.set(next);
+        const after = $.set(next);
+        const focused =
+          current && !Object.hasOwn(edits, key)
+            ? after.run(focus($.model, `secret:${key}:open`))
+            : after;
+        return fresh === null ? focused.run(ListSecrets.make({})) : focused;
       },
       FailedSecret: ($, { key, id, text, rows: fresh, ticket }) => {
         const current = Secrets.isInFlight($.model.secretEdits, key, id);
@@ -170,14 +168,16 @@ const viewOver = (link: Daemon["Service"]) => {
           fresh,
           ticket,
         );
-        return current
-          ? $.set(next).run(
+        const after = $.set(next);
+        const focused = current
+          ? after.run(
               focus(
                 $.model,
                 $.model.secretEdits[key]?.typing === true ? `secret:${key}` : `secret:${key}:open`,
               ),
             )
-          : $.set(next);
+          : after;
+        return fresh === null ? focused.run(ListSecrets.make({})) : focused;
       },
       Found: ($, { text }) => $.set({ ...$.model, find: text }),
       ClearedFind: ($) => $.set({ ...$.model, find: "" }).run(focus($.model, "find")),
@@ -239,10 +239,7 @@ const viewOver = (link: Daemon["Service"]) => {
         if (entry === undefined) return $.model;
         return put($, {
           ...$.model,
-          drafts: {
-            ...$.model.drafts,
-            [key]: draftOf(entry.control, entry.row.default),
-          },
+          drafts: { ...$.model.drafts, [key]: draftOf(entry.control, entry.row.default) },
           problems: without($.model.problems, key),
           outcome: calm($.model.outcome),
         }).run(focus($.model, key));

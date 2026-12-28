@@ -63,10 +63,10 @@ const viewOver = (link: Daemon["Service"]) => {
       },
       Kept: ($) => {
         const next = restartKept($.model);
-        const { chosen } = pluginsRecord.load();
+        const { chosen, count } = pluginsRecord.load();
         const model =
           JSON.stringify(chosen) === JSON.stringify(next.chosen) ? next : { ...next, chosen };
-        return take($, model, keeping);
+        return take($, { ...model, counted: count }, keeping);
       },
       Listed: ($, { rows: fresh }) =>
         $.set({ ...$.model, rows: RowsState.Listed({ rows: fresh }) }),

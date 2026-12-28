@@ -24,16 +24,14 @@ export const pendingRestarts = (model: Base): number =>
 // The plugin the pages are part of, whose requirements they need to run.
 const selfName = "pico/settings-ui";
 
-// The unsaved changes a page counts. The window may hold changes before pico has listed what they are
-// measured against, after a reload or while pico is gone, and then the page counts what it holds, unless pico
-// answered and could not list.
+// The unsaved changes a page counts. A page that has no list to measure against, after a reload or while pico
+// is gone or cannot list, keeps the count the window last measured, which is none once it holds no change.
 const counted = (
   model: Base,
   listed: { readonly _tag: string },
   measured: number,
   held: number,
-): number =>
-  listed._tag === "Listed" ? measured : listed._tag === "Loading" || model.link !== "up" ? held : 0;
+): number => (listed._tag === "Listed" ? measured : held === 0 ? 0 : model.counted);
 
 const barFor = (
   model: Base,

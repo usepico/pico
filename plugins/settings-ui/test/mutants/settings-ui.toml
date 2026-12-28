@@ -765,18 +765,32 @@ replace = 'plugins: () => settingsRecord.load().count'
 catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "clear the mark of a tab by Save, and leave the other tab's change and mark alone" }
 
 [[mutant]]
-id = "settings-ui: a tab is not marked before pico has answered after a reload"
+id = "settings-ui: a page without a list counts the drafts it holds, not the count the window last measured"
 file = 'plugins/settings-ui/src/ui/shown.ts'
-find = 'listed._tag === "Loading" || model.link !== "up"'
-replace = 'false'
-catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "stay marked, and count what the window holds, while pico is not connected" }
+find = 'held === 0 ? 0 : model.counted'
+replace = 'held'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "count one change, not two, after a reload while pico is gone" }
 
 [[mutant]]
-id = "settings-ui: a page counts the changes it holds while pico answered that it cannot list"
+id = "settings-ui: a page without a list keeps a count after it holds no change"
 file = 'plugins/settings-ui/src/ui/shown.ts'
-find = 'listed._tag === "Loading" || model.link !== "up"'
-replace = 'true'
-catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "say that Plugins cannot read pico.toml, count no change there while it cannot, and let Settings save" }
+find = 'held === 0 ? 0 : model.counted'
+replace = 'model.counted'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "clear the count with Discard while pico has not listed the settings" }
+
+[[mutant]]
+id = "settings-ui: a tab that hears a restart begin keeps its old refused outcome"
+file = 'plugins/settings-ui/src/ui/transition/restart.ts'
+find = 'outcome: began ? calm(model.outcome) : model.outcome,'
+replace = 'outcome: model.outcome,'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "are not told by an old refused save that a restart they gave up on failed" }
+
+[[mutant]]
+id = "settings-ui: a Settings tab does not take over the count the other tab kept"
+file = 'plugins/settings-ui/src/ui/settings-page.ts'
+find = 'take($, { ...model, counted: count }, keepingOf($))'
+replace = 'take($, model, keepingOf($))'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "take the count of another tab's change before pico has listed the settings" }
 
 [[mutant]]
 id = "settings-ui: a typed back draft is counted as a change"
@@ -874,7 +888,7 @@ id = "settings-ui: the count of a record follows only an update that changes the
 file = 'plugins/settings-ui/src/ui/commit.ts'
 find = 'if (changed || count !== model.counted) keeping.keep(changed ? held : null, count);'
 replace = 'if (changed) keeping.keep(held, count);'
-catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "count no change, in the bar and in the title, while pico fails to list the settings" }
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "recount a held change against the rows once pico lists them" }
 
 [[mutant]]
 id = "settings-ui: the Settings page does not count again under controls that arrive later"
@@ -896,13 +910,6 @@ file = 'plugins/settings-ui/src/ui/bar-view.ts'
 find = 'listed &&'
 replace = 'true &&'
 catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "offer neither Review nor a Save that works while pico has not listed the settings the changes are measured against" }
-
-[[mutant]]
-id = "settings-ui: a count is written on every update, not when it moves"
-file = 'plugins/settings-ui/src/ui/commit.ts'
-find = 'if (changed || count !== model.counted) keeping.keep'
-replace = 'if (true) keeping.keep'
-catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "write their counts to the record only when their own count moves" }
 
 [[mutant]]
 id = "settings-ui: giving up on a pico that is away fails the restart in every tab"

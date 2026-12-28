@@ -1,7 +1,7 @@
 import { type Base, PluginsState, type Statuses, type Switches } from "../state.ts";
 import { type Restarted, restartRecord } from "../model/stored.ts";
 import { pendingRestarts } from "../shown.ts";
-import { none, refused } from "./outcome.ts";
+import { calm, none, refused } from "./outcome.ts";
 
 // A restart that no poll has seen pico go for, or answered for, is given up on after these polls.
 const giveUpUnseen = 15;
@@ -86,6 +86,7 @@ export const restartKept = <M extends Base>(model: M): M => {
     restart: began ? "restarting" : model.restart,
     sawDown: began ? restart === "gone" : true,
     waited: began ? 0 : model.waited,
+    outcome: began ? calm(model.outcome) : model.outcome,
   };
 };
 

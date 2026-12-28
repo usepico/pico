@@ -77,7 +77,7 @@ const viewOver = (link: Daemon["Service"]) => {
       },
       Kept: ($) => {
         const next = restartKept($.model);
-        const { drafts } = settingsRecord.load();
+        const { drafts, count } = settingsRecord.load();
         const model =
           JSON.stringify(drafts) === JSON.stringify(next.drafts)
             ? next
@@ -88,7 +88,7 @@ const viewOver = (link: Daemon["Service"]) => {
                   Object.entries(next.problems).filter(([key]) => Object.hasOwn(drafts, key)),
                 ),
               };
-        return take($, model, keepingOf($));
+        return take($, { ...model, counted: count }, keepingOf($));
       },
       Recounted: ($) => put($, $.model),
       Listed: ($, { rows: fresh }) =>

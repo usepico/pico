@@ -102,7 +102,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* startDaemon(home);
         const window = yield* launch(home.home, yield* tempDir);
         yield* showSidebarTree(window);
-        yield* openForm(window, "tree");
+        yield* pressNew(window);
+        yield* openForm(window);
         const { page } = window;
         const { form, name, folder } = formIn(window);
         const key = (...keys: ReadonlyArray<string>) =>

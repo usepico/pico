@@ -6,6 +6,7 @@ import { LoopApi } from "@usepico/loop/api";
 import { AutomationToolsApi } from "@usepico/automation-tools/api";
 import {
   create,
+  executionOver,
   executions,
   hold,
   idIn,
@@ -44,6 +45,7 @@ describe("an automation for a session that is gone", () => {
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
+        yield* hold(dir);
         const seen = yield* livePico(
           dir,
           Effect.gen(function* () {
@@ -52,6 +54,7 @@ describe("an automation for a session that is gone", () => {
               { onFailure: ({ message }) => message, onSuccess: () => "started" },
             );
             yield* settled(dir);
+            yield* executionOver(dir);
             return {
               failure,
               jobs: yield* jobRows(dir),

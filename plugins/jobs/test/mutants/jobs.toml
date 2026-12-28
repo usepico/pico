@@ -56,7 +56,7 @@ find = '''
           Effect.andThen(store.delivered(job.id)),
 '''
 replace = ''
-catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running' }
+catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a running job stays running' }
 
 [[mutant]]
 id = 'jobs: a report for a missing session stays undelivered'
@@ -67,7 +67,7 @@ find = '''
 replace = '''
           Effect.tap((sent) => (sent._tag === "NoSession" ? Effect.void : store.delivered(job.id))),
 '''
-catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running' }
+catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a running job stays running' }
 
 [[mutant]]
 id = 'jobs: start resends no undelivered report'
@@ -80,7 +80,7 @@ replace = '''
               Effect.andThen(
                 Effect.void,
 '''
-catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running' }
+catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a running job stays running' }
 
 [[mutant]]
 id = 'jobs: wait with a running job waits one second'
@@ -248,7 +248,7 @@ find = """
 replace = """
           Effect.tap((sent) => (sent._tag === "Duplicate" ? Effect.void : store.delivered(job.id))),
 """
-catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running; a report whose notice was written before the daemon stopped is not written again on the next start' }
+catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a running job stays running; a report whose notice was written before the daemon stopped is not written again on the next start' }
 
 [[mutant]]
 id = 'jobs: the list reads its running jobs, ended jobs and count apart'

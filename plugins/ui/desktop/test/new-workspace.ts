@@ -35,6 +35,15 @@ export const typedFocus = ({ page }: Window) =>
     ),
   );
 
+// The label of the field or the text of the button that has the focus.
+export const focusNow = ({ page }: Window) =>
+  promise(() =>
+    page.evaluate(() => {
+      const now = document.activeElement as HTMLInputElement | null;
+      return now?.labels?.[0]?.textContent ?? now?.textContent ?? "";
+    }),
+  );
+
 // Presses the keys, each named as an Electron accelerator, without a wait for what the page does with one.
 export const burst = ({ app }: Window, keys: ReadonlyArray<string>) =>
   promise(() =>
@@ -100,7 +109,7 @@ export const openForm = (window: Window, from: "tree" | "menu") =>
       await page.getByRole("button", { name: /^(?:Workspace: |Choose a workspace$)/u }).click();
       await page.getByRole("menuitem", { name: "New workspace…" }).click();
     }
-    await formIn(window).folder.waitFor();
+    await formIn(window).name.waitFor();
   });
 
 type Folder = { readonly folder: string | null } | { readonly problem: string };

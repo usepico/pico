@@ -896,9 +896,54 @@ catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 
 [[mutant]]
 id = 'conversation-ui: another folder takes away the name the user typed'
 file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
-find = '{ choosing: false, folder, chosen: folder, attempt'
-replace = '{ choosing: false, folder, chosen: folder, name: null, attempt'
+find = '''chosen: folder,
+              name: refilled($.model),'''
+replace = '''chosen: folder,
+              name: null,'''
 catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'fills in the folder of the dialog as it is, and names the workspace after it until the user edits the name' }
+
+[[mutant]]
+id = 'conversation-ui: a cleared name stays empty when another folder is chosen'
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = '''chosen: folder,
+              name: refilled($.model),'''
+replace = '''chosen: folder,
+              name: $.model.name,'''
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "names the workspace after the folder again once an empty name meets another folder, typed or chosen, and leaves a name that was cleared with the folder in place empty" }
+
+[[mutant]]
+id = 'conversation-ui: a cleared name stays empty when another folder is typed'
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = '''folder,
+              name: refilled($.model),
+              dialogProblem'''
+replace = '''folder,
+              name: $.model.name,
+              dialogProblem'''
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "names the workspace after the folder again once an empty name meets another folder, typed or chosen, and leaves a name that was cleared with the folder in place empty" }
+
+[[mutant]]
+id = 'conversation-ui: a name is filled in again as the user deletes it'
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = '''$.evolve({ name, attempt'''
+replace = '''$.evolve({ name: name === "" ? null : name, attempt'''
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "names the workspace after the folder again once an empty name meets another folder, typed or chosen, and leaves a name that was cleared with the folder in place empty" }
+
+[[mutant]]
+id = 'conversation-ui: a name of spaces is taken for an empty one when the folder changes'
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = '''name === "" ? null : name'''
+replace = '''name.trim() === "" ? null : name'''
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "names the workspace after the folder again once an empty name meets another folder, typed or chosen, and leaves a name that was cleared with the folder in place empty" }
+
+[[mutant]]
+id = 'conversation-ui: the first wrong field is not the one to get the focus'
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = '''        if (name === null) return $.evolve({ tried: true }).run(focus(Name));
+        if (projects === null) return $.evolve({ tried: true }).run(focus(Folder));'''
+replace = '''        if (projects === null) return $.evolve({ tried: true }).run(focus(Folder));
+        if (name === null) return $.evolve({ tried: true }).run(focus(Name));'''
+catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = "asks for the name first and then the folder, by eye and by Tab, and names the workspace after the folder until the user has typed a name" }
 
 [[mutant]]
 id = 'conversation-ui: a wrong field is not named'

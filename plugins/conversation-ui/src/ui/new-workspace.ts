@@ -24,7 +24,7 @@ const Form = Schema.Struct({
   folder: Schema.String,
   // The folder as the system's dialog gave it, whose spaces at either end are its own.
   chosen: Schema.NullOr(Schema.String),
-  // null until the user edits it, and the folder's name until then.
+  // null until the user edits it, and again once the folder changes while it is empty. The folder's name stands in for null.
   name: Schema.NullOr(Schema.String),
   // Whether Create was pressed, so that the fields say what is wrong with them.
   tried: Schema.Boolean,
@@ -60,6 +60,8 @@ const decodeProjects = Schema.decodeUnknownOption(fields.projects);
 const folderOf = ({ folder, chosen }: Form) => (folder === chosen ? folder : folder.trim());
 
 const nameOf = (form: Form) => form.name ?? folderOf(form).split("/").filter(Boolean).at(-1) ?? "";
+
+const refilled = ({ name }: Form) => (name === "" ? null : name);
 
 const inputOf = (form: Form) => {
   const folder = folderOf(form);
@@ -105,7 +107,12 @@ const viewOver = (dialog: FolderDialog | null) => {
       TypedFolder: ($, { folder }) =>
         isBusy($.model)
           ? $.model
-          : $.evolve({ folder, dialogProblem: null, attempt: Attempt.Idle() }),
+          : $.evolve({
+              folder,
+              name: refilled($.model),
+              dialogProblem: null,
+              attempt: Attempt.Idle(),
+            }),
       TypedName: ($, { name }) =>
         isBusy($.model) ? $.model : $.evolve({ name, attempt: Attempt.Idle() }),
       PressedChoose: ($) =>
@@ -115,13 +122,19 @@ const viewOver = (dialog: FolderDialog | null) => {
       Chose: ($, { folder }) =>
         folder === null || isBusy($.model)
           ? $.evolve({ choosing: false })
-          : $.evolve({ choosing: false, folder, chosen: folder, attempt: Attempt.Idle() }),
+          : $.evolve({
+              choosing: false,
+              folder,
+              chosen: folder,
+              name: refilled($.model),
+              attempt: Attempt.Idle(),
+            }),
       FailedChoose: ($, { reason }) => $.evolve({ choosing: false, dialogProblem: reason }),
       Submitted: ($) => {
         if (isBusy($.model)) return $.model;
         const { name, projects } = inputOf($.model);
-        if (projects === null) return $.evolve({ tried: true }).run(focus(Folder));
         if (name === null) return $.evolve({ tried: true }).run(focus(Name));
+        if (projects === null) return $.evolve({ tried: true }).run(focus(Folder));
         return $.evolve({ dialogProblem: null, attempt: Attempt.Creating() }).run(
           CreateWorkspace.make({ name, projects }).pipe(
             Command.match({
@@ -188,6 +201,12 @@ const viewOver = (dialog: FolderDialog | null) => {
                       { preventDefault: true },
                     )
                     .children(
+                      h.label.attr("for", h.id("name")).children("Name"),
+                      field("name", wrongName, nameProblem)
+                        .ref(Name)
+                        .value(nameOf(model))
+                        .on("input", ({ value }) => Message.TypedName({ name: value })),
+                      problem(nameProblem, wrongName && "Enter a name."),
                       h.label.attr("for", h.id("folder")).children("Folder (optional)"),
                       h.div.class(styles.row).children(
                         field("folder", wrongFolder, folderProblem)
@@ -214,12 +233,6 @@ const viewOver = (dialog: FolderDialog | null) => {
                         dialogProblem !== null &&
                           `The folder dialog could not open: ${dialogProblem}. Type the path instead.`,
                       ),
-                      h.label.attr("for", h.id("name")).children("Name"),
-                      field("name", wrongName, nameProblem)
-                        .ref(Name)
-                        .value(nameOf(model))
-                        .on("input", ({ value }) => Message.TypedName({ name: value })),
-                      problem(nameProblem, wrongName && "Enter a name."),
                       problem(h.id("problem"), attempt._tag === "NotCreated" && attempt.why),
                       h.div.class(styles.actions).children(
                         parts.close(button(busy)).children("Cancel"),

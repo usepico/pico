@@ -90,6 +90,10 @@ const form = (
       opened,
       heading,
       open,
+      order: () =>
+        [...(open()?.querySelectorAll("label, button") ?? [])].map(
+          ({ textContent }) => textContent,
+        ),
       fields: () => [field("Folder (optional)").value, field("Name").value],
       type: (label: "Folder (optional)" | "Name", text: string) => {
         const input = field(label);
@@ -188,6 +192,58 @@ describe("the form for a new workspace", () => {
         window.create();
         yield* settled(() => created.length > 0);
         expect(created).toStrictEqual([{ name: "My site", projects: ["/a/shop "] }]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("asks for the name first, then the optional folder, then the buttons", () =>
+    Effect.gen(function* () {
+      const window = yield* form([], answering());
+      expect(window.order()).toStrictEqual([
+        "Name",
+        "Folder (optional)",
+        "Choose folder…",
+        "Cancel",
+        "Create",
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "names the workspace after the folder again once an empty name meets another folder, typed or chosen, and leaves a name that was cleared with the folder in place empty",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* form(
+          [shop.id],
+          answering(Effect.succeed("/Users/me/app"), Effect.succeed("/Users/me/site")),
+        );
+        const { element, fields, created } = window;
+        const choose = (check: () => boolean) =>
+          Effect.andThen(
+            Effect.sync(() => clickText(element, "Choose folder…")),
+            settled(check),
+          );
+        window.type("Name", "harbor");
+        yield* choose(() => fields()[0] !== "");
+        expect(fields()).toStrictEqual(["/Users/me/app", "harbor"]);
+        window.type("Name", "");
+        yield* settled(() => false);
+        expect(fields()).toStrictEqual(["/Users/me/app", ""]);
+        yield* choose(() => fields()[0] === "/Users/me/site");
+        expect(fields()).toStrictEqual(["/Users/me/site", "site"]);
+        window.type("Name", "");
+        window.type("Folder (optional)", "/Users/me/ap");
+        yield* settled(() => fields()[1] !== "");
+        expect(fields()).toStrictEqual(["/Users/me/ap", "ap"]);
+        window.type("Name", "  ");
+        window.type("Folder (optional)", "/Users/me/app");
+        yield* settled(() => false);
+        expect(fields()).toStrictEqual(["/Users/me/app", "  "]);
+        window.type("Name", "");
+        window.type("Folder (optional)", "/Users/me/app");
+        window.type("Name", "harbor");
+        window.create();
+        yield* settled(() => created.length > 0);
+        expect(created).toStrictEqual([{ name: "harbor", projects: ["/Users/me/app"] }]);
       }).pipe(Effect.scoped),
   );
 

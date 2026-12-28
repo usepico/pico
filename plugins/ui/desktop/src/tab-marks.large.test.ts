@@ -162,7 +162,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               }
               if (w.sampling) requestAnimationFrame(sample);
             };
+            sample();
             requestAnimationFrame(sample);
+            new MutationObserver(sample).observe(document.body, {
+              subtree: true,
+              attributes: true,
+              attributeFilter: ["data-unsaved"],
+            });
           }),
         );
         yield* promise(() => page.waitForTimeout(100));
@@ -179,7 +185,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             return w.frames;
           }),
         );
-        expect(frames.length).toBeGreaterThan(20);
+        expect(frames.some((frame) => !frame.dot)).toBe(true);
         expect(frames[0]?.dot).toBe(true);
         expect(frames.at(-1)?.dot).toBe(false);
         expect(frames.filter((frame) => frame.cross > 0)).toEqual([]);

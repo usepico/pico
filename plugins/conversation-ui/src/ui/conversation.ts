@@ -58,6 +58,8 @@ const ConversationMessage = UiSchema.TaggedEnum({
   AskedForNewWorkspace: {},
   ClosedNewWorkspace: {},
   CreatedWorkspace: { workspace: WorkspaceId },
+  NeedsWorkspace: {},
+  AskEnded: {},
   Ready: {},
   Saw: { seen: Schema.Boolean },
   Held: { newest: Schema.NullOr(Seq) },
@@ -101,8 +103,11 @@ export const ConversationView = Html.component({
   // newest seq reported, until pico answers that it could not take it; listed: the count of the last list;
   // sentAfter: listed when the report went, so that a list that came after a report that failed tries it
   // again.
+  // creating: the form for a new workspace is open; ask: whether the composer asked for a workspace to send
+  // to, and so whether the menu or the form is open for it, or its workspace is on its way to the draft.
   model: Schema.Struct({
     creating: Schema.Boolean,
+    ask: Schema.Literals(["no", "asking", "choosing"]),
     seen: Schema.Boolean,
     newest: Schema.NullOr(Seq),
     row: Schema.NullOr(Schema.Struct({ mark: Mark, readThrough: Seq })),
@@ -136,6 +141,7 @@ export const ConversationView = Html.component({
 }).make({
   init: () => ({
     creating: false,
+    ask: "no",
     seen: false,
     newest: null,
     row: null,
@@ -151,9 +157,11 @@ export const ConversationView = Html.component({
         ),
       ),
     AskedForNewWorkspace: ($) => $.evolve({ creating: true }),
-    ClosedNewWorkspace: ($) => $.evolve({ creating: false }),
+    ClosedNewWorkspace: ($) => $.evolve({ creating: false, ask: "no" }),
+    NeedsWorkspace: ($) => $.evolve({ ask: $.model.ask === "no" ? "asking" : $.model.ask }),
+    AskEnded: ($) => $.evolve({ ask: "no" }),
     CreatedWorkspace: ($, { workspace }) =>
-      $.evolve({ creating: false }).run(
+      $.evolve({ creating: false, ask: $.model.ask === "no" ? "no" : "choosing" }).run(
         Choose.make({ session: $.props.session, workspace }).pipe(
           Command.map(() => ConversationMessage.Ready()),
         ),
@@ -190,9 +198,9 @@ export const ConversationView = Html.component({
     },
     // The tab is there, so this only gives the focus to its message field, as opening the draft does.
     Ready: ($) =>
-      $.run(Layout.open(Conversation, { session: $.props.session }, { where: "replace" })),
+      $.evolve({ ask: "no" }).run(Layout.open(Conversation, { session: $.props.session }, { where: "replace" })),
   },
-  view: (h, { creating }) => {
+  view: (h, { creating, ask }) => {
     const { session } = h.props;
     const { rows } = h.queries;
     const page = AsyncResult.getOrElse(h.queries.page, () => Page.Session());
@@ -248,14 +256,19 @@ export const ConversationView = Html.component({
           page._tag !== "Discarded" &&
           Composer.render(h, {
             key: "composer",
-            props: { session },
+            props: { session, asking: ask !== "no" },
+            onEmit: { NeedsWorkspace: () => ConversationMessage.NeedsWorkspace() },
             fallback: () => status("The message field is not available"),
           }),
         page._tag === "New" &&
           WorkspaceChoice(h, {
             key: "workspace",
-            props: { session, workspace: page.workspace, creating },
-            onEmit: () => ConversationMessage.AskedForNewWorkspace(),
+            props: { session, workspace: page.workspace, creating, asking: ask === "asking" },
+            onEmit: {
+              AskedForNew: () => ConversationMessage.AskedForNewWorkspace(),
+              Chose: () => ConversationMessage.AskEnded(),
+              Dismissed: () => ConversationMessage.AskEnded(),
+            },
           }),
         // Beside the page, so that what the user typed stays when the page changes under the form.
         creating &&

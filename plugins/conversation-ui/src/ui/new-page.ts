@@ -1,6 +1,8 @@
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
+import * as Stream from "effect/Stream";
+import * as Mount from "effect/ui/Mount";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as Menu from "effect/ui/kit/Menu";
@@ -29,12 +31,12 @@ const queries = { workspaces: { query: Workspaces, args: () => ({}) } };
 
 const chosenIn = (
   list: AsyncResult.AsyncResult<ReadonlyArray<Workspace>, unknown>,
-  workspace: WorkspaceId,
+  workspace: WorkspaceId | null,
 ) => AsyncResult.getOrElse(list, () => []).find(({ id }) => id === workspace);
 
 export const NewHeading = Html.component({
   name: "NewHeading",
-  props: Schema.Struct({ workspace: WorkspaceId }),
+  props: Schema.Struct({ workspace: Schema.NullOr(WorkspaceId) }),
   model: Schema.Struct({}),
   message: Schema.Never,
   queries,
@@ -55,13 +57,22 @@ const ChoiceMessage = UiSchema.TaggedEnum({
   RequestedOpen: {},
   RequestedClose: {},
   Picked: { value: Schema.String },
+  Chose: {},
   PressedEscape: {},
   Closed: {},
+  AskedForm: {},
 });
 
-const ChoiceEvent = UiSchema.TaggedEnum({ AskedForNew: {} });
+// Chose: the draft has the workspace picked from the menu. Dismissed: the menu was closed while the page
+// asked for a workspace, without one picked.
+const ChoiceEvent = UiSchema.TaggedEnum({ AskedForNew: {}, Chose: {}, Dismissed: {} });
 
 const newItem = "new";
+
+// Fires once when its element is on the page, which is when the page asks for a workspace of a home that has none.
+const NoneToChoose = Mount.makeStream("pico/conversation-ui/NoneToChoose", { args: {} }, () =>
+  Stream.make(undefined),
+);
 
 const escaped = ({ key }: Html.KeyPayload) =>
   key === "Escape" ? ChoiceMessage.PressedEscape() : undefined;
@@ -70,38 +81,57 @@ const escaped = ({ key }: Html.KeyPayload) =>
 export const WorkspaceChoice = Html.component({
   name: "WorkspaceChoice",
   // creating is that the form is open, which has the keys only some frames later.
-  props: Schema.Struct({ session: SessionId, workspace: WorkspaceId, creating: Schema.Boolean }),
-  // asking is that New workspace… was picked and the menu is on its way out. The form opens once the menu is
-  // gone, as the menu keeps the focus and Escape from it until then.
-  model: Schema.Struct({ menu: Schema.Literals(["closed", "open", "asking"]) }),
+  // asking is that the page wants a workspace from the user, so the menu stays open, whatever the user does
+  // with it, until the page says it is over.
+  props: Schema.Struct({
+    session: SessionId,
+    workspace: Schema.NullOr(WorkspaceId),
+    creating: Schema.Boolean,
+    asking: Schema.Boolean,
+  }),
+  // menu "asking" is that New workspace… was picked and the menu is on its way out. The form opens once the
+  // menu is gone, as the menu keeps the focus and Escape from it until then. choosing is that a pick has
+  // not reached the draft yet.
+  model: Schema.Struct({
+    menu: Schema.Literals(["closed", "open", "asking"]),
+    choosing: Schema.Boolean,
+  }),
   message: ChoiceMessage,
   events: ChoiceEvent,
   queries,
 }).make({
-  init: () => ({ menu: "closed" }),
+  init: () => ({ menu: "closed", choosing: false }),
   update: {
     RequestedOpen: ($) =>
-      $.model.menu === "asking" || $.props.creating ? $.model : $.set({ menu: "open" }),
-    RequestedClose: ($) => ($.model.menu === "asking" ? $.model : $.set({ menu: "closed" })),
-    PressedEscape: ($) => ($.model.menu === "asking" ? $.set({ menu: "closed" }) : $.model),
+      $.model.menu === "asking" || $.props.creating ? $.model : $.evolve({ menu: "open" }),
+    RequestedClose: ($) => {
+      if ($.model.menu === "asking" || $.model.choosing) return $.model;
+      return $.props.asking ? $.emit(ChoiceEvent.Dismissed()) : $.evolve({ menu: "closed" });
+    },
+    PressedEscape: ($) => ($.model.menu === "asking" ? $.evolve({ menu: "closed" }) : $.model),
     Closed: ($) =>
       $.model.menu === "asking"
-        ? $.set({ menu: "closed" }).emit(ChoiceEvent.AskedForNew())
+        ? $.evolve({ menu: "closed" }).emit(ChoiceEvent.AskedForNew())
         : $.model,
+    AskedForm: ($) => $.emit(ChoiceEvent.AskedForNew()),
+    Chose: ($) => $.evolve({ menu: "closed", choosing: false }).emit(ChoiceEvent.Chose()),
     Picked: ($, { value }) => {
-      if (value === newItem) return $.set({ menu: "asking" });
+      if (value === newItem) return $.evolve({ menu: "asking" });
       const chosen = AsyncResult.getOrElse($.queries.workspaces, () => []).find(
         ({ id }) => id === value,
       );
       return chosen === undefined
         ? $.model
-        : $.run(
-            Choose.make({ session: $.props.session, workspace: chosen.id }).pipe(Command.asNoop),
+        : $.evolve({ choosing: true }).run(
+            Choose.make({ session: $.props.session, workspace: chosen.id }).pipe(
+              Command.map(() => ChoiceMessage.Chose()),
+            ),
           );
     },
   },
   view: (h, { menu }) => {
     const { workspaces } = h.queries;
+    const asked = h.props.asking && !h.props.creating && menu === "closed";
     // Whether the draft's workspace is open is not known yet.
     if (AsyncResult.isInitial(workspaces)) return h.div.class(styles.choice);
     const list = AsyncResult.getOrElse(workspaces, () => []);
@@ -109,7 +139,7 @@ export const WorkspaceChoice = Html.component({
     const label = chosen?.name ?? "Choose a workspace";
     return Menu.Menu(h, {
       props: {
-        open: menu === "open",
+        open: menu === "open" || (asked && list.length > 0),
         align: "start",
         items: [
           ...list.map(({ id, name }) => ({ value: id, label: name, checked: id === chosen?.id })),
@@ -126,6 +156,9 @@ export const WorkspaceChoice = Html.component({
       },
       view: (parts) =>
         h.div.class(styles.choice).children(
+          asked &&
+            list.length === 0 &&
+            h.span.key("none").onMount(NoneToChoose().pipe(Mount.map(() => ChoiceMessage.AskedForm()))),
           parts
             .trigger({ element: h.button.class(styles.chip) })
             .on("keydown", escaped)

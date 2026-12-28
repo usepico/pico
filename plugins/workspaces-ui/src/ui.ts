@@ -11,7 +11,7 @@ import { UnreadApi } from "@usepico/unread/api";
 import { Daemon, type DaemonFailed, UiPlugin } from "@usepico/ui/client";
 import { type Workspace, WorkspacesApi } from "@usepico/workspaces/api";
 import { SessionTree, WorkspacesUi } from "./api.ts";
-import { conversationOf, discardLeft, hasWorkspace, newSession } from "./new-session.ts";
+import { conversationOf, discardLeft, newSession } from "./new-session.ts";
 import { type SessionLists, statesAsMarks } from "./tree.ts";
 import { archivedIds } from "./ui/archived.ts";
 import { draftRows, Lists } from "./ui/draft-rows.ts";
@@ -111,8 +111,6 @@ const marks = Marks.toLayer(
   }),
 );
 
-// An open menu draws its entries anew for each list of them, and a press that is under way is lost, so
-// only the first workspace and the last bring another list.
 const openers = Stream.unwrap(
   Effect.gen(function* () {
     const open = yield* newSession;
@@ -120,18 +118,10 @@ const openers = Stream.unwrap(
     const opener: UiPlugin.Opener = {
       label: "New session",
       open: (panel) =>
-        Effect.flatMap(open(panel), (session) =>
-          // The last workspace went as the user pressed, so nothing opens.
-          session === null ? Effect.interrupt : Effect.succeed(conversationOf(session)),
-        ).pipe(Effect.provideContext(cache)),
+        Effect.map(open(panel), conversationOf).pipe(Effect.provideContext(cache)),
     };
-    return Lists.changes({}).pipe(
-      Stream.map((lists) =>
-        hasWorkspace(AsyncResult.getOrElse(lists, () => null)?.workspaces ?? []),
-      ),
-      Stream.changes,
-      Stream.map((offered) => (offered ? [opener] : [])),
-    );
+    // The stream stays open, as the lists the opener asks for load by the layer that it holds.
+    return Stream.concat(Stream.make([opener]), Stream.never);
   }),
 ).pipe(Stream.provide(lists));
 

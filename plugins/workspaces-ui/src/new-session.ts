@@ -8,14 +8,7 @@ import { Conversation } from "@usepico/conversation-ui/api";
 import { SessionId } from "@usepico/transcript/api";
 import { Drafts, isBlank, type ShownTab, Tabs } from "@usepico/ui/client";
 import { newUlid } from "@usepico/ulid";
-import type { SessionLists } from "./tree.ts";
 import { Lists } from "./ui/draft-rows.ts";
-
-type Workspaces = SessionLists["workspaces"];
-
-export const hasWorkspace = (
-  workspaces: Workspaces,
-): workspaces is readonly [Workspaces[number], ...Workspaces] => workspaces.length > 0;
 
 const feature = Conversation[Feature.TypeId].name;
 const decodeProps = Schema.decodeUnknownOption(Conversation.props);
@@ -39,31 +32,33 @@ export const conversationOf = (session: SessionId): ShownTab => ({
 });
 
 // The session of the empty draft in use, which is the first conversation of tabs, or else of a new draft
-// in the workspace of that conversation. Without either, the first workspace gets it. null while no
-// workspace is open.
-export const newSession = Drafts.useSync(
-  (drafts) => (tabs: ReadonlyArray<ShownTab>) =>
+// in the workspace of that conversation. Without either, the first workspace gets it, or none while no
+// workspace is open. It waits for the first list of workspaces, so that a home that has some does not get a
+// draft without one.
+export const newSession = Effect.gen(function* () {
+  const drafts = yield* Drafts;
+  const lists = yield* Effect.context<Lists>();
+  return (tabs: ReadonlyArray<ShownTab>) =>
     Effect.gen(function* () {
-      const lists = AsyncResult.value(yield* Lists.peek({}));
-      const workspaces = Option.match(lists, {
-        onNone: () => [],
-        onSome: (each) => each.workspaces,
-      });
-      if (!hasWorkspace(workspaces)) return null;
+      const workspaces = yield* Lists.get({}).pipe(
+        Effect.map(({ workspaces }) => workspaces),
+        Effect.orElseSucceed(() => []),
+        Effect.provideContext(lists),
+      );
       const [inUse] = sessionsIn(tabs);
       const draft = inUse === undefined ? undefined : yield* drafts.of(inUse);
       if (draft !== undefined && draft.start !== null && isBlank(draft)) return draft.session;
-      const { workspace } =
+      const found =
         workspaces.find(({ workspace, sessions }) =>
           draft?.start
             ? workspace.id === draft.start.workspace
             : inUse !== undefined && sessions.includes(inUse),
         ) ?? workspaces[0];
       const session = SessionId.make(yield* newUlid);
-      yield* drafts.begin(session, workspace.id);
+      yield* drafts.begin(session, found?.workspace.id ?? null);
       return session;
-    }),
-);
+    });
+});
 
 // Discards each blank draft that no tab shows any more, or none did when the window started. New makes a
 // draft before its tab, so one that never had a tab in this window stays.

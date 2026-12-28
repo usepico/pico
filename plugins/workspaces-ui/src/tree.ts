@@ -23,7 +23,7 @@ export interface SessionNode {
 // A new session that pico's lists do not have yet.
 export const DraftNode = Schema.Struct({
   id: SessionId,
-  workspace: WorkspaceId,
+  workspace: Schema.NullOr(WorkspaceId),
   name: Schema.String,
   sending: Schema.Boolean,
 });
@@ -115,9 +115,16 @@ export const draftNodes = (
 ): ReadonlyArray<DraftNode> => {
   const isOpen = (id: WorkspaceId) =>
     lists?.workspaces.some(({ workspace }) => workspace.id === id);
-  const shownIn = (session: SessionId, workspace: WorkspaceId) => {
+  const shownIn = (session: SessionId, workspace: WorkspaceId | null) => {
     const last = before.find(({ id }) => id === session)?.workspace;
-    return !listed && last !== undefined && isOpen(last) && !isOpen(workspace) ? last : workspace;
+    return !listed &&
+      workspace !== null &&
+      last !== undefined &&
+      last !== null &&
+      isOpen(last) &&
+      !isOpen(workspace)
+      ? last
+      : workspace;
   };
   const starting = drafts.flatMap((draft): ReadonlyArray<DraftNode> =>
     draft.start === null || isBlank(draft)
@@ -166,19 +173,27 @@ export const treeOf = (
     }),
   }));
   const homeless = unlisted.filter(
-    (node) => !workspaces.some(({ workspace }) => workspace.id === node.workspace),
+    (node) =>
+      node.workspace !== null &&
+      !workspaces.some(({ workspace }) => workspace.id === node.workspace),
   );
-  return homeless.length === 0
-    ? groups
-    : [
-        ...groups,
-        {
-          key: "homeless",
-          name: "Archived or missing workspace",
-          drafts: homeless,
-          sessions: [],
-        },
-      ];
+  const unplaced = unlisted.filter((node) => node.workspace === null);
+  return [
+    ...(unplaced.length === 0
+      ? []
+      : [{ key: "unplaced", name: "No workspace", drafts: unplaced, sessions: [] }]),
+    ...groups,
+    ...(homeless.length === 0
+      ? []
+      : [
+          {
+            key: "homeless",
+            name: "Archived or missing workspace",
+            drafts: homeless,
+            sessions: [],
+          },
+        ]),
+  ];
 };
 
 export const statesAsMarks = (

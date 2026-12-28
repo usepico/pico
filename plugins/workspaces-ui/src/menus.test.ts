@@ -133,7 +133,7 @@ describe("the menu of a session row", () => {
       yield* daemon.set.workspaces([demo]);
       yield* daemon.set.members(demo.id, [s0, s1]);
       yield* daemon.set.titles([titled(s0), titled(s1)]);
-      const element = yield* show(daemon.layer, null, Both);
+      const element = yield* show(daemon.layer, Both);
       yield* settled(() => element.querySelectorAll("li").length === 4);
       const ids = [...element.querySelectorAll("[id]")]
         .map((each) => each.id)

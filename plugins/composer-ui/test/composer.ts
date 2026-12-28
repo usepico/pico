@@ -32,23 +32,30 @@ import {
 import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
 import type { Element as DomElement, Window } from "happy-dom";
 
+// asked counts the times the composer asked for a workspace, and is on the element as data-asked.
 const Root = Html.component({
   name: "Root",
-  props: Schema.Struct({ session: Schema.NullOr(SessionId) }),
-  model: Schema.Struct({}),
-  message: Schema.Never,
+  props: Schema.Struct({
+    session: Schema.NullOr(SessionId),
+    asking: Schema.optionalKey(Schema.Boolean),
+  }),
+  model: Schema.Struct({ asked: Schema.Int }),
+  message: Schema.Literals(["NeedsWorkspace"]),
 }).make({
-  init: () => ({}),
-  update: ($) => $.model,
-  view: (h) =>
-    h.div.children(
-      h.props.session !== null &&
-        Composer.render(h, {
-          key: "composer",
-          props: { session: h.props.session },
-          fallback: () => h.p("Loading the Feature"),
-        }),
-    ),
+  init: () => ({ asked: 0 }),
+  update: ($) => $.evolve({ asked: $.model.asked + 1 }),
+  view: (h, { asked }) =>
+    h.div
+      .attr("data-asked", String(asked))
+      .children(
+        h.props.session !== null &&
+          Composer.render(h, {
+            key: "composer",
+            props: { session: h.props.session, asking: h.props.asking === true },
+            onEmit: { NeedsWorkspace: () => "NeedsWorkspace" as const },
+            fallback: () => h.p("Loading the Feature"),
+          }),
+      ),
 });
 
 export const daemonDouble = Effect.gen(function* () {
@@ -204,6 +211,9 @@ export const openWindow = (
             field,
             close: () => root.setProps({ session: null }),
             switchTo: (session: SessionId) => root.setProps({ session }),
+            // What the composer has been asked for so far, and what the page tells it about asking.
+            asked: () => Number(element.firstElementChild?.getAttribute("data-asked")),
+            asking: (asking: boolean) => root.setProps({ session, asking }),
           };
         }),
       unload: Scope.close(plugin, Exit.void),

@@ -26,6 +26,15 @@ export const isEmpty = ({ start, text, images, messages }: Draft) =>
 // A session starts with a model, so its first message waits until the user has chosen one.
 export const needsModel = ({ start }: Draft) => start?.model === null;
 
+// A message waits until the draft has a workspace, which the page where the composer is shown asks for.
+export const needsWorkspace = ({ start }: Draft) => start?.workspace === null;
+
+// Whether a send of the draft now is for the page to answer with a choice of workspace.
+export const asksForWorkspace = (draft: Draft) =>
+  needsWorkspace(draft) &&
+  !needsModel(draft) &&
+  (draft.text.trim() !== "" || draft.images.length > 0);
+
 export const withoutImage = (draft: Draft, id: DraftImageId): Draft => ({
   ...draft,
   images: draft.images.filter((image) => image.id !== id),
@@ -44,7 +53,7 @@ const sending = (draft: Draft, { id, text, images }: Omit<DraftMessage, "state">
 // Each answers the message to send now, if there is one, beside the draft that holds it.
 export const submit = (draft: Draft, id: InputId): readonly [DraftMessage | undefined, Draft] => {
   const text = draft.text.trim() === "" ? "" : draft.text;
-  return needsModel(draft) || (text === "" && draft.images.length === 0)
+  return needsModel(draft) || needsWorkspace(draft) || (text === "" && draft.images.length === 0)
     ? [undefined, draft]
     : sending({ ...draft, text: "", images: [] }, { id, text, images: draft.images });
 };

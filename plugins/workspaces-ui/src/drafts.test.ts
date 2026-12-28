@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { InputId } from "@usepico/loop/api";
 import type { SessionId } from "@usepico/transcript/api";
-import { type Draft, DraftImageId, DraftMessageState, type UiPlugin } from "@usepico/ui/client";
+import { type Draft, DraftImageId, DraftMessageState, type ShownTab, type UiPlugin } from "@usepico/ui/client";
 import type { Workspace } from "@usepico/workspaces/api";
 import type { Element as DomElement, Window } from "happy-dom";
 import {
@@ -51,6 +51,13 @@ const withMessage = (tag: "Sending" | "Failed") => (draft: Draft) => ({
 });
 
 const idle = settled(() => false);
+// What the opener answers once the test clock has let its lists load.
+const opening = (opener: UiPlugin.Opener, panel: ReadonlyArray<ShownTab>) =>
+  Effect.gen(function* () {
+    const fiber = yield* Effect.forkScoped(opener.open(panel));
+    yield* settled(() => fiber.pollUnsafe() !== undefined);
+    return yield* Fiber.join(fiber);
+  });
 const dom = globalThis as unknown as Window;
 const focused = () => dom.document.activeElement?.textContent;
 
@@ -100,10 +107,47 @@ describe("a draft in the session tree", () => {
           ["Archived or missing workspace", "first draft Draft"],
         ]);
         yield* set.workspaces([]);
-        yield* settled(() => element.textContent?.includes("New session") === false);
-        expect(treeOf(element)).toStrictEqual([
+        yield* shows(element, [
           ["Archived or missing workspace", "2 images Draft", "first draft Draft"],
         ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "of no workspace that holds something has a group of its own, headed No workspace, before the workspaces and only while there is one, with Discard and Undo as everywhere, and an empty tree has a note",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const element = yield* show(daemon.layer);
+        const note = () => element.querySelector("nav > div > p")?.textContent;
+        yield* settled(() => note() === "No sessions yet");
+        expect(treeOf(element)).toStrictEqual([]);
+        const { drafts, set } = daemon;
+        yield* drafts.begin(s2, null);
+        yield* drafts.begin(s3, null);
+        yield* drafts.update(s2, typed("first"));
+        yield* drafts.update(s3, typed("second"));
+        yield* shows(element, [["No workspace", "second Draft", "first Draft"]]);
+        yield* set.workspaces([demo]);
+        yield* drafts.begin(s4, demo.id);
+        yield* drafts.update(s4, typed("in demo"));
+        yield* shows(element, [
+          ["No workspace", "second Draft", "first Draft"],
+          ["demo", "in demo Draft"],
+        ]);
+        click(element, '[aria-label="Discard draft second"]');
+        yield* shows(element, [
+          ["No workspace", "first Draft"],
+          ["demo", "in demo Draft"],
+        ]);
+        click(element, "nav > div:last-child button:last-child");
+        yield* shows(element, [
+          ["No workspace", "second Draft", "first Draft"],
+          ["demo", "in demo Draft"],
+        ]);
+        yield* drafts.update(s2, (draft) => ({ ...draft, start: { workspace: demo.id, model: null } }));
+        yield* drafts.discard(s3);
+        yield* shows(element, [["demo", "in demo Draft", "first Draft"]]);
       }).pipe(Effect.scoped),
   );
 
@@ -530,7 +574,7 @@ describe("New in the session tree", () => {
   );
 
   it.effect(
-    "is one entry of the + menu for as long as a workspace is open, and goes by the conversation of that Panel and the newest lists",
+    "is one entry of the + menu, and goes by the conversation of that Panel and the newest lists, in no workspace while none is open",
     () =>
       Effect.gen(function* () {
         const { openers, drafts, set } = yield* daemonDouble;
@@ -539,30 +583,81 @@ describe("New in the session tree", () => {
           Effect.forkScoped,
         );
         yield* idle;
-        expect(offered).toStrictEqual([[]]);
-        yield* set.workspaces([demo]);
-        yield* idle;
+        const opener = offered[0]?.[0];
+        if (opener === undefined) return yield* Effect.die("nothing is offered");
+        expect(offered.map((all) => all.map(({ label }) => label))).toStrictEqual([
+          ["New session"],
+        ]);
+        const first = sessionIn((yield* opening(opener, [])).props);
+        expect((yield* drafts.of(first)).start).toMatchObject({ workspace: null });
         yield* set.workspaces([demo, site]);
         yield* set.members(site.id, [s1]);
         yield* idle;
-        expect(offered.map((all) => all.map(({ label }) => label))).toStrictEqual([
-          [],
-          ["New session"],
-        ]);
-        const opener = offered[1]?.[0];
-        if (opener === undefined) return yield* Effect.die("nothing is offered");
         yield* drafts.begin(s2, demo.id);
         yield* set.tabs([tab(s2), tab(s1)]);
-        const opened = yield* opener.open([tab(s1)]);
+        const opened = yield* opening(opener, [tab(s1)]);
         const session = sessionIn(opened.props);
         expect(opened).toStrictEqual(tab(session));
         expect(session).not.toBe(s2);
         expect((yield* drafts.of(session)).start?.workspace).toBe(site.id);
-        expect(yield* opener.open([phones, tab(s2)])).toStrictEqual(tab(s2));
+        expect(yield* opening(opener, [phones, tab(s2)])).toStrictEqual(tab(s2));
         yield* set.workspaces([]);
         yield* idle;
-        expect(offered.at(-1)).toStrictEqual([]);
-        expect(Exit.hasInterrupts(yield* Effect.exit(opener.open([])))).toBe(true);
+        const none = sessionIn((yield* opening(opener, [])).props);
+        expect((yield* drafts.of(none)).start).toMatchObject({ workspace: null });
+        expect(offered).toHaveLength(1);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "waits for the first list of workspaces, so that a home that has some never gets a draft without one",
+    () =>
+      Effect.gen(function* () {
+        const { openers, drafts, set } = yield* daemonDouble;
+        const offered: Array<UiPlugin.Opener> = [];
+        yield* Stream.runForEach(openers, (all) => Effect.sync(() => offered.push(...all))).pipe(
+          Effect.forkScoped,
+        );
+        yield* set.holdSessions(true);
+        yield* set.titlesFailure({
+          _tag: "Failed",
+          message: "no titles",
+          invalid: true,
+          mayHaveRun: true,
+        });
+        yield* set.workspaces([demo]);
+        yield* idle;
+        const opener = offered[0];
+        if (opener === undefined) return yield* Effect.die("nothing is offered");
+        const pending = yield* Effect.forkScoped(opener.open([]));
+        yield* idle;
+        expect(pending.pollUnsafe()).toBeUndefined();
+        yield* set.holdSessions(false);
+        const session = sessionIn((yield* Fiber.join(pending)).props);
+        expect((yield* drafts.of(session)).start?.workspace).toBe(demo.id);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "reuses the blank draft of a session in use, with or without a workspace, and starts another beside one that has text, in the first workspace when its own is none",
+    () =>
+      Effect.gen(function* () {
+        const { openers, drafts, set } = yield* daemonDouble;
+        const offered: Array<UiPlugin.Opener> = [];
+        yield* Stream.runForEach(openers, (all) => Effect.sync(() => offered.push(...all))).pipe(
+          Effect.forkScoped,
+        );
+        yield* set.workspaces([demo, site]);
+        yield* idle;
+        const opener = offered[0];
+        if (opener === undefined) return yield* Effect.die("nothing is offered");
+        yield* drafts.begin(s1, null);
+        expect(yield* opening(opener, [tab(s1)])).toStrictEqual(tab(s1));
+        yield* drafts.update(s1, typed("hello"));
+        const next = sessionIn((yield* opening(opener, [tab(s1)])).props);
+        expect(next).not.toBe(s1);
+        expect((yield* drafts.of(next)).start?.workspace).toBe(demo.id);
+        expect((yield* drafts.of(s1)).start?.workspace).toBeNull();
       }).pipe(Effect.scoped),
   );
 });

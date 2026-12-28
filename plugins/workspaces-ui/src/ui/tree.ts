@@ -7,13 +7,12 @@ import * as ContextMenu from "effect/ui/kit/ContextMenu";
 import { SessionId } from "@usepico/transcript/api";
 import type { Mark } from "@usepico/unread/api";
 import { Layout } from "@usepico/ui/client";
-import { Conversation, NewWorkspace } from "@usepico/conversation-ui/api";
+import { Conversation } from "@usepico/conversation-ui/api";
 import { Workspace } from "@usepico/workspaces/api";
 import { SessionTree } from "../api.ts";
-import { hasWorkspace } from "../new-session.ts";
 import { type SessionLists, treeOf } from "../tree.ts";
 import { Archived, withoutArchived } from "./archived.ts";
-import { BeginIn, Current, Discard, Discarded, New, Restore } from "./commands.ts";
+import { Current, Discard, Discarded, New, Restore } from "./commands.ts";
 import { confirmArchive } from "./confirm-archive.ts";
 import { EditWorkspace } from "./edit-workspace.ts";
 import { DraftRows, Lists } from "./draft-rows.ts";
@@ -49,14 +48,12 @@ const marksOf = (marked: Marked): ReadonlyMap<SessionId, Mark> =>
 export const Tree = Html.component({
   name: "SessionTree",
   props: SessionTree.props,
-  // restored is the draft an Undo here brought back, until its row took the focus; creating is where the first
-  // session of the workspace opens, while the form for that workspace is open. The menu keeps its target while
+  // restored is the draft an Undo here brought back, until its row took the focus. The menu keeps its target while
   // it closes, as its entries stay drawn until then. confirming is the running session whose archiving waits
   // for the user.
   model: Schema.Struct({
     notice: Schema.NullOr(Notice),
     restored: Schema.NullOr(SessionId),
-    creating: Schema.NullOr(Where),
     menu: Schema.Struct({ open: Schema.Boolean, target: Schema.NullOr(Target) }),
     editing: Schema.NullOr(
       Schema.Struct({ workspace: Workspace, mode: Schema.Literals(["name", "folders"]) }),
@@ -84,7 +81,6 @@ export const Tree = Html.component({
   init: () => ({
     notice: null,
     restored: null,
-    creating: null,
     menu: { open: false, target: null },
     editing: null,
     confirming: null,
@@ -102,17 +98,8 @@ export const Tree = Html.component({
       $.evolve({ notice: null, restored: null }).run(
         New.make().pipe(Command.map((session) => TreeMessage.Began({ session, where }))),
       ),
-    ClickedNewWorkspace: ($, { where }) =>
-      $.evolve({ notice: null, restored: null, creating: where }),
-    ClosedNewWorkspace: ($) => $.evolve({ creating: null }),
-    CreatedWorkspace: ($, { workspace, where }) =>
-      $.evolve({ creating: null }).run(
-        BeginIn.make({ workspace }).pipe(
-          Command.map((session) => TreeMessage.Began({ session, where })),
-        ),
-      ),
     Began: ($, { session, where }) =>
-      session === null ? $.model : $.run(Layout.open(Conversation, { session }, { where })),
+      $.run(Layout.open(Conversation, { session }, { where })),
     ClickedDiscard: ($, { session }) =>
       $.run(
         Discard.make({ session }).pipe(
@@ -193,7 +180,7 @@ export const Tree = Html.component({
     CheckedFocus: ($, { free }) => (free ? $.run(focusUndo) : $.model),
     ClosedEdit: ($) => $.evolve({ editing: null }),
   },
-  view: (h, { notice, restored, creating, menu, editing, confirming }) => {
+  view: (h, { notice, restored, menu, editing, confirming }) => {
     const drafts = AsyncResult.getOrElse(h.queries.drafts, () => noDrafts);
     const archived = AsyncResult.getOrElse(h.queries.archived, () => noArchived);
     const current = AsyncResult.getOrElse(h.queries.current, () => null);
@@ -219,20 +206,10 @@ export const Tree = Html.component({
               .children("The sessions could not be loaded."),
           ],
           onSuccess: ({ value }) => [
-            // One element for both, so that the form gives the focus back to it when the first workspace came
-            // from elsewhere meanwhile.
-            opener(
-              h,
-              hasWorkspace(value.workspaces)
-                ? TreeMessage.ClickedNew
-                : TreeMessage.ClickedNewWorkspace,
-            )
+            opener(h, TreeMessage.ClickedNew)
               .key("new")
               .class(styles.new)
-              .children(
-                icon(h, "square-pen"),
-                hasWorkspace(value.workspaces) ? "New session" : "New workspace",
-              ),
+              .children(icon(h, "square-pen"), "New session"),
             ContextMenu.ContextMenu(h, {
               key: "menu",
               props: { open: menu.open, items: itemsOf(menu.target) },
@@ -248,9 +225,11 @@ export const Tree = Html.component({
                 Highlighted: () => undefined,
                 Settled: () => undefined,
               },
-              view: (parts) =>
-                h.div.class(styles.groups).children(
-                  ...visibleGroups(value, drafts, archived).map((group) =>
+              view: (parts) => {
+                const groups = visibleGroups(value, drafts, archived);
+                return h.div.class(styles.groups).children(
+                  groups.length === 0 && h.p.class(styles.note).children("No sessions yet"),
+                  ...groups.map((group) =>
                     groupSection(
                       h,
                       (target, opens) => {
@@ -273,25 +252,11 @@ export const Tree = Html.component({
                     ),
                   ),
                   menuOf(h, parts, menu.target),
-                ),
+                );
+              },
             }),
           ],
         }),
-        creating !== null &&
-          NewWorkspace.render(h, {
-            key: "new-workspace",
-            props: {},
-            onEmit: {
-              Created: ({ workspace }) =>
-                TreeMessage.CreatedWorkspace({ workspace, where: creating }),
-              Closed: () => TreeMessage.ClosedNewWorkspace(),
-            },
-            fallback: () =>
-              h.p
-                .class(styles.alert)
-                .attr("role", "alert")
-                .children("The form for a new workspace is not available"),
-          }),
         editing !== null &&
           EditWorkspace.render(h, {
             key: "edit-workspace",

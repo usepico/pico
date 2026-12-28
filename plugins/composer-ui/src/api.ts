@@ -7,8 +7,11 @@ import { UiHook, UiPlugin } from "@usepico/ui/client";
 
 export const ComposerUiApi = Plugin.api("pico/composer-ui", {});
 
+export const ComposerEvent = UiSchema.TaggedEnum({ NeedsWorkspace: {} });
+
 export class Composer extends Feature.Service<Composer>()("pico/composer-ui/composer", {
-  props: Schema.Struct({ session: SessionId }),
+  props: Schema.Struct({ session: SessionId, asking: Schema.optionalKey(Schema.Boolean) }),
+  events: ComposerEvent,
 }) {}
 
 // A panel's type is named like an action, <scope>/<plugin>/<name>, and belongs to that plugin.

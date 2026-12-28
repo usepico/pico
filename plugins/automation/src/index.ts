@@ -105,17 +105,21 @@ export const automation = Plugin.define(AutomationApi, {
           run: () =>
             Effect.gen(function* () {
               const pico = yield* Deferred.await(running);
+              if (pico === undefined) return [];
               const now = yield* Clock.currentTimeMillis;
               const chosen = yield* store.chosen;
-              return [...(pico?.registrations.values() ?? [])].map(({ workflow, description }) => {
-                const { crons, cronsOn } =
-                  pico?.crons.schedule(workflow._tag, chosen.get(workflow._tag), now) ?? {};
+              return [...pico.registrations.values()].map(({ workflow, description }) => {
+                const { crons, cronsOn } = pico.crons.schedule(
+                  workflow._tag,
+                  chosen.get(workflow._tag),
+                  now,
+                );
                 return {
                   name: workflow._tag,
                   description,
                   payload: jsonSchema(workflow.payloadSchema),
-                  crons: crons ?? null,
-                  cronsOn: cronsOn ?? true,
+                  crons,
+                  cronsOn,
                 };
               });
             }),
@@ -124,9 +128,8 @@ export const automation = Plugin.define(AutomationApi, {
           run: ({ automation: name, on }) =>
             Effect.gen(function* () {
               const pico = yield* Deferred.await(running);
-              return (yield* pico?.crons.setCrons(name, on) ?? Effect.succeed(false))
-                ? ({ _tag: "Saved" } as const)
-                : ({ _tag: "NoAutomation" } as const);
+              const saved = pico !== undefined && (yield* pico.crons.setCrons(name, on));
+              return saved ? ({ _tag: "Saved" } as const) : ({ _tag: "NoAutomation" } as const);
             }),
         },
         start: {

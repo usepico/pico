@@ -74,12 +74,8 @@ export const openCrons = (
     const timed = [...registrations.values()].filter(
       (registration): registration is Timed => registration.crons !== undefined,
     );
-    // What each crons function answered last, null once a call failed, and nothing before the first.
     const answers = new Map<string, ReadonlyArray<string> | null>();
-    // The text of the failure logged last for each automation, so that one that goes on is logged once.
     const failures = new Map<string, string>();
-    // When the crons of each automation were first asked for with an answer: where a cron with no due time
-    // recorded counts from.
     const firstKnown = new Map<string, number>();
     const busy = new Set<string>();
     const kick = yield* Queue.sliding<void>(1);
@@ -177,7 +173,6 @@ export const openCrons = (
         ),
       );
 
-    // Each crons function is asked on a fiber of its own, so that one that is slow holds up no other.
     const wake = (registration: Timed) =>
       Effect.suspend(() => {
         const automation = registration.workflow._tag;
@@ -240,7 +235,6 @@ export const openCrons = (
           yield* sleepUntilNext;
         }
       }),
-      // Wakes the readers of the overview when a due time has passed, and follows each change of the crons.
       wakeAtDue: (wakeReaders: Effect.Effect<void>) =>
         Stream.runDrain(
           store

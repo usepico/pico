@@ -50,8 +50,6 @@ interface AskedSlot extends StepKey {
 const encoded = (value: Schema.Json) => JSON.stringify(value);
 const some = (rows: ReadonlyArray<unknown>) => rows.length > 0;
 
-// What the cron loop counts an automation by: the due time to count from, and the crons it counts, as the
-// text noCrons or the one of the expressions that crons.ts makes.
 export interface Counting {
   readonly automation: string;
   readonly from: number;
@@ -127,9 +125,6 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
           `,
         ),
       ).pipe(Effect.tap(wakeIfNew(child))),
-    // Answers "stale" when the counting it was made from has changed since, "skipped" when the cron run
-    // before it still runs, and "saved" otherwise. The check and the save are one transaction, so a switch
-    // that has answered off lets no run begin.
     insertDue: (execution: NewExecution, due: number, counting: Counting) =>
       atomically(
         Effect.gen(function* () {
@@ -144,12 +139,7 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
           return isNew ? ("saved" as const) : ("skipped" as const);
         }),
       ).pipe(Effect.tap((saved) => wakeIfNew(execution)(saved === "saved"))),
-    // Counts the due time as passed without a run, as when its payload could not be made.
     skipDue: (counting: Counting, due: number) => Effect.orDie(claim(counting, due)),
-    // Settles what the cron loop counts for an automation, from what its crons function answered and the
-    // user's choice in the same transaction. A cron counts from the due time recorded; from now when the
-    // crons it counts are other than the ones recorded, so that nothing missed is run; and from `first` when
-    // none is recorded. `from` is null when there is nothing to count from now.
     countFor: (
       automation: string,
       answered: string,
@@ -182,8 +172,6 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
           return null;
         }),
       ),
-    // Saves the user's choice. When it turns the crons off, no run counts for them any more; when it turns
-    // them on, they count from now. A choice that changes nothing leaves the counting as it is.
     setCrons: (automation: string, on: boolean, defaultOn: boolean, now: number) =>
       atomically(
         Effect.gen(function* () {

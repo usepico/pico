@@ -19,7 +19,6 @@ import { keys } from "./wake.ts";
 
 export type AsText<A, K extends keyof A> = Omit<A, K> & { readonly [Key in K]: string };
 
-// What the crons of an automation are now, given the user's choice, which is undefined when there is none.
 export type Schedule = (
   automation: string,
   chosen: boolean | undefined,

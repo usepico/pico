@@ -709,3 +709,17 @@ file = 'plugins/automation-ui/src/ui/automation/automation.ts'
 find = 'CronsSaved: ($, { text }) => $.evolve({ cronsFailed: () => text }),'
 replace = 'CronsSaved: ($) => $.model,'
 catcher = { test = 'plugins/automation-ui/src/crons-page.test.ts', title = "shows why pico did not take the change" }
+
+[[mutant]]
+id = 'automation-ui: the switch always asks for on'
+file = 'plugins/automation-ui/src/ui/automation/commands.ts'
+find = 'actions["set-crons"], { automation, on }'
+replace = 'actions["set-crons"], { automation, on: true }'
+catcher = { test = 'plugins/automation-ui/src/crons-page.test.ts', title = "asks pico to turn the crons off and on, and shows the state pico answers with, not the one it asked for" }
+
+[[mutant]]
+id = 'automation-ui: the page has no message for the switch'
+file = 'plugins/automation-ui/src/ui/automation/message.ts'
+find = 'SwitchedCrons: { on: Schema.Boolean },'
+replace = ''
+catcher = { test = 'plugins/automation-ui/src/crons-page.test.ts', title = "asks pico to turn the crons off and on, and shows the state pico answers with, not the one it asked for" }

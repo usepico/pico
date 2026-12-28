@@ -736,8 +736,8 @@ catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "turne
 [[mutant]]
 id = 'automation: automations ignores the choice of the user'
 file = 'plugins/automation/src/index.ts'
-find = 'pico?.crons.schedule(workflow._tag, chosen.get(workflow._tag), now)'
-replace = 'pico?.crons.schedule(workflow._tag, undefined, now)'
+find = '                  chosen.get(workflow._tag),'
+replace = '                  undefined,'
 catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "on and off are kept across restarts: on runs the next minute, off ends timed runs but lets a running execution end" }
 
 [[mutant]]
@@ -746,3 +746,17 @@ file = 'plugins/automation/src/api.ts'
 find = 'Effect.provideContext(crons(), services)'
 replace = 'crons()'
 catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "calls Setting.get of its own plugin's settings, and follows a saved setting" }
+
+[[mutant]]
+id = 'automation: the switch of the crons is not kept'
+file = 'plugins/automation/src/migrations/0001-automation.ts'
+find = 'expressions TEXT,'
+replace = ''
+catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "on and off are kept across restarts: on runs the next minute, off ends timed runs but lets a running execution end" }
+
+[[mutant]]
+id = 'automation: crons that are not known cannot be told'
+file = 'plugins/automation/src/shapes.ts'
+find = 'crons: Schema.NullOr(Schema.Array(Schema.String))'
+replace = 'crons: Schema.Array(Schema.String)'
+catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "that fails, hangs or answers an expression that never comes due is logged by name once, runs nothing for its automation, holds up no other, and is used again when it recovers" }

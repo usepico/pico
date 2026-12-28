@@ -1,0 +1,14 @@
+{
+  "name": "@acme/settings-secret",
+  "private": true,
+  "description": "Declares one secret and answers what Secret.get gives for it.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/settings": "workspace:*",
+    "effect": "catalog:"
+  }
+}

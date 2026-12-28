@@ -1134,6 +1134,14 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/settings-secret": {
+      "name": "@acme/settings-secret",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/settings": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/setup-throws": {
       "name": "@acme/setup-throws",
       "dependencies": {
@@ -1363,6 +1371,8 @@
     "@acme/rival-chat-ui": ["@acme/rival-chat-ui@workspace:plugins/ui/test/fixtures/rival-chat-ui"],
 
     "@acme/settings-notes": ["@acme/settings-notes@workspace:plugins/ui/test/fixtures/settings-notes"],
+
+    "@acme/settings-secret": ["@acme/settings-secret@workspace:plugins/ui/test/fixtures/settings-secret"],
 
     "@acme/setup-throws": ["@acme/setup-throws@workspace:plugins/ui/test/fixtures/setup-throws"],
 

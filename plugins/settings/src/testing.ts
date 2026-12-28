@@ -24,3 +24,6 @@ export const settingsMount = ["settings", settings] as const;
 
 // The store pico/settings saves through, for a test that cuts a save short.
 export { openStore } from "./store.ts";
+
+// A keychain in memory for a test, which can be made to fail or to hold each call.
+export { type FakeKeychain, fakeKeychain } from "./fake-keychain.ts";

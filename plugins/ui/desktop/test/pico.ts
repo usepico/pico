@@ -226,6 +226,19 @@ export const startDaemon = (home: {
     };
   });
 
+// A client of the home's pico/server that answers each call's outcome, failed or not.
+export const clientOn = (home: string) =>
+  Effect.gen(function* () {
+    const serverDir = `${home}/data/@usepico/server`;
+    while (!(yield* exists(`${serverDir}/server.json`))) yield* Effect.sleep("20 millis");
+    const endpoint = yield* Effect.flatMap(
+      readFile(`${serverDir}/server.json`),
+      Schema.decodeUnknownEffect(EndpointJson),
+    ).pipe(Effect.orDie);
+    const client = yield* Effect.orDie(connectWith(transport, endpoint));
+    return (action: string, input: Schema.Json) => Effect.orDie(client.call(action, input));
+  });
+
 // A client of the home's pico/server, as a script outside the window would use; each call fails the
 // test unless the action succeeds.
 export const scriptOn = (home: string) =>

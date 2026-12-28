@@ -10,6 +10,7 @@ import { DaemonApi } from "@usepico/daemon/api";
 import { SettingsApi } from "@usepico/settings/api";
 
 export const Rows = SettingsApi.actions.list.output;
+const SecretRows = SettingsApi.actions.secrets.output;
 export const Switches = DaemonApi.actions.switches.output;
 export const Statuses = DaemonApi.actions.plugins.output.fields.plugins;
 
@@ -50,6 +51,28 @@ export const SettingsMessage = UiSchema.TaggedEnum({
   Renamed: { key: Schema.String, id: Schema.Int, name: Schema.String },
   Undone: { key: Schema.String },
   Reset: { key: Schema.String },
+  // ticket orders the lists by when they were asked for: a list never replaces one asked for after it.
+  SecretsListed: { rows: SecretRows, ticket: Schema.Int },
+  SecretsListFailed: { text: Schema.String },
+  OpenedSecret: { key: Schema.String },
+  TypedSecret: { key: Schema.String, text: Schema.String },
+  CancelledSecret: { key: Schema.String },
+  PressedSaveSecret: { key: Schema.String },
+  PressedRemoveSecret: { key: Schema.String },
+  // The save or remove sent with this id ended. rows is what pico lists now, asked for with this ticket.
+  SavedSecret: {
+    key: Schema.String,
+    id: Schema.Int,
+    rows: Schema.NullOr(SecretRows),
+    ticket: Schema.Int,
+  },
+  FailedSecret: {
+    key: Schema.String,
+    id: Schema.Int,
+    text: Schema.String,
+    rows: Schema.NullOr(SecretRows),
+    ticket: Schema.Int,
+  },
   SavedSettings: { rows: Schema.NullOr(Rows) },
   RefusedSettings: {
     problems: Schema.Array(
@@ -118,6 +141,20 @@ const BaseModel = Schema.Struct({
 });
 export type Base = typeof BaseModel.Type;
 
+const SecretsState = UiSchema.TaggedEnum({
+  Loading: {},
+  Failed: { text: Schema.String },
+  Listed: { rows: SecretRows },
+});
+
+const SecretEdit = Schema.Struct({
+  typing: Schema.Boolean,
+  text: Schema.String,
+  sent: Schema.NullOr(Schema.Struct({ id: Schema.Int, version: Schema.Int })),
+  error: Schema.NullOr(Schema.String),
+  version: Schema.Int,
+});
+
 export const SettingsModel = Schema.Struct({
   ...BaseModel.fields,
   // The changes that are not saved. The row of a setting without an entry shows what pico has.
@@ -125,6 +162,14 @@ export const SettingsModel = Schema.Struct({
   problems: Schema.Record(Schema.String, Schema.Array(Problem)),
   // What the save in flight sent, to tell what the user typed since from what pico now has.
   sent: Schema.Record(Schema.String, Schema.Json),
+  // The secrets pico lists, and what the person is doing to each. Secrets are not drafts: the typed text lives
+  // here and nowhere else, never in the window's storage, and a save applies at once.
+  secrets: SecretsState,
+  secretEdits: Schema.Record(Schema.String, SecretEdit),
+  // How many saves and removes of secrets this page has sent. Each is named by its count, which is never reused.
+  secretSends: Schema.Int,
+  // The ticket of the newest list of the secrets that was applied.
+  secretsTicket: Schema.Int,
 });
 export type SettingsModel = typeof SettingsModel.Type;
 
@@ -155,4 +200,4 @@ export const initialBase = (counted: number): Base => {
   };
 };
 
-export { PluginsState, RowsState };
+export { PluginsState, RowsState, SecretsState };

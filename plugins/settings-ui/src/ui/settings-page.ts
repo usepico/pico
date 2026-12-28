@@ -8,10 +8,11 @@ import { Daemon } from "@usepico/ui/client";
 import { Settings } from "../api.ts";
 import { barView } from "./bar-view.ts";
 import { commit, focus, type Keeping, take } from "./commit.ts";
-import { commandsOver, kept, poll, rows, Wait } from "./data.ts";
+import { commandsOver, kept, poll, rows, secretRows, Wait } from "./data.ts";
 import { draftFor } from "./derive.ts";
 import { added, afterEdit, draftOf, itemEdited, removed, renamed } from "./model/draft.ts";
 import { without } from "./model/keyed.ts";
+import * as Secrets from "./model/secrets.ts";
 import { settingsRecord } from "./model/stored.ts";
 import { rootView } from "./root-view.ts";
 import { settingChanges, settingsPane } from "./settings-view.ts";
@@ -19,11 +20,13 @@ import { settingsShownOf } from "./shown.ts";
 import {
   initialBase,
   RowsState,
+  SecretsState,
   SettingsMessage as Message,
   SettingsModel as Model,
 } from "./state.ts";
 import { ControlMap, controls, type Supplied, suppliedOf } from "./supplied.ts";
 import { calm, saveFailed } from "./transition/outcome.ts";
+import { withSecrets } from "./transition/secrets.ts";
 import { edited, listed, refused, saved, send } from "./transition/settings.ts";
 import {
   noticeEnded,
@@ -45,11 +48,20 @@ const entryOf = ($: Stepping, key: string) =>
 
 const initial = (): Model => {
   const { drafts, count } = settingsRecord.load();
-  return { ...initialBase(count), drafts, problems: {}, sent: {} };
+  return {
+    ...initialBase(count),
+    drafts,
+    problems: {},
+    sent: {},
+    secrets: SecretsState.Loading(),
+    secretEdits: {},
+    secretSends: 0,
+    secretsTicket: 0,
+  };
 };
 
 const viewOver = (link: Daemon["Service"]) => {
-  const { SaveSettings, Restart } = commandsOver(link);
+  const { SaveSettings, SaveSecret, ListSecrets, Restart } = commandsOver(link);
 
   // Sets the next model, and keeps the drafts and how many of them count as changes where the window's other
   // tabs and the tab's title read them.
@@ -97,6 +109,76 @@ const viewOver = (link: Daemon["Service"]) => {
         $.model.rows._tag === "Listed"
           ? $.model
           : put($, { ...$.model, rows: RowsState.Failed({ text }) }),
+      SecretsListed: ($, { rows: fresh, ticket }) => $.set(withSecrets($.model, fresh, ticket)),
+      SecretsListFailed: ($, { text }) =>
+        $.model.secrets._tag === "Listed"
+          ? $.model
+          : $.set({ ...$.model, secrets: SecretsState.Failed({ text }) }),
+      OpenedSecret: ($, { key }) =>
+        $.set({
+          ...$.model,
+          secretEdits: Secrets.opened($.model.secretEdits, key),
+        }).run(focus($.model, `secret:${key}`)),
+      TypedSecret: ($, { key, text }) =>
+        $.set({
+          ...$.model,
+          secretEdits: Secrets.typed($.model.secretEdits, key, text),
+        }),
+      CancelledSecret: ($, { key }) =>
+        $.set({
+          ...$.model,
+          secretEdits: Secrets.cancelled($.model.secretEdits, key),
+        }).run(focus($.model, `secret:${key}:open`)),
+      PressedSaveSecret: ($, { key }) => {
+        const id = $.model.secretSends + 1;
+        const { edits, send } = Secrets.saving($.model.secretEdits, key, id);
+        return send === undefined
+          ? $.model
+          : $.set({ ...$.model, secretEdits: edits, secretSends: id }).run(
+              SaveSecret.make({ key, value: send.value, id }),
+            );
+      },
+      PressedRemoveSecret: ($, { key }) => {
+        const id = $.model.secretSends + 1;
+        const { edits, send } = Secrets.removing($.model.secretEdits, key, id);
+        return send === undefined
+          ? $.model
+          : $.set({ ...$.model, secretEdits: edits, secretSends: id }).run(
+              SaveSecret.make({ key, value: send.value, id }),
+            );
+      },
+      SavedSecret: ($, { key, id, rows: fresh, ticket }) => {
+        const current = Secrets.isInFlight($.model.secretEdits, key, id);
+        const edits = Secrets.answered($.model.secretEdits, key, id);
+        const next = withSecrets({ ...$.model, secretEdits: edits }, fresh, ticket);
+        const after = $.set(next);
+        const focused =
+          current && !Object.hasOwn(edits, key)
+            ? after.run(focus($.model, `secret:${key}:open`))
+            : after;
+        return fresh === null ? focused.run(ListSecrets.make({})) : focused;
+      },
+      FailedSecret: ($, { key, id, text, rows: fresh, ticket }) => {
+        const current = Secrets.isInFlight($.model.secretEdits, key, id);
+        const next = withSecrets(
+          {
+            ...$.model,
+            secretEdits: Secrets.failed($.model.secretEdits, key, id, text),
+          },
+          fresh,
+          ticket,
+        );
+        const after = $.set(next);
+        const focused = current
+          ? after.run(
+              focus(
+                $.model,
+                $.model.secretEdits[key]?.typing === true ? `secret:${key}` : `secret:${key}:open`,
+              ),
+            )
+          : after;
+        return fresh === null ? focused.run(ListSecrets.make({})) : focused;
+      },
       Found: ($, { text }) => $.set({ ...$.model, find: text }),
       ClearedFind: ($) => $.set({ ...$.model, find: "" }).run(focus($.model, "find")),
       Edited: ($, { key, item, draft }) => {
@@ -210,6 +292,7 @@ const viewOver = (link: Daemon["Service"]) => {
       ),
       Subscription.make("poll", poll(link)),
       Subscription.make("rows", rows(link)),
+      Subscription.make("secrets", secretRows(link)),
       Subscription.make("kept", kept),
     ],
     view: (h, model) => {

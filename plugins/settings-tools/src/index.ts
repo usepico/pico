@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import { ActionFailed, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { SettingsApi } from "@usepico/settings/api";
 import { ToolsApi } from "@usepico/tools/api";
@@ -18,7 +19,16 @@ export const settingsTools = Plugin.define(SettingsToolsApi, {
         { stage: "extend" },
       );
       return {
-        list: { run: () => Effect.map(listed, (rows) => ({ text: listText(rows) })) },
+        list: {
+          run: () =>
+            Effect.gen(function* () {
+              const [rows, secrets] = yield* Effect.all(
+                [listed, Effect.option(Actions.call(SettingsApi.actions.secrets, {}))],
+                { concurrency: 2 },
+              );
+              return { text: listText(rows, Option.getOrNull(secrets)) };
+            }),
+        },
         save: {
           run: ({ set = {}, reset = [] }) =>
             Effect.gen(function* () {

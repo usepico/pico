@@ -177,6 +177,20 @@ catcher = { test = 'plugins/settings-tools/src/list.test.ts', title = 'says that
 [[mutant]]
 id = 'settings-tools: the listing leaves out its last setting'
 file = 'plugins/settings-tools/src/model-text.ts'
-find = 'rows.map(settingText).join("\n\n")'
-replace = 'rows.slice(0, -1).map(settingText).join("\n\n")'
+find = '...rows.map(settingText),'
+replace = '...rows.slice(0, -1).map(settingText),'
 catcher = { test = 'plugins/settings-tools/src/list.test.ts', title = 'lists the settings of every plugin that is on, in order' }
+
+[[mutant]]
+id = "settings-tools: a secret that is set is listed as not set"
+file = 'plugins/settings-tools/src/model-text.ts'
+find = '''? "It is set."'''
+replace = '''? "It is not set."'''
+catcher = { test = 'plugins/settings-tools/src/list.test.ts', title = "says whether a secret is set and never shows its value" }
+
+[[mutant]]
+id = "settings-tools: a keychain that cannot be read stops the settings from being listed"
+file = 'plugins/settings-tools/src/index.ts'
+find = '''Effect.option(Actions.call(SettingsApi.actions.secrets, {}))'''
+replace = '''Effect.map(Actions.call(SettingsApi.actions.secrets, {}), Option.some)'''
+catcher = { test = 'plugins/settings-tools/src/list.test.ts', title = "says the secrets could not be listed, and still lists the settings" }

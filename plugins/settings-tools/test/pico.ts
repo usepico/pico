@@ -15,8 +15,9 @@ import { fable } from "@usepico/models/testing";
 import { anthropicPi, called, fakeAnthropic, type Reply, said } from "@usepico/pi/testing";
 import { profiles } from "@usepico/profiles";
 import { type Profile, ProfilesApi } from "@usepico/profiles/api";
-import { Setting, SettingsApi } from "@usepico/settings/api";
-import { seedSettings } from "@usepico/settings/testing";
+import { makeSettings } from "@usepico/settings";
+import { Secret, Setting, SettingsApi } from "@usepico/settings/api";
+import { fakeKeychain, seedSettings } from "@usepico/settings/testing";
 import { settingsTools } from "@usepico/settings-tools";
 import { tools } from "@usepico/tools";
 import { transcript } from "@usepico/transcript";
@@ -57,6 +58,12 @@ export const tuner = {
   restart: true,
 } as const;
 
+export const dialToken = {
+  key: "acme/dial/token",
+  title: "Dial API key",
+  description: "Lets the dial call its service.",
+};
+
 export type Hang = "define" | "check";
 
 const DialApi = Plugin.api("acme/dial", {});
@@ -72,6 +79,7 @@ const dial = (hang: Hang | undefined, reached: Deferred.Deferred<void>) =>
         yield* Setting.define(volume);
         yield* Setting.define(groups);
         yield* Setting.define(tuner);
+        yield* Secret.define(dialToken);
         if (hang === "define")
           yield* Hooks.on(SettingsApi.hooks.define, (all) => Effect.as(hangs, all), {
             stage: "extend",
@@ -83,19 +91,23 @@ const dial = (hang: Hang | undefined, reached: Deferred.Deferred<void>) =>
 
 type Definition = Kernel.Enabled["definition"];
 
-// The same plugin with its list action failing.
-const listDown = (definition: Definition): Definition => ({
+// The same plugin with one action failing.
+const actionDown = (definition: Definition, action: "list" | "secrets"): Definition => ({
   ...definition,
   setup: () =>
     Effect.map(definition.setup(), (handlers) => ({
       ...(handlers as Readonly<Record<string, object>>),
-      list: { run: () => Effect.fail(ActionFailed.failed("pico/settings is down")) },
+      [action]: { run: () => Effect.fail(ActionFailed.failed("pico/settings is down")) },
     })),
 });
 
 export interface Options {
+  // Runs before the model is asked anything, such as to set a secret as the person would.
+  readonly before?: Script<unknown>;
+  readonly keychain?: ReturnType<typeof fakeKeychain>;
   readonly hang?: Hang;
   readonly listDown?: boolean;
+  readonly secretsDown?: boolean;
   readonly profiles?: ReadonlyArray<Profile>;
   readonly seed?: Readonly<Record<string, Schema.Json>>;
 }
@@ -106,7 +118,14 @@ export const withKernel = <A>(
   dir: string,
   replies: ReadonlyArray<Reply>,
   script: (hung: Deferred.Deferred<void>) => Script<A>,
-  { hang, listDown: down = false, profiles: defined = [], seed = {} }: Options = {},
+  {
+    hang,
+    listDown: down = false,
+    secretsDown = false,
+    profiles: defined = [],
+    seed = {},
+    keychain = fakeKeychain(),
+  }: Options = {},
 ) =>
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
@@ -124,11 +143,16 @@ export const withKernel = <A>(
       ["transcript", transcript],
       ["images", images],
       ["models", models],
-      ...pi.mounts.map(([name, definition]) =>
-        name === "settings" && down
-          ? ([name, listDown(definition)] as const)
-          : ([name, definition] as const),
-      ),
+      ...pi.mounts.map(([name, definition]) => {
+        if (name !== "settings") return [name, definition] as const;
+        const own = makeSettings(keychain);
+        const failing = down
+          ? actionDown(own, "list")
+          : secretsDown
+            ? actionDown(own, "secrets")
+            : own;
+        return [name, failing] as const;
+      }),
       ["loop", loop],
       ["tools", tools],
       ["profiles", profiles],
@@ -184,6 +208,7 @@ export const calling = (
       [...tools.map(([tool, args], at) => via(`c${at}`, tool, args)), closing],
       () =>
         Effect.gen(function* () {
+          yield* options.before ?? Effect.void;
           const entries = yield* turn("go");
           return {
             entries,

@@ -102,6 +102,8 @@ describe("the switch of the crons", () => {
           yield* quiet;
           yield* client.setCrons(check, true);
           yield* quiet;
+          yield* jumpTo(12, 10, 2);
+          yield* quiet;
           expect(yield* runs(client)).toEqual([]);
           yield* jumpTo(13, 3);
           yield* client.ended(runAt(13, 3));

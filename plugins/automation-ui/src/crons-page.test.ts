@@ -126,7 +126,7 @@ describe("the switch for the crons on the page of an automation", () => {
       yield* wait("3 seconds");
       expect(switchOf(page)?.getAttribute("aria-disabled")).toBe("true");
       yield* page.toggle(switchOf(page));
-      expect(pico.state.switches).toStrictEqual([]);
+      expect(pico.state.calls.get("pico/automation/set-crons")).toBeUndefined();
       expect(switchOf(page)?.checked).toBe(true);
     }).pipe(Effect.scoped),
   );

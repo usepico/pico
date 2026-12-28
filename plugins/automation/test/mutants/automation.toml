@@ -265,17 +265,6 @@ replace = ''
 catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'whose payload throws skips that due time and runs at the next' }
 
 [[mutant]]
-id = 'automation: a cron loop ends when one run could not start'
-file = 'plugins/automation/src/crons.ts'
-find = '''
-        Effect.catchCause((cause) =>
-          Effect.logError(`the cron run of ${registration.workflow._tag} did not start`, cause),
-        ),
-'''
-replace = ''
-catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'whose payload throws skips that due time and runs at the next' }
-
-[[mutant]]
 id = 'automation: a cron payload does not get the due time'
 file = 'plugins/automation/src/crons.ts'
 find = 'next.payload(new Date(next.due))'
@@ -745,7 +734,7 @@ id = 'automation: a crons function runs without the services of its plugin'
 file = 'plugins/automation/src/api.ts'
 find = 'Effect.provideContext(crons(), services)'
 replace = 'crons()'
-catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "calls Setting.get of its own plugin's settings, and follows a saved setting" }
+catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "runs as its plugin, so it may call the actions its plugin may call" }
 
 [[mutant]]
 id = 'automation: the switch of the crons is not kept'

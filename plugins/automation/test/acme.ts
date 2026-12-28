@@ -589,6 +589,8 @@ const timed = <Payload>({ crons, cronsOn }: Timing<Payload>) => ({
 });
 
 export interface CiOptions extends Timing<{ readonly repo: string }> {
+  // Gives acme/ci/check crons whose function calls acme/ci/head, to show who it runs as.
+  readonly readsHead?: boolean;
   // The crons of acme/ci/nap and acme/ci/deploy.
   readonly nap?: Timing<{ readonly seconds: number }>;
   readonly deploy?: Timing<{ readonly name: string }>;
@@ -597,7 +599,14 @@ export interface CiOptions extends Timing<{ readonly repo: string }> {
   readonly asks?: { readonly group: string; readonly priority: number };
 }
 
-export const ci = ({ nap, deploy, twice = false, asks, ...check }: CiOptions = {}) =>
+export const ci = ({
+  nap,
+  deploy,
+  readsHead = false,
+  twice = false,
+  asks,
+  ...check
+}: CiOptions = {}) =>
   Plugin.define(CiApi, {
     requires: [KernelApi, AutomationApi],
     setup: () =>
@@ -608,7 +617,14 @@ export const ci = ({ nap, deploy, twice = false, asks, ...check }: CiOptions = {
             if (repo === "loud") throw new Error("no label today");
             return `${repo} head`;
           },
-          ...timed(check),
+          ...(readsHead
+            ? {
+                crons: () =>
+                  Effect.as(Actions.call(CiApi.actions.head, { repo: "cron" }), [
+                    { expression: "* * * * *", payload: () => ({ repo: "pico" }) },
+                  ]),
+              }
+            : timed(check)),
         });
         if (twice)
           yield* Automation.define(Check, () => Effect.die(new Error("the second body")), test);

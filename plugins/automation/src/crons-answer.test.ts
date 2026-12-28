@@ -65,6 +65,8 @@ describe("the crons function", () => {
           expression = "0 5 * * *";
           yield* jumpTo(6, 10);
           yield* quiet;
+          yield* jumpTo(6, 10, 2);
+          yield* quiet;
           expect(yield* runs(client)).toEqual([]);
           yield* jumpTo(7, 5);
           yield* quiet;
@@ -203,6 +205,18 @@ describe("the crons function", () => {
           }),
         ),
       ),
+  );
+
+  it.effect("runs as its plugin, so it may call the actions its plugin may call", () =>
+    scenario(({ quiet, pico }) =>
+      Effect.gen(function* () {
+        const client = yield* pico({ readsHead: true });
+        yield* quiet;
+        expect(yield* client.did).toContain("head cron for acme/ci");
+        const listed = (yield* client.automations).find(({ name }) => name === check);
+        expect(listed?.crons).toEqual(["* * * * *"]);
+      }),
+    ),
   );
 
   it.effect("calls Setting.get of its own plugin's settings, and follows a saved setting", () =>

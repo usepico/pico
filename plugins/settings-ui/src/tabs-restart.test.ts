@@ -71,6 +71,26 @@ describe("the restart that both tabs share", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "shows the tab that pressed Restart pico why pico refused to restart, and lets the user press it again",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble([retention], [waitingFold, models]);
+        pico.state.restartAnswer = () =>
+          Effect.succeed({
+            _tag: "Refused",
+            message: "pico.toml: bad enabled. pico keeps running.",
+          });
+        const { plugins } = yield* window(pico);
+        yield* plugins.click(plugins.field("bar:main"));
+        yield* wait("1 second");
+        expect(plugins.bar()).toBe(
+          "pico did not restart. pico.toml: bad enabled. pico keeps running.",
+        );
+        expect(plugins.field("bar:main")?.textContent).toBe("Restart pico");
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("is begun again by a tab after one that failed, in the other tab too", () =>
     Effect.gen(function* () {
       const pico = picoDouble([retention], [waitingFold, models]);

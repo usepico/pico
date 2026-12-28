@@ -31,32 +31,41 @@ const sendAndWatch = (window: Parameters<typeof newPage>[0], reduced: boolean) =
     );
     const watching = page.evaluate(
       () =>
-        new Promise<ReadonlyArray<number>>((resolve) => {
-          const tops: Array<number> = [];
-          const start = performance.now();
-          let rested = 0;
-          const frame = () => {
-            const form = document.querySelector("textarea")?.closest("form");
-            const top = form?.getBoundingClientRect().top ?? -1;
-            const last = tops.at(-1);
-            const moved = tops.some((each) => Math.abs(each - (tops[0] ?? each)) > 1);
-            rested = last !== undefined && Math.abs(top - last) < 0.5 ? rested + 1 : 0;
-            tops.push(top);
-            if ((moved && rested >= 30) || performance.now() - start > 10_000) resolve(tops);
-            else requestAnimationFrame(frame);
-          };
-          requestAnimationFrame(frame);
-        }),
+        new Promise<{ tops: ReadonlyArray<number>; animated: ReadonlyArray<boolean> }>(
+          (resolve) => {
+            const tops: Array<number> = [];
+            const animated: Array<boolean> = [];
+            const start = performance.now();
+            let rested = 0;
+            const frame = () => {
+              const form = document.querySelector("textarea")?.closest("form");
+              const top = form?.getBoundingClientRect().top ?? -1;
+              const last = tops.at(-1);
+              const moved = tops.some((each) => Math.abs(each - (tops[0] ?? each)) > 1);
+              rested = last !== undefined && Math.abs(top - last) < 0.5 ? rested + 1 : 0;
+              tops.push(top);
+              animated.push(
+                form !== undefined &&
+                  form !== null &&
+                  (getComputedStyle(form).transform !== "none" || form.getAnimations().length > 0),
+              );
+              if ((moved && rested >= 30) || performance.now() - start > 10_000)
+                resolve({ tops, animated });
+              else requestAnimationFrame(frame);
+            };
+            requestAnimationFrame(frame);
+          },
+        ),
     );
     await field.press("Enter");
-    const tops = await watching;
+    const { tops, animated } = await watching;
     const kept = await page.evaluate(() => {
       const field = document.querySelector("textarea") as
         | (HTMLTextAreaElement & { marked?: boolean })
         | null;
       return { marked: field?.marked === true, focused: document.activeElement === field };
     });
-    return { tops, before, ...kept };
+    return { tops, animated, before, ...kept };
   });
 
 const sendFromNewPage = (reduced: boolean, workspace?: string) =>
@@ -106,14 +115,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "goes straight to the bottom under reduced motion",
     () =>
       Effect.gen(function* () {
-        const { tops, marked, focused } = yield* sendFromNewPage(true);
+        const { tops, animated, marked, focused } = yield* sendFromNewPage(true);
         const start = tops[0] ?? 0;
         const end = tops.at(-1) ?? 0;
         expect(end - start).toBeGreaterThan(50);
-        expect(Math.min(...tops)).toBeGreaterThanOrEqual(start - 1);
-        expect(tops.filter((top) => top > start + 1 && top < end - 1).length).toBeLessThanOrEqual(
-          1,
-        );
+        expect(animated.some(Boolean)).toBe(false);
         expect([marked, focused]).toStrictEqual([true, true]);
       }),
     180_000,

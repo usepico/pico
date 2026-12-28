@@ -1360,3 +1360,10 @@ file = 'plugins/ui/desktop/src/page/layout/marks.ts'
 find = '.dv-default-tab[data-tab-id='
 replace = '.dv-tabs-container .dv-default-tab[data-tab-id='
 catcher = { test = 'plugins/ui/desktop/src/tab-marks.large.test.ts', harness = 'vitest-large', title = "shows a dot in the list of the tabs that do not fit for a tab with unsaved changes, and none for a tab without" }
+
+[[mutant]]
+id = 'desktop shell: the UI font joins the asterisks of a cron expression'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = ' font-variant-ligatures: none;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = 'draws the asterisks of a cron expression as the UI font has them, none joined into a ligature' }

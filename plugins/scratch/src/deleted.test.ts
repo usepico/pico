@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
+import { ScratchApi } from "./api.ts";
 import { SessionsApi } from "@usepico/sessions/api";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import {
@@ -11,7 +12,6 @@ import {
   chmod,
   create,
   exists,
-  hours,
   macrotasks,
   manyFiles,
   modeOf,
@@ -38,7 +38,7 @@ const untilMovedAway = (dir: string, session: SessionId) =>
 
 describe("deleting a session", () => {
   it.effect(
-    "answers Deleted once the session's scratch directory is gone, and leaves what a symlink in it points at, the directory of another session and a name it does not give",
+    "answers Deleted once the session's scratch directory is gone, and leaves what a symlink in it points at, the directory of another session, what a remove of another session left, and a name it does not give",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -55,7 +55,9 @@ describe("deleting a session", () => {
           Effect.gen(function* () {
             yield* opened(S1);
             yield* opened(S2);
+            yield* swept;
             yield* put(`${mine}/nested/deep/file`);
+            yield* put(`${scratchOf(dir, S2)}.removing-01KDVDNB2B3W6KX8M3RXZ0Q4QT/file`);
             yield* put(`${mine}/read-only/file`);
             yield* put(`${scratchOf(dir, S2)}/file`, "of S2");
             yield* put(`${scratchOf(dir, S1)}.removing-notes/file`);
@@ -69,7 +71,10 @@ describe("deleting a session", () => {
             return { _tag, left: yield* namesIn(`${dir}/scratch`) };
           }),
         );
-        expect(deleted).toStrictEqual({ _tag: "Deleted", left: [`${S1}.removing-notes`, S2] });
+        expect(deleted).toStrictEqual({
+          _tag: "Deleted",
+          left: [`${S1}.removing-notes`, S2, `${S2}.removing-01KDVDNB2B3W6KX8M3RXZ0Q4QT`],
+        });
         expect(yield* readText(`${outside}/kept`)).toBe("kept");
         expect(yield* namesIn(`${outside}/nested`)).toStrictEqual(["file"]);
         expect(
@@ -227,7 +232,7 @@ describe("deleting a session", () => {
   );
 
   it.effect(
-    "answers Deleted while the hourly sweep removes the same directory, and neither fails",
+    "answers Deleted while prune removes the same directory, and neither fails",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -239,17 +244,23 @@ describe("deleting a session", () => {
             yield* opened(S1);
             yield* manyFiles(scratchOf(dir, S1), 3000);
             yield* archive(S1);
-            yield* hours(71);
-            yield* TestClock.adjust("1 hour");
+            yield* TestClock.adjust("3 days");
+            const pruning = yield* Effect.forkScoped(
+              Actions.call(ScratchApi.actions.prune, { archivedForDays: 3 }),
+            );
             yield* untilMovedAway(dir, S1);
             const { _tag } = yield* remove(S1);
             const left = yield* namesIn(`${dir}/scratch`);
-            yield* swept;
-            return { _tag, left };
+            const pruned = yield* Fiber.join(pruning);
+            return { _tag, left, pruned };
           }),
         ).pipe(Effect.provide(warningsInto(lines)));
         expect(lines).toStrictEqual([]);
-        expect(seen).toStrictEqual({ _tag: "Deleted", left: [] });
+        expect(seen).toStrictEqual({
+          _tag: "Deleted",
+          left: [],
+          pruned: { deleted: 1, failed: 0 },
+        });
       }).pipe(Effect.scoped),
     60_000,
   );

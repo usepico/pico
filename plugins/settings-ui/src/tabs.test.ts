@@ -33,7 +33,7 @@ describe("Settings and Plugins as two tabs", () => {
       const { settings, plugins } = yield* window(picoDouble([retention], [models, fold]));
       expect(settings.all('[role="tablist"], [role="tab"]')).toStrictEqual([]);
       expect(plugins.all('[role="tablist"], [role="tab"]')).toStrictEqual([]);
-      expect(settings.texts("h2")).toStrictEqual(["pico/automation"]);
+      expect(settings.texts("h2")).toStrictEqual(["pico/retention"]);
       expect(plugins.texts("h2")).toStrictEqual(["pico's"]);
       const ids = (page: Page) => [
         page.one("[data-settings-ui]")?.getAttribute("data-settings-ui"),

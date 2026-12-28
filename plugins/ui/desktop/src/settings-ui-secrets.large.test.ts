@@ -158,7 +158,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.reload());
         yield* promise(() => row.getByText("no secret service").waitFor());
         expect(yield* promise(() => row.innerText())).not.toContain("Not set");
-        const retention = page.locator('[data-field="pico/automation/retentionDays"]').first();
+        const retention = page.locator('[data-field="pico/retention/executionsDays"]').first();
         yield* promise(() => retention.fill("31"));
         yield* promise(() => page.locator('[data-field="bar:main"]').click());
         yield* promise(() => page.getByText("Saved.").waitFor());

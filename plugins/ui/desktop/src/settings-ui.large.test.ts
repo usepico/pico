@@ -38,7 +38,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* openFromMenu(window, 0, "Settings");
         const field = (name: string) => page.locator(`[data-field="${name}"]`).first();
         const say = page.locator("[data-bar] [role=status]");
-        const retention = field("pico/automation/retentionDays");
+        const retention = field("pico/retention/executionsDays");
 
         yield* promise(() => retention.fill("30"));
         yield* promise(() => field("acme/settings-notes/sort").selectOption("oldest"));

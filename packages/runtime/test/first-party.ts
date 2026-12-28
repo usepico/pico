@@ -37,6 +37,7 @@ const plugins = [
   "relay",
   "relay-ui",
   "repl",
+  "retention",
   "rewind",
   "scratch",
   "server",

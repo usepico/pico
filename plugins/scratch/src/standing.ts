@@ -1,19 +1,22 @@
-import * as Clock from "effect/Clock";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Actions } from "@usepico/kernel-api";
 import { Archive } from "@usepico/loop/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 
-const keptAfterArchive = Duration.toMillis(Duration.days(3));
-
 const decodeArchive = Schema.decodeUnknownEffect(Archive);
 
-export const isOver = (session: SessionId) =>
+type Standing =
+  | { readonly _tag: "Gone" }
+  | { readonly _tag: "Active" }
+  | { readonly _tag: "Archived"; readonly since: number };
+
+const gone: Standing = { _tag: "Gone" };
+const active: Standing = { _tag: "Active" };
+
+export const standingOf = (session: SessionId) =>
   Effect.gen(function* () {
-    const now = yield* Clock.currentTimeMillis;
-    if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null) return true;
+    if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null) return gone;
     const {
       entries: [newest],
     } = yield* Actions.call(TranscriptApi.actions.read, {
@@ -22,7 +25,7 @@ export const isOver = (session: SessionId) =>
       order: "desc",
       limit: 1,
     });
-    if (newest === undefined) return false;
+    if (newest === undefined) return active;
     const { archived } = yield* decodeArchive(newest.data);
-    return archived && now - newest.at >= keptAfterArchive;
+    return archived ? ({ _tag: "Archived", since: newest.at } satisfies Standing) : active;
   });

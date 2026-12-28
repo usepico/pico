@@ -337,4 +337,39 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }).pipe(Effect.scoped),
     180_000,
   );
+  it.effect(
+    "draws the asterisks of a cron expression as the UI font has them, none joined into a ligature",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* demoHome();
+        const window = yield* launch(home.home);
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        const widths = yield* promise(() =>
+          window.page.evaluate(async () => {
+            await document.fonts.ready;
+            const width = (style: string) => {
+              const span = document.createElement("span");
+              span.style.cssText = `position: absolute; white-space: pre; ${style}`;
+              span.textContent = "0 4 * * *";
+              document.body.append(span);
+              const { width: measured } = span.getBoundingClientRect();
+              span.remove();
+              return measured;
+            };
+            const field = document.createElement("input");
+            document.body.append(field);
+            const inField = getComputedStyle(field).fontVariantLigatures;
+            field.remove();
+            return {
+              base: width(""),
+              plain: width('font-feature-settings: "liga" 0, "calt" 0'),
+              inField,
+            };
+          }),
+        );
+        expect(widths.base).toBe(widths.plain);
+        expect(widths.inField).toBe("none");
+      }).pipe(Effect.scoped),
+    180_000,
+  );
 });

@@ -11,8 +11,8 @@ import {
 } from "./settings-ui.ts";
 
 export const retention = setting(
-  "pico/automation",
-  "retentionDays",
+  "pico/retention",
+  "executionsDays",
   "Days to keep executions",
   Schema.Int,
   90,

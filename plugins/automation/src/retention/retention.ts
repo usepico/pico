@@ -5,30 +5,39 @@ import type { Engine } from "../engine.ts";
 import type { Store } from "../store.ts";
 import { timeOf } from "./id-time.ts";
 
-const deleteOld = (store: Store, engine: Engine, days: number) =>
+// An entity that Effect loads for a late message stays in memory for 10 s idle, which its reaper checks
+// every 5 s.
+const lateMessageWait = Duration.toMillis(Duration.seconds(30));
+// How far the clock may run ahead of a sleep before the machine is taken to have slept meanwhile.
+const sleepSlack = Duration.toMillis(Duration.seconds(5));
+
+// Waits until a message that Effect delivers late has left its execution's entity. An execution that
+// has the idempotency key of a deleted one must not find that entity. A timer stands still while the
+// machine sleeps, and a wake delivers what came due, so a clock that ran ahead of the timer starts
+// the wait again.
+const lateMessagesGone = Effect.gen(function* () {
+  while (true) {
+    const before = yield* Clock.currentTimeMillis;
+    yield* Effect.sleep(lateMessageWait);
+    if ((yield* Clock.currentTimeMillis) - before <= lateMessageWait + sleepSlack) return;
+  }
+});
+
+// Deletes the executions that ended more than days ago, one at a time, and counts those it deleted.
+export const prune = (store: Store, engine: Engine, days: number) =>
   Effect.gen(function* () {
-    const now = yield* Clock.currentTimeMillis;
-    const cutoff = now - Duration.toMillis(Duration.days(days));
+    const cutoff = (yield* Clock.currentTimeMillis) - Duration.toMillis(Duration.days(days));
+    if ((yield* store.old(cutoff)).length === 0) return 0;
+    yield* lateMessagesGone;
+    let deleted = 0;
     for (const execution of yield* store.old(cutoff)) {
       // Once it is deleted, pico/automation/start refuses every id made up to the time in its own, which
       // may lie ahead.
       const time = timeOf(execution.id);
       if (time !== null && time > cutoff) continue;
-      yield* engine.remove(execution, cutoff);
+      if (yield* engine.remove(execution, cutoff)) deleted++;
       // Lets the executions that run meanwhile take their turn.
       yield* Effect.yieldNow;
     }
+    return deleted;
   });
-
-// Deletes the executions that ended more than days ago, once a day. It waits a minute first, also after
-// the machine slept: a message that Effect delivers late keeps its execution in memory for up to 20 s,
-// and an execution that has the idempotency key of a deleted one must not find that one there.
-export const runRetention = (store: Store, engine: Engine, days: Effect.Effect<number>) =>
-  Effect.sleep("1 minute").pipe(
-    Effect.andThen(Effect.flatMap(days, (current) => deleteOld(store, engine, current))),
-    Effect.catchCause((cause) =>
-      Effect.logError("pico/automation could not delete its old executions", cause),
-    ),
-    Effect.andThen(Effect.sleep("1 day")),
-    Effect.forever,
-  );

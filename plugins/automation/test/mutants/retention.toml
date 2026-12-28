@@ -1,46 +1,60 @@
 select = ['plugins/automation/**', '!plugins/automation/test/mutants/**']
 
 [[mutant]]
-id = 'automation: an execution is kept for 91 days'
-file = 'plugins/automation/src/api.ts'
-find = 'defaultRetentionDays = 90'
-replace = 'defaultRetentionDays = 91'
-catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'is deleted once it ended longer ago than the retention, with all that is kept of it' }
-
-[[mutant]]
-id = 'automation: the setting retentionDays is ignored'
-file = 'plugins/automation/src/index.ts'
-find = 'Ref.set(days, changed)'
-replace = 'Ref.set(days, defaultRetentionDays)'
-catcher = { test = 'plugins/automation/src/live.test.ts', title = 'retentionDays: deletes nothing when it is saved, and the next daily clean uses it' }
-
-[[mutant]]
-id = 'automation: the setting retentionDays is read once at the start'
-file = 'plugins/automation/src/index.ts'
-find = 'runRetention(store, engine, Ref.get(days))'
-replace = 'runRetention(store, engine, Effect.succeed(defaultRetentionDays))'
-catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'is deleted after as many days as the setting says, while pico runs on' }
-
-[[mutant]]
-id = 'automation: a retention may be 0 or a fraction'
-file = 'plugins/automation/src/index.ts'
-find = 'schema: Schema.Int.check(Schema.isGreaterThan(0)),'
-replace = 'schema: Schema.Finite,'
-catcher = { test = 'plugins/automation/src/live.test.ts', title = 'retentionDays: refuses a number of days that is not a whole number above 0' }
-
-[[mutant]]
-id = 'automation: old executions are deleted only once after a start'
+id = 'automation: prune deletes before a message that Effect delivers late has left its entity'
 file = 'plugins/automation/src/retention/retention.ts'
-find = 'Effect.andThen(Effect.sleep("1 day")),'
-replace = 'Effect.andThen(Effect.never),'
-catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'is deleted after as many days as the setting says, while pico runs on' }
-
-[[mutant]]
-id = 'automation: old executions are deleted while Effect has them in memory'
-file = 'plugins/automation/src/retention/retention.ts'
-find = 'Effect.sleep("1 minute").pipe('
-replace = 'Effect.void.pipe('
+find = 'yield* lateMessagesGone;'
+replace = ''
 catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'is not interrupted by an interrupt that reached the deleted one late' }
+
+[[mutant]]
+id = 'automation: prune does not wait again when the clock ran ahead of its timer'
+file = 'plugins/automation/src/retention/retention.ts'
+find = 'lateMessageWait + sleepSlack) return;'
+replace = 'Infinity) return;'
+catcher = { test = 'plugins/automation/src/retention/prune.test.ts', title = 'deletes nothing before half a minute has passed, and starts the wait again when the clock ran ahead of its timer' }
+
+[[mutant]]
+id = 'automation: prune waits when nothing is old enough'
+file = 'plugins/automation/src/retention/retention.ts'
+find = 'if ((yield* store.old(cutoff)).length === 0) return 0;'
+replace = ''
+catcher = { test = 'plugins/automation/src/retention/prune.test.ts', title = 'answers 0 at once when nothing is old enough' }
+
+[[mutant]]
+id = 'automation: prune counts an execution it did not delete'
+file = 'plugins/automation/src/retention/retention.ts'
+find = 'if (yield* engine.remove(execution, cutoff)) deleted++;'
+replace = 'yield* engine.remove(execution, cutoff); deleted++;'
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'spares a child that an execution begins to use meanwhile' }
+
+[[mutant]]
+id = 'automation: prune keeps the limit of an ordinary call'
+file = 'plugins/automation/src/api.ts'
+find = 'timeout: Duration.hours(2),'
+replace = ''
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'is deleted by the number of days a call gives, and by no other' }
+
+[[mutant]]
+id = 'automation: prune takes 0 days or a fraction'
+file = 'plugins/automation/src/api.ts'
+find = 'olderThanDays: Schema.Int.check(Schema.isGreaterThan(0)),'
+replace = 'olderThanDays: Schema.Finite,'
+catcher = { test = 'plugins/automation/src/retention/prune.test.ts', title = 'deletes what ended more than the days ago, answers how many, and refuses days that are not a whole number above 0' }
+
+[[mutant]]
+id = 'automation: prune deletes up to one day too late'
+file = 'plugins/automation/src/retention/retention.ts'
+find = 'Duration.toMillis(Duration.days(days))'
+replace = 'Duration.toMillis(Duration.days(days + 1))'
+catcher = { test = 'plugins/automation/src/retention/prune.test.ts', title = 'deletes what ended more than the days ago, answers how many, and refuses days that are not a whole number above 0' }
+
+[[mutant]]
+id = 'automation: prune answers a number while no automation is registered'
+file = 'plugins/automation/src/index.ts'
+find = 'pico === undefined ? 0 :'
+replace = 'pico === undefined ? 1 :'
+catcher = { test = 'plugins/automation/src/retention/prune.test.ts', title = 'answers 0 and deletes nothing while no plugin that is on registers an automation' }
 
 [[mutant]]
 id = 'automation: a clock that lost a race goes off after the end'
@@ -96,7 +110,7 @@ id = 'automation: an execution is deleted without its messages when they cannot 
 file = 'plugins/automation/src/retention/store.ts'
 find = 'yield* more;'
 replace = 'yield* Effect.ignoreCause(more);'
-catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'leaves one whole that it could not delete, and deletes it a day later' }
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'fails with one whole that it could not delete, and deletes it in a later call' }
 
 [[mutant]]
 id = 'automation: the id of a deleted execution starts again'

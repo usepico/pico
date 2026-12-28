@@ -6,6 +6,7 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -84,7 +85,6 @@ export interface PicoOptions extends CiOptions {
   readonly withScheduled?: boolean;
   // The settings of pico/automation.
   readonly groups?: Readonly<Record<string, number>>;
-  readonly retentionDays?: number;
   // What acme/odd appends to the value of the define hook, past the types.
   readonly odd?: unknown;
   // How many handlers acme/odd adds that never answer.
@@ -94,7 +94,7 @@ export interface PicoOptions extends CiOptions {
 const files = <A, E, R>(use: (fs: FileSystem.FileSystem) => Effect.Effect<A, E, R>) =>
   Effect.orDie(Effect.provide(Effect.flatMap(FileSystem.FileSystem, use), BunFileSystem.layer));
 
-const { automations, start, get, list, wait, log, interrupt } = AutomationApi.actions;
+const { automations, start, get, list, wait, log, interrupt, prune } = AutomationApi.actions;
 const setCrons = AutomationApi.actions["set-crons"];
 
 // What a test asks pico/automation, over any way to call an action, and what the bodies traced. A
@@ -149,6 +149,34 @@ export const clientOf = (dir: string, call: Call, tick: Effect.Effect<void>) => 
 };
 
 export type Client = ReturnType<typeof clientOf>;
+
+interface Hands {
+  readonly now: () => number;
+  readonly moveTo: (to: number) => Effect.Effect<void>;
+  readonly quiet: Effect.Effect<void>;
+}
+
+// What a call of prune answers, with the clock moved on in steps of 5 s until it does, as prune waits first.
+export const prunedOutcome = (its: Hands, client: Client, days: number) =>
+  Effect.gen(function* () {
+    const fiber = yield* Effect.forkChild(client.call(prune.name, { olderThanDays: days }));
+    while (fiber.pollUnsafe() === undefined) {
+      yield* its.moveTo(its.now() + 5000);
+      yield* its.quiet;
+    }
+    return yield* Fiber.join(fiber);
+  });
+
+// How many executions a call of prune deleted.
+export const pruned = (its: Hands, client: Client, days: number) =>
+  Effect.flatMap(prunedOutcome(its, client, days), (outcome) =>
+    outcome._tag === "Success"
+      ? Effect.map(
+          Effect.orDie(Schema.decodeUnknownEffect(prune.output)(outcome.output)),
+          ({ deleted }) => deleted,
+        )
+      : Effect.die(new Error(`${prune.name} ${outcome.code}: ${outcome.message}`)),
+  );
 
 const traceIn = (dir: string, tick: Effect.Effect<void>) => {
   const lines = files((fs) =>
@@ -217,15 +245,7 @@ type Services = Kernel | Uses<typeof KernelApi.name>;
 
 export const booted = (
   dir: string,
-  {
-    off = [],
-    groups = {},
-    retentionDays,
-    odd,
-    stuck = 0,
-    withScheduled = false,
-    ...options
-  }: PicoOptions = {},
+  { off = [], groups = {}, odd, stuck = 0, withScheduled = false, ...options }: PicoOptions = {},
   setupsDone: Effect.Effect<void> = Effect.void,
 ) =>
   Effect.gen(function* () {
@@ -261,7 +281,6 @@ export const booted = (
     });
     yield* seedSettings(`${dir}/settings`, {
       "pico/automation/groups": groups,
-      ...(retentionDays === undefined ? {} : { "pico/automation/retentionDays": retentionDays }),
     });
     const all = {
       settings,

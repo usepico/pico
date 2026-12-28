@@ -32,6 +32,8 @@ const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 export interface Around {
   // Whether pico/scratch's lookups of the session in the transcript fail.
   readonly failing?: (session: SessionId) => boolean;
+  // Runs before each read of a session's archiving.
+  readonly beforeRead?: (session: SessionId) => Effect.Effect<void>;
   // Runs after each read of a session's archiving, before pico/scratch gets the answer.
   readonly afterRead?: (session: SessionId) => Effect.Effect<void>;
   // Runs after each read of which sessions exist, before pico/scratch gets the answer.
@@ -46,6 +48,7 @@ const lookups: ReadonlySet<string> = new Set([
 ]);
 
 const transcriptWith = ({
+  beforeRead = () => Effect.void,
   afterRead = () => Effect.void,
   afterLookup = Effect.void,
 }: Around): typeof transcript => ({
@@ -68,7 +71,9 @@ const transcriptWith = ({
       read: {
         run: (input, call) =>
           call.by === "pico/scratch"
-            ? Effect.tap(handlers.read.run(input, call), () => afterRead(input.session))
+            ? Effect.andThen(beforeRead(input.session), handlers.read.run(input, call)).pipe(
+                Effect.tap(() => afterRead(input.session)),
+              )
             : handlers.read.run(input, call),
       },
     })),
@@ -143,6 +148,8 @@ export const namesIn = (path: string) =>
 
 export const exists = (path: string) => fsDo((fs) => fs.exists(path));
 
+export const rename = (from: string, to: string) => fsDo((fs) => fs.rename(from, to));
+
 export const chmod = (path: string, mode: number) => fsDo((fs) => fs.chmod(path, mode));
 
 export const modeOf = (path: string) =>
@@ -156,7 +163,7 @@ export const create = (session: SessionId) =>
   Actions.call(LoopApi.actions.create, { id: session, cwd: "/w", model: fable });
 
 // Runs the request hook as the session's next model request would.
-export const systemOf = (session: SessionId) =>
+const systemOf = (session: SessionId) =>
   Effect.map(Actions.call(LoopApi.actions.render, { session }), (rendered) =>
     "system" in rendered ? rendered.system : [],
   );

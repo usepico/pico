@@ -48,7 +48,9 @@ export const retentionStore = (sql: SqlClient.SqlClient, atomically: Atomically,
         }),
       ).pipe(
         Effect.flatMap((removed) =>
-          removed === undefined ? Effect.void : wake(wakeKeys.deleted({ id, ...removed })),
+          removed === undefined
+            ? Effect.succeed(false)
+            : Effect.as(wake(wakeKeys.deleted({ id, ...removed })), true),
         ),
       ),
   };

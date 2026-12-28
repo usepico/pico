@@ -17,7 +17,7 @@ const styles = (id: string) => `
   :root { color-scheme: light dark; --pico-hover: color-mix(in oklab, var(--foreground) 5%, transparent); --pico-panel-radius: calc(var(--radius) + 4px); --pico-ease: cubic-bezier(0.32, 0.72, 0, 1); --pico-strip: 44px; }
   :is(.pico-bar, .pico-sidebar-head, .pico-menu, .pico-tab), :is(.pico-bar, .pico-sidebar-head, .pico-menu) * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; overflow: hidden; }
-  body { font: 13.5px/1.5 var(--font-sans); -webkit-font-smoothing: antialiased; background: var(--sidebar); color: var(--foreground); display: flex; flex-direction: column; }
+  body { font: 13.5px/1.5 var(--font-sans); -webkit-font-smoothing: antialiased; font-variant-ligatures: none; background: var(--sidebar); color: var(--foreground); display: flex; flex-direction: column; }
   button, input, textarea { font: inherit; color: inherit; }
   :is(.pico-sidebar-toggle, .pico-panel-close)[hidden] { display: none; }
   #layout { flex: 1; min-height: 0; display: flex; flex-direction: column; }

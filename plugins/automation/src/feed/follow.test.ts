@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
-import { nth, world } from "../../test/pico.ts";
+import { nth, pruned, world } from "../../test/pico.ts";
 
 interface Followed {
   readonly id: string;
@@ -230,7 +230,8 @@ describe("pico/automation/follow", () => {
       Effect.gen(function* () {
         const its = yield* world();
         const { pico, moveTo, now, waitFor } = its;
-        const { reader, start, ended } = yield* pico({ retentionDays: 2 });
+        const client = yield* pico();
+        const { reader, start, ended } = client;
         const follow = yield* reader("pico/automation/follow", { execution: nth(1) });
         yield* waitFor(() => follow.items.length === 1);
         expect(follow.items).toEqual([null]);
@@ -243,6 +244,7 @@ describe("pico/automation/follow", () => {
             .filter((status, n, all) => status !== all[n - 1]),
         ).toEqual([null, "running", "succeeded"]);
         yield* moveTo(now() + 3 * 86_400_000);
+        yield* pruned(its, client, 2);
         yield* waitFor(() => follow.items.at(-1) === null);
         expect(follow.items.at(-1)).toBeNull();
         yield* follow.close;
@@ -253,8 +255,10 @@ describe("pico/automation/follow", () => {
     "drops the parent of a child that stays when the parent is deleted, in follow and in watch of the child's automation",
     () =>
       Effect.gen(function* () {
-        const { pico, moveTo, now, waitFor } = yield* world();
-        const { reader, start, ended } = yield* pico({ retentionDays: 2 });
+        const its = yield* world();
+        const { pico, moveTo, now, waitFor } = its;
+        const client = yield* pico();
+        const { reader, start, ended } = client;
         yield* start(nth(1), "acme/ci/beside", { name: "f-1" });
         yield* ended(nth(1));
         const parent = yield* reader("pico/automation/follow", { execution: nth(1) });
@@ -268,6 +272,7 @@ describe("pico/automation/follow", () => {
         yield* start(nth(9), "acme/ci/fanout", { name: "f" });
         yield* ended(nth(9));
         yield* moveTo(now() + 1.5 * 86_400_000);
+        yield* pruned(its, client, 2);
         const keptOf = () =>
           listed.items.at(-1) as unknown as ReadonlyArray<{
             readonly id: string;

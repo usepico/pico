@@ -30,3 +30,5 @@ export const unixLaunch = (dir: string, timeout: number, command: string) => [
   String(timeout),
   command,
 ];
+
+export const unixWrapperName = (dir: string) => `pico-shell-${dir.split("/").at(-1)}`;

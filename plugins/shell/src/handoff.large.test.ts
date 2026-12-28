@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
+import * as Fiber from "effect/Fiber";
 import { Actions } from "@usepico/kernel-api";
 import { JobsApi } from "@usepico/jobs/api";
 import { LoopApi } from "@usepico/loop/api";
@@ -223,6 +224,51 @@ describe("moving a command to the background", () => {
             text: `job ${seen.job} cancelled: pico/shell "echo begun; sleep 100"\nbegun\n[killed: cancelled]\n[output: ${seen.command.path}/out]`,
           },
         ]);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "answers the run at once, and leaves no directory, when a delete interrupts the start of its job",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
+        const hanging = yield* hangingStart;
+        const seen = yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* create(S1, cwd);
+            const running = yield* Effect.forkChild(
+              Effect.flip(
+                Effect.andThen(
+                  Actions.call(ShellApi.actions.run, { command: "sleep 600", cwd, session: S1 }),
+                  Effect.die("the run answered"),
+                ),
+              ),
+            );
+            yield* Deferred.await(hanging.called);
+            yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
+            const from = yield* Clock.currentTimeMillis;
+            const deleted = yield* Actions.call(LoopApi.actions.delete, { session: S1 });
+            const refused = yield* Fiber.join(running);
+            return {
+              deleted,
+              refused: refused.reason.message,
+              prompt: (yield* Clock.currentTimeMillis) - from < 10_000,
+              directory: yield* fileExists(`${dir}/shell/${S1}`),
+            };
+          }),
+          { jobs: hanging.definition },
+        );
+        expect(seen).toStrictEqual({
+          deleted: { _tag: "Deleted" },
+          refused: "the command was stopped: its session was deleted",
+          prompt: true,
+          directory: false,
+        });
       }).pipe(Effect.scoped),
     60_000,
   );

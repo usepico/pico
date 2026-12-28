@@ -325,7 +325,12 @@ describe("a daemon restart", () => {
         const path = yield* planted(dir, cwd, "echo late", { startedAgo: 60_000 });
         const paused = Bun.spawn(
           ["bash", "-c", `kill -STOP $$\n${wrapper}`, "pico-shell", path, "300", "echo late"],
-          { cwd, detached: true, stdio: ["ignore", "ignore", "ignore"] },
+          {
+            argv0: `pico-shell-${P(1)}`,
+            cwd,
+            detached: true,
+            stdio: ["ignore", "ignore", "ignore"],
+          },
         );
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {

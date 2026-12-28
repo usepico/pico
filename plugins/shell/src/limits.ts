@@ -7,6 +7,8 @@ export const maxTimeout = 3600;
 export const shownLimit = 30000;
 export const callMargin = Duration.seconds(10);
 export const stopWait = Duration.seconds(2);
+export const deadWait = Duration.seconds(5);
+export const pollGone = Duration.millis(50);
 export const watchPoll = Duration.seconds(1);
 export const launchBound = Duration.seconds(10);
 export const jobCallTimeout = Duration.seconds(30);
@@ -18,3 +20,4 @@ export const resumeWait = Duration.sum(
   launchBound,
   Duration.sum(Duration.times(jobCallTimeout, 2), Duration.seconds(5)),
 );
+export const deleteWait = Duration.minutes(2);

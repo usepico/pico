@@ -799,6 +799,7 @@
         "@effect/platform-bun": "catalog:",
         "@usepico/jobs": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
         "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "@usepico/ulid": "workspace:*",
@@ -806,7 +807,6 @@
       },
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
-        "@usepico/loop": "workspace:*",
         "@usepico/models": "workspace:*",
       },
     },

@@ -501,3 +501,131 @@ file = 'plugins/shell/src/resume.ts'
 find = 'const exit = (yield* commands.endedAs(dir)) ?? (began ? lost : undefined);'
 replace = 'const exit = began ? lost : undefined;'
 catcher = { test = 'plugins/shell/src/resume.test.ts', title = "answers Done with run's text and the exit file's ending for a command that is no job and has no live entry, and Done with the Lost ending when only its pid is there, and changes nothing on disk" }
+
+[[mutant]]
+id = 'shell: a delete leaves an unfinished command running'
+file = 'plugins/shell/src/index.ts'
+find = 'yield* halted(value.session, ids, cancelled);'
+replace = 'yield* Effect.void;'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops its unfinished command and the command's child, and removes its output directory and live markers, and leaves another session's output and running command alone" }
+
+[[mutant]]
+id = 'shell: a delete keeps the output directory of a session'
+file = 'plugins/shell/src/index.ts'
+find = 'yield* commands.removeSession(value.session);'
+replace = 'yield* Effect.void;'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops its unfinished command and the command's child, and removes its output directory and live markers, and leaves another session's output and running command alone" }
+
+[[mutant]]
+id = 'shell: a delete leaves a live marker behind'
+file = 'plugins/shell/src/index.ts'
+find = 'yield* Effect.forEach(ids, forget, { discard: true });'
+replace = 'yield* Effect.void;'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'finishes a delete whose commands were stopped but whose directory was not removed, and stops the watch on the command, which waits for pico/jobs' }
+
+[[mutant]]
+id = 'shell: a delete leaves the background watchers of its commands running'
+file = 'plugins/shell/src/index.ts'
+find = 'yield* Fiber.interruptAll([...(watching.get(value.session) ?? [])]);'
+replace = 'yield* Effect.void;'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'finishes a delete whose commands were stopped but whose directory was not removed, and stops the watch on the command, which waits for pico/jobs' }
+
+[[mutant]]
+id = 'shell: a delete kills a command without letting it clean up'
+file = 'plugins/shell/src/keeper.ts'
+find = '([id, pid]) => stopped({ id, dir: commands.dir(session, id), pid }, reason),'
+replace = '() => Effect.void,'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "lets the command clean up before it is killed" }
+
+[[mutant]]
+id = 'shell: a delete does not kill a command that ignores the stop'
+file = 'plugins/shell/src/keeper.ts'
+find = 'yield* Effect.forEach(left.values(), killGroup, { discard: true });'
+replace = 'yield* Effect.void;'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops a command whose exit file is written and whose wrapper is still there, and whose live marker recovery removed" }
+
+[[mutant]]
+id = 'shell: a delete stops a process that only names the id of a command'
+file = 'plugins/shell/src/platform.ts'
+find = '/^\s*(\d+)\s+pico-shell-(\S+) /u'
+replace = '/^\s*(\d+)\s+.*[/ ]([0-9A-Z]{26})/u'
+catcher = { test = 'plugins/shell/src/delete-identity.test.ts', title = "leaves a process that only names a command's output alone" }
+
+[[mutant]]
+id = 'shell: a delete finds a wrapper name anywhere in the arguments'
+file = 'plugins/shell/src/platform.ts'
+find = '/^\s*(\d+)\s+pico-shell-(\S+) /u'
+replace = '/^\s*(\d+)\s+.* pico-shell-(\S+) /u'
+catcher = { test = 'plugins/shell/src/delete-identity.test.ts', title = "leaves another command alone whose text names this command's wrapper" }
+
+[[mutant]]
+id = 'shell: the wrapper of a command carries a name that is not its id'
+file = 'plugins/shell/src/unix.ts'
+find = '`pico-shell-${dir.split("/").at(-1)}`'
+replace = '"pico-shell-x"'
+catcher = { test = 'plugins/shell/src/delete-identity.test.ts', title = "stops a command in a home whose path has non-ASCII characters" }
+
+[[mutant]]
+id = 'shell: an interrupt that arrives while a command launches takes effect after the launch'
+file = 'plugins/shell/src/index.ts'
+find = ': launching.withPermit(launch);'
+replace = ': restore(launching.withPermit(Effect.uninterruptible(launch)));'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops a command whose run is interrupted while it launches" }
+
+[[mutant]]
+id = 'shell: a delete finds no command in the directory of its session'
+file = 'plugins/shell/src/commands.ts'
+find = 'if (Option.isSome(id)) ids.add(id.value);'
+replace = 'if (Option.isSome(id) && false) ids.add(id.value);'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops a command whose live marker cannot be read" }
+
+[[mutant]]
+id = 'shell: a delete removes only the files of the session directory'
+file = 'plugins/shell/src/commands.ts'
+find = 'fs.remove(`${root}/${session}`, { recursive: true, force: true }),'
+replace = 'fs.remove(`${root}/${session}`, { force: true }),'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops its unfinished command and the command's child, and removes its output directory and live markers, and leaves another session's output and running command alone" }
+
+[[mutant]]
+id = 'shell: a command starts in a session whose delete has begun'
+file = 'plugins/shell/src/index.ts'
+find = '''if (state?.deleted === true)
+                        return'''
+replace = '''if (false)
+                        return'''
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "while a delete waits on a stuck command, another session's and a sessionless command run, and a command in the deleted session is refused and leaves no directory" }
+
+[[mutant]]
+id = 'shell: a delete ignores a directory that cannot be removed'
+file = 'plugins/shell/src/index.ts'
+find = 'yield* commands.removeSession(value.session);'
+replace = 'yield* Effect.ignore(commands.removeSession(value.session));'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'fails and keeps the session when its directory cannot be removed, still refuses commands, and a retry once it can answers Deleted' }
+
+[[mutant]]
+id = 'shell: a session forgets its delete when the shell cleanup ends'
+file = 'plugins/shell/src/sessions.ts'
+find = 'if (state.users === 0 && !state.deleted) sessions.delete(session);'
+replace = 'if (state.users === 0) sessions.delete(session);'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "refuses a command between the end of the shell's cleanup and the end of the delete" }
+
+[[mutant]]
+id = 'shell: a refused command names another reason'
+file = 'plugins/shell/src/model-text.ts'
+find = 'unstarted: "the command did not start: its session was deleted",'
+replace = 'unstarted: "the command did not start",'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "while a delete waits on a stuck command, another session's and a sessionless command run, and a command in the deleted session is refused and leaves no directory" }
+
+[[mutant]]
+id = 'shell: a delete is cut short by its hook timeout'
+file = 'plugins/shell/src/limits.ts'
+find = 'export const deleteWait = Duration.minutes(2);'
+replace = 'export const deleteWait = Duration.millis(1);'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops its unfinished command and the command's child, and removes its output directory and live markers, and leaves another session's output and running command alone" }
+
+[[mutant]]
+id = 'shell: a run whose job start a delete interrupted keeps waiting for the start'
+file = 'plugins/shell/src/index.ts'
+find = 'Effect.asVoid(Fiber.await(watcher)),'
+replace = 'Effect.never,'
+catcher = { test = 'plugins/shell/src/handoff.large.test.ts', harness = 'vitest-large', title = 'answers the run at once, and leaves no directory, when a delete interrupts the start of its job' }

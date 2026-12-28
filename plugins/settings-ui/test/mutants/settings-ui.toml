@@ -956,8 +956,8 @@ catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "goes
 [[mutant]]
 id = "settings-ui: Enter does not save"
 file = 'plugins/settings-ui/src/ui/settings-view.ts'
-find = '''pressed === "Enter"'''
-replace = '''pressed === "NumpadEnter"'''
+find = '''press.key === "Enter"'''
+replace = '''press.key === "NumpadEnter"'''
 catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "saves on Enter, cancels on Escape, and shows an empty field when opened again or after a reload" }
 
 [[mutant]]
@@ -977,6 +977,6 @@ catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "goes
 [[mutant]]
 id = "settings-ui: Escape does not cancel a secret from its buttons"
 file = 'plugins/settings-ui/src/ui/settings-view.ts'
-find = 'pressed === "Escape" && !composing'
-replace = 'pressed === "NumpadEsc" && !composing'
+find = 'pressed === "Escape"'
+replace = 'pressed === "NumpadEsc"'
 catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "is cancelled by Escape from its Save button too" }

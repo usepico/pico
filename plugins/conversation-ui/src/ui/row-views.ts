@@ -13,7 +13,6 @@ import { workedLabel } from "../duration.ts";
 import { textOf } from "../rows.ts";
 import { type IconName, icon } from "./icons.ts";
 import { modelSwitchView } from "./model-switch.ts";
-import { KeepInPlace } from "./motion.ts";
 import { RowListView, textLine } from "./row-list.ts";
 import { argumentOf } from "./tool-argument.ts";
 import styles from "./row-views.module.css";
@@ -100,7 +99,6 @@ const Thinking = Html.component({
         .attrs({ type: "button", "data-kind": "thinking" })
         .attr("aria-expanded", model.open ? "true" : "false")
         .on("click", ToggleMessage.Toggled())
-        .onMount(KeepInPlace())
         .children(
           h.span.class(styles.kind).children(icon(h, "sparkle")),
           h.b.children("Thinking"),
@@ -158,7 +156,6 @@ const ToolCallView = Html.component({
         })
         .attr("aria-expanded", model.open ? "true" : "false")
         .on("click", ToggleMessage.Toggled())
-        .onMount(KeepInPlace())
         .children(
           h.span.class(styles.kind).children(icon(h, toolIcons.get(data.name) ?? "wrench")),
           h.b.children(data.name),
@@ -231,7 +228,6 @@ const StepsView = Html.component({
         .attr("type", "button")
         .attr("aria-expanded", model.open ? "true" : "false")
         .on("click", StepsMessage.Toggled())
-        .onMount(KeepInPlace())
         .children(
           workedLabel(data, model.now),
           icon(h, "chevron-right", styles.icon, styles.chevron),

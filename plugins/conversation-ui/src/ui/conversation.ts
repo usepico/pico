@@ -17,7 +17,7 @@ import styles from "./conversation.module.css";
 import { HeldEntries } from "./held-entries.ts";
 import { Choose, NewHeading, WorkspaceChoice } from "./new-page.ts";
 import { Page, PageOf } from "./page.ts";
-import { SlideOnSend } from "./motion.ts";
+import { KeepInPlace, SlideOnSend } from "./motion.ts";
 import { RowListView } from "./row-list.ts";
 
 class Rows extends Query.StreamService<Rows>()("pico/conversation-ui/Rows", {
@@ -132,7 +132,11 @@ export const ConversationView = Html.component({
       .attr("data-page", page._tag.toLowerCase())
       .onMount(SlideOnSend({ page: page._tag.toLowerCase() }))
       .children(
-        h.div.class(styles.scroller).attr("aria-label", "Conversation").children(content),
+        h.div
+          .class(styles.scroller)
+          .attr("aria-label", "Conversation")
+          .onMount(KeepInPlace())
+          .children(content),
         // One key under one parent on every page, or a letter typed as the session starts would be lost.
         !deleted &&
           page._tag !== "Discarded" &&

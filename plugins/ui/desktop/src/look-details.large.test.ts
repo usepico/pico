@@ -74,15 +74,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     180_000,
   );
 
-  it.effect(
-    "keeps the button of a step where it was, and in view, when the keyboard opens its detail below it",
-    () =>
+  it.effect.each([
+    { how: "Enter", opens: "the keyboard opens" },
+    { how: "tap", opens: "a tap opens" },
+  ] as const)(
+    "keeps the button of a step where it was, and in view, when $opens its detail below it",
+    ({ how }) =>
       Effect.gen(function* () {
         const { send, conversation } = yield* opened;
         yield* send("tool: seq 1 300");
         const fold = conversation.getByRole("button", { name: /^Worked for/u });
         yield* promise(() => fold.waitFor({ timeout: 15_000 }));
-        // Presses Enter on the step's button, and tells whether it stayed within 2 px of its place and in view.
+        // Opens the step's button by Enter or by a touch tap, and tells whether it stayed within 2 px of its place and in view.
         const step = (name: string | RegExp) =>
           promise(async () => {
             const button = conversation.getByRole("button", { name });
@@ -98,8 +101,21 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                 ] as const;
               });
             const [before] = await at();
-            await button.focus();
-            await conversation.page().keyboard.press("Enter");
+            if (how === "Enter") {
+              await button.focus();
+              await conversation.page().keyboard.press("Enter");
+            } else {
+              await button.scrollIntoViewIfNeeded();
+              const box = await button.boundingBox();
+              const touch = await conversation.page().context().newCDPSession(conversation.page());
+              const point = { x: (box?.x ?? 0) + 20, y: (box?.y ?? 0) + (box?.height ?? 0) / 2 };
+              await touch.send("Input.dispatchTouchEvent", {
+                type: "touchStart",
+                touchPoints: [point],
+              });
+              await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+              await touch.detach();
+            }
             await conversation.page().waitForTimeout(800);
             const [after, seen] = await at();
             return [Math.abs(after - before) <= 2, seen];

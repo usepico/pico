@@ -1261,3 +1261,19 @@ file = 'plugins/conversation-ui/src/ui/motion.ts'
 find = '''if (Math.abs(moved) >= 0.5) scroller.scrollTop += moved;'''
 replace = ''''''
 catcher = { test = 'plugins/ui/desktop/src/look-details.large.test.ts', harness = 'vitest-large', title = "keeps the button of a step where it was, and in view, when the keyboard opens its detail below it" }
+
+[[mutant]]
+id = 'conversation-ui: a touch that presses a step button releases the hold'
+file = 'plugins/conversation-ui/src/ui/motion.ts'
+find = '''scroller.addEventListener("touchmove", release, { passive: true });'''
+replace = '''scroller.addEventListener("touchstart", release, { passive: true });'''
+catcher = { test = 'plugins/ui/desktop/src/look-details.large.test.ts', harness = 'vitest-large', title = "keeps the button of a step where it was, and in view, when a tap opens its detail below it" }
+
+[[mutant]]
+id = 'conversation-ui: the field starts from a stale place after the heading wraps'
+file = 'plugins/conversation-ui/src/ui/motion.ts'
+find = '''for (const element of [section, ...section.querySelectorAll("*")])
+              watch.observe(element);'''
+replace = '''watch.observe(section);
+            watch.observe(form);'''
+catcher = { test = 'plugins/ui/desktop/src/new-session-slide.large.test.ts', harness = 'vitest-large', title = "starts from where the field stood when a long workspace name wrapped the heading" }

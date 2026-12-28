@@ -10,7 +10,8 @@ const topIn = (section: HTMLElement, form: HTMLElement) =>
 
 // A new session's message field stands in the middle of the Panel and goes to the bottom when the
 // first message is sent. The field keeps its element: this reads where it stood on the new page
-// and slides it from there to where the sent page puts it.
+// and slides it from there to where the sent page puts it. It watches every box of the page, as
+// a heading that wraps moves the field without changing the size of the section or the field.
 export const SlideOnSend = Mount.make(
   "pico/conversation-ui/SlideOnSend",
   { args: { page: Schema.String }, beforeCommit: true },
@@ -31,8 +32,8 @@ export const SlideOnSend = Mount.make(
           page = next;
           watch.disconnect();
           if (next === "new") {
-            watch.observe(section);
-            watch.observe(form);
+            for (const element of [section, ...section.querySelectorAll("*")])
+              watch.observe(element);
             stood = topIn(section, form);
           }
           if (Math.abs(slide) < 1 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -47,52 +48,53 @@ export const SlideOnSend = Mount.make(
 );
 
 // The conversation keeps its bottom edge, so a detail that opens below a step button pushes the
-// button up and out of view. After a press on the button, with the pointer or Enter or Space, this
-// scrolls the view back by whatever moves the button, until another pointer press, a key, a wheel
-// turn or a touch, or for one second. It arms on the press, as the click comes after the render.
+// button up and out of view. After a press on a step button, with the pointer or Enter or Space,
+// this scrolls the view back by whatever moves the button, until another pointer press, a key, a
+// wheel turn or a touch move, or for one second. It arms on the press, as the click comes after the
+// render. One mount on the scroller serves every step button in it.
 export const KeepInPlace = Mount.make(
   "pico/conversation-ui/KeepInPlace",
   {},
-  (button: HTMLElement) =>
+  (scroller: HTMLElement) =>
     Effect.gen(function* () {
-      const scroller = button.closest<HTMLElement>('[aria-label="Conversation"]');
-      const column = scroller?.firstElementChild;
-      if (scroller === null || column === null || column === undefined) return Component.noop;
-      let stood: number | null = null;
-      let armedAt = 0;
-      const offset = () =>
+      let held: { readonly button: Element; readonly stood: number; readonly at: number } | null =
+        null;
+      const offset = (button: Element) =>
         button.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-      const keep = () => {
-        if (stood === null || performance.now() - armedAt > 1000) return;
-        const moved = offset() - stood;
+      const watch = new ResizeObserver(() => {
+        if (held === null || performance.now() - held.at > 1000) return;
+        const moved = offset(held.button) - held.stood;
         if (Math.abs(moved) >= 0.5) scroller.scrollTop += moved;
+      });
+      const release = () => {
+        held = null;
+        watch.disconnect();
       };
       const press = (event: Event) => {
-        const pressed =
-          event.target instanceof Node &&
-          button.contains(event.target) &&
-          (event instanceof KeyboardEvent ? event.key === "Enter" || event.key === " " : true);
-        stood = pressed ? offset() : null;
-        armedAt = performance.now();
+        release();
+        const button =
+          event.target instanceof Element &&
+          (!(event instanceof KeyboardEvent) || event.key === "Enter" || event.key === " ")
+            ? event.target.closest("button[aria-expanded]")
+            : null;
+        const column = scroller.firstElementChild;
+        if (button === null || column === null || !scroller.contains(button)) return;
+        held = { button, stood: offset(button), at: performance.now() };
+        watch.observe(column);
       };
-      const release = () => {
-        stood = null;
-      };
-      const watch = new ResizeObserver(keep);
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           document.addEventListener("pointerdown", press, { capture: true });
           document.addEventListener("keydown", press, { capture: true });
           scroller.addEventListener("wheel", release, { passive: true });
-          scroller.addEventListener("touchstart", release, { passive: true });
-          watch.observe(column);
+          scroller.addEventListener("touchmove", release, { passive: true });
         }),
         () =>
           Effect.sync(() => {
             document.removeEventListener("pointerdown", press, { capture: true });
             document.removeEventListener("keydown", press, { capture: true });
             scroller.removeEventListener("wheel", release);
-            scroller.removeEventListener("touchstart", release);
+            scroller.removeEventListener("touchmove", release);
             watch.disconnect();
           }),
       );

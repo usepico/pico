@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import { ActionFailed } from "@usepico/kernel-api";
-import { unixLaunch } from "./unix.ts";
+import { unixLaunch, unixWrapperName } from "./unix.ts";
 import { treeKill, windowsLaunch, windowsShell } from "./windows.ts";
 
 export const windows = process.platform === "win32";
@@ -26,6 +26,7 @@ export const spawn = (dir: string, cwd: string, timeout: number, command: string
       const child = Bun.spawn(argv, {
         cwd,
         detached: true,
+        ...(windows ? {} : { argv0: unixWrapperName(dir) }),
         stdio: ["ignore", "ignore", "ignore"],
         windowsHide: true,
       });
@@ -101,7 +102,7 @@ export const carriers = <Id extends string>(ids: Iterable<Id>) =>
       const wanted = new Set<string>(ids);
       const groups = new Map<Id, number>();
       for (const line of text.split("\n")) {
-        const [, group, id] = /^\s*(\d+)\s+.* pico-shell-(\S+) /u.exec(line) ?? [];
+        const [, group, id] = /^\s*(\d+)\s+pico-shell-(\S+) /u.exec(line) ?? [];
         if (id !== undefined && wanted.has(id)) groups.set(id as Id, Number(group));
       }
       return groups;

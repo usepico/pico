@@ -547,9 +547,23 @@ catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops a command 
 [[mutant]]
 id = 'shell: a delete stops a process that only names the id of a command'
 file = 'plugins/shell/src/platform.ts'
-find = '/^\s*(\d+)\s+.* pico-shell-(\S+) /u'
+find = '/^\s*(\d+)\s+pico-shell-(\S+) /u'
 replace = '/^\s*(\d+)\s+.*[/ ]([0-9A-Z]{26})/u'
-catcher = { test = 'plugins/shell/src/delete.test.ts', title = "leaves a process that only names a command's output alone" }
+catcher = { test = 'plugins/shell/src/delete-identity.test.ts', title = "leaves a process that only names a command's output alone" }
+
+[[mutant]]
+id = 'shell: a delete finds a wrapper name anywhere in the arguments'
+file = 'plugins/shell/src/platform.ts'
+find = '/^\s*(\d+)\s+pico-shell-(\S+) /u'
+replace = '/^\s*(\d+)\s+.* pico-shell-(\S+) /u'
+catcher = { test = 'plugins/shell/src/delete-identity.test.ts', title = "leaves another command alone whose text names this command's wrapper" }
+
+[[mutant]]
+id = 'shell: the wrapper of a command carries a name that is not its id'
+file = 'plugins/shell/src/unix.ts'
+find = '`pico-shell-${dir.split("/").at(-1)}`'
+replace = '"pico-shell-x"'
+catcher = { test = 'plugins/shell/src/delete-identity.test.ts', title = "stops a command in a home whose path has non-ASCII characters" }
 
 [[mutant]]
 id = 'shell: an interrupt that arrives while a command launches takes effect after the launch'

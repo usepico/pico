@@ -61,7 +61,12 @@ export const keeper = (commands: Store) => {
           for (const id of ids) {
             const dir = commands.dir(session, id);
             const pid = yield* commands.pid(dir);
-            if (pid !== undefined && !(yield* commands.ended(dir)) && (yield* isWrapper(pid, id)))
+            if (
+              pid !== undefined &&
+              (yield* commands.isLive(id)) &&
+              !(yield* commands.ended(dir)) &&
+              (yield* isWrapper(pid, id))
+            )
               found.set(id, pid);
           }
           return found;

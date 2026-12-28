@@ -98,7 +98,8 @@ export const drafts = ChangeDraft.toLayer(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const held = yield* Drafts;
-    registry.set(lookup, { of: (session) => Effect.runSync(held.of(session)) });
+    const run = Effect.runSyncWith(yield* Effect.context<never>());
+    registry.set(lookup, { of: (session) => run(held.of(session)) });
     const upload = yield* makeUpload;
     const start = yield* makeStart;
     const send = yield* makeSend(upload, start);

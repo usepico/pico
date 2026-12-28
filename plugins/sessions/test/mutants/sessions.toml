@@ -523,11 +523,11 @@ file = 'plugins/sessions/src/archive.ts'
 find = '''
       stage: "extend",
       timeout: cascadeTimeout,
-    }),
+    });
 '''
 replace = '''
       stage: "extend",
-    }),
+    });
 '''
 catcher = { test = 'plugins/sessions/src/archive-tree.test.ts', title = "leaves a grandchild the user unarchived after the parent's archive, though the cascade reached the child between them later" }
 
@@ -1063,3 +1063,46 @@ file = 'plugins/sessions/src/api.ts'
 find = '          Schema.Struct(ModelRef.fields).annotate({ description: spawnText.model }),'
 replace = '          ModelRef.annotate({ description: spawnText.model }),'
 catcher = { test = 'plugins/sessions/src/api.test.ts', title = "takes the model as an object with its properties and its description inline, with no reference to a named type" }
+
+[[mutant]]
+id = 'sessions: a spawn does not read the parent again after it records the child'
+file = 'plugins/sessions/src/index.ts'
+find = '                  if (!(yield* parentLives(parent))) return { _tag: "Orphaned" } as const;'
+replace = ''
+catcher = { test = 'plugins/sessions/src/orphan.test.ts', title = "is deleted again and spawn fails with the no-parent message, after the parent's delete finished" }
+
+[[mutant]]
+id = 'sessions: a spawn leaves the child it found orphaned'
+file = 'plugins/sessions/src/index.ts'
+find = '''
+              yield* deleteChild(child);
+              return yield* ActionFailed.failed(spawnText.noParent(parent));
+'''
+replace = '''
+              return yield* ActionFailed.failed(spawnText.noParent(parent));
+'''
+catcher = { test = 'plugins/sessions/src/orphan.test.ts', title = "is deleted again and spawn fails with the no-parent message, while the parent's delete still runs its deleted handlers" }
+
+[[mutant]]
+id = 'sessions: a start deletes no child whose prompt was not delivered and whose parent is gone'
+file = 'plugins/sessions/src/index.ts'
+find = 'Effect.andThen(locked(child)(reconcile(child)), reap(child)).pipe('
+replace = 'locked(child)(reconcile(child)).pipe('
+catcher = { test = 'plugins/sessions/src/orphan.test.ts', title = "is deleted when pico starts again with its prompt not delivered and its parent gone, and gets no model request" }
+
+[[mutant]]
+id = 'sessions: a child whose parent is gone gets its undelivered prompt'
+file = 'plugins/sessions/src/index.ts'
+find = '          if (pending?.prompt != null && !(yield* parentLives(row.parent))) return false;'
+replace = ''
+catcher = { test = 'plugins/sessions/src/orphan.test.ts', title = "is deleted when pico starts again with its prompt not delivered and its parent gone, and gets no model request" }
+
+[[mutant]]
+id = 'sessions: deleting a child whose prompt was not delivered starts a job for its gone parent'
+file = 'plugins/sessions/src/index.ts'
+find = '''
+          if (open.prompt !== null && !(yield* parentLives(parent))) return;
+'''
+replace = '''
+'''
+catcher = { test = 'plugins/sessions/src/orphan.test.ts', title = "is deleted again and spawn fails with the no-parent message, after the parent's delete finished" }

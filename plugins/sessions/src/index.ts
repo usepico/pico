@@ -56,6 +56,7 @@ export const sessions = Plugin.define(SessionsApi, {
         Effect.gen(function* () {
           const open = yield* Effect.orDie(store.open(child));
           if (open === undefined) return;
+          if (open.prompt !== null && !(yield* parentLives(parent))) return;
           yield* startJob(parent, open);
           yield* finish(open.job, "cancelled", report);
         });
@@ -113,6 +114,7 @@ export const sessions = Plugin.define(SessionsApi, {
           const row = yield* rows.rowOf(child, gone);
           if (row === undefined) return false;
           const pending = yield* Effect.orDie(store.open(child));
+          if (pending?.prompt != null && !(yield* parentLives(row.parent))) return false;
           if (
             pending !== undefined &&
             pending.prompt !== null &&
@@ -135,17 +137,13 @@ export const sessions = Plugin.define(SessionsApi, {
             );
           return true;
         });
-      const reconciled = (child: SessionId) =>
-        locked(child)(reconcile(child)).pipe(
-          Effect.catchCause((cause) =>
-            Effect.logWarning(
-              "pico/sessions could not report a child session's runs; it tries again at the child's next run start or end, or when it next starts",
-              cause,
-            ),
-          ),
-          Effect.annotateLogs({ child }),
-        );
-      yield* archiving({
+      const abandoned = (child: SessionId) =>
+        Effect.gen(function* () {
+          const row = yield* Effect.orDie(store.child(child));
+          const open = yield* Effect.orDie(store.open(child));
+          return row !== undefined && open?.prompt != null && !(yield* parentLives(row.parent));
+        });
+      const { deleteChild } = yield* archiving({
         childrenOf: rows.childrenOf,
         forgetDeleted: (child) =>
           locked(child)(
@@ -158,6 +156,18 @@ export const sessions = Plugin.define(SessionsApi, {
         leaving: (session) =>
           locked(session)(Effect.andThen(reconcile(session), rows.deleting(session))),
       });
+      const reap = (child: SessionId) =>
+        Effect.flatMap(abandoned(child), (orphan) => (orphan ? deleteChild(child) : Effect.void));
+      const reconciled = (child: SessionId) =>
+        Effect.andThen(locked(child)(reconcile(child)), reap(child)).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning(
+              "pico/sessions could not report a child session's runs; it tries again at the child's next run start or end, or when it next starts",
+              cause,
+            ),
+          ),
+          Effect.annotateLogs({ child }),
+        );
       const watch = Effect.scoped(
         Effect.gen(function* () {
           const committed = yield* Actions.subscribe(TranscriptApi.actions.tail, {});
@@ -202,7 +212,7 @@ export const sessions = Plugin.define(SessionsApi, {
               const chosen = model ?? parentModel.model;
               yield* Actions.call(ModelsApi.actions.check, { model: chosen });
               const child = id ?? SessionId.make(yield* newUlid);
-              return yield* locked(child)(
+              const spawned = yield* locked(child)(
                 Effect.gen(function* () {
                   if (
                     (yield* Actions.call(TranscriptApi.actions.session, { session: child })) !==
@@ -234,12 +244,16 @@ export const sessions = Plugin.define(SessionsApi, {
                     store.spawned({ child, parent, root, reported: Seq.make(0) }, job, prompt),
                   );
                   children.add(child);
+                  if (!(yield* parentLives(parent))) return { _tag: "Orphaned" } as const;
                   const open = { child, job, prompt };
                   if (!(yield* dropped(parent, open, Seq.make(0))))
                     yield* deliver(parent, open, prompt);
                   return { _tag: "Spawned", session: child } as const;
                 }),
               );
+              if (spawned._tag !== "Orphaned") return spawned;
+              yield* deleteChild(child);
+              return yield* ActionFailed.failed(spawnText.noParent(parent));
             }),
         },
         send: {

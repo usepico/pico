@@ -136,9 +136,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* activate("Plugins");
         yield* Effect.flatMap(field("bar:main"), (each) => promise(() => each.click()));
         yield* sees("Restarting.");
+        yield* daemon.stop;
         yield* activate("Settings, unsaved changes");
         yield* sees("Restarting. 1 unsaved change stays here.");
-        yield* daemon.stop;
         yield* startDaemon({ home: home.home, release: home.release, env: home.env });
         yield* sees("pico is back. 1 unsaved change.", 20_000);
         expect(

@@ -81,9 +81,7 @@
   border-radius: 12px;
   background: var(--popover);
   color: var(--popover-foreground);
-  /* The app's text size and line height (shell.ts), so that a page with its own does not change the menu. */
-  font-size: 13.5px;
-  line-height: 1.5;
+  font-size: inherit;
   box-shadow:
     0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
     0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent);
@@ -347,9 +345,4 @@
 .popup .search:focus-visible {
   outline: 0;
   outline-offset: 0;
-}
-
-/* A row of the Settings page gives its text fields 6px under the hint, which a field of a plugin does not get from the page. */
-[data-setting] > [data-field] > .select {
-  margin-top: 6px;
 }

@@ -57,10 +57,15 @@ const placed = new Set([
   "translate",
 ]);
 
+// The menu takes the text size and line height of the place it stands in (14 px on the Settings page, the
+// app's size in the chat), so the popup, the search and the rows differ in these two by design.
+const inherited = new Set(["popup", "search", "row", "rowName", "active"]);
+const fromPlace = new Set(["font-size", "line-height"]);
+
 const stylesOf = (page: Page) =>
   promise(() =>
     page.evaluate(
-      ([selectors, skipped]) => {
+      ([selectors, skipped, inherit, fromPlace]) => {
         const out: Record<string, Record<string, string> | null> = {};
         for (const [kind, selector] of Object.entries(selectors)) {
           const found = document.querySelector(selector);
@@ -71,13 +76,17 @@ const stylesOf = (page: Page) =>
           const style = getComputedStyle(found);
           const props: Record<string, string> = {};
           for (const name of Array.from(style))
-            if (!name.startsWith("--") && !skipped.includes(name))
+            if (
+              !name.startsWith("--") &&
+              !skipped.includes(name) &&
+              !(inherit.includes(kind) && fromPlace.includes(name))
+            )
               props[name] = style.getPropertyValue(name);
           out[kind] = props;
         }
         return out;
       },
-      [kinds, [...placed]] as const,
+      [kinds, [...placed], [...inherited], [...fromPlace]] as const,
     ),
   );
 

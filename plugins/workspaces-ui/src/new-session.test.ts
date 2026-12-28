@@ -205,6 +205,9 @@ describe("New in the session tree", () => {
         const { opener, drafts, set } = yield* offeredBy(({ set }) => set.workspacesFailure(away));
         const first = sessionIn((yield* opening(opener, [])).props);
         expect((yield* drafts.of(first)).start?.workspace).toBeNull();
+        yield* drafts.begin(s1, demo.id);
+        yield* opening(opener, [tab(s1)]);
+        expect((yield* drafts.of(s1)).start?.workspace).toBe(demo.id);
         yield* set.workspacesFailure(null);
         yield* set.workspaces([demo]);
         yield* idle;
@@ -296,6 +299,53 @@ describe("New in the session tree", () => {
         const next = sessionIn((yield* opening(opener, [tab(s1)])).props);
         expect(next).not.toBe(s1);
         expect((yield* drafts.of(next)).start?.workspace).toBe(demo.id);
+        expect((yield* drafts.of(s1)).start?.workspace).toBe(demo.id);
+      }).pipe(Effect.scoped),
+  );
+
+  const offering = Effect.gen(function* () {
+    const daemon = yield* daemonDouble;
+    const offered: Array<UiPlugin.Opener> = [];
+    yield* Stream.runForEach(daemon.openers, (all) => Effect.sync(() => offered.push(...all))).pipe(
+      Effect.forkScoped,
+    );
+    return { ...daemon, offered };
+  });
+
+  it.effect(
+    "gives the blank draft in use without a workspace the first one once a workspace exists, as it is Undone after it was archived",
+    () =>
+      Effect.gen(function* () {
+        const { offered, drafts, set } = yield* offering;
+        yield* set.workspaces([]);
+        yield* idle;
+        const opener = offered[0];
+        if (opener === undefined) return yield* Effect.die("nothing is offered");
+        yield* drafts.begin(s1, null);
+        yield* set.workspaces([demo]);
+        yield* idle;
+        expect(yield* opening(opener, [tab(s1)])).toStrictEqual(tab(s1));
+        expect((yield* drafts.of(s1)).start?.workspace).toBe(demo.id);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "takes the blank draft in use out of a workspace that is gone, into the first one, or into none",
+    () =>
+      Effect.gen(function* () {
+        const { offered, drafts, set } = yield* offering;
+        yield* set.workspaces([demo, site]);
+        yield* idle;
+        const opener = offered[0];
+        if (opener === undefined) return yield* Effect.die("nothing is offered");
+        yield* drafts.begin(s1, site.id);
+        yield* set.workspaces([demo]);
+        yield* idle;
+        expect(yield* opening(opener, [tab(s1)])).toStrictEqual(tab(s1));
+        expect((yield* drafts.of(s1)).start?.workspace).toBe(demo.id);
+        yield* set.workspaces([]);
+        yield* idle;
+        expect(yield* opening(opener, [tab(s1)])).toStrictEqual(tab(s1));
         expect((yield* drafts.of(s1)).start?.workspace).toBeNull();
       }).pipe(Effect.scoped),
   );

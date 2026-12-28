@@ -75,6 +75,18 @@ export const store = (root: string) => {
       Effect.flatMap(FileSystem.FileSystem, (fs) =>
         fs.remove(`${root}/${session}`, { recursive: true, force: true }),
       ),
+    ids: (session: SessionId) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const sessionDir = `${root}/${session}`;
+        if (!(yield* fs.exists(sessionDir))) return new Set<JobId>();
+        const ids = new Set<JobId>();
+        for (const name of yield* fs.readDirectory(sessionDir)) {
+          const id = Schema.decodeOption(JobId)(name);
+          if (Option.isSome(id)) ids.add(id.value);
+        }
+        return ids;
+      }).pipe(Effect.orDie),
     load: (session: SessionId, id: JobId) =>
       Effect.gen(function* () {
         const dir = commandDir(root, session, id);

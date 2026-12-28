@@ -20,4 +20,4 @@ export const resumeWait = Duration.sum(
   launchBound,
   Duration.sum(Duration.times(jobCallTimeout, 2), Duration.seconds(5)),
 );
-export const deleteWait = Duration.sum(launchBound, Duration.sum(stopWait, deadWait));
+export const deleteWait = Duration.minutes(2);

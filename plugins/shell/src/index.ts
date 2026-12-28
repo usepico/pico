@@ -153,24 +153,12 @@ export const shell = Plugin.define(ShellApi, {
           joined(value.session, (state) =>
             Effect.gen(function* () {
               state.deleted = true;
-              const unsettled = (yield* commands.unsettled).filter(
-                ({ session }) => session === value.session,
-              );
-              yield* Effect.forEach(unsettled, ({ id }) => halted(value.session, id, cancelled), {
-                concurrency: "unbounded",
-                discard: true,
-              });
+              const ids = yield* commands.ids(value.session);
+              yield* halted(value.session, ids, cancelled);
               yield* Fiber.interruptAll([...(watching.get(value.session) ?? [])]);
+              yield* Effect.forEach(ids, forget, { discard: true });
               yield* commands.removeSession(value.session);
-              yield* Effect.forEach(unsettled, ({ id }) => forget(id), { discard: true });
-            }).pipe(
-              Effect.onError(() =>
-                Effect.sync(() => {
-                  state.deleted = false;
-                }),
-              ),
-              (effect) => state.launching.withPermit(effect),
-            ),
+            }).pipe((effect) => state.launching.withPermit(effect)),
           ).pipe(Effect.provide(BunFileSystem.layer), Effect.as(value)),
         { stage: "extend", timeout: deleteWait },
       );
@@ -240,7 +228,7 @@ export const shell = Plugin.define(ShellApi, {
                         }
                         const jobStarted = yield* Deferred.make<void>();
                         const watcher = yield* Effect.uninterruptible(
-                          Effect.flatMap(
+                          Effect.tap(
                             inBackgroundOf(
                               session,
                               kept(
@@ -254,11 +242,8 @@ export const shell = Plugin.define(ShellApi, {
                               ),
                             ),
                             (keeper) =>
-                              Effect.as(
-                                Ref.update(phase, (now): Phase =>
-                                  now._tag === "Job" ? now : { _tag: "Handoff", keeper, session },
-                                ),
-                                keeper,
+                              Ref.update(phase, (now): Phase =>
+                                now._tag === "Job" ? now : { _tag: "Handoff", keeper, session },
                               ),
                           ),
                         );

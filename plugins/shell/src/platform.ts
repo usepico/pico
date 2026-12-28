@@ -72,25 +72,42 @@ export const carrying = (id: string) =>
       });
 
 // A group outlives its leader while any member lives, and its id names no other group until then.
-export const holds = (pgid: number, id: string) =>
+export const reap = (pgid: number, id: string) =>
   windows
-    ? Effect.succeed(false)
+    ? Effect.void
     : Effect.promise(async () => {
         const ps = Bun.spawn(["ps", "-A", "-ww", "-o", "pgid=,args="], {
           stdio: ["ignore", "pipe", "ignore"],
         });
         const lines = (await new Response(ps.stdout).text()).split("\n");
         await ps.exited;
-        return lines.some((line) => {
+        const ours = lines.some((line) => {
           const [, group, args] = /^\s*(\d+)\s+(.*)$/u.exec(line) ?? [];
           return Number(group) === pgid && args?.includes(id) === true;
         });
-      }).pipe(Effect.orElseSucceed(() => false));
+        if (ours) process.kill(-pgid, "SIGKILL");
+      }).pipe(Effect.ignore);
 
-export const reap = (pgid: number, id: string) =>
-  Effect.flatMap(holds(pgid, id), (ours) =>
-    ours ? Effect.try(() => process.kill(-pgid, "SIGKILL")).pipe(Effect.ignore) : Effect.void,
-  );
+const idPattern = /[0-9A-HJKMNP-TV-Z]{26}/gu;
+
+// One snapshot for any number of ids: the group that carries each id in a process's arguments.
+export const carriers = <Id extends string>(ids: ReadonlySet<Id>) =>
+  windows
+    ? Effect.succeed(new Map<Id, number>())
+    : Effect.promise(async () => {
+        const ps = Bun.spawn(["ps", "-A", "-ww", "-o", "pgid=,args="], {
+          stdio: ["ignore", "pipe", "ignore"],
+        });
+        const lines = (await new Response(ps.stdout).text()).split("\n");
+        await ps.exited;
+        const groups = new Map<Id, number>();
+        for (const line of lines) {
+          const [, group, args] = /^\s*(\d+)\s+(.*)$/u.exec(line) ?? [];
+          for (const found of args?.match(idPattern) ?? [])
+            if (ids.has(found as Id)) groups.set(found as Id, Number(group));
+        }
+        return groups;
+      }).pipe(Effect.orElseSucceed(() => new Map<Id, number>()));
 
 export const signalStop = (pid: number) =>
   Effect.try(() => {

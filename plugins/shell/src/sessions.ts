@@ -27,7 +27,7 @@ export const sessionStates = () => {
       (state) =>
         Effect.sync(() => {
           state.users -= 1;
-          if (state.users === 0) sessions.delete(session);
+          if (state.users === 0 && !state.deleted) sessions.delete(session);
         }),
     );
 

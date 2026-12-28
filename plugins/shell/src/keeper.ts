@@ -19,14 +19,16 @@ import {
   watchPoll,
 } from "./limits.ts";
 import { reportText } from "./model-text.ts";
-import { carrying, holds, isWrapper, killGroup, reap, signalStop, windows } from "./platform.ts";
+import { carriers, carrying, isWrapper, killGroup, reap, signalStop, windows } from "./platform.ts";
+
+type Handle = Pick<Command, "id" | "dir" | "pid">;
 
 export const keeper = (commands: Store) => {
   const owned = new Set<JobId>();
 
-  const alive = (command: Command) => isWrapper(command.pid, command.id);
+  const alive = (command: Handle) => isWrapper(command.pid, command.id);
 
-  const untilEnded = (command: Command) =>
+  const untilEnded = (command: Handle) =>
     Effect.gen(function* () {
       while (!(yield* commands.ended(command.dir)) && (yield* alive(command)))
         yield* Effect.sleep(watchPoll);
@@ -38,7 +40,7 @@ export const keeper = (commands: Store) => {
       Effect.sync(() => owned.delete(id)),
     );
 
-  const stopped = (command: Command, reason: string, exited?: Effect.Effect<void>) =>
+  const stopped = (command: Handle, reason: string, exited?: Effect.Effect<void>) =>
     Effect.gen(function* () {
       if (yield* commands.ended(command.dir)) return;
       if (exited === undefined && !(yield* alive(command))) return;
@@ -52,27 +54,37 @@ export const keeper = (commands: Store) => {
       yield* killGroup(command.pid);
     });
 
-  const halted = (session: SessionId, id: JobId, reason: string) =>
+  const running = (session: SessionId, ids: ReadonlySet<JobId>) =>
+    windows
+      ? Effect.gen(function* () {
+          const found = new Map<JobId, number>();
+          for (const id of ids) {
+            const dir = commands.dir(session, id);
+            const pid = yield* commands.pid(dir);
+            if (pid !== undefined && !(yield* commands.ended(dir)) && (yield* isWrapper(pid, id)))
+              found.set(id, pid);
+          }
+          return found;
+        })
+      : carriers(ids);
+
+  const halted = (session: SessionId, ids: ReadonlySet<JobId>, reason: string) =>
     Effect.gen(function* () {
-      const dir = commands.dir(session, id);
-      const meta = yield* commands.meta(session, id);
-      if (meta === undefined) return;
-      let pid = yield* commands.pid(dir);
-      while (pid === undefined) {
-        const waited = (yield* Clock.currentTimeMillis) - meta.started;
-        if (waited >= Duration.toMillis(launchBound) && !(yield* carrying(id))) return;
-        yield* Effect.sleep(pollGone);
-        pid = yield* commands.pid(dir);
-      }
-      const command: Command = { id, dir, meta, pid };
-      yield* stopped(command, reason);
-      yield* reap(command.pid, id);
+      yield* Effect.forEach(
+        yield* running(session, ids),
+        ([id, pid]) => stopped({ id, dir: commands.dir(session, id), pid }, reason),
+        { concurrency: "unbounded", discard: true },
+      );
       const dead = Effect.gen(function* () {
-        while ((yield* alive(command)) || (yield* holds(command.pid, id)))
+        for (;;) {
+          const left = yield* running(session, ids);
+          if (left.size === 0) return;
+          yield* Effect.forEach(left.values(), killGroup, { discard: true });
           yield* Effect.sleep(pollGone);
+        }
       });
       if (Option.isNone(yield* Effect.timeoutOption(dead, deadWait)))
-        return yield* ActionFailed.failed(`pico/shell could not stop the command ${id}`);
+        return yield* ActionFailed.failed("pico/shell could not stop the commands of the session");
     });
 
   const retried = <A, R>(effect: Effect.Effect<A, ActionFailed, R>, what: string, job: JobId) =>

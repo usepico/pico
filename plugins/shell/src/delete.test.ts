@@ -1,9 +1,10 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
-import { Actions } from "@usepico/kernel-api";
+import { Actions, Hooks } from "@usepico/kernel-api";
 import { jobs } from "@usepico/jobs";
 import { LoopApi } from "@usepico/loop/api";
 import { ShellApi } from "@usepico/shell/api";
@@ -37,6 +38,7 @@ const onDisk = <A, E>(use: (fs: FileSystem.FileSystem) => Effect.Effect<A, E>) =
     Effect.orDie,
   );
 const chmod = (path: string, mode: number) => onDisk((fs) => fs.chmod(path, mode));
+const removeFile = (path: string) => onDisk((fs) => fs.remove(path));
 const writeText = (path: string, text: string) => onDisk((fs) => fs.writeFileString(path, text));
 
 // A command that leaves a child process running, which a test finds in the process group.
@@ -200,7 +202,49 @@ describe("deleting a session", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.live("stops a command whose exit file is written and whose wrapper is still there", () =>
+  it.live(
+    "stops a command whose exit file is written and whose wrapper is still there, and whose live marker recovery removed",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* create(S1, cwd);
+            const ours = yield* running(cwd, S1);
+            const [stuck] = yield* commandsOf(dir, S1, 1);
+            yield* polled(
+              Effect.map(groupPids(stuck?.pgid ?? 0), (pids) =>
+                pids.length >= 3 ? true : undefined,
+              ),
+            );
+            process.kill(stuck?.pid ?? 0, "SIGSTOP");
+            yield* writeText(`${stuck?.path}/exit`, "killed cancelled\n");
+            yield* removeFile(`${dir}/shell/live/${stuck?.path.split("/").at(-1)}`);
+            yield* Actions.call(archive, { session: S1, archived: true });
+            const deleted = yield* Actions.call(remove, { session: S1 });
+            const left = yield* groupPids(stuck?.pgid ?? 0);
+            yield* Fiber.interrupt(ours);
+            return {
+              deleted,
+              left: left.length,
+              directory: yield* fileExists(`${dir}/shell/${S1}`),
+            };
+          }),
+        );
+        expect(seen).toStrictEqual({
+          deleted: { _tag: "Deleted" },
+          left: 0,
+          directory: false,
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.live("stops a command whose live marker cannot be read", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;
       const cwd = yield* tempDir;
@@ -212,22 +256,22 @@ describe("deleting a session", () => {
         Effect.gen(function* () {
           yield* create(S1, cwd);
           const ours = yield* running(cwd, S1);
-          const [stuck] = yield* commandsOf(dir, S1, 1);
+          const [found] = yield* commandsOf(dir, S1, 1);
           yield* polled(
-            Effect.map(groupPids(stuck?.pgid ?? 0), (pids) =>
+            Effect.map(groupPids(found?.pgid ?? 0), (pids) =>
               pids.length >= 3 ? true : undefined,
             ),
           );
-          process.kill(stuck?.pid ?? 0, "SIGSTOP");
-          yield* writeText(`${stuck?.path}/exit`, "killed cancelled\n");
+          yield* chmod(`${dir}/shell/live/${found?.path.split("/").at(-1)}`, 0);
           yield* Actions.call(archive, { session: S1, archived: true });
           const deleted = yield* Actions.call(remove, { session: S1 });
-          const left = yield* groupPids(stuck?.pgid ?? 0);
+          const left = yield* groupPids(found?.pgid ?? 0);
           yield* Fiber.interrupt(ours);
           return {
             deleted,
             left: left.length,
             directory: yield* fileExists(`${dir}/shell/${S1}`),
+            markers: yield* markers(dir, [found ?? { path: "" }]),
           };
         }),
       );
@@ -235,6 +279,7 @@ describe("deleting a session", () => {
         deleted: { _tag: "Deleted" },
         left: 0,
         directory: false,
+        markers: [false],
       });
     }).pipe(Effect.scoped),
   );
@@ -259,51 +304,69 @@ describe("deleting a session", () => {
           );
           yield* Actions.call(archive, { session: S1, archived: true });
           yield* Actions.call(remove, { session: S1 });
+          const cleaned = yield* fileExists(`${cwd}/cleaned`);
           yield* Fiber.interrupt(ours);
-          return yield* fileExists(`${cwd}/cleaned`);
+          return cleaned;
         }),
       );
       expect(seen).toBe(true);
     }).pipe(Effect.scoped),
   );
 
-  it.live("lets the commands that waited for a delete run when the delete fails", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const cwd = yield* tempDir;
-      yield* killedAtEnd(dir);
-      const models = yield* scriptedModels;
-      const seen = yield* asUi(
-        dir,
-        models,
-        Effect.gen(function* () {
-          yield* create(S1, cwd);
-          const ours = yield* running(cwd, S1);
-          const [stuck] = yield* commandsOf(dir, S1, 1);
-          process.kill(stuck?.pid ?? 0, "SIGSTOP");
-          yield* Actions.call(archive, { session: S1, archived: true });
-          const deleting = yield* Effect.forkChild(
-            Effect.exit(Actions.call(remove, { session: S1 })),
-          );
-          yield* Effect.sleep("300 millis");
-          yield* chmod(`${dir}/shell`, 0o555);
-          const waiting = yield* Effect.forkChild(
-            Actions.call(run, { command: "echo later", cwd, session: S1 }),
-          );
-          const failed = yield* Fiber.join(deleting).pipe(
-            Effect.ensuring(chmod(`${dir}/shell`, 0o755)),
-          );
-          const later = yield* Fiber.join(waiting);
-          yield* Fiber.interrupt(ours);
-          return { failed: failed._tag, later: later._tag };
-        }),
-      );
-      expect(seen).toStrictEqual({ failed: "Failure", later: "Done" });
-    }).pipe(Effect.scoped),
+  it.live(
+    "refuses a command between the end of the shell's cleanup and the end of the delete",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = yield* tempDir;
+        const models = yield* scriptedModels;
+        const later = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* create(S1, cwd);
+            yield* Actions.call(run, { command: "echo old", cwd, session: S1 });
+            yield* Actions.call(archive, { session: S1, archived: true });
+            const deleting = yield* Effect.forkChild(Actions.call(remove, { session: S1 }));
+            yield* Deferred.await(later);
+            const refused = yield* Effect.flip(
+              Effect.andThen(
+                Actions.call(run, { command: "echo late", cwd, session: S1 }),
+                Effect.die("the command ran"),
+              ),
+            );
+            yield* Deferred.succeed(release, undefined);
+            const deleted = yield* Fiber.join(deleting);
+            return {
+              refused: refused.reason.message,
+              deleted,
+              directory: yield* fileExists(`${dir}/shell/${S1}`),
+            };
+          }),
+          {
+            handlers: Hooks.on(
+              LoopApi.hooks.deleted,
+              (value) =>
+                Effect.andThen(
+                  Deferred.succeed(later, undefined),
+                  Effect.as(Deferred.await(release), value),
+                ),
+              { stage: "final" },
+            ),
+          },
+        );
+        expect(seen).toStrictEqual({
+          refused: "the command did not start: its session was deleted",
+          deleted: { _tag: "Deleted" },
+          directory: false,
+        });
+      }).pipe(Effect.scoped),
   );
 
   it.live(
-    "fails and keeps the session when its directory cannot be removed, and a retry once it can answers Deleted",
+    "fails and keeps the session when its directory cannot be removed, still refuses commands, and a retry once it can answers Deleted",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -321,10 +384,17 @@ describe("deleting a session", () => {
               Effect.ensuring(chmod(`${dir}/shell`, 0o755)),
             );
             const kept = yield* fileExists(`${dir}/shell/${S1}`);
+            const refused = yield* Effect.flip(
+              Effect.andThen(
+                Actions.call(run, { command: "echo late", cwd, session: S1 }),
+                Effect.die("the command ran"),
+              ),
+            );
             const retried = yield* Actions.call(remove, { session: S1 });
             return {
               failed: failed._tag,
               kept,
+              refused: refused.reason.message,
               retried,
               directory: yield* fileExists(`${dir}/shell/${S1}`),
             };
@@ -333,6 +403,7 @@ describe("deleting a session", () => {
         expect(seen).toStrictEqual({
           failed: "Failure",
           kept: true,
+          refused: "the command did not start: its session was deleted",
           retried: { _tag: "Deleted" },
           directory: false,
         });

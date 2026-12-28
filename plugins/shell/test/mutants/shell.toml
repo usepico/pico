@@ -505,8 +505,8 @@ catcher = { test = 'plugins/shell/src/resume.test.ts', title = "answers Done wit
 [[mutant]]
 id = 'shell: a delete leaves an unfinished command running'
 file = 'plugins/shell/src/index.ts'
-find = '({ id }) => halted(value.session, id, cancelled),'
-replace = '() => Effect.void,'
+find = 'yield* halted(value.session, ids, cancelled);'
+replace = 'yield* Effect.void;'
 catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops its unfinished command and the command's child, and removes its output directory and live markers, and leaves another session's output and running command alone" }
 
 [[mutant]]
@@ -519,7 +519,7 @@ catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops its unfini
 [[mutant]]
 id = 'shell: a delete leaves a live marker behind'
 file = 'plugins/shell/src/index.ts'
-find = 'yield* Effect.forEach(unsettled, ({ id }) => forget(id), { discard: true });'
+find = 'yield* Effect.forEach(ids, forget, { discard: true });'
 replace = 'yield* Effect.void;'
 catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'finishes a delete whose commands were stopped but whose directory was not removed, and stops the watch on the command, which waits for pico/jobs' }
 
@@ -531,25 +531,32 @@ replace = 'yield* Effect.void;'
 catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'finishes a delete whose commands were stopped but whose directory was not removed, and stops the watch on the command, which waits for pico/jobs' }
 
 [[mutant]]
-id = 'shell: a delete does not stop the command'
+id = 'shell: a delete kills a command without letting it clean up'
 file = 'plugins/shell/src/keeper.ts'
-find = 'yield* stopped(command, reason);'
-replace = 'yield* Effect.void;'
+find = '([id, pid]) => stopped({ id, dir: commands.dir(session, id), pid }, reason),'
+replace = '() => Effect.void,'
 catcher = { test = 'plugins/shell/src/delete.test.ts', title = "lets the command clean up before it is killed" }
 
 [[mutant]]
-id = 'shell: a delete leaves what is left of a command whose wrapper is gone'
+id = 'shell: a delete does not kill a command that ignores the stop'
 file = 'plugins/shell/src/keeper.ts'
-find = 'yield* reap(command.pid, id);'
+find = 'yield* Effect.forEach(left.values(), killGroup, { discard: true });'
 replace = 'yield* Effect.void;'
-catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'stops what is left of a command whose wrapper is gone' }
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops a command whose exit file is written and whose wrapper is still there, and whose live marker recovery removed" }
 
 [[mutant]]
-id = 'shell: a delete leaves a command whose exit file is written running'
-file = 'plugins/shell/src/keeper.ts'
-find = 'yield* reap(command.pid, id);'
-replace = 'if (!(yield* commands.ended(dir))) yield* reap(command.pid, id);'
-catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'stops a command whose exit file is written and whose wrapper is still there' }
+id = 'shell: a delete stops the commands of every session'
+file = 'plugins/shell/src/platform.ts'
+find = 'if (ids.has(found as Id)) groups.set(found as Id, Number(group));'
+replace = 'groups.set(found as Id, Number(group));'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops its unfinished command and the command's child, and removes its output directory and live markers, and leaves another session's output and running command alone" }
+
+[[mutant]]
+id = 'shell: a delete finds no command in the directory of its session'
+file = 'plugins/shell/src/commands.ts'
+find = 'if (Option.isSome(id)) ids.add(id.value);'
+replace = 'if (Option.isSome(id) && false) ids.add(id.value);'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops a command whose live marker cannot be read" }
 
 [[mutant]]
 id = 'shell: a delete removes only the files of the session directory'
@@ -579,14 +586,14 @@ id = 'shell: a delete ignores a directory that cannot be removed'
 file = 'plugins/shell/src/index.ts'
 find = 'yield* commands.removeSession(value.session);'
 replace = 'yield* Effect.ignore(commands.removeSession(value.session));'
-catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'fails and keeps the session when its directory cannot be removed, and a retry once it can answers Deleted' }
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'fails and keeps the session when its directory cannot be removed, still refuses commands, and a retry once it can answers Deleted' }
 
 [[mutant]]
-id = 'shell: a failed delete leaves the session refusing commands'
-file = 'plugins/shell/src/index.ts'
-find = 'state.deleted = false;'
-replace = 'state.deleted = true;'
-catcher = { test = 'plugins/shell/src/delete.test.ts', title = "lets the commands that waited for a delete run when the delete fails" }
+id = 'shell: a session forgets its delete when the shell cleanup ends'
+file = 'plugins/shell/src/sessions.ts'
+find = 'if (state.users === 0 && !state.deleted) sessions.delete(session);'
+replace = 'if (state.users === 0) sessions.delete(session);'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "refuses a command between the end of the shell's cleanup and the end of the delete" }
 
 [[mutant]]
 id = 'shell: a refused command names another reason'
@@ -598,8 +605,8 @@ catcher = { test = 'plugins/shell/src/delete.test.ts', title = "while a delete w
 [[mutant]]
 id = 'shell: a delete is cut short by its hook timeout'
 file = 'plugins/shell/src/limits.ts'
-find = 'export const deleteWait = Duration.sum('
-replace = 'export const deleteWait = Duration.millis(1), unusedWait = Duration.sum('
+find = 'export const deleteWait = Duration.minutes(2);'
+replace = 'export const deleteWait = Duration.millis(1);'
 catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops its unfinished command and the command's child, and removes its output directory and live markers, and leaves another session's output and running command alone" }
 
 [[mutant]]

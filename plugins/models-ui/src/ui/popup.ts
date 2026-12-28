@@ -9,6 +9,7 @@ import {
   byProvider,
   isNone,
   levelOf,
+  None,
   namesakes,
   type Row,
   type Target,
@@ -16,7 +17,7 @@ import {
 } from "./choices.ts";
 import styles from "./model-picker.module.css";
 import { PlaceAndDismiss, ShowActive } from "./mounts.ts";
-import { idOf, type List, type MenuMessage, type OpenPicker } from "./open-picker.ts";
+import { type List, type MenuMessage, type OpenPicker } from "./open-picker.ts";
 
 export const Search = Html.ref("Search", "input");
 
@@ -82,25 +83,29 @@ export const popup = <Msg>(
   const row = (each: ListedModel) =>
     option(h, say, {
       id: optionId(each),
-      listed: each,
+      key: each.model,
+      name: each.name,
+      efforts: each.efforts,
+      idShown: ambiguous.has(each) ? each.model : undefined,
       target: targetOf(each),
-      ambiguous: ambiguous.has(each),
       level: levelOf(each, open.levels, current),
       active: each === active,
       chosen: current !== null && sameModel(each, current),
     });
-  const noneRow = (each: Row) =>
-    isNone(each) && none !== null
-      ? option(h, say, {
-          id: optionId(each),
-          listed: { provider: "", model: "", name: none, contextWindow: null, efforts: [] },
-          target: each,
-          ambiguous: false,
-          level: undefined,
-          active: each === active,
-          chosen: current === null,
-        })
-      : undefined;
+  const noneRow =
+    none !== null &&
+    options.includes(None) &&
+    option(h, say, {
+      id: optionId(None),
+      key: "",
+      name: none,
+      efforts: [],
+      idShown: undefined,
+      target: None,
+      level: undefined,
+      active: active === None,
+      chosen: current === null,
+    });
   const { asking } = open;
   const asked = asking === null ? undefined : found.find((each) => sameModel(each, asking));
   return h.div
@@ -154,7 +159,7 @@ export const popup = <Msg>(
         // A press on a row would take the focus from the search field.
         .on("mousedown", () => undefined, { preventDefault: "always" })
         .children(
-          ...options.map(noneRow),
+          noneRow,
           found.length === 0 &&
             (options.length === 0 || open.query === "") &&
             h.p.class(styles.group).children(emptyText(list, open.query)),
@@ -177,27 +182,30 @@ const option = <Msg>(
   say: Says<Msg>,
   {
     id,
-    listed,
+    key,
+    name,
+    efforts,
+    idShown,
     target,
-    ambiguous,
     level,
     active,
     chosen,
   }: {
     readonly id: string;
-    readonly listed: ListedModel;
+    readonly key: string;
+    readonly name: string;
+    readonly efforts: ReadonlyArray<string>;
+    readonly idShown: string | undefined;
     readonly target: Target;
-    readonly ambiguous: boolean;
     readonly level: string | undefined;
     readonly active: boolean;
     readonly chosen: boolean;
   },
 ) => {
-  const { name, model, efforts } = listed;
-  const title = ambiguous ? `${name} ${model}` : name;
+  const title = idShown === undefined ? name : `${name} ${idShown}`;
   const effortText = level === undefined ? "no effort chosen" : `${effortLabel(level)} effort`;
   return h.div
-    .key(model)
+    .key(key)
     .class(styles.option, active && styles.active, chosen && styles.chosen)
     .attrs({
       id,
@@ -210,8 +218,9 @@ const option = <Msg>(
     .on("click", say.Chosen({ model: target }))
     .children(
       h.span.class(styles.name).children(name),
-      ambiguous && h.span.class(styles.id).children(h.bdi(model)),
+      idShown !== undefined && h.span.class(styles.id).children(h.bdi(idShown)),
       active &&
+        target !== None &&
         efforts.length > 0 &&
         h.span.class(styles.efforts).children(
           ...efforts.map((effort) =>
@@ -224,7 +233,7 @@ const option = <Msg>(
                 "aria-label": `Effort ${effortLabel(effort)}`,
                 "aria-pressed": `${effort === level}`,
               })
-              .on("click", say.Picked({ model: { ...idOf(listed), effort } }))
+              .on("click", say.Picked({ model: { ...target, effort } }))
               .children(shortLabels.get(effort) ?? effortLabel(effort)),
           ),
         ),

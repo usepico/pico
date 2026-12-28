@@ -1062,4 +1062,4 @@ id = "sessions: the spawn model is a named type that providers get as a referenc
 file = 'plugins/sessions/src/api.ts'
 find = '          Schema.Struct(ModelRef.fields).annotate({ description: spawnText.model }),'
 replace = '          ModelRef.annotate({ description: spawnText.model }),'
-catcher = { test = 'plugins/sessions/src/api.test.ts', title = "takes the model as an object with its properties and its description inline, which every provider's tool schema accepts" }
+catcher = { test = 'plugins/sessions/src/api.test.ts', title = "takes the model as an object with its properties and its description inline, with no reference to a named type" }

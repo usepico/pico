@@ -5,10 +5,9 @@ import * as Scope from "effect/Scope";
 import { Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { TranscriptApi } from "@usepico/transcript/api";
+import { ScratchApi } from "./api.ts";
 import { scratchDirectories } from "./directories.ts";
 import { scratchPart } from "./scratch-part.ts";
-
-const ScratchApi = Plugin.api("pico/scratch", {});
 
 export const scratch = Plugin.define(ScratchApi, {
   requires: [TranscriptApi],
@@ -41,6 +40,7 @@ export const scratch = Plugin.define(ScratchApi, {
           ),
         { stage: "extend" },
       );
+      return { prune: { run: ({ archivedForDays }) => Effect.orDie(directories.prune(archivedForDays)) } };
     }),
 });
 

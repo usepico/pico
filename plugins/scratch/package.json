@@ -4,7 +4,8 @@
   "description": "Gives each session a folder for temporary files and cleans it up later.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts"
   },
   "dependencies": {
     "@effect/platform-bun": "catalog:",

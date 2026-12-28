@@ -32,6 +32,8 @@ const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 export interface Around {
   // Whether pico/scratch's lookups of the session in the transcript fail.
   readonly failing?: (session: SessionId) => boolean;
+  // Runs before each read of a session's archiving.
+  readonly beforeRead?: (session: SessionId) => Effect.Effect<void>;
   // Runs after each read of a session's archiving, before pico/scratch gets the answer.
   readonly afterRead?: (session: SessionId) => Effect.Effect<void>;
   // Runs after each read of which sessions exist, before pico/scratch gets the answer.
@@ -46,6 +48,7 @@ const lookups: ReadonlySet<string> = new Set([
 ]);
 
 const transcriptWith = ({
+  beforeRead = () => Effect.void,
   afterRead = () => Effect.void,
   afterLookup = Effect.void,
 }: Around): typeof transcript => ({
@@ -68,7 +71,9 @@ const transcriptWith = ({
       read: {
         run: (input, call) =>
           call.by === "pico/scratch"
-            ? Effect.tap(handlers.read.run(input, call), () => afterRead(input.session))
+            ? Effect.andThen(beforeRead(input.session), handlers.read.run(input, call)).pipe(
+                Effect.tap(() => afterRead(input.session)),
+              )
             : handlers.read.run(input, call),
       },
     })),

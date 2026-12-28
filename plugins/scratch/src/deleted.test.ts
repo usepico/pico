@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
+import { ScratchApi } from "./api.ts";
 import { SessionsApi } from "@usepico/sessions/api";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import {
@@ -227,7 +228,7 @@ describe("deleting a session", () => {
   );
 
   it.effect(
-    "answers Deleted while the hourly sweep removes the same directory, and neither fails",
+    "answers Deleted while prune removes the same directory, and neither fails",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -239,17 +240,19 @@ describe("deleting a session", () => {
             yield* opened(S1);
             yield* manyFiles(scratchOf(dir, S1), 3000);
             yield* archive(S1);
-            yield* hours(71);
-            yield* TestClock.adjust("1 hour");
+            yield* TestClock.adjust("3 days");
+            const pruning = yield* Effect.forkScoped(
+              Actions.call(ScratchApi.actions.prune, { archivedForDays: 3 }),
+            );
             yield* untilMovedAway(dir, S1);
             const { _tag } = yield* remove(S1);
             const left = yield* namesIn(`${dir}/scratch`);
-            yield* swept;
-            return { _tag, left };
+            const pruned = yield* Fiber.join(pruning);
+            return { _tag, left, pruned };
           }),
         ).pipe(Effect.provide(warningsInto(lines)));
         expect(lines).toStrictEqual([]);
-        expect(seen).toStrictEqual({ _tag: "Deleted", left: [] });
+        expect(seen).toStrictEqual({ _tag: "Deleted", left: [], pruned: { deleted: 1, failed: 0 } });
       }).pipe(Effect.scoped),
     60_000,
   );

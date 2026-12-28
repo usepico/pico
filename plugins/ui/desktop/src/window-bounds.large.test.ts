@@ -2,7 +2,7 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, quit, type Window } from "../test/electron.ts";
-import { launch, promise } from "../test/layout-window.ts";
+import { launch, promise, settled } from "../test/layout-window.ts";
 
 interface Bounds {
   readonly x: number;
@@ -53,23 +53,49 @@ const inside = (bounds: Bounds, area: Bounds) =>
   bounds.x + bounds.width <= area.x + area.width &&
   bounds.y + bounds.height <= area.y + area.height;
 
+const KEYS = ["x", "y", "width", "height"] as const;
+
+const near = (actual: Bounds, expected: Bounds) =>
+  KEYS.every((key) => Math.abs(actual[key] - expected[key]) <= 1);
+
 const within = (actual: Bounds, expected: Bounds) => {
-  for (const key of ["x", "y", "width", "height"] as const)
-    expect(Math.abs(actual[key] - expected[key])).toBeLessThanOrEqual(1);
+  for (const key of KEYS) expect(Math.abs(actual[key] - expected[key])).toBeLessThanOrEqual(1);
 };
+
+// Electron saves 200 ms after a move or resize and does not flush that save when the window closes,
+// so a change made within 200 ms of the quit is lost; X11 also applies setBounds a moment late.
+const SAVE_DELAY_MS = 500;
 
 const target: Bounds = { x: 80, y: 60, width: 1240, height: 700 };
 const first: Bounds = { x: 0, y: 0, width: 1024, height: 680 };
 
+const savedOn = (area: Bounds) => ({
+  workAreaLeft: area.x,
+  workAreaTop: area.y,
+  workAreaRight: area.x + area.width,
+  workAreaBottom: area.y + area.height,
+});
+
 const sizeOf = ({ width, height }: Bounds) => ({ width, height });
 
-// Opens the app, moves its window to `bounds`, and quits.
+// Moves the window to `bounds`, waits until it has them and Electron has saved them, and returns
+// the bounds the window has.
+const movedTo = (window: Window, bounds: Bounds) =>
+  Effect.gen(function* () {
+    yield* setBounds(window, bounds);
+    const has = yield* settled(boundsOf(window), (now) => near(now, bounds));
+    yield* Effect.sleep(`${SAVE_DELAY_MS} millis`);
+    return has;
+  });
+
+// Opens the app, moves its window to `bounds`, quits, and returns the bounds the window had before.
 const savedAt = (home: string, userData: string, bounds: Bounds) =>
   Effect.scoped(
     Effect.gen(function* () {
       const window = yield* launch(home, userData);
-      yield* setBounds(window, bounds);
+      const before = yield* movedTo(window, bounds);
       yield* quit(window);
+      return before;
     }),
   );
 
@@ -97,8 +123,9 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
       () =>
         Effect.gen(function* () {
           const [home, userData] = [yield* tempDir, yield* tempDir];
-          yield* savedAt(home, userData, target);
-          within((yield* reopened(home, userData)).bounds, target);
+          const before = yield* savedAt(home, userData, target);
+          within(before, target);
+          within((yield* reopened(home, userData)).bounds, before);
         }),
       120_000,
     );
@@ -108,10 +135,11 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
       () =>
         Effect.gen(function* () {
           const [home, userData] = [yield* tempDir, yield* tempDir];
+          let before = first;
           yield* Effect.scoped(
             Effect.gen(function* () {
               const window = yield* launch(home, userData);
-              yield* setBounds(window, target);
+              before = yield* movedTo(window, target);
               const closed = yield* promise(async () => {
                 const exit = window.app.waitForEvent("close");
                 await window.app.evaluate(({ BrowserWindow }) =>
@@ -122,7 +150,8 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
               expect(closed).toBeUndefined();
             }),
           );
-          within((yield* reopened(home, userData)).bounds, target);
+          within(before, target);
+          within((yield* reopened(home, userData)).bounds, before);
         }),
       120_000,
     );
@@ -134,24 +163,30 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
           const [home, userData] = [yield* tempDir, yield* tempDir];
           yield* savedAt(home, userData, target);
           const { area } = yield* reopened(home, userData);
-          const gone = { left: area.x + area.width + 3500, top: 200 };
+          // What a display at x + 5000 would have saved: its own work area, and bounds on it.
+          const goneArea = { ...area, x: area.x + 5000 };
           yield* promise(() =>
             editSaved(userData, {
-              ...gone,
-              right: gone.left + target.width,
-              bottom: gone.top + target.height,
+              ...savedOn(goneArea),
+              left: goneArea.x + 80,
+              top: goneArea.y + 60,
+              right: goneArea.x + 80 + target.width,
+              bottom: goneArea.y + 60 + target.height,
             }),
           );
           const moved = (yield* reopened(home, userData)).bounds;
           expect(inside(moved, area)).toBe(true);
           expect(sizeOf(moved)).toStrictEqual(sizeOf(target));
 
+          // A display larger than this one saved a window as large as its own work area.
+          const large = { ...area, width: area.width + 2000, height: area.height + 2000 };
           yield* promise(() =>
             editSaved(userData, {
-              left: area.x,
-              top: area.y,
-              right: area.x + area.width + 2000,
-              bottom: area.y + area.height + 2000,
+              ...savedOn(large),
+              left: large.x,
+              top: large.y,
+              right: large.x + large.width,
+              bottom: large.y + large.height,
             }),
           );
           const cut = (yield* reopened(home, userData)).bounds;
@@ -166,8 +201,8 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
       () =>
         Effect.gen(function* () {
           const [home, userData] = [yield* tempDir, yield* tempDir];
-          yield* savedAt(home, userData, target);
-          within((yield* reopened(home, userData)).bounds, target);
+          const before = yield* savedAt(home, userData, target);
+          within((yield* reopened(home, userData)).bounds, before);
           const damages: ReadonlyArray<Record<string, unknown>> = [
             { left: "80", top: "60", right: "1320", bottom: "760" },
             { left: 80, top: 60, right: 80, bottom: 60 },

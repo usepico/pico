@@ -766,17 +766,17 @@ textarea.input {
   min-width: 150px;
 }
 
-.secretSave {
+.root .secretSave {
   min-height: 32px;
   padding: 0 12px;
   border: 0;
   border-radius: var(--radius);
-  background: var(--foreground);
-  color: var(--background);
+  background: var(--primary);
+  color: var(--primary-foreground);
   font-size: 13px;
   font-weight: 500;
 }
 
-.secretSave:disabled {
+.root .secretSave:disabled {
   opacity: 0.45;
 }

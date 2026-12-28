@@ -26,6 +26,7 @@
     "@usepico/rewind": "workspace:*",
     "@usepico/scratch": "workspace:*",
     "@usepico/server": "workspace:*",
+    "@usepico/session-tools": "workspace:*",
     "@usepico/sessions": "workspace:*",
     "@usepico/shell": "workspace:*",
     "@usepico/skills": "workspace:*",

@@ -33,6 +33,7 @@ const firstParty = [
   "pico/rewind",
   "pico/scratch",
   "pico/server",
+  "pico/session-tools",
   "pico/sessions",
   "pico/shell",
   "pico/skills",

@@ -1,5 +1,5 @@
 // Runs pico/ask on a real kernel with the real pico/transcript, pico/loop, pico/tools, pico/jobs,
-// pico/sessions, pico/rewind and the daemon halves pico/ask requires, a pico/models double whose
+// pico/sessions, pico/session-tools, pico/rewind and the daemon halves pico/ask requires, a pico/models double whose
 // requests the test answers, and a test plugin that runs the test's script.
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -16,6 +16,7 @@ import { type ModelRef } from "@usepico/models/api";
 import { type ScriptedModels } from "@usepico/models/testing";
 import { rewind } from "@usepico/rewind";
 import { sessions } from "@usepico/sessions";
+import { sessionTools } from "@usepico/session-tools";
 import { tools } from "@usepico/tools";
 import { transcript } from "@usepico/transcript";
 import { type Entry, SessionId } from "@usepico/transcript/api";
@@ -56,6 +57,7 @@ export const asUi = <A, E = ActionFailed>(
       ["conversation-ui", conversationUi],
       ["composer-ui", composerUi],
       ...(options.sessions === false ? [] : [["sessions", options.sessions ?? sessions] as const]),
+      ...(options.sessions === false ? [] : [["session-tools", sessionTools] as const]),
       ["ask", ask],
     ],
     script,

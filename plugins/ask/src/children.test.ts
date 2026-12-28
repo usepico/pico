@@ -28,7 +28,7 @@ const spawned = (models: Effect.Success<typeof scriptedModels>, cwd: string) =>
     const parentRequest = yield* nextRequest(models);
     yield* reply(
       parentRequest,
-      calls("session_spawn", { prompt: "Say ok", cwd } as never, "call_1"),
+      calls("session_spawn", { prompt: "Say ok", cwd, title: "Say ok" } as never, "call_1"),
     );
     const childRequest = yield* nextRequest(models);
     yield* reply(childRequest, text("ok"));

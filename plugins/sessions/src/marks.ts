@@ -9,6 +9,7 @@ import {
   Archive,
   Input,
   isForeign,
+  LoopApi,
   LoopEntry,
   ModelResult,
   noTurn,
@@ -103,6 +104,13 @@ export const newestArchive = (session: SessionId) =>
     return { seq: mark.seq, archived, cutoff: since ?? mark.seq, deleting };
   });
 
+export const parentLives = (parent: SessionId) =>
+  Effect.gen(function* () {
+    const deleting = (yield* newestArchive(parent))?.deleting === true;
+    const found = yield* Actions.call(LoopApi.actions.model, { session: parent });
+    return !deleting && "model" in found;
+  });
+
 export const archivedAt = (session: SessionId) =>
   Effect.gen(function* () {
     const {
@@ -181,16 +189,6 @@ export const holdsReport = (session: SessionId, after: Seq) =>
     Stream.mapEffect(({ data }) => Effect.orDie(decodeInput(data))),
     Stream.filter(({ from }) => from === JobsApi.name),
     hasAny,
-  );
-
-export const hasInput = (session: SessionId) =>
-  Effect.map(
-    Actions.call(TranscriptApi.actions.read, {
-      session,
-      where: { _tag: "In", field: "kind", values: ["input"] },
-      limit: 1,
-    }),
-    ({ entries }) => entries.length > 0,
   );
 
 export const wroteInput = (session: SessionId, key: string, after: Seq) =>

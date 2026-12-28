@@ -21,26 +21,6 @@ replace = '''
 catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at once with the child's id and a running job, the child works on the prompt with the parent's model and the sub-agent part, and its final reply reaches the parent as one notice that opens a run" }
 
 [[mutant]]
-id = 'sessions: the tools are deferred'
-file = 'plugins/sessions/src/group.ts'
-find = '''
-  mode: "eager",
-  context: ["session"],
-'''
-replace = '''
-  mode: "deferred",
-  context: ["session"],
-'''
-catcher = { test = 'plugins/sessions/src/profiles.test.ts', title = "is the one spawn names, else the parent's, else none, and the child's model sees only the tools it allows" }
-
-[[mutant]]
-id = "sessions: the model's tool input keeps no session"
-file = 'plugins/sessions/src/group.ts'
-find = '  context: ["session"],'
-replace = '  context: [],'
-catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at once with the child's id and a running job, the child works on the prompt with the parent's model and the sub-agent part, and its final reply reaches the parent as one notice that opens a run" }
-
-[[mutant]]
 id = 'sessions: an interrupted period ends its job done'
 file = 'plugins/sessions/src/periods.ts'
 find = '''
@@ -71,43 +51,14 @@ id = 'sessions: a relative cwd is taken'
 file = 'plugins/sessions/src/cwd.ts'
 find = '    if (!path.isAbsolute(cwd)) return false;'
 replace = ''
-catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'are CwdNotFound for a relative, missing or file cwd, ProfileNotFound with the known profiles, and NotYourChild for a session the caller did not start, and none starts a session or a job' }
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers CwdNotFound before it runs the hook or creates anything" }
 
 [[mutant]]
 id = 'sessions: a file is taken as cwd'
 file = 'plugins/sessions/src/cwd.ts'
 find = '      Effect.map(({ type }) => type === "Directory"),'
 replace = '      Effect.map(() => true),'
-catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'are CwdNotFound for a relative, missing or file cwd, ProfileNotFound with the known profiles, and NotYourChild for a session the caller did not start, and none starts a session or a job' }
-
-[[mutant]]
-id = 'sessions: the hook runs for every prompt'
-file = 'plugins/sessions/src/index.ts'
-find = '          if (!(yield* hasInput(open.child)))'
-replace = '          if (open.child !== undefined)'
-catcher = { test = 'plugins/sessions/src/send.test.ts', title = "to a busy child opens no job, and its runs report as one period; to an idle child it opens a new job that reports on its own; the spawned hook runs once per child, with the parent and the child, before the child has its prompt" }
-
-[[mutant]]
-id = 'sessions: the hook runs after the prompt'
-file = 'plugins/sessions/src/index.ts'
-find = '''
-          if (!(yield* hasInput(open.child)))
-            yield* Hooks.run(
-              SessionsApi.hooks.spawned,
-              { parent, child: open.child },
-              { plugins: "all" },
-            );
-          yield* startJob(parent, open);
-          if (!(yield* sendTo(parent, open.child, InputId.make(open.job), prompt))) return false;
-'''
-replace = '''
-          const first = !(yield* hasInput(open.child));
-          yield* startJob(parent, open);
-          if (!(yield* sendTo(parent, open.child, InputId.make(open.job), prompt))) return false;
-          if (first)
-            yield* Hooks.run(SessionsApi.hooks.spawned, { parent, child: open.child }, { plugins: "all" });
-'''
-catcher = { test = 'plugins/sessions/src/send.test.ts', title = "to a busy child opens no job, and its runs report as one period; to an idle child it opens a new job that reports on its own; the spawned hook runs once per child, with the parent and the child, before the child has its prompt" }
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers CwdNotFound before it runs the hook or creates anything" }
 
 [[mutant]]
 id = "sessions: a prompt's input id is fresh, not its job's"
@@ -148,7 +99,7 @@ id = 'sessions: a session that is not the parent sends to the child'
 file = 'plugins/sessions/src/index.ts'
 find = '              if (row?.parent !== session)'
 replace = '              if (row === undefined)'
-catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'are CwdNotFound for a relative, missing or file cwd, ProfileNotFound with the known profiles, and NotYourChild for a session the caller did not start, and none starts a session or a job' }
+catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'answers NotYourChild, with data and no text, for a session that is not a child, one that is a child of another session, and an id that is no ULID, and starts no job' }
 
 [[mutant]]
 id = 'sessions: cancel leaves the run going'
@@ -158,44 +109,11 @@ replace = ''
 catcher = { test = 'plugins/sessions/src/report.test.ts', title = "end cancelled when the parent cancels the job: the child's run ends Interrupted and the report says so" }
 
 [[mutant]]
-id = 'sessions: a profile is taken while pico/profiles is off'
-file = 'plugins/sessions/src/profile.ts'
-find = '''
-      return profile === undefined
-        ? undefined
-        : ({ _tag: "ProfilesOff", text: spawnText.profilesOff(given) } as const);
-'''
-replace = '''
-      return undefined;
-'''
-catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'is ProfilesOff for a profile while pico/profiles is off, and a spawn without one works' }
-
-[[mutant]]
-id = "sessions: a child without a profile does not get the parent's"
-file = 'plugins/sessions/src/profile.ts'
-find = '            Option.isNone(of) ? Effect.succeed(null) : of.value({ session: parent }),'
-replace = '            Effect.succeed(null),'
-catcher = { test = 'plugins/sessions/src/profiles.test.ts', title = "is the one spawn names, else the parent's, else none, and the child's model sees only the tools it allows" }
-
-[[mutant]]
-id = 'sessions: an unknown profile is ignored'
-file = 'plugins/sessions/src/profile.ts'
-find = '''
-    return answer._tag === "Assigned"
-      ? undefined
-'''
-replace = '''
-    return answer._tag !== "Assigned"
-      ? undefined
-'''
-catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'are CwdNotFound for a relative, missing or file cwd, ProfileNotFound with the known profiles, and NotYourChild for a session the caller did not start, and none starts a session or a job' }
-
-[[mutant]]
 id = "sessions: the child gets the fixed default model, not the parent's"
 file = 'plugins/sessions/src/index.ts'
-find = '                model: parentModel.model,'
-replace = '                model: { provider: "anthropic", model: "claude-fable-5" },'
-catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at once with the child's id and a running job, the child works on the prompt with the parent's model and the sub-agent part, and its final reply reaches the parent as one notice that opens a run" }
+find = '              const chosen = model ?? parentModel.model;'
+replace = '              const chosen = { provider: "anthropic", model: "claude-fable-5" };'
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "gives the child the parent's model when none is given" }
 
 [[mutant]]
 id = 'sessions: a report is sent again after a restart'
@@ -319,7 +237,7 @@ catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'answers Dele
 [[mutant]]
 id = 'sessions: send answers Sent for a deleted child'
 file = 'plugins/sessions/src/api.ts'
-find = 'output: Schema.Union([Sent, NotYourChild, Deleted]),'
+find = 'output: Schema.Union([Sent, NotYourChild, SendDeleted]),'
 replace = 'output: Schema.Union([Sent, NotYourChild]),'
 catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'answers Deleted when it was deleted while the message was on its way' }
 
@@ -516,18 +434,14 @@ id = 'sessions: send refuses a child id that is not a ULID as invalid input'
 file = 'plugins/sessions/src/api.ts'
 find = 'child: Schema.String.annotate({ description: sendText.child }),'
 replace = 'child: SessionId.annotate({ description: sendText.child }),'
-catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'are CwdNotFound for a relative, missing or file cwd, ProfileNotFound with the known profiles, and NotYourChild for a session the caller did not start, and none starts a session or a job' }
+catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'answers NotYourChild, with data and no text, for a session that is not a child, one that is a child of another session, and an id that is no ULID, and starts no job' }
 
 [[mutant]]
 id = 'sessions: NotYourChild names the sending session instead of the id it was given'
 file = 'plugins/sessions/src/index.ts'
-find = '''
-                  child: id,
-                  text: sendText.notYourChild(id),'''
-replace = '''
-                  child: session,
-                  text: sendText.notYourChild(id),'''
-catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'are CwdNotFound for a relative, missing or file cwd, ProfileNotFound with the known profiles, and NotYourChild for a session the caller did not start, and none starts a session or a job' }
+find = 'return { _tag: "NotYourChild", child: id } as const;'
+replace = 'return { _tag: "NotYourChild", child: session } as const;'
+catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'answers NotYourChild, with data and no text, for a session that is not a child, one that is a child of another session, and an id that is no ULID, and starts no job' }
 
 [[mutant]]
 id = 'sessions: children keeps a child whose session is gone until pico/sessions forgets it'
@@ -985,3 +899,160 @@ file = 'plugins/sessions/src/marks.ts'
 find = '''["input", "wait-for-user", "run-end"], "desc", {})'''
 replace = '''["wait-for-user", "run-end"], "desc", {})'''
 catcher = { test = 'plugins/sessions/src/waiting.test.ts', title = "is not waiting when the user's answer and its run land while the question is being looked up" }
+
+[[mutant]]
+id = 'sessions: the hook runs after the child exists'
+file = 'plugins/sessions/src/index.ts'
+find = '''
+                  yield* Hooks.run(
+                    SessionsApi.hooks.spawned,
+'''
+replace = '''
+                  yield* Actions.call(LoopApi.actions.create, { id: child, cwd, model: chosen });
+                  yield* Hooks.run(
+                    SessionsApi.hooks.spawned,
+'''
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "runs the spawned hook once, before the child exists, and the child then has the id, the cwd and the model the caller chose" }
+
+[[mutant]]
+id = 'sessions: a failing handler of the hook does not refuse the spawn'
+file = 'plugins/sessions/src/index.ts'
+find = 'Effect.catchTag("HookFailed", (failed) => ActionFailed.failed(failed.message)),'
+replace = 'Effect.catchTag("HookFailed", () => Effect.void),'
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "fails naming the plugin when a handler of the hook fails, creates no session, job or child, and spawns once the handler stops failing" }
+
+[[mutant]]
+id = 'sessions: the refusal does not name the plugin'
+file = 'plugins/sessions/src/index.ts'
+find = 'Effect.catchTag("HookFailed", (failed) => ActionFailed.failed(failed.message)),'
+replace = 'Effect.catchTag("HookFailed", () => ActionFailed.failed("the hook failed")),'
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "fails naming the plugin when a handler of the hook fails, creates no session, job or child, and spawns once the handler stops failing" }
+
+[[mutant]]
+id = 'sessions: a handler of the hook that times out does not refuse the spawn'
+file = 'plugins/sessions/src/api.ts'
+find = '''
+      value: Schema.Struct({ parent: SessionId, child: SessionId }),
+      onFailure: "fail",
+'''
+replace = '''
+      value: Schema.Struct({ parent: SessionId, child: SessionId }),
+      onFailure: "skip",
+'''
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "fails naming a handler that runs past its timeout" }
+
+[[mutant]]
+id = 'sessions: the hook runs again when a prompt is delivered'
+file = 'plugins/sessions/src/index.ts'
+find = '''
+          yield* startJob(parent, open);
+          if (!(yield* sendTo(parent, open.child, InputId.make(open.job), prompt))) return false;
+'''
+replace = '''
+          yield* Hooks.run(
+            SessionsApi.hooks.spawned,
+            { parent, child: open.child },
+            { plugins: "all" },
+          );
+          yield* startJob(parent, open);
+          if (!(yield* sendTo(parent, open.child, InputId.make(open.job), prompt))) return false;
+'''
+catcher = { test = 'plugins/sessions/src/restart.test.ts', title = "delivers a prompt that pico stopped before delivering at the next start, once, and the child reports once" }
+
+[[mutant]]
+id = 'sessions: the model is not checked before the hook'
+file = 'plugins/sessions/src/index.ts'
+find = '              yield* Actions.call(ModelsApi.actions.check, { model: chosen });'
+replace = ''
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "fails with the message of pico/models/check for a model pico does not have, and creates nothing and runs no hook" }
+
+[[mutant]]
+id = 'sessions: the caller cannot choose the model'
+file = 'plugins/sessions/src/index.ts'
+find = '              const chosen = model ?? parentModel.model;'
+replace = '              const chosen = parentModel.model;'
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "runs the spawned hook once, before the child exists, and the child then has the id, the cwd and the model the caller chose" }
+
+[[mutant]]
+id = 'sessions: the caller cannot choose the id'
+file = 'plugins/sessions/src/index.ts'
+find = '              const child = id ?? SessionId.make(yield* newUlid);'
+replace = '              const child = SessionId.make(yield* newUlid);'
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "runs the spawned hook once, before the child exists, and the child then has the id, the cwd and the model the caller chose" }
+
+[[mutant]]
+id = 'sessions: an id that is a session becomes a child'
+file = 'plugins/sessions/src/index.ts'
+find = '''
+                  if (
+                    (yield* Actions.call(TranscriptApi.actions.session, { session: child })) !==
+                    null
+                  )
+                    return { _tag: "Exists", session: child } as const;
+'''
+replace = ''
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers Exists for an id that is a session and Deleted for one that was, and neither runs the hook, creates a child or sends a message" }
+
+[[mutant]]
+id = 'sessions: an id that was deleted runs the hook'
+file = 'plugins/sessions/src/index.ts'
+find = '''
+                  if (yield* Actions.call(TranscriptApi.actions["was-deleted"], { session: child }))
+                    return { _tag: "Deleted", session: child } as const;
+'''
+replace = ''
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers Exists for an id that is a session and Deleted for one that was, and neither runs the hook, creates a child or sends a message" }
+
+[[mutant]]
+id = 'sessions: a session that create finds taken becomes a child'
+file = 'plugins/sessions/src/index.ts'
+find = '                  if (created._tag === "Exists") return { _tag: "Exists", session: child } as const;'
+replace = ''
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers Exists or Deleted when create finds the id taken after the checks, and makes no child of that session, no job and no input" }
+
+[[mutant]]
+id = 'sessions: a deleted id that create finds becomes a child'
+file = 'plugins/sessions/src/index.ts'
+find = '''
+                  if (created._tag === "Deleted")
+                    return { _tag: "Deleted", session: child } as const;
+'''
+replace = ''
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers Exists or Deleted when create finds the id taken after the checks, and makes no child of that session, no job and no input" }
+
+[[mutant]]
+id = 'sessions: spawn gives up on a slow handler of the hook after the default timeout'
+file = 'plugins/sessions/src/api.ts'
+find = '      timeout: spawnTimeout,'
+replace = ''
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "waits for a handler of the hook that takes 8 seconds, and spawns" }
+
+[[mutant]]
+id = 'sessions: a directory that does not exist is accepted'
+file = 'plugins/sessions/src/index.ts'
+find = '              if (!(yield* isDirectory(cwd))) return { _tag: "CwdNotFound", cwd } as const;'
+replace = '              if (cwd === "") return { _tag: "CwdNotFound", cwd } as const;'
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers CwdNotFound before it runs the hook or creates anything" }
+
+[[mutant]]
+id = 'sessions: a child is created for a parent deleted while the hook ran'
+file = 'plugins/sessions/src/marks.ts'
+find = '''return !deleting && "model" in found;'''
+replace = '''return true;'''
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "fails with the no-parent message, creating nothing, when the parent was deleted while the hook ran" }
+
+[[mutant]]
+id = 'sessions: a child is created for a parent whose delete has started'
+file = 'plugins/sessions/src/marks.ts'
+find = '''return !deleting && "model" in found;'''
+replace = '''return "model" in found;'''
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "fails with the no-parent message, creating nothing, when a delete of the parent has started and a plugin holds it open" }
+
+[[mutant]]
+id = 'sessions: the parent is read for its mark before its model'
+file = 'plugins/sessions/src/marks.ts'
+find = '''    const deleting = (yield* newestArchive(parent))?.deleting === true;
+    const found = yield* Actions.call(LoopApi.actions.model, { session: parent });'''
+replace = '''    const found = yield* Actions.call(LoopApi.actions.model, { session: parent });
+    const deleting = (yield* newestArchive(parent))?.deleting === true;'''
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "fails with the no-parent message, creating nothing, when a delete of the parent that has started finishes between the two reads of the parent" }

@@ -1,5 +1,10 @@
 # @usepico/sessions
 
-Lets a session's model start child sessions that work on a prompt in the background and report the final reply of each of their runs back as a job.
+Starts child sessions that work on a prompt in the background, sends them messages, and reports the final reply of each of their runs back to the parent as a job.
 
-Owns: the `sessions` tool group, the hook `pico/sessions/spawned`, and the terms parent, child, root session and settled.
+Owns: the hook `pico/sessions/spawned`, the sub-agent part of a child's system prompt, and the terms parent, child, root session and settled.
+
+Rules for other plugins:
+
+- A model starts and messages children with the tools of `pico/session-tools`. This plugin registers no tool.
+- A handler of `pico/sessions/spawned` that sets up what a child needs before its first request, such as its limits, fails when it cannot: the spawn is then refused and no session exists.

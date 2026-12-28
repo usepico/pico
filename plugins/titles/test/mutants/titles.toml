@@ -565,3 +565,64 @@ file = 'plugins/titles/src/index.ts'
 find = 'Actions.call(ModelsApi.actions.check, { model }).pipe('
 replace = 'Effect.succeed(null).pipe('
 catcher = { test = 'plugins/titles/src/model-setting.test.ts', title = 'refuses a model that pico/models does not know, with its reason, and saves one it knows' }
+
+[[mutant]]
+id = 'titles: set keeps the spaces around a title'
+file = 'plugins/titles/src/index.ts'
+find = 'title.trim().replace(lineBreaks, " ")'
+replace = 'title.replace(lineBreaks, " ")'
+catcher = { test = 'plugins/titles/src/set.test.ts', title = "stores the title the caller gave, trimmed with each line break as one space, over the title of the first input, and keeps it" }
+
+[[mutant]]
+id = 'titles: set keeps the line breaks of a title'
+file = 'plugins/titles/src/index.ts'
+find = 'title.trim().replace(lineBreaks, " ")'
+replace = 'title.trim()'
+catcher = { test = 'plugins/titles/src/set.test.ts', title = "stores the title the caller gave, trimmed with each line break as one space, over the title of the first input, and keeps it" }
+
+[[mutant]]
+id = 'titles: set keeps a Unicode line separator in a title'
+file = 'plugins/titles/src/index.ts'
+find = 'const lineBreaks = /\s*(?:\r\n|[\n\r\u2028\u2029])\s*/gu;'
+replace = 'const lineBreaks = /\s*(?:\r\n|[\n\r])\s*/gu;'
+catcher = { test = 'plugins/titles/src/set.test.ts', title = "stores the title the caller gave, trimmed with each line break as one space, over the title of the first input, and keeps it" }
+
+[[mutant]]
+id = 'titles: set stores a title of any length'
+file = 'plugins/titles/src/index.ts'
+find = 'title.trim().replace(lineBreaks, " "), titleLength)'
+replace = 'title.trim().replace(lineBreaks, " "), 1_000)'
+catcher = { test = 'plugins/titles/src/set.test.ts', title = "cuts a long title to 60 characters" }
+
+[[mutant]]
+id = 'titles: set changes a title that is stored'
+file = 'plugins/titles/src/index.ts'
+find = '''
+                case "Duplicate":
+                  return { _tag: "AlreadyTitled" } as const;
+'''
+replace = '''
+                case "Duplicate":
+                  return { _tag: "Set", title: stored } as const;
+'''
+catcher = { test = 'plugins/titles/src/set.test.ts', title = "stores the title the caller gave, trimmed with each line break as one space, over the title of the first input, and keeps it" }
+
+[[mutant]]
+id = 'titles: set titles a session that does not exist'
+file = 'plugins/titles/src/index.ts'
+find = '''
+                case "NoSession":
+                  return { _tag: "NoSession" } as const;
+'''
+replace = '''
+                case "NoSession":
+                  return { _tag: "Set", title: stored } as const;
+'''
+catcher = { test = 'plugins/titles/src/set.test.ts', title = "answers NoSession for a session that does not exist and refuses a blank title" }
+
+[[mutant]]
+id = 'titles: set takes a blank title'
+file = 'plugins/titles/src/api.ts'
+find = 'title.trim() !== ""'
+replace = 'true'
+catcher = { test = 'plugins/titles/src/set.test.ts', title = "answers NoSession for a session that does not exist and refuses a blank title" }

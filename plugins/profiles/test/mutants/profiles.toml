@@ -41,10 +41,10 @@ file = 'plugins/profiles/src/index.ts'
 find = '''
         if (!assigned.has(session)) return Effect.succeed(value);
         return Effect.map(collected, (profiles) => {
-          const name = assigned.get(session);'''
+          const name = assigned.get(session)?.profile;'''
 replace = '''
         return Effect.map(collected, (profiles) => {
-          const name = assigned.get(session) ?? "";'''
+          const name = assigned.get(session)?.profile ?? "";'''
 catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'leaves out the tools whose action a deny pattern matches, eager and deferred, and shows a session with no profile every tool; a call to a tool it leaves out, by its name or through tool_run, fails and runs no action' }
 
 [[mutant]]
@@ -106,15 +106,15 @@ catcher = { test = 'plugins/profiles/src/assign.test.ts', title = "a later assig
 [[mutant]]
 id = 'profiles: assign stores but does not apply the profile'
 file = 'plugins/profiles/src/index.ts'
-find = 'Effect.sync(() => assigned.set(session, profile)),'
-replace = 'Effect.void,'
+find = 'assigned.set(session, { profile, inherited: false });'
+replace = ''
 catcher = { test = 'plugins/profiles/src/assign.test.ts', title = "a later assign replaces the session's profile, and the profile it answers and the tools it filters survive a restart" }
 
 [[mutant]]
 id = 'profiles: assignments are lost on restart'
 file = 'plugins/profiles/src/index.ts'
-find = 'const assigned: Map<SessionId, string> = yield* Effect.orDie(store.all);'
-replace = 'const assigned = new Map<SessionId, string>();'
+find = 'const assigned: Map<SessionId, Held> = stored;'
+replace = 'const assigned = new Map<SessionId, Held>();'
 catcher = { test = 'plugins/profiles/src/assign.test.ts', title = "a later assign replaces the session's profile, and the profile it answers and the tools it filters survive a restart" }
 
 [[mutant]]
@@ -170,8 +170,8 @@ catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'shows a sessi
 [[mutant]]
 id = "profiles: a deleted session keeps its profile until a restart"
 file = 'plugins/profiles/src/index.ts'
-find = '                  Effect.sync(() => assigned.delete(deleted.session)),'
-replace = '                  Effect.void,'
+find = 'assigned.delete(deleted.session);'
+replace = ''
 catcher = { test = 'plugins/profiles/src/deleted.test.ts', title = "loses its profile across a restart, and other sessions keep theirs" }
 
 [[mutant]]
@@ -305,9 +305,9 @@ id = 'profiles: the filter reads the profile from before the profiles arrived'
 file = 'plugins/profiles/src/index.ts'
 find = '''
         return Effect.map(collected, (profiles) => {
-          const name = assigned.get(session);'''
+          const name = assigned.get(session)?.profile;'''
 replace = '''
-        const name = assigned.get(session);
+        const name = assigned.get(session)?.profile;
         return Effect.map(collected, (profiles) => {'''
 catcher = { test = 'plugins/profiles/src/once.test.ts', title = 'once, and a call that waits for them goes by the profile assigned to its session meanwhile' }
 
@@ -316,8 +316,85 @@ id = 'profiles: a session deleted before the profiles arrived is filtered'
 file = 'plugins/profiles/src/index.ts'
 find = '''
         return Effect.map(collected, (profiles) => {
-          const name = assigned.get(session);'''
+          const name = assigned.get(session)?.profile;'''
 replace = '''
-        const name = assigned.get(session);
+        const name = assigned.get(session)?.profile;
         return Effect.map(collected, (profiles) => {'''
 catcher = { test = 'plugins/profiles/src/once.test.ts', title = 'once, and a call that waits for them goes by no profile when its session is deleted meanwhile' }
+
+[[mutant]]
+id = 'profiles: a child session gets no profile from its parent'
+file = 'plugins/profiles/src/index.ts'
+find = '''const profile = assigned.get(parent)?.profile;'''
+replace = '''const profile = undefined as string | undefined;'''
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "gets its parent's profile when it has none, and gets none from a parent without one, and its model sees only the tools the profile allows" }
+
+[[mutant]]
+id = 'profiles: a child session loses the profile assigned to its id'
+file = 'plugins/profiles/src/index.ts'
+find = '''if (own !== undefined && !own.inherited) return;'''
+replace = ''''''
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "keeps the profile assigned to the child's id before it was made" }
+
+[[mutant]]
+id = 'profiles: a child session gets its parent profile only while a plugin defines it'
+file = 'plugins/profiles/src/index.ts'
+find = '''const profile = assigned.get(parent)?.profile;'''
+replace = '''const profile = (yield* collected).has(assigned.get(parent)?.profile ?? "") ? assigned.get(parent)?.profile : undefined;'''
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "gets the name of its parent's profile also when no plugin defines it now, and so has no tools like its parent" }
+
+[[mutant]]
+id = 'profiles: a refused write of the inherited profile lets the child start'
+file = 'plugins/profiles/src/index.ts'
+find = '''yield* store.assign(child, profile, true);'''
+replace = '''yield* Effect.ignore(store.assign(child, profile, true));'''
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "is never made when the profile store refuses the write: the caller is told, no session, no input and no model request exist, and it stays so after a restart" }
+
+[[mutant]]
+id = 'profiles: a leftover inherited profile beats a later inheritance'
+file = 'plugins/profiles/src/index.ts'
+find = '''if (own !== undefined && !own.inherited) return;'''
+replace = '''if (own !== undefined) return;'''
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "replaces a profile left by a refused spawn of the same id with its new parent's, or with none when the new parent has none, and leaves one made with assign alone" }
+
+[[mutant]]
+id = 'profiles: a leftover inherited profile stays when the new parent has none'
+file = 'plugins/profiles/src/index.ts'
+find = '''if (own === undefined) return;'''
+replace = '''return;'''
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "removes a profile left by a refused spawn when the new parent has none" }
+
+[[mutant]]
+id = 'profiles: assign leaves the profile marked as inherited'
+file = 'plugins/profiles/src/index.ts'
+find = '''store.assign(session, profile, false)'''
+replace = '''store.assign(session, profile, true)'''
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "keeps a profile assigned over a leftover one, also after a restart" }
+
+[[mutant]]
+id = 'profiles: assign keeps the in-memory mark of an inherited profile'
+file = 'plugins/profiles/src/index.ts'
+find = '''assigned.set(session, { profile, inherited: false });'''
+replace = '''assigned.set(session, { profile, inherited: true });'''
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "keeps a profile assigned over a leftover one in the same run" }
+
+[[mutant]]
+id = 'profiles: a restart forgets which assignments were inherited'
+file = 'plugins/profiles/src/store.ts'
+find = '{ profile, inherited: inherited === 1 },'
+replace = '{ profile, inherited: false },'
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "replaces a profile left by a refused spawn also after a restart" }
+
+[[mutant]]
+id = 'profiles: an inherited assignment is stored as assigned'
+file = 'plugins/profiles/src/store.ts'
+find = 'VALUES (${session}, ${profile}, ${inherited ? 1 : 0})'
+replace = 'VALUES (${session}, ${profile}, 0)'
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "replaces a profile left by a refused spawn also after a restart" }
+
+[[mutant]]
+id = 'profiles: the inherited mark is not an integer'
+file = 'plugins/profiles/src/migrations/0001-assignments.ts'
+find = 'inherited INTEGER NOT NULL'
+replace = 'inherited TEXT NOT NULL'
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "replaces a profile left by a refused spawn also after a restart" }

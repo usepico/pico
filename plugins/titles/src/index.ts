@@ -10,7 +10,12 @@ import { TranscriptApi } from "@usepico/transcript/api";
 import { TitlesApi } from "./api.ts";
 import { titling } from "./ask.ts";
 import { sharedLists } from "./list.ts";
+import { newTitle } from "./entry.ts";
+import { titleLength } from "./prompt.ts";
 import { titleModel } from "./settings.ts";
+import { bounded } from "./title.ts";
+
+const lineBreaks = /\s*(?:\r\n|[\n\r\u2028\u2029])\s*/gu;
 
 export const titles = Plugin.define(TitlesApi, {
   requires: [KernelApi, TranscriptApi, LoopApi, CompletionApi, ModelsApi, SettingsApi],
@@ -46,7 +51,29 @@ export const titles = Plugin.define(TitlesApi, {
       yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(Effect.forkIn(asking, scope)), {
         stage: "extend",
       });
-      return { list: { run: () => Deferred.await(lists) } };
+      return {
+        list: { run: () => Deferred.await(lists) },
+        set: {
+          run: ({ session, title }) =>
+            Effect.gen(function* () {
+              const stored = bounded(title.trim().replace(lineBreaks, " "), titleLength).trimEnd();
+              const written = yield* Actions.call(TranscriptApi.actions.write, {
+                session,
+                entries: [newTitle(stored)],
+              });
+              switch (written._tag) {
+                case "Written":
+                  return { _tag: "Set", title: stored } as const;
+                case "Duplicate":
+                  return { _tag: "AlreadyTitled" } as const;
+                case "NoSession":
+                  return { _tag: "NoSession" } as const;
+                case "Conflict":
+                  return yield* Effect.die("a write without expect answered Conflict");
+              }
+            }),
+        },
+      };
     }),
 });
 

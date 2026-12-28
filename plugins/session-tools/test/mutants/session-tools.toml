@@ -1,0 +1,141 @@
+select = ['plugins/session-tools/**', '!plugins/session-tools/test/mutants/**']
+
+[[mutant]]
+id = 'session-tools: the tools are deferred'
+file = 'plugins/session-tools/src/group.ts'
+find = '  mode: "eager",'
+replace = '  mode: "deferred",'
+catcher = { test = 'plugins/session-tools/src/profiles.test.ts', title = "is the one the call names, else the parent's, else none, and the child's model sees only the tools the profile allows" }
+
+[[mutant]]
+id = "session-tools: the model's tool input keeps no session"
+file = 'plugins/session-tools/src/group.ts'
+find = '  context: ["session"],'
+replace = '  context: [],'
+catcher = { test = 'plugins/session-tools/src/spawn.test.ts', title = "starts a child with the model's title, trimmed with its line breaks as spaces, and sends no request to write a title" }
+
+[[mutant]]
+id = 'session-tools: a profile is taken while pico/profiles is off'
+file = 'plugins/session-tools/src/index.ts'
+find = '                if (Option.isNone(assign))'
+replace = '                if (Option.isNone(assign) && profile === "")'
+catcher = { test = 'plugins/session-tools/src/spawn.test.ts', title = "is refused for an unknown profile with the known names, a missing directory and a profile while pico/profiles is off, with the text the model reads, and nothing is created" }
+
+[[mutant]]
+id = 'session-tools: an unknown profile is ignored'
+file = 'plugins/session-tools/src/index.ts'
+find = '                if (assigned._tag === "ProfileNotFound")'
+replace = '                if (assigned._tag !== "ProfileNotFound")'
+catcher = { test = 'plugins/session-tools/src/spawn.test.ts', title = "is refused for an unknown profile with the known names, a missing directory and a profile while pico/profiles is off, with the text the model reads, and nothing is created" }
+
+[[mutant]]
+id = 'session-tools: the profile goes to the parent session'
+file = 'plugins/session-tools/src/index.ts'
+find = 'assign.value({ session: child, profile })'
+replace = 'assign.value({ session, profile })'
+catcher = { test = 'plugins/session-tools/src/profiles.test.ts', title = "is the one the call names, else the parent's, else none, and the child's model sees only the tools the profile allows" }
+
+[[mutant]]
+id = 'session-tools: the child does not get the id the profile was assigned to'
+file = 'plugins/session-tools/src/index.ts'
+find = '                id: child,'
+replace = ''
+catcher = { test = 'plugins/session-tools/src/profiles.test.ts', title = "is the one the call names, else the parent's, else none, and the child's model sees only the tools the profile allows" }
+
+[[mutant]]
+id = 'session-tools: the model cannot choose the child model'
+file = 'plugins/session-tools/src/index.ts'
+find = '                ...(model === undefined ? {} : { model }),'
+replace = ''
+catcher = { test = 'plugins/session-tools/src/spawn.test.ts', title = "gives the child the model the model asked for, and the parent's when it asked for none" }
+
+[[mutant]]
+id = 'session-tools: the child gets no title'
+file = 'plugins/session-tools/src/index.ts'
+find = '                  yield* titled(child, title);'
+replace = ''
+catcher = { test = 'plugins/session-tools/src/spawn.test.ts', title = "starts a child with the model's title, trimmed with its line breaks as spaces, and sends no request to write a title" }
+
+[[mutant]]
+id = 'session-tools: a title that cannot be set fails the tool'
+file = 'plugins/session-tools/src/index.ts'
+find = '.pipe(Effect.catchTag("ActionFailed", (failed) => warn(child, failed.message)));'
+replace = ';'
+catcher = { test = 'plugins/session-tools/src/title.test.ts', title = "starts the child once, logs a warning and answers as started when pico/titles/set fails" }
+
+[[mutant]]
+id = 'session-tools: a title that is not set is not logged'
+file = 'plugins/session-tools/src/index.ts'
+find = '    if (answer._tag !== "Set") yield* warn('
+replace = '    if (false) yield* warn('
+catcher = { test = 'plugins/session-tools/src/title.test.ts', title = "starts the child once, logs a warning and answers as started when pico/titles/set answers AlreadyTitled" }
+
+[[mutant]]
+id = 'session-tools: a title that fails is logged as debug'
+file = 'plugins/session-tools/src/index.ts'
+find = '  Effect.logWarning(spawnText.titleNotSet(child, reason));'
+replace = '  Effect.logDebug(spawnText.titleNotSet(child, reason));'
+catcher = { test = 'plugins/session-tools/src/title.test.ts', title = "starts the child once, logs a warning and answers as started when pico/titles/set fails" }
+
+[[mutant]]
+id = 'session-tools: a child is started without a title when pico/titles is on'
+file = 'plugins/session-tools/src/index.ts'
+find = '    if (Option.isNone(set)) return;'
+replace = '    return;'
+catcher = { test = 'plugins/session-tools/src/spawn.test.ts', title = "starts a child with the model's title, trimmed with its line breaks as spaces, and sends no request to write a title" }
+
+[[mutant]]
+id = 'session-tools: a missing directory is not answered'
+file = 'plugins/session-tools/src/index.ts'
+find = '                    text: spawnText.cwdNotFound(spawned.cwd),'
+replace = '                    text: "",'
+catcher = { test = 'plugins/session-tools/src/spawn.test.ts', title = "is refused for an unknown profile with the known names, a missing directory and a profile while pico/profiles is off, with the text the model reads, and nothing is created" }
+
+[[mutant]]
+id = 'session-tools: spawn gives up on a slow handler of the hook after the default timeout'
+file = 'plugins/session-tools/src/api.ts'
+find = '      timeout: spawnTimeout,'
+replace = ''
+catcher = { test = 'plugins/session-tools/src/spawn.test.ts', title = "waits for a handler of pico/sessions' spawned hook that takes 8 seconds, and answers started" }
+
+[[mutant]]
+id = 'session-tools: send answers a Deleted child as sent'
+file = 'plugins/session-tools/src/index.ts'
+find = '                    text: sendText.deleted(sent.child),'
+replace = '                    text: sendText.sent(sent.child),'
+catcher = { test = 'plugins/session-tools/src/send.test.ts', title = "says a child that is being deleted cannot take messages" }
+
+[[mutant]]
+id = 'session-tools: send tells a session that is not the caller its child'
+file = 'plugins/session-tools/src/index.ts'
+find = '                    text: sendText.notYourChild(sent.child),'
+replace = '                    text: sendText.sent(sent.child),'
+catcher = { test = 'plugins/session-tools/src/send.test.ts', title = "sends to a running child and to a settled one, refuses a session of another parent and a deleted child, and says so in the texts the model reads" }
+
+[[mutant]]
+id = 'session-tools: send says nothing of the child it sent to'
+file = 'plugins/session-tools/src/index.ts'
+find = '                  return { _tag: "Sent", text: sendText.sent(child) } as const;'
+replace = '                  return { _tag: "Sent", text: "Sent." } as const;'
+catcher = { test = 'plugins/session-tools/src/send.test.ts', title = "sends to a running child and to a settled one, refuses a session of another parent and a deleted child, and says so in the texts the model reads" }
+
+[[mutant]]
+id = 'session-tools: the model gets no session tools'
+file = 'plugins/session-tools/src/index.ts'
+find = '        (groups) => Effect.succeed([...groups, sessionsGroup]),'
+replace = '        (groups) => Effect.succeed(groups),'
+catcher = { test = 'plugins/session-tools/src/off.test.ts', title = "are in the model's request once each, and the child gets the sub-agent part" }
+
+[[mutant]]
+id = 'session-tools: an unknown profile is not answered with the known names'
+file = 'plugins/session-tools/src/model-text.ts'
+find = '      : `No profile is named ${profile}. Known profiles: ${known.join(", ")}.`,'
+replace = '      : `No profile is named ${profile}.`,'
+catcher = { test = 'plugins/session-tools/src/spawn.test.ts', title = "is refused for an unknown profile with the known names, a missing directory and a profile while pico/profiles is off, with the text the model reads, and nothing is created" }
+
+[[mutant]]
+id = 'session-tools: the model is not told to leave out the model'
+file = 'plugins/session-tools/src/model-text.ts'
+find = '    "model is for when the user asks for another model for the child; leave it out otherwise and the child gets yours.",'
+replace = ''
+catcher = { test = 'plugins/session-tools/src/schema.test.ts', title = "tells the model the parameters it can give, with title required and model left out unless the user asks" }

@@ -40,6 +40,7 @@ const plugins = [
   "rewind",
   "scratch",
   "server",
+  "session-tools",
   "sessions",
   "settings",
   "settings-tools",

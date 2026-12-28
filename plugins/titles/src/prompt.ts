@@ -1,6 +1,6 @@
 import { bounded } from "./title.ts";
 
-const titleLength = 60;
+export const titleLength = 60;
 const messageLength = 2_000;
 
 export const system = `You write the title of a conversation between a person and an AI assistant.

@@ -25,6 +25,7 @@
     "@usepico/kernel": "workspace:*",
     "@usepico/models": "workspace:*",
     "@usepico/rewind": "workspace:*",
+    "@usepico/session-tools": "workspace:*",
     "happy-dom": "catalog:"
   }
 }

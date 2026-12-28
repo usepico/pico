@@ -1,7 +1,7 @@
 {
   "name": "@usepico/sessions",
   "private": true,
-  "description": "Lets the model start child sessions that work in the background.",
+  "description": "Runs child sessions in the background and reports their results to the session that started them.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
@@ -14,9 +14,7 @@
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
     "@usepico/models": "workspace:*",
-    "@usepico/profiles": "workspace:*",
     "@usepico/sqlite": "workspace:*",
-    "@usepico/tools": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ulid": "workspace:*",
     "@usepico/workspaces": "workspace:*",
@@ -25,6 +23,7 @@
   "devDependencies": {
     "@usepico/base": "workspace:*",
     "@usepico/kernel": "workspace:*",
-    "@usepico/settings": "workspace:*"
+    "@usepico/settings": "workspace:*",
+    "@usepico/tools": "workspace:*"
   }
 }

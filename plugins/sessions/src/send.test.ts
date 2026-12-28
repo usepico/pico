@@ -76,11 +76,7 @@ describe("session_send", () => {
         );
         const { child } = seen;
         expect(seen.hooked).toBe(1);
-        expect(recorder.spawned).toStrictEqual([{ parent: R1, child, inputs: 0 }]);
-        expect(seen.busy).toMatchObject({
-          failed: false,
-          text: `Sent to session ${child}. Its report arrives as a notice when it finishes.`,
-        });
+        expect(recorder.spawned).toStrictEqual([{ parent: R1, child, existed: false }]);
         expect(seen.busyJobs.jobs).toHaveLength(1);
         const kinds = seen.childEntries.map(({ seq, kind }) => ({ seq, kind }));
         const firstEnd = kinds.findIndex(({ kind }) => kind === "run-end");

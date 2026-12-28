@@ -209,14 +209,14 @@ catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'attached w
 
 [[mutant]]
 id = 'composer-ui: an unsent message does not show its images'
-file = 'plugins/composer-ui/src/ui/composer.ts'
+file = 'plugins/composer-ui/src/ui/unsent.ts'
 find = '''
-                images.length > 0 &&
-                  h.div
+        images.length > 0 &&
+          h.div
 '''
 replace = '''
-                false &&
-                  h.div
+        false &&
+          h.div
 '''
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'attached while pico is offline stay, show with the message that could not be sent, and are added and sent once by Retry with the same id; Discard gives the files up' }
 
@@ -229,7 +229,7 @@ catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that pico 
 
 [[mutant]]
 id = 'composer-ui: a message with nothing left shows as unsent until it leaves the draft'
-file = 'plugins/composer-ui/src/ui/composer.ts'
+file = 'plugins/composer-ui/src/ui/unsent.ts'
 find = 'state._tag === "Sending" || !hasContent(message)'
 replace = 'state._tag === "Sending"'
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that pico refuses only when the message is sent leave it unsent with the rest, which Retry sends; when nothing is left of the message, only the reason stays' }
@@ -603,14 +603,14 @@ catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'shows what
 
 [[mutant]]
 id = 'composer-ui: a message whose window closed on its way is not shown'
-file = 'plugins/composer-ui/src/ui/composer.ts'
+file = 'plugins/composer-ui/src/ui/unsent.ts'
 find = 'state._tag === "Sending" || !hasContent(message)'
 replace = 'state._tag !== "Failed" || !hasContent(message)'
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'shows a message whose window closed before pico answered as unsent, sends it again only on Retry, with its id and image, and drops it on Discard' }
 
 [[mutant]]
 id = 'composer-ui: a message on its way shows as unsent'
-file = 'plugins/composer-ui/src/ui/composer.ts'
+file = 'plugins/composer-ui/src/ui/unsent.ts'
 find = 'state._tag === "Sending" || !hasContent(message)'
 replace = '!hasContent(message)'
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'wait for one that pico/composer-ui sent before the window loaded it again, which shows as unsent there only once it failed' }

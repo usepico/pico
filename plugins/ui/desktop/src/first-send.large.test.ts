@@ -13,10 +13,25 @@ import {
   send,
   sessionsOf,
   showSidebarTree,
-  twoWorkspaces,
+  rowsOf,
 } from "../test/new-session.ts";
 import { formIn } from "../test/new-workspace.ts";
-import { FirstParty } from "../test/pico.ts";
+import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
+
+// A draft that was started while the home had no workspace, in a window whose home then gets demo and site.
+const draftBeforeWorkspaces = Effect.gen(function* () {
+  const home = yield* picoHomeWith();
+  const daemon = yield* startDaemon(home);
+  const script = yield* scriptOn(home.home);
+  const window = yield* launch(home.home, yield* tempDir);
+  yield* showSidebarTree(window);
+  yield* pressNew(window);
+  yield* chooseModel(window, "opus-5-5");
+  for (const name of ["demo", "site"])
+    yield* script("pico/workspaces/create", { name, projects: [`${home.dir}/${name}`] });
+  yield* settled(rowsOf(window), (rows) => rows.length === 2);
+  return { home, daemon, window };
+});
 
 const typeAndSend = (window: Parameters<typeof newPage>[0], text: string) =>
   Effect.gen(function* () {
@@ -32,11 +47,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "opens the menu of workspaces, sends once to the one picked, and sends nothing when the menu is closed first or a workspace is picked by hand after that",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* twoWorkspaces;
-        const window = yield* launch(home.home, yield* tempDir);
-        yield* showSidebarTree(window);
-        yield* pressNew(window);
-        yield* chooseModel(window, "opus-5-5");
+        const { home, window } = yield* draftBeforeWorkspaces;
         yield* typeAndSend(window, "Read the README");
         const menu = window.page.getByRole("menu");
         yield* promise(() => menu.waitFor());
@@ -60,12 +71,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "asks which workspace while pico is stopped, from the last list it had, and sends nothing until a workspace is picked",
     () =>
       Effect.gen(function* () {
-        const { home, daemon } = yield* twoWorkspaces;
-        const window = yield* launch(home.home, yield* tempDir);
-        yield* showSidebarTree(window);
-        yield* pressNew(window);
-        yield* chooseModel(window, "opus-5-5");
-        yield* promise(() => newPage(window).workspace.waitFor());
+        const { daemon, window } = yield* draftBeforeWorkspaces;
         yield* daemon.stop;
         yield* settled(statusOf(window), (status) => status === "Disconnected");
         yield* typeAndSend(window, "Read the README");

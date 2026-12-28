@@ -1,0 +1,21 @@
+{
+  "name": "@usepico/retention",
+  "private": true,
+  "description": "Deletes old executions and the scratch directories of long archived sessions, when the person switches its crons on or starts it.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@usepico/automation": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/scratch": "workspace:*",
+    "@usepico/settings": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@usepico/kernel": "workspace:*",
+    "@usepico/transcript": "workspace:*"
+  }
+}

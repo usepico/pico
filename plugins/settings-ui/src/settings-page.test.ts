@@ -5,8 +5,8 @@ import * as Schema from "effect/Schema";
 import { leaveUnsaved, open, picoDouble, setting, settled, wait } from "../test/settings-ui.ts";
 
 const retention = setting(
-  "pico/automation",
-  "retentionDays",
+  "pico/retention",
+  "executionsDays",
   "Days to keep executions",
   Schema.Int,
   90,
@@ -43,6 +43,7 @@ describe("the Settings page", () => {
         expect(page.texts("h2")).toStrictEqual([
           "pico/automation",
           "pico/relay",
+          "pico/retention",
           "pico/workspaces",
         ]);
         expect(page.all("svg").length).toBeGreaterThan(0);
@@ -61,11 +62,8 @@ describe("the Settings page", () => {
         expect(
           page.texts('[aria-label="Unsaved changes"] li').map((text) => text.replace(/\s+/gu, " ")),
         ).toStrictEqual([
-          "pico/automation: Days to keep executions90 → 30Undo pico/automation: Days to keep executions".replace(
-            "Undo pico/automation: Days to keep executions",
-            "",
-          ),
           "pico/automation: Slotsnone → ci 2",
+          "pico/retention: Days to keep executions90 → 30",
           "pico/workspaces: Tools for the modeloff → on",
         ]);
         yield* page.click(page.field("bar:main"));
@@ -225,12 +223,12 @@ describe("the Settings page", () => {
         const page = yield* mount(pico);
         yield* page.type(page.field(address.key), "wss://zzz");
         yield* page.type(page.field("find"), "keep days");
-        expect(page.texts("h2")).toStrictEqual(["pico/automation"]);
+        expect(page.texts("h2")).toStrictEqual(["pico/retention"]);
         expect(page.bar()).toBe("1 unsaved change");
         yield* page.type(page.field("find"), "zzz");
         expect(page.text()).toContain("No setting matches “zzz”.");
         yield* page.click(page.byText("button", "Clear search"));
-        expect(page.texts("h2")).toHaveLength(3);
+        expect(page.texts("h2")).toHaveLength(4);
       }).pipe(Effect.scoped),
   );
 

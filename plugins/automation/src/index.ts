@@ -155,7 +155,8 @@ export const automation = Plugin.define(AutomationApi, {
           run: ({ olderThanDays }) =>
             Effect.gen(function* () {
               const pico = yield* Deferred.await(running);
-              const deleted = pico === undefined ? 0 : yield* prune(store, pico.engine, olderThanDays);
+              const deleted =
+                pico === undefined ? 0 : yield* prune(store, pico.engine, olderThanDays);
               return { deleted };
             }),
         },

@@ -53,7 +53,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => color.evaluate((each) => each.tagName))).toBe("TEXTAREA");
         expect(yield* promise(() => color.inputValue())).toBe('"#ffd166"');
 
-        const retention = field("pico/automation/retentionDays");
+        const retention = field("pico/retention/executionsDays");
         yield* promise(() => retention.fill("45"));
         yield* promise(() => page.reload());
         yield* promise(() => roots.first().waitFor());
@@ -65,8 +65,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           promise(() => roots.count()),
           (count) => count === 2,
         );
-        yield* promise(() => field("pico/automation/retentionDays", 1).fill("46"));
-        expect(yield* promise(() => field("pico/automation/retentionDays", 0).inputValue())).toBe(
+        yield* promise(() => field("pico/retention/executionsDays", 1).fill("46"));
+        expect(yield* promise(() => field("pico/retention/executionsDays", 0).inputValue())).toBe(
           "46",
         );
         const second = field("acme/settings-notes/tags#add", 1);
@@ -86,7 +86,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.getByText("Saved.").first().waitFor());
 
         const mine = page.locator("[data-settings-ui]").nth(1);
-        yield* promise(() => field("pico/automation/retentionDays", 1).fill("50"));
+        yield* promise(() => field("pico/retention/executionsDays", 1).fill("50"));
         yield* openFromMenu(window, 0, "Sessions");
         yield* settled(panels(window), (shown) =>
           (shown[0] ?? []).some((title) => title.startsWith("Sessions *")),
@@ -122,7 +122,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             promise(() => status.getByText(text, { exact: false }).waitFor({ timeout })),
           );
 
-        yield* Effect.flatMap(field("pico/automation/retentionDays"), (each) =>
+        yield* Effect.flatMap(field("pico/retention/executionsDays"), (each) =>
           promise(() => each.fill("77")),
         );
         yield* openFromMenu(window, 0, "Plugins");
@@ -148,7 +148,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ).toStrictEqual(["Review", "Discard", "Save"]);
         yield* sees("1 unsaved change");
         expect(
-          yield* Effect.flatMap(field("pico/automation/retentionDays"), (each) =>
+          yield* Effect.flatMap(field("pico/retention/executionsDays"), (each) =>
             promise(() => each.inputValue()),
           ),
         ).toBe("77");

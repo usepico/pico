@@ -40,7 +40,9 @@ export const scratch = Plugin.define(ScratchApi, {
           ),
         { stage: "extend" },
       );
-      return { prune: { run: ({ archivedForDays }) => Effect.orDie(directories.prune(archivedForDays)) } };
+      return {
+        prune: { run: ({ archivedForDays }) => Effect.orDie(directories.prune(archivedForDays)) },
+      };
     }),
 });
 

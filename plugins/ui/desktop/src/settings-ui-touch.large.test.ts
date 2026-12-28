@@ -54,7 +54,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           );
           const field = (name: string) =>
             page.locator(`[data-settings-ui]:visible [data-field="${name}"]`).first();
-          const retention = field("pico/automation/retentionDays");
+          const retention = field("pico/retention/executionsDays");
           yield* promise(() => retention.waitFor());
 
           const tables: Array<string> = [];
@@ -140,7 +140,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             page.evaluate(() => {
               const pane = document.querySelector("[data-settings-ui] [class*=pane]");
               const find = document.querySelector("[data-settings-ui] [class*=find]");
-              const row = document.querySelector('[data-field="pico/automation/retentionDays"]');
+              const row = document.querySelector('[data-field="pico/retention/executionsDays"]');
               if (pane === null || find === null || row === null) return;
               pane.scrollTop +=
                 row.getBoundingClientRect().top - find.getBoundingClientRect().bottom - 10;
@@ -155,7 +155,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               const label = [...document.querySelectorAll("[data-settings-ui] label")].find(
                 (each) => each.textContent === "Days to keep executions",
               );
-              const input = document.querySelector('[data-field="pico/automation/retentionDays"]');
+              const input = document.querySelector('[data-field="pico/retention/executionsDays"]');
               return {
                 label: label?.getBoundingClientRect().top ?? null,
                 field: input?.getBoundingClientRect().bottom ?? null,

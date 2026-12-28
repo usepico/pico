@@ -12,7 +12,6 @@ import {
   chmod,
   create,
   exists,
-  hours,
   macrotasks,
   manyFiles,
   modeOf,
@@ -252,7 +251,11 @@ describe("deleting a session", () => {
           }),
         ).pipe(Effect.provide(warningsInto(lines)));
         expect(lines).toStrictEqual([]);
-        expect(seen).toStrictEqual({ _tag: "Deleted", left: [], pruned: { deleted: 1, failed: 0 } });
+        expect(seen).toStrictEqual({
+          _tag: "Deleted",
+          left: [],
+          pruned: { deleted: 1, failed: 0 },
+        });
       }).pipe(Effect.scoped),
     60_000,
   );

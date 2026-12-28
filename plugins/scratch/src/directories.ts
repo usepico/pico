@@ -131,9 +131,7 @@ export const scratchDirectories = (data: string) =>
               // A prune that holds the session's lock may still put the directory back.
               yield* orNextSweep(
                 Effect.andThen(alone(entry.session, Effect.void), removeMoved(entry.name)),
-              ).pipe(
-                Effect.annotateLogs({ session: entry.session }),
-              );
+              ).pipe(Effect.annotateLogs({ session: entry.session }));
         }),
       ),
     };

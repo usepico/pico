@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
-import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
@@ -17,7 +16,6 @@ import {
   exists,
   hours,
   macrotasks,
-  manyFiles,
   namesIn,
   naming,
   nextRequest,
@@ -30,7 +28,6 @@ import {
   scriptedModels,
   send,
   swept,
-  systemOf,
   tempDir,
   warningsInto,
 } from "../test/scratch.ts";
@@ -175,7 +172,11 @@ describe("the hourly sweep of the scratch directories", () => {
             yield* Deferred.succeed(lookedUp, undefined);
             const pruned = yield* Fiber.join(pruning);
             yield* macrotasks;
-            return { pruned, file: yield* fileOf(dir, S1), names: yield* namesIn(`${dir}/scratch`) };
+            return {
+              pruned,
+              file: yield* fileOf(dir, S1),
+              names: yield* namesIn(`${dir}/scratch`),
+            };
           }),
           {
             beforeRead: (session) =>

@@ -6,7 +6,7 @@ import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 
 const decodeArchive = Schema.decodeUnknownEffect(Archive);
 
-export type Standing =
+type Standing =
   | { readonly _tag: "Gone" }
   | { readonly _tag: "Active" }
   | { readonly _tag: "Archived"; readonly since: number };

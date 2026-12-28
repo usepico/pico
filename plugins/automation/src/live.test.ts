@@ -50,20 +50,22 @@ describe("the settings while pico runs", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("pico/automation/retentionDays: is no setting any more, and an old home that saved it starts", () =>
-    Effect.gen(function* () {
-      const its = yield* world();
-      const client = yield* its.pico({ saved: { "pico/automation/retentionDays": 1 } });
-      yield* client.start(nth(1), "acme/ci/hurry", { days: 1 });
-      yield* client.ended(nth(1));
-      yield* its.moveTo(its.now() + 400 * 86_400_000);
-      yield* its.quiet;
-      yield* its.moveTo(its.now() + 2 * 86_400_000);
-      yield* its.quiet;
-      expect((yield* client.found(nth(1)))?.status).toBe("succeeded");
-      expect(yield* save(client, { "pico/automation/retentionDays": 1 })).toMatchObject({
-        output: { _tag: "Refused" },
-      });
-    }).pipe(Effect.scoped),
+  it.effect(
+    "pico/automation/retentionDays: is no setting any more, and an old home that saved it starts",
+    () =>
+      Effect.gen(function* () {
+        const its = yield* world();
+        const client = yield* its.pico({ saved: { "pico/automation/retentionDays": 1 } });
+        yield* client.start(nth(1), "acme/ci/hurry", { days: 1 });
+        yield* client.ended(nth(1));
+        yield* its.moveTo(its.now() + 400 * 86_400_000);
+        yield* its.quiet;
+        yield* its.moveTo(its.now() + 2 * 86_400_000);
+        yield* its.quiet;
+        expect((yield* client.found(nth(1)))?.status).toBe("succeeded");
+        expect(yield* save(client, { "pico/automation/retentionDays": 1 })).toMatchObject({
+          output: { _tag: "Refused" },
+        });
+      }).pipe(Effect.scoped),
   );
 });

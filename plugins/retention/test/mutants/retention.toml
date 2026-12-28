@@ -1,0 +1,109 @@
+select = ['plugins/retention/**', '!plugins/retention/test/mutants/**']
+
+[[mutant]]
+id = 'retention: executions are kept for 91 days by default'
+file = 'plugins/retention/src/index.ts'
+find = 'default: 90,'
+replace = 'default: 91,'
+catcher = { test = 'plugins/retention/src/retention.test.ts', title = "run both cleanups with the defaults of 90 days and 3 days" }
+
+[[mutant]]
+id = 'retention: scratch directories are kept for 4 days by default'
+file = 'plugins/retention/src/index.ts'
+find = 'default: 3,'
+replace = 'default: 4,'
+catcher = { test = 'plugins/retention/src/retention.test.ts', title = "run both cleanups with the defaults of 90 days and 3 days" }
+
+[[mutant]]
+id = 'retention: the cron of the executions ignores executionsDays'
+file = 'plugins/retention/src/index.ts'
+find = 'const days = yield* Setting.get(executionsDays);'
+replace = 'const days = 90;'
+catcher = { test = 'plugins/retention/src/retention.test.ts', title = "run both cleanups with the days of the settings" }
+
+[[mutant]]
+id = 'retention: the cron of the scratch cleanup ignores scratchDays'
+file = 'plugins/retention/src/index.ts'
+find = 'const days = yield* Setting.get(scratchDays);'
+replace = 'const days = 3;'
+catcher = { test = 'plugins/retention/src/retention.test.ts', title = "run both cleanups with the days of the settings" }
+
+[[mutant]]
+id = 'retention: the crons are on by default'
+file = 'plugins/retention/src/index.ts'
+find = '''
+          cronsOn: false,
+          crons: () =>
+            Effect.gen(function* () {
+              const expression = yield* Setting.get(executionsCron);
+'''
+replace = '''
+          cronsOn: true,
+          crons: () =>
+            Effect.gen(function* () {
+              const expression = yield* Setting.get(executionsCron);
+'''
+catcher = { test = 'plugins/retention/src/retention.test.ts', title = "deletes no execution and no scratch directory on its own, with both crons off, whatever the age, and starts with the saved retentionDays of an older home" }
+
+[[mutant]]
+id = 'retention: a manual start of the executions cleanup deletes one day less'
+file = 'plugins/retention/src/index.ts'
+find = 'olderThanDays: days }'
+replace = 'olderThanDays: days + 5 }'
+catcher = { test = 'plugins/retention/src/retention.test.ts', title = "deletes the executions that ended more days ago than the payload says, and answers how many" }
+
+[[mutant]]
+id = 'retention: a manual start of the scratch cleanup deletes after one more day'
+file = 'plugins/retention/src/index.ts'
+find = 'archivedForDays: days,'
+replace = 'archivedForDays: days + 2,'
+catcher = { test = 'plugins/retention/src/retention.test.ts', title = "deletes the scratch directory of a session archived for the days of the payload, and nothing else" }
+
+[[mutant]]
+id = 'retention: a failed cleanup of executions ends as succeeded'
+file = 'plugins/retention/src/index.ts'
+find = '(result) => ("failed" in result ? Effect.fail(result.failed) : Effect.succeed(result)),'
+replace = '(result) => ("failed" in result ? Effect.succeed({ deleted: 0 }) : Effect.succeed(result)),'
+catcher = { test = 'plugins/retention/src/retention.test.ts', title = "fails when it could not delete, and the next run deletes what is left" }
+
+[[mutant]]
+id = 'retention: the directories that could not be deleted are not logged'
+file = 'plugins/retention/src/index.ts'
+find = 'if (failed > 0)'
+replace = 'if (failed < 0)'
+catcher = { test = 'plugins/retention/src/retention.test.ts', title = "logs the directories it could not delete, and its result stays { deleted }" }
+
+[[mutant]]
+id = 'retention: failed directories count as deleted'
+file = 'plugins/retention/src/index.ts'
+find = 'return { deleted };'
+replace = 'return { deleted: deleted + failed };'
+catcher = { test = 'plugins/retention/src/retention.test.ts', title = "logs the directories it could not delete, and its result stays { deleted }" }
+
+[[mutant]]
+id = 'retention: days may be 0 or a fraction'
+file = 'plugins/retention/src/index.ts'
+find = 'const Days = Schema.Int.check(Schema.isGreaterThan(0));'
+replace = 'const Days = Schema.Finite;'
+catcher = { test = 'plugins/retention/src/retention.test.ts', title = "refuses a payload whose days are not a whole number above 0, and deletes nothing" }
+
+[[mutant]]
+id = 'retention: a cron that does not parse is saved'
+file = 'plugins/retention/src/index.ts'
+find = 'if (parsed._tag === "Failure")'
+replace = 'if (parsed._tag === "Never")'
+catcher = { test = 'plugins/retention/src/retention.test.ts', title = "refuse a cron that does not parse or never comes due when it is saved, and follow a new one without a restart" }
+
+[[mutant]]
+id = 'retention: a cron that never comes due is saved'
+file = 'plugins/retention/src/index.ts'
+find = 'Cron.next(parsed.success);'
+replace = ''
+catcher = { test = 'plugins/retention/src/retention.test.ts', title = "refuse a cron that does not parse or never comes due when it is saved, and follow a new one without a restart" }
+
+[[mutant]]
+id = 'retention: the cron of the scratch cleanup is not read from its setting'
+file = 'plugins/retention/src/index.ts'
+find = 'const expression = yield* Setting.get(scratchCron);'
+replace = 'const expression = "0 4 * * *";'
+catcher = { test = 'plugins/retention/src/retention.test.ts', title = "refuse a cron that does not parse or never comes due when it is saved, and follow a new one without a restart" }

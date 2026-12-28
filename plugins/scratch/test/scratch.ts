@@ -161,7 +161,7 @@ export const create = (session: SessionId) =>
   Actions.call(LoopApi.actions.create, { id: session, cwd: "/w", model: fable });
 
 // Runs the request hook as the session's next model request would.
-export const systemOf = (session: SessionId) =>
+const systemOf = (session: SessionId) =>
   Effect.map(Actions.call(LoopApi.actions.render, { session }), (rendered) =>
     "system" in rendered ? rendered.system : [],
   );

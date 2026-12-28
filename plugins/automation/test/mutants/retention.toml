@@ -12,14 +12,14 @@ id = 'automation: prune does not wait again when the clock ran ahead of its time
 file = 'plugins/automation/src/retention/retention.ts'
 find = 'lateMessageWait + sleepSlack) return;'
 replace = 'Infinity) return;'
-catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'deletes nothing before half a minute has passed, and starts the wait again when the clock ran ahead of its timer' }
+catcher = { test = 'plugins/automation/src/retention/prune.test.ts', title = 'deletes nothing before half a minute has passed, and starts the wait again when the clock ran ahead of its timer' }
 
 [[mutant]]
 id = 'automation: prune waits when nothing is old enough'
 file = 'plugins/automation/src/retention/retention.ts'
 find = 'if ((yield* store.old(cutoff)).length === 0) return 0;'
 replace = ''
-catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'answers 0 at once when nothing is old enough' }
+catcher = { test = 'plugins/automation/src/retention/prune.test.ts', title = 'answers 0 at once when nothing is old enough' }
 
 [[mutant]]
 id = 'automation: prune counts an execution it did not delete'
@@ -40,21 +40,21 @@ id = 'automation: prune takes 0 days or a fraction'
 file = 'plugins/automation/src/api.ts'
 find = 'olderThanDays: Schema.Int.check(Schema.isGreaterThan(0)),'
 replace = 'olderThanDays: Schema.Finite,'
-catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'deletes what ended more than the days ago, answers how many, and refuses days that are not a whole number above 0' }
+catcher = { test = 'plugins/automation/src/retention/prune.test.ts', title = 'deletes what ended more than the days ago, answers how many, and refuses days that are not a whole number above 0' }
 
 [[mutant]]
 id = 'automation: prune deletes up to one day too late'
 file = 'plugins/automation/src/retention/retention.ts'
 find = 'Duration.toMillis(Duration.days(days))'
 replace = 'Duration.toMillis(Duration.days(days + 1))'
-catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'deletes what ended more than the days ago, answers how many, and refuses days that are not a whole number above 0' }
+catcher = { test = 'plugins/automation/src/retention/prune.test.ts', title = 'deletes what ended more than the days ago, answers how many, and refuses days that are not a whole number above 0' }
 
 [[mutant]]
 id = 'automation: prune answers a number while no automation is registered'
 file = 'plugins/automation/src/index.ts'
 find = 'pico === undefined ? 0 :'
 replace = 'pico === undefined ? 1 :'
-catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'answers 0 and deletes nothing while no plugin that is on registers an automation' }
+catcher = { test = 'plugins/automation/src/retention/prune.test.ts', title = 'answers 0 and deletes nothing while no plugin that is on registers an automation' }
 
 [[mutant]]
 id = 'automation: the setting retentionDays is still declared'

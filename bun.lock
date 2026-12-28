@@ -646,6 +646,21 @@
         "@usepico/pi": "workspace:*",
       },
     },
+    "plugins/retention": {
+      "name": "@usepico/retention",
+      "dependencies": {
+        "@usepico/automation": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/scratch": "workspace:*",
+        "@usepico/settings": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+      },
+    },
     "plugins/rewind": {
       "name": "@usepico/rewind",
       "dependencies": {
@@ -1991,6 +2006,8 @@
     "@usepico/relay-ui": ["@usepico/relay-ui@workspace:plugins/relay-ui"],
 
     "@usepico/repl": ["@usepico/repl@workspace:plugins/repl"],
+
+    "@usepico/retention": ["@usepico/retention@workspace:plugins/retention"],
 
     "@usepico/rewind": ["@usepico/rewind@workspace:plugins/rewind"],
 

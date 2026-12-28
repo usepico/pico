@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
@@ -154,7 +155,7 @@ describe("pico/scratch/prune", () => {
           yield* archive(S1);
         }),
       );
-      const restartedAfter = (time: string) =>
+      const restartedAfter = (time: Duration.Input) =>
         Effect.andThen(
           TestClock.adjust(time),
           asUi(dir, models, Effect.andThen(prune(3), fileOf(dir, S1))),
@@ -206,7 +207,11 @@ describe("pico/scratch/prune", () => {
             yield* Deferred.succeed(lookedUp, undefined);
             const pruned = yield* Fiber.join(pruning);
             yield* hours(1);
-            return { pruned, file: yield* fileOf(dir, S1), names: yield* namesIn(`${dir}/scratch`) };
+            return {
+              pruned,
+              file: yield* fileOf(dir, S1),
+              names: yield* namesIn(`${dir}/scratch`),
+            };
           }),
           {
             afterRead: () =>
@@ -410,26 +415,28 @@ describe("pico/scratch/prune", () => {
     60_000,
   );
 
-  it.effect("gives a session whose directory it deleted the same part and an empty directory at its next message", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const models = yield* scriptedModels;
-      const seen = yield* asUi(
-        dir,
-        models,
-        Effect.gen(function* () {
-          yield* put(`${scratchOf(dir, S1)}/file`);
-          yield* create(S1);
-          yield* archive(S1);
-          yield* TestClock.adjust("3 days");
-          yield* prune(3);
-          const removed = !(yield* exists(scratchOf(dir, S1)));
-          yield* send(S1);
-          yield* nextRequest(models);
-          return { removed, files: yield* namesIn(scratchOf(dir, S1)) };
-        }),
-      );
-      expect(seen).toStrictEqual({ removed: true, files: [] });
-    }).pipe(Effect.scoped),
+  it.effect(
+    "gives a session whose directory it deleted the same part and an empty directory at its next message",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* put(`${scratchOf(dir, S1)}/file`);
+            yield* create(S1);
+            yield* archive(S1);
+            yield* TestClock.adjust("3 days");
+            yield* prune(3);
+            const removed = !(yield* exists(scratchOf(dir, S1)));
+            yield* send(S1);
+            yield* nextRequest(models);
+            return { removed, files: yield* namesIn(scratchOf(dir, S1)) };
+          }),
+        );
+        expect(seen).toStrictEqual({ removed: true, files: [] });
+      }).pipe(Effect.scoped),
   );
 });

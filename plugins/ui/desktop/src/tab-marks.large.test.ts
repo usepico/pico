@@ -70,7 +70,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           dotShown: false,
         });
 
-        const field = page.locator('[data-field="pico/automation/retentionDays"]');
+        const field = page.locator('[data-field="pico/retention/executionsDays"]');
         yield* settled(
           promise(() => tabIn(window, 0, "Settings").click()),
           () => true,
@@ -232,7 +232,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* openFromMenu(window, 0, name);
         yield* promise(() => tabIn(window, 0, "Settings").click());
         yield* promise(() =>
-          page.locator('[data-field="pico/automation/retentionDays"]').fill("45"),
+          page.locator('[data-field="pico/retention/executionsDays"]').fill("45"),
         );
         yield* promise(() => tabIn(window, 0, "Settings, unsaved changes").waitFor());
         yield* promise(() => tabIn(window, 0, "Plugins").click());
@@ -275,7 +275,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openFromMenu(window, 0, "Settings");
         yield* promise(() =>
-          page.locator('[data-field="pico/automation/retentionDays"]').fill("45"),
+          page.locator('[data-field="pico/retention/executionsDays"]').fill("45"),
         );
         yield* promise(() => tabIn(window, 0, "Settings, unsaved changes").waitFor());
         yield* promise(() => page.emulateMedia({ forcedColors: "active", colorScheme: "dark" }));

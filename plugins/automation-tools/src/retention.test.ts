@@ -136,7 +136,7 @@ const after95Days = ({ script, options, meanwhile }: Point) =>
     const jobsLeft = yield* pico(
       dir,
       Effect.gen(function* () {
-        yield* TestClock.adjust("2 minutes");
+        yield* Actions.call(AutomationApi.actions.prune, { olderThanDays: 90 });
         while ((yield* started).length > 0) yield* Effect.sleep("10 millis");
         return (yield* jobStates()).map(({ state }) => state);
       }),

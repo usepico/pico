@@ -79,7 +79,6 @@ export const openCrons = (
     const failures = new Map<string, string>();
     const firstKnown = new Map<string, number>();
     const busy = new Set<string>();
-    const again = new Set<string>();
     const kick = yield* Queue.sliding<void>(1);
 
     // A start that finds an automation off, or without a crons function, ends its counting here, so that a
@@ -207,20 +206,12 @@ export const openCrons = (
     const wake = (registration: Timed) =>
       Effect.suspend(() => {
         const automation = registration.workflow._tag;
-        if (busy.has(automation)) {
-          again.add(automation);
-          return Effect.void;
-        }
+        if (busy.has(automation)) return Effect.void;
         busy.add(automation);
         return Effect.asVoid(
           Effect.forkChild(
             Effect.ensuring(
-              Effect.gen(function* () {
-                do {
-                  again.delete(automation);
-                  yield* evaluate(registration);
-                } while (again.has(automation));
-              }),
+              evaluate(registration),
               Effect.sync(() => busy.delete(automation)),
             ),
             { startImmediately: true },

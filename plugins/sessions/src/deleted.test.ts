@@ -2,9 +2,10 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import { Actions } from "@usepico/kernel-api";
+import { Actions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { type Entry, SessionId } from "@usepico/transcript/api";
+import { SessionsApi } from "@usepico/sessions/api";
+import { type Entry, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import {
   asUi,
   cancelJob,
@@ -89,7 +90,7 @@ describe("a child session that was deleted", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("forgets its parent, so a new session with its id is no child of that parent", () =>
+  it.effect("forgets its parent, so a message to it is refused and its parent archives", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;
       const models = yield* scriptedModels;
@@ -99,10 +100,7 @@ describe("a child session that was deleted", () => {
         Effect.gen(function* () {
           const { child } = yield* deletedChild(dir, models);
           const other = (yield* deletedChild(dir, models)).child;
-          const created = yield* create(child, dir);
-          yield* create(other, dir);
           return {
-            created,
             sent: (yield* sendDirectly({ child, prompt: "Now say done", session: R1 }))._tag,
             requests: (yield* readAll(child)).filter(({ kind }) => kind === "input").length,
             archived: (yield* Actions.call(LoopApi.actions.archive, {
@@ -114,13 +112,67 @@ describe("a child session that was deleted", () => {
         }),
       );
       expect(seen).toStrictEqual({
-        created: { _tag: "Created" },
         sent: "NotYourChild",
         requests: 0,
         archived: "Archived",
         archives: 0,
       });
     }).pipe(Effect.scoped),
+  );
+
+  it.effect("answers no parent for a child that pico/loop/delete deleted", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        dir,
+        models,
+        Effect.gen(function* () {
+          const { child } = yield* deletedChild(dir, models);
+          return yield* Actions.call(SessionsApi.actions.parent, { session: child });
+        }),
+      );
+      expect(seen).toStrictEqual(null);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "archives no child of a parent whose child's session pico/transcript/delete removed",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const archived: Array<string> = [];
+        const spy = Plugin.define(Plugin.api("acme/archive-spy", {}), {
+          setup: () =>
+            Hooks.on(
+              KernelApi.hooks["action-call"],
+              (value) =>
+                Effect.sync(() => {
+                  if (
+                    value.call.action === LoopApi.actions.archive.name &&
+                    value.call.by === "pico/sessions"
+                  )
+                    archived.push(value.call.id);
+                  return value;
+                }),
+              { stage: "init" },
+            ),
+        });
+        yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* create(R1, dir);
+            const spawned = yield* spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1 });
+            if (spawned._tag !== "Spawned") return yield* Effect.die("no child");
+            yield* Actions.call(TranscriptApi.actions.delete, { session: spawned.session });
+            yield* Actions.call(LoopApi.actions.archive, { session: R1, archived: true });
+          }),
+          { more: [spy] },
+        );
+        expect(archived).toStrictEqual([]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("answers Deleted when it was deleted while the message was on its way", () =>

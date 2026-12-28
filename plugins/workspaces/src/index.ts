@@ -2,11 +2,12 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
-import { ActionFailed, Hooks, Paths, Plugin } from "@usepico/kernel-api";
+import { Actions, ActionFailed, Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { SessionsApi } from "@usepico/sessions/api";
 import { Setting, SettingsApi } from "@usepico/settings/api";
 import { type ToolDefinition, type ToolGroup, ToolsApi } from "@usepico/tools/api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import { newUlid } from "@usepico/ulid";
 import { WorkspaceId, WorkspacesApi } from "./api.ts";
 import { groupDescription, workspacePart } from "./model-text.ts";
@@ -46,12 +47,15 @@ const workspacesGroup: ToolGroup = {
 };
 
 export const workspaces = Plugin.define(WorkspacesApi, {
-  requires: [SettingsApi],
+  requires: [SettingsApi, TranscriptApi],
   setup: () =>
     Effect.gen(function* () {
       yield* Setting.define(toolsSetting);
       const data = yield* Paths.data;
       const store = yield* openStore(data);
+      // The sessions whose delete passed this plugin's hook: pico/transcript marks one only after every
+      // plugin's hook ran, and an open in between would join a session that is about to be gone.
+      const deleting = new Set<string>();
       yield* Hooks.on(
         LoopApi.hooks.request,
         (request) =>
@@ -80,7 +84,14 @@ export const workspaces = Plugin.define(WorkspacesApi, {
       );
       yield* Hooks.on(
         LoopApi.hooks.deleted,
-        (deleted) => Effect.as(store.leave(deleted.session), deleted),
+        (deleted) =>
+          Effect.as(
+            Effect.andThen(
+              Effect.sync(() => deleting.add(deleted.session)),
+              store.leave(deleted.session),
+            ),
+            deleted,
+          ),
         { stage: "extend" },
       );
       yield* Hooks.on(
@@ -113,9 +124,13 @@ export const workspaces = Plugin.define(WorkspacesApi, {
             Effect.gen(function* () {
               if ((yield* store.find(workspace)) === undefined)
                 return { _tag: "WorkspaceNotFound" } as const;
+              const refused = Effect.as(store.leave(session), { _tag: "SessionDeleted" } as const);
+              if (yield* Actions.call(TranscriptApi.actions["was-deleted"], { session }))
+                return yield* refused;
               const cwd = `${data}/${workspace}/${session}`;
               const recorded = yield* store.join(session, workspace, made(cwd));
               if (recorded === undefined) return { _tag: "WorkspaceArchived" } as const;
+              if (deleting.has(session)) return yield* refused;
               if (recorded !== workspace)
                 return { _tag: "SessionInOtherWorkspace", workspace: recorded } as const;
               return { _tag: "Opened", cwd } as const;

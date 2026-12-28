@@ -18,6 +18,7 @@ export const transcript = Plugin.define(TranscriptApi, {
       const log = entries(sql, written);
       return {
         create: { run: ({ id, cwd }) => Effect.orDie(stored.create(id, cwd)) },
+        "was-deleted": { run: ({ session }) => Effect.orDie(stored.wasDeleted(session)) },
         session: { run: ({ session }) => Effect.orDie(stored.find(session)) },
         list: { run: () => Effect.orDie(stored.list) },
         sessions: { run: () => watched(listed, Effect.orDie(stored.list)) },

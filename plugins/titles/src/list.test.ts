@@ -3,7 +3,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { ActionFailed, Actions } from "@usepico/kernel-api";
+import { ActionFailed, Actions, type Call } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { transcript } from "@usepico/transcript";
 import { TranscriptApi } from "@usepico/transcript/api";
@@ -443,16 +443,21 @@ describe("titles", () => {
           () =>
             Effect.gen(function* () {
               const lost = yield* Deferred.make<void, ActionFailed>();
-              // The asking of titles follows the tail first, so the list's is the second.
-              const nth = name === "tail" ? 2 : 1;
-              let runs = 0;
+              // The asking of titles follows the tail from its setup on, before the script runs, so the
+              // list's is the first one of pico/titles after the script subscribes to the list, whichever
+              // order the two subscriptions were made in.
+              let listening = false;
+              let ended = false;
               const endsFirst = <A, R>(
                 which: typeof name,
                 stream: Stream.Stream<A, ActionFailed, R>,
-              ) =>
-                which === name && (runs += 1) === nth
-                  ? Stream.interruptWhen(stream, Deferred.await(lost))
-                  : stream;
+                call: Call,
+              ) => {
+                if (which !== name || ended || !listening || call.by !== "pico/titles")
+                  return stream;
+                ended = true;
+                return Stream.interruptWhen(stream, Deferred.await(lost));
+              };
               const ending: typeof transcript = {
                 ...transcript,
                 setup: () =>
@@ -461,13 +466,13 @@ describe("titles", () => {
                     sessions: {
                       run: (request, call) =>
                         Effect.map(handlers.sessions.run(request, call), (stream) =>
-                          endsFirst("sessions", stream),
+                          endsFirst("sessions", stream, call),
                         ),
                     },
                     tail: {
                       run: (request, call) =>
                         Effect.map(handlers.tail.run(request, call), (stream) =>
-                          endsFirst("tail", stream),
+                          endsFirst("tail", stream, call),
                         ),
                     },
                   })),
@@ -476,6 +481,7 @@ describe("titles", () => {
                 yield* scriptedModels,
                 Effect.gen(function* () {
                   yield* create(S1);
+                  listening = true;
                   const { next } = yield* subscribed;
                   yield* next([{ session: S1, title: null }]);
                   yield* end(lost);

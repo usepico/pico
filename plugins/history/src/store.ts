@@ -119,39 +119,29 @@ const store = (sql: SqlClient.SqlClient) => {
         (rows) => rows.map(({ session }) => session),
       ),
     ),
-    newest: (session?: SessionId) =>
+    newest: () =>
       Effect.orDie(
         Effect.map(
-          sql<{ readonly seq: Seq | null }>`
-            SELECT max(seq) AS seq FROM messages
-            ${session === undefined ? sql.literal("") : sql`WHERE session = ${session}`}
-          `,
+          sql<{ readonly seq: Seq | null }>`SELECT max(seq) AS seq FROM messages`,
           ([row]) => row?.seq ?? undefined,
         ),
       ),
-    // Drops each session's messages before a seq or up to one, and answers how many. Rewriting the
+    // Drops each session's messages up to a seq. Rewriting the
     // FTS index in the same transaction and truncating the -wal leave no dropped word on disk: a
     // contentless delete only marks the row, and SQLite's own checkpoints keep old -wal frames.
     // openStore truncates the -wal a crash left between the two.
-    drop: (
-      drops: ReadonlyArray<{
-        readonly session: SessionId;
-        readonly range: { readonly before: Seq } | { readonly through: Seq };
-      }>,
-    ) =>
+    drop: (sessions: ReadonlyArray<SessionId>, through: Seq) =>
       Effect.orDie(
         Effect.uninterruptible(
           Effect.tap(
             sql.withTransaction(
               Effect.flatMap(
-                Effect.forEach(drops, ({ session, range }) => {
-                  const within =
-                    "before" in range ? sql`seq < ${range.before}` : sql`seq <= ${range.through}`;
-                  return Effect.andThen(
-                    sql`DELETE FROM words WHERE rowid IN (SELECT seq FROM messages WHERE session = ${session} AND ${within})`,
-                    sql`DELETE FROM messages WHERE session = ${session} AND ${within} RETURNING seq`,
-                  );
-                }),
+                Effect.forEach(sessions, (session) =>
+                  Effect.andThen(
+                    sql`DELETE FROM words WHERE rowid IN (SELECT seq FROM messages WHERE session = ${session} AND seq <= ${through})`,
+                    sql`DELETE FROM messages WHERE session = ${session} AND seq <= ${through} RETURNING seq`,
+                  ),
+                ),
                 (deleted) => {
                   const dropped = deleted.reduce((count, rows) => count + rows.length, 0);
                   return dropped === 0

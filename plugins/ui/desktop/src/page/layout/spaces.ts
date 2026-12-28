@@ -14,6 +14,7 @@ import { identityOf, type Tab } from "@usepico/ui-page/tab";
 import { makeTabTitles } from "@usepico/ui-page/titles";
 import { LayoutStore, type Saved } from "../service/layout-store.ts";
 import { focusOpened } from "./focus.ts";
+import { followDrafts } from "./follow.ts";
 import { decide, shownIn } from "./open.ts";
 import { savedDock } from "./sidebar.ts";
 import { makeSidebarControls } from "./sidebar-controls.ts";
@@ -313,6 +314,7 @@ export const showLayout = (
         }),
       ),
     );
+    yield* Effect.forkScoped(followDrafts({ spaces: () => spaces, titles, roots, save }));
     // Each list reaches the tabs ahead of the openers. Behind them, a tab would show for a moment what is left
     // of the last list, and then be built again.
     const shownLists = Stream.tap(pluginLists, (plugins) =>

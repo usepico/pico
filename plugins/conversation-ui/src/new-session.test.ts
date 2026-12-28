@@ -11,6 +11,7 @@ import { s1 } from "@usepico/conversation-ui/testing";
 import { InputId } from "@usepico/loop/api";
 import { Daemon, type Draft, DraftMessageState, Drafts } from "@usepico/ui/client";
 import { memoryDrafts } from "@usepico/ui/testing";
+import { SessionId } from "@usepico/transcript/api";
 import { Workspace } from "@usepico/workspaces/api";
 import type { Window } from "happy-dom";
 import { clickText, daemonDouble, idle, press, rowsOf, said, show } from "../test/conversation.ts";
@@ -89,6 +90,20 @@ describe("the page of a session pico does not have", () => {
         expect(messageField(element)).toBe(field);
         expect(dom.document.activeElement).toBe(field);
         expect(field.value).toBe("and then");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "stays the page of the draft in a tab that still has the id the draft moved from, and never says that its session was deleted",
+    () =>
+      Effect.gen(function* () {
+        const { element, drafts, text } = yield* newSession;
+        yield* drafts.move(s1, SessionId.make("01KDVDNA006WS0A7AS7VS1T4T9"));
+        yield* idle;
+        expect([
+          text(),
+          element.querySelector("section")?.getAttribute("aria-label"),
+        ]).toStrictEqual(["What should we do in demo?", "New session"]);
       }).pipe(Effect.scoped),
   );
 

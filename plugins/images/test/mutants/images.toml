@@ -225,7 +225,7 @@ find = '''
               for (const add of adds) if (add.session === deleted.session) adds.delete(add);
 '''
 replace = ''
-catcher = { test = 'plugins/images/src/files.test.ts', title = 'stay gone when an add still at work outlives the delete, and a new session with that id keeps images again' }
+catcher = { test = 'plugins/images/src/files.test.ts', title = 'stay gone when an add still at work outlives the delete, and a new session keeps images' }
 
 [[mutant]]
 id = 'images: a damaged file is read as an image'

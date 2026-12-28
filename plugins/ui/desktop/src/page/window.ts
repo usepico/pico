@@ -6,7 +6,12 @@ import * as Schema from "effect/Schema";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import { PageContent } from "@usepico/page-build/page";
 import { Theme } from "@usepico/ui/client";
-import { type DeviceStore, type OpenRequest, shownTabs } from "@usepico/ui-page/front-end";
+import {
+  DraftsLive,
+  type DeviceStore,
+  type OpenRequest,
+  shownTabs,
+} from "@usepico/ui-page/front-end";
 import { registerColors, showTheme, writeTokens } from "@usepico/ui-page/theme";
 import { launchIn } from "../launch.ts";
 import { showLayout } from "./layout/spaces.ts";
@@ -38,7 +43,7 @@ export const launchWindow = ({
       Effect.map(Effect.all([Queue.unbounded<OpenRequest>(), shownTabs]), ([requests, tabs]) =>
         Layer.mergeAll(
           BrowserHost.mount(Shell, {}, root),
-          Layer.effectDiscard(showLayout(layout, requests, tabs, root)),
+          Layer.effectDiscard(Effect.provide(showLayout(layout, requests, tabs, root), DraftsLive)),
           Layer.effectDiscard(showTheme(document.documentElement, written)),
         ).pipe(
           Layer.provide(

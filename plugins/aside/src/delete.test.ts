@@ -8,16 +8,11 @@ import { TranscriptApi } from "@usepico/transcript/api";
 import {
   afterA,
   ask,
-  asides,
-  create,
-  type Kit,
   readAll,
   S1,
   settle,
   share,
   text,
-  untilRunEnds,
-  user,
   withExchange,
   withKernel,
 } from "../test/aside.ts";
@@ -27,19 +22,9 @@ const deleteS1 = Effect.gen(function* () {
   return yield* Actions.call(LoopApi.actions.delete, { session: S1 });
 });
 
-// S1 created again after a delete, sent B, and its run answered; returns that run's request.
-const recreatedRun = (kit: Kit) =>
-  Effect.gen(function* () {
-    yield* create();
-    yield* kit.send(2, "B");
-    const run = yield* kit.answer(text("reply to B"));
-    yield* untilRunEnds(S1, 1);
-    return run;
-  });
-
 describe("pico/aside and pico/loop/delete", () => {
   it.effect(
-    "stops an ask and a share waiting on the model when the session is deleted, so a session created again with its id gets no aside and no notice",
+    "stops an ask and a share waiting on the model when the session is deleted, so the session's id has no aside and no notice afterwards",
     () =>
       withKernel((kit) =>
         Effect.gen(function* () {
@@ -49,18 +34,13 @@ describe("pico/aside and pico/loop/delete", () => {
           const sharing = yield* Effect.forkChild(share(thread));
           const shareHeld = yield* kit.next;
           expect(yield* deleteS1).toStrictEqual({ _tag: "Deleted" });
-          yield* create();
           yield* kit.reply(askHeld, text("old private answer"));
           yield* kit.reply(shareHeld, text("old private context"));
           expect(yield* Effect.all([Fiber.join(asking), Fiber.join(sharing)])).toStrictEqual([
             { _tag: "NoSession" },
             { _tag: "NoSession" },
           ]);
-          yield* kit.send(2, "B");
-          const run = yield* kit.answer(text("reply to B"));
-          expect(run.messages).toStrictEqual([user("B")]);
-          yield* untilRunEnds(S1, 1);
-          expect(asides(yield* readAll(S1))).toStrictEqual([]);
+          expect(yield* readAll(S1)).toStrictEqual([]);
         }),
       ),
   );
@@ -78,8 +58,7 @@ describe("pico/aside and pico/loop/delete", () => {
             const output = yield* Deferred.await(during ?? (yield* Effect.die("no hook ran")));
             expect(output).toStrictEqual({ _tag: "NoSession" });
             expect(kit.seen).toHaveLength(before);
-            expect(yield* recreatedRun(kit)).toMatchObject({ messages: [user("B")] });
-            expect(asides(yield* readAll(S1))).toStrictEqual([]);
+            expect(yield* readAll(S1)).toStrictEqual([]);
           }),
         {
           onDeleted: (kit) =>

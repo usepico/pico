@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import { matchQuery, spansOf, type Term, termsOf } from "@usepico/fts/words";
 import { type Hit, type HistoryApi, searchLimit } from "./api.ts";
-import { forgetDeleted, forgetReplaced } from "./forget.ts";
+import { forgetDeleted } from "./forget.ts";
 import { searchText } from "./model-text.ts";
 import { snippetOf } from "./snippet.ts";
 import type { Filter, Message, Store } from "./store.ts";
@@ -57,17 +57,7 @@ export const search =
       };
       if (terms.length > 0) yield* forgetDeleted(store);
       const find = store.search(matchQuery(terms), scope, { order, limit, offset });
-      let found = terms.length === 0 ? { rows: [], total: 0 } : yield* find;
-      const forgetHits = Effect.suspend(() =>
-        Effect.map(
-          Effect.forEach(new Set(found.rows.map(({ session }) => session)), (session) =>
-            forgetReplaced(store, session),
-          ),
-          (forgot) => forgot.includes(true),
-        ),
-      );
-      while (yield* forgetHits) found = yield* find;
-      const { rows, total } = found;
+      const { rows, total } = terms.length === 0 ? { rows: [], total: 0 } : yield* find;
       const matched = rows.map((message) => ({ message, hit: hitOf(message, terms, zone) }));
       const hits = matched.map(({ hit }) => hit);
       return {

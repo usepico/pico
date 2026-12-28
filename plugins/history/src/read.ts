@@ -6,7 +6,6 @@ import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { type HistoryApi, readLimit, window as windowSize } from "./api.ts";
 import { readText, type ReadShown } from "./model-text.ts";
-import { forgetReplaced } from "./forget.ts";
 import { filterOf, shownMessage } from "./search.ts";
 import type { Filter, Message, Store } from "./store.ts";
 
@@ -67,7 +66,6 @@ export const read =
       if (!isSessionId(session))
         return yield* ActionFailed.failed(`no session has the id ${session}`);
       const input: ReadInput = { ...rest, session };
-      yield* forgetReplaced(store, session);
       const found = yield* Actions.call(TranscriptApi.actions.session, { session });
       if (found === null) return yield* ActionFailed.failed(`no session has the id ${session}`);
       const zone = yield* Effect.sync(DateTime.zoneMakeLocal);

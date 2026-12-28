@@ -80,40 +80,35 @@ describe("the files of pico/fetch", { timeout: 30_000 }, () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "stay gone when a download still under way outlives the delete, and a new session with that id keeps files again",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const answer = Promise.withResolvers<Response>();
-        const { at, requests } = yield* site({
-          "/slow": () => answer.promise,
-          "/a.txt": typed("text/plain", "one"),
-        });
-        const { result } = yield* withFetch(
-          dir,
-          Effect.gen(function* () {
-            yield* create(S1);
-            const late = yield* Effect.forkChild(failureOf(textOf(`${at}/slow`)));
-            yield* until(
-              Effect.sync(() => requests.length),
-              (count) => count === 1,
-            );
-            yield* remove(S1);
-            answer.resolve(new Response("late"));
-            const failure = yield* Fiber.join(late);
-            const left = yield* kept(dir);
-            yield* create(S1);
-            yield* textOf(`${at}/a.txt`);
-            return { failure, left, again: (yield* kept(dir)).length };
-          }),
-        );
-        expect(result).toStrictEqual({
-          failure: `${at}/slow cannot be read: its session was deleted.`,
-          left: [],
-          again: 1,
-        });
-      }).pipe(Effect.scoped),
+  it.effect("stay gone when a download still under way outlives the delete", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const answer = Promise.withResolvers<Response>();
+      const { at, requests } = yield* site({
+        "/slow": () => answer.promise,
+        "/a.txt": typed("text/plain", "one"),
+      });
+      const { result } = yield* withFetch(
+        dir,
+        Effect.gen(function* () {
+          yield* create(S1);
+          const late = yield* Effect.forkChild(failureOf(textOf(`${at}/slow`)));
+          yield* until(
+            Effect.sync(() => requests.length),
+            (count) => count === 1,
+          );
+          yield* remove(S1);
+          answer.resolve(new Response("late"));
+          const failure = yield* Fiber.join(late);
+          const left = yield* kept(dir);
+          return { failure, left };
+        }),
+      );
+      expect(result).toStrictEqual({
+        failure: `${at}/slow cannot be read: its session was deleted.`,
+        left: [],
+      });
+    }).pipe(Effect.scoped),
   );
 
   it.effect("are not left by a read that is interrupted, and its converter is killed", () =>

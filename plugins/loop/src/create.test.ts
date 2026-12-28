@@ -48,4 +48,23 @@ describe("create", () => {
         });
       }).pipe(Effect.scoped),
   );
+
+  it.effect("answers Deleted, writing no model entry, for the id of a deleted session", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        models,
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          yield* Actions.call(TranscriptApi.actions.delete, { session: S1 });
+          return {
+            again: yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: gpt5 }),
+            entries: yield* readAll(S1),
+            session: yield* Actions.call(TranscriptApi.actions.session, { session: S1 }),
+          };
+        }),
+      );
+      expect(seen).toStrictEqual({ again: { _tag: "Deleted" }, entries: [], session: null });
+    }).pipe(Effect.scoped),
+  );
 });

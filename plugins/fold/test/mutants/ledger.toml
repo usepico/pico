@@ -159,8 +159,10 @@ catcher = { test = 'plugins/fold/src/read.test.ts', title = 'read a version with
 [[mutant]]
 id = 'ledger: a deleted session keeps its versions'
 file = 'plugins/fold/src/index.ts'
-find = 'Effect.as(store.drop(deleted.session), deleted)'
-replace = 'Effect.succeed(deleted)'
+find = '''
+              store.drop(deleted.session),
+'''
+replace = 'Effect.void,'
 catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'has its ledger versions removed' }
 
 [[mutant]]
@@ -262,18 +264,11 @@ replace = '/^[^\n\v\f\r\u0085]+$/u'
 catcher = { test = 'plugins/fold/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
 
 [[mutant]]
-id = 'ledger: a version of a session with no entries reads'
+id = 'ledger: a version of a deleted session reads'
 file = 'plugins/fold/src/index.ts'
-find = 'found.anchor < (first?.seq ?? Number.POSITIVE_INFINITY)'
-replace = 'found.anchor < (first?.seq ?? 0)'
+find = 'found === undefined || live === null'
+replace = 'found === undefined'
 catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'reads as not found when the start-up sweep fails' }
-
-[[mutant]]
-id = 'ledger: a version older than the session reads'
-file = 'plugins/fold/src/index.ts'
-find = 'found.anchor < (first?.seq ?? Number.POSITIVE_INFINITY)'
-replace = 'first === undefined'
-catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'reads as not found in a session created since under the same id' }
 
 [[mutant]]
 id = 'ledger: the start-up sweep drops versions written after it began'
@@ -313,16 +308,9 @@ catcher = { test = 'plugins/fold/src/search.test.ts', title = 'puts the version 
 [[mutant]]
 id = 'ledger: search finds versions of deleted sessions'
 file = 'plugins/fold/src/search.ts'
-find = '(each) => forgetReplaced(store, each)'
+find = '(each) => forgetGone(store, each)'
 replace = '() => Effect.void'
 catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'finds none of its versions when the start-up sweep fails' }
-
-[[mutant]]
-id = 'ledger: search drops every version of a session anchored before through'
-file = 'plugins/fold/src/store.ts'
-find = 'sql`anchor < ${before}`'
-replace = 'sql.literal("1")'
-catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'finds only the versions of a session created since under the same id' }
 
 [[mutant]]
 id = 'ledger: a drop leaves the words of the versions in the index'
@@ -381,13 +369,9 @@ catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every reques
 [[mutant]]
 id = "ledger: a version of another session is read against the reader's session"
 file = 'plugins/fold/src/index.ts'
-find = '''
-session: found.session,
-                      limit: 1,'''
-replace = '''
-session,
-                      limit: 1,'''
-catcher = { test = 'plugins/fold/src/read.test.ts', title = 'read a version without a body as its key and summary, a version of a session created before' }
+find = 'actions.session, { session: found.session }'
+replace = 'actions.session, { session }'
+catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'reads as not found when the start-up sweep fails' }
 
 [[mutant]]
 id = "ledger: a version of the reader's session names it"
@@ -402,13 +386,6 @@ file = 'plugins/fold/src/ledger-rule.ts'
 find = " ledger_search searches every session's entries as of that session's latest request, including those its notice left out."
 replace = ''
 catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every request after a write with each key' }
-
-[[mutant]]
-id = 'ledger: search drops every version of a session that a matched version belongs to'
-file = 'plugins/fold/src/forget.ts'
-find = 'yield* store.dropBefore(session, through, entries[0]?.seq);'
-replace = 'yield* store.dropBefore(session, through, undefined);'
-catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'finds only the versions of a session created since under the same id' }
 
 [[mutant]]
 id = 'ledger: search leaves out the body mark'
@@ -620,3 +597,17 @@ file = 'plugins/fold/src/api.ts'
 find = 'Schema.Int.check(Schema.isBetween({ minimum, maximum }))'
 replace = 'Schema.Number.check(Schema.isBetween({ minimum, maximum }))'
 catcher = { test = 'plugins/fold/src/search.test.ts', title = 'refuses as invalid a limit below 1 or above 50' }
+
+[[mutant]]
+id = "ledger: a write while the session is being deleted keeps its text"
+file = 'plugins/fold/src/index.ts'
+find = 'last === null || deleting.has(session)'
+replace = 'last === null'
+catcher = { test = 'plugins/fold/src/deleted.test.ts', title = "is refused, so its text is not kept until the next start" }
+
+[[mutant]]
+id = "ledger: a write whose read of the transcript outlasts the start of a delete keeps its text"
+file = 'plugins/fold/src/index.ts'
+find = 'last === null || deleting.has(session)'
+replace = 'last === null'
+catcher = { test = 'plugins/fold/src/deleted.test.ts', title = "is refused when it passed its check of the session before the delete began and its read of the transcript ends after the deleted handler ran, so its text is not kept" }

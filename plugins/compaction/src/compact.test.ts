@@ -295,7 +295,7 @@ describe("deleting a session", () => {
   const deleting = Deferred.makeUnsafe<void>();
   const deleted = Deferred.makeUnsafe<void>();
   it.effect(
-    "while a compact that started during the delete runs, keeps its summary out of the session created again with the same id, and the compact answers Dropped Deleted",
+    "while a compact that started during the delete runs, writes its summary nowhere, and the compact answers Dropped Deleted",
     () =>
       withKernel(
         (kit) =>
@@ -310,7 +310,6 @@ describe("deleting a session", () => {
             const summary = yield* requestOf(kit, compacting);
             yield* Deferred.succeed(deleted, undefined);
             expect(yield* Fiber.join(deletion)).toStrictEqual({ _tag: "Deleted" });
-            expect(yield* create()).toStrictEqual({ _tag: "Created" });
             yield* kit.reply(summary, text("SUMMARY-1"));
             expect(yield* Fiber.join(compacting)).toStrictEqual({
               _tag: "Dropped",

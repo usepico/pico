@@ -15,12 +15,10 @@ export const forgetDeleted = (store: Store) =>
     );
   });
 
-// Versions anchored before the session's oldest entry belong to a deleted session whose id a new one
-// took; a version written after newest may belong to the new one.
-export const forgetReplaced = (store: Store, session: SessionId) =>
+// Drops the versions of a session pico/transcript no longer has, so a search finds none of them
+// when the start-up sweep failed.
+export const forgetGone = (store: Store, session: SessionId) =>
   Effect.gen(function* () {
-    const through = yield* store.newest(session);
-    if (through === undefined) return;
-    const { entries } = yield* Actions.call(TranscriptApi.actions.read, { session, limit: 1 });
-    yield* store.dropBefore(session, through, entries[0]?.seq);
+    if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
+      yield* store.drop(session);
   });

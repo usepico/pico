@@ -9,6 +9,7 @@ import * as BrowserHost from "effect/ui/html/BrowserHost";
 import type { PageContent } from "@usepico/page-build/page";
 import { Theme } from "@usepico/ui/client";
 import {
+  DraftsLive,
   type DeviceStore,
   DraftStore,
   type ImportEntry,
@@ -198,14 +199,17 @@ const front = (
           const mounts = Layer.mergeAll(
             BrowserHost.mount(Status, {}, elementById("status")),
             Layer.effectDiscard(
-              showStack(
-                {
-                  bar: elementById("bar"),
-                  pages: elementById("pages"),
-                  pair: () => runFork(leave),
-                },
-                requests,
-                tabs,
+              Effect.provide(
+                showStack(
+                  {
+                    bar: elementById("bar"),
+                    pages: elementById("pages"),
+                    pair: () => runFork(leave),
+                  },
+                  requests,
+                  tabs,
+                ),
+                DraftsLive,
               ),
             ),
             Layer.effectDiscard(showTheme(document.documentElement, written)),

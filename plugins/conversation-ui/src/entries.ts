@@ -24,8 +24,6 @@ const followed = (session: SessionId, after: Seq) =>
 
 // Each item costs a client on a phone network one round trip, so the stored entries go out in pages
 // read at once, and those committed while an item was on its way go out together in the next.
-// follow holds on to the session it starts on. The pages come after it and end at a seq from before
-// it, so once the session is replaced they are empty: seqs are never used again.
 export const outline = ({
   session,
   after: held = Seq.make(0),

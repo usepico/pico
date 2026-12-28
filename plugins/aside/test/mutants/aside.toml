@@ -249,12 +249,12 @@ id = 'aside: a delete leaves the asks and shares of the session running'
 file = 'plugins/aside/src/index.ts'
 find = '(deleted) => Effect.as(work.stop(deleted.session), deleted),'
 replace = '(deleted) => Effect.succeed(deleted),'
-catcher = { test = 'plugins/aside/src/delete.test.ts', title = 'stops an ask and a share waiting on the model when the session is deleted, so a session created again with its id gets no aside and no notice' }
+catcher = { test = 'plugins/aside/src/delete.test.ts', title = "answers NoSession, calling no model, for an ask that starts while the delete runs its cleanup" }
 
 [[mutant]]
 id = 'aside: an ask that starts while a delete runs its cleanup reads the deleted session'
 file = 'plugins/aside/src/session-work.ts'
-find = 'if (origin !== undefined) deleted.add(origin);'
+find = 'deleted.add(session);'
 replace = ''
 catcher = { test = 'plugins/aside/src/delete.test.ts', title = 'answers NoSession, calling no model, for an ask that starts while the delete runs its cleanup' }
 
@@ -310,14 +310,14 @@ id = 'aside: a stopped ask fails instead of answering NoSession'
 file = 'plugins/aside/src/session-work.ts'
 find = 'if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) return noSession;'
 replace = ''
-catcher = { test = 'plugins/aside/src/delete.test.ts', title = 'stops an ask and a share waiting on the model when the session is deleted, so a session created again with its id gets no aside and no notice' }
+catcher = { test = 'plugins/aside/src/delete.test.ts', title = "stops an ask and a share waiting on the model when the session is deleted, so the session's id has no aside and no notice afterwards" }
 
 [[mutant]]
 id = 'aside: an ask or share leaves the session work set when it starts'
 file = 'plugins/aside/src/session-work.ts'
 find = '      fibers.add(fiber);'
 replace = ''
-catcher = { test = 'plugins/aside/src/delete.test.ts', title = 'stops an ask and a share waiting on the model when the session is deleted, so a session created again with its id gets no aside and no notice' }
+catcher = { test = 'plugins/aside/src/delete.test.ts', title = "returns from the delete only after an ask it stops leaves a call that cannot be interrupted" }
 
 [[mutant]]
 id = 'aside: the request is sent for another purpose'

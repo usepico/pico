@@ -147,13 +147,10 @@ const store = (sql: SqlClient.SqlClient) => {
       );
     },
     drop: (session: SessionId) => remove(sql`session = ${session}`, sql`session = ${session}`),
-    newest: (session?: SessionId) =>
+    newest: () =>
       Effect.orDie(
         Effect.map(
-          sql<{ readonly id: VersionId | null }>`
-            SELECT max(id) AS id FROM ledger_versions
-            ${session === undefined ? sql.literal("") : sql`WHERE session = ${session}`}
-          `,
+          sql<{ readonly id: VersionId | null }>`SELECT max(id) AS id FROM ledger_versions`,
           ([row]) => row?.id ?? undefined,
         ),
       ),
@@ -161,10 +158,6 @@ const store = (sql: SqlClient.SqlClient) => {
       remove(
         sql`id <= ${through ?? 0} AND session NOT IN ${sql.in(live)}`,
         sql`session NOT IN ${sql.in(live)}`,
-      ),
-    dropBefore: (session: SessionId, through: VersionId, before: Seq | undefined) =>
-      remove(
-        sql`session = ${session} AND id <= ${through} AND ${before === undefined ? sql.literal("1") : sql`anchor < ${before}`}`,
       ),
     matched: (match: string) =>
       Effect.orDie(

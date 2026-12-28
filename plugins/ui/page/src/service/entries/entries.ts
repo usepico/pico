@@ -120,10 +120,7 @@ export const EntriesLive = (pico: string) =>
             yield* Effect.matchEffect(forget(sessions), {
               onSuccess: () =>
                 Effect.sync(() => {
-                  for (const session of sessions) {
-                    known.delete(session);
-                    unremoved.delete(session);
-                  }
+                  for (const session of sessions) known.delete(session);
                 }),
               // They stay known, so the next connection answers them again.
               onFailure: (error) => {
@@ -203,7 +200,10 @@ export const EntriesLive = (pico: string) =>
       // pico answers Deleted for a session it does not have yet, and a reader that got that never gets the
       // session, so each waits until the session was started.
       const copyOf = (session: SessionId) =>
-        Effect.andThen(drafts.started(session), RcMap.get(copies, session));
+        Effect.andThen(
+          drafts.started(session),
+          Effect.flatMap(drafts.head(session), (head) => RcMap.get(copies, head)),
+        );
 
       return Entries.of({
         of: (session) =>

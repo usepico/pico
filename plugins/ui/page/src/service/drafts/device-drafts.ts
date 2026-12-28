@@ -76,6 +76,13 @@ const over = (sql: SqlClient.SqlClient, pico: string) => ({
           VALUES (${pico}, ${draft.session}, ${encodeDraft(discarded ? { ...draft, discarded } : draft)})
           ON CONFLICT (pico, session) DO UPDATE SET draft = excluded.draft
         `,
+  // Moves the stored draft of from, and with it its images, to the session of the draft that is given and
+  // stores that draft there; answers the row it changed, none when the database did not hold from.
+  move: (from: SessionId, draft: Draft) => sql`
+    UPDATE device_drafts SET session = ${draft.session}, draft = ${encodeDraft(draft)}
+    WHERE pico = ${pico} AND session = ${from}
+    RETURNING session
+  `,
   // The page that goes adds an image again that a write under way may have added.
   addImage: (session: SessionId, image: DraftImageId, type: string, bytes: Uint8Array) => sql`
     INSERT INTO device_draft_images (pico, session, image, type, bytes)

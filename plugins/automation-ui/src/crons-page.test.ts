@@ -89,8 +89,8 @@ describe("the switch for the crons on the page of an automation", () => {
 
   it.effect("follows a change that another window made, without a reload", () =>
     Effect.gen(function* () {
-      const { pages, pico } = yield* open(on, 2);
-      yield* pages[0]?.toggle(switchOf(pages[0]));
+      const { pages, page, pico } = yield* open(on, 2);
+      yield* page.toggle(switchOf(page));
       yield* pico.overview(overviewOf(off) as never);
       yield* wait("1 second");
       expect(pages.map((each) => switchOf(each)?.checked)).toStrictEqual([false, false]);

@@ -160,7 +160,6 @@ export const AutomationView = Html.component({
           Option.isSome(registered) &&
             Option.isSome(overview) &&
             schedule(h, {
-              automation,
               overview: overview.value,
               now: model.now,
               connected: isConnected(link),

@@ -248,7 +248,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* settled(rowsOf(window), (rows) => rows.length === 0);
         yield* inTree("Undo");
         yield* settled(rowsOf(window), (rows) => rows.length === 1);
-        yield* openDraft(window, "a draft");
+        yield* promise(() =>
+          window.page
+            .getByRole("navigation", { name: "Sessions" })
+            .locator("li > button:first-child")
+            .click(),
+        );
         yield* showsDraft(window, ["a draft", "Select model", "Choose a workspace", 0]);
         expect(yield* workspacesOf(home.home)).toStrictEqual([]);
       }).pipe(Effect.scoped),

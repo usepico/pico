@@ -1126,3 +1126,17 @@ replace = '''
   cursor: not-allowed;
 '''
 catcher = { test = 'plugins/ui/desktop/src/stop.large.test.ts', harness = 'vitest-large', title = 'shows Stopping as quiet and not pressable until pico answers the interrupt, and asks once' }
+
+[[mutant]]
+id = 'composer-ui: Stop watches the first session of the page'
+file = 'plugins/composer-ui/src/ui/stopping.ts'
+find = 'Entries.useSync((entries) => entries.of(session))).pipe('
+replace = 'Entries.useSync((entries) => entries.of("01KDVDNA006WS0A7AS7VS1T41" as never))).pipe('
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'shows Stop only in the composer of the session with the run, and stops that session alone' }
+
+[[mutant]]
+id = 'composer-ui: Stop watches the second session of the page'
+file = 'plugins/composer-ui/src/ui/stopping.ts'
+find = 'Entries.useSync((entries) => entries.of(session))).pipe('
+replace = 'Entries.useSync((entries) => entries.of("01KDVDNA006WS0A7AS7VS1T42" as never))).pipe('
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'follows the session it is given: Send for one without a run, Stop for the one with' }

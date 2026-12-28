@@ -232,6 +232,7 @@ describe("the Stop button", () => {
   it.effect("stops the session the run belongs to, whatever id the composer was given", () =>
     Effect.gen(function* () {
       const daemon = yield* daemonDouble;
+      yield* daemon.move(s1, s2);
       const { element } = yield* show(daemon, s1);
       yield* daemon.record({ session: s2, id: "run-start", text: "" }, "run-start");
       yield* until(() => nameOf(element) === "Stop");
@@ -239,6 +240,41 @@ describe("the Stop button", () => {
       yield* until(() => daemon.interrupted.length === 1);
       expect(daemon.interrupted).toStrictEqual([s2]);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "shows Stop only in the composer of the session with the run, and stops that session alone",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const { show: open } = yield* openWindow(daemon);
+        const first = yield* open(s1);
+        const second = yield* open(s2);
+        yield* mark(daemon, "run-start");
+        yield* until(() => nameOf(first.element) === "Stop");
+        yield* settled(() => nameOf(second.element) !== "Send");
+        expect(nameOf(second.element)).toBe("Send");
+        press(sendButton(first.element), 1);
+        yield* until(() => daemon.interrupted.length === 1);
+        yield* settled(() => daemon.interrupted.length > 1);
+        expect(daemon.interrupted).toStrictEqual([s1]);
+        expect(nameOf(second.element)).toBe("Send");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "follows the session it is given: Send for one without a run, Stop for the one with",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const { element, switchTo } = yield* show(daemon, s1);
+        yield* mark(daemon, "run-start");
+        yield* until(() => nameOf(element) === "Stop");
+        switchTo(s2);
+        yield* until(() => nameOf(element) === "Send");
+        switchTo(s1);
+        yield* until(() => nameOf(element) === "Stop");
+      }).pipe(Effect.scoped),
   );
 
   it.effect("stops the session it was clicked in when the composer is given another at once", () =>

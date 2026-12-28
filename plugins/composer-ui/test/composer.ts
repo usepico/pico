@@ -52,23 +52,34 @@ const Root = Html.component({
 });
 
 export const daemonDouble = Effect.gen(function* () {
-  const held = yield* SubscriptionRef.make<ReadonlyArray<Entry>>([]);
+  const lists = new Map<SessionId, SubscriptionRef.SubscriptionRef<ReadonlyArray<Entry>>>();
+  const moved = new Map<SessionId, SessionId>();
+  const listOf = Effect.fnUntraced(function* (session: SessionId) {
+    const id = moved.get(session) ?? session;
+    const known = lists.get(id);
+    if (known !== undefined) return known;
+    const made = yield* SubscriptionRef.make<ReadonlyArray<Entry>>([]);
+    lists.set(id, made);
+    return made;
+  });
   const ended = yield* Deferred.make<never, EntriesFailed>();
   const reads = { opened: 0, open: 0 };
   let recordings = 0;
   const { call, ...sends } = sendDouble();
   const record = ({ session, id, text }: Omit<SendInput, "images">, kind = "input") =>
-    SubscriptionRef.update(held, (entries) => [
-      ...entries,
-      Schema.decodeSync(Entry)({
-        seq: entries.length + 1,
-        session,
-        at: 0,
-        kind,
-        key: id,
-        data: { from: "pico/server", text },
-      }),
-    ]);
+    Effect.andThen(listOf(SessionId.make(session)), (held) =>
+      SubscriptionRef.update(held, (entries) => [
+        ...entries,
+        Schema.decodeSync(Entry)({
+          seq: entries.length + 1,
+          session,
+          at: 0,
+          kind,
+          key: id,
+          data: { from: "pico/server", text },
+        }),
+      ]),
+    );
   return {
     ...sends,
     daemon: Daemon.of({
@@ -80,10 +91,10 @@ export const daemonDouble = Effect.gen(function* () {
       subscribe: () => Stream.die("composer-ui follows no action"),
     }),
     entries: Entries.of({
-      of: () =>
+      of: (session) =>
         Stream.unwrap(
           Effect.acquireRelease(
-            Effect.sync(() => {
+            Effect.map(listOf(session), (held) => {
               reads.opened += 1;
               reads.open += 1;
               return SubscriptionRef.changes(held).pipe(
@@ -100,6 +111,9 @@ export const daemonDouble = Effect.gen(function* () {
     reads,
     // Adds the message to the session's entries, as an input unless kind says otherwise.
     record,
+    // Makes the entries of the session read as the entries of the other one, as the real Entries
+    // follows a draft that became a session through its head.
+    move: (from: SessionId, to: SessionId) => Effect.sync(() => void moved.set(from, to)),
     // Records the next message sent before its answer, whatever that is.
     recordNext: Effect.sync(() => void (recordings = 1)),
     // Ends the session's entries.

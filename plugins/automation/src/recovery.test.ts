@@ -65,9 +65,9 @@ describe("an execution that could not be saved for a moment", () => {
   for (const [what, writes] of Object.entries(outages))
     it.effect(`goes on once it can save ${what}, and warns once`, () =>
       Effect.gen(function* () {
-        const { pico, sql, quiet, now, moveTo, untilAsleep } = yield* world();
+        const { pico, sql, quiet, now, moveTo } = yield* world();
         const { value, lines } = yield* logged(pico());
-        const { start, hold, release, until, execution, ended } = value;
+        const { start, hold, release, until, execution } = value;
         yield* hold("pack");
         yield* start(nth(1), "acme/ci/relay", { name: "a" });
         yield* until("pack starts");
@@ -79,9 +79,13 @@ describe("an execution that could not be saved for a moment", () => {
         const before = yield* execution(nth(1));
         yield* sql(accept);
         yield* moveTo(now() + 1000);
-        yield* untilAsleep;
-        yield* moveTo(now() + 60_000);
-        const after = yield* ended(nth(1));
+        const after = yield* Effect.repeat(
+          Effect.andThen(
+            Effect.suspend(() => moveTo(now() + 60_000)),
+            execution(nth(1)),
+          ),
+          { until: ({ ended }) => ended !== null },
+        );
         expect(before.status).toBe("running");
         const waiting = lines.filter(({ text }) => text.includes("database"));
         expect(waiting.map(({ level }) => level)).toContain("Warn");

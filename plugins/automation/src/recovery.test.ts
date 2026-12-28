@@ -65,7 +65,7 @@ describe("an execution that could not be saved for a moment", () => {
   for (const [what, writes] of Object.entries(outages))
     it.effect(`goes on once it can save ${what}, and warns once`, () =>
       Effect.gen(function* () {
-        const { pico, sql, quiet, now, moveTo } = yield* world();
+        const { pico, sql, quiet, now, moveTo, untilAsleep } = yield* world();
         const { value, lines } = yield* logged(pico());
         const { start, hold, release, until, execution, ended } = value;
         yield* hold("pack");
@@ -79,7 +79,7 @@ describe("an execution that could not be saved for a moment", () => {
         const before = yield* execution(nth(1));
         yield* sql(accept);
         yield* moveTo(now() + 1000);
-        yield* quiet;
+        yield* untilAsleep;
         yield* moveTo(now() + 60_000);
         const after = yield* ended(nth(1));
         expect(before.status).toBe("running");

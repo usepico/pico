@@ -309,6 +309,19 @@ export const booted = (
     return { call, subscribe };
   });
 
+const asleepIn = (dir: string, now: () => number, tick: Effect.Effect<void>) => {
+  const asleep: Effect.Effect<void> = Effect.flatMap(
+    Effect.suspend(() =>
+      queryIn(dir)(
+        `SELECT count(*) AS count FROM cluster_messages
+         WHERE entity_type = 'Workflow/-/DurableClock' AND json_extract(payload, '$.wakeUp') > ${now()}`,
+      ),
+    ),
+    ([row]) => (row?.["count"] === 0 ? Effect.andThen(tick, asleep) : Effect.void),
+  );
+  return asleep;
+};
+
 const waitFor = (tick: Effect.Effect<void>, holds: () => boolean): Effect.Effect<void> =>
   Effect.suspend(() => (holds() ? Effect.void : Effect.andThen(tick, waitFor(tick, holds))));
 
@@ -336,6 +349,15 @@ export const world = (from = newYear) =>
       // Answers once the state holds: wait on what has to have happened, such as the items a reader
       // was given, and use quiet only for what should not happen.
       waitFor: (holds: () => boolean): Effect.Effect<void> => waitFor(tick, holds),
+      // Effect wakes a body's sleep from the database, so sleeping() does not show it. A clock moved
+      // before the sleep is saved wakes it too late.
+      untilAsleep: asleepIn(dir, now, tick),
+      // Read before the call that makes the sleeps. The range keeps out the timers pico/automation
+      // keeps for itself and the long ones its calls set.
+      newSleeps: (from: number, to: number, count = 1): Effect.Effect<void> => {
+        const idle = sleeping(from, to);
+        return waitFor(tick, () => sleeping(from, to) >= idle + count);
+      },
       sql: sqlIn(dir),
       query: queryIn(dir),
       rows: rowsIn(dir),

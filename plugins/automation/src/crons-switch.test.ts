@@ -205,11 +205,11 @@ describe("the switch of the crons", () => {
   it.effect(
     "turned on starts its run at the due time and tells the overview, and turned off takes the next time away at once",
     () =>
-      scenario(({ jumpTo, quiet, pico, waitFor }) =>
+      scenario(({ jumpTo, pico, waitFor }) =>
         Effect.gen(function* () {
           const client = yield* pico({ crons: always(every), cronsOn: false });
           const overview = yield* client.reader("pico/automation/overview", {});
-          yield* quiet;
+          yield* waitFor(() => overview.items.length > 0);
           const latest = () =>
             (
               overview.items.at(-1) as ReadonlyArray<{

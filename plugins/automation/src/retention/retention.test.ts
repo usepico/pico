@@ -81,7 +81,7 @@ describe("an execution", () => {
           Effect.gen(function* () {
             for (const n of [1, 2]) {
               yield* start(nth(n), "acme/ci/talk", { name: `${n}` });
-              yield* its.quiet;
+              yield* its.untilAsleep;
               yield* sleepFor(its, 2 * minute);
               yield* ended(nth(n));
             }
@@ -192,16 +192,17 @@ describe("a run that deletes old executions", () => {
       const { start, ended, found, did } = client;
       yield* its.quiet;
       const before = (yield* its.query("SELECT id FROM executions")).map(({ id }) => id);
+      const pruneSleeps = its.newSleeps(20_000, 30_000);
       const pruning = yield* Effect.forkChild(
         client.call("pico/automation/prune", { olderThanDays: 90 }),
       );
-      yield* its.quiet;
+      yield* pruneSleeps;
       yield* its.moveTo(its.now() + 30_000);
       const id = idAt(its.now(), 42);
       yield* start(id, "acme/ci/linger", { sha: "head-of-a", days: 1 });
       const meanwhile = yield* found(nth(41));
       const outcome = yield* Fiber.join(pruning);
-      yield* its.quiet;
+      yield* its.untilAsleep;
       yield* sleepFor(its, 2 * day);
       yield* ended(id);
       const after = (yield* its.query("SELECT id FROM executions")).map(({ id }) => id);
@@ -510,10 +511,11 @@ describe("an execution whose idempotency key a deleted one had", () => {
       yield* ended(nth(1));
       yield* its.moveTo(due - 25_000);
       yield* its.quiet;
+      const slept = its.newSleeps(20_000, 30_000);
       const pruning = yield* Effect.forkChild(
         client.call("pico/automation/prune", { olderThanDays: 90 }),
       );
-      yield* its.quiet;
+      yield* slept;
       yield* its.moveTo(due + 1000);
       yield* its.quiet;
       const before = yield* list({});

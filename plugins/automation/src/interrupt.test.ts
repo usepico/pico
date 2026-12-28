@@ -175,15 +175,28 @@ describe("interrupt", () => {
     "an execution that waits for a sleeping child another one started leaves it asleep",
     () =>
       Effect.gen(function* () {
-        const { quiet, pico } = yield* world();
-        const { start, until, interrupt, ended, childOf } = yield* pico();
+        const { pico, quiet, tick, query, untilAsleep, now, moveTo } = yield* world();
+        const { start, until, interrupt, ended, childOf, execution } = yield* pico();
         yield* start(nth(1), "acme/ci/rest", { name: "30" });
         yield* until("lie-down ends");
+        yield* untilAsleep;
         yield* start(nth(2), "acme/ci/rest", { name: "30" });
-        yield* quiet;
+        yield* Effect.repeat(
+          Effect.andThen(
+            tick,
+            query(
+              `SELECT count(*) AS count FROM cluster_messages WHERE tag = 'parent' AND payload LIKE '%${nth(2)}%'`,
+            ),
+          ),
+          { until: ([row]) => row?.["count"] === 1 },
+        );
         yield* interrupt(nth(2));
         expect((yield* ended(nth(2))).status).toBe("interrupted");
-        expect((yield* ended(yield* childOf(nth(1)))).status).toBe("succeeded");
+        const child = yield* childOf(nth(1));
+        yield* quiet;
+        expect((yield* execution(child)).status).toBe("running");
+        yield* moveTo(now() + 30_000);
+        expect((yield* ended(child)).status).toBe("succeeded");
         expect((yield* ended(nth(1))).status).toBe("succeeded");
       }).pipe(Effect.scoped),
   );

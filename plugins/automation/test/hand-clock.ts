@@ -39,5 +39,11 @@ export const handClock = (from: number) => {
         { discard: true },
       );
     });
-  return { clock, moveTo, now: () => millis, sleeping: () => sleeps.size };
+  return {
+    clock,
+    moveTo,
+    now: () => millis,
+    sleeping: (from = 0, to = Infinity) =>
+      [...sleeps].filter(({ at }) => at - millis >= from && at - millis <= to).length,
+  };
 };

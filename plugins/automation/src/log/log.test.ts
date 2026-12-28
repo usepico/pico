@@ -19,11 +19,11 @@ describe("what an execution logs", () => {
     "is kept once in its order, with its time and its step, also when the body runs again after a sleep",
     () =>
       Effect.gen(function* () {
-        const { pico, now, moveTo, quiet } = yield* world();
+        const { pico, now, moveTo, untilAsleep } = yield* world();
         const from = now();
         const client = yield* pico();
         yield* client.start(nth(1), "acme/ci/talk", { name: "a" });
-        yield* quiet;
+        yield* untilAsleep;
         const asleep = yield* said(client, nth(1));
         yield* moveTo(from + 120_000);
         yield* client.ended(nth(1));
@@ -37,11 +37,11 @@ describe("what an execution logs", () => {
 
   it.effect("is kept once when pico starts again during a sleep", () =>
     Effect.gen(function* () {
-      const { pico, now, moveTo, quiet } = yield* world();
+      const { pico, now, moveTo, untilAsleep } = yield* world();
       yield* Effect.gen(function* () {
         const client = yield* pico();
         yield* client.start(nth(1), "acme/ci/talk", { name: "a" });
-        yield* quiet;
+        yield* untilAsleep;
       }).pipe(Effect.scoped);
       const client = yield* pico();
       yield* moveTo(now() + 60_000);
@@ -101,16 +101,18 @@ describe("what an execution logs", () => {
 
   it.effect("has the lines of both runs of a step that a stop of pico cut", () =>
     Effect.gen(function* () {
-      const { pico, now, moveTo, quiet } = yield* world();
+      const { pico, now, moveTo, tick, untilAsleep } = yield* world();
       yield* Effect.gen(function* () {
-        const { hold, start } = yield* pico();
+        const { hold, start, linesOf } = yield* pico();
         yield* hold("speak");
         yield* start(nth(1), "acme/ci/talk", { name: "a" });
-        yield* quiet;
+        yield* Effect.repeat(Effect.andThen(tick, linesOf(nth(1))), {
+          until: ({ lines }) => lines.length === 2,
+        });
       }).pipe(Effect.scoped);
       const client = yield* pico();
       yield* client.release("speak");
-      yield* quiet;
+      yield* untilAsleep;
       yield* moveTo(now() + 60_000);
       yield* client.ended(nth(1));
       expect(yield* said(client, nth(1))).toEqual([talk[0], talk[1], talk[1], talk[2]]);
@@ -134,10 +136,10 @@ describe("what an execution logs", () => {
 
   it.effect("is read in pages after a seq", () =>
     Effect.gen(function* () {
-      const { pico, now, moveTo, quiet } = yield* world();
+      const { pico, now, moveTo, untilAsleep } = yield* world();
       const { start, ended, linesOf } = yield* pico();
       yield* start(nth(1), "acme/ci/talk", { name: "a" });
-      yield* quiet;
+      yield* untilAsleep;
       yield* moveTo(now() + 60_000);
       yield* ended(nth(1));
       const first = yield* linesOf(nth(1), { limit: 2 });
@@ -178,13 +180,13 @@ describe("an execution whose lines cannot be saved", () => {
 
   it.effect("ends as it would, and they are there once they can be saved", () =>
     Effect.gen(function* () {
-      const { pico, sql, now, moveTo, quiet } = yield* world();
+      const { pico, sql, now, moveTo, quiet, untilAsleep } = yield* world();
       const { value: client, lines } = yield* logged(pico());
       yield* sql(
         "CREATE TRIGGER full BEFORE INSERT ON log BEGIN SELECT RAISE(ABORT, 'disk full'); END",
       );
       yield* client.start(nth(1), "acme/ci/talk", { name: "a" });
-      yield* quiet;
+      yield* untilAsleep;
       yield* moveTo(now() + 60_000);
       const { status } = yield* client.ended(nth(1));
       const unsaved = yield* said(client, nth(1));
@@ -226,10 +228,10 @@ describe("an execution whose lines cannot be saved", () => {
 
   it.effect("has no line twice when its body runs again while they cannot be read", () =>
     Effect.gen(function* () {
-      const { pico, sql, now, moveTo, quiet } = yield* world();
+      const { pico, sql, now, moveTo, quiet, untilAsleep } = yield* world();
       const { value: client, lines } = yield* logged(pico());
       yield* client.start(nth(1), "acme/ci/talk", { name: "a" });
-      yield* quiet;
+      yield* untilAsleep;
       const asleep = yield* said(client, nth(1));
       yield* sql("ALTER TABLE log RENAME TO gone");
       yield* moveTo(now() + 60_000);
@@ -245,7 +247,7 @@ describe("an execution whose lines cannot be saved", () => {
 
   it.effect("has no line of pico/automation about its own database", () =>
     Effect.gen(function* () {
-      const { pico, sql, now, moveTo, quiet } = yield* world();
+      const { pico, sql, now, moveTo, quiet, untilAsleep } = yield* world();
       const { value: client, lines } = yield* logged(pico());
       yield* sql(
         "CREATE TRIGGER full BEFORE INSERT ON steps BEGIN SELECT RAISE(ABORT, 'disk full'); END",
@@ -254,7 +256,7 @@ describe("an execution whose lines cannot be saved", () => {
       yield* Effect.repeat(quiet, { until: () => lines.some(({ level }) => level === "Warn") });
       yield* sql("DROP TRIGGER full");
       yield* moveTo(now() + 1000);
-      yield* quiet;
+      yield* untilAsleep;
       yield* moveTo(now() + 60_000);
       yield* client.ended(nth(1));
       expect(yield* said(client, nth(1))).toEqual(talk);

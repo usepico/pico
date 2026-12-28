@@ -4,6 +4,8 @@ import * as Effect from "effect/Effect";
 import { ActionFailed, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { jobs } from "@usepico/jobs";
 import { LoopApi } from "@usepico/loop/api";
+import { runEnds, until } from "@usepico/loop/testing";
+import { called, said } from "@usepico/pi/testing";
 import { sessions } from "@usepico/sessions";
 import { type Profile } from "@usepico/profiles/api";
 import { SessionsApi } from "@usepico/sessions/api";
@@ -17,7 +19,9 @@ import {
   S1,
   S2,
   S3,
+  shellPlugin,
   tempDir,
+  toolResults,
   withKernel,
 } from "../test/profiles.ts";
 
@@ -26,6 +30,9 @@ const defined: ReadonlyArray<Profile> = [
   { name: "writer", allow: ["acme/notes/*"] },
   { name: "full" },
   { name: "quiet", off: [NotesApi.name] },
+  { name: "no-read", deny: ["acme/notes/read"] },
+  { name: "no-write", deny: ["acme/notes/write"] },
+  { name: "no-shell", deny: ["acme/shell/*"] },
 ];
 const kit = [notesPlugin, jobs, sessions];
 
@@ -58,14 +65,14 @@ const sessionsListed = Effect.map(Actions.call(TranscriptApi.actions.list, {}), 
   all.map(({ id }) => id),
 );
 
-const toolsOf = (session: typeof S1) =>
+const allToolsOf = (session: typeof S1) =>
   Effect.map(Actions.call(LoopApi.actions.render, { session }), (rendered) =>
-    "tools" in rendered
-      ? rendered.tools
-          .map(({ name }) => name)
-          .filter((name) => name.startsWith("notes_"))
-          .toSorted()
-      : ["no session"],
+    "tools" in rendered ? rendered.tools.map(({ name }) => name).toSorted() : ["no session"],
+  );
+
+const toolsOf = (session: typeof S1) =>
+  Effect.map(allToolsOf(session), (names) =>
+    names.filter((name) => name.startsWith("notes_") || name.startsWith("shell_")),
   );
 
 const childOf = (parent: typeof S1, id?: typeof S1) =>
@@ -187,44 +194,95 @@ describe("a child session started through pico/sessions", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("is limited by every profile above it, each to the tools it allows", () =>
-    Effect.gen(function* () {
-      const { result } = yield* withKernel(
-        yield* tempDir,
-        [],
-        [...defined, { name: "no-read", deny: ["acme/notes/read"] }],
-        kit,
-        Effect.gen(function* () {
-          yield* makeParent(S1);
-          yield* assign(S1, "writer");
-          yield* assign(S2, "no-read");
-          const child = yield* childOf(S1, S2);
-          const grandchild = yield* childOf(child);
-          return { child: yield* toolsOf(child), grandchild: yield* toolsOf(grandchild) };
-        }),
-      );
-      expect(result).toStrictEqual({ child: ["notes_write"], grandchild: ["notes_write"] });
-    }).pipe(Effect.scoped),
+  it.effect(
+    "is limited by every profile above it, each to the tools it allows: the grandparent, the child and the grandchild each leave out another tool",
+    () =>
+      Effect.gen(function* () {
+        const { result } = yield* withKernel(
+          yield* tempDir,
+          [],
+          defined,
+          [...kit, shellPlugin().definition],
+          Effect.gen(function* () {
+            yield* makeParent(S1);
+            yield* assign(S1, "no-read");
+            yield* assign(S2, "no-write");
+            yield* assign(S3, "no-shell");
+            const child = yield* childOf(S1, S2);
+            const grandchild = yield* childOf(child, S3);
+            return {
+              parent: yield* toolsOf(S1),
+              child: yield* toolsOf(child),
+              grandchild: yield* toolsOf(grandchild),
+            };
+          }),
+        );
+        expect(result).toStrictEqual({
+          parent: ["notes_write", "shell_run"],
+          child: ["shell_run"],
+          grandchild: [],
+        });
+      }).pipe(Effect.scoped),
   );
 
-  it.effect("turns off the plugins that any profile above it turns off", () =>
-    Effect.gen(function* () {
-      const { result } = yield* withKernel(
-        yield* tempDir,
-        [],
-        defined,
-        kit,
-        Effect.gen(function* () {
-          yield* makeParent(S1);
-          yield* assign(S1, "quiet");
-          yield* assign(S2, "full");
-          const child = yield* childOf(S1, S2);
-          return yield* Actions.call(LoopApi.actions["plugins-on"], { session: child });
-        }),
-      );
-      expect(result).not.toContain("acme/notes");
-      expect(result).toContain("pico/sessions");
-    }).pipe(Effect.scoped),
+  it.effect(
+    "turns off the plugins its parent's profile turns off and leaves out the tools its own profile denies, also after a restart",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const kitWithShell = [...kit, shellPlugin().definition];
+        const read = (child: typeof S1) =>
+          Effect.all({
+            tools: allToolsOf(child),
+            on: Actions.call(LoopApi.actions["plugins-on"], { session: child }),
+          });
+        const first = yield* withKernel(
+          dir,
+          [],
+          defined,
+          kitWithShell,
+          Effect.gen(function* () {
+            yield* makeParent(S1);
+            yield* assign(S1, "quiet");
+            yield* assign(S2, "no-shell");
+            return yield* read(yield* childOf(S1, S2));
+          }),
+        );
+        const again = yield* withKernel(dir, [], defined, kitWithShell, read(S2));
+        for (const { tools, on } of [first.result, again.result]) {
+          expect(tools).not.toContain("shell_run");
+          expect(tools.filter((name) => name.startsWith("notes_"))).toStrictEqual([]);
+          expect(tools).toContain("jobs");
+          expect(on).not.toContain("acme/notes");
+          expect(on).toContain("acme/shell");
+          expect(on).toContain("pico/sessions");
+        }
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "runs no action when its model calls a tool only the profile above it denies, though its own profile allows it",
+    () =>
+      Effect.gen(function* () {
+        const shell = shellPlugin();
+        const { result } = yield* withKernel(
+          yield* tempDir,
+          [[called("call_1", "shell_run", {})], [said("不行")]],
+          defined,
+          [...kit, shell.definition],
+          Effect.gen(function* () {
+            yield* makeParent(S1);
+            yield* assign(S1, "no-shell");
+            yield* assign(S2, "full");
+            const child = yield* childOf(S1, S2);
+            return yield* until(child, runEnds(1));
+          }),
+        );
+        expect(shell.ran()).toBe(0);
+        expect(toolResults(result)).toStrictEqual([
+          expect.objectContaining({ call: "call_1", failed: true }),
+        ]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect(
@@ -250,7 +308,7 @@ describe("a child session started through pico/sessions", () => {
           Effect.gen(function* () {
             yield* assign(S2, "full");
             const child = yield* childOf(S1, S2);
-            return { child: yield* profileOf(child), tools: yield* toolsOf(child) };
+            return { child: yield* profileOf(child), tools: yield* allToolsOf(child) };
           }),
         );
         expect(result).toStrictEqual({ child: "full", tools: [] });
@@ -366,7 +424,7 @@ describe("a child session started through pico/sessions", () => {
             yield* makeParent(S1);
             yield* assign(S1, "reader");
             yield* makeParent(S2);
-            yield* assign(S2, "writer");
+            yield* assign(S2, "no-read");
             yield* assign(S3, "full");
             yield* Effect.ignore(spawn(S1, S3));
             gated.open();
@@ -374,7 +432,7 @@ describe("a child session started through pico/sessions", () => {
             return { tools: yield* toolsOf(S3), own: yield* profileOf(S3) };
           }),
         );
-        expect(result).toStrictEqual({ tools: ["notes_read", "notes_write"], own: "full" });
+        expect(result).toStrictEqual({ tools: ["notes_write"], own: "full" });
       }).pipe(Effect.scoped),
   );
 

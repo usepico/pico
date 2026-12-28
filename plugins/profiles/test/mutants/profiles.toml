@@ -401,14 +401,14 @@ id = 'profiles: only the first profile above a session limits it'
 file = 'plugins/profiles/src/rules.ts'
 find = '.every((profile) => visible(profile, action))'
 replace = '.some((profile) => visible(profile, action))'
-catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "is limited by every profile above it, each to the tools it allows" }
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "is limited by every profile above it, each to the tools it allows: the grandparent, the child and the grandchild each leave out another tool" }
 
 [[mutant]]
 id = 'profiles: only the first profile turns plugins off'
 file = 'plugins/profiles/src/index.ts'
 find = 'defined.flatMap((profile) => profile.off ?? [])'
 replace = '(defined[0]?.off ?? [])'
-catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "turns off the plugins that any profile above it turns off" }
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "turns off the plugins its parent's profile turns off and leaves out the tools its own profile denies, also after a restart" }
 
 [[mutant]]
 id = 'profiles: only the own profile is checked for being defined'

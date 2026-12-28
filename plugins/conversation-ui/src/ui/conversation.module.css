@@ -33,20 +33,20 @@
   width: 100%;
   max-width: calc(720px + 48px);
   margin: 0 auto auto;
-  padding: 28px 24px;
+  padding: 28px max(24px, env(safe-area-inset-right)) 28px max(24px, env(safe-area-inset-left));
 }
 
 .status {
   max-width: calc(720px + 48px);
   margin: 28px auto auto;
-  padding: 0 24px;
+  padding: 0 max(24px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left));
   color: var(--muted-foreground);
 }
 
 .alert {
   max-width: calc(720px + 48px);
   margin: 28px auto auto;
-  padding: 0 24px;
+  padding: 0 max(24px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left));
   color: var(--destructive);
 }
 
@@ -112,7 +112,7 @@
   }
 
   .column {
-    padding-inline: 18px;
+    padding-inline: max(18px, env(safe-area-inset-left)) max(18px, env(safe-area-inset-right));
   }
 
   /* Messages are at the bottom, as on a phone the keyboard takes the middle. */

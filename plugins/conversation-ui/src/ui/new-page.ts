@@ -154,6 +154,7 @@ export const WorkspaceChoice = Html.component({
                           closeOnClick: true,
                         })
                         .children(
+                          icon(h, "folder", styles.itemIcon),
                           h.span.class(styles.itemLabel).children(name),
                           id === chosen?.id && icon(h, "check", styles.check),
                         ),
@@ -163,7 +164,10 @@ export const WorkspaceChoice = Html.component({
               parts
                 .item({ element: h.div.class(styles.item), value: newItem })
                 .on("keydown", escaped)
-                .children("New workspace…"),
+                .children(
+                  icon(h, "plus", styles.itemIcon),
+                  h.span.class(styles.itemLabel).children("New workspace…"),
+                ),
             ),
           ),
         ),

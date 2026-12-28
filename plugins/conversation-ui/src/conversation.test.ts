@@ -235,7 +235,15 @@ describe("the conversation", () => {
         expect(new Set([thinking, bash, read, edit, write, fetch, unknown]).size).toBe(7);
         expect(inherited).toStrictEqual([unknown, unknown]);
         expect(unknown).toContain("M14.7 6.3");
-        expect(bash).toContain("M12 19h8");
+        expect(
+          [
+            [bash, "M12 19h8"],
+            [read, "M10 9H8"],
+            [edit, "M21.174 6.812"],
+            [write, "M9 15h6"],
+            [fetch, "M2 12h20"],
+          ].map(([shape, mark]) => shape?.includes(mark ?? "")),
+        ).toStrictEqual([true, true, true, true, true]);
         const icons = [...element.querySelectorAll("button svg")];
         expect(icons.length).toBeGreaterThan(7);
         expect(icons.map((icon) => icon.getAttribute("aria-hidden"))).toStrictEqual(

@@ -30,7 +30,7 @@
   align-items: center;
   gap: 8px;
   height: 32px;
-  margin: 0 8px 8px;
+  margin: 0 max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left));
   padding: 0 9px;
   border: 0;
   border-radius: 8px;
@@ -52,7 +52,8 @@
 .groups {
   flex: 1;
   min-height: 0;
-  padding: 4px 8px 20px;
+  padding: 4px max(8px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom))
+    max(8px, env(safe-area-inset-left));
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
@@ -227,7 +228,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: 0 8px 8px;
+  margin: 0 max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
+    max(8px, env(safe-area-inset-left));
   padding: 4px 4px 4px 9px;
   border-radius: 8px;
   background: var(--field);

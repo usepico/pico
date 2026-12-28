@@ -59,12 +59,18 @@ const openPicker = (window: Window) =>
 
 const press = ({ page }: Window, key: string) => promise(() => page.keyboard.press(key));
 
+// The chip names the model in its accessible name and shows it, with the effort after a dot.
 const chipSays = (window: Window, name: string) =>
-  promise(() =>
-    window.page.getByRole("button", { name: `Model: ${name}`, exact: true }).waitFor({
-      timeout: 5_000,
-    }),
-  );
+  promise(async () => {
+    const chip = window.page.getByRole("button", { name: `Model: ${name}`, exact: true });
+    await chip.waitFor({ timeout: 5_000 });
+    expect(
+      await chip
+        .locator("span")
+        .first()
+        .evaluate((label) => [...label.childNodes].map((node) => node.textContent).join(" · ")),
+    ).toBe(name);
+  });
 
 const isActiveShown = ({ page }: Window) =>
   promise(() =>

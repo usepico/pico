@@ -9,7 +9,8 @@
   width: 100%;
   max-width: calc(720px + 48px);
   margin: 0 auto;
-  padding: 0 24px 18px;
+  padding: 0 max(24px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom))
+    max(24px, env(safe-area-inset-left));
 }
 
 .root *,
@@ -275,7 +276,8 @@
 
 @media (pointer: coarse) {
   .root {
-    padding: 0 10px 14px;
+    padding: 0 max(10px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
   }
 
   .field {

@@ -603,3 +603,10 @@ file = 'plugins/models-ui/src/ui/model-picker.ts'
 find = 'icon(h, "chevron-down"),'
 replace = ''
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'has a chevron, and a magnifier in the search field of the open picker, each hidden from assistive technology' }
+
+[[mutant]]
+id = 'models-ui: the chip shows no effort'
+file = 'plugins/models-ui/src/ui/model-picker.ts'
+find = 'current.model?.effort !== undefined &&'
+replace = 'false &&'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "shows the name and effort of the session's model, the same in a window opened while pico is stopped, and nothing while the device holds no model of the session" }

@@ -1231,3 +1231,12 @@ file = 'plugins/conversation-ui/src/ui/row-views.ts'
 find = 'toolIcons.get(data.name) ?? "wrench"'
 replace = 'Reflect.get(Object.fromEntries(toolIcons), data.name) ?? "wrench"'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "draws thinking and each tool with an icon of its own kind, wrench for a tool it does not know, and every icon hidden from assistive technology" }
+
+[[mutant]]
+id = 'conversation-ui: read and edit draw each other'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = '''  ["read", "file-text"],
+  ["edit", "pencil-line"],'''
+replace = '''  ["read", "pencil-line"],
+  ["edit", "file-text"],'''
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'draws thinking and each tool with an icon of its own kind, wrench for a tool it does not know, and every icon hidden from assistive technology' }

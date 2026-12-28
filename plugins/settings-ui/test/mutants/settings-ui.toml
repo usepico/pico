@@ -769,28 +769,28 @@ id = "settings-ui: a page without a list counts the drafts it holds, not the cou
 file = 'plugins/settings-ui/src/ui/shown.ts'
 find = 'held === 0 ? 0 : model.counted'
 replace = 'held'
-catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "count one change, not two, after a reload while pico is gone" }
+catcher = { test = 'plugins/settings-ui/src/tabs-count.test.ts', title = "count one change, not two, after a reload while pico is gone" }
 
 [[mutant]]
 id = "settings-ui: a page without a list keeps a count after it holds no change"
 file = 'plugins/settings-ui/src/ui/shown.ts'
 find = 'held === 0 ? 0 : model.counted'
 replace = 'model.counted'
-catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "clear the count with Discard while pico has not listed the settings" }
+catcher = { test = 'plugins/settings-ui/src/tabs-count.test.ts', title = "clear the count with Discard while pico has not listed the settings" }
 
 [[mutant]]
 id = "settings-ui: a tab that hears a restart begin keeps its old refused outcome"
 file = 'plugins/settings-ui/src/ui/transition/restart.ts'
 find = 'outcome: began ? calm(model.outcome) : model.outcome,'
 replace = 'outcome: model.outcome,'
-catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "are not told by an old refused save that a restart they gave up on failed" }
+catcher = { test = 'plugins/settings-ui/src/tabs-count.test.ts', title = "are not told by an old refused save that a restart they gave up on failed" }
 
 [[mutant]]
 id = "settings-ui: a Settings tab does not take over the count the other tab kept"
 file = 'plugins/settings-ui/src/ui/settings-page.ts'
 find = 'take($, { ...model, counted: count }, keepingOf($))'
 replace = 'take($, model, keepingOf($))'
-catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "take the count of another tab's change before pico has listed the settings" }
+catcher = { test = 'plugins/settings-ui/src/tabs-count.test.ts', title = "take the count of another tab's change before pico has listed the settings" }
 
 [[mutant]]
 id = "settings-ui: a typed back draft is counted as a change"
@@ -832,21 +832,21 @@ id = "settings-ui: a tab does not take up a restart another tab began"
 file = 'plugins/settings-ui/src/ui/transition/restart.ts'
 find = 'const began = restart !== "none" && model.restart === "none";'
 replace = 'const began = false;'
-catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "is offered in both tabs once a plugin is saved off, and one restart applies both, keeping the unsaved change of the tab that did not press it, until both say that pico is back" }
+catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "is offered in both tabs once a plugin is saved off, and one restart applies both, keeping the unsaved change of the tab that did not press it, until both say that pico is back" }
 
 [[mutant]]
 id = "settings-ui: a tab opened during a restart does not show it"
 file = 'plugins/settings-ui/src/ui/state.ts'
 find = 'restart: restart === "none" || restart === "failed" ? "none" : "restarting",'
 replace = 'restart: "none",'
-catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "is shown by a tab opened while it goes on" }
+catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "is shown by a tab opened while it goes on" }
 
 [[mutant]]
 id = "settings-ui: the Plugins tab hears nothing of the changes of another tab"
 file = 'plugins/settings-ui/src/ui/plugins-page.ts'
 find = 'Subscription.make("kept", kept),'
 replace = ''
-catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "is offered in both tabs once a plugin is saved off, and one restart applies both, keeping the unsaved change of the tab that did not press it, until both say that pico is back" }
+catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "is offered in both tabs once a plugin is saved off, and one restart applies both, keeping the unsaved change of the tab that did not press it, until both say that pico is back" }
 
 [[mutant]]
 id = "settings-ui: the search of a page has a name no tab can find it by"
@@ -874,21 +874,21 @@ id = "settings-ui: a tab waiting for a restart does not hear that it failed"
 file = 'plugins/settings-ui/src/ui/transition/restart.ts'
 find = 'if (restart === "failed")'
 replace = 'if (false)'
-catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "ends in the tab that did not press Restart pico as soon as the restart fails, and lets it save" }
+catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "ends in the tab that did not press Restart pico as soon as the restart fails, and lets it save" }
 
 [[mutant]]
 id = "settings-ui: a restart that failed is written as no restart"
 file = 'plugins/settings-ui/src/ui/transition/restart.ts'
 find = '? "failed"'
 replace = '? restartOf(next)'
-catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "ends in the tab that did not press Restart pico as soon as the restart fails, and lets it save" }
+catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "ends in the tab that did not press Restart pico as soon as the restart fails, and lets it save" }
 
 [[mutant]]
 id = "settings-ui: the count of a record follows only an update that changes the held changes"
 file = 'plugins/settings-ui/src/ui/commit.ts'
 find = 'if (changed || count !== model.counted) keeping.keep(changed ? held : null, count);'
 replace = 'if (changed) keeping.keep(held, count);'
-catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "recount a held change against the rows once pico lists them" }
+catcher = { test = 'plugins/settings-ui/src/tabs-count.test.ts', title = "recount a held change against the rows once pico lists them" }
 
 [[mutant]]
 id = "settings-ui: the Settings page does not count again under controls that arrive later"
@@ -916,4 +916,4 @@ id = "settings-ui: giving up on a pico that is away fails the restart in every t
 file = 'plugins/settings-ui/src/ui/transition/restart.ts'
 find = ' && next.outcome._tag === "Refused"'
 replace = ''
-catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "is not called a failure by the other tab when one gives up waiting while pico is away" }
+catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "is not called a failure by the other tab when one gives up waiting while pico is away" }

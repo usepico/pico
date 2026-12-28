@@ -15,6 +15,6 @@ Rules:
 - A Space has at most one sidebar, at its left, which shows a Feature a plugin lists in `sidebars`. It is no Panel: it holds no tabs, and `Layout.open` never opens or replaces anything in it. While no loaded plugin offers a sidebar, none shows, and each Space keeps its own for when one does.
 - The window is islands: the strip and sidebar lie on the `sidebar` token, each Panel is a `background` card with 8 px around it, and every color in its CSS but its shadows is a token or a mix of tokens, so a theme plugin restyles all of it.
 - On macOS the strip is the title bar: the page leaves free the room for the system's window buttons and drags the window by the strip and by the top of the page that waits; other platforms keep the system's title bar. While connected the window says nothing about the connection, and otherwise one line at the end of the strip, which is `#root`, says so after a second.
-- The layout lives only in the device database, as one row for each home; pico/server never sees it.
+- The layout lives only in the device database, as one row for each home; pico/server never sees it. The window's size, position and maximized or full screen state live in the app's user data, one value for all homes, since a position only means something on this machine's displays.
 
 `bun run desktop` finds the pico home the way the `pico` command does: `--home <dir>`, then `PICO_HOME`, then `~/.pico-next`.

@@ -83,9 +83,7 @@ export const ModelPickerView = Html.component({
         const next = picker === undefined ? undefined : chosen(picker, model);
         if (next === undefined) return $.model;
         if ("open" in next) return $.set({ open: next.open });
-        return next.pick === null
-          ? $.model
-          : $.set({ open: null }).run(switchTo($.props.session, next.pick), focusChip());
+        return $.set({ open: null }).run(switchTo($.props.session, next.pick), focusChip());
       },
       Picked: ($, { model }) =>
         $.set({ open: null }).run(switchTo($.props.session, model), focusChip()),

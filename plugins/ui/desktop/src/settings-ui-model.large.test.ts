@@ -22,6 +22,15 @@ const notes = `
 enabled = true
 `;
 const fable = { provider: "anthropic", model: "claude-fable-5" };
+const fable51 = { provider: "anthropic", model: "claude-fable-5-1" };
+const fable51High = { ...fable51, effort: "low" };
+const opusClosed = "Claude Opus 4.8Low";
+const ownerMessage = "model anthropic/nope-9 not found: the provider anthropic does not list it";
+const haiku = { provider: "anthropic", model: "claude-haiku-5-5", effort: "low" };
+const sonnet = { provider: "anthropic", model: "claude-sonnet-5", effort: "low" };
+const opusMoved = "Claude Opus 4.8Medium";
+const opusMovedValue = { provider: "anthropic", model: "claude-opus-4-8", effort: "medium" };
+const opus = { provider: "anthropic", model: "claude-opus-4-8", effort: "low" };
 const session = (n: number) => `01KDVDNA006WS0A7AS7VS1T4S${n}`;
 const input = (n: number) => `01KDVDNAZ9GMVY4WD7SY5WV00${n}`;
 // Where a run saves the Demo's screenshots, when it is asked to.
@@ -32,6 +41,18 @@ const trigger = (page: Page, key = titleKey) =>
 const menuOf = (page: Page, name = "Title model") => page.getByRole("dialog", { name });
 const field = (page: Page, name: string) => page.locator(`[data-field="${name}"]`).first();
 const say = (page: Page) => page.locator("[data-bar] [role=status]");
+
+// Picks the first row that matches the name in the open menu, then its first effort, by the keys of the menu.
+const pickWithKeys = (page: Page, search: string) =>
+  Effect.gen(function* () {
+    yield* promise(() => page.keyboard.type(search));
+    yield* promise(() => page.keyboard.press("Enter"));
+    yield* promise(() => page.keyboard.press("ArrowRight"));
+    yield* promise(() => page.keyboard.press("Enter"));
+  });
+
+const closedText = (page: Page, key = titleKey) =>
+  promise(async () => (await trigger(page, key).innerText()).replace(/\s+/g, " ").trim());
 
 const openSettings = (home: { readonly home: string }) =>
   Effect.gen(function* () {
@@ -156,8 +177,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           model: string;
           effort: string;
         };
-        expect(saved).toMatchObject({ provider: "anthropic", effort: expect.any(String) });
-        expect(saved.model).toContain("fable");
+        expect(saved).toStrictEqual(fable51High);
 
         yield* script("pico/loop/create", { id: session(1), cwd: project, model: fable } as never);
         yield* script("pico/loop/send", {
@@ -206,14 +226,21 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "Clean",
         );
 
-        yield* promise(() => trigger(page).click());
-        yield* promise(() => menuOf(page).getByRole("option", { name: "None" }).click());
+        const pickOpus = Effect.gen(function* () {
+          yield* promise(() => trigger(page).click());
+          yield* promise(() => menuOf(page).getByRole("option").first().waitFor());
+          yield* pickWithKeys(page, "opus 4.8");
+          expect(yield* closedText(page)).toBe(opusClosed);
+        });
+        yield* pickOpus;
         yield* promise(() => say(page).getByText("1 unsaved change").waitFor());
         yield* promise(() => field(page, "bar:review").click());
         const review = yield* promise(() =>
           page.getByRole("list", { name: "Unsaved changes" }).innerText(),
         );
         expect(review).toContain("Title model");
+        expect(review).toContain(opus.model);
+        expect(review).toContain(opus.effort);
         expect(review).not.toContain("[object Object]");
         yield* promise(() =>
           page
@@ -221,15 +248,22 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             .first()
             .click(),
         );
-        expect(yield* promise(() => trigger(page).innerText())).toBe("gone-1");
+        expect(yield* closedText(page)).toBe("gone-1");
 
-        yield* promise(() => trigger(page).click());
-        yield* promise(() => menuOf(page).getByRole("option", { name: "None" }).click());
+        yield* pickOpus;
         yield* promise(() => page.getByRole("button", { name: "Discard" }).click());
-        expect(yield* promise(() => trigger(page).innerText())).toBe("gone-1");
+        expect(yield* closedText(page)).toBe("gone-1");
 
         yield* promise(() => page.getByRole("button", { name: /^Reset Title model/ }).click());
-        expect(yield* promise(() => trigger(page).innerText())).toBe("None");
+        expect(yield* closedText(page)).toBe("None");
+        yield* pickOpus;
+        yield* promise(() =>
+          page
+            .getByRole("button", { name: /^Undo Title model/ })
+            .first()
+            .click(),
+        );
+        expect(yield* closedText(page)).toBe("gone-1");
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -281,7 +315,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(state.invalid).toBe("true");
         expect(state.name).toContain("Title model");
         expect(state.description).toContain("The model that writes titles");
-        expect(state.description).toMatch(/nope-9|model/i);
+        expect(state.description).toContain(ownerMessage);
+        yield* promise(() =>
+          page.locator(`[data-setting="${titleKey}"]`).getByText(ownerMessage).waitFor(),
+        );
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -321,9 +358,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() => menuOf(page).waitFor({ state: "detached" }));
           expect(yield* rowTops(page)).toStrictEqual(before);
           yield* promise(() => trigger(page).click());
-          yield* promise(() => menuOf(page).getByRole("option", { name: "None" }).click());
+          yield* promise(() => menuOf(page).getByRole("option").first().waitFor());
+          yield* pickWithKeys(page, "opus 4.8");
+          yield* promise(() => menuOf(page).waitFor({ state: "detached" }));
+          expect(yield* closedText(page)).toBe(opusClosed);
           expect(yield* rowTops(page)).toStrictEqual(before);
           yield* promise(() => page.getByRole("button", { name: "Discard" }).click());
+          expect(yield* closedText(page)).toBe("None");
         }
       }).pipe(Effect.scoped),
     240_000,
@@ -394,13 +435,66 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.keyboard.press("Enter"));
         yield* promise(() => field(page, "bar:main").click());
         yield* promise(() => page.getByText("Saved.").waitFor());
-        expect(yield* savedValue(script, reviewer)).toMatchObject({ provider: "anthropic" });
-        expect(yield* savedValue(script, "acme/settings-notes/panel")).toMatchObject([
-          { provider: "anthropic" },
-        ]);
+        expect(yield* savedValue(script, reviewer)).toStrictEqual(haiku);
+        expect(yield* savedValue(script, "acme/settings-notes/panel")).toStrictEqual([sonnet]);
       }).pipe(Effect.scoped),
     240_000,
   );
+  it.effect(
+    "opens from the keyboard with Enter without picking, then searches, moves, changes the effort and picks by keys, and gives the focus back to the field on Escape",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith(notes);
+        yield* startDaemon(home);
+        const script = yield* scriptOn(home.home);
+        const window = yield* openSettings(home);
+        const { page } = window;
+        yield* promise(() => trigger(page).focus());
+        yield* promise(() => page.keyboard.press("Enter"));
+        yield* promise(() => menuOf(page).getByRole("option").first().waitFor());
+        expect(yield* promise(() => page.locator("[data-bar]").getAttribute("data-bar"))).toBe(
+          "Clean",
+        );
+        expect(yield* closedText(page)).toBe("None");
+        yield* promise(() => page.keyboard.type("opus 4.8"));
+        yield* promise(() =>
+          menuOf(page)
+            .getByRole("option", { name: /^Claude Opus 4.8/ })
+            .waitFor(),
+        );
+        yield* promise(() => page.keyboard.press("ArrowDown"));
+        yield* promise(() => page.keyboard.press("ArrowUp"));
+        yield* promise(() => page.keyboard.press("Enter"));
+        yield* promise(() => menuOf(page).getByText("Pick an effort for").waitFor());
+        yield* promise(() => page.keyboard.press("ArrowRight"));
+        yield* promise(() => page.keyboard.press("ArrowRight"));
+        yield* promise(() => page.keyboard.press("Enter"));
+        yield* promise(() => menuOf(page).waitFor({ state: "detached" }));
+        expect(yield* closedText(page)).toBe(opusMoved);
+        expect(
+          yield* promise(() =>
+            trigger(page).evaluate((button) => document.activeElement === button),
+          ),
+        ).toBe(true);
+        yield* promise(() => field(page, "bar:main").click());
+        yield* promise(() => page.getByText("Saved.").waitFor());
+        expect(yield* savedValue(script, titleKey)).toStrictEqual(opusMovedValue);
+
+        yield* promise(() => trigger(page).focus());
+        yield* promise(() => page.keyboard.press("Enter"));
+        yield* promise(() => menuOf(page).getByRole("option").first().waitFor());
+        yield* promise(() => page.keyboard.press("Escape"));
+        yield* promise(() => menuOf(page).waitFor({ state: "detached" }));
+        expect(
+          yield* promise(() =>
+            trigger(page).evaluate((button) => document.activeElement === button),
+          ),
+        ).toBe(true);
+        expect(yield* savedValue(script, titleKey)).toStrictEqual(opusMovedValue);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
   it.effect(
     "leaves the chat's picker working while pico/settings-ui is off",
     () =>

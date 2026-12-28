@@ -332,6 +332,19 @@ describe("the picker", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("switches to a model whose provider and id are empty strings", () =>
+    Effect.gen(function* () {
+      const pico = yield* picoDouble;
+      yield* pico.listModels([listed("", "", "Blank"), a]);
+      yield* pico.switchOf(s1, alpha);
+      const window = yield* show(pico);
+      yield* window.open;
+      yield* window.click(window.row("Blank"));
+      expect(pico.asked).toStrictEqual([{ session: s1, model: { provider: "", model: "" } }]);
+      expect(window.isOpen()).toBe(false);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("switches only the effort on a click on another one in the session's own row", () =>
     Effect.gen(function* () {
       const pico = yield* ready;

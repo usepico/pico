@@ -155,14 +155,14 @@ catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'makes 
 [[mutant]]
 id = "models-ui: the active row goes back to the session's model when a new list arrives"
 file = 'plugins/models-ui/src/ui/menu.ts'
-find = 'active === undefined ? open : { ...open, active: idOf(active), moves: open.moves + 1 }'
+find = 'active === undefined ? open : { ...open, active: targetOf(active), moves: open.moves + 1 }'
 replace = 'active === undefined ? open : { ...open, active: null, moves: open.moves + 1 }'
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'is shown as the window holds it and read again each time the picker opens, with the active row on the same model' }
 
 [[mutant]]
 id = 'models-ui: a search keeps the row that was active before it'
 file = 'plugins/models-ui/src/ui/menu.ts'
-find = 'active: first === undefined ? null : idOf(first),'
+find = 'active: first === undefined ? null : targetOf(first),'
 replace = 'active: open.active,'
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'finds the models whose name or id holds every word, starts at the first of them, and says when there is none' }
 
@@ -176,8 +176,8 @@ catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "moves 
 [[mutant]]
 id = 'models-ui: the question for an effort stays when another row is active'
 file = 'plugins/models-ui/src/ui/menu.ts'
-find = 'return { ...open, active: idOf(next), asking: null,'
-replace = 'return { ...open, active: idOf(next),'
+find = 'return { ...open, active: targetOf(next), asking: null,'
+replace = 'return { ...open, active: targetOf(next),'
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "asks for an effort before it switches to a model that lacks the session's, and switches at once to one that takes none" }
 
 [[mutant]]
@@ -393,14 +393,14 @@ catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'leaves
 [[mutant]]
 id = 'models-ui: Left and Right with a modifier change the effort'
 file = 'plugins/models-ui/src/ui/popup.ts'
-find = 'if (shift || alt || meta || ctrl || !active?.efforts.length)'
-replace = 'if (!active?.efforts.length)'
+find = 'shift || alt || meta || ctrl || !levelable(active)'
+replace = '!levelable(active)'
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'leaves Left and Right with a modifier to the text cursor, and every key to an input method that composes text' }
 
 [[mutant]]
 id = 'models-ui: Left and Right are taken from a model without efforts'
 file = 'plugins/models-ui/src/ui/popup.ts'
-find = ' || !active?.efforts.length'
+find = ' || !levelable(active)'
 replace = ''
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "moves through the rows with Up and Down and around the ends, changes the active row's effort with Left and Right up to the last, and switches to it on Enter" }
 
@@ -421,7 +421,7 @@ catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "switch
 [[mutant]]
 id = 'models-ui: the pointer makes no row active'
 file = 'plugins/models-ui/src/ui/popup.ts'
-find = '(active ? undefined : say.Pointed({ model: idOf(listed) }))'
+find = '(active ? undefined : say.Pointed({ model: target }))'
 replace = 'undefined'
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'makes the row under the pointer active, and a click elsewhere or focus that leaves closes the picker without taking the focus back' }
 
@@ -481,7 +481,7 @@ catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'makes 
 [[mutant]]
 id = "models-ui: a search leaves the list as it was"
 file = 'plugins/models-ui/src/ui/open-picker.ts'
-find = 'matching(none === null ? models : [noneRow(none), ...models], open.query)'
+find = 'rowsOf(models, none, open.query)'
 replace = 'models'
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "finds the models whose name or id holds every word, starts at the first of them, and says when there is none" }
 
@@ -624,13 +624,6 @@ replace = 'noneName'
 catcher = { test = 'plugins/models-ui/src/model-select.test.ts', title = "has no empty choice where null is no value of the setting" }
 
 [[mutant]]
-id = 'models-ui: the empty choice reports a model with no provider'
-file = 'plugins/models-ui/src/ui/menu.ts'
-find = 'if (isNone(id)) return { pick: null };'
-replace = ''
-catcher = { test = 'plugins/models-ui/src/model-select.test.ts', title = "reports null for the empty choice" }
-
-[[mutant]]
 id = 'models-ui: the select shows nothing for a model that is not listed'
 file = 'plugins/models-ui/src/ui/model-select.ts'
 find = '?? current.model)'
@@ -694,13 +687,6 @@ replace = 'export const modelSelectName = "pico/models-ui/model-picker";'
 catcher = { test = 'plugins/models-ui/src/model-select.test.ts', title = "is mapped to the type pico/models/ModelRef by a handler of the controls hook, with a name under pico/models-ui" }
 
 [[mutant]]
-id = 'models-ui: no row is the empty choice'
-file = 'plugins/models-ui/src/ui/choices.ts'
-find = 'export const isNone = (id: ModelId) => sameModel(id, noneId);'
-replace = 'export const isNone = (id: ModelId) => !sameModel(id, id);'
-catcher = { test = 'plugins/models-ui/src/model-select.test.ts', title = "reports null for the empty choice" }
-
-[[mutant]]
 id = 'models-ui: the select menu stays below its field and covers it when there is no room'
 file = 'plugins/models-ui/src/ui/mounts.ts'
 find = 'side: side === "top" ? "shift" : "flip",'
@@ -718,3 +704,31 @@ replace = '''
           .run(focusField()),
 '''
 catcher = { test = 'plugins/models-ui/src/model-select.test.ts', title = "reports a model with no efforts at once, and an effort button's model with its effort" }
+
+[[mutant]]
+id = "models-ui: a search makes the first model active while the empty choice is listed above it"
+file = 'plugins/models-ui/src/ui/menu.ts'
+find = 'const [first] = rowsOf(models, none, query);'
+replace = 'const [first] = rowsOf(models, null, query);'
+catcher = { test = 'plugins/models-ui/src/model-select.test.ts', title = "makes the first row active after a search, so that Enter picks the row at the top, which is the empty choice when its name matches" }
+
+[[mutant]]
+id = "models-ui: a model with an empty id is the chat's empty choice"
+file = 'plugins/models-ui/src/ui/choices.ts'
+find = 'export const isNone = (row: Row): row is None => row === None;'
+replace = 'export const isNone = (row: Row): row is None => row === None || row.model === "";'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "switches to a model whose provider and id are empty strings" }
+
+[[mutant]]
+id = "models-ui: the select sits against the hint of its row on the Settings page"
+file = 'plugins/models-ui/src/ui/model-picker.module.css'
+find = '  margin-top: 6px;'
+replace = '  margin-top: 0;'
+catcher = { test = 'plugins/ui/desktop/src/model-menu-style.large.test.ts', harness = 'vitest-large', title = "has the same computed style of each of its elements in the chat and on the Settings page, at 900 and 390 px" }
+
+[[mutant]]
+id = "models-ui: a page's rule for p reaches the menu's heading"
+file = 'plugins/models-ui/src/ui/model-picker.module.css'
+find = '.popup .group {'
+replace = '.group {'
+catcher = { test = 'plugins/ui/desktop/src/model-menu-style.large.test.ts', harness = 'vitest-large', title = "has the same computed style of each of its elements in the chat and on the Settings page, at 900 and 390 px" }

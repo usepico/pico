@@ -11,6 +11,7 @@ import { ModelSelect } from "../api.ts";
 import { effortLabel, ReadyModels, readyModels, sameModel } from "../ready-models.ts";
 import { Reread } from "./commands.ts";
 import { icon } from "./icons.ts";
+import { None } from "./choices.ts";
 import { chosen, freshMenu, leveled, listed, moved, pointed, searched } from "./menu.ts";
 import styles from "./model-picker.module.css";
 import { type List, MenuMessage, Open, pickerOf } from "./open-picker.ts";
@@ -71,7 +72,12 @@ export const ModelSelectView = Html.component({
         $.model.open === null ? $.model : $.set({ open: pointed($.model.open, model) }),
       Chosen: ($, { model }) => {
         const picker = openOf($);
-        const next = picker === undefined ? undefined : chosen(picker, model);
+        if (picker === undefined) return $.model;
+        if (model === None && picker.none !== null)
+          return $.set({ open: null })
+            .run(focusField())
+            .emit(ControlEvent.Changed({ value: null }));
+        const next = chosen(picker, model);
         if (next === undefined) return $.model;
         return "open" in next
           ? $.set({ open: next.open })

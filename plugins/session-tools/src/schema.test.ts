@@ -31,6 +31,15 @@ describe("the tool session_spawn", () => {
           properties: { title: {}, profile: {}, model: {}, prompt: {}, cwd: {} },
         });
         expect(Object.keys(spawn?.input.properties ?? {})).not.toContain("session");
+        expect(spawn?.input.properties).not.toHaveProperty("model.$ref");
+        expect(spawn?.input).not.toHaveProperty("$defs");
+        expect(spawn?.input.properties).toMatchObject({
+          model: {
+            type: "object",
+            properties: { provider: {}, model: {}, effort: {} },
+            description: expect.stringContaining("model"),
+          },
+        });
       }).pipe(Effect.scoped),
   );
 });

@@ -5,14 +5,16 @@ import * as Dismissal from "effect/ui/kit/Dismissal";
 import * as UiSchema from "effect/ui/UiSchema";
 import { ModelRef } from "@usepico/models/api";
 import { type ListedModel, ModelId, type ReadyModels } from "../ready-models.ts";
-import { matching, noneId, noneRow, optionAt } from "./choices.ts";
+import { None, optionAt, rowsOf } from "./choices.ts";
 import type { CurrentModel } from "./current-model.ts";
+
+const TargetSchema = Schema.Union([ModelId, Schema.Literal(None)]);
 
 // levels holds the efforts set with the arrow keys and not picked yet; moves counts what brings the
 // active row into view, which pointing at a row does not.
 export const Open = Schema.Struct({
   query: Schema.String,
-  active: Schema.NullOr(ModelId),
+  active: Schema.NullOr(TargetSchema),
   levels: Schema.Array(ModelRef),
   asking: Schema.NullOr(ModelId),
   moves: Schema.Int,
@@ -28,8 +30,8 @@ const menuMessages = {
   Searched: { query: Schema.String },
   Moved: { by: Direction },
   Leveled: { by: Direction },
-  Pointed: { model: ModelId },
-  Chosen: { model: Schema.NullOr(ModelId) },
+  Pointed: { model: TargetSchema },
+  Chosen: { model: Schema.NullOr(TargetSchema) },
   Picked: { model: ModelRef },
 };
 
@@ -50,12 +52,12 @@ export type List = AsyncResult.AsyncResult<
 
 export const pickerOf = (open: Open, current: ModelRef | null, list: List, none: string | null) => {
   const models = Option.getOrElse(AsyncResult.value(list), () => []);
-  const options = matching(none === null ? models : [noneRow(none), ...models], open.query);
+  const options = rowsOf(models, none, open.query);
   return {
     models,
     options,
     none,
-    active: optionAt(options, open.active, current ?? (none === null ? null : noneId)),
+    active: optionAt(options, open.active, current ?? (none === null ? null : None)),
   };
 };
 

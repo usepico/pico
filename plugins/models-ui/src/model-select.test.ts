@@ -82,6 +82,25 @@ describe("the menu", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "makes the first row active after a search, so that Enter picks the row at the top, which is the empty choice when its name matches",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* ready;
+        const window = yield* showSelect(pico, { value: alpha });
+        yield* window.open;
+        yield* window.type("one");
+        expect(window.lines()).toStrictEqual([
+          ">  None",
+          "acme",
+          " * Alpha One, High effort",
+          "   Beta One, High effort",
+        ]);
+        yield* window.press("Enter");
+        expect(window.changes()).toStrictEqual([null]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("has no empty choice where null is no value of the setting", () =>
     Effect.gen(function* () {
       const pico = yield* ready;

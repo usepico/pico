@@ -113,7 +113,7 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     render: Action.define({
       description:
-        "Render the model request the session would send now, through the request hook, and answer it without sending it or writing an entry; the hook's handlers still do what they do for every request, such as reading files. tail is the request's current state: a caller whose request answers now includes it after messages, and a caller whose output is kept for later requests leaves it out. through is the cutoff: the hook gets the session's entries up to that seq, and while a tool call of the open run has no result yet, only those that call's request got. A request that keeps model, system, tools and cacheKey and appends to messages starts with the same prompt, so a provider's prompt cache can reuse it.",
+        "Render the model request the session would send now, through the request hook, and answer it without sending it or writing an entry; the hook's handlers still do what they do for every request, such as reading files. tail is the request's current state: a caller whose request answers now includes it after messages, and a caller whose output is kept for later requests leaves it out. through is the cutoff: the hook gets the session's entries up to that seq, and while a tool call of the open run has no result yet, only those that call's request got. A request that keeps model, system, tools and cacheKey and appends to messages shares its start with this one up to the end of messages, not tail, so a provider's prompt cache can reuse that start.",
       timeout: Duration.seconds(30),
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Union([Rendered, NoSession]),

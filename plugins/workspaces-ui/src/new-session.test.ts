@@ -9,6 +9,8 @@ import type { Element as DomElement } from "happy-dom";
 import {
   click,
   daemonDouble,
+  Device,
+  newDevice,
   platform,
   send,
   sessionIn,
@@ -207,6 +209,36 @@ describe("New in the session tree", () => {
         const third = sessionIn((yield* opening(opener, [tab(second)])).props);
         expect(third).not.toBe(second);
         expect((yield* drafts.of(third)).start?.workspace).toBe(demo.id);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "opens at once from the last list when pico stops after the tree showed it, and also in a window that starts while pico is stopped",
+    () =>
+      Effect.gen(function* () {
+        const device = yield* newDevice;
+        const before = yield* daemonDouble.pipe(Effect.provideService(Device, device));
+        yield* before.set.workspaces([demo]);
+        const element = yield* show(before.layer);
+        yield* settled(() => treeOf(element).length === 1);
+        yield* before.set.holdWorkspaces(true);
+        yield* idle;
+        click(element, "nav > button");
+        yield* settled(() => before.opened.length > 0);
+        expect((yield* before.drafts.of(sessionIn(before.opened[0]?.props))).start?.workspace).toBe(
+          demo.id,
+        );
+        const after = yield* daemonDouble.pipe(Effect.provideService(Device, device));
+        yield* after.set.holdWorkspaces(true);
+        const offered: Array<UiPlugin.Opener> = [];
+        yield* Stream.runForEach(after.openers, (all) =>
+          Effect.sync(() => offered.push(...all)),
+        ).pipe(Effect.forkScoped);
+        yield* idle;
+        const opener = offered[0];
+        if (opener === undefined) return yield* Effect.die("nothing is offered");
+        const session = sessionIn((yield* opening(opener, [])).props);
+        expect((yield* after.drafts.of(session)).start?.workspace).toBe(demo.id);
       }).pipe(Effect.scoped),
   );
 

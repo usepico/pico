@@ -3,11 +3,13 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
 import * as Query from "effect/ui/Query";
+import * as QueryPersistence from "effect/ui/QueryPersistence";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
 import { SessionId } from "@usepico/transcript/api";
@@ -88,8 +90,19 @@ export const Both = Html.component({
     ),
 });
 
+// A device whose saved query lists outlive a double: provide one to several to start a window again.
+export const Device = Context.Reference<KeyValueStore.KeyValueStore | undefined>(
+  "pico/workspaces-ui/test/Device",
+  { defaultValue: () => undefined },
+);
+
+export const newDevice = Effect.map(Layer.build(KeyValueStore.layerMemory), (context) =>
+  Context.get(context, KeyValueStore.KeyValueStore),
+);
+
 export const daemonDoubleWith = (dialog: FolderDialog | null) =>
   Effect.gen(function* () {
+    const device = yield* Device;
     const open = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
     const archived = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
     const members = new Map<string, SubscriptionRef.SubscriptionRef<ReadonlyArray<SessionId>>>();
@@ -213,7 +226,15 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
     );
     const layout = Layout.toLayer((args) => Effect.sync(() => void opened.push(args)));
     const services = Layer.mergeAll(
-      Query.layer(),
+      device === undefined
+        ? Query.layer()
+        : Query.layer().pipe(
+            Layer.provide(
+              QueryPersistence.layerKvs({ prefix: "pico/workspaces-ui", maxAge: "1 day" }).pipe(
+                Layer.provide(Layer.succeed(KeyValueStore.KeyValueStore, device)),
+              ),
+            ),
+          ),
       daemon,
       layout,
       Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),

@@ -968,13 +968,20 @@ catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "is 
 [[mutant]]
 id = "workspaces-ui: a new session drops the last list of workspaces when the next one fails"
 file = 'plugins/workspaces-ui/src/new-session.ts'
-find = 'Option.flatMap(answered, AsyncResult.value),'
-replace = 'Option.flatMap(answered, (result) => AsyncResult.isSuccess(result) ? AsyncResult.value(result) : Option.none()),'
+find = '        AsyncResult.value,'
+replace = '        (result) => AsyncResult.isSuccess(result) ? AsyncResult.value(result) : Option.none(),'
 catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "keeps the last list when the workspaces fail later, and leaves the draft without a workspace only when none was ever listed" }
 
 [[mutant]]
 id = "workspaces-ui: a new session waits for the titles too"
 file = 'plugins/workspaces-ui/src/ui.ts'
-find = 'Daemon.useSync((daemon) => () => membersOf(daemon).pipe(Stream.mapError(failedText))),'
-replace = 'Daemon.useSync((daemon) => () => membersOf(daemon).pipe(Stream.zipLatest(daemon.subscribe(TitlesApi.actions.list, {})), Stream.map(([each]) => each), Stream.mapError(failedText))),'
+find = 'return daemon.subscribe(WorkspacesApi.actions.watch, {}).pipe('
+replace = 'return daemon.subscribe(WorkspacesApi.actions.watch, {}).pipe(Stream.zipLatestWith(daemon.subscribe(TitlesApi.actions.list, {}), (open) => open),'
 catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "waits for the first list of workspaces and for nothing else, so that a home that has some never gets a draft without one, whatever the titles do" }
+
+[[mutant]]
+id = 'workspaces-ui: the list of members is not saved across a restart of the window'
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = '  persist: true,'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = 'opens at once from the last list when pico stops after the tree showed it, and also in a window that starts while pico is stopped' }

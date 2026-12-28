@@ -1,5 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Stream from "effect/Stream";
 import type * as Query from "effect/ui/Query";
 import { LoopApi } from "@usepico/loop/api";
@@ -35,61 +37,77 @@ const orWhenMissing =
 type InWorkspace = SessionLists["workspaces"][number];
 type Pair = SessionLists["children"][number];
 
-const membersOf = (daemon: typeof Daemon.Service) => {
-  const inWorkspace = (workspace: Workspace): Stream.Stream<InWorkspace, DaemonFailed> =>
-    daemon
-      .subscribe(WorkspacesApi.actions.sessions, { workspace: workspace.id })
-      .pipe(Stream.map((sessions) => ({ workspace, sessions })));
-  return daemon
-    .subscribe(WorkspacesApi.actions.watch, {})
-    .pipe(
+const members = Members.toLayer(
+  Daemon.useSync((daemon) => () => {
+    const inWorkspace = (workspace: Workspace): Stream.Stream<InWorkspace, DaemonFailed> =>
+      daemon
+        .subscribe(WorkspacesApi.actions.sessions, { workspace: workspace.id })
+        .pipe(Stream.map((sessions) => ({ workspace, sessions })));
+    return daemon.subscribe(WorkspacesApi.actions.watch, {}).pipe(
       Stream.switchMap((open) =>
         open.length === 0
           ? Stream.succeed<ReadonlyArray<InWorkspace>>([])
           : Stream.zipLatestAll(...open.map(inWorkspace)),
       ),
+      Stream.mapError(failedText),
     );
-};
-
-const members = Members.toLayer(
-  Daemon.useSync((daemon) => () => membersOf(daemon).pipe(Stream.mapError(failedText))),
+  }),
 );
 
 const lists = Lists.toLayer(
-  Daemon.useSync((daemon) => () => {
-    const workspaces = membersOf(daemon);
-    // pico/sessions forgets a child only when the child is deleted, so it stays a child.
-    const children = daemon.subscribe(SessionsApi.actions.children, {}).pipe(
-      Stream.mapAccum(
-        () => new Map<SessionId, Pair>(),
-        (held, pairs) => {
-          const next = new Map(held);
-          for (const pair of pairs) next.set(pair.child, pair);
-          return [next, [[...next.values()]]] as const;
-        },
-      ),
-    );
-    // Without a plugin that gives titles, the sessions pico has are the list, each as "Session". The
-    // sessions list anew at each connection, and each list asks for the titles again, so the tree
-    // returns to them when the plugin is back without waiting for the query to be built again.
-    const named = daemon.subscribe(TitlesApi.actions.list, {});
-    const asSession = (sessions: ReadonlyArray<{ readonly id: SessionId }>) =>
-      sessions.map(({ id }) => ({ session: id, title: "Session" }));
-    const titles = named.pipe(
-      orWhenMissing(() =>
-        daemon
-          .subscribe(TranscriptApi.actions.sessions, {})
-          .pipe(
-            Stream.switchMap((sessions) =>
-              named.pipe(orWhenMissing(() => Stream.succeed(asSession(sessions)))),
+  Effect.gen(function* () {
+    const daemon = yield* Daemon;
+    const shared = yield* Effect.context<Members>();
+    return () => {
+      // The workspaces are the saved list of Members, which stays while pico is away and across a restart of
+      // the window, and fails only when there was none.
+      const workspaces = Members.changes({}).pipe(
+        Stream.provideContext(shared),
+        Stream.flatMap((result) =>
+          Option.match(AsyncResult.value(result), {
+            onSome: (list) => Stream.succeed(list),
+            onNone: () =>
+              Option.match(AsyncResult.error(result), {
+                onSome: (message) => Stream.fail(message),
+                onNone: () => Stream.empty,
+              }),
+          }),
+        ),
+      );
+      // pico/sessions forgets a child only when the child is deleted, so it stays a child.
+      const children = daemon.subscribe(SessionsApi.actions.children, {}).pipe(
+        Stream.mapAccum(
+          () => new Map<SessionId, Pair>(),
+          (held, pairs) => {
+            const next = new Map(held);
+            for (const pair of pairs) next.set(pair.child, pair);
+            return [next, [[...next.values()]]] as const;
+          },
+        ),
+      );
+      // Without a plugin that gives titles, the sessions pico has are the list, each as "Session". The
+      // sessions list anew at each connection, and each list asks for the titles again, so the tree
+      // returns to them when the plugin is back without waiting for the query to be built again.
+      const named = daemon.subscribe(TitlesApi.actions.list, {});
+      const asSession = (sessions: ReadonlyArray<{ readonly id: SessionId }>) =>
+        sessions.map(({ id }) => ({ session: id, title: "Session" }));
+      const titles = named.pipe(
+        orWhenMissing(() =>
+          daemon
+            .subscribe(TranscriptApi.actions.sessions, {})
+            .pipe(
+              Stream.switchMap((sessions) =>
+                named.pipe(orWhenMissing(() => Stream.succeed(asSession(sessions)))),
+              ),
             ),
-          ),
-      ),
-    );
-    return Stream.zipLatestAll(workspaces, children, titles).pipe(
-      Stream.map(([workspaces, children, titles]) => ({ workspaces, children, titles })),
-      Stream.mapError(failedText),
-    );
+        ),
+      );
+      return Stream.zipLatestAll(
+        workspaces,
+        Stream.mapError(children, failedText),
+        Stream.mapError(titles, failedText),
+      ).pipe(Stream.map(([workspaces, children, titles]) => ({ workspaces, children, titles })));
+    };
   }),
 );
 
@@ -136,7 +154,7 @@ export default UiPlugin.define(WorkspacesUi, {
     Layer.provide([
       Layer.provideMerge(
         Layer.mergeAll(draftRows, commands, menuCommands),
-        Layer.merge(lists, members),
+        Layer.provideMerge(lists, members),
       ),
       marks,
       archivedIds,

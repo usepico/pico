@@ -83,4 +83,28 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
       }).pipe(Effect.scoped),
     180_000,
   );
+
+  it.effect(
+    "opens a new chat in the workspace the tree listed at once when New session is pressed while pico is stopped",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith();
+        const daemon = yield* startDaemon(home);
+        const script = yield* scriptOn(home.home);
+        yield* script("pico/workspaces/create", {
+          name: "harbor",
+          projects: [`${home.dir}/harbor`],
+        });
+        const window = yield* launch(home.home, yield* tempDir);
+        yield* showSidebarTree(window);
+        yield* settled(rowsOf(window), (rows) => rows.length === 1);
+        yield* daemon.stop;
+        yield* settled(statusOf(window), (status) => status === "Disconnected");
+        yield* pressNew(window);
+        expect(yield* promise(() => newPage(window).heading.textContent())).toBe(
+          "What should we do in harbor?",
+        );
+      }).pipe(Effect.scoped),
+    180_000,
+  );
 });

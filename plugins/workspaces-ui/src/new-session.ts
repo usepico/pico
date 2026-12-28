@@ -14,6 +14,7 @@ import { SessionLists } from "./tree.ts";
 export class Members extends Query.StreamService<Members>()("pico/workspaces-ui/Members", {
   success: SessionLists.fields.workspaces,
   error: Schema.String,
+  persist: true,
 }) {}
 
 const feature = Conversation[Feature.TypeId].name;
@@ -39,20 +40,21 @@ export const conversationOf = (session: SessionId): ShownTab => ({
 
 // The session of the empty draft in use, which is the first conversation of tabs, or else of a new draft
 // in the workspace of that conversation. Without either, the first workspace gets it, or none while no
-// workspace is open. It waits for the first answer about the workspaces, so that a home that has some does
-// not get a draft without one, and goes on with the last list when a later one fails. Only an answer that
-// failed with no list before leaves the draft without a workspace, which the page then asks about.
+// workspace is open. It answers at once from the last list of workspaces, which is saved across a restart of the
+// window and stays while pico is away. Only without one it waits for the first answer, so that a home that has
+// workspaces does not get a draft without one, and only an answer that failed then leaves the draft without
+// a workspace, which the page asks about.
 export const newSession = Effect.gen(function* () {
   const drafts = yield* Drafts;
   const members = yield* Effect.context<Members>();
   return (tabs: ReadonlyArray<ShownTab>) =>
     Effect.gen(function* () {
-      const answered = yield* Members.changes({}).pipe(
-        Stream.runHead,
-        Effect.provideContext(members),
+      const answered = Option.flatMap(
+        yield* Members.changes({}).pipe(Stream.runHead, Effect.provideContext(members)),
+        AsyncResult.value,
       );
       const workspaces = Option.getOrElse(
-        Option.flatMap(answered, AsyncResult.value),
+        answered,
         (): (typeof SessionLists.Type)["workspaces"] => [],
       );
       const [inUse] = sessionsIn(tabs);

@@ -554,8 +554,8 @@ catcher = { test = 'plugins/shell/src/delete.test.ts', title = "leaves a process
 [[mutant]]
 id = 'shell: an interrupt that arrives while a command launches takes effect after the launch'
 file = 'plugins/shell/src/index.ts'
-find = ': state.launching.withPermit(launch);'
-replace = ': restore(state.launching.withPermit(Effect.uninterruptible(launch)));'
+find = ': launching.withPermit(launch);'
+replace = ': restore(launching.withPermit(Effect.uninterruptible(launch)));'
 catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops a command whose run is interrupted while it launches" }
 
 [[mutant]]

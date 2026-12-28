@@ -13,7 +13,7 @@ import { SessionTree, WorkspacesUi } from "./api.ts";
 import { conversationOf, discardLeft, newSession } from "./new-session.ts";
 import { type SessionLists, statesAsMarks } from "./tree.ts";
 import { archivedIds } from "./ui/archived.ts";
-import { draftRows, Lists } from "./ui/draft-rows.ts";
+import { draftRows, Lists, Members } from "./ui/draft-rows.ts";
 import { editWorkspace } from "./ui/edit-workspace.ts";
 import { isMissing, menuCommands } from "./ui/menu-commands.ts";
 import { commands, current, discarded } from "./ui/commands.ts";
@@ -35,21 +35,29 @@ const orWhenMissing =
 type InWorkspace = SessionLists["workspaces"][number];
 type Pair = SessionLists["children"][number];
 
+const membersOf = (daemon: typeof Daemon.Service) => {
+  const inWorkspace = (workspace: Workspace): Stream.Stream<InWorkspace, DaemonFailed> =>
+    daemon
+      .subscribe(WorkspacesApi.actions.sessions, { workspace: workspace.id })
+      .pipe(Stream.map((sessions) => ({ workspace, sessions })));
+  return daemon
+    .subscribe(WorkspacesApi.actions.watch, {})
+    .pipe(
+      Stream.switchMap((open) =>
+        open.length === 0
+          ? Stream.succeed<ReadonlyArray<InWorkspace>>([])
+          : Stream.zipLatestAll(...open.map(inWorkspace)),
+      ),
+    );
+};
+
+const members = Members.toLayer(
+  Daemon.useSync((daemon) => () => membersOf(daemon).pipe(Stream.mapError(failedText))),
+);
+
 const lists = Lists.toLayer(
   Daemon.useSync((daemon) => () => {
-    const inWorkspace = (workspace: Workspace): Stream.Stream<InWorkspace, DaemonFailed> =>
-      daemon
-        .subscribe(WorkspacesApi.actions.sessions, { workspace: workspace.id })
-        .pipe(Stream.map((sessions) => ({ workspace, sessions })));
-    const workspaces = daemon
-      .subscribe(WorkspacesApi.actions.watch, {})
-      .pipe(
-        Stream.switchMap((open) =>
-          open.length === 0
-            ? Stream.succeed<ReadonlyArray<InWorkspace>>([])
-            : Stream.zipLatestAll(...open.map(inWorkspace)),
-        ),
-      );
+    const workspaces = membersOf(daemon);
     // pico/sessions forgets a child only when the child is deleted, so it stays a child.
     const children = daemon.subscribe(SessionsApi.actions.children, {}).pipe(
       Stream.mapAccum(
@@ -118,15 +126,18 @@ const openers = Stream.unwrap(
       label: "New session",
       open: (panel) => Effect.map(open(panel), conversationOf).pipe(Effect.provideContext(cache)),
     };
-    // The stream stays open, as the lists the opener asks for load by the layer that it holds.
+    // The stream stays open, as the list the opener asks for loads by the layer that it holds.
     return Stream.concat(Stream.make([opener]), Stream.never);
   }),
-).pipe(Stream.provide(lists));
+).pipe(Stream.provide(members));
 
 export default UiPlugin.define(WorkspacesUi, {
   features: SessionTree.toLayer(Tree).pipe(
     Layer.provide([
-      Layer.provideMerge(Layer.mergeAll(draftRows, commands, menuCommands), lists),
+      Layer.provideMerge(
+        Layer.mergeAll(draftRows, commands, menuCommands),
+        Layer.merge(lists, members),
+      ),
       marks,
       archivedIds,
       discarded,

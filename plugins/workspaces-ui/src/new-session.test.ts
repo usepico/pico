@@ -136,15 +136,24 @@ describe("New in the session tree", () => {
       }).pipe(Effect.scoped),
   );
 
+  const offeredBy = Effect.gen(function* () {
+    const daemon = yield* daemonDouble;
+    const offered: Array<UiPlugin.Opener> = [];
+    yield* Stream.runForEach(daemon.openers, (all) => Effect.sync(() => offered.push(...all))).pipe(
+      Effect.forkScoped,
+    );
+    yield* idle;
+    const opener = offered[0];
+    if (opener === undefined) return yield* Effect.die("nothing is offered");
+    return { ...daemon, opener };
+  });
+
   it.effect(
-    "waits for the first list of workspaces, so that a home that has some never gets a draft without one",
+    "waits for the first list of workspaces and for nothing else, so that a home that has some never gets a draft without one, whatever the titles do",
     () =>
       Effect.gen(function* () {
-        const { openers, drafts, set } = yield* daemonDouble;
-        const offered: Array<UiPlugin.Opener> = [];
-        yield* Stream.runForEach(openers, (all) => Effect.sync(() => offered.push(...all))).pipe(
-          Effect.forkScoped,
-        );
+        const { opener, drafts, set } = yield* offeredBy;
+        yield* set.holdWorkspaces(true);
         yield* set.holdSessions(true);
         yield* set.titlesFailure({
           _tag: "Failed",
@@ -153,15 +162,51 @@ describe("New in the session tree", () => {
           mayHaveRun: true,
         });
         yield* set.workspaces([demo]);
-        yield* idle;
-        const opener = offered[0];
-        if (opener === undefined) return yield* Effect.die("nothing is offered");
         const pending = yield* Effect.forkScoped(opener.open([]));
         yield* idle;
         expect(pending.pollUnsafe()).toBeUndefined();
-        yield* set.holdSessions(false);
+        yield* set.holdWorkspaces(false);
         const session = sessionIn((yield* Fiber.join(pending)).props);
         expect((yield* drafts.of(session)).start?.workspace).toBe(demo.id);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("goes on with the workspaces it knows when the titles fail for good", () =>
+    Effect.gen(function* () {
+      const { opener, drafts, set } = yield* offeredBy;
+      yield* set.titlesFailure({
+        _tag: "Failed",
+        message: "titles broke",
+        mayHaveRun: true,
+      });
+      yield* set.workspaces([demo]);
+      yield* idle;
+      const session = sessionIn((yield* opening(opener, [])).props);
+      expect((yield* drafts.of(session)).start?.workspace).toBe(demo.id);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps the last list when the workspaces fail later, and leaves the draft without a workspace only when none was ever listed",
+    () =>
+      Effect.gen(function* () {
+        const { opener, drafts, set } = yield* offeredBy;
+        const away = { _tag: "Offline", reason: "pico/server stopped" } as const;
+        yield* set.workspacesFailure(away);
+        yield* idle;
+        const first = sessionIn((yield* opening(opener, [])).props);
+        expect((yield* drafts.of(first)).start?.workspace).toBeNull();
+        yield* set.workspacesFailure(null);
+        yield* set.workspaces([demo]);
+        yield* idle;
+        const second = sessionIn((yield* opening(opener, [])).props);
+        expect((yield* drafts.of(second)).start?.workspace).toBe(demo.id);
+        yield* set.workspacesFailure(away);
+        yield* idle;
+        yield* drafts.update(second, typed("hello"));
+        const third = sessionIn((yield* opening(opener, [tab(second)])).props);
+        expect(third).not.toBe(second);
+        expect((yield* drafts.of(third)).start?.workspace).toBe(demo.id);
       }).pipe(Effect.scoped),
   );
 

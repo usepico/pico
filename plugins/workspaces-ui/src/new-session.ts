@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
@@ -7,7 +8,8 @@ import { Conversation } from "@usepico/conversation-ui/api";
 import { SessionId } from "@usepico/transcript/api";
 import { Drafts, isBlank, type ShownTab, Tabs } from "@usepico/ui/client";
 import { newUlid } from "@usepico/ulid";
-import { Lists } from "./ui/draft-rows.ts";
+import type { SessionLists } from "./tree.ts";
+import { Members } from "./ui/draft-rows.ts";
 
 const feature = Conversation[Feature.TypeId].name;
 const decodeProps = Schema.decodeUnknownOption(Conversation.props);
@@ -32,17 +34,22 @@ export const conversationOf = (session: SessionId): ShownTab => ({
 
 // The session of the empty draft in use, which is the first conversation of tabs, or else of a new draft
 // in the workspace of that conversation. Without either, the first workspace gets it, or none while no
-// workspace is open. It waits for the first list of workspaces, so that a home that has some does not get a
-// draft without one.
+// workspace is open. It waits for the first answer about the workspaces, so that a home that has some does
+// not get a draft without one, and goes on with the last list when a later one fails. Only an answer that
+// failed with no list before leaves the draft without a workspace, which the page then asks about.
 export const newSession = Effect.gen(function* () {
   const drafts = yield* Drafts;
-  const lists = yield* Effect.context<Lists>();
+  const members = yield* Effect.context<Members>();
   return (tabs: ReadonlyArray<ShownTab>) =>
     Effect.gen(function* () {
-      const workspaces = yield* Lists.get({}).pipe(
-        Effect.map(({ workspaces }) => workspaces),
-        Effect.orElseSucceed(() => []),
-        Effect.provideContext(lists),
+      const answered = yield* Members.changes({}).pipe(
+        Stream.filter((result) => !AsyncResult.isInitial(result)),
+        Stream.runHead,
+        Effect.provideContext(members),
+      );
+      const workspaces = Option.getOrElse(
+        Option.flatMap(answered, AsyncResult.value),
+        (): SessionLists["workspaces"] => [],
       );
       const [inUse] = sessionsIn(tabs);
       const draft = inUse === undefined ? undefined : yield* drafts.of(inUse);

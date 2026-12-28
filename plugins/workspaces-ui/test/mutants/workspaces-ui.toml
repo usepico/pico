@@ -959,15 +959,29 @@ replace = 'null'
 catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "reuses the blank draft of a session in use, with or without a workspace, and starts another beside one that has text, in the first workspace when its own is none" }
 
 [[mutant]]
-id = "workspaces-ui: a new session does not wait for the lists"
-file = 'plugins/workspaces-ui/src/new-session.ts'
-find = 'yield* Lists.get({}).pipe('
-replace = 'yield* Effect.succeed({ workspaces: [] }).pipe('
-catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "waits for the first list of workspaces, so that a home that has some never gets a draft without one" }
-
-[[mutant]]
 id = "workspaces-ui: the + menu offers nothing"
 file = 'plugins/workspaces-ui/src/ui.ts'
 find = 'Stream.concat(Stream.make([opener]), Stream.never)'
 replace = 'Stream.concat(Stream.make([]), Stream.never)'
 catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "is one entry of the + menu, and goes by the conversation of that Panel and the newest lists, in no workspace while none is open" }
+
+[[mutant]]
+id = "workspaces-ui: a new session does not wait for the first list of workspaces"
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'Stream.filter((result) => !AsyncResult.isInitial(result)),'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "waits for the first list of workspaces and for nothing else, so that a home that has some never gets a draft without one, whatever the titles do" }
+
+[[mutant]]
+id = "workspaces-ui: a new session drops the last list of workspaces when the next one fails"
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'Option.flatMap(answered, AsyncResult.value),'
+replace = 'Option.flatMap(answered, (result) => AsyncResult.isSuccess(result) ? AsyncResult.value(result) : Option.none()),'
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "keeps the last list when the workspaces fail later, and leaves the draft without a workspace only when none was ever listed" }
+
+[[mutant]]
+id = "workspaces-ui: a new session waits for the titles too"
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = 'Daemon.useSync((daemon) => () => membersOf(daemon).pipe(Stream.mapError(failedText))),'
+replace = 'Daemon.useSync((daemon) => () => membersOf(daemon).pipe(Stream.zipLatest(daemon.subscribe(TitlesApi.actions.list, {})), Stream.map(([each]) => each), Stream.mapError(failedText))),'
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "waits for the first list of workspaces and for nothing else, so that a home that has some never gets a draft without one, whatever the titles do" }

@@ -3,9 +3,10 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { ActionFailed, Actions, Hooks } from "@usepico/kernel-api";
+import { ActionFailed, Actions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { SessionsApi } from "@usepico/sessions/api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import {
   archived,
   boot,
@@ -262,6 +263,63 @@ describe("complete since", () => {
             yield* eventually(dir, "SELECT session FROM deletions", 2);
           }),
         );
+        expect(since(dir)).toStrictEqual(allNull);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "reads a source again when a write that passed every check before the read began commits during it, and reads at most three times",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const gate = yield* Deferred.make<void>();
+        const written = yield* Deferred.make<void>();
+        const Late = Plugin.api("acme/late", {});
+        const late = Plugin.define(Late, {
+          requires: [KernelApi],
+          setup: () =>
+            Effect.as(
+              Hooks.on(
+                KernelApi.hooks["action-call"],
+                (value) =>
+                  value.call.action === "pico/transcript/write" && value.call.by === "test/ui"
+                    ? Effect.as(Deferred.await(gate), value)
+                    : Effect.succeed(value),
+                { stage: "final" },
+              ),
+              {},
+            ),
+        });
+        let armed = false;
+        const images = source("acme/images", [record("1")], 2, () =>
+          armed
+            ? Effect.andThen(Deferred.succeed(gate, undefined), Deferred.await(written))
+            : Effect.void,
+        );
+        const reads = yield* boot(
+          { dir, models, sources: [images.mount, ["acme-late", late]] },
+          Effect.gen(function* () {
+            yield* chat(models);
+            const before = images.reads.length;
+            yield* archived();
+            yield* Effect.forkChild(
+              Effect.andThen(
+                Actions.call(TranscriptApi.actions.write, {
+                  session: S1,
+                  entries: [{ kind: "note", data: "late" }],
+                }),
+                Deferred.succeed(written, undefined),
+              ),
+            );
+            yield* Effect.repeat(Effect.yieldNow, { times: 20 });
+            armed = true;
+            yield* removed();
+            yield* eventually(dir, "SELECT session FROM deletions", 1);
+            return images.reads.length - before;
+          }),
+        );
+        expect(reads).toBe(2);
         expect(since(dir)).toStrictEqual(allNull);
       }).pipe(Effect.scoped),
   );

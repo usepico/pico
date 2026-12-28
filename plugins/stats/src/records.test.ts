@@ -1,7 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
-import { Actions } from "@usepico/kernel-api";
+import { Actions, Hooks, Plugin } from "@usepico/kernel-api";
+import { readRequests, readTools, StatsApi } from "@usepico/stats/api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import { LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
 import { answer } from "@usepico/models/testing";
@@ -14,16 +16,19 @@ import {
   fable,
   create,
   entriesOf,
+  record,
   replyUsing,
   removed,
   report,
   rowsOf,
   S1,
   scriptedModels,
+  source,
   tempDir,
   untilSleeping,
   transient,
   used,
+  writeEntries,
 } from "../test/stats.ts";
 
 const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
@@ -189,6 +194,123 @@ describe("the records of a chat", () => {
         ).toStrictEqual([
           { source: "pico/completion", purpose: "aside", error: null },
           { source: "pico/loop", purpose: "chat", error: null },
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "gives the request of a session created while the sources are read its session row, with the session's cwd in the report",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const images = source("acme/images", [{ ...record("1"), session: S1 }], 2, () =>
+          Effect.asVoid(Actions.call(TranscriptApi.actions.create, { id: S1, cwd: "/work/new" })),
+        );
+        const answered = yield* boot(
+          { dir, models, sources: [images.mount] },
+          report({ by: ["session", "cwd"] }),
+        );
+        expect(answered.rows).toStrictEqual([
+          { session: S1, cwd: "/work/new", requests: 1, usage: used(1, 0) },
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "reads a kind that a source starts to list later from the start, though its other kinds are read to the end",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const Api = Plugin.api("acme/audit", {
+          actions: { requests: readRequests, tools: readTools },
+        });
+        const listing = (withTools: boolean) =>
+          Plugin.define(Api, {
+            setup: () =>
+              Effect.gen(function* () {
+                yield* Hooks.on(
+                  StatsApi.hooks.sources,
+                  (all) =>
+                    Effect.succeed([
+                      ...all,
+                      { kind: "request", action: Api.actions.requests.name },
+                      ...(withTools
+                        ? [{ kind: "tool", action: Api.actions.tools.name } as const]
+                        : []),
+                    ]),
+                  { stage: "extend" },
+                );
+                const after = (id: string | null) => Number(id ?? 0);
+                return {
+                  requests: {
+                    run: ({ after: id }) =>
+                      Effect.succeed(
+                        [1, 2].filter((n) => n > after(id)).map((n) => record(String(n))),
+                      ),
+                  },
+                  tools: {
+                    run: ({ after: id }) =>
+                      Effect.succeed(
+                        [1, 2]
+                          .filter((n) => n > after(id))
+                          .map((n) => ({
+                            id: String(n),
+                            session: S1,
+                            startedAt: null,
+                            at: 1_000,
+                            action: null,
+                            failed: false,
+                          })),
+                      ),
+                  },
+                };
+              }),
+          });
+        yield* boot({ dir, models, sources: [["acme-audit", listing(false)]] }, report());
+        expect(rowsOf(dir, "SELECT count(*) AS n FROM tools")).toStrictEqual([{ n: 0 }]);
+        yield* boot({ dir, models, sources: [["acme-audit", listing(true)]] }, report());
+        expect(rowsOf(dir, "SELECT id FROM tools ORDER BY id")).toStrictEqual([
+          { id: "1" },
+          { id: "2" },
+        ]);
+        expect(rowsOf(dir, "SELECT count(*) AS n FROM requests")).toStrictEqual([{ n: 2 }]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "holds a row for each tool call, with null for what its entry lacks and none of its text",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        yield* boot(
+          { dir, models },
+          Effect.gen(function* () {
+            yield* create();
+            yield* TestClock.setTime(2_000);
+            yield* writeEntries(S1, [
+              {
+                kind: "tool-result",
+                data: {
+                  call: "c1",
+                  failed: false,
+                  text: "SECRET-OUTPUT",
+                  action: "acme/tool/run",
+                  startedAt: 1_500,
+                },
+              },
+              { kind: "tool-result", data: { call: "c2", failed: true, text: "lost" } },
+            ]);
+            yield* report();
+          }),
+        );
+        expect(
+          rowsOf(dir, "SELECT session, started_at, at, action, failed FROM tools ORDER BY id"),
+        ).toStrictEqual([
+          { session: S1, started_at: 1_500, at: 2_000, action: "acme/tool/run", failed: 0 },
+          { session: S1, started_at: null, at: 2_000, action: null, failed: 1 },
         ]);
       }).pipe(Effect.scoped),
   );

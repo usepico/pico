@@ -1,155 +1,253 @@
 select = ["plugins/stats/**", "!plugins/stats/test/mutants/**"]
 
 [[mutant]]
-id = "usage: a page does not move the read position"
+id = "stats: a page does not move the read position"
 file = "plugins/stats/src/store.ts"
 find = "if (inserted.length > 0 && last !== undefined)"
 replace = "if (false && last !== undefined)"
-catcher = { test = "plugins/stats/src/report.test.ts", title = "reports by purpose every request made while pico/usage was off, with the exact counts, and the same again when asked again and after a restart" }
+catcher = { test = "plugins/stats/src/report.test.ts", title = "reports by purpose every request made while pico/stats was off, with the exact counts, and the same again when asked again and after a restart" }
 
 [[mutant]]
-id = "usage: a record already held is stored again"
+id = "stats: a record already held is stored again"
 file = "plugins/stats/src/store.ts"
 find = "INSERT OR IGNORE INTO requests"
 replace = "INSERT INTO requests"
 catcher = { test = "plugins/stats/src/pull.test.ts", title = "names a source whose read answers records it answered before, instead of asking it for ever" }
 
 [[mutant]]
-id = "usage: the key is the id alone, not the source and the id"
-file = "plugins/stats/src/migrations/0001-usage.ts"
-find = "PRIMARY KEY (source, id)"
-replace = "PRIMARY KEY (id)"
+id = "stats: the key is the id alone, not the source and the id"
+file = "plugins/stats/src/migrations/0001-stats.ts"
+find = "error TEXT,\n  PRIMARY KEY (source, id)"
+replace = "error TEXT,\n  PRIMARY KEY (id)"
 catcher = { test = "plugins/stats/src/report.test.ts", title = "keeps the rows of two sources that give the same id, told apart by source" }
 
 [[mutant]]
-id = "usage: a page of records already held reads as progress"
+id = "stats: a page of records already held reads as progress"
 file = "plugins/stats/src/index.ts"
 find = "if (added === 0)"
 replace = "if (false)"
 catcher = { test = "plugins/stats/src/pull.test.ts", title = "names a source whose read answers records it answered before, instead of asking it for ever" }
 
 [[mutant]]
-id = "usage: a source that answers anything is read as records"
+id = "stats: a source that answers anything is read as records"
 file = "plugins/stats/src/index.ts"
 find = "if (records._tag === \"Failure\")"
 replace = "if (false)"
 catcher = { test = "plugins/stats/src/pull.test.ts", title = "names a source whose read answers something that is not usage records" }
 
 [[mutant]]
-id = "usage: a source that fails is not named"
+id = "stats: a source that fails is not named"
 file = "plugins/stats/src/index.ts"
 find = "if (outcome._tag === \"Failure\") return { source, message: outcome.message };"
 replace = "if (outcome._tag === \"Failure\") return undefined;"
 catcher = { test = "plugins/stats/src/report.test.ts", title = "answers the rows of the sources it could read and names the one it could not with its message, and reads that one on once it answers again" }
 
 [[mutant]]
-id = "usage: a delete of a session goes on when a source could not be read"
+id = "stats: a delete of a session goes on when a source could not be read"
 file = "plugins/stats/src/index.ts"
-find = "unread.length === 0\n              ? Effect.succeed(deleted)"
-replace = "true\n              ? Effect.succeed(deleted)"
+find = "if (unread.length > 0) {"
+replace = "if (false) {"
 catcher = { test = "plugins/stats/src/delete.test.ts", title = "fails when a source cannot be read, keeping the session and its entries, and succeeds once the source answers" }
 
 [[mutant]]
-id = "usage: the delete reads before the handlers that stop work"
+id = "stats: the delete reads before the handlers that stop work"
 file = "plugins/stats/src/index.ts"
 find = "{ stage: \"final\", timeout: Duration.minutes(2) }"
 replace = "{ stage: \"init\", timeout: Duration.minutes(2) }"
 catcher = { test = "plugins/stats/src/delete.test.ts", title = "counts a request that a handler stopping the session's work lets end last, whatever the plugins' order" }
 
 [[mutant]]
-id = "usage: a from after to is answered"
+id = "stats: a from after to is answered"
 file = "plugins/stats/src/index.ts"
 find = "from > to"
 replace = "from > to + 1e15"
 catcher = { test = "plugins/stats/src/range.test.ts", title = "fails, naming the input, for a time zone that does not exist and for a from after to" }
 
 [[mutant]]
-id = "usage: a time zone that does not exist is answered"
+id = "stats: a time zone that does not exist is answered"
 file = "plugins/stats/src/index.ts"
 find = "try: () => dayLabeler(timeZone),"
 replace = "try: () => dayLabeler(\"UTC\"),"
 catcher = { test = "plugins/stats/src/range.test.ts", title = "fails, naming the input, for a time zone that does not exist and for a from after to" }
 
 [[mutant]]
-id = "usage: the day is counted in UTC unless asked"
+id = "stats: the day is counted in UTC unless asked"
 file = "plugins/stats/src/index.ts"
 find = "timeZone = \"UTC\""
 replace = "timeZone = \"America/Vancouver\""
 catcher = { test = "plugins/stats/src/range.test.ts", title = "puts 23:30 and 00:30 Vancouver time on two days in America/Vancouver and one in UTC, includes from, and leaves out a request exactly at to" }
 
 [[mutant]]
-id = "usage: a day is labelled in UTC whatever the time zone"
+id = "stats: a day is labelled in UTC whatever the time zone"
 file = "plugins/stats/src/rows.ts"
 find = "    timeZone,\n"
 replace = ""
 catcher = { test = "plugins/stats/src/range.test.ts", title = "puts 23:30 and 00:30 Vancouver time on two days in America/Vancouver and one in UTC, includes from, and leaves out a request exactly at to" }
 
 [[mutant]]
-id = "usage: from is exclusive"
+id = "stats: from is exclusive"
 file = "plugins/stats/src/store.ts"
 find = "at >= ${from}"
 replace = "at > ${from}"
 catcher = { test = "plugins/stats/src/range.test.ts", title = "puts 23:30 and 00:30 Vancouver time on two days in America/Vancouver and one in UTC, includes from, and leaves out a request exactly at to" }
 
 [[mutant]]
-id = "usage: to is inclusive"
+id = "stats: to is inclusive"
 file = "plugins/stats/src/store.ts"
 find = "at < ${to}"
 replace = "at <= ${to}"
 catcher = { test = "plugins/stats/src/range.test.ts", title = "puts 23:30 and 00:30 Vancouver time on two days in America/Vancouver and one in UTC, includes from, and leaves out a request exactly at to" }
 
 [[mutant]]
-id = "usage: a range with no request answers a row of zeros"
+id = "stats: a range with no request answers a row of zeros"
 file = "plugins/stats/src/store.ts"
 find = "HAVING count(*) > 0"
 replace = ""
 catcher = { test = "plugins/stats/src/pull.test.ts", title = "names a source whose read answers something that is not usage records" }
 
 [[mutant]]
-id = "usage: the slots of one day are not added up"
+id = "stats: the slots of one day are not added up"
 file = "plugins/stats/src/rows.ts"
 find = "(held?.requests ?? 0) + sum.requests"
 replace = "sum.requests"
 catcher = { test = "plugins/stats/src/range.test.ts", title = "puts 23:30 and 00:30 Vancouver time on two days in America/Vancouver and one in UTC, includes from, and leaves out a request exactly at to" }
 
 [[mutant]]
-id = "usage: the usage of the slots of one day is not added up"
+id = "stats: the usage of the slots of one day is not added up"
 file = "plugins/stats/src/rows.ts"
 find = "input: (held?.input ?? 0) + sum.input"
 replace = "input: sum.input"
 catcher = { test = "plugins/stats/src/range.test.ts", title = "puts 23:30 and 00:30 Vancouver time on two days in America/Vancouver and one in UTC, includes from, and leaves out a request exactly at to" }
 
 [[mutant]]
-id = "usage: a model row names an effort it does not have"
+id = "stats: a model row names an effort it does not have"
 file = "plugins/stats/src/rows.ts"
 find = "...(sum.effort == null ? {} : { effort: sum.effort })"
 replace = "effort: String(sum.effort)"
 catcher = { test = "plugins/stats/src/range.test.ts", title = "shows a request that belongs to no session as null in the session and cwd groups, apart from the session that has them, and a model with and without an effort" }
 
 [[mutant]]
-id = "usage: the source of a record is not the plugin of its action"
+id = "stats: the source of a record is not the plugin of its action"
 file = "plugins/stats/src/index.ts"
 find = ".slice(0, 2).join(\"/\")"
 replace = ".slice(0, 3).join(\"/\")"
 catcher = { test = "plugins/stats/src/report.test.ts", title = "keeps the rows of two sources that give the same id, told apart by source" }
 
 [[mutant]]
-id = "usage: a source that skips entries without usage reads a page of them as the end"
+id = "stats: a source that skips entries without usage reads a page of them as the end"
 file = "plugins/stats/src/api.ts"
 find = "page.length < pageSize"
 replace = "true"
-catcher = { test = "plugins/loop/src/usage.test.ts", title = "answers a record for each reply with usage, never one for a request that failed, however many failures come before it, and [] after the last" }
+catcher = { test = "plugins/loop/src/stats.test.ts", title = "reads on past a page of entries that make no record, pages by the id of the last record, and answers [] after the last" }
 
 [[mutant]]
-id = "usage: reads of two reports run together"
+id = "stats: reads of two reports run together"
 file = "plugins/stats/src/index.ts"
 find = "Semaphore.make(1)"
 replace = "Semaphore.make(1000)"
 catcher = { test = "plugins/stats/src/pull.test.ts", title = "counts every request once when two reports run at the same time on an empty database" }
 
 [[mutant]]
-id = "usage: rows are ordered last first"
+id = "stats: rows are ordered last first"
 file = "plugins/stats/src/rows.ts"
 find = "a < b ? -1 : 1"
 replace = "a > b ? -1 : 1"
 catcher = { test = "plugins/stats/src/range.test.ts", title = "puts 23:30 and 00:30 Vancouver time on two days in America/Vancouver and one in UTC, includes from, and leaves out a request exactly at to" }
+
+[[mutant]]
+id = "stats: a kind that is listed later is read from the position of the source's other kinds"
+file = "plugins/stats/src/store.ts"
+find = "SELECT position FROM sources WHERE source = ${source} AND kind = ${kind}"
+replace = "SELECT position FROM sources WHERE source = ${source} LIMIT 1"
+catcher = { test = "plugins/stats/src/records.test.ts", title = "reads a kind that a source starts to list later from the start, though its other kinds are read to the end" }
+
+[[mutant]]
+id = "stats: the session list is read before the sources"
+file = "plugins/stats/src/index.ts"
+find = "            const unread: Array<Unread> = [];\n            for (const { kind, action } of sources) {\n              const failed = yield* pullFrom(store, kind, action);\n              if (failed !== undefined) unread.push(failed);\n            }\n            yield* syncSessions;\n"
+replace = "            yield* syncSessions;\n            const unread: Array<Unread> = [];\n            for (const { kind, action } of sources) {\n              const failed = yield* pullFrom(store, kind, action);\n              if (failed !== undefined) unread.push(failed);\n            }\n"
+catcher = { test = "plugins/stats/src/records.test.ts", title = "gives the request of a session created while the sources are read its session row, with the session's cwd in the report" }
+
+[[mutant]]
+id = "stats: a known parent is replaced by the answer of a later read"
+file = "plugins/stats/src/store.ts"
+find = "parent = coalesce(sessions.parent, excluded.parent),"
+replace = "parent = excluded.parent,"
+catcher = { test = "plugins/stats/src/parents.test.ts", title = "is unknown while pico/sessions is off, none or the parent once it answers, and a known parent is never taken back" }
+
+[[mutant]]
+id = "stats: a known parent turns unknown when pico/sessions does not answer"
+file = "plugins/stats/src/store.ts"
+find = "parent_known = sessions.parent_known OR excluded.parent_known"
+replace = "parent_known = excluded.parent_known"
+catcher = { test = "plugins/stats/src/parents.test.ts", title = "is unknown while pico/sessions is off, none or the parent once it answers, and a known parent is never taken back" }
+
+[[mutant]]
+id = "stats: a parent that pico/sessions did not answer for is stored as none"
+file = "plugins/stats/src/index.ts"
+find = "Option.isSome(parents),"
+replace = "true,"
+catcher = { test = "plugins/stats/src/parents.test.ts", title = "is unknown while pico/sessions is off, none or the parent once it answers, and a known parent is never taken back" }
+
+[[mutant]]
+id = "stats: a delete counts as witnessed for no source"
+file = "plugins/stats/src/store.ts"
+find = "(witnesses.get(session) ?? [])"
+replace = "[]"
+catcher = { test = "plugins/stats/src/completeness.test.ts", title = "is null for every kind in a home where every delete was read just before, and stays null after a session is deleted" }
+
+[[mutant]]
+id = "stats: a delete counts as witnessed though an entry was written after the read"
+file = "plugins/stats/src/index.ts"
+find = "dirty ? [] : [[session, pairs] as const],"
+replace = "[[session, pairs] as const],"
+catcher = { test = "plugins/stats/src/completeness.test.ts", title = "is the time of a delete when an entry was written after the read and before the transcript deleted the session, and null when none was" }
+
+[[mutant]]
+id = "stats: a write after the read does not mark the session"
+file = "plugins/stats/src/index.ts"
+find = "if (!watch.dirty && (yield* lastOf(session)) === before) {"
+replace = "if ((yield* lastOf(session)) === before) {"
+catcher = { test = "plugins/stats/src/completeness.test.ts", title = "is the time of a delete when an entry was written after the read and before the transcript deleted the session, and null when none was" }
+
+[[mutant]]
+id = "stats: the newest entry is not compared after the read"
+file = "plugins/stats/src/index.ts"
+find = "if (!watch.dirty && (yield* lastOf(session)) === before) {"
+replace = "if (!watch.dirty) {"
+catcher = { test = "plugins/stats/src/completeness.test.ts", title = "reads a source again when a write that passed every check before the read began commits during it, and reads at most three times" }
+
+[[mutant]]
+id = "stats: a session that keeps changing is read more than three times"
+file = "plugins/stats/src/index.ts"
+find = "const passes = 3;"
+replace = "const passes = 4;"
+catcher = { test = "plugins/stats/src/completeness.test.ts", title = "reads again after an entry written during a read, so that it is complete when the write happened once, and is the time of the delete when every read is written during" }
+
+[[mutant]]
+id = "stats: a session that keeps changing is read once"
+file = "plugins/stats/src/index.ts"
+find = "const passes = 3;"
+replace = "const passes = 1;"
+catcher = { test = "plugins/stats/src/completeness.test.ts", title = "reads again after an entry written during a read, so that it is complete when the write happened once, and is the time of the delete when every read is written during" }
+
+[[mutant]]
+id = "stats: a deletion is stored only when a read follows"
+file = "plugins/stats/src/index.ts"
+find = "Stream.runForEach(sessions, () => syncDeletions),"
+replace = "Stream.runForEach(sessions, () => Effect.void),"
+catcher = { test = "plugins/stats/src/completeness.test.ts", title = "is null for every kind in a home where every delete was read just before, and stays null after a session is deleted" }
+
+[[mutant]]
+id = "stats: a delete is witnessed for a kind of another source"
+file = "plugins/stats/src/migrations/0001-stats.ts"
+find = "WHERE w.session = d.session AND w.source = s.source AND w.kind = s.kind"
+replace = "WHERE w.session = d.session AND w.kind = s.kind"
+catcher = { test = "plugins/stats/src/completeness.test.ts", title = "is the time of a delete made while only pico/completion was off, for request alone" }
+
+[[mutant]]
+id = "stats: a delete is witnessed for another kind of the same source"
+file = "plugins/stats/src/migrations/0001-stats.ts"
+find = "WHERE w.session = d.session AND w.source = s.source AND w.kind = s.kind"
+replace = "WHERE w.session = d.session AND w.source = s.source"
+catcher = { test = "plugins/stats/src/completeness.test.ts", title = "is the time of a delete made while only pico/completion was off, for request alone" }

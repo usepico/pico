@@ -341,6 +341,7 @@ describe("session_spawn on a release", () => {
           "claude-fable-5",
         );
 
+        yield* untilJobsEnded(client, PARENT);
         const sessionsBefore = yield* ids(client);
         const childRequestsBefore = provider.bodies.filter(isChild).length;
         const database = new Database(`${home}/data/@usepico/profiles/profiles.db`);

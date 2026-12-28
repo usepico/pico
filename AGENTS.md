@@ -28,6 +28,13 @@ Write one path for every case the callers have. Add a branch, flag or size cutof
 that reaches it. Of two paths doing one job, keep the simpler unless a measurement on real data
 shows the gap matters.
 
+## Settings
+
+A setting is a value a person would change by hand, such as a model, a number of days or a list of
+repos. Register profiles, automations and rules in code through a hook; that code may read a setting
+for one value. Prefer a switch, a choice, a number or text. Use a list or a dict only when the person
+has to enter several values, and never make them guess its keys or shape.
+
 ## Effect
 
 Run `bun run vendor:effect` (idempotent), then read `repos/effect/LLMS.md` before writing Effect

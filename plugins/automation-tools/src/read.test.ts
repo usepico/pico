@@ -48,6 +48,22 @@ describe("automation_list", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "marks crons that are off, and says they are not known when their function has not answered",
+    () =>
+      Effect.gen(function* () {
+        const { text } = yield* pico(
+          yield* tempDir,
+          Effect.andThen(create(), use("automation_list")),
+        );
+        const entry = (name: string) => text.split("\n\n").find((each) => each.startsWith(name));
+        expect(entry("acme/ci/merge")).toContain(
+          "crons: 30 4 * * * (off, so it does not run by them)",
+        );
+        expect(entry("acme/ci/ship")).toContain("crons: not known now");
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("says so when no automation is registered", () =>
     Effect.gen(function* () {
       const said = yield* pico(yield* tempDir, Effect.andThen(create(), use("automation_list")), {

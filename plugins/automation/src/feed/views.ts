@@ -184,7 +184,11 @@ export const viewStore = (
         list(automation),
       ),
     watchOverview: (automations: ReadonlyArray<string>, schedule: Schedule) =>
-      watched(ends, () => [keys.executions, keys.activity, keys.due], overview(automations, schedule)),
+      watched(
+        ends,
+        () => [keys.executions, keys.activity, keys.due],
+        overview(automations, schedule),
+      ),
     dueChanges: <A>(read: Effect.Effect<A>) => ends.stream([keys.due], read),
     follow: (id: string) =>
       watched(

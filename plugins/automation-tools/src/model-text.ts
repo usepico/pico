@@ -46,7 +46,9 @@ export const listText = (automations: Automations) =>
               ? ["crons: not known now"]
               : crons.length === 0
                 ? []
-                : [`crons: ${crons.join(", ")}${cronsOn ? "" : " (off, so it does not run by them)"}`]),
+                : [
+                    `crons: ${crons.join(", ")}${cronsOn ? "" : " (off, so it does not run by them)"}`,
+                  ]),
           ].join("\n"),
         )
         .join("\n\n");

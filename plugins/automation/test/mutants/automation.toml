@@ -190,12 +190,12 @@ id = 'automation: a cron run that was not saved counts as done'
 file = 'plugins/automation/src/store.ts'
 find = '''
       atomically(
-        Effect.andThen(
-          recordDue('''
+        Effect.gen(function* () {
+          if (!some(yield* claim'''
 replace = '''
       Effect.orDie(
-        Effect.andThen(
-          recordDue('''
+        Effect.gen(function* () {
+          if (!some(yield* claim'''
 catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'whose run could not be saved runs within a minute, or when pico starts again' }
 
 [[mutant]]
@@ -246,8 +246,8 @@ catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'skips a due 
 [[mutant]]
 id = 'automation: a new cron runs for a time before it was registered'
 file = 'plugins/automation/src/crons.ts'
-find = 'store.countsFrom(automation, opened)'
-replace = 'store.countsFrom(automation, 0)'
+find = 'firstKnown.get(automation) ?? askedAt,'
+replace = '0,'
 catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'runs its automation once at each due time after it was registered, and not again after a restart in that minute' }
 
 [[mutant]]
@@ -260,7 +260,7 @@ catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'gives its pa
 [[mutant]]
 id = 'automation: a due time whose payload threw comes again'
 file = 'plugins/automation/src/crons.ts'
-find = '.pipe(Effect.onError(() => store.recordDue(automation, next.due.getTime())))'
+find = '.pipe(Effect.onError(() => store.skipDue(counting, next.due.getTime())))'
 replace = ''
 catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'whose payload throws skips that due time and runs at the next' }
 
@@ -283,23 +283,9 @@ replace = 'next.payload(new Date(0))'
 catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'gives its payload the due time, and runs once for crons due together and for the later of two it missed' }
 
 [[mutant]]
-id = 'automation: a bad cron expression registers'
-file = 'plugins/automation/src/accepted.ts'
-find = 'if (expression !== undefined)'
-replace = 'if (expression === "")'
-catcher = { test = 'plugins/automation/src/registration.test.ts', title = 'whose cron expression does not parse or never comes due is logged by name, and the other automations run' }
-
-[[mutant]]
-id = 'automation: an expression that never comes due registers'
-file = 'plugins/automation/src/accepted.ts'
-find = 'Cron.next(Cron.parseUnsafe(expression));'
-replace = 'Cron.parseUnsafe(expression);'
-catcher = { test = 'plugins/automation/src/registration.test.ts', title = 'whose cron expression does not parse or never comes due is logged by name, and the other automations run' }
-
-[[mutant]]
 id = 'automation: a second registration replaces the first'
 file = 'plugins/automation/src/accepted.ts'
-find = 'else if (registrations.has(automation))'
+find = 'if (registrations.has(automation))'
 replace = 'else if (automation === "")'
 catcher = { test = 'plugins/automation/src/registration.test.ts', title = 'of a name that is taken is logged by name, and the first one runs' }
 
@@ -428,8 +414,8 @@ catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'fails wh
 [[mutant]]
 id = 'automation: a due time pico was off at before the first run is lost'
 file = 'plugins/automation/src/store.ts'
-find = 'DO UPDATE SET due = due RETURNING'
-replace = 'DO UPDATE SET due = max(due, excluded.due) RETURNING'
+find = 'if (row.expressions === counted) return from(row.due);'
+replace = 'if (row.expressions === counted) return from(now);'
 catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'runs for a due time pico was off at before its first run, once per start' }
 
 [[mutant]]
@@ -505,8 +491,8 @@ catcher = { test = 'plugins/automation/src/recovery.test.ts', title = "goes on o
 [[mutant]]
 id = 'automation: a cron counts from when its start could be saved'
 file = 'plugins/automation/src/crons.ts'
-find = 'store.countsFrom(automation, opened)'
-replace = 'store.countsFrom(automation, now)'
+find = 'firstKnown.get(automation) ?? askedAt,'
+replace = 'now,'
 catcher = { test = 'plugins/automation/src/crons.test.ts', title = "counts from when pico started, also when that is saved after a due time" }
 
 [[mutant]]
@@ -600,3 +586,163 @@ file = 'plugins/automation/src/index.ts'
 find = 'if (found === undefined) return { _tag: "NotFound" } as const;'
 replace = 'if (found === undefined) return undefined;'
 catcher = { test = 'plugins/automation/src/wait.test.ts', title = 'answers NotFound for an id no execution has' }
+
+[[mutant]]
+id = 'automation: a changed expression runs for the time it missed'
+file = 'plugins/automation/src/store.ts'
+find = 'UPDATE crons SET due = ${now}, expressions = ${counted}'
+replace = 'UPDATE crons SET expressions = ${counted}'
+catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "counts a changed expression from the moment the change is seen: nothing missed is run, and the next run is at the new time" }
+
+[[mutant]]
+id = 'automation: crons that are off still run'
+file = 'plugins/automation/src/store.ts'
+find = 'const counted = on ? answered : noCrons;'
+replace = 'const counted = answered;'
+catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "off by the plugin's default: no timed run, the crons shown with the switch off and no next time, and a start by hand runs" }
+
+[[mutant]]
+id = 'automation: the default of the plugin beats the choice of the user'
+file = 'plugins/automation/src/store.ts'
+find = 'const on = row?.chosen == null ? defaultOn : row.chosen === 1;'
+replace = 'const on = defaultOn;'
+catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "on and off are kept across restarts: on runs the next minute, off ends timed runs but lets a running execution end" }
+
+[[mutant]]
+id = 'automation: a switch that goes on runs for what was missed while it was off'
+file = 'plugins/automation/src/store.ts'
+find = 'UPDATE crons SET due = ${now}, expressions = NULL'
+replace = 'UPDATE crons SET expressions = NULL'
+catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "turned on after a week off runs nothing at once, and first runs at the next due time" }
+
+[[mutant]]
+id = 'automation: a switch that already holds drops the due time'
+file = 'plugins/automation/src/store.ts'
+find = 'if (!was && on)'
+replace = 'if (on)'
+catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "turned off and on again between two answers of the crons function counts from the time it was turned on, and a switch that already holds changes no counting" }
+
+[[mutant]]
+id = 'automation: a switch that goes off keeps counting'
+file = 'plugins/automation/src/store.ts'
+find = 'if (was && !on)'
+replace = 'if (false)'
+catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "turned off marks its counting as ended in the database at once" }
+
+[[mutant]]
+id = 'automation: a run begins after its crons turned off'
+file = 'plugins/automation/src/store.ts'
+find = 'AND due = ${from} AND expressions = ${key}'
+replace = 'AND due = ${from}'
+catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "turned off while the payload of its run is made lets that run not begin" }
+
+[[mutant]]
+id = 'automation: a run begins for counting that changed'
+file = 'plugins/automation/src/store.ts'
+find = 'if (!some(yield* claim(counting, due))) return "stale" as const;'
+replace = ''
+catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "turned off while the payload of its run is made lets that run not begin" }
+
+[[mutant]]
+id = 'automation: a slow crons function holds up the other automations'
+file = 'plugins/automation/src/crons.ts'
+find = '''
+        return Effect.asVoid(
+          Effect.forkChild(
+            Effect.ensuring(
+              evaluate(registration),
+              Effect.sync(() => busy.delete(automation)),
+            ),
+            { startImmediately: true },
+          ),
+        );'''
+replace = '''
+        return Effect.ensuring(
+          evaluate(registration),
+          Effect.sync(() => busy.delete(automation)),
+        );'''
+catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "that has not answered yet holds up no other automation's due run, not even up to its timeout" }
+
+[[mutant]]
+id = 'automation: a crons function that keeps failing is logged each minute'
+file = 'plugins/automation/src/crons.ts'
+find = 'if (failures.get(automation) !== asked.failed) {'
+replace = 'if (true) {'
+catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "that fails, hangs or answers an expression that never comes due is logged by name once, runs nothing for its automation, holds up no other, and is used again when it recovers" }
+
+[[mutant]]
+id = 'automation: a crons function that hangs holds its automation for ever'
+file = 'plugins/automation/src/crons.ts'
+find = 'Effect.timeoutOption(askLimit),'
+replace = 'Effect.map(Option.some),'
+catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "that fails, hangs or answers an expression that never comes due is logged by name once, runs nothing for its automation, holds up no other, and is used again when it recovers" }
+
+[[mutant]]
+id = 'automation: an expression that does not parse is used'
+file = 'plugins/automation/src/crons.ts'
+find = 'if (!comes(expression))'
+replace = 'if (false)'
+catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "that answers an expression that does not parse or never comes due keeps its automation listed and startable, and is logged with the expression" }
+
+[[mutant]]
+id = 'automation: a failed crons function reads as none'
+file = 'plugins/automation/src/crons.ts'
+find = 'yield* learn(automation, null);'
+replace = 'yield* learn(automation, []);'
+catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "that fails, hangs or answers an expression that never comes due is logged by name once, runs nothing for its automation, holds up no other, and is used again when it recovers" }
+
+[[mutant]]
+id = 'automation: a changed answer of the crons function does not wake the overview'
+file = 'plugins/automation/src/crons.ts'
+find = 'return same(before, answer) ? Effect.void : changed;'
+replace = 'return Effect.void;'
+catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "is followed while pico runs: runs begin at the new expression, and the overview shows it with its next time" }
+
+[[mutant]]
+id = 'automation: set-crons saves for a name no plugin registers'
+file = 'plugins/automation/src/crons.ts'
+find = 'if (registration === undefined) return false;'
+replace = 'if (registration === undefined) return true;'
+catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "for an automation no plugin registers answers NoAutomation and saves nothing" }
+
+[[mutant]]
+id = 'automation: a switch does not wake the loop'
+file = 'plugins/automation/src/crons.ts'
+find = 'yield* Queue.offer(kick, undefined);'
+replace = ''
+catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "turned on starts its run at the due time and tells the overview, and turned off takes the next time away at once" }
+
+[[mutant]]
+id = 'automation: the next time shows while the crons are off'
+file = 'plugins/automation/src/crons.ts'
+find = 'next: cronsOn && crons !== null ?'
+replace = 'next: crons !== null ?'
+catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "off by the plugin's default: no timed run, the crons shown with the switch off and no next time, and a start by hand runs" }
+
+[[mutant]]
+id = 'automation: an empty schedule has a next time'
+file = 'plugins/automation/src/crons.ts'
+find = 'expressions.length === 0'
+replace = 'expressions.length === -1'
+catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "that answers [] times nothing and still lets a start by hand run, and counts a schedule that appears after it from the moment it is seen" }
+
+[[mutant]]
+id = 'automation: overview ignores the choice of the user'
+file = 'plugins/automation/src/feed/views.ts'
+find = '...schedule(automation, chosen.get(automation), now),'
+replace = '...schedule(automation, undefined, now),'
+catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "turned on starts its run at the due time and tells the overview, and turned off takes the next time away at once" }
+
+[[mutant]]
+id = 'automation: automations ignores the choice of the user'
+file = 'plugins/automation/src/index.ts'
+find = 'pico?.crons.schedule(workflow._tag, chosen.get(workflow._tag), now)'
+replace = 'pico?.crons.schedule(workflow._tag, undefined, now)'
+catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "on and off are kept across restarts: on runs the next minute, off ends timed runs but lets a running execution end" }
+
+[[mutant]]
+id = 'automation: a crons function runs without the services of its plugin'
+file = 'plugins/automation/src/api.ts'
+find = 'Effect.provideContext(crons(), services)'
+replace = 'crons()'
+catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "calls Setting.get of its own plugin's settings, and follows a saved setting" }

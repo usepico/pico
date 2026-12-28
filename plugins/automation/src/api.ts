@@ -230,15 +230,14 @@ const define = <
       Effect.map(Effect.context<Extract<R, PluginServices> | Fixed<C>>(), (services) => {
         // Those of the engine, which keep what the body logs.
         const own = Context.omit(Logger.CurrentLoggers)(services);
+        const { crons } = options;
         const registration = {
           workflow,
           run: (payload: object, execution: string) =>
             Effect.provideContext(run(payload, execution), own),
           description: options.description,
           cronsOn: options.cronsOn ?? true,
-          ...(options.crons === undefined
-            ? {}
-            : { crons: () => Effect.provideContext(options.crons?.() ?? Effect.void, services) }),
+          ...(crons === undefined ? {} : { crons: () => Effect.provideContext(crons(), services) }),
           ...(options.label === undefined ? {} : { label: options.label }),
         };
         return [...all, registration as unknown as Registration];

@@ -218,9 +218,27 @@ catcher = { test = 'plugins/automation-tools/src/read.test.ts', title = 'says so
 [[mutant]]
 id = 'automation-tools: automation_list hides the crons'
 file = 'plugins/automation-tools/src/model-text.ts'
-find = '...(crons.length === 0 ? [] : [`crons: ${crons.join(", ")}`]),'
-replace = ''
+find = '''
+                : [
+                    `crons: ${crons.join(", ")}${cronsOn ? "" : " (off, so it does not run by them)"}`,
+                  ]),'''
+replace = '''
+                : []),'''
 catcher = { test = 'plugins/automation-tools/src/read.test.ts', title = "shows each automation's description, payload schema and crons" }
+
+[[mutant]]
+id = 'automation-tools: automation_list shows crons that are off as running'
+file = 'plugins/automation-tools/src/model-text.ts'
+find = '${cronsOn ? "" : " (off, so it does not run by them)"}'
+replace = ''
+catcher = { test = 'plugins/automation-tools/src/read.test.ts', title = "marks crons that are off, and says they are not known when their function has not answered" }
+
+[[mutant]]
+id = 'automation-tools: automation_list shows crons that are not known as none'
+file = 'plugins/automation-tools/src/model-text.ts'
+find = '? ["crons: not known now"]'
+replace = '? []'
+catcher = { test = 'plugins/automation-tools/src/read.test.ts', title = "marks crons that are off, and says they are not known when their function has not answered" }
 
 [[mutant]]
 id = 'automation-tools: automation_get hides the slots an execution waits for'

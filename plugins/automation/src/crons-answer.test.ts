@@ -86,7 +86,9 @@ describe("the crons function", () => {
           yield* jumpTo(8, 3);
           yield* quiet;
           expect(yield* runs(client)).toEqual([]);
-          expect(yield* client.start("01KDVDNA006WS0A7AS7VS1T4TR", check, { repo: "hand" })).toEqual({
+          expect(
+            yield* client.start("01KDVDNA006WS0A7AS7VS1T4TR", check, { repo: "hand" }),
+          ).toEqual({
             _tag: "Started",
           });
           crons = [nightly];
@@ -144,33 +146,37 @@ describe("the crons function", () => {
           yield* quiet;
           yield* jumpTo(5, 10, 6);
           yield* quiet;
-          const deployed = (yield* client.list({ automation: "acme/ci/deploy" })).map(({ id }) => id);
+          const deployed = (yield* client.list({ automation: "acme/ci/deploy" })).map(
+            ({ id }) => id,
+          );
           expect(deployed).toContain(`acme/ci/deploy@${at(5, 10, 6).toISOString()}`);
           expect(errorsOf(lines, "acme/ci/deploy")).toHaveLength(1);
         }),
       ),
   );
 
-  it.effect("that has not answered yet holds up no other automation's due run, not even up to its timeout", () =>
-    scenario(({ jumpTo, quiet, pico }) =>
-      Effect.gen(function* () {
-        const lines: Array<Line> = [];
-        const client = yield* logged(
-          pico({ crons: always(every("*/5 * * * * *")), nap: { crons: () => Effect.never } }),
-          lines,
-        ).pipe(Effect.map(({ value }) => value));
-        yield* quiet;
-        yield* jumpTo(5, 10, 0, 5);
-        yield* client.ended(`${check}@${at(5, 10, 0, 5).toISOString()}`);
-        expect(errorsOf(lines, "acme/ci/nap")).toEqual([]);
-        yield* jumpTo(5, 10, 0, 10);
-        yield* client.ended(`${check}@${at(5, 10, 0, 10).toISOString()}`);
-        yield* quiet;
-        expect(errorsOf(lines, "acme/ci/nap")).toEqual([
-          expect.stringContaining("did not answer in 10 seconds"),
-        ]);
-      }),
-    ),
+  it.effect(
+    "that has not answered yet holds up no other automation's due run, not even up to its timeout",
+    () =>
+      scenario(({ jumpTo, quiet, pico }) =>
+        Effect.gen(function* () {
+          const lines: Array<Line> = [];
+          const client = yield* logged(
+            pico({ crons: always(every("*/5 * * * * *")), nap: { crons: () => Effect.never } }),
+            lines,
+          ).pipe(Effect.map(({ value }) => value));
+          yield* quiet;
+          yield* jumpTo(5, 10, 0, 5);
+          yield* client.ended(`${check}@${at(5, 10, 0, 5).toISOString()}`);
+          expect(errorsOf(lines, "acme/ci/nap")).toEqual([]);
+          yield* jumpTo(5, 10, 0, 10);
+          yield* client.ended(`${check}@${at(5, 10, 0, 10).toISOString()}`);
+          yield* quiet;
+          expect(errorsOf(lines, "acme/ci/nap")).toEqual([
+            expect.stringContaining("did not answer in 10 seconds"),
+          ]);
+        }),
+      ),
   );
 
   it.effect(

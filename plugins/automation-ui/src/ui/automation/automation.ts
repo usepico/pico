@@ -47,155 +47,156 @@ export const AutomationView = Html.component({
     overviews: { query: Overviews, args: () => ({}) },
     executions: { query: Executions, args: ({ props }) => ({ automation: props.automation }) },
   },
-}).make({
-  init: () => ({
-    now: 0,
-    shown: noneShown,
-    form: null,
-    opened: [],
-    pointed: null,
-    reach: null,
-    cronsFailed: null,
-  }),
-  update: {
-    Ticked: ($, { now }) => $.evolve({ now }),
-    Shown: ($, { shown }) => $.evolve({ shown: () => shown }),
-    OpenedForm: ($) =>
-      $.model.form === null && isAway($.queries.registry)
-        ? $.model
-        : $.model.form === null
-          ? $.evolve({ form: () => ({ no: 1, payload: null }) })
-          : $.evolve({ form: () => null }).run(HtmlCommand.focus(StartRef, () => Component.noop)),
-    HandedOver: ($, { payload }) =>
-      $.evolve({ form: (form) => ({ no: (form?.no ?? 0) + 1, payload }) }),
-    ClosedForm: ($) =>
-      $.evolve({ form: () => null }).run(HtmlCommand.focus(StartRef, () => Component.noop)),
-    StartedExecution: ($, { execution }) =>
-      $.evolve({ form: () => null }).run(
-        PlaceExecution.make({ where: "reuse" }).pipe(
-          Command.map((where) => Message.PlacedExecution({ execution, where })),
-        ),
-      ),
-    ClickedExecution: ($, { execution, where }) =>
-      $.run(
-        PlaceExecution.make({ where }).pipe(
-          Command.map((placed) => Message.PlacedExecution({ execution, where: placed })),
-        ),
-      ),
-    PlacedExecution: ($, { execution, where }) =>
-      $.run(Layout.open(ExecutionPage, { execution }, { where })),
-    ToggledFold: ($, { executions }) =>
-      $.evolve({
-        opened: (all) =>
-          executions.some((id) => all.includes(id))
-            ? all.filter((id) => !executions.includes(id))
-            : [...all, ...executions],
-      }),
-    Pointed: ($, { execution }) => $.evolve({ pointed: execution }),
-    Focused: ($, { execution }) => $.evolve({ pointed: execution, reach: execution }),
-    SwitchedCrons: ($, { on }) =>
-      isConnected($.queries.registry)
-        ? $.evolve({ cronsFailed: () => null }).run(
-            SetCrons.make({ automation: $.props.automation, on }),
-          )
-        : $.model,
-    CronsSaved: ($, { text }) => $.evolve({ cronsFailed: () => text }),
-    Moved: ($, { to }) =>
-      $.evolve({ reach: to, pointed: to }).run(
-        HtmlCommand.focus(BarRef.at(to), () => Component.noop),
-      ),
-  },
-  subscriptions: ({ props, queries }) => {
-    const listed = Option.getOrElse(AsyncResult.value(queries.executions), () => []);
-    const overview = Option.getOrUndefined(AsyncResult.value(queries.overviews))?.find(
-      ({ automation }) => automation === props.automation,
-    );
-    const period: Period | null = listed.some(({ status }) => status === "running")
-      ? "1 second"
-      : overview?.next != null
-        ? "10 seconds"
-        : null;
-    return [
-      ...ticks(period, (now) => Message.Ticked({ now })),
-      Subscription.make("tabs", shownTabs.pipe(Stream.map((shown) => Message.Shown({ shown })))),
-      Subscription.make("handover", props.handover ?? "", (id) =>
-        Stream.unwrap(Handover.useSync((handover) => handover.taken(id))).pipe(
-          Stream.map((payload) => Message.HandedOver({ payload })),
-        ),
-      ),
-    ];
-  },
-  view: (h, model) => {
-    const { automation } = h.props;
-    const link = h.queries.registry;
-    const registered = Option.flatMap(AsyncResult.value(link), ({ automations }) =>
-      Option.fromNullishOr(automations.find(({ name }) => name === automation)),
-    );
-    const overview = Option.flatMap(AsyncResult.value(h.queries.overviews), (all) =>
-      Option.fromNullishOr(all.find((each) => each.automation === automation)),
-    );
-    return h.div.class(styles.scroll).children(
-      h.div.class(styles.page).children(
-        away(h, h.queries.notice),
-        h.header.class(styles.title).children(
-          h.div.children(
-            h.h2.children(h.span.children(`${pluginOf(automation)}/`), shortName(automation)),
-            Option.isSome(registered) && h.p.children(registered.value.description),
+})
+  .make({
+    init: () => ({
+      now: 0,
+      shown: noneShown,
+      form: null,
+      opened: [],
+      pointed: null,
+      reach: null,
+      cronsFailed: null,
+    }),
+    update: {
+      Ticked: ($, { now }) => $.evolve({ now }),
+      Shown: ($, { shown }) => $.evolve({ shown: () => shown }),
+      OpenedForm: ($) =>
+        $.model.form === null && isAway($.queries.registry)
+          ? $.model
+          : $.model.form === null
+            ? $.evolve({ form: () => ({ no: 1, payload: null }) })
+            : $.evolve({ form: () => null }).run(HtmlCommand.focus(StartRef, () => Component.noop)),
+      HandedOver: ($, { payload }) =>
+        $.evolve({ form: (form) => ({ no: (form?.no ?? 0) + 1, payload }) }),
+      ClosedForm: ($) =>
+        $.evolve({ form: () => null }).run(HtmlCommand.focus(StartRef, () => Component.noop)),
+      StartedExecution: ($, { execution }) =>
+        $.evolve({ form: () => null }).run(
+          PlaceExecution.make({ where: "reuse" }).pipe(
+            Command.map((where) => Message.PlacedExecution({ execution, where })),
           ),
-          registered._tag === "Some" &&
-            h.div.class(styles.acts).children(
-              h.button
-                .ref(StartRef)
-                .class(styles.button)
-                .attrs({
-                  type: "button",
-                  "aria-expanded": model.form === null ? "false" : "true",
-                  "aria-disabled": isConnected(link) ? "false" : "true",
-                })
-                .on("click", Message.OpenedForm())
-                .children(icon(h, "play"), "Start"),
-            ),
         ),
-        Option.isSome(registered) &&
-          Option.isSome(overview) &&
-          schedule(h, {
-            automation,
-            overview: overview.value,
-            now: model.now,
-            connected: isConnected(link),
-            failed: model.cronsFailed,
-          }),
-        model.form !== null &&
-          h.div
-            .key("form")
-            .class(styles.formBox)
-            .children(
-              StartForm(h, {
-                key: `form-${model.form.no}`,
-                props: { automation, payload: model.form.payload },
-                onEmit: {
-                  Started: ({ execution }) => Message.StartedExecution({ execution }),
-                  Closed: () => Message.ClosedForm(),
-                },
-                fallback: () => h.p.class(styles.alert).children("The form is not available"),
-              }),
-            ),
-        AsyncResult.match(h.queries.executions, {
-          onInitial: () => h.p.class(styles.muted).children("Loading…"),
-          onFailure: () =>
-            h.p
-              .class(styles.alert)
-              .attr("role", "alert")
-              .children("The executions could not be read."),
-          onSuccess: ({ value }) => executionsView(h, value, overview, model),
+      ClickedExecution: ($, { execution, where }) =>
+        $.run(
+          PlaceExecution.make({ where }).pipe(
+            Command.map((placed) => Message.PlacedExecution({ execution, where: placed })),
+          ),
+        ),
+      PlacedExecution: ($, { execution, where }) =>
+        $.run(Layout.open(ExecutionPage, { execution }, { where })),
+      ToggledFold: ($, { executions }) =>
+        $.evolve({
+          opened: (all) =>
+            executions.some((id) => all.includes(id))
+              ? all.filter((id) => !executions.includes(id))
+              : [...all, ...executions],
         }),
-      ),
-    );
-  },
-}).pipe(commands);
+      Pointed: ($, { execution }) => $.evolve({ pointed: execution }),
+      Focused: ($, { execution }) => $.evolve({ pointed: execution, reach: execution }),
+      SwitchedCrons: ($, { on }) =>
+        isConnected($.queries.registry)
+          ? $.evolve({ cronsFailed: () => null }).run(
+              SetCrons.make({ automation: $.props.automation, on }),
+            )
+          : $.model,
+      CronsSaved: ($, { text }) => $.evolve({ cronsFailed: () => text }),
+      Moved: ($, { to }) =>
+        $.evolve({ reach: to, pointed: to }).run(
+          HtmlCommand.focus(BarRef.at(to), () => Component.noop),
+        ),
+    },
+    subscriptions: ({ props, queries }) => {
+      const listed = Option.getOrElse(AsyncResult.value(queries.executions), () => []);
+      const overview = Option.getOrUndefined(AsyncResult.value(queries.overviews))?.find(
+        ({ automation }) => automation === props.automation,
+      );
+      const period: Period | null = listed.some(({ status }) => status === "running")
+        ? "1 second"
+        : overview?.next != null
+          ? "10 seconds"
+          : null;
+      return [
+        ...ticks(period, (now) => Message.Ticked({ now })),
+        Subscription.make("tabs", shownTabs.pipe(Stream.map((shown) => Message.Shown({ shown })))),
+        Subscription.make("handover", props.handover ?? "", (id) =>
+          Stream.unwrap(Handover.useSync((handover) => handover.taken(id))).pipe(
+            Stream.map((payload) => Message.HandedOver({ payload })),
+          ),
+        ),
+      ];
+    },
+    view: (h, model) => {
+      const { automation } = h.props;
+      const link = h.queries.registry;
+      const registered = Option.flatMap(AsyncResult.value(link), ({ automations }) =>
+        Option.fromNullishOr(automations.find(({ name }) => name === automation)),
+      );
+      const overview = Option.flatMap(AsyncResult.value(h.queries.overviews), (all) =>
+        Option.fromNullishOr(all.find((each) => each.automation === automation)),
+      );
+      return h.div.class(styles.scroll).children(
+        h.div.class(styles.page).children(
+          away(h, h.queries.notice),
+          h.header.class(styles.title).children(
+            h.div.children(
+              h.h2.children(h.span.children(`${pluginOf(automation)}/`), shortName(automation)),
+              Option.isSome(registered) && h.p.children(registered.value.description),
+            ),
+            registered._tag === "Some" &&
+              h.div.class(styles.acts).children(
+                h.button
+                  .ref(StartRef)
+                  .class(styles.button)
+                  .attrs({
+                    type: "button",
+                    "aria-expanded": model.form === null ? "false" : "true",
+                    "aria-disabled": isConnected(link) ? "false" : "true",
+                  })
+                  .on("click", Message.OpenedForm())
+                  .children(icon(h, "play"), "Start"),
+              ),
+          ),
+          Option.isSome(registered) &&
+            Option.isSome(overview) &&
+            schedule(h, {
+              automation,
+              overview: overview.value,
+              now: model.now,
+              connected: isConnected(link),
+              failed: model.cronsFailed,
+            }),
+          model.form !== null &&
+            h.div
+              .key("form")
+              .class(styles.formBox)
+              .children(
+                StartForm(h, {
+                  key: `form-${model.form.no}`,
+                  props: { automation, payload: model.form.payload },
+                  onEmit: {
+                    Started: ({ execution }) => Message.StartedExecution({ execution }),
+                    Closed: () => Message.ClosedForm(),
+                  },
+                  fallback: () => h.p.class(styles.alert).children("The form is not available"),
+                }),
+              ),
+          AsyncResult.match(h.queries.executions, {
+            onInitial: () => h.p.class(styles.muted).children("Loading…"),
+            onFailure: () =>
+              h.p
+                .class(styles.alert)
+                .attr("role", "alert")
+                .children("The executions could not be read."),
+            onSuccess: ({ value }) => executionsView(h, value, overview, model),
+          }),
+        ),
+      );
+    },
+  })
+  .pipe(commands);
 
 interface Schedule {
-  readonly automation: string;
   readonly overview: Overview;
   readonly now: number;
   readonly connected: boolean;
@@ -215,37 +216,29 @@ const schedule = (h: H, { overview, now, connected, failed }: Schedule) => {
       );
   return h.div.class(styles.meta).children(
     crons === null
-      ? h.span.children(
-          icon(h, "clock"),
-          "The schedule could not be read, or is not known yet",
-        )
+      ? h.span.children(icon(h, "clock"), "The schedule could not be read, or is not known yet")
       : [
           h.span.children(
             icon(h, "clock"),
             crons.flatMap((cron, nth) => [nth > 0 && "and", h.code.children(cron)]),
           ),
-          cronsOn && next !== null
-            ? h.span.children(
-                "Next ",
-                h.b.children(when(next, now)),
-                ` (${until(next, now)})`,
-              )
-            : !cronsOn && h.span.children("Scheduled runs are off"),
+          !cronsOn
+            ? h.span.children("Scheduled runs are off")
+            : next !== null &&
+              h.span.children("Next ", h.b.children(when(next, now)), ` (${until(next, now)})`),
         ],
-    h.label
-      .class(styles.cronsSwitch)
-      .children(
-        h.input
-          .class(styles.switch)
-          .attrs({
-            type: "checkbox",
-            role: "switch",
-            "aria-disabled": connected ? "false" : "true",
-          })
-          .checked(cronsOn)
-          .on("change", ({ checked }) => Message.SwitchedCrons({ on: checked })),
-        "Scheduled runs",
-      ),
+    h.label.class(styles.cronsSwitch).children(
+      h.input
+        .class(styles.switch)
+        .attrs({
+          type: "checkbox",
+          role: "switch",
+          "aria-disabled": connected ? "false" : "true",
+        })
+        .checked(cronsOn)
+        .on("change", ({ checked }) => Message.SwitchedCrons({ on: checked })),
+      "Scheduled runs",
+    ),
     failed !== null && h.p.class(styles.alert).attr("role", "alert").children(failed),
   );
 };

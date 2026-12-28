@@ -86,10 +86,7 @@ describe("the switch of the crons", () => {
           expect(yield* stateOf(client)).toMatchObject({ cronsOn: false });
           yield* jumpTo(5, 10, 7, 10);
           yield* quiet;
-          expect(yield* runs(client)).toEqual([
-            runAt(5, 10, 1),
-            runAt(5, 10, 2),
-          ]);
+          expect(yield* runs(client)).toEqual([runAt(5, 10, 1), runAt(5, 10, 2)]);
         }),
       ),
   );
@@ -192,6 +189,53 @@ describe("the switch of the crons", () => {
         yield* client.setCrons(check, true);
         yield* jumpTo(5, 10, 3, 15);
         yield* client.ended(runAt(5, 10, 3));
+      }),
+    ),
+  );
+
+  it.effect(
+    "turned on starts its run at the due time and tells the overview, and turned off takes the next time away at once",
+    () =>
+      scenario(({ jumpTo, quiet, pico, waitFor }) =>
+        Effect.gen(function* () {
+          const client = yield* pico({ crons: always(every), cronsOn: false });
+          const overview = yield* client.reader("pico/automation/overview", {});
+          yield* quiet;
+          const latest = () =>
+            (
+              overview.items.at(-1) as ReadonlyArray<{
+                automation: string;
+                cronsOn: boolean;
+                next: number | null;
+              }>
+            ).find(({ automation }) => automation === check);
+          expect(latest()).toMatchObject({ cronsOn: false, next: null });
+          yield* client.setCrons(check, true);
+          yield* waitFor(() => latest()?.cronsOn === true);
+          expect(latest()?.next).toBe(at(5, 10, 1).getTime());
+          yield* jumpTo(5, 10, 1);
+          yield* client.ended(runAt(5, 10, 1));
+          yield* client.setCrons(check, false);
+          yield* waitFor(() => latest()?.cronsOn === false);
+          expect(latest()?.next).toBeNull();
+          yield* overview.close;
+        }),
+      ),
+  );
+
+  it.effect("turned off marks its counting as ended in the database at once", () =>
+    scenario(({ jumpTo, quiet, pico, query }) =>
+      Effect.gen(function* () {
+        let silent = false;
+        const client = yield* pico({
+          crons: () => (silent ? Effect.never : Effect.succeed([every])),
+        });
+        yield* quiet;
+        silent = true;
+        yield* jumpTo(5, 10, 2);
+        yield* client.setCrons(check, false);
+        const [row] = yield* query("SELECT chosen, expressions FROM crons");
+        expect(row).toEqual({ chosen: 0, expressions: "[]" });
       }),
     ),
   );

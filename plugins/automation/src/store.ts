@@ -150,7 +150,13 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
     // user's choice in the same transaction. A cron counts from the due time recorded; from now when the
     // crons it counts are other than the ones recorded, so that nothing missed is run; and from `first` when
     // none is recorded. `from` is null when there is nothing to count from now.
-    countFor: (automation: string, answered: string, defaultOn: boolean, first: number, now: number) =>
+    countFor: (
+      automation: string,
+      answered: string,
+      defaultOn: boolean,
+      first: number,
+      now: number,
+    ) =>
       atomically(
         Effect.gen(function* () {
           const [row] = yield* sql<{
@@ -163,17 +169,17 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
           const from = (due: number) => (counted === noCrons ? null : due);
           if (row === undefined) {
             yield* sql`INSERT INTO crons (automation, due, expressions) VALUES (${automation}, ${first}, ${counted})`;
-            return { on, from: from(first) };
+            return from(first);
           }
-          if (row.expressions === counted) return { on, from: from(row.due) };
+          if (row.expressions === counted) return from(row.due);
           if (row.expressions === null) {
             yield* sql`UPDATE crons SET expressions = ${counted} WHERE automation = ${automation}`;
-            return { on, from: from(row.due) };
+            return from(row.due);
           }
           yield* sql`
             UPDATE crons SET due = ${now}, expressions = ${counted} WHERE automation = ${automation}
           `;
-          return { on, from: null };
+          return null;
         }),
       ),
     // Saves the user's choice. When it turns the crons off, no run counts for them any more; when it turns

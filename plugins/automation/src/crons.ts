@@ -42,7 +42,8 @@ const checked = (entries: ReadonlyArray<CronEntry>): Asked => {
 };
 
 const same = (a: ReadonlyArray<string> | null | undefined, b: ReadonlyArray<string> | null) =>
-  a === b || (a != null && b != null && a.length === b.length && a.every((each, n) => each === b[n]));
+  a === b ||
+  (a != null && b != null && a.length === b.length && a.every((each, n) => each === b[n]));
 
 const keyOf = (expressions: ReadonlyArray<string>) =>
   JSON.stringify([...new Set(expressions)].toSorted());
@@ -102,11 +103,10 @@ export const openCrons = (
     const ask = (registration: Timed) =>
       Effect.suspend(registration.crons).pipe(
         Effect.timeoutOption(askLimit),
-        Effect.map(
-          (answered): Asked =>
-            Option.isNone(answered)
-              ? { failed: `it did not answer in ${Duration.toSeconds(askLimit)} seconds` }
-              : checked(answered.value),
+        Effect.map((answered): Asked =>
+          Option.isNone(answered)
+            ? { failed: `it did not answer in ${Duration.toSeconds(askLimit)} seconds` }
+            : checked(answered.value),
         ),
         Effect.catchCause((cause) => Effect.succeed<Asked>({ failed: Cause.pretty(cause) })),
       );
@@ -135,7 +135,7 @@ export const openCrons = (
         const now = yield* Clock.currentTimeMillis;
         if (!firstKnown.has(automation)) firstKnown.set(automation, askedAt);
         const key = keyOf(expressions);
-        const { from } = yield* store.countFor(
+        const from = yield* store.countFor(
           automation,
           key,
           registration.cronsOn,
@@ -199,7 +199,8 @@ export const openCrons = (
       const chosen = yield* store.chosen;
       return Math.min(
         ...timed.map(
-          ({ workflow }) => schedule(workflow._tag, chosen.get(workflow._tag), now).next ?? Infinity,
+          ({ workflow }) =>
+            schedule(workflow._tag, chosen.get(workflow._tag), now).next ?? Infinity,
         ),
       );
     }).pipe(Effect.catchCause(() => Effect.succeed(Infinity)));
@@ -245,14 +246,21 @@ export const openCrons = (
           store
             .dueChanges(nextOfTimed)
             .pipe(
-              Stream.switchMap((due) => Stream.fromEffect(Effect.andThen(sleepTo(due), wakeReaders))),
+              Stream.switchMap((due) =>
+                Stream.fromEffect(Effect.andThen(sleepTo(due), wakeReaders)),
+              ),
             ),
         ),
       setCrons: (automation: string, on: boolean) =>
         Effect.gen(function* () {
           const registration = registrations.get(automation);
           if (registration === undefined) return false;
-          yield* store.setCrons(automation, on, registration.cronsOn, yield* Clock.currentTimeMillis);
+          yield* store.setCrons(
+            automation,
+            on,
+            registration.cronsOn,
+            yield* Clock.currentTimeMillis,
+          );
           yield* Queue.offer(kick, undefined);
           return true;
         }),

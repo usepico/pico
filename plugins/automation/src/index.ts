@@ -108,7 +108,8 @@ export const automation = Plugin.define(AutomationApi, {
               const now = yield* Clock.currentTimeMillis;
               const chosen = yield* store.chosen;
               return [...(pico?.registrations.values() ?? [])].map(({ workflow, description }) => {
-                const { crons, cronsOn } = pico?.crons.schedule(workflow._tag, chosen.get(workflow._tag), now) ?? {};
+                const { crons, cronsOn } =
+                  pico?.crons.schedule(workflow._tag, chosen.get(workflow._tag), now) ?? {};
                 return {
                   name: workflow._tag,
                   description,

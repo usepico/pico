@@ -31,7 +31,16 @@ const open = (pico: ReturnType<typeof picoDouble>) =>
     yield* TestClock.setTime(now);
     const page = yield* show(AutomationPage, { automation: "acme/ci/check" }, pico.layer);
     yield* pico.executions("acme/ci/check", []);
-    yield* pico.overview([{ automation: "acme/ci/check", crons: [], cronsOn: true, next: null, running: [], last: null }]);
+    yield* pico.overview([
+      {
+        automation: "acme/ci/check",
+        crons: [],
+        cronsOn: true,
+        next: null,
+        running: [],
+        last: null,
+      },
+    ]);
     yield* wait("1 second");
     yield* page.click(page.byText("button", "Start"));
     return page;

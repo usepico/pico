@@ -35,9 +35,7 @@ export const Registration = Schema.Struct({
   label: Schema.optionalKey(
     Schema.declare((value): value is (payload: object) => unknown => Predicate.isFunction(value)),
   ),
-  crons: Schema.optionalKey(
-    Schema.declare((value): value is Crons => Predicate.isFunction(value)),
-  ),
+  crons: Schema.optionalKey(Schema.declare((value): value is Crons => Predicate.isFunction(value))),
   cronsOn: Schema.Boolean,
 });
 export type Registration = typeof Registration.Type;

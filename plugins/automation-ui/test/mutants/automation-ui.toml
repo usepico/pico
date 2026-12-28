@@ -653,3 +653,59 @@ file = 'plugins/automation-ui/src/ui/execution/scrolling.ts'
 find = '''if (!follows() && atEnd() && !back)'''
 replace = '''if (!follows() && atEnd())'''
 catcher = { test = 'plugins/automation-ui/src/log.test.ts', title = "keeps what earlier lines added when the reader was at the end" }
+
+[[mutant]]
+id = 'automation-ui: the switch asks for the state it already has'
+file = 'plugins/automation-ui/src/ui/automation/automation.ts'
+find = 'Message.SwitchedCrons({ on: checked })'
+replace = 'Message.SwitchedCrons({ on: !checked })'
+catcher = { test = 'plugins/automation-ui/src/crons-page.test.ts', title = "asks pico to turn the crons off and on, and shows the state pico answers with, not the one it asked for" }
+
+[[mutant]]
+id = 'automation-ui: the switch shows what it asked for'
+file = 'plugins/automation-ui/src/ui/automation/automation.ts'
+find = '        .checked(cronsOn)'
+replace = '        .checked(true)'
+catcher = { test = 'plugins/automation-ui/src/crons-page.test.ts', title = "keeps the expression while the crons are off, drops the next time and says they are off" }
+
+[[mutant]]
+id = 'automation-ui: the page does not say that the crons are off'
+file = 'plugins/automation-ui/src/ui/automation/automation.ts'
+find = '!cronsOn'
+replace = 'false'
+catcher = { test = 'plugins/automation-ui/src/crons-page.test.ts', title = "keeps the expression while the crons are off, drops the next time and says they are off" }
+
+[[mutant]]
+id = 'automation-ui: the switch works while pico is not connected'
+file = 'plugins/automation-ui/src/ui/automation/automation.ts'
+find = 'isConnected($.queries.registry)'
+replace = 'true'
+catcher = { test = 'plugins/automation-ui/src/crons-page.test.ts', title = "does nothing while pico is not connected, as Start and Stop do" }
+
+[[mutant]]
+id = 'automation-ui: the switch does not say that pico is not connected'
+file = 'plugins/automation-ui/src/ui/automation/automation.ts'
+find = '"aria-disabled": connected ? "false" : "true",'
+replace = '"aria-disabled": "false",'
+catcher = { test = 'plugins/automation-ui/src/crons-page.test.ts', title = "does nothing while pico is not connected, as Start and Stop do" }
+
+[[mutant]]
+id = 'automation-ui: crons that are not known show as none'
+file = 'plugins/automation-ui/src/ui/automation/automation.ts'
+find = 'crons === null'
+replace = 'crons === undefined'
+catcher = { test = 'plugins/automation-ui/src/crons-page.test.ts', title = "says the schedule could not be read or is not known yet, and keeps the switch, when pico does not know the crons" }
+
+[[mutant]]
+id = 'automation-ui: an automation without crons has a switch'
+file = 'plugins/automation-ui/src/ui/automation/automation.ts'
+find = 'if (crons !== null && crons.length === 0)'
+replace = 'if (crons !== null && crons.length === 99)'
+catcher = { test = 'plugins/automation-ui/src/crons-page.test.ts', title = "has no switch when the automation has no crons" }
+
+[[mutant]]
+id = 'automation-ui: a refused change of the switch is not shown'
+file = 'plugins/automation-ui/src/ui/automation/automation.ts'
+find = 'CronsSaved: ($, { text }) => $.evolve({ cronsFailed: () => text }),'
+replace = 'CronsSaved: ($) => $.model,'
+catcher = { test = 'plugins/automation-ui/src/crons-page.test.ts', title = "shows why pico did not take the change" }

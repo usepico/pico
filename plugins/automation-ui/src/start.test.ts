@@ -12,6 +12,7 @@ const check = {
   name: "acme/ci/check",
   description: "Checks a pull request.",
   crons: [],
+  cronsOn: true,
   payload: {
     type: "object",
     properties: {
@@ -30,7 +31,16 @@ const open = (pico: ReturnType<typeof picoDouble>) =>
     yield* TestClock.setTime(now);
     const page = yield* show(AutomationPage, { automation: "acme/ci/check" }, pico.layer);
     yield* pico.executions("acme/ci/check", []);
-    yield* pico.overview([{ automation: "acme/ci/check", next: null, running: [], last: null }]);
+    yield* pico.overview([
+      {
+        automation: "acme/ci/check",
+        crons: [],
+        cronsOn: true,
+        next: null,
+        running: [],
+        last: null,
+      },
+    ]);
     yield* wait("1 second");
     yield* page.click(page.byText("button", "Start"));
     return page;
@@ -216,6 +226,7 @@ describe("the form that starts an execution", () => {
           name: "acme/ci/check",
           description: "",
           crons: [],
+          cronsOn: true,
           payload: {
             $ref: "#/$defs/Payload",
             $defs: {

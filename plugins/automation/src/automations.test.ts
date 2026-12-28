@@ -1,11 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import { always } from "../test/acme.ts";
 import { type PicoOptions, world } from "../test/pico.ts";
 
 const listed = (options: PicoOptions) =>
   Effect.gen(function* () {
-    const { pico } = yield* world();
-    return yield* (yield* pico(options)).automations;
+    const { pico, quiet } = yield* world();
+    const client = yield* pico(options);
+    yield* quiet;
+    return yield* client.automations;
   }).pipe(Effect.scoped);
 
 const string = { type: "string" };
@@ -16,7 +19,7 @@ describe("pico/automation/automations", () => {
     () =>
       Effect.gen(function* () {
         const nightly = { expression: "0 3 * * *", payload: () => ({ repo: "pico" }) };
-        const all = yield* listed({ crons: [nightly], twice: true });
+        const all = yield* listed({ crons: always(nightly), twice: true });
         const named = (name: string) => all.filter((each) => each.name === name);
         expect(named("acme/ci/check")).toEqual([
           {
@@ -28,10 +31,11 @@ describe("pico/automation/automations", () => {
               required: ["repo"],
             }),
             crons: ["0 3 * * *"],
+            cronsOn: true,
           },
         ]);
         expect(named("acme/tests/run")).toMatchObject([
-          { description: "Runs the tests of a commit.", crons: [] },
+          { description: "Runs the tests of a commit.", crons: [], cronsOn: true },
         ]);
       }),
   );

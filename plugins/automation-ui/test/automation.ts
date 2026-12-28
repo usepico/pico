@@ -28,7 +28,8 @@ interface Registered {
   readonly name: string;
   readonly description: string;
   readonly payload: Record<string, Schema.Json>;
-  readonly crons: ReadonlyArray<string>;
+  readonly crons: ReadonlyArray<string> | null;
+  readonly cronsOn: boolean;
 }
 
 export const picoDouble = (
@@ -49,6 +50,9 @@ export const picoDouble = (
     registered,
     starts: new Array<Record<string, Schema.Json>>(),
     interrupts: new Array<string>(),
+    // What set-crons was asked, and what it answers.
+    switches: new Array<{ readonly automation: string; readonly on: boolean }>(),
+    switchAnswer: (): Effect.Effect<Schema.Json, DaemonFailed> => Effect.succeed({ _tag: "Saved" }),
     opened: new Array<{ feature: string; props: unknown; where: string }>(),
     // What start answers, as the action's output.
     startAnswer: (): Effect.Effect<Schema.Json, DaemonFailed> =>
@@ -75,6 +79,12 @@ export const picoDouble = (
             case "pico/automation/start":
               state.starts.push(input);
               return state.startAnswer();
+            case "pico/automation/set-crons":
+              state.switches.push({
+                automation: input["automation"] as string,
+                on: input["on"] as boolean,
+              });
+              return state.switchAnswer();
             case "pico/automation/interrupt":
               state.interrupts.push(input["execution"] as string);
               return Effect.succeed({ _tag: "Interrupting" });
@@ -249,6 +259,14 @@ export const show = <F extends { readonly props: Schema.Codec<unknown, unknown> 
         Effect.suspend(() => {
           if (target === undefined) return Effect.die("nothing to click");
           target.dispatchEvent(new dom.MouseEvent("click", { bubbles: true, ...keys }) as never);
+          return settled();
+        }),
+      toggle: (target: HTMLElement | undefined) =>
+        Effect.suspend(() => {
+          if (target === undefined) return Effect.die("nothing to switch");
+          const box = target as unknown as HTMLInputElement;
+          box.checked = !box.checked;
+          target.dispatchEvent(new dom.Event("change", { bubbles: true }) as never);
           return settled();
         }),
       type: (target: HTMLElement | undefined, value: string) =>

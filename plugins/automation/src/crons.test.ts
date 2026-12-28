@@ -1,46 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import type * as Scope from "effect/Scope";
+import { always } from "../test/acme.ts";
+import { at, nightly, runAt, runs, scenario } from "../test/cron-time.ts";
 import { type Line, logged } from "../test/logged.ts";
-import { type Client, world } from "../test/pico.ts";
-
-const check = "acme/ci/check";
-const nightly = { expression: "0 3 * * *", payload: () => ({ repo: "pico" }) };
-
-// A time in January 2026 in the machine's time zone, which crons count in.
-const at = (day: number, hour: number, minute = 0, second = 0) =>
-  DateTime.toDateUtc(
-    DateTime.makeZonedUnsafe(
-      { year: 2026, month: 1, day, hour, minute, second },
-      { timeZone: DateTime.zoneMakeLocal(), adjustForTimeZone: true },
-    ),
-  );
-const runAt = (...due: Parameters<typeof at>) => `${check}@${at(...due).toISOString()}`;
-
-type World = Effect.Success<ReturnType<typeof world>>;
-
-// Runs a script on January 5 at 10:00.
-const scenario = (
-  script: (
-    scenario: Pick<World, "quiet" | "sql"> & {
-      readonly jumpTo: (...to: Parameters<typeof at>) => Effect.Effect<void>;
-      readonly pico: World["pico"];
-    },
-  ) => Effect.Effect<void, never, Scope.Scope>,
-) =>
-  Effect.gen(function* () {
-    const { moveTo, quiet, sql, pico } = yield* world(at(5, 10).getTime());
-    yield* script({
-      quiet,
-      sql,
-      jumpTo: (...to) => moveTo(at(...to).getTime()),
-      pico,
-    });
-  }).pipe(Effect.scoped);
-
-const runs = ({ list }: Client) =>
-  Effect.map(list({ automation: check }), (all) => all.map(({ id }) => id).toReversed());
 
 describe("a cron", () => {
   it.effect(
@@ -49,7 +11,7 @@ describe("a cron", () => {
       scenario(({ jumpTo, quiet, pico }) =>
         Effect.gen(function* () {
           yield* Effect.gen(function* () {
-            const client = yield* pico({ crons: [nightly] });
+            const client = yield* pico({ crons: always(nightly) });
             yield* quiet;
             expect(yield* runs(client)).toEqual([]);
             yield* jumpTo(6, 2, 59);
@@ -64,7 +26,7 @@ describe("a cron", () => {
             yield* quiet;
             expect(yield* client.ended(runAt(7, 3))).toMatchObject(succeeded);
           }).pipe(Effect.scoped);
-          const client = yield* pico({ crons: [nightly] });
+          const client = yield* pico({ crons: always(nightly) });
           yield* quiet;
           expect(yield* runs(client)).toEqual([runAt(6, 3), runAt(7, 3)]);
         }),
@@ -77,14 +39,14 @@ describe("a cron", () => {
       scenario(({ jumpTo, quiet, pico }) =>
         Effect.gen(function* () {
           yield* Effect.gen(function* () {
-            const client = yield* pico({ crons: [nightly] });
+            const client = yield* pico({ crons: always(nightly) });
             yield* jumpTo(6, 3);
             yield* quiet;
             yield* client.ended(runAt(6, 3));
           }).pipe(Effect.scoped);
           yield* jumpTo(9, 8);
           yield* Effect.gen(function* () {
-            const client = yield* pico({ crons: [nightly] });
+            const client = yield* pico({ crons: always(nightly) });
             yield* quiet;
             expect(yield* runs(client)).toEqual([runAt(6, 3), runAt(9, 3)]);
             yield* client.ended(runAt(9, 3));
@@ -101,13 +63,13 @@ describe("a cron", () => {
     scenario(({ jumpTo, quiet, pico }) =>
       Effect.gen(function* () {
         yield* Effect.gen(function* () {
-          const client = yield* pico({ crons: [nightly] });
+          const client = yield* pico({ crons: always(nightly) });
           yield* jumpTo(6, 3);
           yield* quiet;
           yield* client.ended(runAt(6, 3));
         }).pipe(Effect.scoped);
         yield* jumpTo(6, 3, 30);
-        const client = yield* pico({ crons: [{ ...nightly, expression: "0 4 * * *" }] });
+        const client = yield* pico({ crons: always({ ...nightly, expression: "0 4 * * *" }) });
         yield* quiet;
         expect(yield* runs(client)).toEqual([runAt(6, 3)]);
         yield* jumpTo(6, 4);
@@ -127,15 +89,15 @@ describe("a cron", () => {
   it.effect("runs for a due time pico was off at before its first run, once per start", () =>
     scenario(({ jumpTo, quiet, pico }) =>
       Effect.gen(function* () {
-        yield* Effect.scoped(Effect.andThen(pico({ crons: [nightly] }), quiet));
+        yield* Effect.scoped(Effect.andThen(pico({ crons: always(nightly) }), quiet));
         yield* jumpTo(8, 10);
         yield* Effect.gen(function* () {
-          const client = yield* pico({ crons: [nightly] });
+          const client = yield* pico({ crons: always(nightly) });
           yield* quiet;
           expect(yield* runs(client)).toEqual([runAt(8, 3)]);
           yield* client.ended(runAt(8, 3));
         }).pipe(Effect.scoped);
-        const client = yield* pico({ crons: [nightly] });
+        const client = yield* pico({ crons: always(nightly) });
         yield* quiet;
         expect(yield* runs(client)).toEqual([runAt(8, 3)]);
       }),
@@ -149,7 +111,7 @@ describe("a cron", () => {
         yield* sql(
           "CREATE TRIGGER full BEFORE INSERT ON crons BEGIN SELECT RAISE(ABORT, 'disk full'); END",
         );
-        const client = yield* pico({ crons: [nightly] });
+        const client = yield* pico({ crons: always(nightly) });
         yield* quiet;
         yield* jumpTo(6, 3);
         yield* quiet;
@@ -164,7 +126,7 @@ describe("a cron", () => {
   it.effect("skips a due time while its run before that has not ended, and runs at the next", () =>
     scenario(({ jumpTo, quiet, pico }) =>
       Effect.gen(function* () {
-        const client = yield* pico({ crons: [nightly] });
+        const client = yield* pico({ crons: always(nightly) });
         yield* client.hold("run-tests");
         yield* jumpTo(6, 3);
         yield* client.until("run-tests head-of-pico starts");
@@ -188,7 +150,7 @@ describe("a cron", () => {
       Effect.gen(function* () {
         const lines: Array<Line> = [];
         const client = yield* logged(
-          pico({ crons: [{ expression: "0 3 * * *", payload: () => ({ repo: "loud" }) }] }),
+          pico({ crons: always({ expression: "0 3 * * *", payload: () => ({ repo: "loud" }) }) }),
           lines,
         ).pipe(Effect.map(({ value }) => value));
         yield* logged(
@@ -216,7 +178,7 @@ describe("a cron", () => {
         );
         const accept = sql("DROP TRIGGER full");
         yield* Effect.gen(function* () {
-          const client = yield* pico({ crons: [nightly] });
+          const client = yield* pico({ crons: always(nightly) });
           yield* quiet;
           yield* refuse;
           yield* jumpTo(6, 3);
@@ -233,7 +195,7 @@ describe("a cron", () => {
           expect(yield* runs(client)).toEqual([runAt(6, 3)]);
         }).pipe(Effect.scoped);
         yield* accept;
-        const client = yield* pico({ crons: [nightly] });
+        const client = yield* pico({ crons: always(nightly) });
         yield* quiet;
         expect(yield* runs(client)).toEqual([runAt(6, 3), runAt(7, 3)]);
       }),
@@ -254,7 +216,7 @@ describe("a cron", () => {
             expression,
             payload,
           }));
-          const client = yield* pico({ crons });
+          const client = yield* pico({ crons: always(...crons) });
           yield* jumpTo(6, 3, 0, 1);
           yield* quiet;
           expect(yield* runs(client)).toEqual([runAt(6, 3)]);
@@ -276,7 +238,7 @@ describe("a cron", () => {
           if (fails) throw new Error("no repo today");
           return { repo: "pico" };
         };
-        const client = yield* pico({ crons: [{ ...nightly, payload }] });
+        const client = yield* pico({ crons: always({ ...nightly, payload }) });
         yield* jumpTo(6, 3);
         yield* quiet;
         fails = false;

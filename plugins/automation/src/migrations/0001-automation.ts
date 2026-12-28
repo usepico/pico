@@ -61,7 +61,12 @@ export default Effect.gen(function* () {
   since INTEGER NOT NULL,
   UNIQUE (execution, name)
 ) STRICT`;
-  yield* sql`CREATE TABLE crons (automation TEXT PRIMARY KEY, due INTEGER NOT NULL) STRICT`;
+  yield* sql`CREATE TABLE crons (
+  automation TEXT PRIMARY KEY,
+  due INTEGER NOT NULL,
+  expressions TEXT NOT NULL,
+  chosen INTEGER CHECK (chosen IN (0, 1))
+) STRICT`;
   yield* sql`CREATE TABLE retention (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   newest_deleted INTEGER NOT NULL

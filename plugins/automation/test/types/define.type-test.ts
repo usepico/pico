@@ -38,7 +38,7 @@ export const unrequired = Plugin.define(NightlyApi, {
 export const wrongCron = Automation.define(Nightly, () => count, {
   description: "Counts the todos.",
   // @ts-expect-error a cron payload that does not match the workflow's
-  crons: [{ expression: "0 3 * * *", payload: () => ({ name: "today" }) }],
+  crons: () => Effect.succeed([{ expression: "0 3 * * *", payload: () => ({ name: "today" }) }]),
 });
 
 export const slotted = Automation.define(

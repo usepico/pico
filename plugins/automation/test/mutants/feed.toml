@@ -222,15 +222,15 @@ catcher = { test = 'plugins/automation/src/feed/overview.test.ts', title = 'give
 [[mutant]]
 id = 'automation feed: overview does not move when a due time passes'
 file = 'plugins/automation/src/crons.ts'
-find = 'if ((yield* Clock.currentTimeMillis) >= due) yield* wake;'
-replace = ''
+find = 'Effect.andThen(sleepTo(due), wakeReaders)'
+replace = 'sleepTo(due)'
 catcher = { test = 'plugins/automation/src/feed/overview.test.ts', title = 'gives the next due time of the earliest cron, also after it has come due and its run was skipped, and runs no timer without a reader' }
 
 [[mutant]]
 id = 'automation feed: the due-time timer runs without a reader'
 file = 'plugins/automation/src/index.ts'
-find = 'Effect.forkScoped(wakeAtDue(timed, store.due))'
-replace = 'Effect.forkIn(wakeAtDue(timed, store.due), scope)'
+find = 'Effect.forkScoped(pico.crons.wakeAtDue(store.due))'
+replace = 'Effect.forkIn(pico.crons.wakeAtDue(store.due), scope)'
 catcher = { test = 'plugins/automation/src/feed/overview.test.ts', title = 'gives the next due time of the earliest cron, also after it has come due and its run was skipped, and runs no timer without a reader' }
 
 [[mutant]]

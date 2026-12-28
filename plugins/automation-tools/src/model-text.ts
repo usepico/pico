@@ -13,7 +13,7 @@ export type End = Exclude<
 >;
 
 export const descriptions = {
-  list: "List the automations you can start: each one's name, what it does, the JSON Schema of its payload, and the cron expressions it also runs by.",
+  list: "List the automations you can start: each one's name, what it does, the JSON Schema of its payload, and its cron expressions, which it runs by only when they are not marked off.",
   start:
     "Start an automation as a background job of this session. Answers at once with the id of the execution, which is also the job's id; the job's report, with the result or the error, arrives as a notice when the execution ends. Each call runs the automation again, also with the same payload. Cancelling the job interrupts the execution. When a call is stopped or times out before it answers, an execution that had not started never begins, and one that still runs is interrupted; one that has ended by then keeps its end, and its report arrives. A call cut by a restart of pico is different, though it reads as interrupted: its execution goes on as a job of this session, so look at the session's jobs before you start it again.",
   payload: "Matches the automation's payload schema, as automation_list shows it",
@@ -38,11 +38,17 @@ export const listText = (automations: Automations) =>
   automations.length === 0
     ? "No automation is registered."
     : automations
-        .map(({ name, description, payload, crons }) =>
+        .map(({ name, description, payload, crons, cronsOn }) =>
           [
             `${name}: ${description}`,
             `payload: ${JSON.stringify(payload)}`,
-            ...(crons.length === 0 ? [] : [`crons: ${crons.join(", ")}`]),
+            ...(crons === null
+              ? ["crons: not known now"]
+              : crons.length === 0
+                ? []
+                : [
+                    `crons: ${crons.join(", ")}${cronsOn ? "" : " (off, so it does not run by them)"}`,
+                  ]),
           ].join("\n"),
         )
         .join("\n\n");

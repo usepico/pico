@@ -13,7 +13,16 @@ import {
   type Uses,
 } from "@usepico/kernel-api";
 import { type SlotOptions, Slots } from "./slots.ts";
-import { Followed, Line, Overview, Summary, Execution, EndStatus, outcome } from "./shapes.ts";
+import {
+  Crons,
+  Followed,
+  Line,
+  Overview,
+  Summary,
+  Execution,
+  EndStatus,
+  outcome,
+} from "./shapes.ts";
 
 export { lineLimit } from "./shapes.ts";
 export type { EndStatus, Execution, Line, Slot, Step, Summary } from "./shapes.ts";
@@ -38,6 +47,7 @@ const Started = Schema.TaggedStruct("Started", {});
 const Duplicate = Schema.TaggedStruct("Duplicate", {});
 const Expired = Schema.TaggedStruct("Expired", {});
 const NoAutomation = Schema.TaggedStruct("NoAutomation", {});
+const Saved = Schema.TaggedStruct("Saved", {});
 const InvalidPayload = Schema.TaggedStruct("InvalidPayload", { message: Schema.String });
 const Interrupting = Schema.TaggedStruct("Interrupting", {});
 const AlreadyEnded = Schema.TaggedStruct("AlreadyEnded", { status: EndStatus });
@@ -55,7 +65,7 @@ const Registered = Schema.Struct({
   payload: Schema.Record(Schema.String, Schema.Json).annotate({
     description: "The JSON Schema of the payload",
   }),
-  crons: Schema.Array(Schema.String).annotate({ description: "Cron expressions" }),
+  ...Crons,
 });
 
 export const AutomationApi = Plugin.api("pico/automation", {
@@ -63,9 +73,9 @@ export const AutomationApi = Plugin.api("pico/automation", {
     define: Hook.define({
       description: [
         "Runs once when pico starts, to collect the automations plugins register. Register with Automation.define in setup, which appends to the value; the value holds functions, since pico/automation runs the bodies.",
-        "An automation is an Effect Workflow, its body, a description and its crons. The workflow's tag, <your plugin>/<name> such as acme/ci/check, is the automation's name. The description says what a run does, in a sentence or two; whoever starts an automation picks it by this.",
+        "An automation is an Effect Workflow, its body, a description and, optionally, crons. The workflow's tag, <your plugin>/<name> such as acme/ci/check, is the automation's name. The description says what a run does, in a sentence or two; whoever starts an automation picks it by this.",
         "label, optional, turns the payload of an execution into what people see instead of its id, such as the repo and number of a pull request. It runs once when the execution is saved, for a start, a cron run and a child alike, and its text is kept with the execution. It must be quick and not fail: one that throws or answers no text leaves the label null and is logged, and whitespace only is null. The label is one line: runs of whitespace become one space, and a text over 200 characters is cut with … at the end.",
-        "A second registration of a name, or a cron expression that does not parse or never comes due, is logged and refuses that registration; the others stand.",
+        "A second registration of a name is logged and refused; the others stand.",
         "The body runs as your plugin: it may call the actions of the plugins yours requires, and it reaches other plugins only through actions, except that it runs another automation as a child with that workflow's own execute.",
         "The body starts from the top again after a restart and after each wait for a DurableClock or a child. An Activity that finished then answers its saved result, found by its name, so do every effect in an Activity and give each a fixed name of its own.",
         "An Activity that was cut by a crash or a stop of pico runs again from its start, and may start a few times more while pico is stopping. One still running beside a wait that ends runs again too; put a long Activity in a child to keep it from that.",
@@ -75,7 +85,8 @@ export const AutomationApi = Plugin.api("pico/automation", {
         "Log with Effect.log and its levels: pico/automation/log reads what the body, its Activities and its compensations logged, and it goes to pico's own log too. What an action they call logs is not kept with the execution. The body logs again when it starts again, and a line it logged before is not kept twice, so give a line the same text each time: one with the current time or a random value in it is kept again.",
         `An execution is deleted once it ended more days ago than the setting pico/automation/retentionDays says, ${defaultRetentionDays} by default, and so did every execution it called with execute and every one that called it. After that, execute with the same idempotency key runs the automation again.`,
         "While no plugin that is on registers an automation, its executions keep the slots they hold, also when they are interrupted, and those that wait for one are passed over and keep their place in the line.",
-        "A cron counts in the machine's time zone, and its payload function gets the due time. It counts from when pico first sees it, so registering it does not run it at once. When pico was off at one or more due times since, it runs once, for the latest, when pico starts. A due time is skipped while the automation's cron run before it is still running.",
+        "crons, optional, is a function that returns an Effect of the automation's cron expressions, each with a payload function that gets the due time. It runs as your plugin, so it may read settings or a file or call the actions of the plugins yours requires. pico/automation calls it again at each wake, at least once a minute, so a schedule that changes is followed without a restart. cronsOn, optional and true when left out, is the default of the switch for the crons; the user's choice, saved with pico/automation/set-crons, wins over it and is kept across restarts. The function decides when, the switch decides whether.",
+        "A cron counts in the machine's time zone. An unchanged schedule goes on, and when pico was off at one or more due times since, it runs once, for the latest, when pico starts. A schedule that changes, one that appears after none, and a switch that goes on count from the moment pico sees it, so nothing missed is run. The crons run nothing while their switch is off or the function answers []; a start with pico/automation/start still works. When the function fails, hangs for over 10 seconds, or answers an expression that does not parse or never comes due, that is logged when it starts and when its reason changes, nothing runs by the crons of that automation for now, and the function is called again at the next wake; the automation stays registered and the others are not held up. A due time is skipped while the automation's cron run before it is still running.",
       ].join(" "),
       value: Schema.Array(Registration),
       onFailure: "skip",
@@ -84,8 +95,19 @@ export const AutomationApi = Plugin.api("pico/automation", {
   actions: {
     automations: Action.define({
       description:
-        "List the automations that plugins that are on register, with what start takes for each. A registration pico/automation refused is not in it. Waits until pico/automation has started, so a handler of pico/kernel/started must fork this call.",
+        "List the automations that plugins that are on register, with what start takes for each, and their crons as they stand now. A registration pico/automation refused is not in it. crons is null when not known yet; overview is the live carrier of crons and cronsOn, so a page reads those there. Waits until pico/automation has started, so a handler of pico/kernel/started must fork this call.",
       output: Schema.Array(Registered),
+    }),
+    "set-crons": Action.define({
+      description:
+        "Switch the crons of one automation on or off, and keep the choice across restarts; it wins over the cronsOn its plugin registered, and there is one switch for all the crons of an automation. Answers Saved, also when the switch already had this value, which changes nothing; and NoAutomation, saving nothing, when no plugin that is on registers the automation. Once Saved is answered for off, no cron run begins, also one that was about to; a run in progress goes on, and start still works. On counts from this moment: nothing missed while the crons were off is run. Not a tool for a model. Waits until pico/automation has started, so a handler of pico/kernel/started must fork this call.",
+      input: Schema.Struct({
+        automation: Schema.String.annotate({
+          description: "The tag of its workflow, such as acme/ci/check",
+        }),
+        on: Schema.Boolean,
+      }),
+      output: Schema.Union([Saved, NoAutomation]),
     }),
     start: Action.define({
       description:
@@ -112,7 +134,7 @@ export const AutomationApi = Plugin.api("pico/automation", {
     }),
     overview: Action.define({
       description:
-        "Stream, for each automation that automations lists and in its order, when it runs next, which executions run now with what each does, and the last one that ended. It is what a page that lists automations shows. The first item is the current list; after a change to what it holds, or when a due time has passed, the next item is the whole new list. A reader that falls behind gets the newest list, not each list in between, and no item equals the one before it. The list is empty, and the stream stays open, while no automation is registered. Waits until pico/automation has started, so a handler of pico/kernel/started must fork this call.",
+        "Stream, for each automation that automations lists and in its order, its crons and whether they are on, when it runs next, which executions run now with what each does, and the last one that ended. It is what a page that lists automations shows, and it follows a change of the crons or of the switch. The first item is the current list; after a change to what it holds, or when a due time has passed, the next item is the whole new list. A reader that falls behind gets the newest list, not each list in between, and no item equals the one before it. The list is empty, and the stream stays open, while no automation is registered. Waits until pico/automation has started, so a handler of pico/kernel/started must fork this call.",
       stream: true,
       output: Schema.Array(Overview),
     }),
@@ -179,12 +201,16 @@ export interface Cron<Payload> {
 
 type PluginServices = HandlerServices | Kernel | Uses<string>;
 
+// Stops the return type of define from supplying a C that crons did not.
+type Fixed<T> = [T][T extends unknown ? 0 : never];
+
 const define = <
   Tag extends string,
   Payload extends PayloadSchema,
   Success extends PlainSchema,
   Error extends PlainSchema,
   R extends PluginServices | EngineServices | Workflow.Execution<Tag>,
+  C extends PluginServices = never,
 >(
   workflow: Workflow.Workflow<Tag, Payload, Success, Error>,
   run: (
@@ -193,22 +219,25 @@ const define = <
   ) => Effect.Effect<Success["Type"], Error["Type"], R>,
   options: {
     readonly description: string;
-    readonly crons?: ReadonlyArray<Cron<Payload["Type"]>>;
+    readonly crons?: () => Effect.Effect<ReadonlyArray<Cron<Payload["Type"]>>, unknown, C>;
+    readonly cronsOn?: boolean;
     readonly label?: (payload: Payload["Type"]) => string;
   },
 ) =>
   Hooks.on(
     AutomationApi.hooks.define,
     (all) =>
-      Effect.map(Effect.context<Extract<R, PluginServices>>(), (services) => {
+      Effect.map(Effect.context<Extract<R, PluginServices> | Fixed<C>>(), (services) => {
         // Those of the engine, which keep what the body logs.
         const own = Context.omit(Logger.CurrentLoggers)(services);
+        const { crons } = options;
         const registration = {
           workflow,
           run: (payload: object, execution: string) =>
             Effect.provideContext(run(payload, execution), own),
           description: options.description,
-          crons: options.crons ?? [],
+          cronsOn: options.cronsOn ?? true,
+          ...(crons === undefined ? {} : { crons: () => Effect.provideContext(crons(), services) }),
           ...(options.label === undefined ? {} : { label: options.label }),
         };
         return [...all, registration as unknown as Registration];

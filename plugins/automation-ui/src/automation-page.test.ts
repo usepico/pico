@@ -26,6 +26,7 @@ const tick = {
   name,
   description: "Does a small thing.",
   crons: ["* * * * *"],
+  cronsOn: true,
   payload: { type: "object", properties: {} },
 };
 
@@ -35,7 +36,16 @@ const open = (executions: ReadonlyArray<object>) =>
     const pico = picoDouble([tick]);
     const page = yield* show(AutomationPage, { automation: name }, pico.layer);
     yield* pico.executions(name, executions as never);
-    yield* pico.overview([{ automation: name, next: now + minute, running: [], last: null }]);
+    yield* pico.overview([
+      {
+        automation: name,
+        crons: ["* * * * *"],
+        cronsOn: true,
+        next: now + minute,
+        running: [],
+        last: null,
+      },
+    ]);
     yield* wait("1 second");
     return { pico, page };
   });
@@ -153,7 +163,16 @@ describe("the page of an automation", () => {
             const pico = picoDouble([tick]);
             const page = yield* show(AutomationPage, { automation: name }, pico.layer);
             yield* pico.executions(name, []);
-            yield* pico.overview([{ automation: name, next, running: [], last: null }]);
+            yield* pico.overview([
+              {
+                automation: name,
+                crons: ["* * * * *"],
+                cronsOn: true,
+                next,
+                running: [],
+                last: null,
+              },
+            ]);
             yield* wait("1 second");
             return page.one("[class*=meta] b")?.parentElement?.textContent;
           });

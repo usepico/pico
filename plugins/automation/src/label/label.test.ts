@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { logged } from "../../test/logged.ts";
+import { always } from "../../test/acme.ts";
 import { nth, world } from "../../test/pico.ts";
 
 const labelled = "acme/ci/labelled";
@@ -10,7 +11,7 @@ describe("the label of an execution", () => {
     Effect.gen(function* () {
       const { pico, quiet, now, moveTo } = yield* world();
       const { start, ended, list } = yield* pico({
-        crons: [{ expression: "* * * * *", payload: () => ({ repo: "cron-repo" }) }],
+        crons: always({ expression: "* * * * *", payload: () => ({ repo: "cron-repo" }) }),
       });
       yield* start(nth(1), "acme/ci/check", { repo: "r" });
       yield* start(nth(2), labelled, { text: "x", how: "child" });

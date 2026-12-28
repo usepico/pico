@@ -73,11 +73,23 @@ const Doing = Schema.NullOr(
     "What a running execution does now, with since in epoch milliseconds: WaitingForSlot, else its newest RunningStep, else its newest RunningChild; null when it sleeps",
 });
 
+export const Crons = {
+  crons: Schema.NullOr(Schema.Array(Schema.String)).annotate({
+    description:
+      "The cron expressions its crons function answered last, whether the crons are on or off; [] when it has none; null when they are not known: the function has not answered yet, or its last call failed, hung or answered an expression that does not parse or never comes due",
+  }),
+  cronsOn: Schema.Boolean.annotate({
+    description:
+      "Whether its crons start runs: the choice saved with set-crons, else the default its plugin registered",
+  }),
+};
+
 export const Overview = Schema.Struct({
   automation: Schema.String,
+  ...Crons,
   next: Schema.NullOr(Schema.Int).annotate({
     description:
-      "The earliest next due time of its crons in epoch milliseconds, also when that run will be skipped; null without a cron",
+      "The earliest next due time of its crons in epoch milliseconds, also when that run will be skipped; null when the crons are off, not known or none",
   }),
   running: Schema.Array(Schema.Struct({ ...Summary.fields, doing: Doing })).annotate({
     description: "Every running execution of it, newest first, children too",

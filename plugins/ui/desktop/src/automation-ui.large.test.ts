@@ -63,4 +63,37 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }).pipe(Effect.scoped),
     180_000,
   );
+
+  it.effect(
+    "turn the crons of an automation off and on with a switch that pico answers",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith('[plugins."@acme/automations"]\nenabled = true\n');
+        yield* startDaemon(home);
+        const window = yield* openApp(yield* BuiltApp, {
+          userData: yield* tempDir,
+          args: ["--home", home.home],
+          env: envWith(yield* tempDir),
+        });
+        const { page } = window;
+        yield* pickSidebar(window, "Automations");
+        const list = page.getByRole("navigation", { name: "Automations" });
+        yield* promise(() => list.getByRole("button", { name: "check" }).click());
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        const crons = page.getByRole("switch", { name: "Scheduled runs" });
+        yield* promise(() => crons.waitFor());
+        expect(yield* promise(() => crons.isChecked())).toBe(true);
+        expect(
+          yield* promise(() => page.getByText("Next", { exact: false }).count()),
+        ).toBeGreaterThan(0);
+        yield* promise(() => crons.click());
+        yield* promise(() => page.getByText("Scheduled runs are off").waitFor());
+        expect(yield* promise(() => crons.isChecked())).toBe(false);
+        expect(yield* promise(() => page.getByText("0 4 * * *").count())).toBe(1);
+        yield* promise(() => crons.click());
+        yield* promise(() => page.getByText("Next", { exact: false }).first().waitFor());
+        expect(yield* promise(() => crons.isChecked())).toBe(true);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
 });

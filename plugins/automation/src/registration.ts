@@ -15,6 +15,13 @@ export type EngineServices =
   | Slots
   | Scope.Scope;
 
+export interface CronEntry {
+  readonly expression: string;
+  readonly payload: (at: Date) => object;
+}
+
+export type Crons = () => Effect.Effect<ReadonlyArray<CronEntry>, unknown>;
+
 type Run = (payload: object, execution: string) => Effect.Effect<unknown, unknown, EngineServices>;
 
 // Effect's brand, a string that every copy of effect shares. Workflow.make has checked the rest.
@@ -28,13 +35,7 @@ export const Registration = Schema.Struct({
   label: Schema.optionalKey(
     Schema.declare((value): value is (payload: object) => unknown => Predicate.isFunction(value)),
   ),
-  crons: Schema.Array(
-    Schema.Struct({
-      expression: Schema.String,
-      payload: Schema.declare((value): value is (at: Date) => object =>
-        Predicate.isFunction(value),
-      ),
-    }),
-  ),
+  crons: Schema.optionalKey(Schema.declare((value): value is Crons => Predicate.isFunction(value))),
+  cronsOn: Schema.Boolean,
 });
 export type Registration = typeof Registration.Type;

@@ -10,6 +10,7 @@ import { retentionStore } from "./retention/store.ts";
 import { errorLine } from "./label/text.ts";
 import { type AsText, decoded, summary, viewStore } from "./feed/views.ts";
 import { type Wake, wakeKeys } from "./feed/wake.ts";
+import { cronStore, type Counting } from "./cron-store.ts";
 import automationTables from "./migrations/0001-automation.ts";
 
 export interface Open {
@@ -87,15 +88,13 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
     ({ id, automation, parent }: NewExecution) =>
     (isNew: boolean) =>
       isNew ? wake(wakeKeys.execution({ id, automation, parent })) : Effect.void;
-  const recordDue = (automation: string, due: number) => sql`
-    INSERT INTO crons (automation, due) VALUES (${automation}, ${due})
-    ON CONFLICT (automation) DO UPDATE SET due = excluded.due
-  `;
   const atomically: Atomically = (effect) => Effect.orDie(sql.withTransaction(effect));
+  const { claim, ...crons } = cronStore(sql, atomically, wake);
   return {
     ...logStore(sql, atomically, wake),
     ...retentionStore(sql, atomically, wake),
     ...viewStore(sql, atomically, ends),
+    ...crons,
     insert: (execution: NewExecution) =>
       atomically(insert(execution, sql`SELECT 1 WHERE 0`)).pipe(Effect.tap(wakeIfNew(execution))),
     // Records that user uses the child, also one that exists already. An interrupted user starts no child
@@ -116,32 +115,20 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
           `,
         ),
       ).pipe(Effect.tap(wakeIfNew(child))),
-    // Answers false when the cron run before it still runs.
-    insertDue: (execution: NewExecution, due: number) =>
+    insertDue: (execution: NewExecution, due: number, counting: Counting) =>
       atomically(
-        Effect.andThen(
-          recordDue(execution.automation, due),
-          insert(
+        Effect.gen(function* () {
+          if (!some(yield* claim(counting, due))) return "stale" as const;
+          const isNew = yield* insert(
             execution,
             sql`
               SELECT 1 FROM executions
               WHERE automation = ${execution.automation} AND status = 'running' AND instr(id, '@') > 0
             `,
-          ),
-        ),
-      ).pipe(Effect.tap(wakeIfNew(execution))),
-    recordDue: (automation: string, due: number) => Effect.orDie(recordDue(automation, due)),
-    // A cron counts from the last due time recorded, and before that from when it was first seen.
-    countsFrom: (automation: string, now: number) =>
-      Effect.orDie(
-        Effect.map(
-          sql<{ readonly due: number }>`
-            INSERT INTO crons (automation, due) VALUES (${automation}, ${now})
-            ON CONFLICT (automation) DO UPDATE SET due = due RETURNING due
-          `,
-          ([row]) => row?.due ?? now,
-        ),
-      ),
+          );
+          return isNew ? ("saved" as const) : ("skipped" as const);
+        }),
+      ).pipe(Effect.tap((saved) => wakeIfNew(execution)(saved === "saved"))),
     find: (id: string) =>
       Effect.orDie(
         Effect.map(

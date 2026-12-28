@@ -7,7 +7,7 @@ import * as Subscription from "effect/ui/Subscription";
 import { Daemon } from "@usepico/ui/client";
 import { Settings } from "../api.ts";
 import { barView } from "./bar-view.ts";
-import { commit, focus } from "./commit.ts";
+import { commit, focus, type Keeping, take } from "./commit.ts";
 import { commandsOver, kept, poll, rows, Wait } from "./data.ts";
 import { draftFor } from "./derive.ts";
 import { added, afterEdit, draftOf, itemEdited, removed, renamed } from "./model/draft.ts";
@@ -43,25 +43,24 @@ const shownNow = ($: Stepping) => settingsShownOf($.model, suppliedOf($.queries.
 const entryOf = ($: Stepping, key: string) =>
   shownNow($).entries.find(({ row }) => row.key === key);
 
-const initial = (): Model => ({
-  ...initialBase(),
-  drafts: settingsRecord.load().drafts,
-  problems: {},
-  sent: {},
-});
+const initial = (): Model => {
+  const { drafts, count } = settingsRecord.load();
+  return { ...initialBase(count), drafts, problems: {}, sent: {} };
+};
 
 const viewOver = (link: Daemon["Service"]) => {
   const { SaveSettings, Restart } = commandsOver(link);
 
   // Sets the next model, and keeps the drafts and how many of them count as changes where the window's other
   // tabs and the tab's title read them.
+  const keepingOf = ($: Stepping): Keeping<Model, Model["drafts"]> => ({
+    held: (model) => model.drafts,
+    count: (model) => settingsShownOf(model, suppliedOf($.queries.controls)).changes,
+    keep: (drafts, count) =>
+      settingsRecord.keep({ drafts: drafts ?? settingsRecord.load().drafts, count }),
+  });
   const put = <S>($: Stepping & { readonly set: (model: Model) => S }, next: Model): S =>
-    commit($, next, {
-      held: (model) => model.drafts,
-      count: (model) => settingsShownOf(model, suppliedOf($.queries.controls)).changes,
-      keep: (drafts, count) =>
-        settingsRecord.keep({ drafts: drafts ?? settingsRecord.load().drafts, count }),
-    });
+    commit($, next, keepingOf($));
 
   return Html.component({
     name: "SettingsPage",
@@ -89,7 +88,7 @@ const viewOver = (link: Daemon["Service"]) => {
                   Object.entries(next.problems).filter(([key]) => Object.hasOwn(drafts, key)),
                 ),
               };
-        return put($, model);
+        return take($, model, keepingOf($));
       },
       Recounted: ($) => put($, $.model),
       Listed: ($, { rows: fresh }) =>

@@ -431,8 +431,8 @@ catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "kee
 [[mutant]]
 id = "settings-ui: a change is not kept by the update that made it"
 file = 'plugins/settings-ui/src/ui/commit.ts'
-find = 'keeping.keep(changed ? held : null,'
-replace = 'keeping.keep(null,'
+find = 'keeping.keep(changed ? held : null, count);'
+replace = 'keeping.keep(null, count);'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "are one state for every Settings tab of the window, kept at once by the edit" }
 
 [[mutant]]
@@ -865,15 +865,15 @@ catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "ends in the 
 [[mutant]]
 id = "settings-ui: a restart that failed is written as no restart"
 file = 'plugins/settings-ui/src/ui/transition/restart.ts'
-find = 'model.restart === "restarting" && next.restart === "none" ? "failed" : restartOf(next)'
-replace = 'restartOf(next)'
+find = '? "failed"'
+replace = '? restartOf(next)'
 catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "ends in the tab that did not press Restart pico as soon as the restart fails, and lets it save" }
 
 [[mutant]]
 id = "settings-ui: the count of a record follows only an update that changes the held changes"
 file = 'plugins/settings-ui/src/ui/commit.ts'
-find = 'keeping.keep(changed ? held : null, keeping.count(next));'
-replace = 'if (changed) keeping.keep(held, keeping.count(next));'
+find = 'if (changed || count !== model.counted) keeping.keep(changed ? held : null, count);'
+replace = 'if (changed) keeping.keep(held, count);'
 catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "count no change, in the bar and in the title, while pico fails to list the settings" }
 
 [[mutant]]
@@ -896,3 +896,17 @@ file = 'plugins/settings-ui/src/ui/bar-view.ts'
 find = 'listed &&'
 replace = 'true &&'
 catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "offer neither Review nor a Save that works while pico has not listed the settings the changes are measured against" }
+
+[[mutant]]
+id = "settings-ui: a count is written on every update, not when it moves"
+file = 'plugins/settings-ui/src/ui/commit.ts'
+find = 'if (changed || count !== model.counted) keeping.keep'
+replace = 'if (true) keeping.keep'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "write their counts to the record only when their own count moves" }
+
+[[mutant]]
+id = "settings-ui: giving up on a pico that is away fails the restart in every tab"
+file = 'plugins/settings-ui/src/ui/transition/restart.ts'
+find = ' && next.outcome._tag === "Refused"'
+replace = ''
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "is not called a failure by the other tab when one gives up waiting while pico is away" }

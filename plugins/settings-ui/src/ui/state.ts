@@ -112,6 +112,9 @@ const BaseModel = Schema.Struct({
   sawDown: Schema.Boolean,
   waited: Schema.Int,
   review: Schema.Boolean,
+  // The count this tab last wrote to its record or took over from a Kept, so that a tab writes only when its own
+  // count moves, and two tabs that count differently do not tell each other in turn without end.
+  counted: Schema.Int,
 });
 export type Base = typeof BaseModel.Type;
 
@@ -134,7 +137,7 @@ export type PluginsModel = typeof PluginsModel.Type;
 
 let opened = 0;
 
-export const initialBase = (): Base => {
+export const initialBase = (counted: number): Base => {
   const { restart } = restartRecord.load();
   opened += 1;
   return {
@@ -148,6 +151,7 @@ export const initialBase = (): Base => {
     sawDown: restart === "gone",
     waited: 0,
     review: false,
+    counted,
   };
 };
 

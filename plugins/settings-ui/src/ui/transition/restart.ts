@@ -60,11 +60,13 @@ export const polled = <M extends Base>(
 export const restartOf = (model: Base): Restarted =>
   model.restart !== "restarting" ? "none" : model.sawDown ? "gone" : "asked";
 
-// What the restart record says once `next` follows `model`: a restart that stopped waiting without pico being
-// back has failed, which the other tabs have to hear, while one that ended with pico back leaves them waiting
-// for their own poll to see it.
+// What the restart record says once `next` follows `model`: a restart that was refused, or that pico never left
+// for, has failed, which the other tabs have to hear. One that ended with pico back, or that a tab gave up
+// waiting for while pico was away, leaves them to their own poll.
 export const restartAfter = (model: Base, next: Base): Restarted =>
-  model.restart === "restarting" && next.restart === "none" ? "failed" : restartOf(next);
+  model.restart === "restarting" && next.restart === "none" && next.outcome._tag === "Refused"
+    ? "failed"
+    : restartOf(next);
 
 const notRestarted = "pico did not restart. Press Restart pico to try again.";
 

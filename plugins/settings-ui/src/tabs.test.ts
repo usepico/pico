@@ -487,6 +487,25 @@ describe("the restart that both tabs share", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "is not called a failure by the other tab when one gives up waiting while pico is away",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble([retention], [waitingFold, models]);
+        const { settings, plugins } = yield* window(pico);
+        yield* plugins.click(plugins.field("bar:main"));
+        pico.state.connected = false;
+        yield* wait("70 seconds");
+        pico.state.plugins = pico.state.plugins.map((one) => ({
+          ...one,
+          enabledAtStart: one.enabled,
+        }));
+        pico.state.connected = true;
+        yield* wait("6 seconds");
+        for (const page of [settings, plugins]) expect(page.bar()).not.toContain("did not restart");
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("is shown by a tab opened while it goes on", () =>
     Effect.gen(function* () {
       const pico = picoDouble([retention], [waitingFold, models]);
@@ -495,6 +514,32 @@ describe("the restart that both tabs share", () => {
       yield* first.click(first.field("bar:main"));
       const late = yield* open(pico.layer, "settings");
       expect(late.barState()).toBe("Restarting");
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("two Settings tabs that count differently", () => {
+  beforeEach(() => globalThis.sessionStorage.clear());
+
+  it.effect("write their counts to the record only when their own count moves", () =>
+    Effect.gen(function* () {
+      const pico = picoDouble([retention, address], []);
+      const first = yield* open(pico.layer, "settings");
+      yield* wait("1 second");
+      yield* first.type(first.field(retention.key), "30");
+      yield* first.type(first.field(retention.key), "90");
+      yield* first.type(first.field(address.key), "wss://x");
+      pico.state.connected = false;
+      yield* wait("5 seconds");
+      yield* open(pico.layer, "settings");
+      let written = 0;
+      const count = () => {
+        written += 1;
+      };
+      globalThis.addEventListener("pico/settings-ui/unsaved-changed", count);
+      yield* wait("10 seconds");
+      globalThis.removeEventListener("pico/settings-ui/unsaved-changed", count);
+      expect(written).toBeLessThanOrEqual(2);
     }).pipe(Effect.scoped),
   );
 });

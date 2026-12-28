@@ -50,9 +50,6 @@ const barFor = (
     connected: model.link !== "down",
   });
 
-// `listed` tells whether the changes can be listed and saved: while pico has not listed what they are measured
-// against, the bar says how many the page holds and offers only Discard.
-
 // What the Settings page shows, worked out from the model and from the Features plugins give for named types.
 export const settingsShownOf = (
   model: SettingsModel,
@@ -68,6 +65,8 @@ export const settingsShownOf = (
     entries,
     changed,
     changes,
+    // Whether the changes can be listed and saved: until pico lists what they are measured against, the bar
+    // says how many the page holds and offers only Discard.
     listed: model.rows._tag === "Listed",
     bar: barFor(model, changes, { off: 0, on: 0 }),
   };

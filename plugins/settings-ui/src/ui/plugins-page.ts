@@ -5,7 +5,7 @@ import * as Subscription from "effect/ui/Subscription";
 import { Daemon } from "@usepico/ui/client";
 import { Plugins } from "../api.ts";
 import { barView } from "./bar-view.ts";
-import { commit, focus } from "./commit.ts";
+import { commit, focus, type Keeping, take } from "./commit.ts";
 import { commandsOver, kept, poll, rows, Wait } from "./data.ts";
 import { pluginsRecord } from "./model/stored.ts";
 import { pluginChanges, pluginsPane } from "./plugins-view.ts";
@@ -27,27 +27,26 @@ import {
   restartPressed,
 } from "./transition/restart.ts";
 
-const initial = (): Model => ({
-  ...initialBase(),
-  chosen: pluginsRecord.load().chosen,
-  sent: {},
-});
+const initial = (): Model => {
+  const { chosen, count } = pluginsRecord.load();
+  return { ...initialBase(count), chosen, sent: {} };
+};
 
 const viewOver = (link: Daemon["Service"]) => {
   const { SavePlugins, Restart } = commandsOver(link);
 
   // Sets the next model, and keeps the choices and how many of them count as changes where the window's other
   // tabs and the tab's title read them.
+  const keeping: Keeping<Model, Model["chosen"]> = {
+    held: (model) => model.chosen,
+    count: (model) => pluginsShownOf(model).changes,
+    keep: (chosen, count) =>
+      pluginsRecord.keep({ chosen: chosen ?? pluginsRecord.load().chosen, count }),
+  };
   const put = <S>(
     $: { readonly model: Model; readonly set: (model: Model) => S },
     next: Model,
-  ): S =>
-    commit($, next, {
-      held: (model) => model.chosen,
-      count: (model) => pluginsShownOf(model).changes,
-      keep: (chosen, count) =>
-        pluginsRecord.keep({ chosen: chosen ?? pluginsRecord.load().chosen, count }),
-    });
+  ): S => commit($, next, keeping);
 
   return Html.component({
     name: "PluginsPage",
@@ -67,7 +66,7 @@ const viewOver = (link: Daemon["Service"]) => {
         const { chosen } = pluginsRecord.load();
         const model =
           JSON.stringify(chosen) === JSON.stringify(next.chosen) ? next : { ...next, chosen };
-        return put($, model);
+        return take($, model, keeping);
       },
       Listed: ($, { rows: fresh }) =>
         $.set({ ...$.model, rows: RowsState.Listed({ rows: fresh }) }),

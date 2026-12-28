@@ -9,7 +9,7 @@ import * as Command from "effect/ui/Command";
 import * as UiAtom from "effect/ui/UiAtom";
 import * as UiSchema from "effect/ui/UiSchema";
 import { InputId } from "@usepico/loop/api";
-import { SessionId } from "@usepico/transcript/api";
+import { type Seq, SessionId } from "@usepico/transcript/api";
 import {
   type Draft,
   type DraftImage,
@@ -49,6 +49,10 @@ const refusals = Atom.make<ReadonlyMap<SessionId, ReadonlyArray<string>>>(new Ma
 
 const noRefusals: ReadonlyArray<string> = [];
 
+// The stop the user asked for in each run, which every composer showing the run reads: null while
+// pico/loop/interrupt has not failed, and the reason it did once it has. A run has no record until stopped.
+export const stops = Atom.make<ReadonlyMap<Seq, string | null>>(new Map()).pipe(Atom.keepAlive);
+
 export const SessionDraft = UiAtom.family(
   Atom.family((session: SessionId) => {
     const empty: Draft = { session, start: null, text: "", images: [], messages: [] };
@@ -66,6 +70,13 @@ export const SessionRefusals = UiAtom.family(
     ),
   ),
   { name: "SessionRefusals" },
+);
+
+export const RunStop = UiAtom.family(
+  Atom.family((run: Seq | null) =>
+    Atom.make((get) => (run === null ? undefined : get(stops).get(run))),
+  ),
+  { name: "RunStop" },
 );
 
 // The field shows what Drafts holds, through an Atom set in the task that reads or changes it: a key

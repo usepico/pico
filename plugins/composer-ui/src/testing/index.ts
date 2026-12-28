@@ -14,6 +14,7 @@ import type { Element as DomElement, HTMLTextAreaElement, Window } from "happy-d
 import { Change, ChangeDraft, drafts, SessionDraft } from "../ui/drafts.ts";
 
 export { default as composerUi } from "@usepico/composer-ui/ui";
+export { buttonOf, openRun } from "../ui/run.ts";
 
 // What the composers of a window change and show its drafts through. type and submit are the bodies of
 // the Commands that a key in the field and Enter run.
@@ -59,12 +60,20 @@ export const referenceOf = ({ session, data }: AddInput) => ({
   height: 30,
 });
 
-// call stands in for Daemon's; a send answers Sent when no answer is queued.
+export type InterruptAnswer =
+  | { readonly _tag: "Interrupted"; readonly seq: number }
+  | { readonly _tag: "Idle" }
+  | { readonly _tag: "Defect" }
+  | DaemonFailed;
+
+// call stands in for Daemon's; a send answers Sent, and an interrupt answers Interrupted, when no answer is queued.
 export const sendDouble = () => {
   const sent: Array<SendInput> = [];
   const added: Array<string> = [];
   const answers: Array<SendAnswer> = [];
   const failures: Array<DaemonFailed> = [];
+  const interrupted: Array<string> = [];
+  const interruptAnswers: Array<InterruptAnswer> = [];
   const holds: Array<Deferred.Deferred<void>> = [];
   const sendHolds: Array<Deferred.Deferred<void>> = [];
   const send = (input: SendInput) => {
@@ -74,6 +83,37 @@ export const sendDouble = () => {
     const answer = "message" in next || "reason" in next ? Effect.fail(next) : Effect.succeed(next);
     return hold === undefined ? answer : Effect.andThen(Deferred.await(hold), answer);
   };
+  let away = false;
+  let refusing: DaemonFailed | null = null;
+  const asked: Array<string> = [];
+  const offline = Effect.fail<DaemonFailed>({ _tag: "Offline", reason: "lost the connection" });
+  const interruptHolds: Array<Deferred.Deferred<void>> = [];
+  const interrupt = ({ session }: { readonly session: string }) =>
+    Effect.suspend((): Effect.Effect<unknown, DaemonFailed> => {
+      if (away) return offline;
+      interrupted.push(session);
+      const next = interruptAnswers.shift() ?? { _tag: "Interrupted", seq: 1 };
+      const answer =
+        next._tag === "Defect"
+          ? Effect.die("the double's interrupt broke")
+          : "message" in next || "reason" in next
+            ? Effect.fail(next)
+            : Effect.succeed(next);
+      const hold = interruptHolds.shift();
+      return hold === undefined ? answer : Effect.andThen(Deferred.await(hold), answer);
+    });
+  const modelHolds: Array<Deferred.Deferred<void>> = [];
+  const model = ({ session }: { readonly session: string }): Effect.Effect<unknown, DaemonFailed> =>
+    Effect.suspend(() => {
+      asked.push(session);
+      const hold = modelHolds.shift();
+      if (hold !== undefined) return Effect.andThen(Deferred.await(hold), model({ session }));
+      return away
+        ? offline
+        : refusing
+          ? Effect.fail(refusing)
+          : Effect.succeed({ _tag: "NoSession" });
+    });
   // Adds the image whose bytes are the text, which added holds.
   const add = (input: AddInput) => {
     added.push(new TextDecoder().decode(input.data));
@@ -88,6 +128,25 @@ export const sendDouble = () => {
   return {
     sent,
     added,
+    interrupted,
+    // The sessions asked about by pico/loop/model, which the window asks to find out whether pico is away.
+    asked,
+    // Makes every call to pico/loop/interrupt and pico/loop/model fail Offline, or answer again.
+    setAway: (value: boolean) => Effect.sync(() => void (away = value)),
+    // Holds back the answer to the next pico/loop/model until the effect it gives runs.
+    holdModelNext: Effect.map(Deferred.make<void>(), (hold) => {
+      modelHolds.push(hold);
+      return Deferred.succeed(hold, undefined);
+    }),
+    // Makes pico/loop/model fail with the answer, or answer again when it is null.
+    refuseModel: (failure: DaemonFailed | null) => Effect.sync(() => void (refusing = failure)),
+    // Holds back the answer to the next interrupt until the effect it gives runs.
+    holdInterruptNext: Effect.map(Deferred.make<void>(), (hold) => {
+      interruptHolds.push(hold);
+      return Deferred.succeed(hold, undefined);
+    }),
+    answerInterruptNext: (answer: InterruptAnswer) =>
+      Effect.sync(() => void interruptAnswers.push(answer)),
     answerNext: (answer: SendAnswer) => Effect.sync(() => void answers.push(answer)),
     // Holds back the answer to the next send until the effect it gives runs.
     holdSendNext: Effect.map(Deferred.make<void>(), (hold) => {
@@ -103,9 +162,13 @@ export const sendDouble = () => {
     call: ((action: { readonly name: string }, input: SendInput & AddInput) =>
       action.name === "pico/loop/send"
         ? send(input)
-        : action.name === "pico/images/add"
-          ? add(input)
-          : Effect.die(`the double answers no ${action.name}`)) as never,
+        : action.name === "pico/loop/interrupt"
+          ? interrupt(input)
+          : action.name === "pico/loop/model"
+            ? model(input)
+            : action.name === "pico/images/add"
+              ? add(input)
+              : Effect.die(`the double answers no ${action.name}`)) as never,
   };
 };
 

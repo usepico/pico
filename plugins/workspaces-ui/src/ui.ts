@@ -21,12 +21,14 @@ import { Tree } from "./ui/tree.ts";
 const failedText = (failed: DaemonFailed) =>
   failed._tag === "Failed" ? failed.message : failed.reason;
 
+const isMissing = (failed: DaemonFailed) => failed._tag === "Failed" && failed.invalid === true;
+
 const orWhenMissing =
   <B, E extends DaemonFailed>(fallback: () => Stream.Stream<B, DaemonFailed>) =>
   <A>(stream: Stream.Stream<A, E>): Stream.Stream<A | B, DaemonFailed> =>
     stream.pipe(
       Stream.catch((failed: DaemonFailed) =>
-        failed._tag === "Failed" && failed.invalid === true ? fallback() : Stream.fail(failed),
+        isMissing(failed) ? fallback() : Stream.fail(failed),
       ),
     );
 
@@ -97,7 +99,7 @@ const marks = Marks.toLayer(
       daemon.subscribe(UnreadApi.actions.list, {}).pipe(
         Stream.map((rows) => rows.map(({ session, mark }) => ({ session, mark }))),
         Stream.catch((failed) =>
-          (failed._tag === "Failed" && failed.invalid === true
+          (isMissing(failed)
             ? daemon.subscribe(LoopApi.actions.states, {}).pipe(Stream.map(statesAsMarks))
             : Stream.concat(Stream.succeed<Marked>([]), Stream.never)
           ).pipe(

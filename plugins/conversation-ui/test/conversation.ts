@@ -435,14 +435,14 @@ export const view = (element: DomElement) =>
         rect: proto["getBoundingClientRect"],
         visible: proto["checkVisibility"],
         focus: Object.getOwnPropertyDescriptor(dom.document, "hasFocus"),
-        query: dom.document.querySelectorAll,
+        query: dom.document.querySelectorAll.bind(dom.document),
       };
       // happy-dom matches no :modal, so the dialog answers for it while state.modal is set.
-      dom.document.querySelectorAll = function (this: Document, selector: string) {
+      dom.document.querySelectorAll = ((selector: string) => {
         return selector === "dialog:modal"
           ? ((state.modal ? [dialog] : []) as unknown as NodeListOf<Element>)
-          : before.query.call(this, selector);
-      } as typeof dom.document.querySelectorAll;
+          : before.query(selector);
+      }) as typeof dom.document.querySelectorAll;
       // The scroller ends at 100; its column, which the elements are redrawn under, ends there at the end.
       proto["getBoundingClientRect"] = function (this: DomElement) {
         const scroller = this.getAttribute("aria-label") === "Conversation";
@@ -462,7 +462,7 @@ export const view = (element: DomElement) =>
     ({ before, dialog }) =>
       Effect.sync(() => {
         dialog.remove();
-        dom.document.querySelectorAll = before.query;
+        dom.document.querySelectorAll = before.query as typeof dom.document.querySelectorAll;
         const proto = dom.HTMLElement.prototype as unknown as Record<string, unknown>;
         proto["getBoundingClientRect"] = before.rect;
         proto["checkVisibility"] = before.visible;

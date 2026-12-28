@@ -485,8 +485,8 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'lends it
 [[mutant]]
 id = 'workspaces-ui: a failure of the titles other than a missing action is answered with the sessions'
 file = 'plugins/workspaces-ui/src/ui.ts'
-find = 'failed._tag === "Failed" && failed.invalid === true'
-replace = 'true'
+find = 'failed._tag === "Failed" && failed.invalid === true;'
+replace = 'true;'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'shows the tree as unloadable when the titles fail for any other reason' }
 
 [[mutant]]

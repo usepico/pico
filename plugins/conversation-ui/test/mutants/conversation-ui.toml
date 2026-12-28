@@ -1400,8 +1400,9 @@ catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'sen
 [[mutant]]
 id = 'conversation-ui: a conversation whose rows are not drawn counts as seen'
 file = 'plugins/conversation-ui/src/seen/look.ts'
-find = '  column &&\n'
-replace = ''
+find = '''  column &&
+  newest !== null &&'''
+replace = '''  newest !== null &&'''
 catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'reports nothing while the rows are not drawn, however the user last looked' }
 
 [[mutant]]

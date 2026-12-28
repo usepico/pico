@@ -732,3 +732,10 @@ file = 'plugins/models-ui/src/ui/model-picker.module.css'
 find = '.popup .group {'
 replace = '.group {'
 catcher = { test = 'plugins/ui/desktop/src/model-menu-style.large.test.ts', harness = 'vitest-large', title = "has the same computed style of each of its elements in the chat and on the Settings page, at 900 and 390 px" }
+
+[[mutant]]
+id = 'models-ui: the select menu leaves the window when it shrinks past the field'
+file = 'plugins/models-ui/src/ui/mounts.ts'
+find = 'sticky: side === "bottom",'
+replace = 'sticky: false,'
+catcher = { test = 'plugins/ui/desktop/src/settings-ui-model.large.test.ts', harness = 'vitest-large', title = "keeps the menu whole in the window when the window shrinks while it is open and the field ends up outside" }

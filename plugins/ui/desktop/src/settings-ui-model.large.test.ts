@@ -370,6 +370,27 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
+    "keeps the menu whole in the window when the window shrinks while it is open and the field ends up outside",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith(notes);
+        yield* startDaemon(home);
+        const window = yield* openSettings(home);
+        const { page } = window;
+        yield* resize(window, 390, 852);
+        yield* Effect.sleep("300 millis");
+        yield* promise(() => trigger(page).click());
+        yield* promise(() => menuOf(page).getByRole("option").first().waitFor());
+        yield* resize(window, 390, 516);
+        yield* Effect.sleep("500 millis");
+        const fieldTop = yield* promise(async () => (await trigger(page).boundingBox())?.y ?? 0);
+        expect(fieldTop).toBeGreaterThanOrEqual(516);
+        expect(yield* withinWindow(page, menuOf(page))).toBe(true);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
     "keeps an unsaved pick, and the menu lists the models it already read, while pico is gone",
     () =>
       Effect.gen(function* () {

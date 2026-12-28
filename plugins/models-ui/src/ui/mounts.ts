@@ -21,7 +21,8 @@ const byId = (id: string) => `[id=${JSON.stringify(id)}]`;
 
 // Stands 8 px above the anchor, or below it where side is bottom, level with its left edge, and asks to
 // close on Escape, on a press outside and when focus leaves. Above, it keeps its side and shifts to stay
-// in the window; below, it flips above the anchor when there is more room there.
+// in the window; below, it flips above the anchor when there is more room there, and when the window then
+// shrinks past the anchor it slides over the anchor to stay whole.
 export const PlaceAndDismiss = Mount.makeStream(
   "pico/models-ui/PlaceAndDismiss",
   { args: { anchor: Schema.String, side: Schema.Literals(["top", "bottom"]) } },
@@ -39,6 +40,7 @@ export const PlaceAndDismiss = Mount.makeStream(
               align: "start",
               sideOffset: 8,
               positionMethod: "fixed",
+              sticky: side === "bottom",
               collisionAvoidance: {
                 side: side === "top" ? "shift" : "flip",
                 align: "shift",

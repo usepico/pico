@@ -195,30 +195,30 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "a
 
 [[mutant]]
 id = 'desktop layout: a tab moved to another Space loses its content'
-file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = '          Effect.yieldNow,'
-replace = '          Effect.void,'
+file = 'plugins/ui/desktop/src/page/layout/opening.ts'
+find = 'Effect.yieldNow,'
+replace = 'Effect.void,'
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "keeps a tab's content as it is when the tab is dragged into another Panel, to a Panel's edge, onto another Space or onto the new-Space button" }
 
 [[mutant]]
 id = "desktop layout: a closed Space keeps its tabs' content"
 file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = '''      closed.element.remove();
+find = '''      gone.element.remove();
       dropClosedTabs();'''
-replace = '      closed.element.remove();'
+replace = '      gone.element.remove();'
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "resizes Panels by their divider, keeps a Panel whose last tab closes, closes a Panel and its tabs but never a Space's last, and closes a Space" }
 
 [[mutant]]
 id = 'desktop layout: a tab opened in a new Space leaves the current Space as it is'
-file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = '            switchTo(added);'
+file = 'plugins/ui/desktop/src/page/layout/opening.ts'
+find = 'switchTo(added);'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens a todo clicked in the list beside it, focuses it when clicked again, replaces a tab in place, and opens one in a Space of its own, each Space with its own tabs" }
 
 [[mutant]]
 id = 'desktop layout: a replaced tab shows what it showed'
-file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = '            yield* roots.show(panel.id, tab);'
+file = 'plugins/ui/desktop/src/page/layout/opening.ts'
+find = 'yield* roots.show(panel.id, tab);'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens a todo clicked in the list beside it, focuses it when clicked again, replaces a tab in place, and opens one in a Space of its own, each Space with its own tabs" }
 
@@ -728,7 +728,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title 
 
 [[mutant]]
 id = "desktop focus: an opened tab does not get it"
-file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+file = 'plugins/ui/desktop/src/page/layout/opening.ts'
 find = 'if (id !== undefined) run(focusOpened(roots.elementOf(id)));'
 replace = 'void id;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to the field with data-autofocus of the tab the person opened, and stays where it is while the person types elsewhere, when the person did nothing, and once the person moved it" }
@@ -765,13 +765,13 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "g
 id = "desktop tabs: a tab that moves to another Space is told as closed"
 file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
 find = '''
-        removed: dropClosedTabs,
+        removed: (gone) => {
+          dropClosedTabs();
 '''
 replace = '''
-        removed: () => {
+        removed: (gone) => {
           save();
           dropClosedTabs();
-        },
 '''
 catcher = { test = 'plugins/ui/desktop/src/new-session.large.test.ts', harness = 'vitest-large', title = "takes the place of a conversation, is empty again after a reload and in the Space or Panel its tab moves to, and is gone once no tab shows it, also when the user cleared its text" }
 
@@ -785,8 +785,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "i
 [[mutant]]
 id = "desktop tabs: they are not told after a change"
 file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = 'tellTabs(shown, {'
-replace = 'void ({'
+find = 'tellTabs(shown, tabsHeard());'
+replace = 'void tabsHeard();'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "is the tabs of each Panel of the current Space, the active one first, beside those of other Spaces, from the restored layout on, and never without a tab that is there before and after a change" }
 
 [[mutant]]
@@ -908,12 +908,9 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = 
 
 [[mutant]]
 id = "desktop: a replaced tab keeps the title of what it showed"
-file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = '''
-            titles.show(panel.id, tab);
-            panel.api.setActive();'''
-replace = '''
-            panel.api.setActive();'''
+file = 'plugins/ui/desktop/src/page/layout/opening.ts'
+find = 'titles.show(panel.id, tab);'
+replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = 'are what their plugins call them, in every Space and also after a replace, are saved with the layout, and show from the start of the next window, also while no plugin is there' }
 
 [[mutant]]
@@ -1263,8 +1260,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = 
 [[mutant]]
 id = "desktop window: the tabs do not follow the drafts that move"
 file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = 'yield* Effect.forkScoped(followDrafts({ spaces: () => spaces, titles, roots, save }));'
-replace = ''
+find = 'followDrafts({ spaces: () => spaces, titles, roots, save, closed: reopening })'
+replace = 'Effect.void'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = "shows the draft at its new id in the place it had, saves that layout, and leaves the other tabs as they are" }
 
 [[mutant]]
@@ -1381,3 +1378,185 @@ file = 'plugins/ui/desktop/src/main/start.ts'
 find = 'name: "main",'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/window-bounds.large.test.ts', harness = 'vitest-large', title = 'opens where and as large as it was after a quit' }
+
+[[mutant]]
+id = 'desktop pointer: a middle click does not close'
+file = 'plugins/ui/desktop/src/page/layout/pointer.ts'
+find = 'event.button !== 1 ||'
+replace = 'event.button !== 7 ||'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "reopens closed tabs newest first at the place they had, from a tab's menu, and a move is no close" }
+
+[[mutant]]
+id = 'desktop closed: the oldest closed tab reopens first'
+file = 'plugins/ui/desktop/src/page/layout/closed/closed.ts'
+find = 'list = [entry, ...list];'
+replace = 'list = [...list, entry];'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "reopens closed tabs newest first at the place they had, from a tab's menu, and a move is no close" }
+
+[[mutant]]
+id = 'desktop layout: a tab moved to another Space counts as closed'
+file = 'plugins/ui/desktop/src/page/layout/opening.ts'
+find = 'quietly(() => source.api.removePanel(panel));'
+replace = 'source.api.removePanel(panel);'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "reopens closed tabs newest first at the place they had, from a tab's menu, and a move is no close" }
+
+[[mutant]]
+id = 'desktop menus: Split right is on in a Panel too narrow for two'
+file = 'plugins/ui/desktop/src/page/layout/menus.ts'
+find = 'tab.tabs < 2 || tab.width < splitWidth'
+replace = 'tab.tabs < 2'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "reopens closed tabs newest first at the place they had, from a tab's menu, and a move is no close" }
+
+[[mutant]]
+id = 'desktop layout: a reopened tab goes to the end of its Panel'
+file = 'plugins/ui/desktop/src/page/layout/closed/reopen.ts'
+find = '{ referenceGroup: home.id, index: entry.index }'
+replace = '{ referenceGroup: home.id }'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "reopens closed tabs newest first at the place they had, from a tab's menu, and a move is no close" }
+
+[[mutant]]
+id = 'desktop layout: Close others closes no tab'
+file = 'plugins/ui/desktop/src/page/layout/menus.ts'
+find = 'other.api.close();'
+replace = 'other.api.setActive();'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "closes the others of a Panel one by one, and the tabs of a Panel closed by its button, then reopens them into the Panel in use when theirs is gone, focusing a tab that shows the same" }
+
+[[mutant]]
+id = 'desktop layout: a Space closed by its middle click leaves no notice'
+file = 'plugins/ui/desktop/src/page/layout/closed/reopen.ts'
+find = 'notice.show('
+replace = 'void ('
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "does nothing with one Space left, and otherwise names the Space in a notice that reopens it with its Panels, tabs and name at its place" }
+
+[[mutant]]
+id = 'desktop notice: it stays up for one second'
+file = 'plugins/ui/desktop/src/page/layout/closed/notice.ts'
+find = 'const shownFor = 7_000;'
+replace = 'const shownFor = 1_000;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "reopens the Space the notice names also after a tab was closed, is replaced by the next closed Space, goes when the Space is reopened another way, and waits while hovered or focused" }
+
+[[mutant]]
+id = 'desktop notice: it stays up after the Space is reopened another way'
+file = 'plugins/ui/desktop/src/page/layout/closed/reopen.ts'
+find = 'if (entry.id === noticed) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "reopens the Space the notice names also after a tab was closed, is replaced by the next closed Space, goes when the Space is reopened another way, and waits while hovered or focused" }
+
+[[mutant]]
+id = 'desktop layout: a Space is reopened at the end of the strip'
+file = 'plugins/ui/desktop/src/page/layout/closed/reopen.ts'
+find = 'addSpace(entry.title, entry, entry.at)'
+replace = 'addSpace(entry.title, entry, spaces().length)'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "does nothing with one Space left, and otherwise names the Space in a notice that reopens it with its Panels, tabs and name at its place" }
+
+[[mutant]]
+id = 'desktop layout: a new name keeps its spaces'
+file = 'plugins/ui/desktop/src/page/layout/rename.ts'
+find = 'name?.trim() ?? ""'
+replace = 'name ?? ""'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "keeps a trimmed name on Enter and on leaving the field, and the old name on Escape or an empty name, and saves it" }
+
+[[mutant]]
+id = 'desktop layout: an Escape keeps the typed name'
+file = 'plugins/ui/desktop/src/page/layout/strip.ts'
+find = 'done(event.key === "Enter" ? field.value : null, true);'
+replace = 'done(field.value, true);'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "keeps a trimmed name on Enter and on leaving the field, and the old name on Escape or an empty name, and saves it" }
+
+[[mutant]]
+id = 'desktop layout: a reopened tab does not bring its blank draft back'
+file = 'plugins/ui/desktop/src/page/layout/closed/reopen.ts'
+find = 'yield* drafts.begin(session, workspace);'
+replace = 'yield* Effect.void;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/draft-reopen.test.ts', title = "brings the draft back as it was, at its new id when it moved meanwhile, and never begins a draft for a session pico has" }
+
+[[mutant]]
+id = 'desktop layout: a draft that pico has a session for begins again'
+file = 'plugins/ui/desktop/src/page/layout/closed/reopen.ts'
+find = 'if (draft.start === null || isSending(draft)) blank.delete(draft.session);'
+replace = 'if (false) blank.delete(draft.session);'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/draft-reopen.test.ts', title = "brings the draft back as it was, at its new id when it moved meanwhile, and never begins a draft for a session pico has" }
+
+[[mutant]]
+id = 'desktop layout: a blank draft is not remembered for a reopened tab'
+file = 'plugins/ui/desktop/src/page/layout/closed/reopen.ts'
+find = 'else if (isBlank(draft)) blank.set(draft.session, draft.start.workspace);'
+replace = 'else if (false) blank.set(draft.session, draft.start.workspace);'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/draft-reopen.test.ts', title = "begins the draft of a send that failed and was discarded again" }
+
+[[mutant]]
+id = 'desktop layout: a closed tab forgets where in its Panel it was'
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = 'places.set(each.id, { panel: group.id, index })'
+replace = 'places.set(each.id, { panel: group.id, index: 0 })'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "reopens closed tabs newest first at the place they had, from a tab's menu, and a move is no close" }
+
+[[mutant]]
+id = 'desktop layout: closed tabs do not follow a draft that moves'
+file = 'plugins/ui/desktop/src/page/layout/follow.ts'
+find = 'window.closed.follow(from, to);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/draft-reopen.test.ts', title = "brings the draft back as it was, at its new id when it moved meanwhile, and never begins a draft for a session pico has" }
+
+[[mutant]]
+id = 'desktop shell: the notice of a closed Space stays in view'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '.pico-notice[hidden] { display: none; }'
+replace = '.pico-notice[hidden] { }'
+catcher = { test = 'plugins/ui/desktop/src/tab-menus.large.test.ts', harness = 'vitest-large', title = "renames a Space by double click, the menu or the keyboard, keeps the name over a restart, and reopens a closed Space from its notice with its Panels, sizes and tabs" }
+
+[[mutant]]
+id = 'desktop layout: the notice reopens the entry it was made with'
+file = 'plugins/ui/desktop/src/page/layout/closed/reopen.ts'
+find = 'const now = closed.find(entry.id);'
+replace = 'const now: Closed | undefined = entry;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/draft-reopen.test.ts', title = "reopens a Space from its notice with the draft at its new id when it moved meanwhile" }
+
+[[mutant]]
+id = 'desktop layout: a draft on its way does not stop a closed Space from beginning it'
+file = 'plugins/ui/desktop/src/page/layout/closed/reopen.ts'
+find = 'draft.start === null || isSending(draft)'
+replace = 'draft.start === null'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/draft-reopen.test.ts', title = "never begins the draft of a message that is on its way" }
+
+[[mutant]]
+id = 'desktop notice: a second Space closed under the pointer or focus starts the timer'
+file = 'plugins/ui/desktop/src/page/layout/closed/notice.ts'
+find = "if (holds.pointer || holds.focus) run(Effect.void);\n        else start();"
+replace = 'start();'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "stays for a second closed Space while the pointer or the focus holds it" }
+
+[[mutant]]
+id = 'desktop pointer: a middle click on an x icon does nothing'
+file = 'plugins/ui/desktop/src/page/layout/pointer.ts'
+find = 'node instanceof Element'
+replace = 'node instanceof HTMLElement'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "close a tab or a Space by a middle click on the x of either" }
+
+[[mutant]]
+id = 'desktop layout: the Enter of an input method confirms the name'
+file = 'plugins/ui/desktop/src/page/layout/strip.ts'
+find = 'event.isComposing || '
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "ignores the Enter that confirms a candidate and the Escape that cancels one" }
+
+[[mutant]]
+id = 'desktop layout: leaving the rename field builds the strip again'
+file = 'plugins/ui/desktop/src/page/layout/rename.ts'
+find = 'else if (space !== undefined) settle(space);'
+replace = 'else redraw();'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "keeps the control that was pressed in the page, so its click lands" }
+
+[[mutant]]
+id = 'desktop shell: the notice of a closed Space lies over the field of a composer'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = 'bottom: 118px; translate: -50% 0;'
+replace = 'bottom: 88px; translate: -50% 0;'
+catcher = { test = 'plugins/ui/desktop/src/tab-menus.large.test.ts', harness = 'vitest-large', title = "reopens a Space whose new session was sent from another Space meanwhile as the conversation, and begins no draft" }
+
+[[mutant]]
+id = 'desktop pointer: a middle click on a row of the list of tabs that do not fit leaves the row in the list'
+file = 'plugins/ui/desktop/src/page/layout/pointer.ts'
+find = 'if (row === null) on.close(target);'
+replace = 'if (true) on.close(target);'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "closes a tab from a row of dockview's list of tabs that do not fit by the row's own x" }

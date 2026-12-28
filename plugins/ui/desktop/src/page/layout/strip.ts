@@ -6,9 +6,72 @@ export interface StripActions {
   readonly switchTo: (space: string) => void;
   readonly close: (space: string) => void;
   readonly add: () => void;
+  readonly rename: (space: string) => void;
   // Moves a tab dragged out of a Panel to the Space, or to a new Space of its own.
   readonly drop: (tab: string, to: { readonly space: string } | "new") => void;
 }
+
+export interface Renaming {
+  readonly space: string;
+  readonly field: HTMLInputElement;
+}
+
+// The field a Space's name is typed in. Enter and leaving it give the name to done, Escape gives
+// null, and back is true for the keys, which leave the focus to done. The same field stays while the
+// strip is built again around it, so what was typed stays.
+export const makeRenameField = (
+  name: string,
+  done: (name: string | null, back: boolean) => void,
+) => {
+  const field = element("input", "pico-space-rename");
+  field.value = name;
+  field.maxLength = 40;
+  field.setAttribute("aria-label", "Space name");
+  field.dataset["key"] = "rename";
+  const fit = () => {
+    field.style.width = `${Math.max(6, field.value.length + 1)}ch`;
+  };
+  fit();
+  field.addEventListener("input", fit);
+  field.addEventListener("keydown", (event) => {
+    if (event.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
+    event.preventDefault();
+    done(event.key === "Enter" ? field.value : null, true);
+  });
+  // A rebuilt strip moves the field and focuses it again within the same task.
+  field.addEventListener("blur", () => {
+    queueMicrotask(() => {
+      if (document.activeElement !== field) done(field.value, false);
+    });
+  });
+  return field;
+};
+
+const titleButton = (
+  space: { readonly id: string; readonly title: string },
+  pressed: boolean,
+  actions: StripActions,
+) => {
+  const title = element("button", "pico-space-title", space.title);
+  title.dataset["key"] = `title ${space.id}`;
+  title.setAttribute("aria-pressed", String(pressed));
+  title.addEventListener("click", () => actions.switchTo(space.id));
+  title.addEventListener("dblclick", () => actions.rename(space.id));
+  return title;
+};
+
+// Ends the rename of a Space in place, so a control that is pressed while the field blurs stays in
+// the document and gets its click.
+export const settleChip = (
+  strip: HTMLElement,
+  space: { readonly id: string; readonly title: string },
+  pressed: boolean,
+  actions: StripActions,
+) => {
+  const chip = strip.querySelector<HTMLElement>(`.pico-space[data-space="${space.id}"]`);
+  chip?.querySelector(".pico-space-rename")?.replaceWith(titleButton(space, pressed, actions));
+  chip?.querySelector(".pico-space-close")?.setAttribute("aria-label", `Close ${space.title}`);
+};
 
 const acceptTabs = (target: HTMLElement, drop: (tab: string) => void) => {
   const dragged = () => getPanelData()?.panelId ?? null;
@@ -38,6 +101,7 @@ export const showStrip = (
   spaces: ReadonlyArray<{ readonly id: string; readonly title: string }>,
   current: string,
   actions: StripActions,
+  renaming: Renaming | undefined,
 ) => {
   const focused = document.activeElement;
   const refocus =
@@ -59,11 +123,11 @@ export const showStrip = (
   chips.replaceChildren(
     ...spaces.map((space) => {
       const chip = element("div", "pico-space");
-      const title = element("button", "pico-space-title", space.title);
-      title.dataset["key"] = `title ${space.id}`;
-      title.setAttribute("aria-pressed", String(space.id === current));
-      title.addEventListener("click", () => actions.switchTo(space.id));
-      chip.append(title);
+      chip.dataset["space"] = space.id;
+      if (renaming?.space === space.id) chip.append(renaming.field);
+      else {
+        chip.append(titleButton(space, space.id === current, actions));
+      }
       if (spaces.length > 1) {
         const close = element("button", "pico-space-close");
         close.append(icon("x"));
@@ -77,7 +141,7 @@ export const showStrip = (
     }),
   );
   strip.replaceChildren(chips, add);
-  const pressed = chips.querySelector<HTMLElement>('[aria-pressed="true"]');
+  const pressed = chips.querySelector<HTMLElement>('[aria-pressed="true"], .pico-space-rename');
   const keepInView = () => pressed?.scrollIntoView({ block: "nearest", inline: "nearest" });
   keepInView();
   new ResizeObserver(keepInView).observe(chips);

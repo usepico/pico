@@ -594,6 +594,26 @@ describe("an empty draft", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("stays when it begins again after it went, until a tab shows it and goes", () =>
+    Effect.gen(function* () {
+      const { drafts, set } = yield* tree;
+      yield* drafts.begin(s2, demo.id);
+      yield* set.tabs([tab(s2)]);
+      yield* idle;
+      yield* set.tabs([]);
+      yield* idle;
+      expect((yield* drafts.of(s2)).start).toBeNull();
+      yield* drafts.begin(s2, demo.id);
+      yield* idle;
+      expect((yield* drafts.of(s2)).start).not.toBeNull();
+      yield* set.tabs([tab(s2)]);
+      yield* idle;
+      yield* set.tabs([]);
+      yield* idle;
+      expect((yield* drafts.of(s2)).start).toBeNull();
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("goes at the start of a window whose tabs do not show it", () =>
     Effect.gen(function* () {
       const daemon = yield* daemonDouble;

@@ -81,8 +81,10 @@ export const discardLeft = Effect.gen(function* () {
         const shown = new Set(sessionsIn([...near, ...others]));
         for (const session of shown) seen.add(session);
         for (const { session } of all)
-          if (seen.has(session) && !shown.has(session) && isBlank(yield* drafts.of(session)))
+          if (seen.has(session) && !shown.has(session) && isBlank(yield* drafts.of(session))) {
             yield* drafts.discard(session);
+            seen.delete(session);
+          }
       }),
     ),
   );

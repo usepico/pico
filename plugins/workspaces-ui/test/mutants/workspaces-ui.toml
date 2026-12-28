@@ -982,3 +982,10 @@ file = 'plugins/workspaces-ui/src/ui/archived.ts'
 find = 'Stream.catch(() => retry)'
 replace = 'Stream.catch((failed) => (isMissing(failed) ? Stream.concat(Stream.succeed<typeof Ids.Type>([]), Stream.never) : retry))'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "hide a session archived after pico/loop came back on, at the next list of sessions" }
+
+[[mutant]]
+id = 'workspaces-ui: a draft that begins again after it was discarded is discarded at once'
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'seen.delete(session);'
+replace = 'void session;'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "stays when it begins again after it went, until a tab shows it and goes" }

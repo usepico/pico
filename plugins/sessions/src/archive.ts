@@ -56,12 +56,12 @@ export const archiving = ({ childrenOf, forgetDeleted, leaving }: Family) => {
         `pico/sessions could not delete child session ${child}: a send unarchived it before each of ${deleteTries} deletes`,
       );
     });
-  return Effect.andThen(
-    Hooks.on(LoopApi.hooks.archived, (value) => Effect.as(cascade(value.session), value), {
+  return Effect.gen(function* () {
+    yield* Hooks.on(LoopApi.hooks.archived, (value) => Effect.as(cascade(value.session), value), {
       stage: "extend",
       timeout: cascadeTimeout,
-    }),
-    Hooks.on(
+    });
+    yield* Hooks.on(
       LoopApi.hooks.deleted,
       (value) =>
         Effect.gen(function* () {
@@ -70,6 +70,7 @@ export const archiving = ({ childrenOf, forgetDeleted, leaving }: Family) => {
           return value;
         }),
       { stage: "extend", timeout: cascadeTimeout },
-    ),
-  );
+    );
+    return { deleteChild };
+  });
 };

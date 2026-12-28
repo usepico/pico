@@ -5,13 +5,13 @@ export const spawnText = {
   description: [
     "Start a child session of session: it works on prompt in the background, and each time it finishes, the final reply of its runs reaches session as a report from pico/jobs.",
     "The model's tool for this is pico/session-tools/spawn, which also gives the child a title and a profile.",
-    "The child gets model, else the model of session, and the profile of session, if it has one, from pico/profiles; to give it another profile, choose id, call pico/profiles/assign for it, then call spawn with that id.",
+    "The child gets model, else the model of session. Its tools are limited by every profile session was under when spawn ran, and the plugins a profile of session turns off are off for it too. To give the child a profile of its own, choose id, call pico/profiles/assign for it, then call spawn with that id.",
     "Answers Spawned with the child's id once the prompt is delivered, without waiting for the child's work.",
-    "Answers CwdNotFound when cwd is not an absolute path to a directory that exists, Exists when a session has the id, and Deleted when a session with the id was deleted; each creates and sends nothing.",
-    "Fails, creating nothing, when session does not exist or a delete of it started while the hook ran, when pico/models/check refuses the model with its message, and when a handler of the hook pico/sessions/spawned fails, naming its plugin.",
+    "Answers CwdNotFound when cwd is not an absolute path to a directory that exists, Exists when a session has the id, and Deleted when a session with the id was deleted; each of these creates and sends nothing.",
+    "Fails when session does not exist, when a delete of session has started by the time spawn reads it for the last time just before delivering the prompt, when pico/models/check refuses the model with its message, and when a handler of the hook pico/sessions/spawned fails, naming its plugin. These failures create nothing, except that a delete of session after the hook ran may leave a child that spawn deletes before it fails, so the id is then a deleted one. A delete that starts after that read deletes the child like any other session.",
   ].join(" "),
   session: "The parent session, which gets the child's reports",
-  id: "The child's id, a ULID you choose; without it spawn makes one. Each child needs a new id that nothing else uses: a session another caller makes with it while spawn runs may get the parent's profile and a model from spawn",
+  id: "The child's id, a ULID you choose; without it spawn makes one. A profile assigned to this id before spawn adds its limits and lifts none of the parent's. Each child needs a new id that nothing else uses: a session another caller makes with it while spawn runs may get the limits of the parent's profiles and a model from spawn",
   model: "The model the child's runs call; without it, the parent's",
   noParent: (session: SessionId) => `no session of pico/loop has the id ${session}`,
 };

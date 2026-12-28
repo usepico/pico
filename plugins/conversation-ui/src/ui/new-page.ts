@@ -1,7 +1,7 @@
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import * as Command from "effect/ui/Command";
 import * as Stream from "effect/Stream";
+import * as Command from "effect/ui/Command";
 import * as Mount from "effect/ui/Mount";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
@@ -63,13 +63,11 @@ const ChoiceMessage = UiSchema.TaggedEnum({
   AskedForm: {},
 });
 
-// Chose: the draft has the workspace picked from the menu. Dismissed: the menu was closed while the page
-// asked for a workspace, without one picked.
 const ChoiceEvent = UiSchema.TaggedEnum({ AskedForNew: {}, Chose: {}, Dismissed: {} });
 
 const newItem = "new";
 
-// Fires once when its element is on the page, which is when the page asks for a workspace of a home that has none.
+// Fires once when its element is on the page.
 const NoneToChoose = Mount.makeStream("pico/conversation-ui/NoneToChoose", { args: {} }, () =>
   Stream.make(undefined),
 );

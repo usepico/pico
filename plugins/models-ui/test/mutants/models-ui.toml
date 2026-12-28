@@ -746,3 +746,10 @@ file = 'plugins/models-ui/src/ui/mounts.ts'
 find = 'align: side === "top" ? "shift" : "flip",'
 replace = 'align: "shift",'
 catcher = { test = 'plugins/ui/desktop/src/settings-ui-model.large.test.ts', harness = 'vitest-large', title = "moves no row while the menu opens, searches, picks and closes, and keeps the menu whole in the window at 900, 390 and 320 px, also for a field at the bottom while the save bar shows" }
+
+[[mutant]]
+id = "models-ui: the empty row and a provider named like it share a key"
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = '.key(`provider:${provider}`)'
+replace = '.key(provider)'
+catcher = { test = 'plugins/models-ui/src/model-select.test.ts', title = "lists the empty choice and providers named with an empty string and with none as separate rows" }

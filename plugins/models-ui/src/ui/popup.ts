@@ -97,7 +97,7 @@ export const popup = <Msg>(
     options.includes(None) &&
     option(h, say, {
       id: optionId(None),
-      key: "",
+      key: "none",
       name: none,
       efforts: [],
       idShown: undefined,
@@ -165,7 +165,7 @@ export const popup = <Msg>(
             h.p.class(styles.group).children(emptyText(list, open.query)),
           ...byProvider(found).map(([provider, group]) =>
             h.div
-              .key(provider)
+              .key(`provider:${provider}`)
               .attrs({ role: "group", "aria-label": provider })
               .children(h.p.class(styles.group).children(provider), ...group.map(row)),
           ),

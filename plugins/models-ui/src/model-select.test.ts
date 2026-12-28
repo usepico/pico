@@ -63,6 +63,26 @@ describe("the closed field", () => {
 
 describe("the menu", () => {
   it.effect(
+    "lists the empty choice and providers named with an empty string and with none as separate rows",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* picoDouble;
+        yield* pico.listModels([listed("", "x-1", "Xray"), listed("none", "n-1", "November"), a]);
+        const window = yield* showSelect(pico);
+        yield* window.open;
+        expect(window.lines()).toStrictEqual([
+          ">* None",
+          "",
+          "   Xray",
+          "none",
+          "   November",
+          "acme",
+          "   Alpha One, no effort chosen",
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "lists the empty choice first, active and marked while the value is empty, then the ready models by provider",
     () =>
       Effect.gen(function* () {

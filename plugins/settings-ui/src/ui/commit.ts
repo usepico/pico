@@ -1,7 +1,7 @@
 import { Focus } from "./data.ts";
 import { restartRecord } from "./model/stored.ts";
 import type { Base } from "./state.ts";
-import { restartOf } from "./transition/shared.ts";
+import { restartOf } from "./transition/restart.ts";
 
 export const focus = (model: Base, field: string | null) => Focus.make({ root: model.id, field });
 

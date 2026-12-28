@@ -17,7 +17,7 @@ import {
   PluginsModel as Model,
   RowsState,
 } from "./state.ts";
-import { calm, refused, saving } from "./transition/outcome.ts";
+import { calm, refused, saveFailed, saving } from "./transition/outcome.ts";
 import { chose, prunedChoices, switched, toSwitch, undone } from "./transition/plugins.ts";
 import {
   noticeEnded,
@@ -25,8 +25,7 @@ import {
   restartFailed,
   restartKept,
   restartPressed,
-  saveFailed,
-} from "./transition/shared.ts";
+} from "./transition/restart.ts";
 
 const initial = (): Model => ({
   ...initialBase(),

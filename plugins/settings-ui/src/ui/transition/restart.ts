@@ -92,8 +92,3 @@ export const noticeEnded = <M extends Base>(model: M, what: "saved" | "back"): M
   what === "back"
     ? { ...model, restart: model.restart === "back" ? "none" : model.restart }
     : { ...model, outcome: model.outcome._tag === "Saved" ? none : model.outcome };
-
-export const saveFailed = <M extends Base>(model: M, text: string, unanswered: boolean): M => ({
-  ...model,
-  outcome: unanswered ? { _tag: "Unanswered" } : refused(`Nothing was saved. ${text}`),
-});

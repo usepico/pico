@@ -107,7 +107,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { home, window, daemon } = yield* launched(notesOnly);
-        const { page } = window;
         yield* openFromMenu(window, 0, "Settings");
         const shown = (selector: string) =>
           Effect.map(shownIn(window, 0), (tab) => tab.locator(selector));

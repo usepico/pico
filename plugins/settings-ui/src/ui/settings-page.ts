@@ -22,7 +22,7 @@ import {
   SettingsModel as Model,
 } from "./state.ts";
 import { ControlMap, controls, type Supplied, suppliedOf } from "./supplied.ts";
-import { calm } from "./transition/outcome.ts";
+import { calm, saveFailed } from "./transition/outcome.ts";
 import { edited, listed, refused, saved, send } from "./transition/settings.ts";
 import {
   noticeEnded,
@@ -30,8 +30,7 @@ import {
   restartFailed,
   restartKept,
   restartPressed,
-  saveFailed,
-} from "./transition/shared.ts";
+} from "./transition/restart.ts";
 
 interface Stepping {
   readonly model: Model;

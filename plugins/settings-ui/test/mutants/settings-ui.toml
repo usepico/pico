@@ -550,21 +550,21 @@ catcher = { test = 'plugins/settings-ui/src/bar.test.ts', title = "says it is re
 
 [[mutant]]
 id = "settings-ui: a restart that was never seen is said to be back"
-file = 'plugins/settings-ui/src/ui/transition/shared.ts'
+file = 'plugins/settings-ui/src/ui/transition/restart.ts'
 find = '  if (waited >= giveUpUnseen)'
 replace = '  if (false)'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "does not say pico is back when it never went away and still has the changes waiting, and ends" }
 
 [[mutant]]
 id = "settings-ui: a restart waits for pico for ever"
-file = 'plugins/settings-ui/src/ui/transition/shared.ts'
+file = 'plugins/settings-ui/src/ui/transition/restart.ts'
 find = 'if (waited >= giveUpGone)'
 replace = 'if (false)'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "stops saying it restarts when pico does not come back, and says it is not connected" }
 
 [[mutant]]
 id = "settings-ui: a restart that applied its changes is not back"
-file = 'plugins/settings-ui/src/ui/transition/shared.ts'
+file = 'plugins/settings-ui/src/ui/transition/restart.ts'
 find = 'model.sawDown || (known && pendingRestarts(model) === 0)'
 replace = 'model.sawDown'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "is back once what waited for it is applied, also when no poll saw pico gone" }
@@ -678,7 +678,7 @@ catcher = { test = 'plugins/settings-ui/src/controls.test.ts', title = "draws th
 
 [[mutant]]
 id = "settings-ui: an unreadable pico.toml counts as nothing waiting"
-file = 'plugins/settings-ui/src/ui/transition/shared.ts'
+file = 'plugins/settings-ui/src/ui/transition/restart.ts'
 find = 'model.sawDown || (known && pendingRestarts(model) === 0)'
 replace = 'model.sawDown || pendingRestarts(model) === 0'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "does not say pico is back while pico.toml cannot be read to tell what still waits" }
@@ -692,7 +692,7 @@ catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "does not 
 
 [[mutant]]
 id = "settings-ui: a pico seen gone is not kept for a reload"
-file = 'plugins/settings-ui/src/ui/transition/shared.ts'
+file = 'plugins/settings-ui/src/ui/transition/restart.ts'
 find = 'model.sawDown ? "gone" : "asked"'
 replace = '"asked"'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "keeps for a reload that the restart was asked for, and that pico was seen gone" }
@@ -815,7 +815,7 @@ catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "clear the ma
 
 [[mutant]]
 id = "settings-ui: a tab does not take up a restart another tab began"
-file = 'plugins/settings-ui/src/ui/transition/shared.ts'
+file = 'plugins/settings-ui/src/ui/transition/restart.ts'
 find = 'const began = restart !== "none" && model.restart === "none";'
 replace = 'const began = false;'
 catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "is offered in both tabs once a plugin is saved off, and one restart applies both, keeping the unsaved change of the tab that did not press it, until both say that pico is back" }

@@ -9,7 +9,7 @@ import { barView } from "./bar-view.ts";
 import { commandsOver, kept, poll, rows, Wait } from "./data.ts";
 import { draftFor } from "./derive.ts";
 import { Message } from "./state.ts";
-import { ControlMap, controls, knownSuppliedOf, type Supplied, suppliedOf } from "./supplied.ts";
+import { ControlMap, controls, type Supplied, suppliedOf } from "./supplied.ts";
 import type { Outcome } from "./model/bar.ts";
 import { added, afterEdit, draftOf, itemEdited, removed, renamed } from "./model/draft.ts";
 import { load } from "./model/stored.ts";
@@ -58,7 +58,7 @@ const viewOver = (link: Daemon["Service"]) => {
         return next === $.model ? next : $.set(next);
       },
       Listed: ($, { rows: fresh }) =>
-        put($, listed($.model, fresh, knownSuppliedOf($.queries.controls))),
+        put($, listed($.model, fresh, suppliedOf($.queries.controls))),
       ListFailed: ($, { text }) =>
         $.model.rows._tag === "Listed"
           ? $.model

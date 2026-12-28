@@ -255,18 +255,27 @@ describe("the Settings page", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("keeps unsaved changes in the window's session storage across a reopened page", () =>
-    Effect.gen(function* () {
-      const first = yield* mount(picoDouble(all));
-      yield* first.type(first.field(retention.key), "7");
-      yield* first.type(first.field(address.key), "wss://kept");
-      const again = yield* mount(picoDouble([{ ...retention, value: 91 }, groups, tools, address]));
-      expect((again.field(retention.key) as HTMLInputElement).value).toBe("7");
-      expect(again.bar()).toBe("2 unsaved changes");
-      const dropped = yield* mount(picoDouble([retention]));
-      expect(dropped.bar()).toBe("1 unsaved change");
-      expect(globalThis.sessionStorage.getItem("pico/settings-ui/unsaved")).not.toContain("relay");
-    }).pipe(Effect.scoped),
+  it.effect(
+    "keeps unsaved changes in the window's session storage across a reopened page, also those of a row pico does not list until it lists it again",
+    () =>
+      Effect.gen(function* () {
+        const first = yield* mount(picoDouble(all));
+        yield* first.type(first.field(retention.key), "7");
+        yield* first.type(first.field(address.key), "wss://kept");
+        const again = yield* mount(
+          picoDouble([{ ...retention, value: 91 }, groups, tools, address]),
+        );
+        expect((again.field(retention.key) as HTMLInputElement).value).toBe("7");
+        expect(again.bar()).toBe("2 unsaved changes");
+        const unlisted = yield* mount(picoDouble([retention]));
+        expect(unlisted.bar()).toBe("1 unsaved change");
+        expect(globalThis.sessionStorage.getItem("pico/settings-ui/unsaved")).toContain(
+          "wss://kept",
+        );
+        const listedAgain = yield* mount(picoDouble(all));
+        expect(listedAgain.bar()).toBe("2 unsaved changes");
+        expect((listedAgain.field(address.key) as HTMLInputElement).value).toBe("wss://kept");
+      }).pipe(Effect.scoped),
   );
 
   it.effect(

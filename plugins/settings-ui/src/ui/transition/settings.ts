@@ -25,23 +25,22 @@ export const edited = (
   outcome: calm(model.outcome, "settings"),
 });
 
-// The rows pico lists, and the drafts that still fit them: a row that is gone takes its draft with it, and
-// so does a draft that read as the value the row had when that value changed since. A draft of a key the
-// save in flight sends stays until that save is answered, and no draft is judged by its control before the
-// controls are known (supplied is null).
+// The rows pico lists, and the drafts that are kept for them: a draft of a row that is not listed stays, as
+// does one the row's control cannot show now, for the plugin or the control may be back. Only a draft that
+// read as the value the row had when that value changed since is dropped, and one of a key the save in
+// flight sends stays until that save is answered.
 export const listed = (
   model: Model,
   rows: typeof Rows.Type,
-  supplied: Readonly<Record<string, string>> | null,
+  supplied: Readonly<Record<string, string>>,
 ): Model => {
-  const fresh = entriesOf(rows, supplied ?? {});
+  const fresh = entriesOf(rows, supplied);
   const before = model.rows._tag === "Listed" ? model.rows.rows : [];
   const drafts = Object.fromEntries(
     Object.entries(model.drafts).filter(([key, draft]) => {
       const entry = fresh.find(({ row }) => row.key === key);
-      if (entry === undefined) return false;
-      if (supplied === null || Object.hasOwn(model.sent, key)) return true;
-      if (!fits(entry.control, draft)) return false;
+      if (entry === undefined || Object.hasOwn(model.sent, key)) return true;
+      if (!fits(entry.control, draft)) return true;
       const was = before.find((row) => row.key === key);
       return (
         was === undefined ||

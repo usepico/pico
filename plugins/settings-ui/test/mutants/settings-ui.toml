@@ -284,18 +284,18 @@ replace = 'return true;'
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "sends a key that goes back to its default as a reset, and nothing for a row put back by Undo" }
 
 [[mutant]]
-id = "settings-ui: a draft whose row is gone stays"
+id = "settings-ui: a draft whose row is not listed goes"
 file = 'plugins/settings-ui/src/ui/transition/settings.ts'
-find = 'if (entry === undefined) return false;'
-replace = ''
-catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "keeps unsaved changes in the window's session storage across a reopened page" }
+find = 'if (entry === undefined || Object.hasOwn(model.sent, key)) return true;'
+replace = 'if (entry === undefined) return false; if (Object.hasOwn(model.sent, key)) return true;'
+catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "keeps unsaved changes in the window's session storage across a reopened page, also those of a row pico does not list until it lists it again" }
 
 [[mutant]]
 id = "settings-ui: the drafts of the window are not kept"
 file = 'plugins/settings-ui/src/ui/model/stored.ts'
 find = 'else store.setItem(storageKey, encode(stored));'
 replace = ''
-catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "keeps unsaved changes in the window's session storage across a reopened page" }
+catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "keeps unsaved changes in the window's session storage across a reopened page, also those of a row pico does not list until it lists it again" }
 
 [[mutant]]
 id = "settings-ui: Control+S does not save"
@@ -344,8 +344,8 @@ catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "sho
 [[mutant]]
 id = "settings-ui: a row shows the saved value instead of the draft"
 file = 'plugins/settings-ui/src/ui/derive.ts'
-find = 'drafts[row.key] ?? draftOf(control, row.value)'
-replace = 'draftOf(control, row.value)'
+find = 'heldDraft(entry, drafts) ?? draftOf(entry.control, entry.row.value)'
+replace = 'draftOf(entry.control, entry.row.value)'
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "keeps the changes of each page when switching, and marks the tab" }
 
 [[mutant]]
@@ -693,16 +693,23 @@ catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "keeps for
 [[mutant]]
 id = "settings-ui: the draft of a key being saved goes with a list that has the new value"
 file = 'plugins/settings-ui/src/ui/transition/settings.ts'
-find = 'if (supplied === null || Object.hasOwn(model.sent, key)) return true;'
-replace = 'if (supplied === null) return true;'
+find = 'if (entry === undefined || Object.hasOwn(model.sent, key)) return true;'
+replace = 'if (entry === undefined) return true;'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "keep Undo of a setting pressed while the save is out when pico's list of the new value answers first, or after" }
 
 [[mutant]]
-id = "settings-ui: a draft is judged by its control before the controls are known"
+id = "settings-ui: a draft the control cannot show goes with a list"
 file = 'plugins/settings-ui/src/ui/transition/settings.ts'
-find = 'if (supplied === null || Object.hasOwn(model.sent, key)) return true;'
-replace = 'if (Object.hasOwn(model.sent, key)) return true;'
+find = 'if (!fits(entry.control, draft)) return true;'
+replace = 'if (!fits(entry.control, draft)) return false;'
 catcher = { test = 'plugins/settings-ui/src/controls.test.ts', title = "keeps a change typed through the plugin's Feature across a reload" }
+
+[[mutant]]
+id = "settings-ui: a draft the control cannot show is read as a change"
+file = 'plugins/settings-ui/src/ui/derive.ts'
+find = 'return draft !== undefined && fits(control, draft) ? draft : undefined;'
+replace = 'return draft;'
+catcher = { test = 'plugins/settings-ui/src/controls.test.ts', title = "gives a named string the JSON field while no plugin supplies it, shows the saved value as JSON, and shows nothing of a change typed for the other form" }
 
 [[mutant]]
 id = "settings-ui: a touch on a row's Undo or Reset below its middle lands on the hint"

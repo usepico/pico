@@ -119,7 +119,7 @@ describe("a control a plugin supplies for a named type", () => {
   );
 
   it.effect(
-    "gives a named string the JSON field while no plugin supplies it, shows the saved value as JSON, and drops a change typed for the other form",
+    "gives a named string the JSON field while no plugin supplies it, shows the saved value as JSON, and shows nothing of a change typed for the other form",
     () =>
       Effect.gen(function* () {
         const pico = picoDouble(colors.slice(0, 1));

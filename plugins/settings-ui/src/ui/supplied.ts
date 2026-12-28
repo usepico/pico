@@ -22,10 +22,5 @@ export const controls = ControlMap.toLayer(
 
 export type Supplied = Readonly<Record<string, string>>;
 
-// What the controls hook answered, or null until it has: a type that no plugin supplies yet is not one that
-// none supplies.
-export const knownSuppliedOf = (result: AsyncResult.AsyncResult<Supplied, never>) =>
-  Option.getOrNull(AsyncResult.value(result));
-
 export const suppliedOf = (result: AsyncResult.AsyncResult<Supplied, never>) =>
   Option.getOrElse(AsyncResult.value(result), (): Supplied => ({}));

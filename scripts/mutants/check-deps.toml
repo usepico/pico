@@ -203,7 +203,7 @@ id = 'layer table: host imports the daemon'
 file = 'scripts/imports/layers.ts'
 find = 'imports: ["kernel-api", "kernel", "page-build"],'
 replace = 'imports: ["kernel-api", "kernel", "daemon"],'
-catcher = { test = 'scripts/check-deps.test.ts', title = 'fails the host importing the daemon, its tests among them' }
+catcher = { test = 'scripts/check-deps.test.ts', title = 'fails every other package importing the daemon, its tests among them' }
 
 [[mutant]]
 id = "layer table: a plugin's code imports another plugin's exported entries"
@@ -799,3 +799,10 @@ replace = '''
       "plugin",
     ],'''
 catcher = { test = 'scripts/check-deps-daemon.test.ts', title = "passes a plugin importing the daemon's /api entry" }
+
+[[mutant]]
+id = 'layer rule: a plugin may import any entry of the daemon'
+file = 'scripts/check-deps.ts'
+find = 'if (target.layer === "daemon" && own.layer === "plugin" && specifier !== `${target.name}/api`)'
+replace = 'if (false)'
+catcher = { test = 'scripts/check-deps-daemon.test.ts', title = 'fails a plugin importing the daemon by its name, which only its /api entry is open to' }

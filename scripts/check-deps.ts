@@ -158,6 +158,8 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
     const { imports, testImports = [], pluginEntries } = layers[own.layer];
     if (!imports.includes(target.layer) && !(testCode && testImports.includes(target.layer)))
       return `it is layer ${target.layer}, and ${describeImports(own.layer)} (${layerRule})`;
+    if (target.layer === "daemon" && own.layer === "plugin" && specifier !== `${target.name}/api`)
+      return `a plugin reaches the daemon only through its /api entry, ${target.name}/api (${layerRule})`;
     if (target.layer !== "plugin" && target.layer !== "page") return undefined;
     if (pluginEntries !== "exported") {
       const tests = testCode ? [`${target.name}/api`, target.name] : [];

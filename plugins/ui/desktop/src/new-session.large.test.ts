@@ -251,7 +251,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* promise(() =>
           window.page
             .getByRole("navigation", { name: "Sessions" })
-            .locator("li > button:first-child")
+            .locator("li > div > button:first-child")
             .click(),
         );
         yield* showsDraft(window, ["a draft", "Select model", "Choose a workspace", 0]);

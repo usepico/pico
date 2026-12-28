@@ -224,7 +224,11 @@ export const show = (pico: Effect.Success<typeof picoDouble>, session = s1) =>
       element,
       find,
       row,
-      chip: () => textOf(chip()),
+      // The chip's visible text: the model's name, then its effort after a dot.
+      chip: () =>
+        [...(chip()?.querySelector("span")?.childNodes ?? [])]
+          .map((node) => node.textContent)
+          .join(" · ") || null,
       isOpen: () => popup() !== null,
       problem: () => textOf(element.querySelector('[role="alert"]')),
       // Closes the picker's panel and opens the one of the given session, if any.

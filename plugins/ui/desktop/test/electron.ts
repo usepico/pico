@@ -89,6 +89,16 @@ export const openApp = (
     return { app, page, opened } satisfies Window;
   });
 
+// A hidden window paints no frames under Xvfb, so animation frames, observers and screenshots never run there; macOS paints it hidden.
+export const shownOnLinux = ({ app }: Window) =>
+  process.platform === "linux"
+    ? Effect.promise(() =>
+        app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows().forEach((each) => each.showInactive()),
+        ),
+      )
+    : Effect.void;
+
 export const quit = ({ app }: Window) => Effect.promise(() => app.close());
 
 // The environment with no PICO_HOME and userDir as the user's home directory on every platform, so

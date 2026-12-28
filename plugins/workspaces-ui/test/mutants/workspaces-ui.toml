@@ -127,11 +127,11 @@ replace = ''
 catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the canvas, a Panel, the user's message and the session tree" }
 
 [[mutant]]
-id = 'workspaces-ui: a hovered session row is not on the muted color'
+id = 'workspaces-ui: a hovered session row is not on a tint of the text color'
 file = 'plugins/workspaces-ui/src/ui/tree.module.css'
 find = '''
 .session:hover {
-  background: var(--muted);
+  background: var(--hover);
 '''
 replace = '''
 .session:hover {
@@ -361,7 +361,7 @@ catcher = { test = 'plugins/workspaces-ui/src/new-workspace.test.ts', title = 't
 
 [[mutant]]
 id = 'workspaces-ui: the session after New workspace is in no workspace'
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/commands.ts'
 find = 'yield* drafts.begin(session, workspace);'
 replace = 'yield* drafts.begin(session, WorkspaceId.make(session));'
 catcher = { test = 'plugins/workspaces-ui/src/new-workspace.test.ts', title = 'takes the place of New session while no workspace is open, and the workspace that its form made gets a new session at once' }
@@ -443,8 +443,8 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'shows a se
 [[mutant]]
 id = "workspaces-ui: the tooltip of a draft does not have its name"
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = 'openerOf(h, id, name)'
-replace = 'openerOf(h, id, "")'
+find = 'openerOf(h, id, name, current)'
+replace = 'openerOf(h, id, "", current)'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'has its whole name and the id of its session in the tooltip' }
 
 [[mutant]]
@@ -511,3 +511,43 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one row, with its title, before, while and after it moves to another id" }
+
+[[mutant]]
+id = 'workspaces-ui: no row is marked as the current one'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '.attr("aria-current", current ? "true" : undefined)'
+replace = '.attr("aria-current", undefined)'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'marks as current the row of the conversation that a click would replace, and follows the tabs' }
+
+[[mutant]]
+id = 'workspaces-ui: the current row is the last conversation shown, not the first'
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'sessionsIn(near)[0] ?? null'
+replace = 'sessionsIn(near).at(-1) ?? null'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'marks as current the row of the conversation that a click would replace, and follows the tabs' }
+
+[[mutant]]
+id = 'workspaces-ui: an icon is announced to assistive technology'
+file = 'plugins/workspaces-ui/src/ui/icons.ts'
+find = '"aria-hidden": "true",'
+replace = '"aria-hidden": "false",'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws a folder before each workspace and a pen in New session, all hidden from assistive technology' }
+
+[[mutant]]
+id = 'workspaces-ui: a workspace has no folder before its name'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'icon(h, "folder"),'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws a folder before each workspace and a pen in New session, all hidden from assistive technology' }
+
+[[mutant]]
+id = 'workspaces-ui: the tree does not know the conversation in use'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '''
+      discarded,
+      current,
+'''
+replace = '''
+      discarded,
+'''
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'marks as current the row of the conversation that a click would replace, and follows the tabs' }

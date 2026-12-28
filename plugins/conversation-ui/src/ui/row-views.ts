@@ -11,8 +11,10 @@ import { Markdown } from "@usepico/markdown-ui/api";
 import { Row, RowView, rowTypes } from "../api.ts";
 import { workedLabel } from "../duration.ts";
 import { textOf } from "../rows.ts";
+import { type IconName, icon } from "./icons.ts";
 import { modelSwitchView } from "./model-switch.ts";
 import { RowListView, textLine } from "./row-list.ts";
+import { argumentOf } from "./tool-argument.ts";
 import styles from "./row-views.module.css";
 import { missingText, readsContent, StepsContent } from "./steps-content.ts";
 import { User } from "./user-row.ts";
@@ -93,11 +95,16 @@ const Thinking = Html.component({
     if (data === undefined) return textLine(h, h.props.row);
     return h.div.children(
       h.button
-        .class(styles.toggle)
-        .attr("type", "button")
+        .class(styles.step)
+        .attrs({ type: "button", "data-kind": "thinking" })
         .attr("aria-expanded", model.open ? "true" : "false")
         .on("click", ToggleMessage.Toggled())
-        .children("Thinking"),
+        .children(
+          h.span.class(styles.kind).children(icon(h, "sparkle")),
+          h.b.children("Thinking"),
+          h.span.class(styles.argument),
+          icon(h, "chevron-right", styles.icon, styles.chevron),
+        ),
       model.open &&
         h.p
           .class(styles.thought)
@@ -106,6 +113,14 @@ const Thinking = Html.component({
     );
   },
 });
+
+const toolIcons: ReadonlyMap<string, IconName> = new Map([
+  ["bash", "terminal"],
+  ["read", "file-text"],
+  ["edit", "pencil-line"],
+  ["write", "file-plus"],
+  ["fetch", "globe"],
+]);
 
 type Result = (typeof ToolCall)["Type"]["result"];
 
@@ -129,13 +144,24 @@ const ToolCallView = Html.component({
     const data = toolCallData(h.props.row);
     if (data === undefined) return textLine(h, h.props.row);
     const missing = missingText(h.reads.content);
+    const argumentId = h.id("argument");
     return h.div.children(
       h.button
-        .class(styles.toggle, styles.tool)
-        .attr("type", "button")
+        .class(styles.step)
+        .attrs({
+          type: "button",
+          "data-kind": "tool",
+          "aria-label": data.name,
+          "aria-describedby": argumentId,
+        })
         .attr("aria-expanded", model.open ? "true" : "false")
         .on("click", ToggleMessage.Toggled())
-        .children(data.name),
+        .children(
+          h.span.class(styles.kind).children(icon(h, toolIcons.get(data.name) ?? "wrench")),
+          h.b.children(data.name),
+          h.span.class(styles.argument).attr("id", argumentId).children(argumentOf(data.input)),
+          icon(h, "chevron-right", styles.icon, styles.chevron),
+        ),
       model.open &&
         h.div.class(styles.detail).children(
           h.pre
@@ -202,7 +228,10 @@ const StepsView = Html.component({
         .attr("type", "button")
         .attr("aria-expanded", model.open ? "true" : "false")
         .on("click", StepsMessage.Toggled())
-        .children(workedLabel(data, model.now)),
+        .children(
+          workedLabel(data, model.now),
+          icon(h, "chevron-right", styles.icon, styles.chevron),
+        ),
       model.open &&
         StepsContent(h, {
           key: "content",
@@ -243,17 +272,26 @@ const RunEndView = Html.component({
   update: ($) => $.model,
   view: (h) => {
     const data = runEndData(h.props.row);
+    const [tone, mark] =
+      data?.end === "Failed"
+        ? [styles.runFailed, "circle-alert" as const]
+        : data?.end === "WaitingForUser"
+          ? [styles.runWaiting, "clock" as const]
+          : [styles.runQuiet, undefined];
     return h.p
-      .class(styles.runEnd, data?.end === "Failed" && styles.runFailed)
+      .class(styles.runEnd, tone)
       .attr("role", "status")
       .children(
-        data === undefined
-          ? textOf(h.props.row)
-          : data.end === "Failed"
-            ? `Failed: ${data.error}`
-            : data.end === "WaitingForUser"
-              ? "Waiting for you"
-              : "Interrupted",
+        mark !== undefined && icon(h, mark),
+        h.span.children(
+          data === undefined
+            ? textOf(h.props.row)
+            : data.end === "Failed"
+              ? `Failed: ${data.error}`
+              : data.end === "WaitingForUser"
+                ? "Waiting for you"
+                : "Interrupted",
+        ),
       );
   },
 });

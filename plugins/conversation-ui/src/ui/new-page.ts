@@ -7,6 +7,7 @@ import * as Menu from "effect/ui/kit/Menu";
 import { SessionId } from "@usepico/transcript/api";
 import { Drafts } from "@usepico/ui/client";
 import { type Workspace, WorkspaceId } from "@usepico/workspaces/api";
+import { icon } from "./icons.ts";
 import styles from "./new-page.module.css";
 import { Workspaces } from "./workspaces.ts";
 
@@ -129,8 +130,15 @@ export const WorkspaceChoice = Html.component({
             .trigger({ element: h.button.class(styles.chip) })
             .on("keydown", escaped)
             .attr("aria-label", chosen === undefined ? label : `Workspace: ${label}`)
-            .children(h.span.class(styles.label).children(label)),
+            .children(
+              icon(h, "folder", styles.icon),
+              h.span.class(styles.label).children(label),
+              icon(h, "chevron-down", styles.icon),
+            ),
           chosen !== undefined && h.span.class(styles.path).children(chosen.projects.join(", ")),
+          h.span
+            .class(styles.keys)
+            .children(h.kbd.children("⏎"), " send · ", h.kbd.children("⇧⏎"), " newline"),
           parts.positioner(h.div.class(styles.positioner)).children(
             parts.popup(h.div.class(styles.menu)).children(
               list.length > 0 &&
@@ -145,14 +153,21 @@ export const WorkspaceChoice = Html.component({
                           value: id,
                           closeOnClick: true,
                         })
-                        .children(name),
+                        .children(
+                          icon(h, "folder", styles.itemIcon),
+                          h.span.class(styles.itemLabel).children(name),
+                          id === chosen?.id && icon(h, "check", styles.check),
+                        ),
                     ),
                   ),
               list.length > 0 && parts.separator(h.div.class(styles.separator)),
               parts
                 .item({ element: h.div.class(styles.item), value: newItem })
                 .on("keydown", escaped)
-                .children("New workspace…"),
+                .children(
+                  icon(h, "plus", styles.itemIcon),
+                  h.span.class(styles.itemLabel).children("New workspace…"),
+                ),
             ),
           ),
         ),

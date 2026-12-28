@@ -1,45 +1,105 @@
 .tree {
+  --text2: color-mix(in oklab, var(--foreground) 72%, var(--muted-foreground));
+  --hover: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --field: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --ring-on-fill: var(--foreground);
+  --pad-top: 8px;
+  --pad-right: 12px;
+  --pad-bottom: 8px;
+  --pad-left: 12px;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  min-height: 100%;
+  /* The window pads its tab, and the prototype's gutters and scrollbar are the Panel's own. */
+  height: calc(100% + var(--pad-top) + var(--pad-bottom));
+  margin: calc(-1 * var(--pad-top)) calc(-1 * var(--pad-right)) calc(-1 * var(--pad-bottom))
+    calc(-1 * var(--pad-left));
+}
+
+.icon {
+  display: block;
+  flex: none;
+  width: 14px;
+  height: 14px;
 }
 
 .new {
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) - 2px);
-  background: var(--secondary);
-  color: var(--secondary-foreground);
-  font-weight: 500;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin: 0 max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left));
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--muted-foreground);
+  font: inherit;
   text-align: left;
   cursor: pointer;
+  transition:
+    background-color 0.14s,
+    color 0.14s;
 }
 
 .new:hover {
-  background: var(--accent);
-  color: var(--accent-foreground);
+  background: var(--hover);
+  color: var(--foreground);
+}
+
+.groups {
+  flex: 1;
+  min-height: 0;
+  padding: 4px max(8px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom))
+    max(8px, env(safe-area-inset-left));
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.groups:hover {
+  scrollbar-color: var(--border) transparent;
 }
 
 .group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+}
+
+.group + .group {
+  margin-top: 14px;
 }
 
 .heading {
-  margin: 0 6px 2px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 32px;
+  margin: 0;
+  padding: 0 9px;
+  border-radius: 8px;
   color: var(--muted-foreground);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+}
+
+.heading .icon {
+  width: 15px;
+  margin-inline: 0.5px;
+  height: 15px;
+}
+
+.headingName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sessions {
   display: flex;
   flex-direction: column;
-  gap: 1px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -47,21 +107,41 @@
 
 .session {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  align-items: center;
+  gap: 9px;
   width: 100%;
   min-width: 0;
-  padding: 5px 6px;
+  height: 32px;
+  padding: 0 9px 0 34px;
   border: 0;
-  border-radius: calc(var(--radius) - 2px);
+  border-radius: 8px;
   background: none;
-  color: var(--foreground);
+  color: var(--text2);
+  font: inherit;
   text-align: left;
   cursor: pointer;
+  transition:
+    background-color 0.14s,
+    color 0.14s;
 }
 
 .session:hover {
-  background: var(--muted);
+  background: var(--hover);
+}
+
+.session[aria-current="true"] {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.session:active {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.session:active .mark,
+.session[aria-current="true"] .mark {
+  color: var(--text2);
 }
 
 .session:focus-visible,
@@ -72,29 +152,22 @@
   outline-offset: -2px;
 }
 
-.session:active {
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-
-.session:active .mark {
-  color: inherit;
+.session[aria-current="true"]:focus-visible {
+  outline-color: var(--ring-on-fill);
 }
 
 .note {
-  margin: 0 6px;
+  margin: 0 9px;
   color: var(--muted-foreground);
 }
 
 .alert {
-  margin: 0 6px;
+  margin: 0 9px;
   color: var(--destructive);
 }
 
 .draftItem {
-  display: flex;
-  align-items: center;
-  gap: 2px;
+  position: relative;
 }
 
 .draft {
@@ -102,6 +175,7 @@
 }
 
 .name {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -110,49 +184,120 @@
 
 .mark {
   flex: none;
-  margin-left: auto;
   color: var(--muted-foreground);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .discard {
-  flex: none;
-  width: 24px;
-  height: 24px;
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border: 0;
-  border-radius: calc(var(--radius) - 2px);
+  border-radius: 7px;
   background: none;
   color: var(--muted-foreground);
-  font-size: 15px;
-  line-height: 1;
+  opacity: 0;
   cursor: pointer;
+  transition:
+    background-color 0.14s,
+    color 0.14s;
 }
 
 .discard:hover {
-  background: var(--accent);
-  color: var(--accent-foreground);
+  background: var(--hover);
+  color: var(--foreground);
+}
+
+.draftItem:is(:hover, :focus-within) .discard {
+  opacity: 1;
+}
+
+.draftItem:is(:hover, :focus-within) .mark {
+  visibility: hidden;
 }
 
 .undo {
-  position: sticky;
-  bottom: 0;
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: auto;
-  padding: 4px 6px;
-  border-top: 1px solid var(--border);
-  background: var(--background);
+  margin: 0 max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
+    max(8px, env(safe-area-inset-left));
+  padding: 4px 4px 4px 9px;
+  border-radius: 8px;
+  background: var(--field);
   color: var(--foreground);
 }
 
 .undoButton {
-  padding: 2px 8px;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) - 2px);
-  background: var(--secondary);
-  color: var(--secondary-foreground);
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 550;
   cursor: pointer;
+}
+
+.undoButton:hover {
+  background: var(--hover);
+}
+
+@media (hover: none) {
+  .discard {
+    opacity: 1;
+  }
+
+  .draftItem .mark {
+    visibility: visible;
+    margin-right: 26px;
+  }
+}
+
+@media (pointer: coarse) {
+  .tree {
+    --pad-top: 12px;
+    --pad-right: max(16px, env(safe-area-inset-right));
+    --pad-bottom: max(12px, env(safe-area-inset-bottom));
+    --pad-left: max(16px, env(safe-area-inset-left));
+    font-size: 15.5px;
+  }
+
+  .session,
+  .heading {
+    height: 44px;
+  }
+
+  .new {
+    height: 40px;
+  }
+
+  .discard {
+    top: 9px;
+  }
+
+  .icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .undoButton {
+    min-height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .new,
+  .session,
+  .discard {
+    transition: none;
+  }
 }

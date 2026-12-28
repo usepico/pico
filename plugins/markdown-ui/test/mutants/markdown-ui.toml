@@ -164,10 +164,10 @@ catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "labels an i
 [[mutant]]
 id = 'markdown-ui: a task item grows as wide as its longest code line'
 file = 'plugins/markdown-ui/src/ui/markdown.module.css'
-find = '''  gap: 8px;
+find = '''  gap: 0.85em;
   min-width: 0;
 }'''
-replace = '''  gap: 8px;
+replace = '''  gap: 0.85em;
 }'''
 catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "shows a fence of a language highlights does not know as plain mono text, and scrolls a long line of code in a task item inside its code block" }
 
@@ -322,3 +322,11 @@ file = 'plugins/markdown-ui/src/memo.ts'
 find = 'const key = keyOf(...args);'
 replace = 'const key = String(args[0]);'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'parses a text again when it comes with other images' }
+
+[[mutant]]
+id = 'markdown-ui: an empty bullet item has no height'
+file = 'plugins/markdown-ui/src/ui/markdown.module.css'
+find = '''  position: relative;
+  min-height: 1lh;'''
+replace = '''  position: relative;'''
+catcher = { test = 'plugins/ui/desktop/src/look-details.large.test.ts', harness = 'vitest-large', title = "gives a bullet item that has no text yet the height of one line" }

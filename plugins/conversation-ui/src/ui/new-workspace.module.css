@@ -17,12 +17,14 @@
   width: min(440px, calc(100vw - 24px));
   margin: 12px 0;
   padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border: 0;
+  border-radius: 12px;
   outline: 0;
   background: var(--popover);
   color: var(--popover-foreground);
-  box-shadow: 0 10px 32px color-mix(in oklab, var(--foreground) 22%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
+    0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -31,7 +33,9 @@
   }
 
   .popup {
-    box-shadow: 0 10px 32px var(--background);
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
+      0 18px 48px -10px var(--sidebar);
   }
 }
 
@@ -59,10 +63,11 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  padding: 5px 8px;
+  height: 32px;
+  padding: 0 9px;
   border: 1px solid var(--input);
-  border-radius: calc(var(--radius) - 2px);
-  background: var(--background);
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
   color: var(--foreground);
 }
 
@@ -83,11 +88,12 @@
 
 .button {
   flex: none;
-  padding: 5px 12px;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) - 2px);
-  background: var(--secondary);
-  color: var(--secondary-foreground);
+  height: 32px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--foreground);
   font-weight: 500;
   cursor: pointer;
 }

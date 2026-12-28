@@ -9,10 +9,11 @@ import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import type { ModelRef } from "@usepico/models/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { ModelPicker, ModelPickerEvent } from "../api.ts";
-import { modelLabel, ReadyModels, readyModels, sameModel } from "../ready-models.ts";
+import { effortLabel, modelLabel, ReadyModels, readyModels, sameModel } from "../ready-models.ts";
 import { levelAfter, levelOf, matching } from "./choices.ts";
 import { Reread, Switch } from "./commands.ts";
 import { CurrentModel, currentModel } from "./current-model.ts";
+import { icon } from "./icons.ts";
 import styles from "./model-picker.module.css";
 import { idOf, Message, Open, openPicker } from "./open-picker.ts";
 import { popup, Search } from "./popup.ts";
@@ -140,7 +141,16 @@ export const ModelPickerView = Html.component({
             "aria-expanded": `${picker !== undefined}`,
           })
           .on("click", Message.Toggled())
-          .children(h.span.class(styles.label).children(label)),
+          .children(
+            h.span
+              .class(styles.label)
+              .children(
+                current.model === null ? label : current.name,
+                current.model?.effort !== undefined &&
+                  h.em.class(styles.effort).children(effortLabel(current.model.effort)),
+              ),
+            icon(h, "chevron-down"),
+          ),
         picker !== undefined && popup(h, chipId, picker, h.queries.models),
       );
     },

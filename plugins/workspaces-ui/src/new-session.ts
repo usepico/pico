@@ -30,6 +30,9 @@ const sessionsIn = (tabs: ReadonlyArray<ShownTab>): ReadonlyArray<SessionId> =>
       : [],
   );
 
+export const currentOf = (near: ReadonlyArray<ShownTab>): SessionId | null =>
+  sessionsIn(near)[0] ?? null;
+
 export const conversationOf = (session: SessionId): ShownTab => ({
   feature,
   props: Schema.encodeSync(Conversation.props)({ session }),

@@ -40,6 +40,17 @@ const fieldOf = ({ page }: Window) => page.getByRole("textbox", { name: "Message
 const chipOf = ({ page }: Window) => page.getByRole("button", { name: /^Model: / });
 const popupOf = ({ page }: Window) => page.getByRole("dialog", { name: "Model" });
 
+// The picker's box once its opening animation, which scales it a little, is over.
+const restingBoxOf = (window: Window) =>
+  Effect.andThen(
+    promise(() =>
+      popupOf(window).evaluate((popup) =>
+        Promise.all(popup.getAnimations().map((animation) => animation.finished)),
+      ),
+    ),
+    boxOf(popupOf(window)),
+  );
+
 const openPicker = (window: Window) =>
   promise(async () => {
     await chipOf(window).click();
@@ -48,12 +59,18 @@ const openPicker = (window: Window) =>
 
 const press = ({ page }: Window, key: string) => promise(() => page.keyboard.press(key));
 
+// The chip names the model in its accessible name and shows it, with the effort after a dot.
 const chipSays = (window: Window, name: string) =>
-  promise(() =>
-    window.page.getByRole("button", { name: `Model: ${name}`, exact: true }).waitFor({
-      timeout: 5_000,
-    }),
-  );
+  promise(async () => {
+    const chip = window.page.getByRole("button", { name: `Model: ${name}`, exact: true });
+    await chip.waitFor({ timeout: 5_000 });
+    expect(
+      await chip
+        .locator("span")
+        .first()
+        .evaluate((label) => [...label.childNodes].map((node) => node.textContent).join(" · ")),
+    ).toBe(name);
+  });
 
 const isActiveShown = ({ page }: Window) =>
   promise(() =>
@@ -64,15 +81,15 @@ const isActiveShown = ({ page }: Window) =>
     }),
   );
 
-// The picker's left edge and width, and how far its lower edge is below the top of the message box.
+// The picker's left edge from the chip's, its width, and the gap between its lower edge and the chip.
 const placeOf = (window: Window) =>
   Effect.gen(function* () {
-    const popup = yield* boxOf(popupOf(window));
-    const box = yield* boxOf(window.page.locator("form", { has: chipOf(window) }));
+    const popup = yield* restingBoxOf(window);
+    const chip = yield* boxOf(chipOf(window));
     return {
-      left: popup.x - box.x,
+      left: popup.x - chip.x,
       width: popup.width,
-      over: Math.round(popup.y + popup.height - box.y),
+      gap: Math.round(chip.y - (popup.y + popup.height)),
     };
   });
 
@@ -86,13 +103,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   timeout: "3 minutes",
 })("the model picker in the desktop window", (it) => {
   it.effect(
-    "stands on the message box and shows the active row, takes an image pasted while it is open, and the next message goes with that image to the model picked there",
+    "stands above the model chip and shows the active row, takes an image pasted while it is open, and the next message goes with that image to the model picked there",
     () =>
       Effect.gen(function* () {
         const { home, window } = yield* opened;
         yield* chipSays(window, "Claude Fable 5");
         yield* openPicker(window);
-        expect(yield* placeOf(window)).toStrictEqual({ left: 0, width: 380, over: 4 });
+        expect(yield* placeOf(window)).toStrictEqual({ left: 0, width: 372, gap: 8 });
         const list = window.page.getByRole("listbox", { name: "Models" });
         const [whole = 0, shown = 0] = yield* promise(() =>
           list.evaluate(({ scrollHeight, clientHeight }) => [scrollHeight, clientHeight]),
@@ -147,20 +164,21 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           window.app.evaluate(({ BrowserWindow }) => {
             const [shown] = BrowserWindow.getAllWindows();
             shown?.setMinimumSize(200, 200);
-            shown?.setContentSize(390, 780);
+            shown?.setContentSize(360, 780);
           }),
         );
         yield* settled(
           promise(() => window.page.evaluate(() => innerWidth)),
-          (width) => width === 390,
+          (width) => width === 360,
         );
         yield* openPicker(window);
-        const { x, width } = yield* boxOf(popupOf(window));
-        expect(width).toBe(366);
-        expect([x >= 0, x + width <= 390]).toStrictEqual([true, true]);
+        const { x, y, width, height } = yield* restingBoxOf(window);
+        const chip = yield* boxOf(chipOf(window));
+        expect(width).toBe(344);
+        expect([x >= 0, x + width <= 360, y + height <= chip.y]).toStrictEqual([true, true, true]);
         expect(
           yield* promise(() => window.page.evaluate(() => document.documentElement.scrollWidth)),
-        ).toBe(390);
+        ).toBe(360);
         yield* press(window, "Escape");
 
         yield* daemon.stop;

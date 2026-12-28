@@ -324,20 +324,29 @@ export const idle = settled(() => false).pipe(Effect.asVoid);
 
 // The texts of the element's innermost elements, one space apart.
 const textsOf = (element: DomElement): string =>
-  element.children.length === 0
-    ? (element.textContent ?? "")
-    : [...element.children].map(textsOf).join(" ");
+  [...element.childNodes]
+    .flatMap((node) => {
+      if (node.nodeType === 3) return [node.textContent ?? ""];
+      const child = node as DomElement;
+      return child.tagName.toLowerCase() === "svg" ? [] : [textsOf(child)];
+    })
+    .filter((text) => text !== "")
+    .join(" ");
+
+// What names a button: its label where it has one, as a tool's button names the tool and shows its argument.
+export const nameOf = (button: DomElement) =>
+  button.getAttribute("aria-label") ?? button.textContent;
 
 // Each top-level row of the conversation as its type and its text.
 export const rowsOf = (element: DomElement) =>
-  [...element.querySelectorAll('[aria-label="Conversation"] > ol > li')].map(
+  [...element.querySelectorAll('[aria-label="Conversation"] > div > ol > li')].map(
     (row) => `${row.getAttribute("data-type")}: ${textsOf(row)}`,
   );
 
 // The label of each row inside the open steps rows.
 export const stepsOf = (element: DomElement) =>
   [...element.querySelectorAll('[data-type="pico/conversation-ui/steps"] ol > li button')].map(
-    (step) => step.textContent,
+    nameOf,
   );
 
 // Each block of the open thinking and tool rows as its label and its text.
@@ -355,7 +364,13 @@ export const press = (element: DomElement, selector: string) => {
 };
 
 export const clickText = (element: DomElement, text: string) => {
-  const button = [...element.querySelectorAll("button")].find((each) => each.textContent === text);
+  const button = [...element.querySelectorAll("button")].find((each) => nameOf(each) === text);
   if (button === undefined) throw new Error(`no button says ${text}`);
   (button as unknown as { click: () => void }).click();
 };
+
+// The argument each tool button of the open steps shows beside the tool's name.
+export const argumentsOf = (element: DomElement) =>
+  [...element.querySelectorAll('button[data-kind="tool"]')].map(
+    (button) => button.querySelector("b + span")?.textContent ?? "",
+  );

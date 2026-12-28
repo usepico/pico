@@ -57,7 +57,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         yield* openSession;
         const conversations = window.page.locator('[aria-label="Conversation"]');
-        const rows = conversations.first().locator(":scope > ol > li");
+        const rows = conversations.first().locator(":scope > div > ol > li");
         const send = (id: string, text: string) =>
           Effect.andThen(
             script("pico/loop/send", { session, id: `01KDVDNAZ9GMVY4WD7SY5WZ${id}`, text }),
@@ -79,7 +79,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           promise(() =>
             conversations
               .nth(nth)
-              .locator(":scope > ol > li")
+              .locator(":scope > div > ol > li")
               .evaluateAll((all) =>
                 all.map((row) => [...row.querySelectorAll("p")].map((each) => each.textContent)),
               ),
@@ -145,7 +145,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             window.page.locator(`section[aria-label="Session ${session}"]`),
           );
         const rowsOf = (shown: Locator) =>
-          texts(shown.locator('[aria-label="Conversation"] > ol > li p'));
+          texts(shown.locator('[aria-label="Conversation"] > div > ol > li p'));
         const status = statusOf(window);
 
         const shown = yield* opened(first);

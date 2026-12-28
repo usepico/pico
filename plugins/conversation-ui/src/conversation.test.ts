@@ -17,7 +17,9 @@ import {
 } from "@usepico/composer-ui/testing";
 import { s1 } from "@usepico/conversation-ui/testing";
 import {
+  argumentsOf,
   clickText,
+  nameOf,
   daemonDouble,
   entry,
   idle,
@@ -124,9 +126,9 @@ describe("the conversation", () => {
         clickText(element, "Worked for 6s");
         yield* settled(() => element.textContent?.includes("bash") === true);
         const steps = () =>
-          [...element.querySelectorAll('[data-type="pico/conversation-ui/steps"] ol > li')].map(
-            (step) => step.textContent,
-          );
+          [
+            ...element.querySelectorAll('[data-type="pico/conversation-ui/steps"] ol > li button'),
+          ].map(nameOf);
         expect(steps()).toStrictEqual(["Thinking", "bash"]);
 
         clickText(element, "bash");
@@ -148,6 +150,105 @@ describe("the conversation", () => {
         clickText(element, "Worked for 6s");
         yield* settled(() => steps().length === 0);
         expect(element.textContent).not.toContain("bash");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        yield* daemon.commit([
+          said("go", 0),
+          entry(s1, "run-start", {}, null, 0),
+          reply(1_000, [
+            { type: "call", id: "c1", name: "bash", input: { path: "p", command: "ls -l" } },
+            { type: "call", id: "c2", name: "read", input: { limit: 5, path: "a.ts" } },
+            {
+              type: "call",
+              id: "c3",
+              name: "fetch",
+              input: { method: "GET", url: "https://a.test" },
+            },
+            { type: "call", id: "c4", name: "grep", input: { max: 3, pattern: "retry" } },
+            { type: "call", id: "c5", name: "noop", input: {} },
+            {
+              type: "call",
+              id: "c6",
+              name: "write",
+              input: { content: `first line\nsecond line`, mode: "w" },
+            },
+            { type: "call", id: "c7", name: "grep", input: { pattern: "x".repeat(100_000) } },
+          ]),
+          reply(6_000, [{ type: "text", text: "done" }]),
+          entry(s1, "run-end", { _tag: "Done" }, null, 6_100),
+        ]);
+        const { element } = yield* show(daemon, s1);
+        yield* settled(() => rowsOf(element).length === 3);
+        clickText(element, "Worked for 6s");
+        yield* settled(() => argumentsOf(element).length === 7);
+        yield* settled(() => argumentsOf(element)[0] !== "");
+        expect(argumentsOf(element)).toStrictEqual([
+          "ls -l",
+          "a.ts",
+          "https://a.test",
+          "retry",
+          "",
+          "first line",
+          `${"x".repeat(200)}…`,
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "draws thinking and each tool with an icon of its own kind, wrench for a tool it does not know, and every icon hidden from assistive technology",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        yield* daemon.commit([
+          said("go", 0),
+          entry(s1, "run-start", {}, null, 0),
+          reply(1_000, [
+            { type: "thinking", text: "hm" },
+            { type: "call", id: "c1", name: "bash", input: { command: "ls" } },
+            { type: "call", id: "c2", name: "read", input: { path: "a" } },
+            { type: "call", id: "c3", name: "edit", input: { path: "a" } },
+            { type: "call", id: "c4", name: "write", input: { path: "a" } },
+            { type: "call", id: "c5", name: "fetch", input: { url: "u" } },
+            { type: "call", id: "c6", name: "noop", input: {} },
+            { type: "call", id: "c7", name: "constructor", input: {} },
+            { type: "call", id: "c8", name: "toString", input: {} },
+          ]),
+          reply(6_000, [{ type: "text", text: "done" }]),
+          entry(s1, "run-end", { _tag: "Done" }, null, 6_100),
+        ]);
+        const { element } = yield* show(daemon, s1);
+        yield* settled(() => rowsOf(element).length === 3);
+        clickText(element, "Worked for 6s");
+        yield* settled(() => element.querySelectorAll("[data-kind]").length === 9);
+        const drawn = [...element.querySelectorAll("[data-kind]")].map((button) =>
+          [...(button.querySelector("svg")?.querySelectorAll("path") ?? [])]
+            .map((path) => path.getAttribute("d"))
+            .join(" "),
+        );
+        const [thinking, bash, read, edit, write, fetch, unknown, ...inherited] = drawn;
+        expect(new Set([thinking, bash, read, edit, write, fetch, unknown]).size).toBe(7);
+        expect(inherited).toStrictEqual([unknown, unknown]);
+        expect(unknown).toContain("M14.7 6.3");
+        expect(
+          [
+            [bash, "M12 19h8"],
+            [read, "M10 9H8"],
+            [edit, "M21.174 6.812"],
+            [write, "M9 15h6"],
+            [fetch, "M2 12h20"],
+          ].map(([shape, mark]) => shape?.includes(mark ?? "")),
+        ).toStrictEqual([true, true, true, true, true]);
+        const icons = [...element.querySelectorAll("button svg")];
+        expect(icons.length).toBeGreaterThan(7);
+        expect(icons.map((icon) => icon.getAttribute("aria-hidden"))).toStrictEqual(
+          icons.map(() => "true"),
+        );
       }).pipe(Effect.scoped),
   );
 
@@ -260,7 +361,7 @@ describe("the conversation", () => {
           'pico/conversation-ui/entry: rewind: {"input":1}',
         ]);
         const [garbled, unknown] = [
-          ...element.querySelectorAll('[aria-label="Conversation"] > ol > li > p'),
+          ...element.querySelectorAll('[aria-label="Conversation"] > div > ol > li > p'),
         ].map((line) => line.className);
         expect(unknown).not.toBe("");
         expect(garbled).toBe(unknown);
@@ -293,7 +394,9 @@ describe("the conversation", () => {
         yield* idle;
         expect(element.textContent).toContain("Loading…");
         yield* daemon.commit([]);
-        yield* settled(() => element.querySelector('[aria-label="Conversation"] > ol') !== null);
+        yield* settled(
+          () => element.querySelector('[aria-label="Conversation"] > div > ol') !== null,
+        );
         expect(rowsOf(element)).toStrictEqual([]);
         expect(element.textContent).not.toContain("Loading");
         expect(messageField(element)).not.toBeNull();

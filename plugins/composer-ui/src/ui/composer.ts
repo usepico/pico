@@ -16,6 +16,7 @@ import { Composer, PanelView } from "../api.ts";
 import { accept, PastedFiles } from "./attaching.ts";
 import styles from "./composer.module.css";
 import { hasContent, needsModel } from "./draft.ts";
+import { icon } from "./icons.ts";
 import { ChangeDraft, changes, SessionDraft, SessionRefusals } from "./drafts.ts";
 import { PanelList } from "./panels.ts";
 
@@ -80,25 +81,6 @@ const unsentIn = ({ messages }: Draft) =>
         },
   );
 
-const clip = <M>(h: Html.H<M>) =>
-  h.svg
-    .class(styles.icon)
-    .attrs({
-      viewBox: "0 0 24 24",
-      fill: "none",
-      stroke: "currentColor",
-      "stroke-width": "2",
-      "stroke-linecap": "round",
-      "stroke-linejoin": "round",
-      "aria-hidden": "true",
-    })
-    .children(
-      h.path.attr(
-        "d",
-        "m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9",
-      ),
-    );
-
 export const ComposerView = Html.component({
   name: "Composer",
   props: Composer.props,
@@ -138,13 +120,14 @@ export const ComposerView = Html.component({
     const listed = AsyncResult.getOrElse(h.queries.panels, () => []);
     const takenOver = listed.some(({ type }) => taking.includes(type));
     const { session } = h.props;
+    const started = draft.start !== null ? "" : undefined;
     const noModel = needsModel(draft) ? h.id("no-model") : undefined;
     return FileDrop.FileDrop(h, {
       key: "drop",
       props: { multiple: true },
       onEmit: ({ files }) => ComposerMessage.Attached({ files }),
       view: (drop) =>
-        drop.root(h.div.class(styles.root)).children(
+        drop.root(h.div.class(styles.root).attr("data-start", started)).children(
           ...unsentIn(draft).map(({ id, text, images, reason }) =>
             h.div
               .key(id)
@@ -217,7 +200,7 @@ export const ComposerView = Html.component({
                               .attr("type", "button")
                               .attr("aria-label", `Remove ${image.name}`)
                               .on("click", ComposerMessage.Removed({ id: image.id }))
-                              .children("×"),
+                              .children(icon(h, "x")),
                           ),
                       ),
                     ),
@@ -229,8 +212,8 @@ export const ComposerView = Html.component({
                     "data-message-field": "",
                     "aria-describedby": noModel,
                     "data-autofocus": draft.start === null ? undefined : "",
-                    placeholder: "Message",
-                    rows: "2",
+                    placeholder: "Message pico",
+                    rows: "1",
                   })
                   .value(draft.text)
                   .on("input", ({ value }) => ComposerMessage.Typed({ text: value }))
@@ -249,7 +232,7 @@ export const ComposerView = Html.component({
                     .class(styles.attach)
                     .attr("title", "Attach images")
                     .children(
-                      clip(h),
+                      icon(h, "plus"),
                       h.input
                         .class(styles.hidden)
                         .attrs({
@@ -274,7 +257,7 @@ export const ComposerView = Html.component({
                       disabled: noModel === undefined ? undefined : "",
                       "aria-describedby": noModel,
                     })
-                    .children("Send"),
+                    .children(icon(h, "arrow-up"), h.span.class(styles.hidden).children("Send")),
                 ),
                 noModel !== undefined &&
                   h.p

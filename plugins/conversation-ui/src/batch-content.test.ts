@@ -7,8 +7,10 @@ import { ConversationUi, type Row } from "@usepico/conversation-ui/api";
 import { Seq } from "@usepico/transcript/api";
 import { UiPlugin } from "@usepico/ui/client";
 import {
+  argumentsOf,
   blocksOf,
   clickText,
+  nameOf,
   daemonDouble,
   entry,
   idle,
@@ -21,6 +23,24 @@ import {
 import { s1, s1Stored } from "@usepico/conversation-ui/testing";
 
 describe("the content of a conversation's batches", () => {
+  it.effect(
+    "shows a tool's argument beside its name once the content of its batch is there, and nothing before",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        yield* daemon.commit(s1Stored);
+        const { element } = yield* show(daemon, s1);
+        yield* settled(() => rowsOf(element).length > 0);
+        yield* daemon.answering.close;
+        clickText(element, "Worked for 5s");
+        yield* settled(() => stepsOf(element).length > 0);
+        expect(argumentsOf(element)).toStrictEqual(["", ""]);
+        yield* daemon.answering.open;
+        yield* settled(() => argumentsOf(element)[0] !== "");
+        expect(argumentsOf(element)).toStrictEqual(["INPUT-4", "INPUT-6"]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "fetches the content of a batch when it opens, of that batch only and once, and says Loading… in a row opened before the content is there",
     () =>
@@ -168,7 +188,7 @@ describe("the content of a conversation's batches", () => {
         yield* settled(() => waiting() === 2);
         expect(waiting()).toBe(2);
         const last = [...element.querySelectorAll("button")].findLast(
-          ({ textContent }) => textContent === "bash",
+          (button) => nameOf(button) === "bash",
         );
         last?.click();
         yield* settled(() => blocksOf(element).length > 0);

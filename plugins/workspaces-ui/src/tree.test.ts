@@ -139,6 +139,49 @@ describe("the session tree", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "marks as current the row of the conversation that a click would replace, and follows the tabs",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const demo = workspace(1, "demo");
+        yield* daemon.set.workspaces([demo]);
+        yield* daemon.set.members(demo.id, [s1, s2]);
+        yield* daemon.set.titles([titled(s1), titled(s2)]);
+        const element = yield* show(daemon.layer);
+        yield* settled(() => treeOf(element).length > 0);
+        const current = () =>
+          [...element.querySelectorAll('nav li > button[aria-current="true"]')].map(
+            (row) => row.textContent,
+          );
+        const tab = (session: typeof s1) => ({ ...conversation, props: { session } });
+        expect(current()).toStrictEqual([]);
+        yield* daemon.set.tabs([tab(s2)]);
+        yield* settled(() => current().length > 0);
+        expect(current()).toStrictEqual(["Title 2"]);
+        yield* daemon.set.tabs([tab(s1), tab(s2)]);
+        yield* settled(() => current()[0] === "Title 1");
+        expect(current()).toStrictEqual(["Title 1"]);
+        yield* daemon.set.tabs([]);
+        yield* settled(() => current().length === 0);
+        expect(current()).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "draws a folder before each workspace and a pen in New session, all hidden from assistive technology",
+    () =>
+      Effect.gen(function* () {
+        const { element } = yield* oneSession;
+        const icons = [...element.querySelectorAll("svg")];
+        expect(icons.map((icon) => icon.parentElement?.tagName)).toStrictEqual(["BUTTON", "H2"]);
+        expect(icons.map((icon) => icon.getAttribute("aria-hidden"))).toStrictEqual([
+          "true",
+          "true",
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("opens a clicked session's conversation in the place of the last one shown", () =>
     Effect.gen(function* () {
       const { opened, element } = yield* oneSession;

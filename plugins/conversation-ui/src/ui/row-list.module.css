@@ -1,10 +1,35 @@
 .rows {
   display: flex;
   flex-direction: column;
-  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* A row of one turn sits 16 px under the one before it, and each turn 34 px under the last. The work
+   inside a steps row has no gaps, its steps are lines of their own. */
+.row + .row {
+  margin-top: 16px;
+}
+
+.row[data-type="pico/conversation-ui/user"] + .row {
+  margin-top: 17px;
+}
+
+/* The prototype's bubble keeps an empty 16 px line under it for the time, which a reply starts after. */
+.row[data-type="pico/conversation-ui/user"] + .row[data-type="pico/conversation-ui/assistant"] {
+  margin-top: 31px;
+}
+
+.row[data-type="pico/conversation-ui/user"]:not(:first-child),
+.row[data-type="pico/conversation-ui/model-switch"],
+.row[data-type="pico/conversation-ui/model-switch"] + .row {
+  margin-top: 34px;
+}
+
+.row[data-type="pico/conversation-ui/thinking"],
+.row[data-type="pico/conversation-ui/tool-call"] {
+  margin-top: 0;
 }
 
 .fallback {

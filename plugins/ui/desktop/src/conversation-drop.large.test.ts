@@ -80,7 +80,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openFromTree(window, session);
         const conversation = window.page.locator(`section[aria-label="Session ${session}"]`);
-        const rows = conversation.locator('[aria-label="Conversation"] > ol > li');
+        const rows = conversation.locator('[aria-label="Conversation"] > div > ol > li');
         const answered = (text: string) =>
           promise(() => rows.getByText(replyTo(text)).waitFor({ timeout: 10_000 }));
         const sendElsewhere = (id: string, text: string) =>

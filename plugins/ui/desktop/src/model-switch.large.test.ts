@@ -27,7 +27,7 @@ const launch = (home: string, userData: string) =>
     });
   });
 
-const rowsOf = ({ page }: Window) => page.locator('[aria-label="Conversation"] > ol > li');
+const rowsOf = ({ page }: Window) => page.locator('[aria-label="Conversation"] > div > ol > li');
 
 const rowTexts = (window: Window) =>
   Effect.map(texts(rowsOf(window)), (rows) => rows.map((row) => row.replaceAll(/\s+/gu, " ")));

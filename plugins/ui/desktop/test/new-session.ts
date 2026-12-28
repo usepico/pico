@@ -117,7 +117,10 @@ export const shownDraft = (window: Window) =>
     const { field, model, workspace, images } = newPage(window);
     return [
       await field.inputValue(),
-      await model.innerText(),
+      await model
+        .locator("span")
+        .first()
+        .evaluate((label) => [...label.childNodes].map((node) => node.textContent).join(" · ")),
       await workspace.innerText(),
       await images.count(),
     ];

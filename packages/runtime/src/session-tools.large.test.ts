@@ -105,10 +105,19 @@ export default Plugin.define(Plugin.api("me/killer", {}), {
 const isChild = (body: unknown) =>
   systemIn(body).some((part) => String(part).startsWith("# Sub-agent"));
 
-const lastIsResult = (body: unknown) => {
-  const messages = (body as { messages?: ReadonlyArray<{ content?: unknown }> }).messages ?? [];
-  const content = messages.at(-1)?.content;
-  return Array.isArray(content) && content.some((part) => part?.type === "tool_result");
+const messagesOf = (body: unknown) =>
+  (body as { messages?: ReadonlyArray<{ role?: string; content?: unknown }> }).messages ?? [];
+
+// A job report that lands while the tool runs follows the result as a message of its own, so the result is
+// not always the last message.
+const carriesResult = (body: unknown) => {
+  const messages = messagesOf(body);
+  return messages
+    .slice(messages.findLastIndex(({ role }) => role === "assistant") + 1)
+    .some(
+      ({ content }) =>
+        Array.isArray(content) && content.some((part) => part?.type === "tool_result"),
+    );
 };
 
 interface Plan {
@@ -116,14 +125,24 @@ interface Plan {
   input: unknown;
 }
 
-const lastText = (body: unknown) => {
-  const messages = (body as { messages?: ReadonlyArray<{ content?: unknown }> }).messages ?? [];
-  const content = messages.at(-1)?.content;
+const textOfMessage = (message: { content?: unknown } | undefined) => {
+  const content = message?.content;
   return typeof content === "string"
     ? content
     : Array.isArray(content)
       ? content.map((part) => (typeof part?.text === "string" ? part.text : "")).join("")
       : "";
+};
+
+const lastText = (body: unknown) => textOfMessage(messagesOf(body).at(-1));
+
+// A job report can land after the input the parent has to answer, so the input is not always the last message.
+const unansweredGo = (body: unknown) => {
+  const messages = messagesOf(body);
+  return messages
+    .slice(messages.findLastIndex(({ role }) => role === "assistant") + 1)
+    .map(textOfMessage)
+    .find((text) => text.startsWith("go "));
 };
 
 // The parent calls the tool in plan as often as plan.calls says, and says done after each result; a
@@ -135,9 +154,9 @@ const world = (plan: Plan) =>
     const handled = new Set<string>();
     const provider = fakeAnthropic((body) => {
       if (isChild(body)) return [said("ok")];
-      const text = lastText(body);
-      if (lastIsResult(body) || !text.startsWith("go ") || handled.has(text)) return [said("done")];
-      handled.add(text);
+      const go = unansweredGo(body);
+      if (carriesResult(body) || go === undefined || handled.has(go)) return [said("done")];
+      handled.add(go);
       return [called(`call_${handled.size}`, plan.tool, plan.input)];
     });
     const env = { ANTHROPIC_BASE_URL: yield* serve(provider) };
@@ -163,6 +182,21 @@ const ids = (client: Client) =>
   Effect.map(client.call("pico/transcript/list", {}), (outcome) =>
     (success(outcome) as ReadonlyArray<{ id: string }>).map(({ id }) => id),
   );
+
+// A job that ended stays listed, so waiting for no running one is waiting for every job to end.
+const untilJobsEnded = (client: Client, session: string) =>
+  Effect.gen(function* () {
+    const end = (yield* Clock.currentTimeMillis) + 60_000;
+    while (true) {
+      const { jobs } = success(yield* client.call("pico/jobs/list", { session })) as {
+        jobs: ReadonlyArray<{ state: string }>;
+      };
+      if (jobs.every(({ state }) => state !== "running")) return;
+      if ((yield* Clock.currentTimeMillis) >= end)
+        return yield* Effect.die("timed out waiting for the jobs of the session to end");
+      yield* Effect.sleep("100 millis");
+    }
+  });
 
 const titlesOf = (client: Client, session: string) =>
   Effect.gen(function* () {
@@ -212,7 +246,7 @@ describe("session_spawn on a release", () => {
         yield* client.call("pico/profiles/assign", { session: PARENT, profile: "me/limited" });
         let turn = 0;
         const answered = () =>
-          provider.bodies.filter((body) => !isChild(body) && lastIsResult(body)).length;
+          provider.bodies.filter((body) => !isChild(body) && carriesResult(body)).length;
         const toolCall = (call: Record<string, unknown>) =>
           Effect.gen(function* () {
             const before = answered();
@@ -221,7 +255,7 @@ describe("session_spawn on a release", () => {
             yield* sendInput(client, turn);
             yield* waitFor("the tool result", () => answered() > before);
             const resultBody = provider.bodies
-              .filter((body) => !isChild(body) && lastIsResult(body))
+              .filter((body) => !isChild(body) && carriesResult(body))
               .at(-1);
             return json(resultBody);
           });
@@ -272,6 +306,7 @@ describe("session_spawn on a release", () => {
         expect(yield* titlesOf(client, ninth)).toStrictEqual(["a b"]);
 
         const before6 = yield* ids(client);
+        yield* untilJobsEnded(client, PARENT);
         const jobs6 = json(success(yield* client.call("pico/jobs/list", { session: PARENT })));
         const refused = yield* toolCall({ title: "x", profile: "nope" });
         expect(refused).toContain("No profile is named nope. Known profiles: me/limited.");
@@ -349,7 +384,7 @@ const unrestricted = (toml: string, call: Record<string, unknown>) =>
     plan.input = { prompt: "Find it", cwd: root, title: "Find it", ...call };
     yield* sendInput(client, 1);
     yield* waitFor("the tool result", () =>
-      provider.bodies.some((body) => !isChild(body) && lastIsResult(body)),
+      provider.bodies.some((body) => !isChild(body) && carriesResult(body)),
     );
     const parentBodies = provider.bodies.filter((body) => !isChild(body));
     return {
@@ -357,7 +392,7 @@ const unrestricted = (toml: string, call: Record<string, unknown>) =>
       root,
       provider,
       parentTools: toolNamesIn(parentBodies[0]),
-      result: json(parentBodies.find(lastIsResult)),
+      result: json(parentBodies.find(carriesResult)),
       children: () => provider.bodies.filter(isChild),
       sessions: yield* ids(client),
     };

@@ -193,8 +193,9 @@ describe("a secret that cannot be saved or read", () => {
                   error: "the keychain did not answer in 10 seconds",
                 });
               }
-              expect(keychain.calls).toStrictEqual(["get me/linear/token"]);
               release.resolve();
+              for (let turn = 0; turn < 20; turn++) yield* Effect.yieldNow;
+              expect(keychain.calls).toStrictEqual(["get me/linear/token"]);
             }),
             undefined,
             keychain,
@@ -227,10 +228,7 @@ describe("a secret that cannot be saved or read", () => {
               Effect.sync(() => keychain.calls.length),
               (count) => count === 2,
             );
-            yield* until(
-              Effect.sync(() => keychain.entries.size),
-              (size) => size === 0,
-            );
+            for (let turn = 0; turn < 50; turn++) yield* Effect.yieldNow;
             expect(keychain.calls).toStrictEqual(["set me/linear/token", "delete me/linear/token"]);
             expect([...keychain.entries.values()]).toStrictEqual([]);
           }),

@@ -996,8 +996,8 @@ replace = '''secrets: $.model.secrets,'''
 catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "goes from not set to editing to set, and applies at once without counting as a change" }
 
 [[mutant]]
-id = "settings-ui: the page does not take a version in the answer of a save"
+id = "settings-ui: a failed save of a secret is not a message the page knows"
 file = 'plugins/settings-ui/src/ui/state.ts'
-find = '''SavedSecret: { key: Schema.String, version: Schema.Int,'''
-replace = '''SavedSecret: { key: Schema.String, version: Schema.String,'''
-catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "keeps text typed while a save is in flight, and writes nothing back after a cancel" }
+find = '''FailedSecret: { key: Schema.String, text: Schema.String },'''
+replace = '''FailedSecretX: { key: Schema.String, text: Schema.String },'''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "keeps the earlier state, the reason and the typed text when a save fails" }

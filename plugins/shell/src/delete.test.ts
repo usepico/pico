@@ -549,11 +549,42 @@ describe("a delete after a restart", () => {
           yield* Fiber.interrupt(ours);
           return {
             deleted,
-            watchers: watchers.map((watcher) => watcher.exitCode === null && watcher.signalCode === null),
+            watchers: watchers.map(
+              (watcher) => watcher.exitCode === null && watcher.signalCode === null,
+            ),
           };
         }),
       );
       expect(seen).toStrictEqual({ deleted: { _tag: "Deleted" }, watchers: [true, true] });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("stops a command in a home whose path has non-ASCII characters", () =>
+    Effect.gen(function* () {
+      const base = yield* tempDir;
+      const dir = `${base}/家`;
+      yield* onDisk((fs) => fs.makeDirectory(dir, { recursive: true }));
+      const cwd = yield* tempDir;
+      yield* killedAtEnd(dir);
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        dir,
+        models,
+        Effect.gen(function* () {
+          yield* create(S1, cwd);
+          const ours = yield* running(cwd, S1);
+          const [live] = yield* commandsOf(dir, S1, 1);
+          yield* polled(
+            Effect.map(groupPids(live?.pgid ?? 0), (pids) => (pids.length >= 3 ? true : undefined)),
+          );
+          yield* Actions.call(archive, { session: S1, archived: true });
+          const deleted = yield* Actions.call(remove, { session: S1 });
+          const left = yield* groupPids(live?.pgid ?? 0);
+          yield* Fiber.interrupt(ours);
+          return { deleted, left };
+        }),
+      );
+      expect(seen).toStrictEqual({ deleted: { _tag: "Deleted" }, left: [] });
     }).pipe(Effect.scoped),
   );
 

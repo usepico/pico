@@ -89,11 +89,8 @@ export const reap = (pgid: number, id: string) =>
         if (ours) process.kill(-pgid, "SIGKILL");
       }).pipe(Effect.ignore);
 
-// One snapshot for any number of commands: the group of every process whose arguments start the
-// wrapper of one. unixLaunch gives the wrapper, and the subshell that times it out, the arguments
-// "pico-shell <dir> <timeout>"; a process that only names the id, such as `tail -f <dir>/out`, never
-// has the directory followed by a space after "pico-shell".
-export const carriers = <Id extends string>(dirs: ReadonlyMap<Id, string>) =>
+// One snapshot for any number of commands: the group of every process that runs the wrapper of one.
+export const carriers = <Id extends string>(ids: Iterable<Id>) =>
   Effect.tryPromise({
     try: async () => {
       const ps = Bun.spawn(["ps", "-A", "-ww", "-o", "pgid=,args="], {
@@ -101,11 +98,11 @@ export const carriers = <Id extends string>(dirs: ReadonlyMap<Id, string>) =>
       });
       const text = await new Response(ps.stdout).text();
       if ((await ps.exited) !== 0) throw new Error("ps failed");
+      const wanted = new Set<string>(ids);
       const groups = new Map<Id, number>();
       for (const line of text.split("\n")) {
-        const [, group, args] = /^\s*(\d+)\s+(.*)$/u.exec(line) ?? [];
-        for (const [id, dir] of dirs)
-          if (args?.includes(`pico-shell ${dir} `) === true) groups.set(id, Number(group));
+        const [, group, id] = /^\s*(\d+)\s+.* pico-shell-(\S+) /u.exec(line) ?? [];
+        if (id !== undefined && wanted.has(id)) groups.set(id as Id, Number(group));
       }
       return groups;
     },

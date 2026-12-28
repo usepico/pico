@@ -66,7 +66,7 @@ export const keeper = (commands: Store) => {
           }
           return found;
         })
-      : carriers(new Map([...ids].map((id) => [id, commands.dir(session, id)])));
+      : carriers(ids);
 
   const halted = (session: SessionId, ids: ReadonlySet<JobId>, reason: string) =>
     Effect.gen(function* () {

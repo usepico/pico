@@ -547,8 +547,8 @@ catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops a command 
 [[mutant]]
 id = 'shell: a delete stops a process that only names the id of a command'
 file = 'plugins/shell/src/platform.ts'
-find = 'args?.includes(`pico-shell ${dir} `) === true'
-replace = 'args?.includes(id) === true'
+find = '/^\s*(\d+)\s+.* pico-shell-(\S+) /u'
+replace = '/^\s*(\d+)\s+.*[/ ]([0-9A-Z]{26})/u'
 catcher = { test = 'plugins/shell/src/delete.test.ts', title = "leaves a process that only names a command's output alone" }
 
 [[mutant]]

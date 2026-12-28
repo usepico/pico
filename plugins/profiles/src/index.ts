@@ -9,12 +9,17 @@ import { ToolsApi } from "@usepico/tools/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { type Profile, ProfilesApi } from "./api.ts";
 import { lateError, sharedWarning, undefinedNotice } from "./model-text.ts";
-import { definedOf, visible } from "./rules.ts";
+import { definedOf, namesOf, visibleUnder } from "./rules.ts";
 import { type Held, openStore } from "./store.ts";
 
 const defineWithin = Duration.seconds(3);
 
 const noticePriority = 160;
+
+interface Under {
+  readonly defined: ReadonlyArray<Profile>;
+  readonly missing: string | undefined;
+}
 
 type SessionTools = (typeof ToolsApi.hooks)["session-tools"]["value"]["Type"];
 
@@ -44,22 +49,24 @@ export const profiles = Plugin.define(ProfilesApi, {
         Effect.cachedWithTTL((exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.zero)),
       );
       // The session may be assigned another profile, or deleted, while the profiles arrive.
-      const withProfile = <A>(
-        session: SessionId,
-        value: A,
-        change: (name: string, profile: Profile | undefined) => A,
-      ) => {
-        if (!assigned.has(session)) return Effect.succeed(value);
+      const withProfile = <A>(session: SessionId, value: A, change: (under: Under) => A) => {
+        const held = assigned.get(session);
+        if (held === undefined || namesOf(held).length === 0) return Effect.succeed(value);
         return Effect.map(collected, (profiles) => {
-          const name = assigned.get(session)?.profile;
-          return name === undefined ? value : change(name, profiles.get(name));
+          const current = assigned.get(session);
+          if (current === undefined) return value;
+          const names = namesOf(current);
+          return change({
+            defined: names.flatMap((name) => profiles.get(name) ?? []),
+            missing: names.find((name) => !profiles.has(name)),
+          });
         });
       };
       yield* Hooks.on(
         LoopApi.hooks.plugins,
         (value) =>
-          withProfile(value.session, value, (_name, profile) => {
-            const off = profile?.off ?? [];
+          withProfile(value.session, value, ({ defined }) => {
+            const off = defined.flatMap((profile) => profile.off ?? []);
             return { ...value, plugins: value.plugins.filter((plugin) => !off.includes(plugin)) };
           }),
         { stage: "filter" },
@@ -67,12 +74,12 @@ export const profiles = Plugin.define(ProfilesApi, {
       yield* Hooks.on(
         ToolsApi.hooks["session-tools"],
         (value) =>
-          withProfile<SessionTools>(value.session, value, (_name, profile) => ({
+          withProfile<SessionTools>(value.session, value, ({ defined, missing }) => ({
             ...value,
             groups: value.groups.map((group) => ({
               ...group,
               tools: group.tools.filter(
-                ({ action }) => profile !== undefined && visible(profile, action),
+                ({ action }) => missing === undefined && visibleUnder(defined, action),
               ),
             })),
           })).pipe(
@@ -86,13 +93,13 @@ export const profiles = Plugin.define(ProfilesApi, {
       yield* Hooks.on(
         LoopApi.hooks.request,
         (request) =>
-          withProfile(request.session, request, (name, profile) => {
-            if (profile !== undefined) return request;
+          withProfile(request.session, request, ({ missing }) => {
+            if (missing === undefined) return request;
             return {
               ...request,
               system: [
                 ...request.system,
-                { priority: noticePriority, text: undefinedNotice(name) },
+                { priority: noticePriority, text: undefinedNotice(missing) },
               ],
             };
           }),
@@ -124,17 +131,12 @@ export const profiles = Plugin.define(ProfilesApi, {
               Effect.uninterruptible(
                 Effect.gen(function* () {
                   const { parent, child } = spawned;
-                  const own = assigned.get(child);
-                  if (own !== undefined && !own.inherited) return;
-                  const profile = assigned.get(parent)?.profile;
-                  if (profile === undefined) {
-                    if (own === undefined) return;
-                    yield* store.unassign(child);
-                    assigned.delete(child);
-                    return;
-                  }
-                  yield* store.assign(child, profile, true);
-                  assigned.set(child, { profile, inherited: true });
+                  const held = assigned.get(child);
+                  const parentHeld = assigned.get(parent);
+                  const limits = parentHeld === undefined ? [] : namesOf(parentHeld);
+                  if (held === undefined && limits.length === 0) return;
+                  yield* store.limit(child, limits);
+                  assigned.set(child, { own: held?.own, limits });
                 }).pipe(Effect.orDie),
               ),
             ),
@@ -156,9 +158,12 @@ export const profiles = Plugin.define(ProfilesApi, {
               yield* writes.withPermit(
                 Effect.uninterruptible(
                   Effect.andThen(
-                    Effect.orDie(store.assign(session, profile, false)),
+                    Effect.orDie(store.assign(session, profile)),
                     Effect.sync(() => {
-                      assigned.set(session, { profile, inherited: false });
+                      assigned.set(session, {
+                        own: profile,
+                        limits: assigned.get(session)?.limits ?? [],
+                      });
                     }),
                   ),
                 ),
@@ -166,7 +171,13 @@ export const profiles = Plugin.define(ProfilesApi, {
               return { _tag: "Assigned" } as const;
             }),
         },
-        of: { run: ({ session }) => Effect.sync(() => assigned.get(session)?.profile ?? null) },
+        of: {
+          run: ({ session }) =>
+            Effect.sync(() => {
+              const held = assigned.get(session);
+              return held?.own ?? held?.limits[0] ?? null;
+            }),
+        },
       };
     }),
 });

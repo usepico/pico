@@ -1,10 +1,11 @@
 import type { ActionName } from "@usepico/kernel-api";
 import type { Pattern, Profile, Rules } from "./api.ts";
+import type { Held } from "./store.ts";
 
 const matches = (action: ActionName) => (pattern: Pattern) =>
   pattern.endsWith("/*") ? action.startsWith(pattern.slice(0, -1)) : action === pattern;
 
-export const visible = ({ allow, deny = [], off = [] }: Rules, action: ActionName) =>
+const visible = ({ allow, deny = [], off = [] }: Rules, action: ActionName) =>
   (allow === undefined || allow.some(matches(action))) &&
   !deny.some(matches(action)) &&
   !off.some((plugin) => action.startsWith(`${plugin}/`));
@@ -24,3 +25,10 @@ export const definedOf = (all: ReadonlyArray<Profile>): Defined => {
     shared: [...counts].filter(([, count]) => count > 1).map(([name]) => name),
   };
 };
+
+export const namesOf = ({ own, limits }: Held): ReadonlyArray<string> => [
+  ...new Set(own === undefined ? limits : [own, ...limits]),
+];
+
+export const visibleUnder = (rules: ReadonlyArray<Rules>, action: ActionName) =>
+  rules.every((profile) => visible(profile, action));

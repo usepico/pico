@@ -5,11 +5,13 @@ import { ActionFailed, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { jobs } from "@usepico/jobs";
 import { LoopApi } from "@usepico/loop/api";
 import { sessions } from "@usepico/sessions";
+import { type Profile } from "@usepico/profiles/api";
 import { SessionsApi } from "@usepico/sessions/api";
 import { fable } from "@usepico/models/testing";
 import { TranscriptApi } from "@usepico/transcript/api";
 import {
   assign,
+  NotesApi,
   notesPlugin,
   profileOf,
   S1,
@@ -19,7 +21,12 @@ import {
   withKernel,
 } from "../test/profiles.ts";
 
-const defined = [{ name: "reader", allow: ["acme/notes/read"] }];
+const defined: ReadonlyArray<Profile> = [
+  { name: "reader", allow: ["acme/notes/read"] },
+  { name: "writer", allow: ["acme/notes/*"] },
+  { name: "full" },
+  { name: "quiet", off: [NotesApi.name] },
+];
 const kit = [notesPlugin, jobs, sessions];
 
 const gate = () => {
@@ -51,6 +58,21 @@ const sessionsListed = Effect.map(Actions.call(TranscriptApi.actions.list, {}), 
   all.map(({ id }) => id),
 );
 
+const toolsOf = (session: typeof S1) =>
+  Effect.map(Actions.call(LoopApi.actions.render, { session }), (rendered) =>
+    "tools" in rendered
+      ? rendered.tools
+          .map(({ name }) => name)
+          .filter((name) => name.startsWith("notes_"))
+          .toSorted()
+      : ["no session"],
+  );
+
+const childOf = (parent: typeof S1, id?: typeof S1) =>
+  Effect.flatMap(spawn(parent, id), (spawned) =>
+    spawned._tag === "Spawned" ? Effect.succeed(spawned.session) : Effect.die("no child"),
+  );
+
 describe("a child session started through pico/sessions", () => {
   it.effect(
     "gets its parent's profile when it has none, and gets none from a parent without one, and its model sees only the tools the profile allows",
@@ -65,14 +87,12 @@ describe("a child session started through pico/sessions", () => {
             yield* makeParent(S1);
             yield* assign(S1, "reader");
             yield* makeParent(S2);
-            const inherited = yield* spawn(S1);
-            const plain = yield* spawn(S2);
-            if (inherited._tag !== "Spawned" || plain._tag !== "Spawned")
-              return yield* Effect.die("no child");
+            const inherited = yield* childOf(S1);
+            const plain = yield* childOf(S2);
             return {
-              inherited: yield* profileOf(inherited.session),
-              plain: yield* profileOf(plain.session),
-              id: inherited.session,
+              inherited: yield* profileOf(inherited),
+              plain: yield* profileOf(plain),
+              id: inherited,
             };
           }),
         );
@@ -83,27 +103,132 @@ describe("a child session started through pico/sessions", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("keeps the profile assigned to the child's id before it was made", () =>
+  it.effect(
+    "is limited by its parent's profile when it is assigned a looser one, and so is every session it starts, also after a restart",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const first = yield* withKernel(
+          dir,
+          [],
+          defined,
+          kit,
+          Effect.gen(function* () {
+            yield* makeParent(S1);
+            yield* assign(S1, "reader");
+            yield* assign(S2, "full");
+            const child = yield* childOf(S1, S2);
+            yield* assign(S3, "full");
+            const grandchild = yield* childOf(child, S3);
+            return {
+              child: yield* toolsOf(child),
+              grandchild: yield* toolsOf(grandchild),
+              parent: yield* toolsOf(S1),
+              own: yield* profileOf(child),
+            };
+          }),
+        );
+        expect(first.result).toStrictEqual({
+          child: ["notes_read"],
+          grandchild: ["notes_read"],
+          parent: ["notes_read"],
+          own: "full",
+        });
+        const again = yield* withKernel(
+          dir,
+          [],
+          defined,
+          kit,
+          Effect.all({ child: toolsOf(S2), grandchild: toolsOf(S3), own: profileOf(S2) }),
+        );
+        expect(again.result).toStrictEqual({
+          child: ["notes_read"],
+          grandchild: ["notes_read"],
+          own: "full",
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers its own profile, else the nearest one it is limited by, and a later assign to the parent changes neither the limit nor the answer",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const read = Effect.all({
+          grandchild: profileOf(S3),
+          grandchildTools: toolsOf(S3),
+          child: profileOf(S2),
+          childTools: toolsOf(S2),
+        });
+        const first = yield* withKernel(
+          dir,
+          [],
+          defined,
+          kit,
+          Effect.gen(function* () {
+            yield* makeParent(S1);
+            yield* assign(S1, "reader");
+            yield* childOf(S1, S2);
+            yield* childOf(S2, S3);
+            yield* assign(S1, "full");
+            yield* assign(S2, "writer");
+            return yield* read;
+          }),
+        );
+        const expected = {
+          grandchild: "reader",
+          grandchildTools: ["notes_read"],
+          child: "writer",
+          childTools: ["notes_read"],
+        };
+        expect(first.result).toStrictEqual(expected);
+        const again = yield* withKernel(dir, [], defined, kit, read);
+        expect(again.result).toStrictEqual(expected);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("is limited by every profile above it, each to the tools it allows", () =>
     Effect.gen(function* () {
       const { result } = yield* withKernel(
         yield* tempDir,
         [],
-        [...defined, { name: "other", allow: [] }],
+        [...defined, { name: "no-read", deny: ["acme/notes/read"] }],
         kit,
         Effect.gen(function* () {
           yield* makeParent(S1);
-          yield* assign(S1, "reader");
-          yield* assign(S3, "other");
-          yield* spawn(S1, S3);
-          return yield* profileOf(S3);
+          yield* assign(S1, "writer");
+          yield* assign(S2, "no-read");
+          const child = yield* childOf(S1, S2);
+          const grandchild = yield* childOf(child);
+          return { child: yield* toolsOf(child), grandchild: yield* toolsOf(grandchild) };
         }),
       );
-      expect(result).toBe("other");
+      expect(result).toStrictEqual({ child: ["notes_write"], grandchild: ["notes_write"] });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("turns off the plugins that any profile above it turns off", () =>
+    Effect.gen(function* () {
+      const { result } = yield* withKernel(
+        yield* tempDir,
+        [],
+        defined,
+        kit,
+        Effect.gen(function* () {
+          yield* makeParent(S1);
+          yield* assign(S1, "quiet");
+          yield* assign(S2, "full");
+          const child = yield* childOf(S1, S2);
+          return yield* Actions.call(LoopApi.actions["plugins-on"], { session: child });
+        }),
+      );
+      expect(result).not.toContain("acme/notes");
+      expect(result).toContain("pico/sessions");
     }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "gets the name of its parent's profile also when no plugin defines it now, and so has no tools like its parent",
+    "sees no tools when a profile above it is not defined now, and its notice names that profile and not its own",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -117,18 +242,43 @@ describe("a child session started through pico/sessions", () => {
             yield* assign(S1, "reader");
           }),
         );
-        const { result } = yield* withKernel(
+        const { result, requests } = yield* withKernel(
           dir,
           [],
-          [],
+          [{ name: "full" }],
           kit,
           Effect.gen(function* () {
-            const spawned = yield* spawn(S1);
-            return spawned._tag === "Spawned" ? yield* profileOf(spawned.session) : spawned._tag;
+            yield* assign(S2, "full");
+            const child = yield* childOf(S1, S2);
+            return { child: yield* profileOf(child), tools: yield* toolsOf(child) };
           }),
         );
-        expect(result).toBe("reader");
+        expect(result).toStrictEqual({ child: "full", tools: [] });
+        const notice = requests
+          .find(({ session }) => session === S2)
+          ?.system.map(({ text }) => text)
+          .join("\n");
+        expect(notice).toContain("reader");
+        expect(notice).not.toContain("full is not defined");
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("has no limit from a parent that has no profile", () =>
+    Effect.gen(function* () {
+      const { result } = yield* withKernel(
+        yield* tempDir,
+        [],
+        defined,
+        kit,
+        Effect.gen(function* () {
+          yield* makeParent(S1);
+          yield* assign(S2, "full");
+          const child = yield* childOf(S1, S2);
+          return yield* toolsOf(child);
+        }),
+      );
+      expect(result).toStrictEqual(["notes_read", "notes_write"]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect(
@@ -178,138 +328,82 @@ describe("a child session started through pico/sessions", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("loses the limits it was under when it is deleted, also after a restart", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const first = yield* withKernel(
+        dir,
+        [],
+        defined,
+        kit,
+        Effect.gen(function* () {
+          yield* makeParent(S1);
+          yield* assign(S1, "reader");
+          const child = yield* childOf(S1, S2);
+          const before = yield* profileOf(child);
+          yield* Actions.call(LoopApi.actions.archive, { session: child, archived: true });
+          yield* Actions.call(LoopApi.actions.delete, { session: child });
+          return { before, after: yield* profileOf(child) };
+        }),
+      );
+      expect(first.result).toStrictEqual({ before: "reader", after: null });
+      const again = yield* withKernel(dir, [], defined, kit, profileOf(S2));
+      expect(again.result).toBeNull();
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
-    "replaces a profile left by a refused spawn of the same id with its new parent's, or with none when the new parent has none, and leaves one made with assign alone",
+    "replaces the limits a refused spawn of the same id left with its new parent's, and keeps the profile assigned to it",
     () =>
       Effect.gen(function* () {
         const gated = gate();
         const { result } = yield* withKernel(
           yield* tempDir,
           [],
-          [...defined, { name: "other", allow: [] }],
+          defined,
           [...kit, gated.definition],
           Effect.gen(function* () {
             yield* makeParent(S1);
             yield* assign(S1, "reader");
             yield* makeParent(S2);
-            yield* assign(S2, "other");
+            yield* assign(S2, "writer");
+            yield* assign(S3, "full");
+            yield* Effect.ignore(spawn(S1, S3));
+            gated.open();
+            yield* spawn(S2, S3);
+            return { tools: yield* toolsOf(S3), own: yield* profileOf(S3) };
+          }),
+        );
+        expect(result).toStrictEqual({ tools: ["notes_read", "notes_write"], own: "full" });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "removes the limits a refused spawn of the same id left when its new parent has none",
+    () =>
+      Effect.gen(function* () {
+        const gated = gate();
+        const { result } = yield* withKernel(
+          yield* tempDir,
+          [],
+          defined,
+          [...kit, gated.definition],
+          Effect.gen(function* () {
+            yield* makeParent(S1);
+            yield* assign(S1, "reader");
+            yield* makeParent(S2);
             yield* Effect.ignore(spawn(S1, S3));
             const left = yield* profileOf(S3);
             gated.open();
             yield* spawn(S2, S3);
-            return { left, now: yield* profileOf(S3) };
+            return { left, now: yield* profileOf(S3), tools: yield* toolsOf(S3) };
           }),
         );
-        expect(result).toStrictEqual({ left: "reader", now: "other" });
+        expect(result).toStrictEqual({
+          left: "reader",
+          now: null,
+          tools: ["notes_read", "notes_write"],
+        });
       }).pipe(Effect.scoped),
-  );
-
-  it.effect("removes a profile left by a refused spawn when the new parent has none", () =>
-    Effect.gen(function* () {
-      const gated = gate();
-      const { result } = yield* withKernel(
-        yield* tempDir,
-        [],
-        defined,
-        [...kit, gated.definition],
-        Effect.gen(function* () {
-          yield* makeParent(S1);
-          yield* assign(S1, "reader");
-          yield* makeParent(S2);
-          yield* Effect.ignore(spawn(S1, S3));
-          gated.open();
-          yield* spawn(S2, S3);
-          return yield* profileOf(S3);
-        }),
-      );
-      expect(result).toBeNull();
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("keeps a profile assigned over a leftover one, also after a restart", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const all = [...defined, { name: "other", allow: [] }];
-      yield* withKernel(
-        dir,
-        [],
-        all,
-        [...kit, gate().definition],
-        Effect.gen(function* () {
-          yield* makeParent(S1);
-          yield* assign(S1, "reader");
-          yield* Effect.ignore(spawn(S1, S3));
-          yield* assign(S3, "other");
-        }),
-      );
-      const open = gate();
-      open.open();
-      const { result } = yield* withKernel(
-        dir,
-        [],
-        all,
-        [...kit, open.definition],
-        Effect.gen(function* () {
-          yield* spawn(S1, S3);
-          return yield* profileOf(S3);
-        }),
-      );
-      expect(result).toBe("other");
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("keeps a profile assigned over a leftover one in the same run", () =>
-    Effect.gen(function* () {
-      const gated = gate();
-      const { result } = yield* withKernel(
-        yield* tempDir,
-        [],
-        [...defined, { name: "other", allow: [] }],
-        [...kit, gated.definition],
-        Effect.gen(function* () {
-          yield* makeParent(S1);
-          yield* assign(S1, "reader");
-          yield* Effect.ignore(spawn(S1, S3));
-          yield* assign(S3, "other");
-          gated.open();
-          yield* spawn(S1, S3);
-          return yield* profileOf(S3);
-        }),
-      );
-      expect(result).toBe("other");
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("replaces a profile left by a refused spawn also after a restart", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const all = [...defined, { name: "other", allow: [] }];
-      yield* withKernel(
-        dir,
-        [],
-        all,
-        [...kit, gate().definition],
-        Effect.gen(function* () {
-          yield* makeParent(S1);
-          yield* assign(S1, "reader");
-          yield* makeParent(S2);
-          yield* assign(S2, "other");
-          yield* Effect.ignore(spawn(S1, S3));
-        }),
-      );
-      const open = gate();
-      open.open();
-      const { result } = yield* withKernel(
-        dir,
-        [],
-        all,
-        [...kit, open.definition],
-        Effect.gen(function* () {
-          yield* spawn(S2, S3);
-          return yield* profileOf(S3);
-        }),
-      );
-      expect(result).toBe("other");
-    }).pipe(Effect.scoped),
   );
 });

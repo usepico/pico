@@ -35,6 +35,26 @@ describe("a draft without a workspace", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "leaves its wait behind when the page opens another session, so that the other session asks for itself",
+    () =>
+      Effect.gen(function* () {
+        const other = sessionId(2);
+        const pico = yield* picoWith([
+          withoutWorkspace("hello"),
+          { ...withoutWorkspace("again"), session: other },
+        ]);
+        const { field, switchTo, asked, ask } = yield* pico.window.show(s);
+        pressEnter(field, {});
+        yield* idle;
+        switchTo(other);
+        yield* idle;
+        pressEnter(field, {});
+        yield* idle;
+        expect([asked(), ask(), pico.calls]).toStrictEqual([2, 2, []]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("does not ask while no model is chosen, or while there is nothing to send", () =>
     Effect.gen(function* () {
       const none = yield* picoWith([withoutWorkspace("hello", null)]);

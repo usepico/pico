@@ -1,4 +1,3 @@
-import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
@@ -25,29 +24,6 @@ export const choose = Choose.toLayer(
         ),
   ),
 );
-
-const AskState = Schema.Literals(["open", "choosing", "chosen", "withdrawn"]);
-
-// The composer's ask for a workspace: open while the user may still pick or make one, choosing while the pick
-// is written to the draft, then chosen or withdrawn, which the composer is told as the answer.
-export const Ask = Schema.Struct({ id: Schema.Int, state: AskState });
-type Ask = typeof Ask.Type;
-
-export const endedAs = (ask: Ask | null, state: Ask["state"], from: ReadonlyArray<Ask["state"]>) =>
-  ask !== null && from.includes(ask.state) ? { ask: { ...ask, state } } : {};
-
-// What the list of workspaces means for an open ask: none known to exist opens the form, and a failure with no
-// earlier list withdraws it, as it does not say that there are none.
-export const decided = (
-  ask: Ask | null,
-  list: AsyncResult.AsyncResult<ReadonlyArray<Workspace>, unknown>,
-) => {
-  if (ask?.state !== "open") return {};
-  const known = AsyncResult.value(list);
-  if (Option.isNone(known))
-    return AsyncResult.isFailure(list) ? endedAs(ask, "withdrawn", ["open"]) : {};
-  return known.value.length === 0 ? { creating: true } : {};
-};
 
 const queries = { workspaces: { query: Workspaces, args: () => ({}) } };
 

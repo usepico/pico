@@ -12,7 +12,7 @@ import { Seq, SessionId } from "@usepico/transcript/api";
 import { Composer, ComposerEvent, PanelView } from "../api.ts";
 import { accept, PastedFiles } from "./attaching.ts";
 import styles from "./composer.module.css";
-import { Asking, AnswerShown, answered, nextAsk, notAsking } from "./asking.ts";
+import { Asking, AnswerShown, answered, nextAsk, notAsking, waitingIn } from "./asking.ts";
 import { asksForWorkspace, needsModel } from "./draft.ts";
 import { icon } from "./icons.ts";
 import { thumbnail } from "./device.ts";
@@ -92,8 +92,8 @@ export const ComposerView = Html.component({
         : ended;
     }
     if (message._tag === "Submitted" && asksForWorkspace($.reads.draft)) {
-      if ($.model.asking.waiting !== null) return $.model;
-      const asking = nextAsk($.model.asking);
+      if (waitingIn($.model.asking, $.props.session) !== null) return $.model;
+      const asking = nextAsk($.model.asking, $.props.session);
       return $.evolve({ asking }).emit(ComposerEvent.NeedsWorkspace({ ask: asking.asks }));
     }
     if (message._tag === "RunChanged")
@@ -169,7 +169,7 @@ export const ComposerView = Html.component({
             }),
           ),
           answer !== undefined &&
-            answer.ask === asking.waiting &&
+            answer.ask === waitingIn(asking, session) &&
             h.span
               .key(`answer-${answer.ask}`)
               .onMount(

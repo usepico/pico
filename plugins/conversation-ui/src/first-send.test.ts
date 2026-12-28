@@ -8,6 +8,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { messageField, pressEnter, settled, typeInto } from "@usepico/composer-ui/testing";
 import { s1 } from "@usepico/conversation-ui/testing";
+import { SessionId } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed, Drafts } from "@usepico/ui/client";
 import { memoryDrafts } from "@usepico/ui/testing";
 import { Workspace } from "@usepico/workspaces/api";
@@ -15,6 +16,7 @@ import type { Element as DomElement, HTMLInputElement, Window } from "happy-dom"
 import { daemonDouble, press, show } from "../test/conversation.ts";
 
 const dom = globalThis as unknown as Window;
+const s2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T2");
 const fable = { provider: "acme", model: "fable" };
 
 const workspace = (n: number, name: string) =>
@@ -400,6 +402,49 @@ describe("the first send from a page without a workspace", () => {
         expect([page.form() === null, page.status()]).toStrictEqual([false, null]);
         expect(page.calls).toStrictEqual([]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "leaves the ask of one session behind when the page opens another, so that the other asks for itself and sends only its own message",
+    () =>
+      Effect.gen(function* () {
+        const page = yield* firstPage([], { unknown: true });
+        yield* page.drafts.begin(s2, null);
+        page.type("From the first");
+        page.send();
+        yield* settled(() => page.status() !== null);
+        page.openSession(s2);
+        yield* settled(() => page.status() === null);
+        expect(page.status()).toBeNull();
+        const field = messageField(page.element);
+        if (field === null) return yield* Effect.die("no message field");
+        typeInto(field, "From the second");
+        pressEnter(field, {});
+        yield* settled(() => page.status() !== null);
+        expect(page.status()).toBe("Loading workspaces…");
+        yield* SubscriptionRef.set(page.known, true);
+        yield* settled(() => page.form() !== null);
+        page.name("harbor");
+        page.create();
+        yield* settled(() => page.sentMessages().length > 0);
+        yield* settled(() => false);
+        expect(page.sentMessages()).toStrictEqual([{ session: s2, text: "From the second" }]);
+        expect((yield* page.drafts.of(s1)).text).toBe("From the first");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("closes the form of one session when the page opens another, and sends nothing", () =>
+    Effect.gen(function* () {
+      const page = yield* firstPage([]);
+      yield* page.drafts.begin(s2, null);
+      page.type("From the first");
+      page.send();
+      yield* settled(() => page.form() !== null);
+      page.openSession(s2);
+      yield* settled(() => page.form() === null);
+      expect(page.form()).toBeNull();
+      expect(page.calls).toStrictEqual([]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("neither asks for a workspace nor sends while no model is chosen", () =>

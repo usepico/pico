@@ -18,7 +18,8 @@ import { seedRows } from "../rows.ts";
 import { type Look, lookedAt } from "../seen/look.ts";
 import styles from "./conversation.module.css";
 import { HeldEntries } from "./held-entries.ts";
-import { Ask, Choose, decided, endedAs, NewHeading, WorkspaceChoice } from "./new-page.ts";
+import { Ask, answerOf, askOf, decided, endedAs } from "./ask.ts";
+import { Choose, NewHeading, WorkspaceChoice } from "./new-page.ts";
 import { Page, PageOf } from "./page.ts";
 import { Workspaces } from "./workspaces.ts";
 import { KeepInPlace, SlideOnSend } from "./motion.ts";
@@ -107,9 +108,10 @@ export const ConversationView = Html.component({
   // newest seq reported, until pico answers that it could not take it; listed: the count of the last list;
   // sentAfter: listed when the report went, so that a list that came after a report that failed tries it
   // again.
-  // creating: the form for a new workspace is open; ask: the composer's latest ask for a workspace to send to.
+  // creating: the session the open form for a new workspace is for; ask: the composer's latest ask for a
+  // workspace to send to. Each counts as none on the page of another session.
   model: Schema.Struct({
-    creating: Schema.Boolean,
+    creating: Schema.NullOr(SessionId),
     ask: Schema.NullOr(Ask),
     seen: Schema.Boolean,
     newest: Schema.NullOr(Seq),
@@ -148,7 +150,7 @@ export const ConversationView = Html.component({
   },
 }).make({
   init: () => ({
-    creating: false,
+    creating: null,
     ask: null,
     seen: false,
     newest: null,
@@ -164,24 +166,24 @@ export const ConversationView = Html.component({
           Command.map(() => ConversationMessage.Ready()),
         ),
       ),
-    AskedForNewWorkspace: ($) => $.evolve({ creating: true }),
+    AskedForNewWorkspace: ($) => $.evolve({ creating: $.props.session }),
     ClosedNewWorkspace: ($) =>
-      $.evolve({ creating: false, ...endedAs($.model.ask, "withdrawn", ["open"]) }),
+      $.evolve({ creating: null, ...endedAs(askOf($), "withdrawn", ["open"]) }),
     NeedsWorkspace: ($, { ask }) => {
-      const open = { id: ask, state: "open" } as const;
+      const open = { id: ask, state: "open", session: $.props.session } as const;
       return $.evolve({ ask: open, ...decided(open, $.queries.workspaces) });
     },
-    Dismissed: ($) => $.evolve(endedAs($.model.ask, "withdrawn", ["open"])),
-    Chose: ($) => $.evolve(endedAs($.model.ask, "chosen", ["open", "choosing"])),
-    WorkspacesChanged: ($) => $.evolve(decided($.model.ask, $.queries.workspaces)),
+    Dismissed: ($) => $.evolve(endedAs(askOf($), "withdrawn", ["open"])),
+    Chose: ($) => $.evolve(endedAs(askOf($), "chosen", ["open", "choosing"])),
+    WorkspacesChanged: ($) => $.evolve(decided(askOf($), $.queries.workspaces)),
     CreatedWorkspace: ($, { workspace }) =>
-      $.evolve({ creating: false, ...endedAs($.model.ask, "choosing", ["open"]) }).run(
+      $.evolve({ creating: null, ...endedAs(askOf($), "choosing", ["open"]) }).run(
         Choose.make({ session: $.props.session, workspace }).pipe(
           Command.map(() => ConversationMessage.ChoseCreated()),
         ),
       ),
     ChoseCreated: ($) =>
-      $.evolve(endedAs($.model.ask, "chosen", ["choosing"])).run(
+      $.evolve(endedAs(askOf($), "chosen", ["choosing"])).run(
         Layout.open(Conversation, { session: $.props.session }, { where: "replace" }),
       ),
     Saw: ($, { seen }) => {
@@ -218,18 +220,16 @@ export const ConversationView = Html.component({
     Ready: ($) =>
       $.run(Layout.open(Conversation, { session: $.props.session }, { where: "replace" })),
   },
-  view: (h, { creating, ask }) => {
+  view: (h, model) => {
     const { session } = h.props;
+    const ask = model.ask?.session === session ? model.ask : null;
+    const creating = model.creating === session;
     const { rows } = h.queries;
     const page = AsyncResult.getOrElse(h.queries.page, () => Page.Session());
     const deleted = Option.exists(AsyncResult.error(rows), ({ _tag }) => _tag === "Deleted");
     const noList = Option.isNone(AsyncResult.value(h.queries.workspaces))
       ? Option.getOrNull(AsyncResult.error(h.queries.workspaces))
       : null;
-    const answer =
-      ask?.state === "chosen" || ask?.state === "withdrawn"
-        ? { answer: { ask: ask.id, outcome: ask.state } }
-        : {};
     const status = (text: string) => h.p.class(styles.status).children(text);
     const notLoaded = (why: string) =>
       h.p
@@ -281,7 +281,7 @@ export const ConversationView = Html.component({
           page._tag !== "Discarded" &&
           Composer.render(h, {
             key: "composer",
-            props: { session, ...answer },
+            props: { session, ...answerOf(ask) },
             onEmit: { NeedsWorkspace: ({ ask }) => ConversationMessage.NeedsWorkspace({ ask }) },
             fallback: () => status("The message field is not available"),
           }),

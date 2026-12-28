@@ -1195,22 +1195,22 @@ catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "sends n
 [[mutant]]
 id = "composer-ui: the composer takes an answer to another ask as its own"
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'answer.ask === asking.waiting &&'
-replace = 'asking.waiting !== null &&'
+find = 'answer.ask === waitingIn(asking, session) &&'
+replace = 'waitingIn(asking, session) !== null &&'
 catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "takes an answer only for the ask it waits for" }
 
 [[mutant]]
 id = "composer-ui: a send while the composer waits for an answer asks again"
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'if ($.model.asking.waiting !== null) return $.model;'
+find = 'if (waitingIn($.model.asking, $.props.session) !== null) return $.model;'
 replace = ''
 catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "asks the page for a workspace once instead of sending, however often send is pressed, and keeps its text" }
 
 [[mutant]]
 id = "composer-ui: the ids of asks do not count up"
 file = 'plugins/composer-ui/src/ui/asking.ts'
-find = '({ asks: asks + 1, waiting: asks + 1 })'
-replace = '({ asks, waiting: asks })'
+find = 'waiting: { ask: asks + 1, session },'
+replace = 'waiting: { ask: asks, session },'
 catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "takes an answer only for the ask it waits for" }
 
 [[mutant]]
@@ -1226,3 +1226,10 @@ file = 'plugins/composer-ui/src/ui/panels.ts'
 find = '() => Stream.make(undefined),'
 replace = '() => Stream.never,'
 catcher = { test = 'plugins/composer-ui/src/panels.test.ts', title = "gives the field back when the panel that took its place fails, and leaves the other panel as it was" }
+
+[[mutant]]
+id = "composer-ui: a wait for an ask of another session blocks the asks of this one"
+file = 'plugins/composer-ui/src/ui/asking.ts'
+find = 'waiting?.session === session ? waiting.ask : null'
+replace = 'waiting?.ask ?? null'
+catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "leaves its wait behind when the page opens another session, so that the other session asks for itself" }

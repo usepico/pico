@@ -355,11 +355,13 @@ export const show = (
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
-    yield* BrowserHost.mountEffect(Root, { session }, element as never, { head: false }).pipe(
-      Effect.provideContext(given),
-    );
+    const root = yield* BrowserHost.mountEffect(Root, { session }, element as never, {
+      head: false,
+    }).pipe(Effect.provideContext(given));
     return {
       element,
+      // Gives the page another session, as opening one in the same tab does.
+      openSession: (next: SessionId) => root.setProps({ session: next }),
       opened,
       // Shows the form for a new workspace as another plugin does.
       showForm: BrowserHost.mountEffect(

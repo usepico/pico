@@ -60,6 +60,7 @@ const Rendered = Schema.Struct({
   system: Schema.Array(Schema.String),
   tools: Schema.Array(Tool),
   messages: Schema.Array(Message),
+  tail: Schema.Array(Schema.String),
   cacheKey: SessionId,
   through: Seq,
 });
@@ -112,7 +113,7 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     render: Action.define({
       description:
-        "Render the model request the session would send now, through the request hook, and answer it without sending it or writing an entry; the hook's handlers still do what they do for every request, such as reading files. through is the cutoff: the hook gets the session's entries up to that seq, and while a tool call of the open run has no result yet, only those that call's request got. A request that keeps model, system, tools and cacheKey and appends to messages starts with the same prompt, so a provider's prompt cache can reuse it.",
+        "Render the model request the session would send now, through the request hook, and answer it without sending it or writing an entry; the hook's handlers still do what they do for every request, such as reading files. tail is the request's current state: a caller whose request answers now includes it after messages, and a caller whose output is kept for later requests leaves it out. through is the cutoff: the hook gets the session's entries up to that seq, and while a tool call of the open run has no result yet, only those that call's request got. A request that keeps model, system, tools and cacheKey and appends to messages shares its start with this one up to the end of messages, not tail, so a provider's prompt cache can reuse that start.",
       timeout: Duration.seconds(30),
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Union([Rendered, NoSession]),
@@ -180,7 +181,7 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     request: Hook.define({
       description:
-        "Runs before each model request of a run, and for each pico/loop/render, which may find no run open. The value is the session, its cwd, fixed for the run, plugins, and the request: model, system parts, tools, and entries, which start as the session's entries in seq order up to the newest the request reads, other plugins' kinds included. plugins holds the plugins that are on for the session in this request, as the plugins hook left them; no other plugin's handlers of this hook run. A handler that runs a hook of its own to shape the request passes plugins on to Hooks.run, and every handler returns plugins unchanged. Init handlers choose the entries the request starts from, as pico/rewind hides rewound ones. Extend handlers append system parts, tools and entries. last is the seq of the session's newest entry when the loop built the request, also when entries stop before it. An entry a handler adds takes a seq above last, so it never shares a seq with an entry of the session, including one an init handler hid; a returned entry at or below last that does not match one of the entries the hook started with by seq, kind and key fails the request: the run ends Failed and pico/loop/render fails. Filter handlers may drop tools, and drop or change entries. A handler that picks entries by kind keeps the kinds it does not know. The loop sends the system parts sorted by priority, lowest first and ties in append order. The returned entries shape only this request's messages: the loop never writes them and decides the run's next step from the transcript alone.",
+        "Runs before each model request of a run, and for each pico/loop/render, which may find no run open. The value is the session, its cwd, fixed for the run, plugins, and the request: model, system parts, tools, and entries, which start as the session's entries in seq order up to the newest the request reads, other plugins' kinds included. plugins holds the plugins that are on for the session in this request, as the plugins hook left them; no other plugin's handlers of this hook run. A handler that runs a hook of its own to shape the request passes plugins on to Hooks.run, and every handler returns plugins unchanged. Init handlers choose the entries the request starts from, as pico/rewind hides rewound ones. Extend handlers append system parts, tail parts, tools and entries. last is the seq of the session's newest entry when the loop built the request, also when entries stop before it. An entry a handler adds takes a seq above last, so it never shares a seq with an entry of the session, including one an init handler hid; a returned entry at or below last that does not match one of the entries the hook started with by seq, kind and key fails the request: the run ends Failed and pico/loop/render fails. Filter handlers may drop tools, and drop or change entries. A handler that picks entries by kind keeps the kinds it does not know. The loop sends the system parts and the tail parts sorted by priority, lowest first and ties in append order. tail is the current state: the loop computes it again for each request, it belongs to that request only, the loop never stores it, and it always comes after the messages. Put in it what changes from request to request, and keep it short, because it is uncached input on every request. A tail text is not an entry, so no handler of this hook sees it as one. The returned entries shape only this request's messages: the loop never writes them and decides the run's next step from the transcript alone.",
       value: Schema.Struct({
         session: SessionId,
         cwd: Schema.String,
@@ -189,6 +190,7 @@ export const LoopApi = Plugin.api("pico/loop", {
         plugins: Schema.Array(PluginName),
         system: Schema.Array(Schema.Struct({ priority: Schema.Finite, text: Schema.String })),
         tools: Schema.Array(Tool),
+        tail: Schema.Array(Schema.Struct({ priority: Schema.Finite, text: Schema.String })),
         entries: Schema.Array(LoopEntry),
       }),
       onFailure: "skip",

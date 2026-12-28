@@ -110,6 +110,7 @@ describe("a reply that filled more than 75% of the model's context window", () =
           expect(run.input).toStrictEqual({
             model: rendered.model,
             system: rendered.system,
+            tail: rendered.tail,
             tools: rendered.tools,
             messages: rendered.messages,
             cacheKey: rendered.cacheKey,

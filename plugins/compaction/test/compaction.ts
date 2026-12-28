@@ -142,6 +142,8 @@ export interface Options {
   // Runs in a final handler of pico/loop's deleted hook, so after pico/compaction's handler and
   // before the session's entries are deleted.
   readonly whileDeleting?: Effect.Effect<void>;
+  // A tail part every request gets.
+  readonly tail?: string;
 }
 
 // Starts a kernel in a temp directory, runs script once every plugin is up, and stops the kernel
@@ -191,6 +193,10 @@ export const withKernel = <A>(script: (kit: Kit) => Script<A>, options: Options 
           Effect.succeed({
             ...request,
             system: [...request.system, { priority: 100, text: system }],
+            tail: [
+              ...request.tail,
+              ...(options.tail === undefined ? [] : [{ priority: 100, text: options.tail }]),
+            ],
             tools: [...request.tools, lpstat],
           }),
         { stage: "extend" },

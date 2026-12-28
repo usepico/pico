@@ -49,6 +49,30 @@ const summaryOf = (messages: ReadonlyArray<string>) =>
 
 describe("pico/compaction/compact", () => {
   it.effect(
+    "leaves the render's tail out of the summary request, and the next run's request has it again",
+    () =>
+      withKernel(
+        (kit) =>
+          Effect.gen(function* () {
+            yield* twoRuns(kit);
+            const compacting = yield* Effect.forkChild(compact());
+            const asked = yield* kit.answer(text("SUMMARY-1"));
+            expect(yield* Fiber.join(compacting)).toMatchObject({ _tag: "Compacted" });
+            expect(asked.tail).toBeUndefined();
+            expect(shown(asked.messages).join("\n")).not.toContain("state: printer idle");
+            expect(kit.seen.slice(0, 2).map(({ tail }) => tail)).toStrictEqual([
+              ["state: printer idle"],
+              ["state: printer idle"],
+            ]);
+            yield* kit.send(3, "third");
+            const next = yield* kit.answer(text("three"));
+            expect(next.tail).toStrictEqual(["state: printer idle"]);
+          }),
+        { tail: "state: printer idle" },
+      ),
+  );
+
+  it.effect(
     "answers Busy while a compaction of the session runs, then Empty right after it, calling no model for either",
     () =>
       withKernel((kit) =>

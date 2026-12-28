@@ -35,13 +35,9 @@ describe("pico/fold", () => {
             return yield* answer(text("ok"));
           }),
         );
-        expect(request.messages).toStrictEqual([
-          user("U1"),
-          said("noted"),
-          user("U2"),
-          user(
-            "[from pico/fold]\n<ledger>\nstatus/daemon #1 (1970-01-01T08:00:00+08:00): daemon on abc\n</ledger>",
-          ),
+        expect(request.messages).toStrictEqual([user("U1"), said("noted"), user("U2")]);
+        expect(request.tail).toStrictEqual([
+          "[from pico/fold]\n<ledger>\nstatus/daemon #1 (1970-01-01T08:00:00+08:00): daemon on abc\n</ledger>",
         ]);
         expect(request.system).toStrictEqual([endedRunsRule, rule]);
       }).pipe(Effect.scoped),
@@ -92,9 +88,9 @@ describe("pico/fold", () => {
           result("call_ledger_write", false, '{"version":1}'),
           said("noted"),
           user("U2"),
-          user(
-            "[from pico/fold]\n<ledger>\nstatus/daemon #1 (1970-01-01T08:00:00+08:00): daemon on abc\n</ledger>",
-          ),
+        ]);
+        expect(request.tail).toStrictEqual([
+          "[from pico/fold]\n<ledger>\nstatus/daemon #1 (1970-01-01T08:00:00+08:00): daemon on abc\n</ledger>",
         ]);
         expect(request.system).toStrictEqual([rule]);
       }).pipe(Effect.scoped),

@@ -20,7 +20,10 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@usepico/fold": "workspace:*",
     "@usepico/kernel": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/tools": "workspace:*",
     "@usepico/transcript": "workspace:*"
   }
 }

@@ -2,10 +2,9 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { ActionFailed, Actions, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
-import { InputId, LoopApi, type LoopEntry } from "@usepico/loop/api";
+import { LoopApi } from "@usepico/loop/api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
-import { Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { newUlid } from "@usepico/ulid";
+import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { FoldApi } from "./api.ts";
 import { endedRunsRule } from "./ended-runs.ts";
 import { forgetDeleted } from "./forget.ts";
@@ -63,21 +62,14 @@ export const fold = Plugin.define(FoldApi, {
             const shown = shownOf(yield* store.of(request.session), request.entries);
             yield* store.show(request.session, request.last, shown);
             const text = noticeText(shown, yield* Effect.sync(DateTime.zoneMakeLocal));
-            const notice: ReadonlyArray<LoopEntry> =
+            const notice =
               text === undefined
                 ? []
-                : [
-                    {
-                      seq: Seq.make(request.last + 1),
-                      kind: "input",
-                      key: InputId.make(yield* newUlid),
-                      data: { from: FoldApi.name, notice: true, text },
-                    },
-                  ];
+                : [{ priority: 600, text: `[from ${FoldApi.name}]\n${text}` }];
             return {
               ...request,
               system: [...request.system, { priority: 600, text: ledgerRule }],
-              entries: [...request.entries, ...notice],
+              tail: [...request.tail, ...notice],
             };
           }),
         { stage: "extend" },

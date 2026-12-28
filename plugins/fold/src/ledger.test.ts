@@ -38,6 +38,8 @@ const writeHidden = Effect.gen(function* () {
   return last ?? -1;
 });
 
+const holdsNotice = (value: unknown) => JSON.stringify(value).includes("<ledger>");
+
 describe("the ledger notice", () => {
   it.effect(
     "ends every request after a write with each key's newest version, with the time it was written, until the key is invalidated; the rule and the ledger tools come with every request",
@@ -70,7 +72,7 @@ describe("the ledger notice", () => {
         expect([1, 4, 5].map((at) => versionIn(requests[at]?.messages ?? []))).toStrictEqual([
           1, 2, 3,
         ]);
-        expect(requests.map(({ messages }) => noticeIn(messages))).toStrictEqual([
+        expect(requests.map(noticeIn)).toStrictEqual([
           undefined,
           notice("status/daemon #1 (1970-01-01T08:00:00+08:00): daemon on abc"),
           notice("status/daemon #1 (1970-01-01T08:00:00+08:00): daemon on abc"),
@@ -131,7 +133,7 @@ describe("the ledger notice", () => {
               const hiddenRender = yield* render();
               yield* send("U3");
               const nextRun = yield* answer(text("ok"));
-              return [shown.messages, hiddenRender.messages, nextRun.messages];
+              return [shown, hiddenRender, nextRun];
             }),
           { handlers: hiding },
         );
@@ -172,14 +174,14 @@ describe("the ledger notice", () => {
             }),
           { plugins: [["drop", dropping]] },
         );
-        expect(noticeIn(value.messages)).toBe(
+        expect(noticeIn(value)).toBe(
           notice("status/daemon #1 (1970-01-01T08:00:00+08:00): daemon on abc"),
         );
       }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "numbers the notice one past the session's newest entry, also when an init request handler hid that entry",
+    "is a tail part, not an entry: no handler of a later stage sees it as one, and the transcript holds none",
     () =>
       Effect.gen(function* () {
         const hiding = Hooks.on(
@@ -198,7 +200,7 @@ describe("the ledger notice", () => {
           { stage: "final" },
         );
         const value = yield* withLedger(
-          () =>
+          ({ answer }) =>
             Effect.gen(function* () {
               yield* create();
               yield* Actions.call(write, {
@@ -206,18 +208,20 @@ describe("the ledger notice", () => {
                 key: "status/daemon",
                 summary: "daemon on abc",
               });
-              const hidden = yield* writeHidden;
-              yield* render();
-              return { hidden, entries: yield* Ref.get(final) };
+              yield* writeHidden;
+              yield* send("U1");
+              const request = yield* answer(text("ok"));
+              yield* runsEnded(1);
+              const { entries } = yield* Actions.call(TranscriptApi.actions.read, { session: S1 });
+              return { request, seen: yield* Ref.get(final), stored: entries };
             }),
           { handlers: Effect.andThen(hiding, spying) },
         );
-        expect(value.entries.map(({ kind }) => kind)).not.toContain("acme-hidden");
-        expect(value.entries.at(-1)).toMatchObject({
-          seq: value.hidden + 1,
-          kind: "input",
-          data: { from: "pico/fold" },
-        });
+        expect(noticeIn(value.request)).toBe(
+          notice("status/daemon #1 (1970-01-01T08:00:00+08:00): daemon on abc"),
+        );
+        expect(holdsNotice(value.seen)).toBe(false);
+        expect(holdsNotice(value.stored)).toBe(false);
       }).pipe(Effect.scoped),
   );
 });
@@ -297,12 +301,12 @@ describe("a version whose anchor an init request handler hides", () => {
         const { rendered } = yield* hiddenAnchor((request) => request.last + 1);
         if (rendered._tag === "Failure" || !("messages" in rendered.success))
           return expect.fail("it did not render");
-        const { messages } = rendered.success;
+        const { messages, tail } = rendered.success;
         expect(messages).toContainEqual({
           role: "user",
           parts: [{ type: "text", text: "[from acme/early]\nunrelated" }],
         });
-        expect(noticeIn(messages)).toBe(notice("x #1 (1970-01-01T08:00:00+08:00): old visible"));
+        expect(noticeIn({ tail })).toBe(notice("x #1 (1970-01-01T08:00:00+08:00): old visible"));
       }).pipe(Effect.scoped),
   );
 });
@@ -339,11 +343,11 @@ describe("the ledger notice while a tool call of the run executes", () => {
               yield* Deferred.succeed(release, undefined);
               const next = yield* answer(text("ok"));
               yield* runsEnded(1);
-              return { rendered: rendered.messages, next: next.messages };
+              return { rendered, next };
             }),
           { handlers: sleeping },
         );
-        expect(value.rendered.at(0)).toStrictEqual({
+        expect(value.rendered.messages.at(0)).toStrictEqual({
           role: "user",
           parts: [{ type: "text", text: "U1" }],
         });
@@ -392,7 +396,7 @@ describe("the ledger notice beside pico/compaction", () => {
           ],
         },
       );
-      expect(value.messages).toHaveLength(2);
+      expect(value.messages).toHaveLength(1);
       expect(value.messages[0]).toStrictEqual({
         role: "user",
         parts: [
@@ -402,9 +406,7 @@ describe("the ledger notice beside pico/compaction", () => {
           },
         ],
       });
-      expect(noticeIn(value.messages)).toBe(
-        notice("x #1 (1970-01-01T08:00:00+08:00): daemon on abc"),
-      );
+      expect(noticeIn(value)).toBe(notice("x #1 (1970-01-01T08:00:00+08:00): daemon on abc"));
     }).pipe(Effect.scoped),
   );
 });

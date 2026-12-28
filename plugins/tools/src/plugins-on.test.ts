@@ -81,6 +81,7 @@ describe("one lookup of the plugins that are on", () => {
         expect(result).toStrictEqual({
           model: fable,
           system: [],
+          tail: [],
           tools: [],
           messages: [],
           cacheKey: S1,

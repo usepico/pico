@@ -7,7 +7,14 @@ import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { newUlid } from "@usepico/ulid";
 import { AsideApi } from "./api.ts";
 import { type AsideEntry, asideKind } from "./entry.ts";
-import { askText, exchangeMessages, refusalText, shareText, userMessage } from "./prompt.ts";
+import {
+  askText,
+  exchangeMessages,
+  refusalText,
+  shareText,
+  tailMessages,
+  userMessage,
+} from "./prompt.ts";
 import { exchangesOf } from "./thread.ts";
 import { ThreadId } from "./thread-id.ts";
 import { sessionWork } from "./session-work.ts";
@@ -30,6 +37,7 @@ const converse = (
       tools: rendered.tools,
       messages: [
         ...rendered.messages,
+        ...tailMessages(rendered.tail),
         ...exchangeMessages(rendered.model, exchanges),
         userMessage(last),
       ],

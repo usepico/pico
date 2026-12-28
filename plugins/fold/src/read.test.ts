@@ -79,7 +79,7 @@ describe("ledger_write, ledger_invalidate and ledger_read", () => {
               none,
               version,
               read: yield* Actions.call(read, { session: S1, version }),
-              notice: noticeIn((yield* render()).messages),
+              notice: noticeIn(yield* render()),
             };
           }),
         );
@@ -154,7 +154,7 @@ describe("ledger_write, ledger_invalidate and ledger_read", () => {
               summary: longestSummary,
               body: atCap,
             });
-            return noticeIn((yield* render()).messages);
+            return noticeIn(yield* render());
           }),
         );
         expect(value).toBe(

@@ -22,6 +22,9 @@ const addedBelow = (
   last: Seq,
 ) => returned.find((entry) => entry.seq <= last && passed.get(entry.seq) !== identityOf(entry));
 
+const byPriority = (parts: ReadonlyArray<{ readonly priority: number; readonly text: string }>) =>
+  parts.toSorted((a, b) => a.priority - b.priority).map(({ text }) => text);
+
 export const renderRequest = (
   session: SessionId,
   cwd: string,
@@ -34,7 +37,7 @@ export const renderRequest = (
     const passed = identities(entries);
     const request = yield* Hooks.run(
       LoopApi.hooks.request,
-      { session, cwd, model, last, plugins, system: [], tools: [], entries },
+      { session, cwd, model, last, plugins, system: [], tail: [], tools: [], entries },
       { plugins },
     );
     const added = addedBelow(passed, request.entries, last);
@@ -44,7 +47,8 @@ export const renderRequest = (
       );
     return {
       model: request.model,
-      system: request.system.toSorted((a, b) => a.priority - b.priority).map(({ text }) => text),
+      system: byPriority(request.system),
+      tail: byPriority(request.tail),
       tools: request.tools,
       messages: messagesOf(request.entries),
       cacheKey: session,

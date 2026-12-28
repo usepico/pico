@@ -879,23 +879,44 @@ catcher = { test = 'plugins/loop/src/request/conversation.test.ts', title = 'put
 [[mutant]]
 id = 'loop: system parts reach the model in handler order'
 file = 'plugins/loop/src/request/render.ts'
-find = '.toSorted((a, b) => a.priority - b.priority).map(({ text }) => text),'
-replace = '.map(({ text }) => text),'
+find = 'parts.toSorted((a, b) => a.priority - b.priority).map(({ text }) => text);'
+replace = 'parts.map(({ text }) => text);'
 catcher = { test = 'plugins/loop/src/request/request.test.ts', title = 'reach the model as their texts, by ascending priority, negative and fractional ones included, and parts of equal priority in the order handlers appended them; a priority that is not a finite number skips the handler that returned it' }
 
 [[mutant]]
 id = 'loop: system parts reach the model highest priority first'
 file = 'plugins/loop/src/request/render.ts'
-find = '.toSorted((a, b) => a.priority - b.priority)'
-replace = '.toSorted((a, b) => b.priority - a.priority)'
+find = 'parts.toSorted((a, b) => a.priority - b.priority)'
+replace = 'parts.toSorted((a, b) => b.priority - a.priority)'
 catcher = { test = 'plugins/loop/src/request/request.test.ts', title = 'reach the model as their texts, by ascending priority, negative and fractional ones included, and parts of equal priority in the order handlers appended them; a priority that is not a finite number skips the handler that returned it' }
 
 [[mutant]]
 id = 'loop: system parts of equal priority reach the model against handler order'
 file = 'plugins/loop/src/request/render.ts'
-find = "system: request.system.toSorted("
-replace = "system: request.system.toReversed().toSorted("
+find = 'parts.toSorted('
+replace = 'parts.toReversed().toSorted('
 catcher = { test = 'plugins/loop/src/request/request.test.ts', title = 'reach the model as their texts, by ascending priority, negative and fractional ones included, and parts of equal priority in the order handlers appended them; a priority that is not a finite number skips the handler that returned it' }
+
+[[mutant]]
+id = 'loop: tail parts reach the model in handler order'
+file = 'plugins/loop/src/request/render.ts'
+find = 'tail: byPriority(request.tail),'
+replace = 'tail: request.tail.map(({ text }) => text),'
+catcher = { test = 'plugins/loop/src/request/request.test.ts', title = 'reach the model as their own field of texts, by ascending priority and in append order among equals, and no entry holds them; a priority that is not a finite number skips the handler that returned it' }
+
+[[mutant]]
+id = 'loop: tail parts never reach the model'
+file = 'plugins/loop/src/request/render.ts'
+find = 'tail: byPriority(request.tail),'
+replace = 'tail: [],'
+catcher = { test = 'plugins/loop/src/request/request.test.ts', title = 'reach the model as their own field of texts, by ascending priority and in append order among equals, and no entry holds them; a priority that is not a finite number skips the handler that returned it' }
+
+[[mutant]]
+id = "loop: a tail part's priority may be any number"
+file = 'plugins/loop/src/api.ts'
+find = 'tail: Schema.Array(Schema.Struct({ priority: Schema.Finite, text: Schema.String })),'
+replace = 'tail: Schema.Array(Schema.Struct({ priority: Schema.Number, text: Schema.String })),'
+catcher = { test = 'plugins/loop/src/request/request.test.ts', title = 'reach the model as their own field of texts, by ascending priority and in append order among equals, and no entry holds them; a priority that is not a finite number skips the handler that returned it' }
 
 [[mutant]]
 id = "loop: a system part's priority may be any number"
@@ -1349,12 +1370,12 @@ file = 'plugins/loop/src/request/render.ts'
 find = '''
     const request = yield* Hooks.run(
       LoopApi.hooks.request,
-      { session, cwd, model, last, plugins, system: [], tools: [], entries },
+      { session, cwd, model, last, plugins, system: [], tail: [], tools: [], entries },
       { plugins },
     );'''
 replace = '''
     const request = yield* Effect.succeed(
-      { session, cwd, model, last, plugins, system: [], tools: [], entries },
+      { session, cwd, model, last, plugins, system: [], tail: [], tools: [], entries },
     );'''
 catcher = { test = 'plugins/loop/src/request/render.test.ts', title = 'renders what the next run sends: its request has the same model, system, tools and cache key, and the rendered messages then the new input' }
 
@@ -1416,8 +1437,8 @@ catcher = { test = 'plugins/loop/src/request/render.test.ts', title = 'answers N
 [[mutant]]
 id = "loop: the request hook's last is one below the session's newest seq"
 file = 'plugins/loop/src/request/render.ts'
-find = '{ session, cwd, model, last, plugins, system: [], tools: [], entries }'
-replace = '{ session, cwd, model, last: (last - 1) as Seq, plugins, system: [], tools: [], entries }'
+find = '{ session, cwd, model, last, plugins, system: [], tail: [], tools: [], entries }'
+replace = '{ session, cwd, model, last: (last - 1) as Seq, plugins, system: [], tail: [], tools: [], entries }'
 catcher = { test = 'plugins/loop/src/request/request.test.ts', title = "are the session's loop entries in the transcript, in seq order, last is the newest one's seq, and the value has no messages" }
 
 [[mutant]]
@@ -2121,8 +2142,8 @@ catcher = { test = 'plugins/loop/src/plugins-on.test.ts', title = "handles no re
 [[mutant]]
 id = "loop: the request hook's value holds a plugin that is off"
 file = 'plugins/loop/src/request/render.ts'
-find = '{ session, cwd, model, last, plugins, system: [], tools: [], entries }'
-replace = '{ session, cwd, model, last, plugins: [...plugins, "acme/print"], system: [], tools: [], entries }'
+find = '{ session, cwd, model, last, plugins, system: [], tail: [], tools: [], entries }'
+replace = '{ session, cwd, model, last, plugins: [...plugins, "acme/print"], system: [], tail: [], tools: [], entries }'
 catcher = { test = 'plugins/loop/src/plugins-on.test.ts', title = "is missing from plugins of the request and the tool call other plugins handle, which hold every other plugin that is on, and plugins is in neither the request the model gets nor a render" }
 
 [[mutant]]

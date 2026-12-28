@@ -10,7 +10,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { automation } from "@usepico/automation";
 import { AutomationApi } from "@usepico/automation/api";
 import { type Script, tempDir, withKernel } from "@usepico/kernel/testing";
-import { Actions } from "@usepico/kernel-api";
+import { Actions, Decision, Hooks, KernelApi } from "@usepico/kernel-api";
 import { retention } from "@usepico/retention";
 import { scratch } from "@usepico/scratch";
 import { seedSettings, settingsMount } from "@usepico/settings/testing";
@@ -31,6 +31,8 @@ const files = <A, E>(use: (fs: FileSystem.FileSystem) => Effect.Effect<A, E>) =>
   Effect.orDie(Effect.provide(Effect.flatMap(FileSystem.FileSystem, use), BunFileSystem.layer));
 
 export interface Options {
+  // Whether pico refuses this call of an action by a plugin, as it does while it shuts down.
+  readonly refuses?: (action: string, by: string) => boolean;
   // The time this run starts at.
   readonly at?: number;
   // The settings the home has saved before this run.
@@ -53,7 +55,7 @@ const ticking = <A, E, R>(run: (begun: Effect.Effect<void>) => Effect.Effect<A, 
 export const pico = <A>(
   dir: string,
   script: Script<A>,
-  { at = newYear, settings = {} }: Options = {},
+  { at = newYear, settings = {}, refuses = () => false }: Options = {},
 ) =>
   Effect.gen(function* () {
     yield* seedSettings(`${dir}/settings`, settings);
@@ -68,7 +70,19 @@ export const pico = <A>(
           ["retention", retention],
         ],
         Effect.andThen(begun, script),
-        { dir },
+        {
+          dir,
+          handlers: Hooks.on(
+            KernelApi.hooks["action-call"],
+            (value) =>
+              Effect.succeed(
+                value.decision._tag === "Continue" && refuses(value.call.action, value.call.by)
+                  ? { call: value.call, decision: Decision.block("pico is shutting down") }
+                  : value,
+              ),
+            { stage: "extend" },
+          ),
+        },
       ),
     );
   });

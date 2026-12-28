@@ -107,3 +107,10 @@ file = 'plugins/retention/src/index.ts'
 find = 'const expression = yield* Setting.get(scratchCron);'
 replace = 'const expression = "0 4 * * *";'
 catcher = { test = 'plugins/retention/src/retention.test.ts', title = "refuse a cron that does not parse or never comes due when it is saved, and follow a new one without a restart" }
+
+[[mutant]]
+id = 'retention: a call cut by the shutdown ends the execution as failed'
+file = 'plugins/retention/src/index.ts'
+find = 'onFailure: () => Effect.never,'
+replace = 'onFailure: () => Effect.succeed({ failed: error.message }),'
+catcher = { test = 'plugins/retention/src/retention.test.ts', title = "does not end as failed when pico cut the call because it was shutting down, and the next start finishes it" }

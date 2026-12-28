@@ -151,6 +151,37 @@ describe("pico/retention/executions", () => {
       }).pipe(Effect.scoped),
     60_000,
   );
+
+  it.effect(
+    "does not end as failed when pico cut the call because it was shutting down, and the next start finishes it",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const [older, first] = [idAt(newYear - 92 * day, 1), idAt(newYear, 2)] as const;
+        yield* pico(dir, endedAt(older), { at: newYear - 92 * day });
+        const cut = yield* pico(
+          dir,
+          Effect.gen(function* () {
+            yield* start(first, executionsAutomation, { days: 90 });
+            yield* Effect.sleep("2 minutes");
+            return yield* Actions.call(AutomationApi.actions.get, { execution: first });
+          }),
+          {
+            refuses: (action, by) =>
+              by === "pico/retention" &&
+              action.startsWith("pico/automation/") &&
+              action !== "pico/automation/start" &&
+              action !== "pico/automation/get",
+          },
+        );
+        const restarted = yield* pico(dir, ended(first), { at: newYear + 3 * 60_000 });
+        expect([cut?.status, restarted]).toMatchObject([
+          "running",
+          { status: "succeeded", result: { deleted: 1 } },
+        ]);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
 });
 
 describe("pico/retention/scratch", () => {

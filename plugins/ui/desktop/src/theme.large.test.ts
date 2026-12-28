@@ -356,10 +356,19 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               span.remove();
               return measured;
             };
-            return { base: width(""), plain: width('font-feature-settings: "liga" 0, "calt" 0') };
+            const field = document.createElement("input");
+            document.body.append(field);
+            const inField = getComputedStyle(field).fontVariantLigatures;
+            field.remove();
+            return {
+              base: width(""),
+              plain: width('font-feature-settings: "liga" 0, "calt" 0'),
+              inField,
+            };
           }),
         );
         expect(widths.base).toBe(widths.plain);
+        expect(widths.inField).toBe("none");
       }).pipe(Effect.scoped),
     180_000,
   );

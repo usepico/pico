@@ -1518,4 +1518,4 @@ id = "conversation-ui: the menu opens over the form that New workspace… asked 
 file = 'plugins/conversation-ui/src/ui/new-page.ts'
 find = 'const asked = h.props.asking && !h.props.creating && menu === "closed";'
 replace = 'const asked = h.props.asking && menu === "closed";'
-catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the form from the menu's New workspace…, and sends to the workspace it makes" }
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the form from the menu's New workspace…, sends to the workspace it makes, and sends nothing when that form is cancelled, also for a workspace picked by hand after that" }

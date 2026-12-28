@@ -1150,7 +1150,7 @@ id = "composer-ui: a draft without a workspace sends without one"
 file = 'plugins/composer-ui/src/ui/draft.ts'
 find = 'needsWorkspace(draft) ||'
 replace = ''
-catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "sends once when the page that was asked is done and the draft has a workspace, however often it asked" }
+catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "sends nothing when the page gives up without a workspace, nor for one chosen by hand after that, and nothing for an asking it did not cause" }
 
 [[mutant]]
 id = "composer-ui: a send asks for a workspace with no model chosen"

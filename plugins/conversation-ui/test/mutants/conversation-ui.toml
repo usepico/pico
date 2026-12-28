@@ -1497,7 +1497,7 @@ id = "conversation-ui: a cancelled form does not end the request"
 file = 'plugins/conversation-ui/src/ui/conversation.ts'
 find = 'ClosedNewWorkspace: ($) => $.evolve({ creating: false, asking: false }),'
 replace = 'ClosedNewWorkspace: ($) => $.evolve({ creating: false }),'
-catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "sends nothing when the form is cancelled, keeps the text and the images, and asks again at the next send" }
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the form from the menu's New workspace…, sends to the workspace it makes, and sends nothing when that form is cancelled, also for a workspace picked by hand after that" }
 
 [[mutant]]
 id = "conversation-ui: a home without workspaces is not sent to the form"

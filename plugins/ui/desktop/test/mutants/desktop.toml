@@ -1277,8 +1277,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/marks.test.ts', title = "
 [[mutant]]
 id = "desktop window: a tab is not marked"
 file = 'plugins/ui/desktop/src/page/layout/marks.ts'
-find = 'wrapper.querySelector(".dv-default-tab")?.toggleAttribute("data-unsaved", unsaved.has(id));'
-replace = ''
+find = 'shown.toggleAttribute("data-unsaved", unsaved.has(id));'
+replace = 'shown.toggleAttribute("data-unsaved", false);'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/marks.test.ts', title = "makes the accessible name of the tab say unsaved changes while its plugin says so, also after the title changes, and no longer once it says null, without writing the title or the layout" }
 
 [[mutant]]
@@ -1346,3 +1346,17 @@ file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
 find = 'delete panel.tabComponent;'
 replace = 'void panel;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/marks.test.ts', title = "makes the accessible name of the tab say unsaved changes while its plugin says so, also after the title changes, and no longer once it says null, without writing the title or the layout" }
+
+[[mutant]]
+id = "desktop window: the dot is drawn with a background that forced colors keep the theme's color on"
+file = 'plugins/ui/desktop/src/shell.ts'
+find = 'width: 8px; height: 8px; border: 4px solid; border-radius: 50%; }'
+replace = 'width: 8px; height: 8px; background: currentColor; forced-color-adjust: none; border-radius: 50%; }'
+catcher = { test = 'plugins/ui/desktop/src/tab-marks.large.test.ts', harness = 'vitest-large', title = "paints the dot of a tab with unsaved changes in the text color of the tab under forced colors" }
+
+[[mutant]]
+id = "desktop window: a mark that goes while the list of tabs that do not fit is open leaves the dot on its row"
+file = 'plugins/ui/desktop/src/page/layout/marks.ts'
+find = '.dv-default-tab[data-tab-id='
+replace = '.dv-tabs-container .dv-default-tab[data-tab-id='
+catcher = { test = 'plugins/ui/desktop/src/tab-marks.large.test.ts', harness = 'vitest-large', title = "shows a dot in the list of the tabs that do not fit for a tab with unsaved changes, and none for a tab without" }

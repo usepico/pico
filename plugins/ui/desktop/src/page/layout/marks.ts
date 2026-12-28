@@ -9,10 +9,13 @@ export const makeMarks = (spaces: () => ReadonlyArray<Space>) => {
 
   const paint = (id: string) => {
     for (const space of spaces()) {
+      for (const shown of space.element.querySelectorAll(
+        `.dv-default-tab[data-tab-id="${CSS.escape(id)}"]`,
+      ))
+        shown.toggleAttribute("data-unsaved", unsaved.has(id));
       const wrapper = space.element.querySelector(`.dv-tab[data-tab-panel-id="${CSS.escape(id)}"]`);
       if (wrapper === null) continue;
       const label = space.api.getPanel(id)?.title ?? id;
-      wrapper.querySelector(".dv-default-tab")?.toggleAttribute("data-unsaved", unsaved.has(id));
       wrapper.setAttribute("aria-label", unsaved.has(id) ? `${label}, unsaved changes` : label);
     }
   };

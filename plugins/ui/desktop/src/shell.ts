@@ -102,7 +102,7 @@ const styles = (id: string) => `
   .pico-docks .dv-tab:hover .dv-default-tab-action .dv-svg, .pico-docks .dv-tab:focus-visible .dv-default-tab-action .dv-svg, .pico-docks .dv-tab:has(:focus-visible) .dv-default-tab-action .dv-svg { opacity: 1; }
   .pico-docks .dv-default-tab[data-unsaved] .dv-default-tab-action { visibility: visible; }
   .pico-docks .dv-default-tab[data-unsaved] .dv-default-tab-action .dv-svg { transition: none; }
-  .pico-docks .dv-default-tab[data-unsaved] .dv-default-tab-action::after { content: ""; position: absolute; inset: 0; margin: auto; width: 8px; height: 8px; border-radius: 50%; background: currentColor; forced-color-adjust: none; }
+  .pico-docks .dv-default-tab[data-unsaved] .dv-default-tab-action::after { content: ""; position: absolute; inset: 0; margin: auto; box-sizing: border-box; width: 8px; height: 8px; border: 4px solid; border-radius: 50%; }
   .pico-docks .dv-tab:is(:hover, :focus-visible, :has(:focus-visible)) .dv-default-tab[data-unsaved] .dv-default-tab-action::after { display: none; }
   .pico-docks .dv-default-tab-action .dv-svg path { d: path("M18 6 6 18M6 6l12 12"); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   .pico-docks .dv-view:not(.visible) + .dv-view::before { content: none; }

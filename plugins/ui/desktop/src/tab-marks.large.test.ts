@@ -1,4 +1,5 @@
 import { expect, layer } from "@effect/vitest";
+import { inflateSync } from "node:zlib";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
@@ -13,6 +14,17 @@ import {
   tabIn,
 } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
+
+const pixel = (png: Buffer) => {
+  const parts: Buffer[] = [];
+  for (let at = 8; at < png.length;) {
+    const size = png.readUInt32BE(at);
+    if (png.toString("latin1", at + 4, at + 8) === "IDAT")
+      parts.push(png.subarray(at + 8, at + 8 + size));
+    at += 12 + size;
+  }
+  return [...inflateSync(Buffer.concat(parts)).subarray(1, 4)];
+};
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
@@ -51,7 +63,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             return {
               dotShown: after.display !== "none" && after.content !== "none",
               dotSize: [after.width, after.height],
-              dotColor: after.backgroundColor === getComputedStyle(tab).color,
+              dotColor: after.borderTopColor === getComputedStyle(tab).color,
               cross:
                 cross === null
                   ? undefined
@@ -249,6 +261,52 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             });
         expect(yield* promise(() => dotOf("Settings"))).toBe(true);
         expect(yield* promise(() => dotOf("Automations"))).toBe(false);
+        yield* promise(() =>
+          page.locator("[data-bar] button").filter({ hasText: "Save" }).dispatchEvent("click"),
+        );
+        yield* settled(
+          promise(() => dotOf("Settings")),
+          (shown) => !shown,
+        );
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+  it.effect(
+    "paints the dot of a tab with unsaved changes in the text color of the tab under forced colors",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith("");
+        yield* startDaemon(home);
+        const window = yield* openApp(yield* BuiltApp, {
+          userData: yield* tempDir,
+          args: ["--home", home.home],
+          env: envWith(yield* tempDir),
+        });
+        const { page } = window;
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* openFromMenu(window, 0, "Settings");
+        yield* promise(() =>
+          page.locator('[data-field="pico/automation/retentionDays"]').fill("45"),
+        );
+        yield* promise(() => tabIn(window, 0, "Settings, unsaved changes").waitFor());
+        yield* promise(() => page.emulateMedia({ forcedColors: "active", colorScheme: "dark" }));
+        yield* promise(() => page.mouse.move(600, 500));
+        const tab = page.locator(".dv-tab").filter({ hasText: "Settings" });
+        const text = yield* promise(() => tab.evaluate((each) => getComputedStyle(each).color));
+        const at = yield* promise(() =>
+          tab.locator(".dv-default-tab-action").evaluate((action) => {
+            const box = action.getBoundingClientRect();
+            return {
+              x: Math.floor(box.left + box.width / 2),
+              y: Math.floor(box.top + box.height / 2),
+            };
+          }),
+        );
+        const shot = yield* promise(() =>
+          page.screenshot({ clip: { x: at.x, y: at.y, width: 1, height: 1 } }),
+        );
+        const [r, g, b] = pixel(shot);
+        expect(`rgb(${r}, ${g}, ${b})`).toBe(text);
       }).pipe(Effect.scoped),
     180_000,
   );

@@ -118,6 +118,7 @@ export const makeSpace = ({
       defaultTabComponent: "tab",
       createTabComponent: ({ id: tab }) => {
         const shown = new DefaultTab();
+        shown.element.dataset["tabId"] = tab;
         shown.element.toggleAttribute("data-unsaved", marked(tab));
         return shown;
       },

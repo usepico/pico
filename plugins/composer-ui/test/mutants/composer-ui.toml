@@ -1193,3 +1193,17 @@ file = 'plugins/composer-ui/src/ui/composer.ts'
 find = 'asked === "waiting" &&'
 replace = 'true &&'
 catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "sends nothing when the page gives up without a workspace, nor for one chosen by hand after that, and nothing for an asking it did not cause" }
+
+[[mutant]]
+id = "composer-ui: the composer is never told that the page is asking"
+file = 'plugins/composer-ui/src/api.ts'
+find = 'props: Schema.Struct({ session: SessionId, asking: Schema.optionalKey(Schema.Boolean) }),'
+replace = 'props: Schema.Struct({ session: SessionId }),'
+catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "sends once when the page that was asked is done and the draft has a workspace, however often it asked" }
+
+[[mutant]]
+id = "composer-ui: a session is started without a workspace"
+file = 'plugins/composer-ui/src/ui/starting.ts'
+find = 'if (workspace === null) return yield* refused("no workspace is selected.");'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "refuses to start a session for a message that is retried without a workspace" }

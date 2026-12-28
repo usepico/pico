@@ -957,7 +957,7 @@ id = 'conversation-ui: a wrong folder does not get the focus'
 file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
 find = '.run(focus(Folder));'
 replace = '.run(focus(Name));'
-catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = 'is made once however often the user presses Create, and the form with what was typed stays until pico answers, whatever the keys and however many workspaces come meanwhile' }
+catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = "asks for the name first and then the folder, by eye and by Tab, and names the workspace after the folder until the user has typed a name" }
 
 [[mutant]]
 id = 'conversation-ui: a second press on Create makes a second workspace'

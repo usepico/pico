@@ -397,13 +397,17 @@ describe("pico/sessions/spawn", () => {
               spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1, id: ID }),
             );
             const all = yield* Actions.call(TranscriptApi.actions.list, {});
-            return { message, sessions: all.map(({ id }) => id) };
+            const childWasMade = yield* Actions.call(TranscriptApi.actions["was-deleted"], {
+              session: ID,
+            });
+            return { message, sessions: all.map(({ id }) => id), childWasMade };
           }),
           { more: [deleter(gate)], loop: finishingDeleteAfterModel(gate) },
         );
         expect(seen).toStrictEqual({
           message: `no session of pico/loop has the id ${R1}`,
           sessions: [],
+          childWasMade: false,
         });
       }).pipe(Effect.scoped),
   );

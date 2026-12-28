@@ -64,7 +64,7 @@ catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers CwdNot
 id = "sessions: a prompt's input id is fresh, not its job's"
 file = 'plugins/sessions/src/delivery.ts'
 find = 'sendTo(parent, open.child, InputId.make(open.job), prompt)'
-replace = 'sendTo(parent, open.child, InputId.make(yield* newUlid), prompt)'
+replace = 'sendTo(parent, open.child, InputId.make(open.child), prompt)'
 catcher = { test = 'plugins/sessions/src/restart.test.ts', title = 'delivers a prompt that pico stopped before delivering at the next start, once, and the child reports once' }
 
 [[mutant]]
@@ -949,7 +949,7 @@ find = '''
       if (!(yield* sendTo(parent, open.child, InputId.make(open.job), prompt))) return false;
 '''
 replace = '''
-      yield* Hooks.run(
+      yield* (yield* Effect.promise(() => import("@usepico/kernel-api"))).Hooks.run(
         SessionsApi.hooks.spawned,
         { parent, child: open.child },
         { plugins: "all" },

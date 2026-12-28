@@ -917,3 +917,59 @@ file = 'plugins/settings-ui/src/ui/transition/restart.ts'
 find = ' && next.outcome._tag === "Refused"'
 replace = ''
 catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "is not called a failure by the other tab when one gives up waiting while pico is away" }
+
+[[mutant]]
+id = "settings-ui: an answer clears the field even when text was typed since"
+file = 'plugins/settings-ui/src/ui/model/secrets.ts'
+find = '''return edit.version === version ? without(edits, key) :'''
+replace = '''return true ? without(edits, key) :'''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "keeps text typed while a save is in flight, and writes nothing back after a cancel" }
+
+[[mutant]]
+id = "settings-ui: a failed save drops the typed text"
+file = 'plugins/settings-ui/src/ui/model/secrets.ts'
+find = '''return edit === undefined ? edits : put(edits, key, { ...edit, busy: false, error: text });'''
+replace = '''return without(edits, key);'''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "keeps the earlier state, the reason and the typed text when a save fails" }
+
+[[mutant]]
+id = "settings-ui: a cancel keeps the typed text"
+file = 'plugins/settings-ui/src/ui/model/secrets.ts'
+find = '''export const cancelled = (edits: SecretEdits, key: string): SecretEdits => without(edits, key);'''
+replace = '''export const cancelled = (edits: SecretEdits, key: string): SecretEdits => edits;'''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "saves on Enter, cancels on Escape, and shows an empty field when opened again or after a reload" }
+
+[[mutant]]
+id = "settings-ui: the key is shown as plain text"
+file = 'plugins/settings-ui/src/ui/settings-view.ts'
+find = '''type: "password",'''
+replace = '''type: "text",'''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "goes from not set to editing to set, and applies at once without counting as a change" }
+
+[[mutant]]
+id = "settings-ui: Save is on while the field is empty"
+file = 'plugins/settings-ui/src/ui/settings-view.ts'
+find = '''disabled: busy || edit?.text === "" ? "" : undefined,'''
+replace = '''disabled: busy ? "" : undefined,'''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "goes from not set to editing to set, and applies at once without counting as a change" }
+
+[[mutant]]
+id = "settings-ui: Enter does not save"
+file = 'plugins/settings-ui/src/ui/settings-view.ts'
+find = '''pressed === "Enter"'''
+replace = '''pressed === "NumpadEnter"'''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "saves on Enter, cancels on Escape, and shows an empty field when opened again or after a reload" }
+
+[[mutant]]
+id = "settings-ui: a keychain error shows as not set"
+file = 'plugins/settings-ui/src/ui/settings-view.ts'
+find = '''row.isSet === null ? "Unknown" : set ? "Set" : "Not set"'''
+replace = '''set ? "Set" : "Not set"'''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "shows an error on its row instead of not set, while the settings still show and save" }
+
+[[mutant]]
+id = "settings-ui: the browser may offer to fill a key"
+file = 'plugins/settings-ui/src/ui/settings-view.ts'
+find = '''autocomplete: "new-password",'''
+replace = '''autocomplete: "on",'''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "goes from not set to editing to set, and applies at once without counting as a change" }

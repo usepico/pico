@@ -88,14 +88,14 @@ catcher = { test = 'plugins/settings/src/save.test.ts', title = 'give the defaul
 [[mutant]]
 id = 'settings: a key outside its plugin is listed'
 file = 'plugins/settings/src/declarations.ts'
-find = '!each.key.startsWith(`${owner}/`) || each.key.length === owner.length + 1'
+find = '!key.startsWith(`${owner}/`) || key.length === owner.length + 1'
 replace = 'false'
 catcher = { test = 'plugins/settings/src/check.test.ts', title = "leave out a key outside the plugin's name and one declared twice" }
 
 [[mutant]]
 id = 'settings: a key declared twice is listed'
 file = 'plugins/settings/src/declarations.ts'
-find = '(counts.get(each.key)?.length ?? 0) > 1'
+find = 'all.filter((each) => each.key === key).length > 1'
 replace = 'false'
 catcher = { test = 'plugins/settings/src/check.test.ts', title = "leave out a key outside the plugin's name and one declared twice" }
 
@@ -158,16 +158,16 @@ catcher = { test = 'plugins/settings/src/store.test.ts', title = 'tells every wa
 [[mutant]]
 id = 'settings: a plugin with several handlers that never return is waited for past 10 seconds'
 file = 'plugins/settings/src/declarations.ts'
-find = 'Effect.timeoutOption(collectionCap),'
-replace = 'Effect.map(Option.some),'
+find = 'ran.pipe(Effect.timeoutOption(collectionCap))'
+replace = 'ran.pipe(Effect.map(Option.some))'
 catcher = { test = 'plugins/settings/src/check.test.ts', title = 'are cut off after 10 seconds for a plugin whose handlers all never return' }
 
 [[mutant]]
 id = 'settings: get of one plugin waits for every plugin to declare'
 file = 'plugins/settings/src/declarations.ts'
-find = 'return owner === undefined ? undefined : (yield* of(owner)).get(key);'
+find = 'return owner === undefined ? undefined : (yield* of(owner)).settings.get(key);'
 replace = '''yield* Effect.forEach(yield* Kernel.plugins, of, { concurrency: "unbounded" });
-        return owner === undefined ? undefined : (yield* of(owner)).get(key);'''
+        return owner === undefined ? undefined : (yield* of(owner)).settings.get(key);'''
 catcher = { test = 'plugins/settings/src/check.test.ts', title = "do not hold up get of another plugin's key" }
 
 [[mutant]]
@@ -209,7 +209,84 @@ catcher = { test = 'plugins/settings/src/save.test.ts', title = 'lists a value t
 [[mutant]]
 id = 'settings: a save waits for the plugins of its reset keys one after another'
 file = 'plugins/settings/src/index.ts'
-find = '''                  { concurrency: "unbounded" },
-                )).flat(),'''
-replace = '''                )).flat(),'''
+find = '''                    { concurrency: "unbounded" },
+                  )).flat(),'''
+replace = '''                  )).flat(),'''
 catcher = { test = 'plugins/settings/src/check.test.ts', title = 'are waited for at the same time when a save resets a key of each plugin' }
+
+[[mutant]]
+id = "settings: pico/server may read a secret under its own name"
+file = 'plugins/settings/src/index.ts'
+find = '''(call.by === "pico/server" || key === undefined'''
+replace = '''(key === undefined'''
+catcher = { test = 'plugins/settings/src/secrets.test.ts', title = "is read only by its owner: another plugin and pico/server are denied" }
+
+[[mutant]]
+id = "settings: another plugin may read a secret"
+file = 'plugins/settings/src/index.ts'
+find = '''!key.startsWith(`${call.by}/`)'''
+replace = '''false'''
+catcher = { test = 'plugins/settings/src/secrets.test.ts', title = "is read only by its owner: another plugin and pico/server are denied" }
+
+[[mutant]]
+id = "settings: a secret's key is saved as a setting key would be"
+file = 'plugins/settings/src/index.ts'
+find = '''secret === undefined ? notKnown(key) : isSecret(key)'''
+replace = '''notKnown(key)'''
+catcher = { test = 'plugins/settings/src/secrets.test.ts', title = "is never in list, get or watch of settings, and settings save refuses its key" }
+
+[[mutant]]
+id = "settings: a setting with the key of a secret stays a setting"
+file = 'plugins/settings/src/declarations.ts'
+find = '''if (!kept.delete(key)) continue;'''
+replace = '''continue;'''
+catcher = { test = 'plugins/settings/src/secrets-failures.test.ts', title = "leaves out a setting whose key is also a secret, and keeps the secret" }
+
+[[mutant]]
+id = "settings: a damaged id file is used as the id"
+file = 'plugins/settings/src/secret-store.ts'
+find = '''if (!Schema.is(HomeId)(text))'''
+replace = '''if (text === undefined)'''
+catcher = { test = 'plugins/settings/src/secrets-failures.test.ts', title = "leaves a damaged id file as it is, shows an error on the row and keeps settings working" }
+
+[[mutant]]
+id = "settings: each read of a key asks the keychain again"
+file = 'plugins/settings/src/secret-store.ts'
+find = '''if (lane.read === undefined) {'''
+replace = '''if (true) {'''
+catcher = { test = 'plugins/settings/src/secrets-failures.test.ts', title = "answers a read the keychain holds with an error after 10 seconds, and asks it only once" }
+
+[[mutant]]
+id = "settings: a value is left in the keychain's error"
+file = 'plugins/settings/src/secret-store.ts'
+find = '''failed(scrub === "" ? reasonOf(error) : reasonOf(error).replaceAll(scrub, "…")),'''
+replace = '''failed(reasonOf(error)),'''
+catcher = { test = 'plugins/settings/src/secrets-failures.test.ts', title = "keeps the earlier state and does not echo the value when the keychain refuses a save" }
+
+[[mutant]]
+id = "settings: a keychain that cannot be read shows as not set"
+file = 'plugins/settings/src/index.ts'
+find = '''onFailure: (error) => ({ isSet: null, error }),'''
+replace = '''onFailure: () => ({ isSet: false, error: null }),'''
+catcher = { test = 'plugins/settings/src/secrets-failures.test.ts', title = "shows an error on its row, not not-set, while the rest of settings work, and fails Secret.get" }
+
+[[mutant]]
+id = "settings: an empty secret is saved"
+file = 'plugins/settings/src/index.ts'
+find = '''if (value === "")'''
+replace = '''if (false)'''
+catcher = { test = 'plugins/settings/src/secrets-failures.test.ts', title = "refuses an empty value, a value that is not text and a key nobody declared" }
+
+[[mutant]]
+id = "settings: a save that timed out says nothing was saved"
+file = 'plugins/settings/src/secret-store.ts'
+find = '''"the keychain did not answer in 10 seconds, and the change may still be saved"'''
+replace = '''"the keychain did not answer in 10 seconds, so nothing was saved"'''
+catcher = { test = 'plugins/settings/src/secrets-failures.test.ts', title = "says a timed-out save may still land, and keeps saves of one key in order" }
+
+[[mutant]]
+id = "settings: a write does not wait for the one before it"
+file = 'plugins/settings/src/secret-store.ts'
+find = '''const next = lane.tail.then(run);'''
+replace = '''const next = run();'''
+catcher = { test = 'plugins/settings/src/secrets-failures.test.ts', title = "says a timed-out save may still land, and keeps saves of one key in order" }

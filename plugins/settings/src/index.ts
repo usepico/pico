@@ -86,13 +86,15 @@ export const makeSettings = (keychain: Keychain) =>
               : [{ key: declared.key, path: [], message: asked.value.message }];
           });
 
+        const undeclared = (key: string) =>
+          Effect.map(declarations.findSecret(key), (secret) =>
+            secret === undefined ? notKnown(key) : isSecret(key),
+          );
+
         const problemsOf = (key: string, value: Schema.Json) =>
           Effect.gen(function* () {
             const declared = yield* declarations.find(key);
-            if (declared === undefined)
-              return {
-                problems: [(yield* declarations.findSecret(key)) ? isSecret(key) : notKnown(key)],
-              };
+            if (declared === undefined) return { problems: [yield* undeclared(key)] };
             const settled = settle(declared.schema, value);
             if (settled.issues !== undefined)
               return { problems: settled.issues.map((issue) => ({ key, ...issue })) };
@@ -160,9 +162,7 @@ export const makeSettings = (keychain: Keychain) =>
                     (key) =>
                       Effect.gen(function* () {
                         if ((yield* declarations.find(key)) !== undefined) return [];
-                        return [
-                          (yield* declarations.findSecret(key)) ? isSecret(key) : notKnown(key),
-                        ];
+                        return [yield* undeclared(key)];
                       }),
                     { concurrency: "unbounded" },
                   )).flat(),

@@ -45,29 +45,44 @@ const declared = (owner: PluginName, each: Declaration): Result.Result<Declared,
 // Longest one plugin's define handlers together may take.
 const collectionCap = Duration.seconds(10);
 
-// The settings of one plugin, from its own define handlers, so that another plugin's handler that never
-// returns costs only that plugin's settings.
+// What a plugin's own handlers of a define hook gave, so that another plugin's handler that never returns
+// costs only that plugin's declarations. undefined when they did not return in time.
+const collected = <A extends { readonly key: string }, E, R>(
+  owner: PluginName,
+  what: string,
+  ran: Effect.Effect<ReadonlyArray<A>, E, R>,
+) =>
+  Effect.gen(function* () {
+    const done = yield* ran.pipe(Effect.timeoutOption(collectionCap));
+    if (Option.isSome(done)) return done.value;
+    yield* Effect.logWarning(
+      `the ${what} of ${owner} are left out: its pico/settings/${what === "secrets" ? "define-secret" : "define"} handlers did not return within ${Duration.format(collectionCap)}`,
+    );
+    return undefined;
+  });
+
+// What is wrong with a key that a plugin declares among all, or undefined.
+const keyProblem = (
+  owner: PluginName,
+  key: string,
+  all: ReadonlyArray<{ readonly key: string }>,
+): string | undefined =>
+  !key.startsWith(`${owner}/`) || key.length === owner.length + 1
+    ? `a plugin can declare only keys that start with its own name, ${owner}/`
+    : all.filter((each) => each.key === key).length > 1
+      ? "it is declared more than once"
+      : undefined;
+
 const collectSettings = (owner: PluginName) =>
   Effect.gen(function* () {
-    const ran = yield* Hooks.run(SettingsApi.hooks.define, [], { plugins: [owner] }).pipe(
-      Effect.timeoutOption(collectionCap),
+    const all = yield* collected(
+      owner,
+      "settings",
+      Hooks.run(SettingsApi.hooks.define, [], { plugins: [owner] }),
     );
-    if (Option.isNone(ran)) {
-      yield* Effect.logWarning(
-        `the settings of ${owner} are left out: its pico/settings/define handlers did not return within ${Duration.format(collectionCap)}`,
-      );
-      return new Map<string, Declared>() as ReadonlyMap<string, Declared>;
-    }
-    const all = ran.value;
-    const counts = Map.groupBy(all, ({ key }) => key);
     const found = new Map<string, Declared>();
-    for (const each of all) {
-      const problem =
-        !each.key.startsWith(`${owner}/`) || each.key.length === owner.length + 1
-          ? `a plugin can declare only keys that start with its own name, ${owner}/`
-          : (counts.get(each.key)?.length ?? 0) > 1
-            ? "it is declared more than once"
-            : undefined;
+    for (const each of all ?? []) {
+      const problem = keyProblem(owner, each.key, all ?? []);
       const made = problem === undefined ? declared(owner, each) : Result.fail(problem);
       if (Result.isFailure(made)) {
         yield* Effect.logWarning(
@@ -82,24 +97,14 @@ const collectSettings = (owner: PluginName) =>
 
 const collectSecrets = (owner: PluginName) =>
   Effect.gen(function* () {
-    const ran = yield* Hooks.run(SettingsApi.hooks["define-secret"], [], { plugins: [owner] }).pipe(
-      Effect.timeoutOption(collectionCap),
+    const all = yield* collected(
+      owner,
+      "secrets",
+      Hooks.run(SettingsApi.hooks["define-secret"], [], { plugins: [owner] }),
     );
     const found = new Map<string, DeclaredSecret>();
-    if (Option.isNone(ran)) {
-      yield* Effect.logWarning(
-        `the secrets of ${owner} are left out: its pico/settings/define-secret handlers did not return within ${Duration.format(collectionCap)}`,
-      );
-      return found as ReadonlyMap<string, DeclaredSecret>;
-    }
-    const counts = Map.groupBy(ran.value, ({ key }) => key);
-    for (const each of ran.value) {
-      const problem =
-        !each.key.startsWith(`${owner}/`) || each.key.length === owner.length + 1
-          ? `a plugin can declare only keys that start with its own name, ${owner}/`
-          : (counts.get(each.key)?.length ?? 0) > 1
-            ? "it is declared more than once"
-            : undefined;
+    for (const each of all ?? []) {
+      const problem = keyProblem(owner, each.key, all ?? []);
       if (problem !== undefined) {
         yield* Effect.logWarning(`the secret ${each.key} of ${owner} is left out: ${problem}`);
         continue;

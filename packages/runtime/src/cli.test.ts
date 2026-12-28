@@ -13,6 +13,7 @@ describe("pico-runtime", () => {
           ["daemon", "--help"],
           ["-h", "version"],
           ["update", "--help"],
+          ["restart", "--help"],
           ["plugins", "--help"],
           ["plugins", "check", "--help"],
           ["plugins", "install", "--help"],
@@ -26,6 +27,9 @@ describe("pico-runtime", () => {
           "--help",
           "--home",
         ]);
+        expect((yield* finished({ args: ["restart", "--help"], root })).stdout).not.toContain(
+          "handed-over",
+        );
         expect(top.stdout).toMatch(/^ +daemon +\S/mu);
         expect(top.stdout).toMatch(/^ +version +\S/mu);
         expect(top.stdout).toMatch(/^ +plugins +\S/mu);

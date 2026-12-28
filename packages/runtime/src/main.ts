@@ -11,6 +11,7 @@ import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Logger from "effect/Logger";
+import * as Param from "effect/cli/Param";
 import * as Path from "effect/Path";
 import type * as Runtime from "effect/Runtime";
 import { ExitCode, reported, teardown as daemonTeardown } from "@usepico/daemon/exit-code";
@@ -20,6 +21,7 @@ import {
   lifecycleCommands,
   runLifecycle,
 } from "./lifecycle/commands.ts";
+import { handedOverFlag, stopThenStart } from "./lifecycle/restart.ts";
 import { ExitWith, targetOf } from "./lifecycle/target.ts";
 import { check } from "./plugins/check.ts";
 import { install } from "./plugins/install.ts";
@@ -48,6 +50,8 @@ const restricted = Flag.Boolean("restricted").pipe(
   ),
 );
 
+const handedOver = Param.withHidden(Flag.Boolean(handedOverFlag).pipe(Flag.withDefault(false)));
+
 const commands = <A, C, E, R>(
   Home: GlobalFlag.Setting<"home", A>,
   checkout: Flag.Flag<C>,
@@ -55,6 +59,7 @@ const commands = <A, C, E, R>(
     readonly daemon: (home: A, restricted: boolean) => Effect.Effect<void, E, R>;
     readonly version: Effect.Effect<void, E, R>;
     readonly lifecycle: (command: Lifecycle, home: A) => Effect.Effect<void, E, R>;
+    readonly handedOver: (home: A) => Effect.Effect<void, E, R>;
     readonly update: (home: A, checkout: C) => Effect.Effect<void, E, R>;
     readonly plugins: {
       readonly check: (home: A) => Effect.Effect<void, E, R>;
@@ -70,11 +75,16 @@ const commands = <A, C, E, R>(
       Command.make("version", {}, () => run.version).pipe(
         Command.withDescription("Print the version of this build"),
       ),
-      ...lifecycleCommands.map((command) =>
-        Command.make(command, {}, () => Home.use((home) => run.lifecycle(command, home))).pipe(
-          Command.withDescription(lifecycle[command].description),
+      Command.make("restart", { handedOver }, ({ handedOver }) =>
+        Home.use((home) => (handedOver ? run.handedOver(home) : run.lifecycle("restart", home))),
+      ).pipe(Command.withDescription(lifecycle.restart.description)),
+      ...lifecycleCommands
+        .filter((command) => command !== "restart")
+        .map((command) =>
+          Command.make(command, {}, () => Home.use((home) => run.lifecycle(command, home))).pipe(
+            Command.withDescription(lifecycle[command].description),
+          ),
         ),
-      ),
       Command.make("update", { checkout }, ({ checkout }) =>
         Home.use((home) => run.update(home, checkout)),
       ).pipe(
@@ -116,6 +126,7 @@ const runtime = commands(Home, checkoutFlag, {
   daemon,
   version: Effect.flatMap(versionOf(release), Console.log),
   lifecycle: runLifecycle,
+  handedOver: (home) => Effect.flatMap(targetOf(home, "restart"), stopThenStart),
   update: (home, checkout) =>
     Effect.flatMap(targetOf(home, "update"), (target) => update(target, checkout)),
   plugins: { check, install },
@@ -130,6 +141,7 @@ const parsed = commands(MaybeHome, Flag.optional(checkoutFlag), {
   daemon: () => Effect.void,
   version: Effect.void,
   lifecycle: () => Effect.void,
+  handedOver: () => Effect.void,
   update: () => Effect.void,
   plugins: { check: () => Effect.void, install: () => Effect.void },
 }).pipe(

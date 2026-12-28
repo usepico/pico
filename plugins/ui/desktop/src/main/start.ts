@@ -118,6 +118,8 @@ export const start = <W extends AppWindow>(
       width: 1024,
       height: 680,
       title: "pico",
+      name: "main",
+      windowStatePersistence: true,
       ...(hasOverlayTitleBar(platform)
         ? { titleBarStyle: "hidden", titleBarOverlay: true, trafficLightPosition: { x: 16, y: 14 } }
         : {}),

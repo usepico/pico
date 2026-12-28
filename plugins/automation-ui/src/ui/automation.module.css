@@ -422,7 +422,7 @@
 .switch::before {
   content: "";
   position: absolute;
-  inset: -8px -4px;
+  inset: -12px -4px;
 }
 
 .switch::after {

@@ -723,3 +723,10 @@ file = 'plugins/automation-ui/src/ui/automation/message.ts'
 find = 'SwitchedCrons: { on: Schema.Boolean },'
 replace = ''
 catcher = { test = 'plugins/automation-ui/src/crons-page.test.ts', title = "asks pico to turn the crons off and on, and shows the state pico answers with, not the one it asked for" }
+
+[[mutant]]
+id = 'automation-ui: a touch above or below the switch of the crons misses it on a phone'
+file = 'plugins/automation-ui/src/ui/automation.module.css'
+find = 'inset: -12px -4px;'
+replace = 'inset: -8px -4px;'
+catcher = { test = 'plugins/ui/desktop/src/automation-ui-touch.large.test.ts', harness = 'vitest-large', title = "takes a touch on the switch of its crons at its middle, 21 px above and 21 px below it, at 390 px" }

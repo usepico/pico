@@ -4,7 +4,8 @@ import { Draft } from "./draft.ts";
 // What a window keeps in its sessionStorage, which a reload and a closed tab leave and a closed window
 // takes. Each page has a record of its own, so that a tab writes only what it owns: the changes not saved yet
 // with how many the page counts, which the tab's title shows. A third record holds how far a restart of pico
-// has come, which both pages share.
+// has come, which both pages share: "failed" is a restart that ended without pico coming back, which a tab that
+// is still waiting leaves at once.
 const Settings = Schema.Struct({
   drafts: Schema.Record(Schema.String, Draft),
   count: Schema.Int,
@@ -15,7 +16,7 @@ const Plugins = Schema.Struct({
   count: Schema.Int,
 });
 
-export const Restarted = Schema.Literals(["none", "asked", "gone"]);
+export const Restarted = Schema.Literals(["none", "asked", "gone", "failed"]);
 export type Restarted = typeof Restarted.Type;
 
 // Dispatched on the window each time a record changes, so that every tab reads its records again.

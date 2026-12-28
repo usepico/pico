@@ -43,6 +43,8 @@ export const SharedMessage = UiSchema.TaggedEnum(shared);
 export const SettingsMessage = UiSchema.TaggedEnum({
   ...shared,
   Edited: { key: Schema.String, item: Schema.NullOr(Schema.Int), draft: Draft },
+  // The controls the page counts its changes under changed.
+  Recounted: {},
   Added: { key: Schema.String },
   Removed: { key: Schema.String, id: Schema.Int },
   Renamed: { key: Schema.String, id: Schema.Int, name: Schema.String },
@@ -142,7 +144,7 @@ export const initialBase = (): Base => {
     plugins: PluginsState.Loading(),
     find: "",
     outcome: { _tag: "None" },
-    restart: restart === "none" ? "none" : "restarting",
+    restart: restart === "none" || restart === "failed" ? "none" : "restarting",
     sawDown: restart === "gone",
     waited: 0,
     review: false,

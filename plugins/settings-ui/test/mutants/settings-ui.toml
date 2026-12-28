@@ -417,7 +417,7 @@ catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "list
 [[mutant]]
 id = "settings-ui: a restart kept in the window is forgotten"
 file = 'plugins/settings-ui/src/ui/state.ts'
-find = 'restart: restart === "none" ? "none" : "restarting",'
+find = 'restart: restart === "none" || restart === "failed" ? "none" : "restarting",'
 replace = 'restart: "none",'
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "says that pico is back after a reload during a restart, once pico answers" }
 
@@ -431,8 +431,8 @@ catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "kee
 [[mutant]]
 id = "settings-ui: a change is not kept by the update that made it"
 file = 'plugins/settings-ui/src/ui/commit.ts'
-find = 'if (JSON.stringify(after) !== JSON.stringify(stored(model))) keep(after);'
-replace = 'if (false) keep(after);'
+find = 'keeping.keep(changed ? held : null,'
+replace = 'keeping.keep(null,'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "are one state for every Settings tab of the window, kept at once by the edit" }
 
 [[mutant]]
@@ -788,15 +788,15 @@ catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "clear the ma
 [[mutant]]
 id = "settings-ui: the count of the Settings tab is not kept for its title"
 file = 'plugins/settings-ui/src/ui/settings-page.ts'
-find = 'count: settingsShownOf(model, suppliedOf($.queries.controls)).changes,'
-replace = 'count: 0,'
+find = 'count: (model) => settingsShownOf(model, suppliedOf($.queries.controls)).changes,'
+replace = 'count: () => 0,'
 catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "keep the changes made in both without waiting between, count their own, and mark their own title" }
 
 [[mutant]]
 id = "settings-ui: the Plugins tab writes the record of the Settings tab"
 file = 'plugins/settings-ui/src/ui/plugins-page.ts'
-find = 'pluginsRecord.keep,'
-replace = '({ count }) => settingsRecord.keep({ drafts: {}, count }),'
+find = 'pluginsRecord.keep({ chosen: chosen ?? pluginsRecord.load().chosen, count }),'
+replace = 'settingsRecord.keep({ drafts: {}, count }),'
 catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "keep the changes made in both without waiting between, count their own, and mark their own title" }
 
 [[mutant]]
@@ -823,7 +823,7 @@ catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "is offered i
 [[mutant]]
 id = "settings-ui: a tab opened during a restart does not show it"
 file = 'plugins/settings-ui/src/ui/state.ts'
-find = 'restart: restart === "none" ? "none" : "restarting",'
+find = 'restart: restart === "none" || restart === "failed" ? "none" : "restarting",'
 replace = 'restart: "none",'
 catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "is shown by a tab opened while it goes on" }
 
@@ -854,3 +854,45 @@ file = 'plugins/settings-ui/src/api.ts'
 find = 'features: [Settings, Plugins],'
 replace = 'features: [Settings],'
 catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "are two Features the + menu offers by the names Settings and Plugins, in that order, and no sidebar" }
+
+[[mutant]]
+id = "settings-ui: a tab waiting for a restart does not hear that it failed"
+file = 'plugins/settings-ui/src/ui/transition/restart.ts'
+find = 'if (restart === "failed")'
+replace = 'if (false)'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "ends in the tab that did not press Restart pico as soon as the restart fails, and lets it save" }
+
+[[mutant]]
+id = "settings-ui: a restart that failed is written as no restart"
+file = 'plugins/settings-ui/src/ui/transition/restart.ts'
+find = 'model.restart === "restarting" && next.restart === "none" ? "failed" : restartOf(next)'
+replace = 'restartOf(next)'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "ends in the tab that did not press Restart pico as soon as the restart fails, and lets it save" }
+
+[[mutant]]
+id = "settings-ui: the count of a record follows only an update that changes the held changes"
+file = 'plugins/settings-ui/src/ui/commit.ts'
+find = 'keeping.keep(changed ? held : null, keeping.count(next));'
+replace = 'if (changed) keeping.keep(held, keeping.count(next));'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "count no change, in the bar and in the title, while pico fails to list the settings" }
+
+[[mutant]]
+id = "settings-ui: the Settings page does not count again under controls that arrive later"
+file = 'plugins/settings-ui/src/ui/settings-page.ts'
+find = 'Stream.make(Message.Recounted())'
+replace = 'Stream.empty'
+catcher = { test = 'plugins/settings-ui/src/controls.test.ts', title = "marks the title with the same count as the bar when the controls arrive after the rows" }
+
+[[mutant]]
+id = "settings-ui: Save is enabled before the changes can be listed"
+file = 'plugins/settings-ui/src/ui/bar-view.ts'
+find = 'const saves = main.action === "save" ? listed : true;'
+replace = 'const saves = true;'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "offer neither Review nor a Save that works while pico has not listed the settings the changes are measured against" }
+
+[[mutant]]
+id = "settings-ui: Review is offered before the changes can be listed"
+file = 'plugins/settings-ui/src/ui/bar-view.ts'
+find = 'listed &&'
+replace = 'true &&'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "offer neither Review nor a Save that works while pico has not listed the settings the changes are measured against" }

@@ -50,7 +50,7 @@ export const polled = <M extends Base>(
         ...model,
         restart: "none",
         waited: 0,
-        outcome: refused("pico did not restart. Press Restart pico to try again."),
+        outcome: refused(notRestarted),
       },
       back: false,
     };
@@ -60,10 +60,22 @@ export const polled = <M extends Base>(
 export const restartOf = (model: Base): Restarted =>
   model.restart !== "restarting" ? "none" : model.sawDown ? "gone" : "asked";
 
+// What the restart record says once `next` follows `model`: a restart that stopped waiting without pico being
+// back has failed, which the other tabs have to hear, while one that ended with pico back leaves them waiting
+// for their own poll to see it.
+export const restartAfter = (model: Base, next: Base): Restarted =>
+  model.restart === "restarting" && next.restart === "none" ? "failed" : restartOf(next);
+
+const notRestarted = "pico did not restart. Press Restart pico to try again.";
+
 // The model after another tab of the window changed the restart: a restart it began, or one it saw pico leave.
 // The model itself when the record says what it already knows.
 export const restartKept = <M extends Base>(model: M): M => {
   const { restart } = restartRecord.load();
+  if (restart === "failed")
+    return model.restart === "restarting"
+      ? { ...model, restart: "none", sawDown: false, waited: 0, outcome: refused(notRestarted) }
+      : model;
   const began = restart !== "none" && model.restart === "none";
   const seenGone = model.restart === "restarting" && restart === "gone" && !model.sawDown;
   if (!began && !seenGone) return model;

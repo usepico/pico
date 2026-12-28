@@ -50,6 +50,9 @@ const barFor = (
     connected: model.link !== "down",
   });
 
+// `listed` tells whether the changes can be listed and saved: while pico has not listed what they are measured
+// against, the bar says how many the page holds and offers only Discard.
+
 // What the Settings page shows, worked out from the model and from the Features plugins give for named types.
 export const settingsShownOf = (
   model: SettingsModel,
@@ -61,7 +64,13 @@ export const settingsShownOf = (
   );
   const changed = changedEntries(entries, model.drafts);
   const changes = counted(model, model.rows, changed.length, Object.keys(model.drafts).length);
-  return { entries, changed, changes, bar: barFor(model, changes, { off: 0, on: 0 }) };
+  return {
+    entries,
+    changed,
+    changes,
+    listed: model.rows._tag === "Listed",
+    bar: barFor(model, changes, { off: 0, on: 0 }),
+  };
 };
 
 export type SettingsShown = ReturnType<typeof settingsShownOf>;
@@ -82,6 +91,7 @@ export const pluginsShownOf = (model: PluginsModel) => {
     changedSwitches,
     turned,
     changes,
+    listed: model.plugins._tag === "Listed",
     locked: neededPackages(switches, selfName),
     bar: barFor(model, changes, { off: turned.off.length, on: turned.on.length }),
   };

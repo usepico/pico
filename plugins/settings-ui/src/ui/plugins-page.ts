@@ -42,12 +42,12 @@ const viewOver = (link: Daemon["Service"]) => {
     $: { readonly model: Model; readonly set: (model: Model) => S },
     next: Model,
   ): S =>
-    commit(
-      $,
-      next,
-      (model) => ({ chosen: model.chosen, count: pluginsShownOf(model).changes }),
-      pluginsRecord.keep,
-    );
+    commit($, next, {
+      held: (model) => model.chosen,
+      count: (model) => pluginsShownOf(model).changes,
+      keep: (chosen, count) =>
+        pluginsRecord.keep({ chosen: chosen ?? pluginsRecord.load().chosen, count }),
+    });
 
   return Html.component({
     name: "PluginsPage",
@@ -67,7 +67,7 @@ const viewOver = (link: Daemon["Service"]) => {
         const { chosen } = pluginsRecord.load();
         const model =
           JSON.stringify(chosen) === JSON.stringify(next.chosen) ? next : { ...next, chosen };
-        return model === $.model ? model : $.set(model);
+        return put($, model);
       },
       Listed: ($, { rows: fresh }) =>
         $.set({ ...$.model, rows: RowsState.Listed({ rows: fresh }) }),
@@ -128,7 +128,7 @@ const viewOver = (link: Daemon["Service"]) => {
       const shown = pluginsShownOf(model);
       return rootView(h, Message, model).children(
         pluginsPane(h, model, shown),
-        barView(h, Message, model, shown.bar, pluginChanges(h, model, shown)),
+        barView(h, Message, model, shown.bar, shown.listed, pluginChanges(h, model, shown)),
       );
     },
   });

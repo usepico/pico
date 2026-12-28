@@ -6,7 +6,15 @@ import * as Html from "effect/ui/html/Html";
 import * as UiSchema from "effect/ui/UiSchema";
 import { Control, ControlEvent, SettingsUi } from "@usepico/settings-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
-import { leaveUnsaved, open, picoDouble, setting, wait } from "../test/settings-ui.ts";
+import {
+  countKept,
+  followTitle,
+  leaveUnsaved,
+  open,
+  picoDouble,
+  setting,
+  wait,
+} from "../test/settings-ui.ts";
 
 const Color = Schema.String.annotate({ identifier: "acme/notes/Color" });
 const Level = Schema.Literals(["low", "high"]).annotate({ identifier: "acme/notes/Level" });
@@ -98,6 +106,27 @@ describe("a control a plugin supplies for a named type", () => {
       expect(reloaded.bar()).toBe("1 unsaved change");
       expect(reloaded.one("[data-color]")?.getAttribute("data-color")).toBe('"#f00"');
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "marks the title with the same count as the bar when the controls arrive after the rows",
+    () =>
+      Effect.gen(function* () {
+        const Shade = Schema.String.annotate({ identifier: "Shade" });
+        const shade = [setting("acme/notes", "shade", "Shade", Shade, "#00f")];
+        const supply = () => [supplier("acme/notes-color-ui", "Shade")];
+        yield* Effect.gen(function* () {
+          const first = yield* open(picoDouble(shade, [], supply()).layer);
+          yield* first.click(first.one("[data-color] button"));
+        }).pipe(Effect.scoped);
+        const slow = picoDouble(shade, [], supply());
+        slow.state.controlsDelay = "800 millis";
+        const reloaded = yield* open(slow.layer);
+        const title = yield* followTitle("settings");
+        yield* wait("400 millis");
+        expect([reloaded.bar(), title.now()]).toStrictEqual(["1 unsaved change", "● Settings"]);
+        expect(countKept("settings")).toBe(1);
+      }).pipe(Effect.scoped),
   );
 
   it.effect(

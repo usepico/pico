@@ -118,7 +118,12 @@ export const picoDouble = (
       { _tag: "Switched" } | { _tag: "Refused"; message: string },
       DaemonFailed
     > => Effect.succeed({ _tag: "Switched" }),
-    listAnswer: undefined as undefined | (() => Effect.Effect<never, DaemonFailed>),
+    // What restart answers: the default has pico go.
+    restartAnswer: (): Effect.Effect<{ _tag: "Restarting" }, DaemonFailed> =>
+      Effect.succeed({ _tag: "Restarting" }),
+    listAnswer: undefined as
+      | undefined
+      | (() => Effect.Effect<ReadonlyArray<Setting>, DaemonFailed>),
   };
   const watchers = new Set<Queue.Queue<Schema.Json>>();
   const values = () => Object.fromEntries(state.settings.map((each) => [each.key, each.value]));
@@ -162,7 +167,7 @@ export const picoDouble = (
               );
             case "pico/daemon/restart":
               state.restarts += 1;
-              return Effect.succeed({ _tag: "Restarting" });
+              return state.restartAnswer();
             case "pico/settings/list":
               return state.listAnswer === undefined
                 ? Effect.succeed(state.settings)
@@ -363,6 +368,14 @@ export const followTitle = (tab: "settings" | "plugins") =>
     return { seen, now: () => seen.at(-1) };
   });
 
+// How many changes a page's record says it counts, which the tab's title shows.
+export const countKept = (tab: "settings" | "plugins") =>
+  (
+    JSON.parse(globalThis.sessionStorage.getItem(`pico/settings-ui/${tab}`) ?? "null") as {
+      count: number;
+    } | null
+  )?.count;
+
 // What an earlier page of the window left in its session storage: the drafts of the Settings tab, the choices
 // of the Plugins tab and how far a restart had come.
 export const leaveUnsaved = ({
@@ -372,7 +385,7 @@ export const leaveUnsaved = ({
 }: {
   readonly drafts?: object;
   readonly chosen?: Record<string, boolean>;
-  readonly restart?: "none" | "asked" | "gone";
+  readonly restart?: "none" | "asked" | "gone" | "failed";
 }) => {
   const keep = (key: string, value: object) =>
     globalThis.sessionStorage.setItem(`pico/settings-ui/${key}`, JSON.stringify(value));

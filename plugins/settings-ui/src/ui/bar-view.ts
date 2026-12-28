@@ -20,10 +20,12 @@ export const barView = <Msg>(
   ask: Asks<Msg>,
   model: Base,
   bar: Bar,
+  listed: boolean,
   items: Items<Msg>,
 ) => {
   const changes = changesOf(bar);
   const main = mainOf(bar);
+  const saves = main.action === "save" ? listed : true;
   const open = model.review && changes > 0;
   const say = textOf(bar);
   return h.div
@@ -37,6 +39,7 @@ export const barView = <Msg>(
       h.div.class(styles.top).children(
         h.div.class(styles.say).attrs({ role: "status", "aria-live": "polite" }).children(say),
         changes > 0 &&
+          listed &&
           h.button
             .attrs({
               type: "button",
@@ -58,11 +61,11 @@ export const barView = <Msg>(
             .class(styles.go)
             .attrs({
               type: "button",
-              "aria-disabled": main.enabled ? "false" : "true",
+              "aria-disabled": main.enabled && saves ? "false" : "true",
               "data-field": "bar:main",
             })
             .on("click", () =>
-              main.enabled
+              main.enabled && saves
                 ? main.action === "save"
                   ? ask.PressedSave()
                   : ask.PressedRestart()

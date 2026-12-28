@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Stream from "effect/Stream";
 import * as Html from "effect/ui/html/Html";
 import * as Subscription from "effect/ui/Subscription";
 import { Daemon } from "@usepico/ui/client";
@@ -55,15 +56,12 @@ const viewOver = (link: Daemon["Service"]) => {
   // Sets the next model, and keeps the drafts and how many of them count as changes where the window's other
   // tabs and the tab's title read them.
   const put = <S>($: Stepping & { readonly set: (model: Model) => S }, next: Model): S =>
-    commit(
-      $,
-      next,
-      (model) => ({
-        drafts: model.drafts,
-        count: settingsShownOf(model, suppliedOf($.queries.controls)).changes,
-      }),
-      settingsRecord.keep,
-    );
+    commit($, next, {
+      held: (model) => model.drafts,
+      count: (model) => settingsShownOf(model, suppliedOf($.queries.controls)).changes,
+      keep: (drafts, count) =>
+        settingsRecord.keep({ drafts: drafts ?? settingsRecord.load().drafts, count }),
+    });
 
   return Html.component({
     name: "SettingsPage",
@@ -91,14 +89,15 @@ const viewOver = (link: Daemon["Service"]) => {
                   Object.entries(next.problems).filter(([key]) => Object.hasOwn(drafts, key)),
                 ),
               };
-        return model === $.model ? model : $.set(model);
+        return put($, model);
       },
+      Recounted: ($) => put($, $.model),
       Listed: ($, { rows: fresh }) =>
         put($, listed($.model, fresh, suppliedOf($.queries.controls))),
       ListFailed: ($, { text }) =>
         $.model.rows._tag === "Listed"
           ? $.model
-          : $.evolve({ rows: () => RowsState.Failed({ text }) }),
+          : put($, { ...$.model, rows: RowsState.Failed({ text }) }),
       Found: ($, { text }) => $.set({ ...$.model, find: text }),
       ClearedFind: ($) => $.set({ ...$.model, find: "" }).run(focus($.model, "find")),
       Edited: ($, { key, item, draft }) => {
@@ -204,7 +203,12 @@ const viewOver = (link: Daemon["Service"]) => {
       RestartFailed: ($, { text }) => put($, restartFailed($.model, text)),
       NoticeEnded: ($, { what }) => put($, noticeEnded($.model, what)),
     },
-    subscriptions: () => [
+    subscriptions: ({ queries }) => [
+      // Starts again with each set of controls the hook supplies, and tells the page to count its changes
+      // under them, which no update does when only the controls arrive.
+      Subscription.make("controls", JSON.stringify(suppliedOf(queries.controls)), () =>
+        Stream.make(Message.Recounted()),
+      ),
       Subscription.make("poll", poll(link)),
       Subscription.make("rows", rows(link)),
       Subscription.make("kept", kept),
@@ -213,7 +217,7 @@ const viewOver = (link: Daemon["Service"]) => {
       const shown = settingsShownOf(model, suppliedOf(h.queries.controls));
       return rootView(h, Message, model).children(
         settingsPane(h, model, shown),
-        barView(h, Message, model, shown.bar, settingChanges(h, model, shown)),
+        barView(h, Message, model, shown.bar, shown.listed, settingChanges(h, model, shown)),
       );
     },
   });

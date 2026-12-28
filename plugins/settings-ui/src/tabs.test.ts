@@ -2,9 +2,11 @@
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import type { DaemonFailed } from "@usepico/ui/client";
 import { Plugins, Settings, SettingsUi } from "@usepico/settings-ui/api";
 import settingsUi from "@usepico/settings-ui/ui";
 import {
+  countKept,
   followTitle,
   leaveUnsaved,
   open,
@@ -214,6 +216,8 @@ describe("Settings and Plugins as two tabs", () => {
         "● Settings",
         "● Plugins",
       ]);
+      expect(settings.byText("button", "Review")).toBeUndefined();
+      expect(plugins.byText("button", "Review")).toBeUndefined();
       yield* settings.click(settings.byText("button", "Discard"));
       expect([settings.barState(), titles.settings.now(), titles.plugins.now()]).toStrictEqual([
         "NotConnected",
@@ -302,6 +306,67 @@ describe("Settings and Plugins as two tabs", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "count no change, in the bar and in the title, while pico fails to list the settings",
+    () =>
+      Effect.gen(function* () {
+        leaveUnsaved({ drafts: { [retention.key]: { t: "text", text: "7" } } });
+        const pico = picoDouble([retention], [models, fold]);
+        pico.state.listAnswer = () => Effect.fail({ _tag: "Failed", message: "timed out" });
+        const { settings, titles } = yield* window(pico);
+        expect([settings.barState(), titles.settings.now()]).toStrictEqual(["Clean", "Settings"]);
+        expect(countKept("settings")).toBe(0);
+        pico.state.listAnswer = undefined;
+        yield* wait("2 seconds");
+        expect([settings.bar(), titles.settings.now()]).toStrictEqual([
+          "1 unsaved change",
+          "● Settings",
+        ]);
+        expect(countKept("settings")).toBe(1);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "offer neither Review nor a Save that works while pico has not listed the settings the changes are measured against",
+    () =>
+      Effect.gen(function* () {
+        leaveUnsaved({ drafts: { [retention.key]: { t: "text", text: "7" } } });
+        const pico = picoDouble([retention], [models, fold]);
+        pico.state.listAnswer = () =>
+          Effect.andThen(Effect.sleep("5 seconds"), Effect.succeed([retention]));
+        const { settings } = yield* window(pico);
+        expect(settings.bar()).toBe("1 unsaved change");
+        expect(settings.byText("button", "Review")).toBeUndefined();
+        expect(settings.byText("button", "Discard")).toBeDefined();
+        expect(settings.field("bar:main")?.getAttribute("aria-disabled")).toBe("true");
+        yield* settings.click(settings.field("bar:main"));
+        expect(pico.state.saves).toStrictEqual([]);
+        yield* wait("12 seconds");
+        expect(settings.byText("button", "Review")).toBeDefined();
+        expect(settings.field("bar:main")?.getAttribute("aria-disabled")).toBe("false");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("keep what each of two Settings tabs typed, and mark the title", () =>
+    Effect.gen(function* () {
+      const pico = picoDouble([retention, address]);
+      const first = yield* open(pico.layer);
+      const second = yield* open(pico.layer);
+      const titles = [yield* followTitle("settings")];
+      yield* wait("1 second");
+      yield* first.type(first.field(retention.key), "30");
+      yield* second.type(second.field(address.key), "wss://x");
+      yield* settled();
+      yield* wait("2 seconds");
+      for (const page of [first, second]) {
+        expect(value(page, retention.key)).toBe("30");
+        expect(value(page, address.key)).toBe("wss://x");
+        expect(page.bar()).toBe("2 unsaved changes");
+      }
+      expect(titles[0]?.now()).toBe("● Settings");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("let Plugins save while pico fails to list the settings", () =>
     Effect.gen(function* () {
       const pico = picoDouble([retention], [models, fold]);
@@ -357,6 +422,54 @@ describe("the restart that both tabs share", () => {
         expect(pico.state.plugins.find((one) => one.name === "pico/models")?.enabled).toBe(true);
         expect(pico.state.restarts).toBe(1);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "ends in the tab that did not press Restart pico as soon as the restart fails, and lets it save",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble([retention], [waitingFold, models]);
+        pico.state.restartAnswer = () =>
+          Effect.andThen(
+            Effect.sleep("2 seconds"),
+            Effect.fail<DaemonFailed>({ _tag: "Failed", message: "no" }),
+          );
+        const { settings, plugins } = yield* window(pico);
+        yield* settings.type(settings.field(retention.key), "30");
+        yield* plugins.click(plugins.field("bar:main"));
+        expect(settings.bar()).toBe("Restarting. 1 unsaved change stays here.");
+        yield* wait("3 seconds");
+        expect(plugins.bar()).toBe("pico did not restart. no");
+        expect(settings.bar()).toBe("pico did not restart. Press Restart pico to try again.");
+        yield* settings.click(settings.field("bar:main"));
+        expect(pico.state.saves).toStrictEqual([{ set: { [retention.key]: 30 }, reset: [] }]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("is begun again by a tab after one that failed, in the other tab too", () =>
+    Effect.gen(function* () {
+      const pico = picoDouble([retention], [waitingFold, models]);
+      pico.state.restartAnswer = () => Effect.fail({ _tag: "Failed", message: "no" });
+      const { settings, plugins } = yield* window(pico);
+      yield* plugins.click(plugins.field("bar:main"));
+      yield* wait("1 second");
+      pico.state.restartAnswer = () => Effect.succeed({ _tag: "Restarting" });
+      yield* plugins.click(plugins.field("bar:main"));
+      expect([settings.barState(), plugins.barState()]).toStrictEqual(["Restarting", "Restarting"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("is not shown as failed to a tab opened after one that failed", () =>
+    Effect.gen(function* () {
+      const pico = picoDouble([retention], [waitingFold, models]);
+      pico.state.restartAnswer = () => Effect.fail({ _tag: "Failed", message: "no" });
+      const first = yield* open(pico.layer, "plugins");
+      yield* wait("1 second");
+      yield* first.click(first.field("bar:main"));
+      yield* wait("1 second");
+      const late = yield* open(pico.layer, "settings");
+      expect(late.barState()).not.toBe("Restarting");
+    }).pipe(Effect.scoped),
   );
 
   it.effect("is given up on by both tabs when pico does not come back", () =>

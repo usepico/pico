@@ -654,3 +654,17 @@ file = 'plugins/settings-ui/src/ui/settings-view.ts'
 find = '.children(icon(h, "undo"), h.s.children(was))'
 replace = '.children(icon(h, "undo"), h.span.children(was))'
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "strikes the old value through beside the undo icon of a changed row" }
+
+[[mutant]]
+id = "settings-ui: the page does not require pico/daemon"
+file = 'plugins/settings-ui/src/index.ts'
+find = 'requires: [UiApi, SettingsApi, DaemonApi],'
+replace = 'requires: [UiApi, SettingsApi],'
+catcher = { test = 'plugins/settings-ui/src/requires.test.ts', title = "is on beside pico/ui, pico/settings and pico/daemon, and off without any of them" }
+
+[[mutant]]
+id = "settings-ui: no control is supplied for a named type"
+file = 'plugins/settings-ui/src/ui/supplied.ts'
+find = 'Option.getOrElse(AsyncResult.value(result), (): Supplied => ({}));'
+replace = '(Option.void, {} as Supplied);'
+catcher = { test = 'plugins/settings-ui/src/controls.test.ts', title = "draws the type, also nullable and in a list, by the plugin's Feature and saves what it reports, while an enum and a list of strings keep their own controls and a struct the JSON field" }

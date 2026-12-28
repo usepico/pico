@@ -13,17 +13,8 @@ import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../tes
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
 const model = { provider: "anthropic", model: "claude-fable-5" };
 
-// The background once its transition is over.
-const fill = async (button: Locator) => {
-  let last = "";
-  for (let tries = 0; tries < 50; tries += 1) {
-    const now = await button.evaluate((element) => getComputedStyle(element).backgroundColor);
-    if (now === last) return now;
-    last = now;
-    await button.page().waitForTimeout(100);
-  }
-  throw new Error("the button's background keeps changing");
-};
+const fill = (button: Locator) =>
+  button.evaluate((element) => getComputedStyle(element).backgroundColor);
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
@@ -52,6 +43,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openFromTree(window, s1);
         const { page } = window;
+        yield* promise(() => page.emulateMedia({ reducedMotion: "reduce" }));
         const conversation = page.locator('[aria-label="Conversation"]');
         const field = page.getByRole("textbox", { name: "Message" });
         const stop = page.getByRole("button", { name: "Stop", exact: true });
@@ -116,6 +108,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openFromTree(window, s1);
         const { page } = window;
+        yield* promise(() => page.emulateMedia({ reducedMotion: "reduce" }));
         const field = page.getByRole("textbox", { name: "Message" });
         const stop = page.getByRole("button", { name: "Stop", exact: true });
         const stopping = page.getByRole("button", { name: "Stopping", exact: true });
@@ -126,6 +119,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => stop.waitFor({ timeout: 20_000 }));
         const between = yield* betweenPico(window);
         yield* promise(() => stop.waitFor({ timeout: 20_000 }));
+        yield* promise(() => stop.and(page.locator(':not([aria-disabled="true"])')).waitFor());
         const stopFill = yield* promise(() => fill(stop));
         yield* between.hold("pico/loop/interrupt");
 

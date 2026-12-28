@@ -70,6 +70,51 @@ const holdingDelete = (gate: Gate) =>
       ),
   });
 
+const reaching = (gate: Gate) =>
+  Effect.andThen(Deferred.succeed(gate.reached, undefined), Deferred.await(gate.release));
+
+// pico/jobs, except that pico/sessions' start of a job waits at the gate before it runs.
+const holdingStart = (gate: Gate): typeof jobs => ({
+  ...jobs,
+  setup: () =>
+    Effect.map(jobs.setup(), (handlers) => ({
+      ...handlers,
+      start: {
+        run: (input, call) =>
+          call.by === "pico/sessions"
+            ? Effect.andThen(reaching(gate), handlers.start.run(input, call))
+            : handlers.start.run(input, call),
+      },
+    })),
+});
+
+// pico/loop, except that pico/sessions' send of a prompt to CHILD waits at the gate before it runs.
+const holdingSend = (gate: Gate): typeof loop => ({
+  ...loop,
+  setup: () =>
+    Effect.map(loop.setup(), (handlers) => ({
+      ...handlers,
+      send: {
+        run: (input, call) =>
+          input.session === CHILD && call.by === "pico/sessions"
+            ? Effect.andThen(reaching(gate), handlers.send.run(input, call))
+            : handlers.send.run(input, call),
+      },
+    })),
+});
+
+// acme/holding-child keeps a delete of CHILD inside its deleted hook until the gate opens.
+const holdingChildDelete = (gate: Gate) =>
+  Plugin.define(Plugin.api("acme/holding-child", {}), {
+    setup: () =>
+      Hooks.on(
+        LoopApi.hooks.deleted,
+        (value) =>
+          value.session === CHILD ? Effect.as(reaching(gate), value) : Effect.succeed(value),
+        { stage: "extend" },
+      ),
+  });
+
 const leftBehind = Effect.gen(function* () {
   return {
     child: yield* Actions.call(TranscriptApi.actions.session, { session: CHILD }),
@@ -209,6 +254,56 @@ describe("a child spawned while its parent is deleted", () => {
           }),
         );
         expect(left).toStrictEqual({ child: null, pairs: Option.some([]), jobs: [], parent: null });
+        expect(models.seen).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "ends the job it started when the parent's delete deletes the child before the prompt is sent",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const start = yield* makeGate;
+        const send = yield* makeGate;
+        const parentDelete = yield* makeGate;
+        const childDelete = yield* makeGate;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* create(R1, dir);
+            const spawn = yield* Effect.forkChild(
+              spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1, id: CHILD }),
+            );
+            yield* Deferred.await(start.reached);
+            yield* archive(R1);
+            const deleting = yield* Effect.forkChild(
+              Actions.call(LoopApi.actions.delete, { session: R1 }),
+            );
+            yield* Deferred.await(parentDelete.reached);
+            yield* Deferred.succeed(start.release, undefined);
+            yield* Deferred.await(send.reached);
+            yield* Deferred.succeed(parentDelete.release, undefined);
+            yield* Deferred.await(childDelete.reached);
+            yield* Deferred.succeed(send.release, undefined);
+            const spawned = yield* Fiber.join(spawn);
+            yield* Deferred.succeed(childDelete.release, undefined);
+            return {
+              spawned,
+              deleted: yield* Fiber.join(deleting),
+              jobs: (yield* jobsOf(R1)).jobs.map(({ state }) => state),
+            };
+          }),
+          {
+            jobs: holdingStart(start),
+            loop: holdingSend(send),
+            more: [holdingDelete(parentDelete), holdingChildDelete(childDelete)],
+          },
+        );
+        expect(seen.spawned).toStrictEqual({ _tag: "Spawned", session: CHILD });
+        expect(seen.deleted).toStrictEqual({ _tag: "Deleted" });
+        expect(seen.jobs).toStrictEqual(["cancelled"]);
         expect(models.seen).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );

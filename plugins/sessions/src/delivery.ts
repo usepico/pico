@@ -18,12 +18,16 @@ export const delivery = (store: Store) => {
     });
   const finish = (job: JobId, state: EndState, report: string) =>
     Actions.call(JobsApi.actions.finish, { id: job, state, report });
+  const orphaned = (parent: SessionId, { prompt }: Open) =>
+    prompt === null ? Effect.succeed(false) : Effect.map(parentLives(parent), (lives) => !lives);
   const cancelled = (parent: SessionId, child: SessionId, report: string) =>
     Effect.gen(function* () {
       const open = yield* Effect.orDie(store.open(child));
       if (open === undefined) return;
-      if (open.prompt !== null && !(yield* parentLives(parent))) return;
-      yield* startJob(parent, open);
+      if (yield* orphaned(parent, open)) {
+        const { jobs } = yield* Actions.call(JobsApi.actions.list, { session: parent });
+        if (!jobs.some(({ id, state }) => id === open.job && state === "running")) return;
+      } else yield* startJob(parent, open);
       yield* finish(open.job, "cancelled", report);
     });
   const gone = ({ parent, child }: Child) => cancelled(parent, child, deletedReport(child));
@@ -75,5 +79,5 @@ export const delivery = (store: Store) => {
         });
       return true;
     });
-  return { startJob, finish, gone, sendTo, deliver, dropped };
+  return { startJob, finish, gone, sendTo, deliver, dropped, orphaned };
 };

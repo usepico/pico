@@ -34,7 +34,7 @@ export const sessions = Plugin.define(SessionsApi, {
       const store = yield* openStore(yield* Paths.data);
       const children = new Set((yield* Effect.orDie(store.children)).map(({ child }) => child));
       const rows = childRows(store, children);
-      const { startJob, finish, gone, sendTo, deliver, dropped } = delivery(store);
+      const { startJob, finish, gone, sendTo, deliver, dropped, orphaned } = delivery(store);
       const locked = sessionLocks();
       const freshJob = Effect.map(newUlid, (id) => JobId.make(id));
       const reconcile = (child: SessionId) =>
@@ -42,14 +42,14 @@ export const sessions = Plugin.define(SessionsApi, {
           const row = yield* rows.rowOf(child, gone);
           if (row === undefined) return false;
           const pending = yield* Effect.orDie(store.open(child));
-          if (pending?.prompt != null && !(yield* parentLives(row.parent))) return false;
-          if (
-            pending !== undefined &&
-            pending.prompt !== null &&
-            !(yield* dropped(row.parent, pending, row.reported)) &&
-            !(yield* deliver(row.parent, pending, pending.prompt))
-          )
-            return false;
+          if (pending !== undefined && pending.prompt !== null) {
+            if (!(yield* parentLives(row.parent))) return false;
+            if (
+              !(yield* dropped(row.parent, pending, row.reported)) &&
+              !(yield* deliver(row.parent, pending, pending.prompt))
+            )
+              return false;
+          }
           const { closed, open } = periods(yield* marksAfter(child, row.reported));
           const waiting = (yield* questionOf(child)) !== undefined;
           for (const period of closed) {
@@ -69,7 +69,7 @@ export const sessions = Plugin.define(SessionsApi, {
         Effect.gen(function* () {
           const row = yield* Effect.orDie(store.child(child));
           const open = yield* Effect.orDie(store.open(child));
-          return row !== undefined && open?.prompt != null && !(yield* parentLives(row.parent));
+          return row !== undefined && open !== undefined && (yield* orphaned(row.parent, open));
         });
       const { deleteChild } = yield* archiving({
         childrenOf: rows.childrenOf,

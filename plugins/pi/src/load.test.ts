@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { makeFolder } from "../test/folder.ts";
 import { describe, expect, it } from "@effect/vitest";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Context from "effect/Context";
@@ -47,7 +47,7 @@ const boot = (beforeLoad: Effect.Effect<void>, scope: Scope.Scope) =>
     const fake = yield* fakeModel;
     const dir = yield* tempDir;
     const file = yield* authFile(dir, { openai: "sk-test-0123456789" });
-    mkdirSync(`${dir}/transcript`, { recursive: true });
+    yield* makeFolder(`${dir}/transcript`);
     yield* seedSettings(`${dir}/settings`, { "pico/pi/authFile": file });
     const caller = yield* Deferred.make<Context.Context<Caller>>();
     const later = Plugin.define(LaterApi, {
@@ -134,7 +134,7 @@ describe("pico/pi's pi-ai load", () => {
               stage: "init",
             }),
         });
-        mkdirSync(`${dir}/transcript`, { recursive: true });
+        yield* makeFolder(`${dir}/transcript`);
         yield* seedSettings(`${dir}/settings`, { "pico/pi/authFile": file });
         fake.answer([reply([{ type: "text", text: "先看一下电源" }])]);
         yield* Layer.buildWithScope(

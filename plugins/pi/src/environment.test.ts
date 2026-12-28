@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { makeFolder } from "../test/folder.ts";
 // Imports nothing that loads pi-ai, so pico/pi's setup is the first to load it.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
@@ -80,7 +80,7 @@ describe("pico/pi", () => {
             ),
         });
         const authFile = `${logins}/agent.db`;
-        mkdirSync(`${data}/transcript`, { recursive: true });
+        yield* makeFolder(`${data}/transcript`);
         yield* seedSettings(`${data}/settings`, { "pico/pi/authFile": authFile });
         yield* Layer.build(
           Kernel.layer({

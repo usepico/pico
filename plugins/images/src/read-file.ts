@@ -35,9 +35,9 @@ const formatOf = (fs: FileSystem.FileSystem, path: string) =>
     Effect.orElseSucceed(() => undefined),
   );
 
-export const readFile = Effect.fnUntraced(function* <E extends { readonly message: string }>(
+export const readFile = Effect.fnUntraced(function* <E extends { readonly message: string }, R>(
   fs: FileSystem.FileSystem,
-  add: (session: SessionId, data: Uint8Array) => Effect.Effect<AddOutput, E>,
+  add: (session: SessionId, data: Uint8Array) => Effect.Effect<AddOutput, E, R>,
   path: string,
   session: string | undefined,
 ) {

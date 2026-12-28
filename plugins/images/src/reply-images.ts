@@ -8,10 +8,10 @@ import { destinations } from "./destinations.ts";
 
 type Reply = typeof LoopApi.hooks.reply.value.Type;
 
-type ReadFile<E> = (
+type ReadFile<E, R> = (
   path: string,
   session: SessionId,
-) => Effect.Effect<(typeof ImagesApi.actions)["read-file"]["output"]["Type"], E>;
+) => Effect.Effect<(typeof ImagesApi.actions)["read-file"]["output"]["Type"], E, R>;
 
 const budget = Duration.seconds(5);
 
@@ -28,7 +28,7 @@ const percentDecoded = (destination: string) => {
 // Adds to a reply's images a copy of each local image its text shows. One that is no image file, or
 // is not copied when the budget ends, is left out.
 export const copyReplyImages =
-  <E>(homedir: string, readFile: ReadFile<E>) =>
+  <E, R>(homedir: string, readFile: ReadFile<E, R>) =>
   (reply: Reply) =>
     Effect.gen(function* () {
       const paths = new Set(

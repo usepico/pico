@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { makeFolder } from "./folder.ts";
 // Runs pico/models and pico/pi on a real kernel in a process of its own, asks it for a Claude, a Codex and
 // another Claude reply from the HTTP double at PICO_TEST_MODEL_URL, and prints the answers and the
 // environment before and after. Imports nothing that loads pi-ai, so pico/pi is the first to load it.
@@ -45,7 +45,7 @@ const main = Effect.gen(function* () {
       return Bun.fetch(`${url}${target.pathname}${target.search}`, { ...init, proxy: undefined });
     },
   });
-  mkdirSync(`${data}/transcript`, { recursive: true });
+  yield* makeFolder(`${data}/transcript`);
   yield* seedSettings(`${data}/settings`, {
     "pico/pi/authFile": Bun.env.PICO_TEST_AUTH_FILE ?? "",
   });

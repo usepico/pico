@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { makeFolder } from "./folder.ts";
 // Boots pico/models and pico/pi beside test/later, which requires pico/pi and so sets up after it. The
 // pi-ai load first holds the thread for 1.2 seconds, the way pi-ai's import does on a cold
 // checkout. Prints each plugin's status, whether the load had started when the boot ended, whether
@@ -31,7 +31,7 @@ const later = Plugin.define(LaterApi, {
 });
 
 const main = Effect.gen(function* () {
-  mkdirSync(`${data}/transcript`, { recursive: true });
+  yield* makeFolder(`${data}/transcript`);
   yield* seedSettings(`${data}/settings`, {});
   const loading = yield* Deferred.make<void>();
   const blocked = yield* Deferred.make<void>();

@@ -814,7 +814,7 @@ catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 
 [[mutant]]
 id = 'conversation-ui: New workspace in the menu does nothing'
 file = 'plugins/conversation-ui/src/ui/new-page.ts'
-find = 'return $.set({ menu: "asking" });'
+find = 'return $.evolve({ menu: "asking" });'
 replace = 'return $.model;'
 catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "without a folder dialog, as on the phone, takes a typed path alone, and its workspace gets the draft and the focus, before pico's list has it and until a list of pico leaves it out" }
 
@@ -983,29 +983,29 @@ catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness
 [[mutant]]
 id = 'conversation-ui: the form opens while the menu still has the keys'
 file = 'plugins/conversation-ui/src/ui/new-page.ts'
-find = 'return $.set({ menu: "asking" });'
-replace = 'return $.set({ menu: "closed" }).emit(ChoiceEvent.AskedForNew());'
+find = 'return $.evolve({ menu: "asking" });'
+replace = 'return $.evolve({ menu: "closed" }).emit(ChoiceEvent.AskedForNew());'
 catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = 'takes keys that come faster than the menu closes: Escape gives up with the focus back on the button of the menu, and no other key reaches the menu again or the message field' }
 
 [[mutant]]
 id = 'conversation-ui: Escape on the way to the form is lost'
 file = 'plugins/conversation-ui/src/ui/new-page.ts'
-find = 'PressedEscape: ($) => ($.model.menu === "asking" ? $.set({ menu: "closed" }) : $.model)'
-replace = 'PressedEscape: ($) => $.model'
+find = '? $.evolve({ menu: "closed" }).emit(ChoiceEvent.Dismissed())'
+replace = '? $.model'
 catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'opens only once its menu is gone, unless Escape comes first, and the menu does not open again on the way to it or while it is there' }
 
 [[mutant]]
 id = 'conversation-ui: the menu opens again on the way to the form'
 file = 'plugins/conversation-ui/src/ui/new-page.ts'
-find = '$.model.menu === "asking" || $.props.creating ? $.model : $.set({ menu: "open" })'
-replace = '$.props.creating ? $.model : $.set({ menu: "open" })'
+find = '$.model.menu === "asking" || $.props.creating ? $.model : $.evolve({ menu: "open" })'
+replace = '$.props.creating ? $.model : $.evolve({ menu: "open" })'
 catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'opens only once its menu is gone, unless Escape comes first, and the menu does not open again on the way to it or while it is there' }
 
 [[mutant]]
 id = 'conversation-ui: the menu opens over the form'
 file = 'plugins/conversation-ui/src/ui/new-page.ts'
-find = '$.model.menu === "asking" || $.props.creating ? $.model : $.set({ menu: "open" })'
-replace = '$.model.menu === "asking" ? $.model : $.set({ menu: "open" })'
+find = '$.model.menu === "asking" || $.props.creating ? $.model : $.evolve({ menu: "open" })'
+replace = '$.model.menu === "asking" ? $.model : $.evolve({ menu: "open" })'
 catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'opens only once its menu is gone, unless Escape comes first, and the menu does not open again on the way to it or while it is there' }
 
 [[mutant]]
@@ -1561,3 +1561,10 @@ file = 'plugins/conversation-ui/src/ui/conversation.ts'
 find = 'Dismissed: ($) => $.evolve(endedAs($.model.ask, "withdrawn", ["open"])),'
 replace = 'Dismissed: ($) => $.evolve(endedAs($.model.ask, "chosen", ["open"])),'
 catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "sends nothing when the menu closes after the draft got a workspace from elsewhere" }
+
+[[mutant]]
+id = 'conversation-ui: no word that the workspaces are loading while a send waits for them'
+file = 'plugins/conversation-ui/src/ui/new-page.ts'
+find = 'h.span.attr("role", "status").children("Loading workspaces…")'
+replace = 'false'
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "waits for the list of workspaces, and then opens the form when it is empty, as it does not take a list that is not there for one that is empty" }

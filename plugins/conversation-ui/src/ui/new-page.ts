@@ -118,27 +118,30 @@ export const WorkspaceChoice = Html.component({
   init: () => ({ menu: "closed", picked: null }),
   update: {
     RequestedOpen: ($) =>
-      $.model.menu === "asking" || $.props.creating ? $.model : $.set({ menu: "open" }),
+      $.model.menu === "asking" || $.props.creating ? $.model : $.evolve({ menu: "open" }),
     RequestedClose: ($) => {
       if ($.model.menu === "asking") return $.model;
       return waiting($.props, $.model)
         ? $.emit(ChoiceEvent.Dismissed())
-        : $.set({ menu: "closed" });
+        : $.evolve({ menu: "closed" });
     },
-    PressedEscape: ($) => ($.model.menu === "asking" ? $.set({ menu: "closed" }) : $.model),
+    PressedEscape: ($) =>
+      $.model.menu === "asking"
+        ? $.evolve({ menu: "closed" }).emit(ChoiceEvent.Dismissed())
+        : $.model,
     Closed: ($) =>
       $.model.menu === "asking"
-        ? $.set({ menu: "closed" }).emit(ChoiceEvent.AskedForNew())
+        ? $.evolve({ menu: "closed" }).emit(ChoiceEvent.AskedForNew())
         : $.model,
     Chose: ($) => $.emit(ChoiceEvent.Chose()),
     Picked: ($, { value }) => {
-      if (value === newItem) return $.set({ menu: "asking" });
+      if (value === newItem) return $.evolve({ menu: "asking" });
       const chosen = AsyncResult.getOrElse($.queries.workspaces, () => []).find(
         ({ id }) => id === value,
       );
       return chosen === undefined
         ? $.model
-        : $.set({ picked: $.props.ask }).run(
+        : $.evolve({ picked: $.props.ask }).run(
             Choose.make({ session: $.props.session, workspace: chosen.id }).pipe(
               Command.map(() => ChoiceMessage.Chose()),
             ),
@@ -149,7 +152,13 @@ export const WorkspaceChoice = Html.component({
     const { workspaces } = h.queries;
     const asked = waiting(h.props, { picked }) && !h.props.creating && menu === "closed";
     // Whether the draft's workspace is open is not known yet.
-    if (AsyncResult.isInitial(workspaces)) return h.div.class(styles.choice);
+    if (AsyncResult.isInitial(workspaces))
+      return h.div
+        .class(styles.choice)
+        .children(
+          waiting(h.props, { picked }) &&
+            h.span.attr("role", "status").children("Loading workspaces…"),
+        );
     const list = AsyncResult.getOrElse(workspaces, () => []);
     const chosen = chosenIn(workspaces, h.props.workspace);
     const label = chosen?.name ?? "Choose a workspace";

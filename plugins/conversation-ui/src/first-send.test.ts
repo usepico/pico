@@ -112,6 +112,7 @@ const firstPage = (
       form,
       menu,
       menuEverShown: () => menuShown,
+      status: () => shown.element.querySelector('[role="status"]')?.textContent ?? null,
       heading: () => shown.element.querySelector("h2")?.textContent,
       type: (text: string) => typeInto(field, text),
       send: () => pressEnter(field, {}),
@@ -197,6 +198,28 @@ describe("the first send from a page without a workspace", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "asks again when the composer is shown anew with its count of asks at the start, though the page still holds the answer to the first",
+    () =>
+      Effect.gen(function* () {
+        const page = yield* firstPage([]);
+        page.type("Read the README");
+        page.send();
+        yield* settled(() => page.form() !== null);
+        cancel(page.form());
+        yield* settled(() => page.form() === null);
+        yield* page.drafts.discard(s1);
+        yield* settled(() => messageField(page.element) === null);
+        yield* page.drafts.restore(s1);
+        yield* settled(() => messageField(page.element) !== null);
+        const field = messageField(page.element);
+        if (field === null) return yield* Effect.die("no message field");
+        pressEnter(field, {});
+        yield* settled(() => page.form() !== null);
+        expect([page.form() === null, page.calls]).toStrictEqual([false, []]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("shows the problem of a creation that failed and keeps the text", () =>
     Effect.gen(function* () {
       const page = yield* firstPage([], {
@@ -279,6 +302,31 @@ describe("the first send from a page without a workspace", () => {
   );
 
   it.effect(
+    "sends nothing when Escape closes the menu while New workspace… is on its way, and does not open the menu again",
+    () =>
+      Effect.gen(function* () {
+        const page = yield* firstPage([harbor, relay]);
+        yield* settled(() => page.heading() === "What should we do?");
+        page.type("Read the README");
+        page.send();
+        yield* settled(() => page.menu() !== null);
+        press(page.element, '[role="menuitem"]');
+        page.element
+          .querySelector('[aria-haspopup="menu"]')
+          ?.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        yield* settled(() => page.menu() === null);
+        yield* settled(() => false);
+        expect([page.form(), page.menu()]).toStrictEqual([null, null]);
+        press(page.element, '[aria-haspopup="menu"]');
+        yield* settled(() => page.menu() !== null);
+        press(page.element, `[role="menuitemradio"][data-menu-item="${relay.id}"]`);
+        yield* settled(() => page.heading() === "What should we do in relay?");
+        yield* settled(() => false);
+        expect([page.calls, page.field.value]).toStrictEqual([[], "Read the README"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "does not take a list that failed for an empty one: it opens neither the form nor the menu, says why and keeps the text",
     () =>
       Effect.gen(function* () {
@@ -341,11 +389,15 @@ describe("the first send from a page without a workspace", () => {
         const page = yield* firstPage([], { unknown: true });
         page.type("Read the README");
         page.send();
-        yield* settled(() => false);
-        expect([page.form(), page.menu()]).toStrictEqual([null, null]);
+        yield* settled(() => page.status() !== null);
+        expect([page.form(), page.menu(), page.status()]).toStrictEqual([
+          null,
+          null,
+          "Loading workspaces…",
+        ]);
         yield* SubscriptionRef.set(page.known, true);
         yield* settled(() => page.form() !== null);
-        expect(page.form()).not.toBeNull();
+        expect([page.form() === null, page.status()]).toStrictEqual([false, null]);
         expect(page.calls).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );

@@ -241,8 +241,10 @@ describe("the crons function", () => {
         expect(yield* client.setCrons(clean, true)).toEqual({ _tag: "Saved" });
         yield* jumpTo(5, 10, 1, 5);
         yield* quiet;
+        yield* jumpTo(5, 10, 2, 5);
+        yield* quiet;
         expect(yield* listed()).toMatchObject({ crons: ["* * * * *"], cronsOn: true });
-        const id = `${clean}@${at(5, 10, 1).toISOString()}`;
+        const id = `${clean}@${at(5, 10, 2).toISOString()}`;
         expect((yield* client.ended(id)).payload).toEqual({ days: 5 });
       }),
     ),
@@ -317,7 +319,7 @@ describe("the crons function", () => {
   );
 
   it.effect(
-    "of an automation with no crons function at a start, and a hanging one while off, end their counting the same way",
+    "of an automation that had no crons function at a start ends its counting, so that a later start with the crons on runs nothing missed in between",
     () =>
       scenario(({ jumpTo, quiet, pico }) =>
         Effect.gen(function* () {
@@ -333,6 +335,78 @@ describe("the crons function", () => {
           const client = yield* pico({ crons: always(nightly) });
           yield* quiet;
           expect(yield* runs(client)).toEqual([runAt(6, 3)]);
+        }),
+      ),
+  );
+
+  it.effect(
+    "counts a schedule that appears after the crons were turned off and on from when it is seen, not from when they were turned on",
+    () =>
+      scenario(({ jumpTo, quiet, pico }) =>
+        Effect.gen(function* () {
+          let crons: Effect.Effect<
+            ReadonlyArray<ReturnType<typeof every>>,
+            string
+          > = Effect.succeed([nightly]);
+          const client = yield* pico({ crons: () => crons });
+          yield* quiet;
+          yield* client.setCrons(check, false);
+          yield* jumpTo(5, 10, 1);
+          yield* client.setCrons(check, true);
+          crons = Effect.fail("no disk");
+          yield* jumpTo(5, 10, 5);
+          yield* quiet;
+          crons = Effect.succeed([every("* * * * *")]);
+          yield* jumpTo(5, 10, 7, 30);
+          yield* quiet;
+          expect(yield* runs(client)).toEqual([]);
+          yield* jumpTo(5, 10, 8, 30);
+          yield* client.ended(runAt(5, 10, 8));
+          expect(yield* runs(client)).toEqual([runAt(5, 10, 8)]);
+        }),
+      ),
+  );
+
+  it.effect("counts its first schedule from when it answers, not from when it was asked", () =>
+    scenario(({ jumpTo, quiet, pico }) =>
+      Effect.gen(function* () {
+        yield* jumpTo(5, 10, 0, 58);
+        let asked = false;
+        const client = yield* pico({
+          crons: () =>
+            Effect.as(Effect.sleep(asked ? 0 : "6 seconds"), [every("* * * * *")]).pipe(
+              Effect.tap(() => Effect.sync(() => void (asked = true))),
+            ),
+        });
+        yield* jumpTo(5, 10, 1, 4);
+        yield* quiet;
+        expect(yield* runs(client)).toEqual([]);
+        yield* jumpTo(5, 10, 2, 4);
+        yield* quiet;
+        expect(yield* runs(client)).toEqual([runAt(5, 10, 2)]);
+      }),
+    ),
+  );
+
+  it.effect(
+    "counts a changed schedule from when it was seen, also when saving the change failed until after a due time",
+    () =>
+      scenario(({ jumpTo, quiet, sql, pico }) =>
+        Effect.gen(function* () {
+          let expression = "0 3 * * *";
+          const client = yield* pico({ crons: () => Effect.sync(() => [every(expression)]) });
+          yield* quiet;
+          yield* sql(
+            "CREATE TRIGGER full BEFORE UPDATE ON crons BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+          );
+          expression = "0 5 * * *";
+          yield* jumpTo(5, 10, 1);
+          yield* quiet;
+          yield* jumpTo(6, 5, 2);
+          yield* quiet;
+          yield* sql("DROP TRIGGER full");
+          yield* jumpTo(6, 5, 4);
+          yield* client.ended(runAt(6, 5));
         }),
       ),
   );

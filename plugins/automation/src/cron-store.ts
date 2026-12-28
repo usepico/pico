@@ -20,55 +20,52 @@ export const cronStore = (sql: SqlClient.SqlClient, atomically: Atomically, wake
   return {
     claim,
     skipDue: (counting: Counting, due: number) => Effect.orDie(claim(counting, due)),
-    countFor: (
-      automation: string,
-      answered: string,
-      defaultOn: boolean,
-      first: number,
-      now: number,
-    ) =>
+    countFor: (automation: string, answered: string, defaultOn: boolean, seen: number) =>
       atomically(
         Effect.gen(function* () {
           const [row] = yield* sql<{
             readonly due: number;
-            readonly expressions: string | null;
+            readonly expressions: string;
             readonly chosen: number | null;
           }>`SELECT due, expressions, chosen FROM crons WHERE automation = ${automation}`;
           const on = row?.chosen == null ? defaultOn : row.chosen === 1;
           const counted = on ? answered : noCrons;
           const from = (due: number) => (counted === noCrons ? null : due);
           if (row === undefined) {
-            yield* sql`INSERT INTO crons (automation, due, expressions) VALUES (${automation}, ${first}, ${counted})`;
-            return from(first);
+            yield* sql`INSERT INTO crons (automation, due, expressions) VALUES (${automation}, ${seen}, ${counted})`;
+            return from(seen);
           }
           if (row.expressions === counted) return from(row.due);
-          if (row.expressions === null) {
-            yield* sql`UPDATE crons SET expressions = ${counted} WHERE automation = ${automation}`;
-            return from(row.due);
-          }
           yield* sql`
-            UPDATE crons SET due = ${now}, expressions = ${counted} WHERE automation = ${automation}
+            UPDATE crons SET due = ${seen}, expressions = ${counted} WHERE automation = ${automation}
           `;
-          return null;
+          return from(seen);
         }),
       ),
-    setCrons: (automation: string, on: boolean, defaultOn: boolean, now: number) =>
+    setCrons: (
+      automation: string,
+      on: boolean,
+      defaultOn: boolean,
+      now: number,
+      known: string | null,
+    ) =>
       atomically(
         Effect.gen(function* () {
           const [row] = yield* sql<{ readonly chosen: number | null }>`
             SELECT chosen FROM crons WHERE automation = ${automation}
           `;
           const was = row?.chosen == null ? defaultOn : row.chosen === 1;
+          const counted = on ? (known ?? noCrons) : noCrons;
           yield* sql`
             INSERT INTO crons (automation, due, expressions, chosen)
-            VALUES (${automation}, ${now}, NULL, ${Number(on)})
+            VALUES (${automation}, ${now}, ${counted}, ${Number(on)})
             ON CONFLICT (automation) DO UPDATE SET chosen = excluded.chosen
           `;
           if (was && !on)
             yield* sql`UPDATE crons SET expressions = ${noCrons} WHERE automation = ${automation}`;
           if (!was && on)
             yield* sql`
-              UPDATE crons SET due = ${now}, expressions = NULL WHERE automation = ${automation}
+              UPDATE crons SET due = ${now}, expressions = ${counted} WHERE automation = ${automation}
             `;
         }),
       ).pipe(Effect.tap(() => wake([keys.due]))),
@@ -85,7 +82,7 @@ export const cronStore = (sql: SqlClient.SqlClient, atomically: Atomically, wake
           ({ automation, scheduled, cronsOn }) => sql`
             UPDATE crons SET expressions = ${noCrons}
             WHERE automation = ${automation}
-              AND (expressions IS NULL OR expressions != ${noCrons})
+              AND expressions != ${noCrons}
               AND (${Number(!scheduled)} = 1 OR coalesce(chosen, ${Number(cronsOn)}) = 0)
           `,
           { discard: true },

@@ -77,7 +77,7 @@ export const openCrons = (
     );
     const answers = new Map<string, ReadonlyArray<string> | null>();
     const failures = new Map<string, string>();
-    const firstKnown = new Map<string, number>();
+    const lastGood = new Map<string, { readonly key: string; readonly seen: number }>();
     const busy = new Set<string>();
     const kick = yield* Queue.sliding<void>(1);
 
@@ -141,7 +141,6 @@ export const openCrons = (
       Effect.gen(function* () {
         const { workflow } = registration;
         const automation = workflow._tag;
-        const askedAt = yield* Clock.currentTimeMillis;
         const asked = yield* ask(registration);
         if ("failed" in asked) {
           yield* learn(automation, null);
@@ -159,15 +158,11 @@ export const openCrons = (
         const expressions = entries.map(({ expression }) => expression);
         yield* learn(automation, expressions);
         const now = yield* Clock.currentTimeMillis;
-        if (!firstKnown.has(automation)) firstKnown.set(automation, askedAt);
         const key = keyOf(expressions);
-        const from = yield* store.countFor(
-          automation,
-          key,
-          registration.cronsOn,
-          firstKnown.get(automation) ?? askedAt,
-          now,
-        );
+        const before = lastGood.get(automation);
+        const seen = before?.key === key ? before.seen : now;
+        lastGood.set(automation, { key, seen });
+        const from = yield* store.countFor(automation, key, registration.cronsOn, seen);
         if (from === null) return;
         const next = latestDue(entries, from, now);
         if (next === undefined) return;
@@ -287,6 +282,7 @@ export const openCrons = (
             on,
             registration.cronsOn,
             yield* Clock.currentTimeMillis,
+            lastGood.get(automation)?.key ?? null,
           );
           yield* Queue.offer(kick, undefined);
           return true;

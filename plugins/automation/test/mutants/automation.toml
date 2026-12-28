@@ -246,8 +246,8 @@ catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'skips a due 
 [[mutant]]
 id = 'automation: a new cron runs for a time before it was registered'
 file = 'plugins/automation/src/crons.ts'
-find = 'firstKnown.get(automation) ?? askedAt,'
-replace = '0,'
+find = 'const from = yield* store.countFor(automation, key, registration.cronsOn, seen);'
+replace = 'const from = yield* store.countFor(automation, key, registration.cronsOn, 0);'
 catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'runs its automation once at each due time after it was registered, and not again after a restart in that minute' }
 
 [[mutant]]
@@ -480,8 +480,8 @@ catcher = { test = 'plugins/automation/src/recovery.test.ts', title = "goes on o
 [[mutant]]
 id = 'automation: a cron counts from when its start could be saved'
 file = 'plugins/automation/src/crons.ts'
-find = 'firstKnown.get(automation) ?? askedAt,'
-replace = 'now,'
+find = 'const seen = before?.key === key ? before.seen : now;'
+replace = 'const seen = now;'
 catcher = { test = 'plugins/automation/src/crons.test.ts', title = "counts from when pico started, also when that is saved after a due time" }
 
 [[mutant]]
@@ -579,7 +579,7 @@ catcher = { test = 'plugins/automation/src/wait.test.ts', title = 'answers NotFo
 [[mutant]]
 id = 'automation: a changed expression runs for the time it missed'
 file = 'plugins/automation/src/cron-store.ts'
-find = 'UPDATE crons SET due = ${now}, expressions = ${counted}'
+find = 'UPDATE crons SET due = ${seen}, expressions = ${counted}'
 replace = 'UPDATE crons SET expressions = ${counted}'
 catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "counts a changed expression from the moment the change is seen: nothing missed is run, and the next run is at the new time" }
 
@@ -600,8 +600,8 @@ catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "on an
 [[mutant]]
 id = 'automation: a switch that goes on runs for what was missed while it was off'
 file = 'plugins/automation/src/cron-store.ts'
-find = 'UPDATE crons SET due = ${now}, expressions = NULL'
-replace = 'UPDATE crons SET expressions = NULL'
+find = 'UPDATE crons SET due = ${now}, expressions = ${counted}'
+replace = 'UPDATE crons SET expressions = ${counted}'
 catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "turned on after a week off runs nothing at once, and first runs at the next due time" }
 
 [[mutant]]
@@ -726,7 +726,7 @@ catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "runs 
 [[mutant]]
 id = 'automation: the switch of the crons is not kept'
 file = 'plugins/automation/src/migrations/0001-automation.ts'
-find = 'expressions TEXT,'
+find = 'expressions TEXT NOT NULL,'
 replace = ''
 catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "on and off are kept across restarts: on runs the next minute, off ends timed runs but lets a running execution end" }
 
@@ -756,4 +756,32 @@ id = 'automation: a start without a crons function keeps the old counting'
 file = 'plugins/automation/src/cron-store.ts'
 find = 'AND (${Number(!scheduled)} = 1 OR coalesce(chosen, ${Number(cronsOn)}) = 0)'
 replace = 'AND coalesce(chosen, ${Number(cronsOn)}) = 0'
-catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = 'of an automation with no crons function at a start, and a hanging one while off, end their counting the same way' }
+catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = 'of an automation that had no crons function at a start ends its counting, so that a later start with the crons on runs nothing missed in between' }
+
+[[mutant]]
+id = 'automation: a schedule seen before the crons were turned off and on is counted from when it was turned on'
+file = 'plugins/automation/src/cron-store.ts'
+find = 'const counted = on ? (known ?? noCrons) : noCrons;'
+replace = 'const counted = noCrons;'
+catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "turned on after a week off runs nothing at once, and first runs at the next due time" }
+
+[[mutant]]
+id = 'automation: a first schedule is counted from when it was asked'
+file = 'plugins/automation/src/crons.ts'
+find = 'const seen = before?.key === key ? before.seen : now;'
+replace = 'const seen = before?.key === key ? before.seen : now - 7000;'
+catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "counts its first schedule from when it answers, not from when it was asked" }
+
+[[mutant]]
+id = 'automation: a changed schedule is counted from the moment of an older one'
+file = 'plugins/automation/src/crons.ts'
+find = 'const seen = before?.key === key ? before.seen : now;'
+replace = 'const seen = before === undefined ? now : before.seen;'
+catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "counts a changed expression from the moment the change is seen: nothing missed is run, and the next run is at the new time" }
+
+[[mutant]]
+id = 'automation: a changed schedule whose save failed is counted from the retry'
+file = 'plugins/automation/src/crons.ts'
+find = 'lastGood.set(automation, { key, seen });'
+replace = 'lastGood.delete(automation);'
+catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "counts a changed schedule from when it was seen, also when saving the change failed until after a due time" }

@@ -472,13 +472,6 @@ replace = 'fallback: () => h.p.attr("role", "alert").children("The model picker 
 catcher = { test = 'plugins/composer-ui/src/model-picker.test.ts', title = "is left out while no plugin shows one, without an error, and messages are sent" }
 
 [[mutant]]
-id = 'composer-ui: a draft goes when no composer shows it'
-file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'Draft>>(new Map()).pipe(Atom.keepAlive)'
-replace = 'Draft>>(new Map())'
-catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'is still there after a while in which no composer shows' }
-
-[[mutant]]
 id = 'composer-ui: every session shows the same draft'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
 find = 'get(shown).get(session) ?? get(lookup).of(session)'

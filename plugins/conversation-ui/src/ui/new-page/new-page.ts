@@ -7,9 +7,9 @@ import * as Menu from "effect/ui/kit/Menu";
 import { SessionId } from "@usepico/transcript/api";
 import { Drafts } from "@usepico/ui/client";
 import { type Workspace, WorkspaceId } from "@usepico/workspaces/api";
-import { icon } from "./icons.ts";
+import { icon } from "../icons.ts";
 import styles from "./new-page.module.css";
-import { Workspaces } from "./workspaces.ts";
+import { Workspaces } from "../workspaces.ts";
 
 export class Choose extends Command.Service<Choose>()("pico/conversation-ui/Choose", {
   args: { session: SessionId, workspace: WorkspaceId },

@@ -9,7 +9,8 @@ import { logStore } from "./log/store.ts";
 import { retentionStore } from "./retention/store.ts";
 import { errorLine } from "./label/text.ts";
 import { type AsText, decoded, summary, viewStore } from "./feed/views.ts";
-import { keys, type Wake, wakeKeys } from "./feed/wake.ts";
+import { type Wake, wakeKeys } from "./feed/wake.ts";
+import { cronStore, type Counting } from "./cron-store.ts";
 import automationTables from "./migrations/0001-automation.ts";
 
 export interface Open {
@@ -50,14 +51,6 @@ interface AskedSlot extends StepKey {
 const encoded = (value: Schema.Json) => JSON.stringify(value);
 const some = (rows: ReadonlyArray<unknown>) => rows.length > 0;
 
-export interface Counting {
-  readonly automation: string;
-  readonly from: number;
-  readonly key: string;
-}
-
-export const noCrons = "[]";
-
 export type Atomically = <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A>;
 
 const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
@@ -95,16 +88,13 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
     ({ id, automation, parent }: NewExecution) =>
     (isNew: boolean) =>
       isNew ? wake(wakeKeys.execution({ id, automation, parent })) : Effect.void;
-  const claim = ({ automation, from, key }: Counting, due: number) => sql`
-    UPDATE crons SET due = ${due}
-    WHERE automation = ${automation} AND due = ${from} AND expressions = ${key}
-    RETURNING 1
-  `;
   const atomically: Atomically = (effect) => Effect.orDie(sql.withTransaction(effect));
+  const { claim, ...crons } = cronStore(sql, atomically, wake);
   return {
     ...logStore(sql, atomically, wake),
     ...retentionStore(sql, atomically, wake),
     ...viewStore(sql, atomically, ends),
+    ...crons,
     insert: (execution: NewExecution) =>
       atomically(insert(execution, sql`SELECT 1 WHERE 0`)).pipe(Effect.tap(wakeIfNew(execution))),
     // Records that user uses the child, also one that exists already. An interrupted user starts no child
@@ -139,67 +129,6 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
           return isNew ? ("saved" as const) : ("skipped" as const);
         }),
       ).pipe(Effect.tap((saved) => wakeIfNew(execution)(saved === "saved"))),
-    skipDue: (counting: Counting, due: number) => Effect.orDie(claim(counting, due)),
-    countFor: (
-      automation: string,
-      answered: string,
-      defaultOn: boolean,
-      first: number,
-      now: number,
-    ) =>
-      atomically(
-        Effect.gen(function* () {
-          const [row] = yield* sql<{
-            readonly due: number;
-            readonly expressions: string | null;
-            readonly chosen: number | null;
-          }>`SELECT due, expressions, chosen FROM crons WHERE automation = ${automation}`;
-          const on = row?.chosen == null ? defaultOn : row.chosen === 1;
-          const counted = on ? answered : noCrons;
-          const from = (due: number) => (counted === noCrons ? null : due);
-          if (row === undefined) {
-            yield* sql`INSERT INTO crons (automation, due, expressions) VALUES (${automation}, ${first}, ${counted})`;
-            return from(first);
-          }
-          if (row.expressions === counted) return from(row.due);
-          if (row.expressions === null) {
-            yield* sql`UPDATE crons SET expressions = ${counted} WHERE automation = ${automation}`;
-            return from(row.due);
-          }
-          yield* sql`
-            UPDATE crons SET due = ${now}, expressions = ${counted} WHERE automation = ${automation}
-          `;
-          return null;
-        }),
-      ),
-    setCrons: (automation: string, on: boolean, defaultOn: boolean, now: number) =>
-      atomically(
-        Effect.gen(function* () {
-          const [row] = yield* sql<{ readonly chosen: number | null }>`
-            SELECT chosen FROM crons WHERE automation = ${automation}
-          `;
-          const was = row?.chosen == null ? defaultOn : row.chosen === 1;
-          yield* sql`
-            INSERT INTO crons (automation, due, expressions, chosen)
-            VALUES (${automation}, ${now}, NULL, ${Number(on)})
-            ON CONFLICT (automation) DO UPDATE SET chosen = excluded.chosen
-          `;
-          if (was && !on)
-            yield* sql`UPDATE crons SET expressions = ${noCrons} WHERE automation = ${automation}`;
-          if (!was && on)
-            yield* sql`
-              UPDATE crons SET due = ${now}, expressions = NULL WHERE automation = ${automation}
-            `;
-        }),
-      ).pipe(Effect.tap(() => wake([keys.due]))),
-    chosen: Effect.orDie(
-      Effect.map(
-        sql<{ readonly automation: string; readonly chosen: number }>`
-          SELECT automation, chosen FROM crons WHERE chosen IS NOT NULL
-        `,
-        (rows) => new Map(rows.map((row) => [row.automation, row.chosen === 1])),
-      ),
-    ),
     find: (id: string) =>
       Effect.orDie(
         Effect.map(

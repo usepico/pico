@@ -25,6 +25,10 @@ export default Plugin.define(Plugin.api("acme/automations", {}), {
       {
         description: "Waits for the checks of a pull request.",
         label: ({ repo, pr }) => `${repo}#${pr}`,
+        crons: () =>
+          Effect.succeed([
+            { expression: "0 4 * * *", payload: () => ({ repo: "acme/shop", pr: 1 }) },
+          ]),
       },
     ),
 });

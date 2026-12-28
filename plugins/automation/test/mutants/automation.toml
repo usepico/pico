@@ -402,7 +402,7 @@ catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'fails wh
 
 [[mutant]]
 id = 'automation: a due time pico was off at before the first run is lost'
-file = 'plugins/automation/src/store.ts'
+file = 'plugins/automation/src/cron-store.ts'
 find = 'if (row.expressions === counted) return from(row.due);'
 replace = 'if (row.expressions === counted) return from(now);'
 catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'runs for a due time pico was off at before its first run, once per start' }
@@ -578,49 +578,49 @@ catcher = { test = 'plugins/automation/src/wait.test.ts', title = 'answers NotFo
 
 [[mutant]]
 id = 'automation: a changed expression runs for the time it missed'
-file = 'plugins/automation/src/store.ts'
+file = 'plugins/automation/src/cron-store.ts'
 find = 'UPDATE crons SET due = ${now}, expressions = ${counted}'
 replace = 'UPDATE crons SET expressions = ${counted}'
 catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "counts a changed expression from the moment the change is seen: nothing missed is run, and the next run is at the new time" }
 
 [[mutant]]
 id = 'automation: crons that are off still run'
-file = 'plugins/automation/src/store.ts'
+file = 'plugins/automation/src/cron-store.ts'
 find = 'const counted = on ? answered : noCrons;'
 replace = 'const counted = answered;'
 catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "off by the plugin's default: no timed run, the crons shown with the switch off and no next time, and a start by hand runs" }
 
 [[mutant]]
 id = 'automation: the default of the plugin beats the choice of the user'
-file = 'plugins/automation/src/store.ts'
+file = 'plugins/automation/src/cron-store.ts'
 find = 'const on = row?.chosen == null ? defaultOn : row.chosen === 1;'
 replace = 'const on = defaultOn;'
 catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "on and off are kept across restarts: on runs the next minute, off ends timed runs but lets a running execution end" }
 
 [[mutant]]
 id = 'automation: a switch that goes on runs for what was missed while it was off'
-file = 'plugins/automation/src/store.ts'
+file = 'plugins/automation/src/cron-store.ts'
 find = 'UPDATE crons SET due = ${now}, expressions = NULL'
 replace = 'UPDATE crons SET expressions = NULL'
 catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "turned on after a week off runs nothing at once, and first runs at the next due time" }
 
 [[mutant]]
 id = 'automation: a switch that already holds drops the due time'
-file = 'plugins/automation/src/store.ts'
+file = 'plugins/automation/src/cron-store.ts'
 find = 'if (!was && on)'
 replace = 'if (on)'
 catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "turned off and on again between two answers of the crons function counts from the time it was turned on, and a switch that already holds changes no counting" }
 
 [[mutant]]
 id = 'automation: a switch that goes off keeps counting'
-file = 'plugins/automation/src/store.ts'
+file = 'plugins/automation/src/cron-store.ts'
 find = 'if (was && !on)'
 replace = 'if (false)'
 catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "turned off marks its counting as ended in the database at once" }
 
 [[mutant]]
 id = 'automation: a run begins after its crons turned off'
-file = 'plugins/automation/src/store.ts'
+file = 'plugins/automation/src/cron-store.ts'
 find = 'AND due = ${from} AND expressions = ${key}'
 replace = 'AND due = ${from}'
 catcher = { test = 'plugins/automation/src/crons-switch.test.ts', title = "turned off while the payload of its run is made lets that run not begin" }

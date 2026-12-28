@@ -1092,3 +1092,31 @@ file = 'plugins/composer-ui/src/ui/icons.ts'
 find = 'stop: ["M7.5 7.5h9v9h-9z"],'
 replace = 'stop: ["m5 12 7-7 7 7", "M12 19V5"],'
 catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'replaces Send while a run is open and the field is empty, and turns back to Send with text or an image, or once the run ended' }
+
+[[mutant]]
+id = 'composer-ui: Stopping looks as lively as Stop'
+file = 'plugins/composer-ui/src/ui/composer.module.css'
+find = '''
+.send:disabled,
+.send[aria-disabled="true"] {
+  background: var(--hover);
+'''
+replace = '''
+.send:disabled {
+  background: var(--hover);
+'''
+catcher = { test = 'plugins/ui/desktop/src/stop.large.test.ts', harness = 'vitest-large', title = 'shows Stopping as quiet and not pressable until pico answers the interrupt, and asks once' }
+
+[[mutant]]
+id = 'composer-ui: Stopping has the cursor of a pressable button'
+file = 'plugins/composer-ui/src/ui/composer.module.css'
+find = '''
+.send:disabled,
+.send[aria-disabled="true"] {
+  cursor: not-allowed;
+'''
+replace = '''
+.send:disabled {
+  cursor: not-allowed;
+'''
+catcher = { test = 'plugins/ui/desktop/src/stop.large.test.ts', harness = 'vitest-large', title = 'shows Stopping as quiet and not pressable until pico answers the interrupt, and asks once' }

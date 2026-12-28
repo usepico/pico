@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import { styles } from "@usepico/ui-mobile/shell";
 import { SessionId } from "@usepico/transcript/api";
 import {
   deviceStore,
@@ -462,11 +463,14 @@ describe("a swipe from the left edge", () => {
             of: () => Stream.map(SubscriptionRef.changes(unsaved), (on) => (on ? "unsaved" : null)),
           },
         ];
+        document.head.innerHTML = `<style>${styles}</style>`;
         const phone = yield* show;
         expect(phone.dot()).toBeUndefined();
+        expect(phone.dotDisplay()).toBe("none");
         yield* phone.open(list);
         yield* settled(() => phone.dot() !== undefined);
         expect([phone.title(), phone.dot()]).toStrictEqual(["list", "Unsaved changes"]);
+        expect(phone.dotDisplay()).toBe("block");
         yield* phone.open(item("1"));
         expect([phone.title(), phone.dot()]).toStrictEqual(["item", undefined]);
         phone.button("Back")?.click();
@@ -474,6 +478,7 @@ describe("a swipe from the left edge", () => {
         expect(phone.dot()).toBe("Unsaved changes");
         yield* SubscriptionRef.set(unsaved, false);
         yield* settled(() => phone.dot() === undefined);
+        expect(phone.dotDisplay()).toBe("none");
         phone.button("Back")?.click();
         yield* settled(() => phone.title() === "Sessions");
         expect(phone.dot()).toBeUndefined();

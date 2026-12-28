@@ -355,6 +355,25 @@ describe("the mark of a tab", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "starts as none on a tab id that shows another Feature or other props, and stays none until the new stream speaks",
+    () =>
+      Effect.gen(function* () {
+        running.clear();
+        const { marked, show, list } = yield* tabs;
+        yield* list(owner());
+        yield* show("tab-1", note("1"));
+        yield* mark(1, "unsaved");
+        yield* show("tab-1", board);
+        expect(marked["tab-1"]).toStrictEqual(["unsaved", null, null]);
+        yield* show("tab-1", note("1"));
+        yield* mark(1, "unsaved");
+        yield* show("tab-1", note("2"));
+        expect(marked["tab-1"]?.at(-1)).toBeNull();
+        expect(marked["tab-1"]?.filter((each) => each !== null)).toHaveLength(2);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("runs while the layer of its plugin is held, and not once it has left", () =>
     Effect.gen(function* () {
       running.clear();

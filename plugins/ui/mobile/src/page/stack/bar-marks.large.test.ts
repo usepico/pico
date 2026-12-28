@@ -1,28 +1,37 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Browser, type Page, webkit } from "playwright";
+import { fileURLToPath } from "node:url";
 import { styles } from "../../shell.ts";
 
 let browser: Browser;
 let page: Page;
 
 beforeAll(async () => {
+  const bar = fileURLToPath(new URL("./bar.ts", import.meta.url));
+  const built = await Bun.build({
+    entrypoints: ["/entry.ts"],
+    files: {
+      "/entry.ts": `import { makeBar } from ${JSON.stringify(bar)};
+const bar = makeBar(document.getElementById("bar")!, { back() {}, menu() {}, pair() {} });
+Object.assign(window, { showBar: (title, unsaved) => bar.show([{}, {}], title, unsaved) });`,
+    },
+    target: "browser",
+  });
+  const script = await built.outputs[0]?.text();
   browser = await webkit.launch();
   page = await browser.newPage({ viewport: { width: 390, height: 600 } });
-  await page.setContent(
-    `<style>${styles}</style><header id="bar"><button class="pico-bar-button"></button><h1 class="pico-bar-title"><span class="pico-bar-name"></span><span class="pico-bar-dot"></span></h1><button class="pico-bar-button pico-bar-text">Pair</button></header>`,
-  );
+  await page.setContent(`<style>${styles}</style><header id="bar"></header>`);
+  await page.addScriptTag({ content: script ?? "" });
 }, 120_000);
 afterAll(() => browser.close());
 
 const show = (title: string, unsaved: boolean) =>
   page.evaluate(
-    ([name, marked]) => {
-      const heading = document.querySelector(".pico-bar-title");
-      const text = document.querySelector(".pico-bar-name");
-      if (heading === null || text === null) return;
-      text.textContent = name as string;
-      heading.toggleAttribute("data-unsaved", marked as boolean);
-    },
+    ([name, marked]) =>
+      (window as unknown as { showBar: (title: string, unsaved: boolean) => void }).showBar(
+        name as string,
+        marked as boolean,
+      ),
     [title, unsaved] as const,
   );
 

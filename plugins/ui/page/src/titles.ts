@@ -42,7 +42,6 @@ interface Followed {
   readonly tab: Tab;
   // The plugin and what the tab shows, which one run of a stream is for; null before the first.
   key: string | null | undefined;
-  markKey: string | null | undefined;
   titled: boolean;
 }
 
@@ -71,16 +70,8 @@ export const makeTabTitles = (
         "200 millis",
       );
 
-    const follow = (id: string, entry: Followed) => {
-      if (plugins === undefined) {
-        run(id, waiting(id, entry));
-        return;
-      }
+    const followTitle = (id: string, entry: Followed, owner: LoadedPlugin | undefined) => {
       const { feature, props } = entry.tab;
-      const owner = ownerOf(plugins, feature);
-      const key = owner && `${owner.id} ${identityOf(entry.tab)}`;
-      if (entry.key === key) return;
-      entry.key = key;
       const title = titleOf(owner, feature);
       const name = nameless(feature);
       const tell = (title: string) => {
@@ -109,13 +100,8 @@ export const makeTabTitles = (
       run(id, holding(owner, Effect.andThen(Effect.forkScoped(waiting(id, entry)), titles)));
     };
 
-    const followMark = (id: string, entry: Followed) => {
-      if (plugins === undefined) return;
+    const followMark = (id: string, entry: Followed, owner: LoadedPlugin | undefined) => {
       const { feature, props } = entry.tab;
-      const owner = ownerOf(plugins, feature);
-      const key = owner && `${owner.id} ${identityOf(entry.tab)}`;
-      if (entry.markKey === key) return;
-      entry.markKey = key;
       const of = owner?.marks.find((each) => each.key === `feature/${feature}`)?.of;
       if (owner === undefined || of === undefined) {
         markRun(id, Effect.void);
@@ -134,19 +120,31 @@ export const makeTabTitles = (
       markRun(id, holding(owner, marks));
     };
 
+    const follow = (id: string, entry: Followed) => {
+      if (plugins === undefined) {
+        run(id, waiting(id, entry));
+        return;
+      }
+      const owner = ownerOf(plugins, entry.tab.feature);
+      const key = owner && `${owner.id} ${identityOf(entry.tab)}`;
+      if (entry.key === key) return;
+      entry.key = key;
+      followTitle(id, entry, owner);
+      followMark(id, entry, owner);
+    };
+
     return {
       show: (id: string, tab: Tab, saved = "") => {
         const titled = saved.trim() !== "" && saved !== loading;
-        const entry: Followed = { tab, key: null, markKey: null, titled };
+        const entry: Followed = { tab, key: null, titled };
+        if (tabs.has(id)) mark(id, null);
         tabs.set(id, entry);
         follow(id, entry);
-        followMark(id, entry);
       },
       showPlugins: (list: ReadonlyArray<Plugin>) => {
         plugins = list;
         for (const [id, entry] of tabs) {
           follow(id, entry);
-          followMark(id, entry);
         }
       },
       keepOnly: (live: (id: string) => boolean) => {

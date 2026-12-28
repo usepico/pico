@@ -2305,3 +2305,10 @@ file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'of: (props) => Stream.provideContext(of(props), own),'
 replace = 'of: (props) => of(props),'
 catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "of a loaded plugin reads the window's services, in its titles and in its marks" }
+
+[[mutant]]
+id = "ui page: a tab id that shows something else keeps the mark of what it showed"
+file = 'plugins/ui/page/src/titles.ts'
+find = 'if (tabs.has(id)) mark(id, null);'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "starts as none on a tab id that shows another Feature or other props, and stays none until the new stream speaks" }

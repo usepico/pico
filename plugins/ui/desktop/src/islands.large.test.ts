@@ -257,7 +257,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* opacity(closeSpace, "1");
 
         const tab = tabIn(window, 1, "acme/todo/item").first();
-        const closeTab = tab.locator(".dv-default-tab-action");
+        const closeTab = tab.locator(".dv-default-tab-action .dv-svg");
         yield* promise(() => tab.click());
         yield* promise(() => page.mouse.move(700, 400));
         yield* settled(

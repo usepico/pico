@@ -121,6 +121,10 @@ export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scop
     const title = () => bar.querySelector("h1")?.textContent;
     const dot = () =>
       bar.querySelector('h1[data-unsaved] [role="img"]')?.getAttribute("aria-label");
+    const dotDisplay = () => {
+      const found = bar.querySelector(".pico-bar-dot");
+      return found === null ? undefined : getComputedStyle(found).display;
+    };
     const endSlides = () => {
       for (const slide of slides.splice(0)) slide.end();
     };
@@ -133,6 +137,7 @@ export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scop
       button,
       title,
       dot,
+      dotDisplay,
       endSlides,
       tabs,
       told,

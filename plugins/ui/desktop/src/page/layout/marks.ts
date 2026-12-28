@@ -23,7 +23,6 @@ export const makeMarks = (spaces: () => ReadonlyArray<Space>) => {
       else unsaved.add(id);
       paint(id);
     },
-    paint,
     paintAll: () => unsaved.forEach(paint),
   };
 };

@@ -19,8 +19,7 @@ const button = (label: string, path: string) => {
 };
 
 // The bar over the pages: the menu button and the way to the pairing page on home, a back button on every
-// other page, and the title of the page in view,
-// with a dot after it while the page has unsaved changes.
+// other page, and the title of the page in view, with a dot after it while the page has unsaved changes.
 export const makeBar = (
   header: HTMLElement,
   actions: {

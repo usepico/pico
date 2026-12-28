@@ -80,6 +80,7 @@ export const merge = {
   name: "acme/ci/merge",
   description: "Merges.",
   crons: [],
+  cronsOn: true,
   payload: { type: "object", properties: {} },
 };
 

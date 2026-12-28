@@ -18,6 +18,8 @@ export const Message = UiSchema.TaggedEnum({
   Pointed: { execution: Schema.NullOr(Schema.String) },
   Focused: { execution: Schema.String },
   Moved: { to: Schema.String },
+  SwitchedCrons: { on: Schema.Boolean },
+  CronsSaved: { text: Schema.NullOr(Schema.String) },
 });
 
 export type H = Html.H<typeof Message.Type>;

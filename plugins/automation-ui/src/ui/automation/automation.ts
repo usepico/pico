@@ -13,6 +13,7 @@ import styles from "../automation.module.css";
 import { type Period, ticks } from "../clock.ts";
 import { away, isAway, isConnected } from "../connection.ts";
 import { Executions, Notice, Overviews, Registry } from "../data.ts";
+import { commands, SetCrons } from "./commands.ts";
 import { executionsView } from "./executions.ts";
 import { BarRef, Form, Message, StartRef, type H } from "./message.ts";
 import { StartForm } from "../form/form.ts";
@@ -36,6 +37,8 @@ export const AutomationView = Html.component({
     // The bar the pointer is over or that has the focus, and the one a Tab reaches.
     pointed: Schema.NullOr(Schema.String),
     reach: Schema.NullOr(Schema.String),
+    // Why the last change of the switch for the crons did not go through.
+    cronsFailed: Schema.NullOr(Schema.String),
   }),
   message: Message,
   queries: {
@@ -45,7 +48,15 @@ export const AutomationView = Html.component({
     executions: { query: Executions, args: ({ props }) => ({ automation: props.automation }) },
   },
 }).make({
-  init: () => ({ now: 0, shown: noneShown, form: null, opened: [], pointed: null, reach: null }),
+  init: () => ({
+    now: 0,
+    shown: noneShown,
+    form: null,
+    opened: [],
+    pointed: null,
+    reach: null,
+    cronsFailed: null,
+  }),
   update: {
     Ticked: ($, { now }) => $.evolve({ now }),
     Shown: ($, { shown }) => $.evolve({ shown: () => shown }),
@@ -82,6 +93,13 @@ export const AutomationView = Html.component({
       }),
     Pointed: ($, { execution }) => $.evolve({ pointed: execution }),
     Focused: ($, { execution }) => $.evolve({ pointed: execution, reach: execution }),
+    SwitchedCrons: ($, { on }) =>
+      isConnected($.queries.registry)
+        ? $.evolve({ cronsFailed: () => null }).run(
+            SetCrons.make({ automation: $.props.automation, on }),
+          )
+        : $.model,
+    CronsSaved: ($, { text }) => $.evolve({ cronsFailed: () => text }),
     Moved: ($, { to }) =>
       $.evolve({ reach: to, pointed: to }).run(
         HtmlCommand.focus(BarRef.at(to), () => Component.noop),
@@ -138,7 +156,15 @@ export const AutomationView = Html.component({
                 .children(icon(h, "play"), "Start"),
             ),
         ),
-        Option.isSome(registered) && schedule(h, registered.value.crons, overview, model.now),
+        Option.isSome(registered) &&
+          Option.isSome(overview) &&
+          schedule(h, {
+            automation,
+            overview: overview.value,
+            now: model.now,
+            connected: isConnected(link),
+            failed: model.cronsFailed,
+          }),
         model.form !== null &&
           h.div
             .key("form")
@@ -166,32 +192,60 @@ export const AutomationView = Html.component({
       ),
     );
   },
-});
+}).pipe(commands);
 
-const schedule = (
-  h: H,
-  crons: ReadonlyArray<string>,
-  overview: Option.Option<Overview>,
-  now: number,
-) => {
-  const next = Option.flatMap(overview, ({ next }) => Option.fromNullishOr(next));
-  return h.div.class(styles.meta).children(
-    crons.length === 0
-      ? h.span.children(
+interface Schedule {
+  readonly automation: string;
+  readonly overview: Overview;
+  readonly now: number;
+  readonly connected: boolean;
+  readonly failed: string | null;
+}
+
+const schedule = (h: H, { overview, now, connected, failed }: Schedule) => {
+  const { crons, cronsOn, next } = overview;
+  if (crons !== null && crons.length === 0)
+    return h.div
+      .class(styles.meta)
+      .children(
+        h.span.children(
           icon(h, "zap"),
           "Starts when a session, another automation or you ask for it",
+        ),
+      );
+  return h.div.class(styles.meta).children(
+    crons === null
+      ? h.span.children(
+          icon(h, "clock"),
+          "The schedule could not be read, or is not known yet",
         )
       : [
           h.span.children(
             icon(h, "clock"),
             crons.flatMap((cron, nth) => [nth > 0 && "and", h.code.children(cron)]),
           ),
-          Option.isSome(next) &&
-            h.span.children(
-              "Next ",
-              h.b.children(when(next.value, now)),
-              ` (${until(next.value, now)})`,
-            ),
+          cronsOn && next !== null
+            ? h.span.children(
+                "Next ",
+                h.b.children(when(next, now)),
+                ` (${until(next, now)})`,
+              )
+            : !cronsOn && h.span.children("Scheduled runs are off"),
         ],
+    h.label
+      .class(styles.cronsSwitch)
+      .children(
+        h.input
+          .class(styles.switch)
+          .attrs({
+            type: "checkbox",
+            role: "switch",
+            "aria-disabled": connected ? "false" : "true",
+          })
+          .checked(cronsOn)
+          .on("change", ({ checked }) => Message.SwitchedCrons({ on: checked })),
+        "Scheduled runs",
+      ),
+    failed !== null && h.p.class(styles.alert).attr("role", "alert").children(failed),
   );
 };

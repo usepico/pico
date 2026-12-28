@@ -182,6 +182,81 @@ describe("changes that are not saved yet", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "keep Undo of a setting pressed while the save is out when pico's list of the new value answers first, or after",
+    () =>
+      Effect.gen(function* () {
+        for (const first of ["list", "save"] as const) {
+          globalThis.sessionStorage.clear();
+          const pico = picoDouble([retention]);
+          const saving = pending({ _tag: "Saved" } as const);
+          pico.state.saveAnswer = saving.run;
+          const page = yield* mount(pico);
+          yield* page.type(page.field(retention.key), "30");
+          yield* page.click(page.field("bar:main"));
+          yield* page.click(page.one('button[aria-label^="Undo"]'));
+          if (first === "list") {
+            yield* pico.savedElsewhere({ [retention.key]: 30 });
+            yield* settled();
+            expect(value(page, retention.key)).toBe("90");
+          }
+          saving.held.release();
+          yield* settled();
+          expect(value(page, retention.key)).toBe("90");
+          expect(page.bar()).toBe("1 unsaved change");
+        }
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("keep a value typed back to the old one while the save is out", () =>
+    Effect.gen(function* () {
+      const pico = picoDouble([retention]);
+      const saving = pending({ _tag: "Saved" } as const);
+      pico.state.saveAnswer = saving.run;
+      const page = yield* mount(pico);
+      yield* page.type(page.field(retention.key), "30");
+      yield* page.click(page.field("bar:main"));
+      yield* page.type(page.field(retention.key), "90");
+      yield* pico.savedElsewhere({ [retention.key]: 30 });
+      yield* settled();
+      saving.held.release();
+      yield* settled();
+      expect(value(page, retention.key)).toBe("90");
+      expect(page.bar()).toBe("1 unsaved change");
+    }).pipe(Effect.scoped),
+  );
+
+  const turnedOffAgain = (
+    answer: { readonly _tag: "Switched" } | { readonly _tag: "Refused"; readonly message: string },
+    bar: string,
+  ) =>
+    Effect.gen(function* () {
+      const pico = picoDouble([], plugins);
+      const sent = pending(answer);
+      pico.state.switchAnswer = sent.run;
+      const page = yield* mount(pico, "plugins");
+      yield* page.toggle(switchOf(page, "pico/fold"));
+      yield* page.click(page.field("bar:main"));
+      yield* page.toggle(switchOf(page, "pico/fold"));
+      yield* page.toggle(switchOf(page, "pico/fold"));
+      expect(switchOf(page, "pico/fold")?.checked).toBe(false);
+      sent.held.release();
+      yield* settled();
+      expect(switchOf(page, "pico/fold")?.checked).toBe(false);
+      expect(page.bar()).toBe(bar);
+    }).pipe(Effect.scoped);
+
+  it.effect("keep a plugin turned off again while its save is out", () =>
+    turnedOffAgain({ _tag: "Switched" }, "1 change applies after a restart."),
+  );
+
+  it.effect("keep a plugin turned off again while its save is out, when pico refuses it", () =>
+    turnedOffAgain(
+      { _tag: "Refused", message: "pico.toml is busy" },
+      "Nothing was saved. pico.toml is busy",
+    ),
+  );
+
   it.effect("survive pico.toml that cannot be read for a moment", () =>
     Effect.gen(function* () {
       const pico = picoDouble([], plugins);
@@ -210,7 +285,7 @@ describe("a restart of pico", () => {
         leaveUnsaved({
           drafts: { [retention.key]: { t: "text", text: "7" } },
           chosen: {},
-          restarting: true,
+          restart: "gone",
         });
         const page = yield* open(picoDouble([retention], plugins).layer);
         expect(page.bar()).toBe("pico is back. 1 unsaved change.");
@@ -254,6 +329,43 @@ describe("a restart of pico", () => {
       yield* wait("2 seconds");
       expect(page.bar()).toBe("pico is back.");
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "does not say pico is back while pico.toml cannot be read to tell what still waits",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble([], [waitingFold, models]);
+        const page = yield* mount(pico, "plugins");
+        yield* page.click(page.field("bar:main"));
+        pico.state.plugins = pico.state.plugins.map((one) => ({
+          ...one,
+          enabledAtStart: one.enabled,
+        }));
+        pico.state.unreadable = "line 3";
+        yield* wait("3 seconds");
+        expect(page.bar()).toContain("Restarting");
+        pico.state.unreadable = null;
+        yield* wait("1 second");
+        expect(page.bar()).toBe("pico is back.");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "does not say pico is back after a reload right after Restart, while the old pico still waits, and does once it was seen gone",
+    () =>
+      Effect.gen(function* () {
+        leaveUnsaved({ drafts: {}, chosen: {}, restart: "asked" });
+        const pico = picoDouble([], [waitingFold, models]);
+        const page = yield* open(pico.layer);
+        yield* wait("3 seconds");
+        expect(page.bar()).toContain("Restarting");
+        pico.state.connected = false;
+        yield* wait("2 seconds");
+        pico.state.connected = true;
+        yield* wait("1 second");
+        expect(page.bar()).toBe("pico is back.");
+      }).pipe(Effect.scoped),
   );
 
   it.effect(

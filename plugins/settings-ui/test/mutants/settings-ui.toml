@@ -286,7 +286,7 @@ catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "sen
 [[mutant]]
 id = "settings-ui: a draft whose row is gone stays"
 file = 'plugins/settings-ui/src/ui/transition/settings.ts'
-find = 'if (entry === undefined || !fits(entry.control, draft)) return false;'
+find = 'if (entry === undefined) return false;'
 replace = ''
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "keeps unsaved changes in the window's session storage across a reopened page" }
 
@@ -403,7 +403,7 @@ catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "list
 [[mutant]]
 id = "settings-ui: a restart kept in the window is forgotten"
 file = 'plugins/settings-ui/src/ui/state.ts'
-find = 'restart: stored.restarting ? "restarting" : "none",'
+find = 'restart: stored.restart === "none" ? "none" : "restarting",'
 replace = 'restart: "none",'
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "says that pico is back after a reload during a restart, once pico answers" }
 
@@ -471,11 +471,11 @@ replace = 'false'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "of a row that read as the saved value stop being a change once another device saves a new value, and one typed on the way is left alone" }
 
 [[mutant]]
-id = "settings-ui: a flip is compared with pico.toml, not with the save in flight"
+id = "settings-ui: a flip back to what pico.toml has drops the choice while its save is out"
 file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
-find = 'on === baselineOf(model, one) ?'
-replace = 'on === one.enabled ?'
-catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "keep the last choice of a plugin flipped again while its save is out" }
+find = 'on === one.enabled && !Object.hasOwn(model.sentPlugins, pkg)'
+replace = 'on === one.enabled'
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "keep a plugin turned off again while its save is out, when pico refuses it" }
 
 [[mutant]]
 id = "settings-ui: a flip ends the save in flight"
@@ -558,7 +558,7 @@ catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "stops say
 [[mutant]]
 id = "settings-ui: a restart that applied its changes is not back"
 file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
-find = 'model.sawDown || pendingRestarts(model) === 0'
+find = 'model.sawDown || (known && pendingRestarts(model) === 0)'
 replace = 'model.sawDown'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "is back once what waited for it is applied, also when no poll saw pico gone" }
 
@@ -668,3 +668,70 @@ file = 'plugins/settings-ui/src/ui/supplied.ts'
 find = 'Option.getOrElse(AsyncResult.value(result), (): Supplied => ({}));'
 replace = '(Option.void, {} as Supplied);'
 catcher = { test = 'plugins/settings-ui/src/controls.test.ts', title = "draws the type, also nullable and in a list, by the plugin's Feature and saves what it reports, while an enum and a list of strings keep their own controls and a struct the JSON field" }
+
+[[mutant]]
+id = "settings-ui: an unreadable pico.toml counts as nothing waiting"
+file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
+find = 'model.sawDown || (known && pendingRestarts(model) === 0)'
+replace = 'model.sawDown || pendingRestarts(model) === 0'
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "does not say pico is back while pico.toml cannot be read to tell what still waits" }
+
+[[mutant]]
+id = "settings-ui: a reload right after Restart has seen pico go"
+file = 'plugins/settings-ui/src/ui/state.ts'
+find = 'sawDown: stored.restart === "gone",'
+replace = 'sawDown: stored.restart !== "none",'
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "does not say pico is back after a reload right after Restart, while the old pico still waits, and does once it was seen gone" }
+
+[[mutant]]
+id = "settings-ui: a pico seen gone is not kept for a reload"
+file = 'plugins/settings-ui/src/ui/commit.ts'
+find = 'model.sawDown ? "gone" : "asked"'
+replace = '"asked"'
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "does not say pico is back after a reload right after Restart, while the old pico still waits, and does once it was seen gone" }
+
+[[mutant]]
+id = "settings-ui: the draft of a key being saved goes with a list that has the new value"
+file = 'plugins/settings-ui/src/ui/transition/settings.ts'
+find = 'if (supplied === null || Object.hasOwn(model.sent, key)) return true;'
+replace = 'if (supplied === null) return true;'
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "keep Undo of a setting pressed while the save is out when pico's list of the new value answers first, or after" }
+
+[[mutant]]
+id = "settings-ui: a draft is judged by its control before the controls are known"
+file = 'plugins/settings-ui/src/ui/transition/settings.ts'
+find = 'if (supplied === null || Object.hasOwn(model.sent, key)) return true;'
+replace = 'if (Object.hasOwn(model.sent, key)) return true;'
+catcher = { test = 'plugins/settings-ui/src/controls.test.ts', title = "keeps a change typed through the plugin's Feature across a reload" }
+
+[[mutant]]
+id = "settings-ui: a touch on a row's Undo or Reset below its middle lands on the hint"
+file = 'plugins/settings-ui/src/ui/settings.module.css'
+find = '''.old,
+  .text {
+    position: relative;
+    z-index: 1;
+  }'''
+replace = '''.old,
+  .text {
+    position: relative;
+  }'''
+catcher = { test = 'plugins/ui/desktop/src/settings-ui-touch.large.test.ts', harness = 'vitest-large', title = "takes a touch on every control of both pages at its middle, 21 px above and 21 px below it, and shows the whole old value of a row" }
+
+[[mutant]]
+id = "settings-ui: the old value of a row is cut on a phone"
+file = 'plugins/settings-ui/src/ui/settings.module.css'
+find = '''.old svg {
+    display: none;
+  }'''
+replace = '''.old svg {
+    display: inline;
+  }'''
+catcher = { test = 'plugins/ui/desktop/src/settings-ui-touch.large.test.ts', harness = 'vitest-large', title = "takes a touch on every control of both pages at its middle, 21 px above and 21 px below it, and shows the whole old value of a row" }
+
+[[mutant]]
+id = "settings-ui: a focused row stays under the search"
+file = 'plugins/settings-ui/src/ui/data.ts'
+find = 'found.closest("[data-setting]")?.scrollIntoView({ block: "nearest" });'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/settings-ui-touch.large.test.ts', harness = 'vitest-large', title = "takes a touch on every control of both pages at its middle, 21 px above and 21 px below it, and shows the whole old value of a row" }

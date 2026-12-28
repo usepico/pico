@@ -127,10 +127,10 @@ it("sends the names of a dict as they are, so that saving a value does not renam
     valueOf(dict, {
       t: "dict",
       items: [
-        ...(same as { items: ReadonlyArray<never> }).items,
+        ...(same.t === "dict" ? same.items : []),
         { id: 5, name: "ci", draft: { t: "text", text: "1" } },
       ],
-    } as never),
+    }),
   ).toStrictEqual({ " ci ": 2, "a b": 1, ci: 1 });
 });
 

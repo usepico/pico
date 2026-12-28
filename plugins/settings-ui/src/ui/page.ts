@@ -9,11 +9,11 @@ import { barView } from "./bar-view.ts";
 import { commandsOver, kept, poll, rows, Wait } from "./data.ts";
 import { draftFor } from "./derive.ts";
 import { Message } from "./state.ts";
-import { ControlMap, controls, type Supplied, suppliedOf } from "./supplied.ts";
+import { ControlMap, controls, knownSuppliedOf, type Supplied, suppliedOf } from "./supplied.ts";
 import type { Outcome } from "./model/bar.ts";
 import { added, afterEdit, draftOf, itemEdited, removed, renamed } from "./model/draft.ts";
 import { load } from "./model/stored.ts";
-import { focus, put, unsavedOf } from "./commit.ts";
+import { focus, keptBy, put } from "./commit.ts";
 import { pluginsPane } from "./plugins-view.ts";
 import { settingsPane } from "./settings-view.ts";
 import styles from "./settings.module.css";
@@ -54,29 +54,11 @@ const viewOver = (link: Daemon["Service"]) => {
         return back ? put($, model).run(Wait.make({ what: "back" })) : put($, model);
       },
       Kept: ($) => {
-        const stored = load();
-        const model = $.model;
-        const restarting = stored.restarting && model.restart === "none";
-        if (
-          !restarting &&
-          JSON.stringify(unsavedOf(model)) ===
-            JSON.stringify({ drafts: stored.drafts, chosen: stored.chosen })
-        )
-          return model;
-        return $.set({
-          ...model,
-          drafts: stored.drafts,
-          chosen: stored.chosen,
-          problems: Object.fromEntries(
-            Object.entries(model.problems).filter(([key]) => Object.hasOwn(stored.drafts, key)),
-          ),
-          restart: restarting ? "restarting" : model.restart,
-          sawDown: restarting ? false : model.sawDown,
-          waited: restarting ? 0 : model.waited,
-        });
+        const next = keptBy($.model, load());
+        return next === $.model ? next : $.set(next);
       },
       Listed: ($, { rows: fresh }) =>
-        put($, listed($.model, fresh, suppliedOf($.queries.controls))),
+        put($, listed($.model, fresh, knownSuppliedOf($.queries.controls))),
       ListFailed: ($, { text }) =>
         $.model.rows._tag === "Listed"
           ? $.model

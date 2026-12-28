@@ -120,9 +120,8 @@ export const initial = (): Model => {
     outcome: { settings: { _tag: "None" }, plugins: { _tag: "None" } },
     sent: {},
     sentPlugins: {},
-    restart: stored.restarting ? "restarting" : "none",
-    // A window that reloads because pico restarted has seen it go.
-    sawDown: stored.restarting,
+    restart: stored.restart === "none" ? "none" : "restarting",
+    sawDown: stored.restart === "gone",
     waited: 0,
     review: false,
   };

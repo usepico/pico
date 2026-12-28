@@ -2,18 +2,18 @@ import * as Schema from "effect/Schema";
 import { Draft } from "./draft.ts";
 
 // What a window keeps in its sessionStorage, which a reload and a closed tab leave and a closed window
-// takes: the changes not saved yet on both pages, and whether a restart of pico was asked for. Every
-// Settings tab of the window reads and writes this one record.
+// takes: the changes not saved yet on both pages, and how far a restart of pico has come: asked for, or
+// asked for and seen gone. Every Settings tab of the window reads and writes this one record.
 export const Stored = Schema.Struct({
   drafts: Schema.Record(Schema.String, Draft),
   chosen: Schema.Record(Schema.String, Schema.Boolean),
-  restarting: Schema.Boolean,
+  restart: Schema.Literals(["none", "asked", "gone"]),
 });
 export type Stored = typeof Stored.Type;
 
 export type Unsaved = Pick<Stored, "drafts" | "chosen">;
 
-const empty: Stored = { drafts: {}, chosen: {}, restarting: false };
+const empty: Stored = { drafts: {}, chosen: {}, restart: "none" };
 
 const storageKey = "pico/settings-ui/unsaved";
 
@@ -46,7 +46,7 @@ const write = (stored: Stored): void => {
   const isEmpty =
     Object.keys(stored.drafts).length === 0 &&
     Object.keys(stored.chosen).length === 0 &&
-    !stored.restarting;
+    stored.restart === "none";
   try {
     const before = store.getItem(storageKey);
     if (isEmpty) store.removeItem(storageKey);
@@ -60,4 +60,4 @@ const write = (stored: Stored): void => {
 
 export const keep = (unsaved: Unsaved): void => write({ ...load(), ...unsaved });
 
-export const keepRestarting = (restarting: boolean): void => write({ ...load(), restarting });
+export const keepRestart = (restart: Stored["restart"]): void => write({ ...load(), restart });

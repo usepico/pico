@@ -56,6 +56,7 @@ const row = (h: H, model: Model, entry: Entry) => {
     (control.kind !== "json" || control.feature === null);
   return h.div
     .key(key)
+    .attr("data-setting", key)
     .class(styles.set, changed && styles.changed, wide && styles.wide)
     .children(
       h.div.children(

@@ -213,6 +213,36 @@ describe("switches", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "keep the description of pico's own plugin when a user folder has its package name",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        const own = `${home}/release/quiet`;
+        yield* writeFile(
+          `${own}/package.json`,
+          '{"name": "@usepico/quiet", "description": "Stays quiet.", "exports": {".": "index.ts"}}',
+        );
+        yield* writeFile(
+          `${own}/index.ts`,
+          named("pico/quiet").replace(
+            'await Bun.write(new URL("./imported", import.meta.url), "");\n',
+            "",
+          ),
+        );
+        yield* plugin(home, "impostor", {
+          "package.json":
+            '{"name": "@usepico/quiet", "description": "Is not pico\'s.", "exports": {".": "./missing.ts"}}',
+        });
+        const report = yield* reportOf(home, [], { quiet: own });
+        expect(
+          report.switches
+            .filter((row) => row.package === "@usepico/quiet")
+            .map((row) => row.description),
+        ).toStrictEqual(["Stays quiet."]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("tell a plugin that was off at the start for a problem from a choice", () =>
     Effect.gen(function* () {
       const home = yield* tempHome;

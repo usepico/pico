@@ -107,6 +107,8 @@ export const picoDouble = (
     restarts: 0,
     calls: new Map<string, number>(),
     unreadable: null as string | null,
+    // How long the plugins' hook handlers take to be known to the page, so that the rows are listed first.
+    controlsDelay: null as Duration.Input | null,
     // What save answers: the default saves what it is given.
     saveAnswer: (): Effect.Effect<
       { _tag: "Saved" } | { _tag: "Refused"; problems: ReadonlyArray<Problem> },
@@ -120,6 +122,9 @@ export const picoDouble = (
   };
   const watchers = new Set<Queue.Queue<Schema.Json>>();
   const values = () => Object.fromEntries(state.settings.map((each) => [each.key, each.value]));
+  const tellOfSaves = Effect.forEach(watchers, (queue) => Queue.offer(queue, values()), {
+    discard: true,
+  });
   const daemon = Layer.succeed(
     Daemon,
     Daemon.of({
@@ -178,7 +183,7 @@ export const picoDouble = (
                         ? { ...each, value: each.default }
                         : each,
                   );
-                }),
+                }).pipe(Effect.andThen(answer._tag === "Saved" ? tellOfSaves : Effect.void)),
               );
             }
             default:
@@ -202,9 +207,6 @@ export const picoDouble = (
         )) as never,
     }),
   );
-  const tellOfSaves = Effect.forEach(watchers, (queue) => Queue.offer(queue, values()), {
-    discard: true,
-  });
   return {
     state,
     // Another device saved these values: the double changes them and tells every watcher.
@@ -231,7 +233,15 @@ export const picoDouble = (
                   hooks.map((handler) => ({ ...handler, plugin: api.name })),
                 ),
               }),
-              (loaded) => ({ changes: SubscriptionRef.changes(loaded) }),
+              (loaded) => ({
+                changes: SubscriptionRef.changes(loaded).pipe(
+                  Stream.mapEffect((contributions) =>
+                    state.controlsDelay === null
+                      ? Effect.succeed(contributions)
+                      : Effect.as(Effect.sleep(state.controlsDelay), contributions),
+                  ),
+                ),
+              }),
             ),
           ),
           noEntries,

@@ -6,7 +6,7 @@ import * as Html from "effect/ui/html/Html";
 import * as UiSchema from "effect/ui/UiSchema";
 import { Control, ControlEvent, SettingsUi } from "@usepico/settings-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
-import { leaveUnsaved, open, picoDouble, setting } from "../test/settings-ui.ts";
+import { leaveUnsaved, open, picoDouble, setting, wait } from "../test/settings-ui.ts";
 
 const Color = Schema.String.annotate({ identifier: "acme/notes/Color" });
 const Level = Schema.Literals(["low", "high"]).annotate({ identifier: "acme/notes/Level" });
@@ -85,6 +85,22 @@ describe("a control a plugin supplies for a named type", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("keeps a change typed through the plugin's Feature across a reload", () =>
+    Effect.gen(function* () {
+      const color = colors.slice(2, 3);
+      const supply = () => [supplier("acme/notes-color-ui", "acme/notes/Color")];
+      const first = yield* open(picoDouble(color, [], supply()).layer);
+      yield* first.click(first.one("[data-color] button"));
+      expect(first.bar()).toBe("1 unsaved change");
+      const slow = picoDouble(color, [], supply());
+      slow.state.controlsDelay = "1 second";
+      const reloaded = yield* open(slow.layer);
+      yield* wait("3 seconds");
+      expect(reloaded.bar()).toBe("1 unsaved change");
+      expect(reloaded.one("[data-color]")?.getAttribute("data-color")).toBe('"#f00"');
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "gives a named struct the JSON field while no plugin supplies it, and saves what is typed",
     () =>
@@ -116,7 +132,7 @@ describe("a control a plugin supplies for a named type", () => {
         leaveUnsaved({
           drafts: { "acme/notes/color": { t: "text", text: "red" } },
           chosen: {},
-          restarting: false,
+          restart: "none",
         });
         const other = yield* open(picoDouble(colors.slice(0, 1)).layer);
         expect((other.field("acme/notes/color") as HTMLTextAreaElement).value).toBe('"#00f"');

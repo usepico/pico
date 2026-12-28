@@ -325,7 +325,7 @@ describe("the Settings page", () => {
     Effect.gen(function* () {
       globalThis.sessionStorage.setItem(
         "pico/settings-ui/unsaved",
-        '{"drafts":{},"chosen":{},"restarting":true}',
+        '{"drafts":{},"chosen":{},"restart":"gone"}',
       );
       const page = yield* open(picoDouble(all).layer);
       expect(page.bar()).toBe("pico is back.");

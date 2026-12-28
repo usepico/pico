@@ -15,6 +15,10 @@ const daemon = Plugin.define(DaemonApi, {
     Effect.succeed({
       restart: { run: () => Effect.succeed({ _tag: "Restarting" as const }) },
       plugins: { run: () => Effect.succeed({ page: "0123456789ab", plugins: [] }) },
+      page: { run: () => Effect.succeed({ id: "0123456789ab", files: [] }) },
+      "page-file": {
+        run: () => Effect.succeed({ _tag: "Refused" as const, reason: "no such page" as const }),
+      },
       switch: { run: () => Effect.succeed({ _tag: "Switched" as const }) },
       switches: { run: () => Effect.succeed({ _tag: "Switches" as const, plugins: [] }) },
     }),

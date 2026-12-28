@@ -144,8 +144,9 @@ export const commandsOver = (link: Link) => ({
 
 const focusable = "input, select, textarea, button, [tabindex]";
 
-// The element of this page that carries data-field with this name, or what is focusable inside it. Looks for
-// a moment, because the update that asks for the focus may still be drawing the field.
+// The element of this page that carries data-field with this name, or what is focusable inside it, with its row
+// scrolled clear of the search above and the bar below. Looks for a moment, because the update that asks for
+// the focus may still be drawing the field.
 export const Focus = Command.make(
   "pico/settings-ui/Focus",
   { args: { root: Schema.String, field: Schema.String } },
@@ -162,7 +163,9 @@ export const Focus = Command.make(
           const target = found.matches(focusable)
             ? found
             : (found.querySelector(focusable) ?? found);
-          (target as HTMLElement).focus();
+          (target as HTMLElement).focus({ preventScroll: true });
+          found.closest("[data-setting]")?.scrollIntoView({ block: "nearest" });
+          target.scrollIntoView({ block: "nearest" });
           return Component.noop;
         }
         yield* Effect.sleep("16 millis");

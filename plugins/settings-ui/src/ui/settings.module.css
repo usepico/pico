@@ -673,6 +673,12 @@ textarea.input {
     min-height: 24px;
   }
 
+  .old,
+  .text {
+    position: relative;
+    z-index: 1;
+  }
+
   .set {
     padding-block: 10px;
   }
@@ -692,6 +698,21 @@ textarea.input {
   .plug {
     margin-inline: -10px;
     padding-inline: 10px;
+  }
+
+  .old {
+    flex: none;
+    gap: 0;
+    padding-inline: 4px;
+  }
+
+  .old svg {
+    display: none;
+  }
+
+  .old s {
+    flex: none;
+    max-width: 12ch;
   }
 
   .set {

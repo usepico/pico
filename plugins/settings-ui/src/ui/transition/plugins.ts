@@ -56,8 +56,10 @@ export const polled = (
       return { model: { ...model, restart: "none", waited: 0 }, back: false };
     return { model: { ...model, sawDown: true, waited }, back: false };
   }
-  // A restart that applied what waited for it has no change left that waits.
-  if (model.sawDown || pendingRestarts(model) === 0)
+  // A restart that applied what waited for it has no change left that waits, which is known only while pico.toml
+  // and the settings are both listed.
+  const known = model.plugins._tag === "Listed" && model.rows._tag === "Listed";
+  if (model.sawDown || (known && pendingRestarts(model) === 0))
     return { model: { ...model, restart: "back", sawDown: false, waited: 0 }, back: true };
   if (waited >= giveUpUnseen)
     return {
@@ -75,18 +77,15 @@ export const polled = (
   return { model: { ...model, waited }, back: false };
 };
 
-// What the plugin will be in pico.toml once the save in flight is answered, or is now when none is.
-const baselineOf = (model: Model, one: { readonly package: string; readonly enabled: boolean }) =>
-  Object.hasOwn(model.sentPlugins, one.package)
-    ? model.sentPlugins[one.package] === true
-    : one.enabled;
-
-// The user's choice for a plugin. A choice that is the baseline is no change; a save in flight stays in flight.
+// The user's choice for a plugin. A choice that is what pico.toml has is no change, except while the plugin's
+// save is in flight: the choice stays, so that it is there when the answer comes, or when pico refuses.
 export const chose = (model: Model, pkg: string, on: boolean): Model | null => {
   const one = switchesOf(model).find((each) => each.package === pkg);
   if (one === undefined) return null;
   const chosen =
-    on === baselineOf(model, one) ? without(model.chosen, pkg) : { ...model.chosen, [pkg]: on };
+    on === one.enabled && !Object.hasOwn(model.sentPlugins, pkg)
+      ? without(model.chosen, pkg)
+      : { ...model.chosen, [pkg]: on };
   return { ...model, chosen, outcome: calm(model.outcome, "plugins") };
 };
 

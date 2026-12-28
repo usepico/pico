@@ -125,3 +125,17 @@ file = 'plugins/session-tools/src/index.ts'
 find = '        (groups) => Effect.succeed([...groups, sessionsGroup]),'
 replace = '        (groups) => Effect.succeed(groups),'
 catcher = { test = 'plugins/session-tools/src/off.test.ts', title = "are in the model's request once each, and the child gets the sub-agent part" }
+
+[[mutant]]
+id = 'session-tools: an unknown profile is not answered with the known names'
+file = 'plugins/session-tools/src/model-text.ts'
+find = '      : `No profile is named ${profile}. Known profiles: ${known.join(", ")}.`,'
+replace = '      : `No profile is named ${profile}.`,'
+catcher = { test = 'plugins/session-tools/src/spawn.test.ts', title = "is refused for an unknown profile with the known names, a missing directory and a profile while pico/profiles is off, with the text the model reads, and nothing is created" }
+
+[[mutant]]
+id = 'session-tools: the model is not told to leave out the model'
+file = 'plugins/session-tools/src/model-text.ts'
+find = '    "model is for when the user asks for another model for the child; leave it out otherwise and the child gets yours.",'
+replace = ''
+catcher = { test = 'plugins/session-tools/src/schema.test.ts', title = "tells the model the parameters it can give, with title required and model left out unless the user asks" }

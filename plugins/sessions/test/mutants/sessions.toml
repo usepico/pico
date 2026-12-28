@@ -51,14 +51,14 @@ id = 'sessions: a relative cwd is taken'
 file = 'plugins/sessions/src/cwd.ts'
 find = '    if (!path.isAbsolute(cwd)) return false;'
 replace = ''
-catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'answers NotYourChild, with data and no text, for a session that is not a child, one that is a child of another session, and an id that is no ULID, and starts no job' }
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers CwdNotFound before it runs the hook or creates anything" }
 
 [[mutant]]
 id = 'sessions: a file is taken as cwd'
 file = 'plugins/sessions/src/cwd.ts'
 find = '      Effect.map(({ type }) => type === "Directory"),'
 replace = '      Effect.map(() => true),'
-catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'answers NotYourChild, with data and no text, for a session that is not a child, one that is a child of another session, and an id that is no ULID, and starts no job' }
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers CwdNotFound before it runs the hook or creates anything" }
 
 [[mutant]]
 id = "sessions: a prompt's input id is fresh, not its job's"

@@ -138,7 +138,7 @@ describe("a draft in the session tree", () => {
       yield* drafts.begin(s2, demo.id);
       yield* drafts.update(s2, typed(`${"a long name ".repeat(20)}ends\nlater`));
       yield* settled(() => element.querySelectorAll("nav li").length === 2);
-      expect(element.querySelector("nav li button")?.getAttribute("title")).toBe(
+      expect(element.querySelector("nav li > div > button")?.getAttribute("title")).toBe(
         `${"a long name ".repeat(20)}ends\n${s2}`,
       );
     }).pipe(Effect.scoped),
@@ -436,7 +436,7 @@ describe("a draft in the session tree", () => {
         yield* settled(() => status() === "");
         expect(status()).toBe("");
         yield* discard;
-        click(element, "nav li button");
+        click(element, "nav li > div > button");
         yield* settled(() => status() === "");
         expect(status()).toBe("");
       }).pipe(Effect.scoped),
@@ -516,7 +516,7 @@ describe("New in the session tree", () => {
         yield* drafts.begin(s2, demo.id);
         yield* drafts.update(s2, typed("hello"));
         yield* settled(() => treeOf(element)[0]?.length === 3);
-        for (const selector of ["nav > button", "nav li button"]) {
+        for (const selector of ["nav > button", "nav li > div > button"]) {
           opened.length = 0;
           send(element, selector, "click", { ctrlKey: true });
           yield* idle;

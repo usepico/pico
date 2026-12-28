@@ -13,15 +13,16 @@ import { type Workspace, WorkspacesApi } from "@usepico/workspaces/api";
 import { SessionTree, WorkspacesUi } from "./api.ts";
 import { conversationOf, discardLeft, hasWorkspace, newSession } from "./new-session.ts";
 import { type SessionLists, statesAsMarks } from "./tree.ts";
+import { archivedIds } from "./ui/archived.ts";
 import { draftRows, Lists } from "./ui/draft-rows.ts";
+import { editWorkspace } from "./ui/edit-workspace.ts";
+import { isMissing, menuCommands } from "./ui/menu-commands.ts";
 import { commands, current, discarded } from "./ui/commands.ts";
 import { type Marked, Marks } from "./ui/marks.ts";
 import { Tree } from "./ui/tree.ts";
 
 const failedText = (failed: DaemonFailed) =>
   failed._tag === "Failed" ? failed.message : failed.reason;
-
-const isMissing = (failed: DaemonFailed) => failed._tag === "Failed" && failed.invalid === true;
 
 const orWhenMissing =
   <B, E extends DaemonFailed>(fallback: () => Stream.Stream<B, DaemonFailed>) =>
@@ -86,8 +87,8 @@ const lists = Lists.toLayer(
 );
 
 // pico/unread gives the marks. Without it the tree marks only the sessions that wait for the user or run,
-// from pico/loop/states, which it does not read while pico/unread is on, as it sends every session at each
-// change. Any other failure leaves the tree without marks. A subscription ends at its first failure, so after
+// from pico/loop/states, which it reads for marks only then, as it sends every session at each change. Any
+// other failure leaves the tree without marks. A subscription ends at its first failure, so after
 // one the list of sessions, which comes anew at each connection, asks again.
 const marks = Marks.toLayer(
   Daemon.useSync((daemon) => () => {
@@ -137,12 +138,14 @@ const openers = Stream.unwrap(
 export default UiPlugin.define(WorkspacesUi, {
   features: SessionTree.toLayer(Tree).pipe(
     Layer.provide([
-      Layer.provideMerge(Layer.merge(draftRows, commands), lists),
+      Layer.provideMerge(Layer.mergeAll(draftRows, commands, menuCommands), lists),
       marks,
+      archivedIds,
       discarded,
       current,
     ]),
     Layer.merge(Layer.effectDiscard(Effect.forkScoped(discardLeft))),
+    Layer.merge(editWorkspace),
   ),
   openers,
   sidebars: [SessionTree],

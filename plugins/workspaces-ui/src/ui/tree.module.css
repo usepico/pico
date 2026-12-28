@@ -71,6 +71,16 @@
   margin-top: 14px;
 }
 
+.groups [data-menu-context]:focus-visible {
+  border-radius: 8px;
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+[data-popup-open] > .heading {
+  background: var(--hover);
+}
+
 .heading {
   display: flex;
   align-items: center;
@@ -126,7 +136,8 @@
     color 0.14s;
 }
 
-.session:hover {
+.session:hover,
+[data-popup-open] > .session {
   background: var(--hover);
 }
 
@@ -365,5 +376,82 @@
   .session,
   .discard {
     transition: none;
+  }
+}
+
+.positioner {
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: none;
+}
+
+.menu {
+  box-sizing: border-box;
+  min-width: 190px;
+  max-width: calc(100vw - 24px);
+  max-height: var(--available-height, 100vh);
+  padding: 5px;
+  overflow: auto;
+  border: 0;
+  border-radius: 12px;
+  outline: 0;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
+    0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 9px;
+  overflow: hidden;
+  border-radius: 7px;
+  outline: 0;
+  cursor: default;
+}
+
+.item[data-highlighted] {
+  background: var(--hover);
+}
+
+.item:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.item .icon {
+  color: var(--text2);
+}
+
+.itemLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.separator {
+  height: 1px;
+  margin: 5px 9px;
+  background: var(--border);
+}
+
+@media (pointer: coarse) {
+  .item {
+    height: 44px;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .menu {
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
+      0 18px 48px -10px var(--sidebar);
   }
 }

@@ -67,9 +67,7 @@ export const headingsSeen = ({ page }: Window) =>
       page.evaluate(() => {
         const seen = new Set<string>();
         const record = () => {
-          for (const heading of document.querySelectorAll(
-            'nav[aria-label="Sessions"] section > h2',
-          ))
+          for (const heading of document.querySelectorAll('nav[aria-label="Sessions"] section h2'))
             seen.add(heading.textContent);
         };
         new MutationObserver(record).observe(document.body, {

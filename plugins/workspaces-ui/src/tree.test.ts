@@ -37,7 +37,7 @@ const oneSession = Effect.gen(function* () {
   yield* daemon.set.members(demo.id, [s0]);
   yield* daemon.set.titles([titled(s0)]);
   const element = yield* show(daemon.layer);
-  yield* settled(() => element.querySelector("nav li button") !== null);
+  yield* settled(() => element.querySelector("nav li > div > button") !== null);
   return { opened: daemon.opened, element };
 });
 
@@ -132,7 +132,7 @@ describe("the session tree", () => {
   it.effect("shows a session by its title, with the whole title and the id in the tooltip", () =>
     Effect.gen(function* () {
       const { element } = yield* oneSession;
-      const row = element.querySelector("nav li button");
+      const row = element.querySelector("nav li > div > button");
       expect([row?.textContent, row?.getAttribute("title")]).toStrictEqual([
         "Title 0",
         `Title 0\n${s0}`,
@@ -152,7 +152,7 @@ describe("the session tree", () => {
         const element = yield* show(daemon.layer);
         yield* settled(() => treeOf(element).length > 0);
         const current = () =>
-          [...element.querySelectorAll('nav li > button[aria-current="true"]')].map(
+          [...element.querySelectorAll('nav li > div > button[aria-current="true"]')].map(
             (row) => row.textContent,
           );
         const tab = (session: typeof s1) => ({ ...conversation, props: { session } });
@@ -186,7 +186,7 @@ describe("the session tree", () => {
   it.effect("opens a clicked session's conversation in the place of the last one shown", () =>
     Effect.gen(function* () {
       const { opened, element } = yield* oneSession;
-      click(element, "nav li button");
+      click(element, "nav li > div > button");
       yield* settled(() => opened.length > 0);
       expect(opened).toStrictEqual([inPlace]);
     }).pipe(Effect.scoped),
@@ -201,7 +201,7 @@ describe("the session tree", () => {
           Effect.gen(function* () {
             yield* platform(name);
             opened.length = 0;
-            send(element, "nav li button", "click", keys);
+            send(element, "nav li > div > button", "click", keys);
             yield* settled(() => opened.length > 0);
             return [...opened];
           }).pipe(Effect.scoped);
@@ -222,7 +222,7 @@ describe("the session tree", () => {
         yield* platform("MacIntel");
         const { opened, element } = yield* oneSession;
         const press = (key: string, keys: { ctrlKey?: boolean; metaKey?: boolean }) =>
-          send(element, "nav li button", "keydown", { key, ...keys });
+          send(element, "nav li > div > button", "keydown", { key, ...keys });
         expect(press("Enter", {})).toBe("left to the browser");
         expect(press("Enter", { ctrlKey: true })).toBe("left to the browser");
         expect(press("c", { metaKey: true })).toBe("left to the browser");
@@ -365,7 +365,7 @@ describe("the marks of the session tree", () => {
           { name: "Title 5", mark: null, drawn: false },
           { name: "Title 6", mark: null, drawn: false },
         ]);
-        expect(element.querySelector("li > button > span:last-child")?.textContent).toBe(
+        expect(element.querySelector("li > div > button > span:last-child")?.textContent).toBe(
           "Needs you",
         );
       }).pipe(Effect.scoped),
@@ -417,7 +417,7 @@ describe("the marks of the session tree", () => {
   );
 
   it.effect(
-    "does not read pico/loop/states while pico/unread is on, and subscribes to nothing again for a change of marks",
+    "reads pico/loop/states only for the archived sessions while pico/unread is on, and subscribes to nothing again for a change of marks",
     () =>
       Effect.gen(function* () {
         const daemon = yield* marked;
@@ -429,7 +429,7 @@ describe("the marks of the session tree", () => {
         yield* settled(() => marksOf(element)[4]?.mark === "unread");
         expect(marksOf(element)[4]?.mark).toBe("unread");
         expect(daemon.subscribed).toStrictEqual(before);
-        expect(before).not.toContain("pico/loop/states");
+        expect(before.filter((name) => name === "pico/loop/states")).toHaveLength(1);
       }).pipe(Effect.scoped),
   );
 
@@ -439,11 +439,11 @@ describe("the marks of the session tree", () => {
       const element = yield* show(daemon.layer);
       yield* settled(() => marksOf(element)[3]?.mark === "unread");
       expect(marksOf(element)[3]?.mark).toBe("unread");
-      const rows = [...element.querySelectorAll("li > button:first-child")];
+      const rows = [...element.querySelectorAll("li > div > button:first-child")];
       yield* daemon.set.unread([{ session: s5, mark: "unread", readThrough: read }]);
       yield* settled(() => marksOf(element)[4]?.mark === "unread");
       expect(marksOf(element)[4]?.mark).toBe("unread");
-      const after = [...element.querySelectorAll("li > button:first-child")];
+      const after = [...element.querySelectorAll("li > div > button:first-child")];
       expect(after.filter((row, at) => row !== rows[at])).toStrictEqual([]);
     }).pipe(Effect.scoped),
   );

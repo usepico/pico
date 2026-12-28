@@ -1,159 +1,47 @@
-import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
-import * as Component from "effect/ui/Component";
-import * as Mount from "effect/ui/Mount";
-import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
-import * as HtmlCommand from "effect/ui/html/HtmlCommand";
+import * as ContextMenu from "effect/ui/kit/ContextMenu";
 import { SessionId } from "@usepico/transcript/api";
 import type { Mark } from "@usepico/unread/api";
-import { isMod, Layout } from "@usepico/ui/client";
+import { Layout } from "@usepico/ui/client";
 import { Conversation, NewWorkspace } from "@usepico/conversation-ui/api";
-import { WorkspaceId } from "@usepico/workspaces/api";
+import { Workspace } from "@usepico/workspaces/api";
 import { SessionTree } from "../api.ts";
 import { hasWorkspace } from "../new-session.ts";
-import { type DraftNode, type SessionGroup, type SessionNode, treeOf } from "../tree.ts";
+import { type SessionLists, treeOf } from "../tree.ts";
+import { Archived, withoutArchived } from "./archived.ts";
 import { BeginIn, Current, Discard, Discarded, New, Restore } from "./commands.ts";
+import { confirmArchive } from "./confirm-archive.ts";
+import { EditWorkspace } from "./edit-workspace.ts";
 import { DraftRows, Lists } from "./draft-rows.ts";
 import { type Marked, Marks } from "./marks.ts";
+import {
+  archiveSession,
+  archiveWorkspace,
+  copyId,
+  focusUndo,
+  focusUndoIfFree,
+  unarchive,
+} from "./menu-actions.ts";
+import { IsRunning } from "./menu-commands.ts";
 import { icon } from "./icons.ts";
+import { groupSection, opener, TreeMessage, Where } from "./rows.ts";
+import { failure, Notice, noticeView, TreeRoot, undoable } from "./notice.ts";
+import { choiceOf, itemsOf, menuOf, Target } from "./row-menu.ts";
 import styles from "./tree.module.css";
-
-const Where = Schema.Literals(["reuse", "beside"]);
-
-const TreeMessage = UiSchema.TaggedEnum({
-  ClickedSession: { session: SessionId, where: Where },
-  ClickedNew: { where: Where },
-  ClickedNewWorkspace: { where: Where },
-  ClosedNewWorkspace: {},
-  CreatedWorkspace: { workspace: WorkspaceId, where: Where },
-  Began: { session: Schema.NullOr(SessionId), where: Where },
-  ClickedDiscard: { session: SessionId },
-  DiscardedDraft: { session: SessionId, restorable: Schema.Boolean },
-  ClickedUndo: { session: SessionId },
-  TookFocus: {},
-  DiscardedChanged: { sessions: Schema.Array(SessionId) },
-});
-
-const Undo = Html.ref("Undo", "button");
-
-const TakeFocus = Mount.make(
-  "pico/workspaces-ui/TakeFocus",
-  {},
-  (row: { readonly focus: () => void }) => Effect.sync(() => row.focus()),
-);
-
-type H = Html.H<typeof TreeMessage.Type>;
-
-const clicked = (
-  message: (args: { readonly where: typeof Where.Type }) => typeof TreeMessage.Type,
-  keys: Pick<Html.PointerPayload, "ctrl" | "meta">,
-) => {
-  if (isMod(keys)) return message({ where: "beside" });
-  // Control+click is a right click on a Mac, the one platform where Control is not Mod.
-  return keys.ctrl ? undefined : message({ where: "reuse" });
-};
-
-// A button that opens a conversation in the place of the one in use, or beside it with Mod.
-const opener = (h: H, message: Parameters<typeof clicked>[0]) =>
-  h.button
-    .attr("type", "button")
-    .on("click", (click) => clicked(message, click))
-    // Chromium clicks a focused button on the keypress of Enter, which Command+Enter can lack.
-    .on(
-      "keydown",
-      (press) => (press.key === "Enter" && isMod(press) ? clicked(message, press) : undefined),
-      { preventDefault: true },
-    );
-
-const openerOf = (h: H, session: SessionId, title: string, current: boolean) =>
-  opener(h, ({ where }) => TreeMessage.ClickedSession({ session, where }))
-    .attr("title", `${title}\n${session}`)
-    .attr("aria-current", current ? "true" : undefined);
-
-const markWords: Record<Mark, string> = {
-  "needs you": "Needs you",
-  running: "Running",
-  failed: "Failed",
-  unread: "Unread",
-};
-
-const sessionItem = (h: H, { id, title }: SessionNode, current: boolean, mark: Mark | undefined) =>
-  h.li.key(id).children(
-    openerOf(h, id, title, current)
-      .class(styles.session)
-      .attr("data-mark", mark)
-      .children(
-        mark !== undefined &&
-          mark !== "needs you" &&
-          h.span
-            .class(styles.lead)
-            .attr("aria-hidden", "true")
-            .children(h.span.class(styles[mark])),
-        h.span.class(styles.name).children(title),
-        mark !== undefined && " ",
-        mark === "needs you"
-          ? h.span.class(styles.word).children(markWords[mark])
-          : mark !== undefined && h.span.class(styles.visuallyHidden).children(markWords[mark]),
-      ),
-  );
-
-const draftItem = (h: H, { id, name, sending }: DraftNode, restored: boolean, current: boolean) => {
-  const row = openerOf(h, id, name, current)
-    .class(styles.session, styles.draft)
-    .children(
-      h.span.class(styles.name).children(name),
-      " ",
-      h.span.class(styles.mark).children(sending ? "Sending" : "Draft"),
-    );
-  return h.li
-    .key(id)
-    .class(styles.draftItem)
-    .children(
-      restored ? row.onMount(TakeFocus().pipe(Mount.map(() => TreeMessage.TookFocus()))) : row,
-      !sending &&
-        h.button
-          .class(styles.discard)
-          .attrs({ type: "button", "aria-label": `Discard draft ${name}` })
-          .on("click", TreeMessage.ClickedDiscard({ session: id }))
-          .children(icon(h, "x")),
-    );
-};
-
-const groupSection = (
-  h: H,
-  { key, name, drafts, sessions }: SessionGroup,
-  restored: SessionId | null,
-  current: SessionId | null,
-  marks: ReadonlyMap<SessionId, Mark>,
-) =>
-  h.section
-    .key(key)
-    .class(styles.group)
-    .attr("aria-label", name)
-    .children(
-      h.h2
-        .class(styles.heading)
-        .children(icon(h, "folder"), h.span.class(styles.headingName).children(name)),
-      drafts.length + sessions.length === 0
-        ? h.p.class(styles.note).children("No sessions")
-        : h.ul
-            .class(styles.sessions)
-            .children(
-              ...drafts.map((node) =>
-                draftItem(h, node, node.id === restored, node.id === current),
-              ),
-              ...sessions.map((node) =>
-                sessionItem(h, node, node.id === current, marks.get(node.id)),
-              ),
-            ),
-    );
 
 const noDrafts: Parameters<typeof treeOf>[1] = { rows: [], titles: [] };
 const noMarks: Marked = [];
+const noArchived: ReadonlyArray<SessionId> = [];
+
+const visibleGroups = (
+  lists: Parameters<typeof treeOf>[0],
+  drafts: Parameters<typeof treeOf>[1],
+  archived: ReadonlyArray<SessionId>,
+) => withoutArchived(treeOf(lists, drafts), new Set(archived));
 
 const marksOf = (marked: Marked): ReadonlyMap<SessionId, Mark> =>
   new Map(marked.map(({ session, mark }) => [session, mark] as const));
@@ -161,13 +49,19 @@ const marksOf = (marked: Marked): ReadonlyMap<SessionId, Mark> =>
 export const Tree = Html.component({
   name: "SessionTree",
   props: SessionTree.props,
-  // undo is the draft discarded last here, until the next click in the tree; restored is the one an Undo
-  // here brought back, until its row took the focus; creating is where the first session of the workspace opens,
-  // while the form for that workspace is open.
+  // restored is the draft an Undo here brought back, until its row took the focus; creating is where the first
+  // session of the workspace opens, while the form for that workspace is open. The menu keeps its target while
+  // it closes, as its entries stay drawn until then. confirming is the running session whose archiving waits
+  // for the user.
   model: Schema.Struct({
-    undo: Schema.NullOr(SessionId),
+    notice: Schema.NullOr(Notice),
     restored: Schema.NullOr(SessionId),
     creating: Schema.NullOr(Where),
+    menu: Schema.Struct({ open: Schema.Boolean, target: Schema.NullOr(Target) }),
+    editing: Schema.NullOr(
+      Schema.Struct({ workspace: Workspace, mode: Schema.Literals(["name", "folders"]) }),
+    ),
+    confirming: Schema.NullOr(Schema.Struct({ session: SessionId, title: Schema.String })),
   }),
   message: TreeMessage,
   queries: {
@@ -175,6 +69,7 @@ export const Tree = Html.component({
     drafts: { query: DraftRows, args: () => ({}) },
     current: { query: Current, args: () => ({}) },
     marks: { query: Marks, args: () => ({}) },
+    archived: { query: Archived, args: () => ({}) },
     discarded: {
       query: Discarded,
       args: () => ({}),
@@ -186,18 +81,29 @@ export const Tree = Html.component({
     },
   },
 }).make({
-  init: () => ({ undo: null, restored: null, creating: null }),
+  init: () => ({
+    notice: null,
+    restored: null,
+    creating: null,
+    menu: { open: false, target: null },
+    editing: null,
+    confirming: null,
+  }),
   update: {
+    // The kit's long press does not stop the click that some browsers send once the finger lifts, and the menu is
+    // already open then.
     ClickedSession: ($, { session, where }) =>
-      $.evolve({ undo: null, restored: null }).run(
-        Layout.open(Conversation, { session }, { where }),
-      ),
+      $.model.menu.open
+        ? $.model
+        : $.evolve({ notice: null, restored: null }).run(
+            Layout.open(Conversation, { session }, { where }),
+          ),
     ClickedNew: ($, { where }) =>
-      $.evolve({ undo: null, restored: null }).run(
+      $.evolve({ notice: null, restored: null }).run(
         New.make().pipe(Command.map((session) => TreeMessage.Began({ session, where }))),
       ),
     ClickedNewWorkspace: ($, { where }) =>
-      $.evolve({ undo: null, restored: null, creating: where }),
+      $.evolve({ notice: null, restored: null, creating: where }),
     ClosedNewWorkspace: ($) => $.evolve({ creating: null }),
     CreatedWorkspace: ($, { workspace, where }) =>
       $.evolve({ creating: null }).run(
@@ -215,27 +121,96 @@ export const Tree = Html.component({
       ),
     DiscardedDraft: ($, { session, restorable }) =>
       restorable
-        ? $.evolve({ undo: session, restored: null }).run(
-            HtmlCommand.focus(Undo, () => Component.noop),
-          )
+        ? $.evolve({
+            notice: undoable("Draft discarded", { _tag: "Draft", session }),
+            restored: null,
+          }).run(focusUndo)
         : $.model,
-    ClickedUndo: ($, { session }) =>
-      $.evolve({ undo: null, restored: session }).run(
-        Restore.make({ session }).pipe(Command.asNoop),
-      ),
+    ClickedUndo: ($, { undo }) =>
+      undo._tag === "Draft"
+        ? $.evolve({ notice: null, restored: undo.session }).run(
+            Restore.make({ session: undo.session }).pipe(Command.asNoop),
+          )
+        : $.evolve({ notice: null }).run(unarchive(undo)),
     TookFocus: ($) => $.evolve({ restored: null }),
-    DiscardedChanged: ($, { sessions }) =>
-      $.model.undo === null || sessions.includes($.model.undo) ? $.model : $.evolve({ undo: null }),
+    DiscardedChanged: ($, { sessions }) => {
+      const { notice } = $.model;
+      return notice?.undo?._tag !== "Draft" || sessions.includes(notice.undo.session)
+        ? $.model
+        : $.evolve({ notice: null });
+    },
+    OpenedMenu: ($, { target }) =>
+      target === null ? $.model : $.evolve({ menu: { open: true, target } }),
+    ClosedMenu: ($) => $.evolve({ menu: { ...$.model.menu, open: false } }),
+    PickedChoice: ($, { choice }) => {
+      const { target } = $.model.menu;
+      if (target === null) return $.model;
+      const lists = AsyncResult.getOrElse($.queries.lists, () => null);
+      const drafts = AsyncResult.getOrElse($.queries.drafts, () => noDrafts);
+      const archived = AsyncResult.getOrElse($.queries.archived, () => noArchived);
+      const groups = lists === null ? [] : visibleGroups(lists, drafts, archived);
+      if (target._tag === "Workspace") {
+        const workspace = lists?.workspaces.find(
+          (each) => each.workspace.id === target.id,
+        )?.workspace;
+        if (workspace === undefined) return $.model;
+        return choice === "archive"
+          ? $.evolve({ notice: null }).run(archiveWorkspace(workspace))
+          : $.evolve({ editing: { workspace, mode: choice === "rename" ? "name" : "folders" } });
+      }
+      const session = target.id;
+      if (choice === "open")
+        return $.evolve({ notice: null, restored: null }).run(
+          Layout.open(Conversation, { session }, { where: "beside" }),
+        );
+      if (choice === "copy") return $.run(copyId(session));
+      const title =
+        groups.flatMap((group) => group.sessions).find(({ id }) => id === session)?.title ??
+        "the session";
+      return $.evolve({ notice: null }).run(
+        IsRunning.make({ session }).pipe(
+          Command.match({
+            onSuccess: (running) => TreeMessage.Checked({ session, title, running }),
+            onFailure: (why) =>
+              TreeMessage.Noticed({ notice: failure(`Could not archive ${title}: ${why}`) }),
+          }),
+        ),
+      );
+    },
+    Checked: ($, { session, title, running }) =>
+      running
+        ? $.evolve({ confirming: { session, title } })
+        : $.run(archiveSession(session, title)),
+    CancelledArchive: ($) => $.evolve({ confirming: null }),
+    ConfirmedArchive: ($) => {
+      const { confirming } = $.model;
+      return confirming === null
+        ? $.model
+        : $.evolve({ confirming: null }).run(archiveSession(confirming.session, confirming.title));
+    },
+    Noticed: ($, { notice }) =>
+      notice.undo === null ? $.evolve({ notice }) : $.evolve({ notice }).run(focusUndoIfFree),
+    CheckedFocus: ($, { free }) => (free ? $.run(focusUndo) : $.model),
+    ClosedEdit: ($) => $.evolve({ editing: null }),
   },
-  view: (h, { undo, restored, creating }) => {
+  view: (h, { notice, restored, creating, menu, editing, confirming }) => {
     const drafts = AsyncResult.getOrElse(h.queries.drafts, () => noDrafts);
+    const archived = AsyncResult.getOrElse(h.queries.archived, () => noArchived);
     const current = AsyncResult.getOrElse(h.queries.current, () => null);
     const marks = marksOf(AsyncResult.getOrElse(h.queries.marks, () => noMarks));
+    // Sessions that pico/loop has not yet told apart from the archived ones are not drawn.
+    const lists =
+      AsyncResult.isInitial(h.queries.archived) && AsyncResult.isSuccess(h.queries.lists)
+        ? AsyncResult.initial<SessionLists, string>()
+        : h.queries.lists;
+    // The row of each target, by the id its element has in this tree, as a tree in a tab has the same targets.
+    const triggers = new Map<string, Target>();
     return h.nav
+      .ref(TreeRoot)
       .class(styles.tree)
       .attr("aria-label", "Sessions")
       .children(
-        ...AsyncResult.match(h.queries.lists, {
+        ...AsyncResult.match(lists, {
           onInitial: () => [h.p.class(styles.note).children("Loading…")],
           onFailure: () => [
             h.p
@@ -258,14 +233,48 @@ export const Tree = Html.component({
                 icon(h, "square-pen"),
                 hasWorkspace(value.workspaces) ? "New session" : "New workspace",
               ),
-            h.div
-              .key("groups")
-              .class(styles.groups)
-              .children(
-                ...treeOf(value, drafts).map((group) =>
-                  groupSection(h, group, restored, current, marks),
+            ContextMenu.ContextMenu(h, {
+              key: "menu",
+              props: { open: menu.open, items: itemsOf(menu.target) },
+              onEmit: {
+                RequestedOpen: ({ triggerId }) =>
+                  TreeMessage.OpenedMenu({ target: triggers.get(triggerId ?? "") ?? null }),
+                RequestedClose: () => TreeMessage.ClosedMenu(),
+                Picked: ({ value }) =>
+                  Option.match(choiceOf(value), {
+                    onNone: () => undefined,
+                    onSome: (choice) => TreeMessage.PickedChoice({ choice }),
+                  }),
+                Highlighted: () => undefined,
+                Settled: () => undefined,
+              },
+              view: (parts) =>
+                h.div.class(styles.groups).children(
+                  ...visibleGroups(value, drafts, archived).map((group) =>
+                    groupSection(
+                      h,
+                      (target, opens) => {
+                        // A row has its button to take the focus, and only a heading needs one of its own.
+                        const id = h.id(target._tag, target.id);
+                        triggers.set(id, target);
+                        const row = h.div
+                          .attr("id", id)
+                          .attr("tabindex", target._tag === "Workspace" ? "0" : "-1");
+                        return parts.trigger(
+                          opens === undefined
+                            ? row
+                            : row.on("keydown", opens.handler, opens.options),
+                        );
+                      },
+                      group,
+                      restored,
+                      current,
+                      marks,
+                    ),
+                  ),
+                  menuOf(h, parts, menu.target),
                 ),
-              ),
+            }),
           ],
         }),
         creating !== null &&
@@ -283,19 +292,23 @@ export const Tree = Html.component({
                 .attr("role", "alert")
                 .children("The form for a new workspace is not available"),
           }),
-        h.div
-          .key("undo")
-          .class(undo !== null && styles.undo)
-          .children(
-            h.span.attr("role", "status").children(undo !== null && "Draft discarded"),
-            undo !== null &&
-              h.button
-                .ref(Undo)
-                .class(styles.undoButton)
-                .attr("type", "button")
-                .on("click", TreeMessage.ClickedUndo({ session: undo }))
-                .children("Undo"),
-          ),
+        editing !== null &&
+          EditWorkspace.render(h, {
+            key: "edit-workspace",
+            props: editing,
+            onEmit: { Closed: () => TreeMessage.ClosedEdit() },
+            fallback: () =>
+              h.p
+                .class(styles.alert)
+                .attr("role", "alert")
+                .children("The form for a workspace is not available"),
+          }),
+        confirmArchive(h, {
+          open: confirming !== null,
+          cancelled: TreeMessage.CancelledArchive(),
+          confirmed: TreeMessage.ConfirmedArchive(),
+        }),
+        noticeView(h, notice, (undo) => TreeMessage.ClickedUndo({ undo })),
       );
   },
 });

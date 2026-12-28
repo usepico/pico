@@ -18,6 +18,7 @@ import {
   Drafts,
   Entries,
   EntriesFailed,
+  FolderDialog,
   Layout,
   type ShownTab,
   type ShownTabs,
@@ -38,6 +39,7 @@ type State = {
   readonly session: SessionId;
   readonly running: boolean;
   readonly needsUser: boolean;
+  readonly archived?: boolean;
 };
 
 type Opened = Parameters<typeof Layout.make>[0];
@@ -71,143 +73,211 @@ const Root = Html.component({
     SessionTree.render(h, { key: "tree", props: {}, fallback: () => h.p("Loading the Feature") }),
 });
 
-export const daemonDouble = Effect.gen(function* () {
-  const open = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
-  const archived = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
-  const members = new Map<string, SubscriptionRef.SubscriptionRef<ReadonlyArray<SessionId>>>();
-  const children = yield* SubscriptionRef.make<ReadonlyArray<Pair>>([]);
-  const titles = yield* SubscriptionRef.make<ReadonlyArray<Listed>>([]);
-  const titlesFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
-  const sessions = yield* SubscriptionRef.make<ReadonlyArray<SessionId>>([]);
-  const unread = yield* SubscriptionRef.make<ReadonlyArray<Marked>>([]);
-  const unreadFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
-  const states = yield* SubscriptionRef.make<ReadonlyArray<State>>([]);
-  const sessionsHeld = yield* SubscriptionRef.make(false);
-  const subscribed: Array<string> = [];
-  const opened: Array<Opened> = [];
-  const shown = yield* SubscriptionRef.make<ShownTabs>({ near: [], others: [] });
-  const drafts = yield* Layer.build(memoryDrafts());
-  // The sessions pico said were deleted.
-  const deleted = yield* SubscriptionRef.make<ReadonlySet<SessionId>>(new Set());
-  const entries = Entries.of({
-    of: (session) =>
-      SubscriptionRef.changes(deleted).pipe(
-        Stream.filter((ids) => ids.has(session)),
-        Stream.take(1),
-        Stream.flatMap(() => Stream.fail(EntriesFailed.Deleted())),
-      ),
-    latest: () => Stream.never,
-    load: () => Stream.never,
-  });
-  const outer = yield* Effect.context();
-  const membersOf = (id: string) => {
-    const found = members.get(id);
-    if (found !== undefined) return found;
-    const made = Effect.runSyncWith(outer)(SubscriptionRef.make<ReadonlyArray<SessionId>>([]));
-    members.set(id, made);
-    return made;
-  };
-  const changes = (
-    name: string,
-    input: Record<string, unknown>,
-  ): Stream.Stream<unknown, DaemonFailed> => {
-    switch (name) {
-      case "pico/workspaces/watch":
-        return SubscriptionRef.changes(input["archived"] === true ? archived : open);
-      case "pico/workspaces/sessions":
-        return SubscriptionRef.changes(membersOf(String(input["workspace"])));
-      case "pico/sessions/children":
-        return SubscriptionRef.changes(children);
-      case "pico/titles/list":
-        return SubscriptionRef.changes(titlesFailure).pipe(
-          Stream.switchMap((failure) =>
-            failure === null ? SubscriptionRef.changes(titles) : Stream.fail(failure),
-          ),
-        );
-      case "pico/unread/list":
-        return SubscriptionRef.changes(unreadFailure).pipe(
-          Stream.switchMap((failure) =>
-            failure === null ? SubscriptionRef.changes(unread) : Stream.fail(failure),
-          ),
-        );
-      case "pico/loop/states":
-        return SubscriptionRef.changes(states).pipe(
-          Stream.map((rows) => rows.map((row) => ({ ...row, archived: false, end: null }))),
-        );
-      case "pico/transcript/sessions":
-        return SubscriptionRef.changes(sessionsHeld).pipe(
-          Stream.switchMap((held) => (held ? Stream.never : SubscriptionRef.changes(sessions))),
-          Stream.map((ids) => ids.map((id) => ({ id, cwd: "/work" }))),
-        );
-      default:
-        return Stream.die(`the double answers no ${name}`);
-    }
-  };
-  const daemon = Layer.succeed(
-    Daemon,
-    Daemon.of({
-      call: (() => Effect.die("the double answers no call")) as never,
-      subscribe: ((action: { readonly name: string }, input: Record<string, unknown>) =>
-        Stream.suspend(() => {
-          subscribed.push(action.name);
-          return changes(action.name, input);
-        })) as never,
-    }),
-  );
-  const layout = Layout.toLayer((args) => Effect.sync(() => void opened.push(args)));
-  const services = Layer.mergeAll(
-    Query.layer(),
-    daemon,
-    layout,
-    Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
-    Layer.succeed(Entries, entries),
-    Layer.succeedContext(drafts),
-    memoryTabs(SubscriptionRef.changes(shown)),
-  );
-  return {
-    set: {
-      workspaces: (list: ReadonlyArray<Workspace>) =>
-        Effect.andThen(
-          SubscriptionRef.set(
-            open,
-            list.filter((each) => !each.archived),
-          ),
-          SubscriptionRef.set(
-            archived,
-            list.filter((each) => each.archived),
-          ),
-        ),
-      members: (id: string, ids: ReadonlyArray<SessionId>) =>
-        SubscriptionRef.set(membersOf(id), ids),
-      children: (pairs: ReadonlyArray<Pair>) => SubscriptionRef.set(children, pairs),
-      titles: (list: ReadonlyArray<Listed>) => SubscriptionRef.set(titles, list),
-      // What the subscription to pico/titles/list fails with, or null while it does not.
-      titlesFailure: (failure: DaemonFailed | null) => SubscriptionRef.set(titlesFailure, failure),
-      // The sessions pico/transcript/sessions lists, which the tree falls back on while titlesFailure is set.
-      sessions: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(sessions, ids),
-      // Whether pico/transcript/sessions holds its first list back, as a connection that is not up yet does.
-      holdSessions: (held: boolean) => SubscriptionRef.set(sessionsHeld, held),
-      // A new connection to a daemon whose titles are now present or missing: pico/transcript/sessions lists
-      // anew, as it does at each connection.
-      reconnect: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(sessions, ids),
-      tabs: (near: ReadonlyArray<ShownTab>, others: ReadonlyArray<ShownTab> = []) =>
-        SubscriptionRef.set(shown, { near, others }),
-      deleted: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(deleted, new Set(ids)),
-      // The rows pico/unread/list streams, and what its subscription fails with, or null while it does not.
-      unread: (rows: ReadonlyArray<Marked>) => SubscriptionRef.set(unread, rows),
-      unreadFailure: (failure: DaemonFailed | null) => SubscriptionRef.set(unreadFailure, failure),
-      // The states pico/loop/states streams.
-      states: (rows: ReadonlyArray<State>) => SubscriptionRef.set(states, rows),
-    },
-    // The name of each action the tree subscribed to, in order.
-    subscribed,
-    opened,
-    drafts: Context.get(drafts, Drafts),
-    // The openers the plugin offers now.
-    openers: workspacesUi.openers.pipe(Stream.provide(services)),
-    layer: workspacesUi.features.pipe(Layer.provide(services)),
-  };
+// Two trees in one page, as in a sidebar and a tab.
+export const Both = Html.component({
+  name: "Both",
+  props: Schema.Struct({}),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) =>
+    h.div.children(
+      SessionTree.render(h, { key: "sidebar", props: {}, fallback: () => h.p("") }),
+      SessionTree.render(h, { key: "tab", props: {}, fallback: () => h.p("") }),
+    ),
 });
+
+export const daemonDoubleWith = (dialog: FolderDialog | null) =>
+  Effect.gen(function* () {
+    const open = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
+    const archived = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
+    const members = new Map<string, SubscriptionRef.SubscriptionRef<ReadonlyArray<SessionId>>>();
+    const children = yield* SubscriptionRef.make<ReadonlyArray<Pair>>([]);
+    let childrenFailure: DaemonFailed | null = null;
+    let quiet = false;
+    const titles = yield* SubscriptionRef.make<ReadonlyArray<Listed>>([]);
+    const titlesFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
+    const sessions = yield* SubscriptionRef.make<ReadonlyArray<SessionId>>([]);
+    const unread = yield* SubscriptionRef.make<ReadonlyArray<Marked>>([]);
+    const unreadFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
+    const states = yield* SubscriptionRef.make<ReadonlyArray<State>>([]);
+    const statesFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
+    const statesHeld = yield* SubscriptionRef.make(false);
+    const answers = new Map<
+      string,
+      (input: Record<string, unknown>) => Effect.Effect<unknown, DaemonFailed>
+    >();
+    const called: Array<{ readonly name: string; readonly input: Record<string, unknown> }> = [];
+    const sessionsHeld = yield* SubscriptionRef.make(false);
+    const subscribed: Array<string> = [];
+    const opened: Array<Opened> = [];
+    const shown = yield* SubscriptionRef.make<ShownTabs>({ near: [], others: [] });
+    const drafts = yield* Layer.build(memoryDrafts());
+    // The sessions pico said were deleted.
+    const deleted = yield* SubscriptionRef.make<ReadonlySet<SessionId>>(new Set());
+    const entries = Entries.of({
+      of: (session) =>
+        SubscriptionRef.changes(deleted).pipe(
+          Stream.filter((ids) => ids.has(session)),
+          Stream.take(1),
+          Stream.flatMap(() => Stream.fail(EntriesFailed.Deleted())),
+        ),
+      latest: () => Stream.never,
+      load: () => Stream.never,
+    });
+    const outer = yield* Effect.context();
+    const membersOf = (id: string) => {
+      const found = members.get(id);
+      if (found !== undefined) return found;
+      const made = Effect.runSyncWith(outer)(SubscriptionRef.make<ReadonlyArray<SessionId>>([]));
+      members.set(id, made);
+      return made;
+    };
+    const changes = (
+      name: string,
+      input: Record<string, unknown>,
+    ): Stream.Stream<unknown, DaemonFailed> => {
+      switch (name) {
+        case "pico/workspaces/watch":
+          return SubscriptionRef.changes(input["archived"] === true ? archived : open);
+        case "pico/workspaces/sessions":
+          return SubscriptionRef.changes(membersOf(String(input["workspace"])));
+        case "pico/sessions/children":
+          return childrenFailure === null
+            ? SubscriptionRef.changes(children)
+            : Stream.fail(childrenFailure);
+        case "pico/titles/list":
+          return SubscriptionRef.changes(titlesFailure).pipe(
+            Stream.switchMap((failure) =>
+              failure === null ? SubscriptionRef.changes(titles) : Stream.fail(failure),
+            ),
+          );
+        case "pico/unread/list":
+          return SubscriptionRef.changes(unreadFailure).pipe(
+            Stream.switchMap((failure) =>
+              failure === null ? SubscriptionRef.changes(unread) : Stream.fail(failure),
+            ),
+          );
+        case "pico/loop/states":
+          return SubscriptionRef.changes(statesHeld).pipe(
+            Stream.switchMap((held) =>
+              held ? Stream.never : SubscriptionRef.changes(statesFailure),
+            ),
+            Stream.switchMap((failure) =>
+              failure === null
+                ? SubscriptionRef.changes(states).pipe(
+                    Stream.map((rows) =>
+                      rows.map((row) => ({ archived: false, end: null, ...row })),
+                    ),
+                  )
+                : Stream.fail(failure),
+            ),
+          );
+        case "pico/transcript/sessions":
+          return SubscriptionRef.changes(sessionsHeld).pipe(
+            Stream.switchMap((held) => (held ? Stream.never : SubscriptionRef.changes(sessions))),
+            Stream.map((ids) => ids.map((id) => ({ id, cwd: "/work" }))),
+          );
+        default:
+          return Stream.die(`the double answers no ${name}`);
+      }
+    };
+    const daemon = Layer.succeed(
+      Daemon,
+      Daemon.of({
+        call: ((action: { readonly name: string }, input: Record<string, unknown>) =>
+          Effect.suspend(() => {
+            called.push({ name: action.name, input });
+            const answer = answers.get(action.name);
+            return answer === undefined
+              ? Effect.die(`the double answers no call of ${action.name}`)
+              : answer(input);
+          })) as never,
+        subscribe: ((action: { readonly name: string }, input: Record<string, unknown>) =>
+          Stream.suspend(() => {
+            subscribed.push(action.name);
+            return quiet ? Stream.never : changes(action.name, input);
+          })) as never,
+      }),
+    );
+    const layout = Layout.toLayer((args) => Effect.sync(() => void opened.push(args)));
+    const services = Layer.mergeAll(
+      Query.layer(),
+      daemon,
+      layout,
+      Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+      Layer.succeed(Entries, entries),
+      Layer.succeed(FolderDialog, dialog),
+      Layer.succeedContext(drafts),
+      memoryTabs(SubscriptionRef.changes(shown)),
+    );
+    return {
+      set: {
+        workspaces: (list: ReadonlyArray<Workspace>) =>
+          Effect.andThen(
+            SubscriptionRef.set(
+              open,
+              list.filter((each) => !each.archived),
+            ),
+            SubscriptionRef.set(
+              archived,
+              list.filter((each) => each.archived),
+            ),
+          ),
+        members: (id: string, ids: ReadonlyArray<SessionId>) =>
+          SubscriptionRef.set(membersOf(id), ids),
+        children: (pairs: ReadonlyArray<Pair>) => SubscriptionRef.set(children, pairs),
+        // What each new subscription to pico/sessions/children fails with, or null while it does not. One that is
+        // under way is not touched.
+        childrenFailure: (failure: DaemonFailed | null) =>
+          Effect.sync(() => void (childrenFailure = failure)),
+        // Whether every subscription made from now on stays silent, as to a pico that is not reachable.
+        quiet: (on: boolean) => Effect.sync(() => void (quiet = on)),
+        titles: (list: ReadonlyArray<Listed>) => SubscriptionRef.set(titles, list),
+        // What the subscription to pico/titles/list fails with, or null while it does not.
+        titlesFailure: (failure: DaemonFailed | null) =>
+          SubscriptionRef.set(titlesFailure, failure),
+        // The sessions pico/transcript/sessions lists, which the tree falls back on while titlesFailure is set.
+        sessions: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(sessions, ids),
+        // Whether pico/transcript/sessions holds its first list back, as a connection that is not up yet does.
+        holdSessions: (held: boolean) => SubscriptionRef.set(sessionsHeld, held),
+        // A new connection to a daemon whose titles are now present or missing: pico/transcript/sessions lists
+        // anew, as it does at each connection.
+        reconnect: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(sessions, ids),
+        tabs: (near: ReadonlyArray<ShownTab>, others: ReadonlyArray<ShownTab> = []) =>
+          SubscriptionRef.set(shown, { near, others }),
+        deleted: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(deleted, new Set(ids)),
+        // The rows pico/unread/list streams, and what its subscription fails with, or null while it does not.
+        unread: (rows: ReadonlyArray<Marked>) => SubscriptionRef.set(unread, rows),
+        unreadFailure: (failure: DaemonFailed | null) =>
+          SubscriptionRef.set(unreadFailure, failure),
+        // The states pico/loop/states streams, and what its subscription fails with, or null while it does not.
+        states: (rows: ReadonlyArray<State>) => SubscriptionRef.set(states, rows),
+        statesFailure: (failure: DaemonFailed | null) =>
+          SubscriptionRef.set(statesFailure, failure),
+        // Whether pico/loop/states sends nothing to a new subscription, as one to a pico that is not reachable.
+        holdStates: (held: boolean) => SubscriptionRef.set(statesHeld, held),
+      },
+      // Answers each call of the action with what answer makes of its input; any other call is a defect.
+      answer: (
+        name: string,
+        answer: (input: Record<string, unknown>) => Effect.Effect<unknown, DaemonFailed>,
+      ) => void answers.set(name, answer),
+      // The calls the tree made, in order.
+      called,
+      // The name of each action the tree subscribed to, in order.
+      subscribed,
+      opened,
+      drafts: Context.get(drafts, Drafts),
+      // The openers the plugin offers now.
+      openers: workspacesUi.openers.pipe(Stream.provide(services)),
+      layer: workspacesUi.features.pipe(Layer.provide(services)),
+    };
+  });
+
+export const daemonDouble = daemonDoubleWith(null);
 
 // The test environment's happy-dom window, which the root tsconfig's types leave out.
 const dom = globalThis as unknown as Window;
@@ -239,7 +309,11 @@ export const formMaking = (workspace: Workspace) =>
   );
 
 // Shows the tree in a new element of the document.
-export const show = (built: Layer.Layer<never>, form: Layer.Layer<NewWorkspace> | null = null) =>
+export const show = (
+  built: Layer.Layer<never>,
+  form: Layer.Layer<NewWorkspace> | null = null,
+  root: typeof Root | typeof Both = Root,
+) =>
   Effect.gen(function* () {
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
@@ -247,7 +321,7 @@ export const show = (built: Layer.Layer<never>, form: Layer.Layer<NewWorkspace> 
     const context = (yield* Layer.build(
       form === null ? built : Layer.merge(built, form),
     )) as Context.Context<SessionTree>;
-    yield* BrowserHost.mountEffect(Root, {}, element as never, { head: false }).pipe(
+    yield* BrowserHost.mountEffect(root, {}, element as never, { head: false }).pipe(
       Effect.provideContext(context),
     );
     return element;
@@ -266,7 +340,7 @@ const itemsOf = (list: DomElement | null): Outline =>
   list === null
     ? []
     : [...list.children].flatMap((item) => {
-        const label = item.querySelector(":scope > button")?.textContent ?? "";
+        const label = item.querySelector(":scope > div > button")?.textContent ?? "";
         const nested = item.querySelector(":scope > ul");
         return nested === null ? [label] : [label, itemsOf(nested)];
       });
@@ -284,7 +358,7 @@ export const labelsSeen = (element: DomElement) =>
     Effect.sync(() => {
       const seen = new Set<string>();
       const record = () => {
-        for (const button of element.querySelectorAll("nav li > button"))
+        for (const button of element.querySelectorAll("nav li > div > button"))
           seen.add(button.textContent);
       };
       const observer = new dom.MutationObserver(record);
@@ -326,8 +400,34 @@ export const platform = (name: string) =>
 
 // Each session row's text, as a screen reader gets it from the button, and the mark it draws.
 export const marksOf = (element: DomElement) =>
-  [...element.querySelectorAll("nav li > button")].map((button) => ({
+  [...element.querySelectorAll("nav li > div > button")].map((button) => ({
     name: button.textContent,
     mark: button.getAttribute("data-mark"),
     drawn: button.querySelector("[aria-hidden]") !== null,
   }));
+
+// A right click on the element, which opens the menu of the row or the heading under it.
+export const rightClick = (element: DomElement, selector: string) => {
+  const target = element.querySelector(selector);
+  if (target === null) throw new Error(`nothing matches ${selector}`);
+  const event = new dom.MouseEvent("contextmenu", {
+    bubbles: true,
+    cancelable: true,
+    clientX: 20,
+    clientY: 20,
+    button: 2,
+  });
+  target.dispatchEvent(event);
+  return event.defaultPrevented ? "taken" : "left to the browser";
+};
+
+export const menuLabels = (element: DomElement) =>
+  [...element.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent);
+
+export const pick = (element: DomElement, label: string) => {
+  const item = [...element.querySelectorAll('[role="menuitem"]')].find(
+    (each) => each.textContent === label,
+  );
+  if (item === undefined) throw new Error(`no menu item ${label}`);
+  (item as unknown as { click: () => void }).click();
+};

@@ -289,8 +289,8 @@ catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'v
 [[mutant]]
 id = 'conversation-ui: the composer gets another session than the rows'
 file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = 'props: { session, asking },'
-replace = 'props: { session: SessionId.make("01KDVDNA006WS0A7AS7VS1T4T9"), asking },'
+find = 'props: { session, ...answer },'
+replace = 'props: { session: SessionId.make("01KDVDNA006WS0A7AS7VS1T4T9"), ...answer },'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "gives the composer the session it shows, so a message goes to that session" }
 
 [[mutant]]
@@ -997,15 +997,19 @@ catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 
 [[mutant]]
 id = 'conversation-ui: the menu opens again on the way to the form'
 file = 'plugins/conversation-ui/src/ui/new-page.ts'
-find = '$.model.menu === "asking" || $.props.creating ? $.model : $.set({ menu: "open" })'
-replace = '$.props.creating ? $.model : $.set({ menu: "open" })'
+find = '''
+      $.model.menu === "asking" ||
+      $.props.creating ||'''
+replace = '      $.props.creating ||'
 catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'opens only once its menu is gone, unless Escape comes first, and the menu does not open again on the way to it or while it is there' }
 
 [[mutant]]
 id = 'conversation-ui: the menu opens over the form'
 file = 'plugins/conversation-ui/src/ui/new-page.ts'
-find = '$.model.menu === "asking" || $.props.creating ? $.model : $.set({ menu: "open" })'
-replace = '$.model.menu === "asking" ? $.model : $.set({ menu: "open" })'
+find = '''
+      $.model.menu === "asking" ||
+      $.props.creating ||'''
+replace = '      $.model.menu === "asking" ||'
 catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'opens only once its menu is gone, unless Escape comes first, and the menu does not open again on the way to it or while it is there' }
 
 [[mutant]]
@@ -1472,50 +1476,92 @@ replace = '.pipe(Stream.drop(1), Stream.switchMap(() => ask))'
 catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'reports once pico/unread is on, when pico restarts before the first list of sessions of the failed connection comes' }
 
 [[mutant]]
-id = "conversation-ui: the composer is never told that the page is asking"
-file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = 'props: { session, asking },'
-replace = 'props: { session, asking: false },'
-catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the form for a new workspace when none exists, keeps the text in the field, and sends it once the workspace is made, however often Enter was pressed" }
-
-[[mutant]]
-id = "conversation-ui: the page does not answer a request for a workspace"
-file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = 'NeedsWorkspace: ($) => $.evolve({ asking: true }),'
-replace = 'NeedsWorkspace: ($) => $.model,'
-catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the form for a new workspace when none exists, keeps the text in the field, and sends it once the workspace is made, however often Enter was pressed" }
-
-[[mutant]]
-id = "conversation-ui: a closed menu does not end the request"
-file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = 'Dismissed: () => ConversationMessage.AskEnded(),'
-replace = 'Dismissed: () => undefined,'
-catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the menu of workspaces when some exist, sends once to the one picked, and sends nothing when the menu closes first, also if a workspace is picked by hand after that" }
-
-[[mutant]]
-id = "conversation-ui: a cancelled form does not end the request"
-file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = 'ClosedNewWorkspace: ($) => $.evolve({ creating: false, asking: false }),'
-replace = 'ClosedNewWorkspace: ($) => $.evolve({ creating: false }),'
-catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the form from the menu's New workspace…, sends to the workspace it makes, and sends nothing when that form is cancelled, also for a workspace picked by hand after that" }
-
-[[mutant]]
-id = "conversation-ui: a home without workspaces is not sent to the form"
-file = 'plugins/conversation-ui/src/ui/new-page.ts'
-find = 'AskedForm: ($) => $.emit(ChoiceEvent.AskedForNew()),'
-replace = 'AskedForm: ($) => $.model,'
-catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the form for a new workspace when none exists, keeps the text in the field, and sends it once the workspace is made, however often Enter was pressed" }
-
-[[mutant]]
-id = "conversation-ui: the menu opens with nothing in it for a home without workspaces"
-file = 'plugins/conversation-ui/src/ui/new-page.ts'
-find = 'open: menu === "open" || (asked && list.length > 0),'
-replace = 'open: menu === "open" || asked,'
-catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the form for a new workspace when none exists, keeps the text in the field, and sends it once the workspace is made, however often Enter was pressed" }
-
-[[mutant]]
 id = "conversation-ui: the menu opens over the form that New workspace… asked for"
 file = 'plugins/conversation-ui/src/ui/new-page.ts'
 find = 'const asked = h.props.asking && !h.props.creating && menu === "closed";'
 replace = 'const asked = h.props.asking && menu === "closed";'
 catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the form from the menu's New workspace…, sends to the workspace it makes, and sends nothing when that form is cancelled, also for a workspace picked by hand after that" }
+
+[[mutant]]
+id = "conversation-ui: the composer is never answered"
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'props: { session, ...answer },'
+replace = 'props: { session },'
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the form for a new workspace when none exists, keeps the text in the field, and sends it once the workspace is made, however often Enter was pressed" }
+
+[[mutant]]
+id = "conversation-ui: the page does not take the ask of the composer"
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'return $.evolve({ ask: open, ...decided(open, $.queries.workspaces) });'
+replace = 'return $.model;'
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the form for a new workspace when none exists, keeps the text in the field, and sends it once the workspace is made, however often Enter was pressed" }
+
+[[mutant]]
+id = "conversation-ui: a closed menu does not withdraw the ask"
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'Dismissed: ($) => $.evolve(endedAs($.model.ask, "withdrawn", ["open"])),'
+replace = 'Dismissed: ($) => $.model,'
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the menu of workspaces when some exist, sends once to the one picked, and sends nothing when the menu closes first, also if a workspace is picked by hand after that" }
+
+[[mutant]]
+id = "conversation-ui: a cancelled form does not withdraw the ask"
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = '$.evolve({ creating: false, ...endedAs($.model.ask, "withdrawn", ["open"]) }),'
+replace = '$.evolve({ creating: false }),'
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the form from the menu's New workspace…, sends to the workspace it makes, and sends nothing when that form is cancelled, also for a workspace picked by hand after that" }
+
+[[mutant]]
+id = "conversation-ui: a menu pick is not told to the page"
+file = 'plugins/conversation-ui/src/ui/new-page.ts'
+find = 'Command.map(() => ChoiceMessage.Chose()),'
+replace = 'Command.asNoop,'
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the menu of workspaces when some exist, sends once to the one picked, and sends nothing when the menu closes first, also if a workspace is picked by hand after that" }
+
+[[mutant]]
+id = "conversation-ui: the page does not hear that the workspace it made is in the draft"
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'Command.map(() => ConversationMessage.ChoseCreated()),'
+replace = 'Command.asNoop,'
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the form for a new workspace when none exists, keeps the text in the field, and sends it once the workspace is made, however often Enter was pressed" }
+
+[[mutant]]
+id = "conversation-ui: a home with no workspace is not sent to the form"
+file = 'plugins/conversation-ui/src/ui/new-page.ts'
+find = 'return known.value.length === 0 ? { creating: true } : {};'
+replace = 'return {};'
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the form for a new workspace when none exists, keeps the text in the field, and sends it once the workspace is made, however often Enter was pressed" }
+
+[[mutant]]
+id = "conversation-ui: a list that failed is taken for an empty one"
+file = 'plugins/conversation-ui/src/ui/new-page.ts'
+find = 'AsyncResult.isFailure(list) ?'
+replace = 'false ?'
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "does not take a list that failed for an empty one: it opens neither the form nor the menu, says why and keeps the text" }
+
+[[mutant]]
+id = "conversation-ui: a list that failed is not said"
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'noList !== null &&'
+replace = 'false &&'
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "does not take a list that failed for an empty one: it opens neither the form nor the menu, says why and keeps the text" }
+
+[[mutant]]
+id = "conversation-ui: the page does not hear that the list of workspaces changed"
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'WorkspacesChanged: ($) => $.evolve(decided($.model.ask, $.queries.workspaces)),'
+replace = 'WorkspacesChanged: ($) => $.model,'
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "waits for the list of workspaces, and then opens the form when it is empty, as it does not take a list that is not there for one that is empty" }
+
+[[mutant]]
+id = "conversation-ui: a pick from the menu does not answer the ask"
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'Chose: ($) => $.evolve(endedAs($.model.ask, "chosen", ["open", "choosing"])),'
+replace = 'Chose: ($) => $.model,'
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the menu of workspaces when some exist, sends once to the one picked, and sends nothing when the menu closes first, also if a workspace is picked by hand after that" }
+
+[[mutant]]
+id = "conversation-ui: a menu closed after a workspace came from elsewhere sends"
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'Dismissed: ($) => $.evolve(endedAs($.model.ask, "withdrawn", ["open"])),'
+replace = 'Dismissed: ($) => $.evolve(endedAs($.model.ask, "chosen", ["open"])),'
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "sends nothing when the menu closes after the draft got a workspace from elsewhere" }

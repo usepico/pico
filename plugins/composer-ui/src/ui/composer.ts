@@ -8,12 +8,13 @@ import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import * as FileDrop from "effect/ui/kit/FileDrop";
+import type { Draft } from "@usepico/ui/client";
 import { ModelPicker } from "@usepico/models-ui/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
-import type { Draft } from "@usepico/ui/client";
 import { Composer, ComposerEvent, PanelView } from "../api.ts";
 import { accept, PastedFiles } from "./attaching.ts";
 import styles from "./composer.module.css";
+import { Asking, AnswerShown, answered, nextAsk, notAsking } from "./asking.ts";
 import { asksForWorkspace, hasContent, needsModel } from "./draft.ts";
 import { icon } from "./icons.ts";
 import { Recorded, thumbnail } from "./device.ts";
@@ -25,8 +26,7 @@ import { StopClicks, StopRun, WatchLink, WatchRun } from "./stopping.ts";
 const ComposerMessage = UiSchema.TaggedEnum({
   ...changes,
   HeldEnter: {},
-  AskSeen: {},
-  Resumed: {},
+  Answered: { outcome: Schema.Literals(["chosen", "withdrawn"]) },
   ModelReported: { problem: Schema.NullOr(Schema.String) },
   PanelTook: { type: Schema.String },
   PanelGave: { type: Schema.String, focus: Schema.Boolean },
@@ -46,11 +46,6 @@ const Absent = Mount.makeStream("pico/composer-ui/Absent", { args: { type: Schem
   Stream.make(undefined),
 );
 
-// Fires once when its element is on the page, which says that the page's answer to a request changed.
-const Answered = Mount.makeStream("pico/composer-ui/Answered", { args: {} }, () =>
-  Stream.make(undefined),
-);
-
 const unsentIn = ({ messages }: Draft) =>
   messages.flatMap(({ state, ...message }) =>
     state._tag === "Sending" || !hasContent(message)
@@ -64,11 +59,10 @@ const unsentIn = ({ messages }: Draft) =>
 export const ComposerView = Html.component({
   name: "Composer",
   props: Composer.props,
-  // taking: the types of the panels that took the message field's place. asked: whether this composer asked
-  // the page for a workspace to send to, and then whether the page is asking: a send waits only for an
-  // answer it saw asked for.
+  // taking: the types of the panels that took the message field's place. asking: the asks this composer made
+  // of the page for a workspace, and the one it waits for an answer to.
   model: Schema.Struct({
-    asked: Schema.Literals(["no", "waiting", "asking"]),
+    asking: Asking,
     modelProblem: Schema.NullOr(Schema.String),
     taking: Schema.Array(Schema.String),
     // The open run as the session's entries last said, and whether pico is away while the button is not Send.
@@ -88,7 +82,7 @@ export const ComposerView = Html.component({
   },
 }).make({
   init: () => ({
-    asked: "no",
+    asking: notAsking,
     modelProblem: null,
     taking: [],
     open: null,
@@ -107,15 +101,17 @@ export const ComposerView = Html.component({
         : given;
     }
     if (message._tag === "HeldEnter") return $.model;
-    if (message._tag === "AskSeen") return $.evolve({ asked: "asking" });
-    if (message._tag === "Resumed")
-      return $.evolve({ asked: "no" }).run(
-        ChangeDraft.make({ session: $.props.session, change: Change.Submitted() }),
-      );
-    if (message._tag === "Submitted" && asksForWorkspace($.reads.draft))
-      return $.evolve({ asked: $.model.asked === "no" ? "waiting" : $.model.asked }).emit(
-        ComposerEvent.NeedsWorkspace(),
-      );
+    if (message._tag === "Answered") {
+      const ended = $.evolve({ asking: answered($.model.asking) });
+      return message.outcome === "chosen"
+        ? ended.run(ChangeDraft.make({ session: $.props.session, change: Change.Submitted() }))
+        : ended;
+    }
+    if (message._tag === "Submitted" && asksForWorkspace($.reads.draft)) {
+      if ($.model.asking.waiting !== null) return $.model;
+      const asking = nextAsk($.model.asking);
+      return $.evolve({ asking }).emit(ComposerEvent.NeedsWorkspace({ ask: asking.asks }));
+    }
     if (message._tag === "RunChanged")
       return $.evolve({
         open: message.run === null ? null : { watched: message.watched, ...message.run },
@@ -132,11 +128,11 @@ export const ComposerView = Html.component({
       ? changed.run(HtmlCommand.focus(Field, () => Component.noop))
       : changed;
   },
-  view: (h, { asked, modelProblem, taking, open, away }) => {
+  view: (h, { asking, modelProblem, taking, open, away }) => {
     const { draft, refusals, stop } = h.reads;
     const listed = AsyncResult.getOrElse(h.queries.panels, () => []);
     const takenOver = listed.some(({ type }) => taking.includes(type));
-    const { session } = h.props;
+    const { session, answer } = h.props;
     const started = draft.start !== null ? "" : undefined;
     const run = open?.watched === session ? open.run : null;
     const stopped = stop === null ? run : null;
@@ -209,16 +205,15 @@ export const ComposerView = Html.component({
                 ),
             }),
           ),
-          asked === "waiting" &&
-            h.props.asking === true &&
+          answer !== undefined &&
+            answer.ask === asking.waiting &&
             h.span
-              .key("asking")
-              .onMount(Answered().pipe(Mount.map(() => ComposerMessage.AskSeen()))),
-          asked === "asking" &&
-            h.props.asking !== true &&
-            h.span
-              .key("asked")
-              .onMount(Answered().pipe(Mount.map(() => ComposerMessage.Resumed()))),
+              .key(`answer-${answer.ask}`)
+              .onMount(
+                AnswerShown().pipe(
+                  Mount.map(() => ComposerMessage.Answered({ outcome: answer.outcome })),
+                ),
+              ),
           !takenOver &&
             h.form
               .class(styles.composer)

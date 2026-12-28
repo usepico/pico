@@ -482,11 +482,10 @@ catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'is still t
 id = 'composer-ui: a composer given another session goes on showing the draft of the first'
 file = 'plugins/composer-ui/src/ui/composer.ts'
 find = '''
-  // taking: the types of the panels that took the message field's place. asked: whether this composer asked
-  // the page for a workspace to send to, and then whether the page is asking: a send waits only for an
-  // answer it saw asked for.
+  // taking: the types of the panels that took the message field's place. asking: the asks this composer made
+  // of the page for a workspace, and the one it waits for an answer to.
   model: Schema.Struct({
-    asked: Schema.Literals(["no", "waiting", "asking"]),
+    asking: Asking,
     modelProblem: Schema.NullOr(Schema.String),
     taking: Schema.Array(Schema.String),
     // The open run as the session's entries last said, and whether pico is away while the button is not Send.
@@ -506,7 +505,7 @@ find = '''
   },
 }).make({
   init: () => ({
-    asked: "no",
+    asking: notAsking,
     modelProblem: null,
     taking: [],
     open: null,
@@ -514,11 +513,10 @@ find = '''
   }),
 '''
 replace = '''
-  // taking: the types of the panels that took the message field's place. asked: whether this composer asked
-  // the page for a workspace to send to, and then whether the page is asking: a send waits only for an
-  // answer it saw asked for.
+  // taking: the types of the panels that took the message field's place. asking: the asks this composer made
+  // of the page for a workspace, and the one it waits for an answer to.
   model: Schema.Struct({
-    asked: Schema.Literals(["no", "waiting", "asking"]),
+    asking: Asking,
     modelProblem: Schema.NullOr(Schema.String),
     taking: Schema.Array(Schema.String),
     // The open run as the session's entries last said, and whether pico is away while the button is not Send.
@@ -1150,7 +1148,7 @@ id = "composer-ui: a draft without a workspace sends without one"
 file = 'plugins/composer-ui/src/ui/draft.ts'
 find = 'needsWorkspace(draft) ||'
 replace = ''
-catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "sends nothing when the page gives up without a workspace, nor for one chosen by hand after that, and nothing for an asking it did not cause" }
+catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "sends nothing when the page withdraws, even when the draft got a workspace from elsewhere meanwhile, nor for one chosen by hand after that" }
 
 [[mutant]]
 id = "composer-ui: a send asks for a workspace with no model chosen"
@@ -1171,21 +1169,7 @@ id = "composer-ui: a send of a draft without a workspace does not ask the page"
 file = 'plugins/composer-ui/src/ui/composer.ts'
 find = 'if (message._tag === "Submitted" && asksForWorkspace($.reads.draft))'
 replace = 'if (message._tag === "Submitted" && asksForWorkspace($.reads.draft) && false)'
-catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "asks the page for a workspace at each send instead of sending, and keeps its text" }
-
-[[mutant]]
-id = "composer-ui: the composer sends once the page is done even when it never asked"
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'asked === "asking" &&'
-replace = 'true &&'
-catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "sends nothing when the page gives up without a workspace, nor for one chosen by hand after that, and nothing for an asking it did not cause" }
-
-[[mutant]]
-id = "composer-ui: the composer takes an asking it did not wait for as its own"
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'asked === "waiting" &&'
-replace = 'true &&'
-catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "sends nothing when the page gives up without a workspace, nor for one chosen by hand after that, and nothing for an asking it did not cause" }
+catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "asks the page for a workspace once instead of sending, however often send is pressed, and keeps its text" }
 
 [[mutant]]
 id = "composer-ui: a session is started without a workspace"
@@ -1197,6 +1181,27 @@ catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "refuses
 [[mutant]]
 id = "composer-ui: the event that asks for a workspace has another name than the composer sends"
 file = 'plugins/composer-ui/src/api.ts'
-find = 'UiSchema.TaggedEnum({ NeedsWorkspace: {} })'
-replace = 'UiSchema.TaggedEnum({ Needs: {} })'
-catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "asks the page for a workspace at each send instead of sending, and keeps its text" }
+find = 'UiSchema.TaggedEnum({ NeedsWorkspace: { ask: Schema.Int } })'
+replace = 'UiSchema.TaggedEnum({ Needs: { ask: Schema.Int } })'
+catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "asks the page for a workspace once instead of sending, however often send is pressed, and keeps its text" }
+
+[[mutant]]
+id = "composer-ui: the composer sends when the page withdraws"
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'message.outcome === "chosen"'
+replace = 'true'
+catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "sends nothing when the page withdraws, even when the draft got a workspace from elsewhere meanwhile, nor for one chosen by hand after that" }
+
+[[mutant]]
+id = "composer-ui: the composer takes an answer to another ask as its own"
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'answer.ask === asking.waiting &&'
+replace = 'asking.waiting !== null &&'
+catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "takes an answer only for the ask it waits for" }
+
+[[mutant]]
+id = "composer-ui: a send while the composer waits for an answer asks again"
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'if ($.model.asking.waiting !== null) return $.model;'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "asks the page for a workspace once instead of sending, however often send is pressed, and keeps its text" }

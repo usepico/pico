@@ -7,10 +7,15 @@ import { UiHook, UiPlugin } from "@usepico/ui/client";
 
 export const ComposerUiApi = Plugin.api("pico/composer-ui", {});
 
-export const ComposerEvent = UiSchema.TaggedEnum({ NeedsWorkspace: {} });
+export const ComposerEvent = UiSchema.TaggedEnum({ NeedsWorkspace: { ask: Schema.Int } });
+
+export const WorkspaceAnswer = Schema.Struct({
+  ask: Schema.Int,
+  outcome: Schema.Literals(["chosen", "withdrawn"]),
+});
 
 export class Composer extends Feature.Service<Composer>()("pico/composer-ui/composer", {
-  props: Schema.Struct({ session: SessionId, asking: Schema.optionalKey(Schema.Boolean) }),
+  props: Schema.Struct({ session: SessionId, answer: Schema.optionalKey(WorkspaceAnswer) }),
   events: ComposerEvent,
 }) {}
 

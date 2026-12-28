@@ -34,6 +34,7 @@ const firstPage = (
     readonly model?: boolean;
     readonly creation?: DaemonFailed;
     readonly unknown?: boolean;
+    readonly listing?: DaemonFailed;
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -63,10 +64,12 @@ const firstPage = (
       }) as never,
       subscribe: ((action: { readonly name: string }) =>
         action.name === "pico/workspaces/watch"
-          ? SubscriptionRef.changes(known).pipe(
-              Stream.filter((now) => now),
-              Stream.flatMap(() => SubscriptionRef.changes(workspaces)),
-            )
+          ? options.listing !== undefined
+            ? Stream.fail(options.listing)
+            : SubscriptionRef.changes(known).pipe(
+                Stream.filter((now) => now),
+                Stream.flatMap(() => SubscriptionRef.changes(workspaces)),
+              )
           : Stream.never) as never,
     });
     const context = yield* Layer.build(memoryDrafts());
@@ -161,7 +164,7 @@ describe("the first send from a page without a workspace", () => {
         ]);
         expect(page.opened).toStrictEqual([harbor.id]);
         expect(page.sentMessages()).toStrictEqual([{ session: s1, text: "Read the README" }]);
-        expect(page.form()).toBeNull();
+        expect([page.form(), page.menuEverShown()]).toStrictEqual([null, false]);
       }).pipe(Effect.scoped),
   );
 
@@ -246,6 +249,48 @@ describe("the first send from a page without a workspace", () => {
         yield* settled(() => false);
         expect(page.opened).toStrictEqual([relay.id]);
         expect(page.sentMessages()).toStrictEqual([{ session: s1, text: "Read the README" }]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "sends nothing when the menu closes after the draft got a workspace from elsewhere",
+    () =>
+      Effect.gen(function* () {
+        const page = yield* firstPage([harbor, relay]);
+        yield* settled(() => page.heading() === "What should we do?");
+        page.type("Read the README");
+        page.send();
+        yield* settled(() => page.menu() !== null);
+        yield* page.drafts.update(s1, (draft) => ({
+          ...draft,
+          start: draft.start === null ? null : { ...draft.start, workspace: relay.id },
+        }));
+        yield* settled(() => page.heading() === "What should we do in relay?");
+        page.element
+          .querySelector('[aria-haspopup="menu"]')
+          ?.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        yield* settled(() => page.menu() === null);
+        yield* settled(() => false);
+        expect([page.calls, page.field.value]).toStrictEqual([[], "Read the README"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "does not take a list that failed for an empty one: it opens neither the form nor the menu, says why and keeps the text",
+    () =>
+      Effect.gen(function* () {
+        const page = yield* firstPage([], {
+          listing: { _tag: "Offline", reason: "pico/server stopped" },
+        });
+        page.type("Read the README");
+        page.send();
+        yield* settled(() => page.element.querySelector('[role="alert"]') !== null);
+        yield* settled(() => false);
+        expect([page.form(), page.menu(), page.calls]).toStrictEqual([null, null, []]);
+        expect(page.element.querySelector('[role="alert"]')?.textContent).toBe(
+          "The workspaces could not be loaded: pico/server stopped",
+        );
+        expect(page.field.value).toBe("Read the README");
       }).pipe(Effect.scoped),
   );
 

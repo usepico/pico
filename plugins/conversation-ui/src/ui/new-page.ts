@@ -1,8 +1,7 @@
+import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
-import * as Mount from "effect/ui/Mount";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as Menu from "effect/ui/kit/Menu";
@@ -26,6 +25,29 @@ export const choose = Choose.toLayer(
         ),
   ),
 );
+
+const AskState = Schema.Literals(["open", "choosing", "chosen", "withdrawn"]);
+
+// The composer's ask for a workspace: open while the user may still pick or make one, choosing while the pick
+// is written to the draft, then chosen or withdrawn, which the composer is told as the answer.
+export const Ask = Schema.Struct({ id: Schema.Int, state: AskState });
+type Ask = typeof Ask.Type;
+
+export const endedAs = (ask: Ask | null, state: Ask["state"], from: ReadonlyArray<Ask["state"]>) =>
+  ask !== null && from.includes(ask.state) ? { ask: { ...ask, state } } : {};
+
+// What the list of workspaces means for an open ask: none known to exist opens the form, and a failure with no
+// earlier list withdraws it, as it does not say that there are none.
+export const decided = (
+  ask: Ask | null,
+  list: AsyncResult.AsyncResult<ReadonlyArray<Workspace>, unknown>,
+) => {
+  if (ask?.state !== "open") return {};
+  const known = AsyncResult.value(list);
+  if (Option.isNone(known))
+    return AsyncResult.isFailure(list) ? endedAs(ask, "withdrawn", ["open"]) : {};
+  return known.value.length === 0 ? { creating: true } : {};
+};
 
 const queries = { workspaces: { query: Workspaces, args: () => ({}) } };
 
@@ -59,17 +81,12 @@ const ChoiceMessage = UiSchema.TaggedEnum({
   Picked: { value: Schema.String },
   PressedEscape: {},
   Closed: {},
-  AskedForm: {},
+  Chose: {},
 });
 
-const ChoiceEvent = UiSchema.TaggedEnum({ AskedForNew: {}, Dismissed: {} });
+const ChoiceEvent = UiSchema.TaggedEnum({ AskedForNew: {}, Dismissed: {}, Chose: {} });
 
 const newItem = "new";
-
-// Fires once when its element is on the page.
-const NoneToChoose = Mount.makeStream("pico/conversation-ui/NoneToChoose", { args: {} }, () =>
-  Stream.make(undefined),
-);
 
 const escaped = ({ key }: Html.KeyPayload) =>
   key === "Escape" ? ChoiceMessage.PressedEscape() : undefined;
@@ -77,18 +94,15 @@ const escaped = ({ key }: Html.KeyPayload) =>
 // The workspace the first message goes to. An archived one is not in the list, and pico would refuse it.
 export const WorkspaceChoice = Html.component({
   name: "WorkspaceChoice",
-  // creating is that the form is open, which has the keys only some frames later.
-  // asking is that the page wants a workspace from the user, so the menu stays open, whatever the user does
-  // with it, until the page says it is over.
   props: Schema.Struct({
     session: SessionId,
     workspace: Schema.NullOr(WorkspaceId),
     creating: Schema.Boolean,
     asking: Schema.Boolean,
   }),
-  // menu "asking" is that New workspace… was picked and the menu is on its way out. The form opens once the
-  // menu is gone, as the menu keeps the focus and Escape from it until then.
-  model: Schema.Struct({ menu: Schema.Literals(["closed", "open", "asking"]) }),
+  // menu "asking": New workspace… was picked and the menu is on its way out; the form opens once it is gone.
+  // menu "choosing": a workspace was picked and is being written to the draft.
+  model: Schema.Struct({ menu: Schema.Literals(["closed", "open", "asking", "choosing"]) }),
   message: ChoiceMessage,
   events: ChoiceEvent,
   queries,
@@ -96,9 +110,13 @@ export const WorkspaceChoice = Html.component({
   init: () => ({ menu: "closed" }),
   update: {
     RequestedOpen: ($) =>
-      $.model.menu === "asking" || $.props.creating ? $.model : $.set({ menu: "open" }),
+      $.model.menu === "asking" ||
+      $.props.creating ||
+      ($.model.menu === "choosing" && $.props.asking)
+        ? $.model
+        : $.set({ menu: "open" }),
     RequestedClose: ($) => {
-      if ($.model.menu === "asking") return $.model;
+      if ($.model.menu === "asking" || $.model.menu === "choosing") return $.model;
       return $.props.asking ? $.emit(ChoiceEvent.Dismissed()) : $.set({ menu: "closed" });
     },
     PressedEscape: ($) => ($.model.menu === "asking" ? $.set({ menu: "closed" }) : $.model),
@@ -106,7 +124,7 @@ export const WorkspaceChoice = Html.component({
       $.model.menu === "asking"
         ? $.set({ menu: "closed" }).emit(ChoiceEvent.AskedForNew())
         : $.model,
-    AskedForm: ($) => $.emit(ChoiceEvent.AskedForNew()),
+    Chose: ($) => $.emit(ChoiceEvent.Chose()),
     Picked: ($, { value }) => {
       if (value === newItem) return $.set({ menu: "asking" });
       const chosen = AsyncResult.getOrElse($.queries.workspaces, () => []).find(
@@ -114,8 +132,10 @@ export const WorkspaceChoice = Html.component({
       );
       return chosen === undefined
         ? $.model
-        : $.run(
-            Choose.make({ session: $.props.session, workspace: chosen.id }).pipe(Command.asNoop),
+        : $.set({ menu: "choosing" }).run(
+            Choose.make({ session: $.props.session, workspace: chosen.id }).pipe(
+              Command.map(() => ChoiceMessage.Chose()),
+            ),
           );
     },
   },
@@ -129,7 +149,7 @@ export const WorkspaceChoice = Html.component({
     const label = chosen?.name ?? "Choose a workspace";
     return Menu.Menu(h, {
       props: {
-        open: menu === "open" || (asked && list.length > 0),
+        open: menu === "open" || asked,
         align: "start",
         items: [
           ...list.map(({ id, name }) => ({ value: id, label: name, checked: id === chosen?.id })),
@@ -146,11 +166,6 @@ export const WorkspaceChoice = Html.component({
       },
       view: (parts) =>
         h.div.class(styles.choice).children(
-          asked &&
-            list.length === 0 &&
-            h.span
-              .key("none")
-              .onMount(NoneToChoose().pipe(Mount.map(() => ChoiceMessage.AskedForm()))),
           parts
             .trigger({ element: h.button.class(styles.chip) })
             .on("keydown", escaped)

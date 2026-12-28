@@ -22,15 +22,15 @@ const chooses = (draft: Draft): Draft => ({
 
 describe("a draft without a workspace", () => {
   it.effect(
-    "asks the page for a workspace at each send instead of sending, and keeps its text",
+    "asks the page for a workspace once instead of sending, however often send is pressed, and keeps its text",
     () =>
       Effect.gen(function* () {
         const pico = yield* picoWith([withoutWorkspace("hello")]);
-        const { field, asked } = yield* pico.window.show(s);
+        const { field, asked, ask } = yield* pico.window.show(s);
         pressEnter(field, {});
         pressEnter(field, {});
         yield* idle;
-        expect([asked(), pico.calls]).toStrictEqual([2, []]);
+        expect([asked(), ask(), pico.calls]).toStrictEqual([1, 1, []]);
         expect([field.value, (yield* pico.drafts.of(s)).messages]).toStrictEqual(["hello", []]);
       }).pipe(Effect.scoped),
   );
@@ -48,54 +48,70 @@ describe("a draft without a workspace", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "sends once when the page that was asked is done and the draft has a workspace, however often it asked",
-    () =>
-      Effect.gen(function* () {
-        const pico = yield* picoWith([withoutWorkspace("hello")]);
-        const { field, asking } = yield* pico.window.show(s);
-        pressEnter(field, {});
-        pressEnter(field, {});
-        asking(true);
-        yield* idle;
-        yield* pico.drafts.update(s, chooses);
-        yield* idle;
-        expect(pico.calls).toStrictEqual([]);
-        asking(false);
-        yield* settled(() => pico.sent.length > 0);
-        yield* idle;
-        expect(pico.calls).toStrictEqual(["open", "create", "send"]);
-        expect(pico.sent).toMatchObject([{ session: s, text: "hello" }]);
-      }).pipe(Effect.scoped),
+  it.effect("sends once when the page answers chosen, and not before", () =>
+    Effect.gen(function* () {
+      const pico = yield* picoWith([withoutWorkspace("hello")]);
+      const { field, ask, answer } = yield* pico.window.show(s);
+      pressEnter(field, {});
+      pressEnter(field, {});
+      yield* idle;
+      yield* pico.drafts.update(s, chooses);
+      yield* idle;
+      expect(pico.calls).toStrictEqual([]);
+      answer({ ask: ask(), outcome: "chosen" });
+      yield* settled(() => pico.sent.length > 0);
+      yield* idle;
+      expect(pico.calls).toStrictEqual(["open", "create", "send"]);
+      expect(pico.sent).toMatchObject([{ session: s, text: "hello" }]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "sends nothing when the page gives up without a workspace, nor for one chosen by hand after that, and nothing for an asking it did not cause",
+    "sends nothing when the page withdraws, even when the draft got a workspace from elsewhere meanwhile, nor for one chosen by hand after that",
     () =>
       Effect.gen(function* () {
         const pico = yield* picoWith([withoutWorkspace("hello")]);
-        const { field, asking } = yield* pico.window.show(s);
-        asking(true);
-        yield* idle;
-        asking(false);
-        yield* pico.drafts.update(s, chooses);
-        yield* idle;
-        expect(pico.calls).toStrictEqual([]);
-
-        yield* pico.drafts.update(s, (draft) => ({
-          ...draft,
-          start: draft.start === null ? null : { ...draft.start, workspace: null },
-        }));
+        const { field, ask, answer } = yield* pico.window.show(s);
         pressEnter(field, {});
-        asking(true);
-        yield* idle;
-        asking(false);
         yield* idle;
         yield* pico.drafts.update(s, chooses);
+        answer({ ask: ask(), outcome: "withdrawn" });
         yield* idle;
         expect(pico.calls).toStrictEqual([]);
-        expect((yield* pico.drafts.of(s)).text).toBe("hello");
+        yield* pico.drafts.update(s, (draft) => ({ ...draft, text: "later" }));
+        yield* idle;
+        expect([pico.calls, (yield* pico.drafts.of(s)).text]).toStrictEqual([[], "later"]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("takes an answer only for the ask it waits for", () =>
+    Effect.gen(function* () {
+      const pico = yield* picoWith([withoutWorkspace("hello")]);
+      const { field, ask, answer } = yield* pico.window.show(s);
+      answer({ ask: 1, outcome: "chosen" });
+      yield* pico.drafts.update(s, chooses);
+      yield* idle;
+      expect(pico.calls).toStrictEqual([]);
+      yield* pico.drafts.update(s, (draft) => ({
+        ...draft,
+        start: draft.start === null ? null : { ...draft.start, workspace: null },
+      }));
+      answer(null);
+      pressEnter(field, {});
+      yield* idle;
+      expect(ask()).toBe(1);
+      answer({ ask: 1, outcome: "withdrawn" });
+      yield* idle;
+      pressEnter(field, {});
+      yield* idle;
+      expect(ask()).toBe(2);
+      yield* pico.drafts.update(s, chooses);
+      yield* idle;
+      expect(pico.calls).toStrictEqual([]);
+      answer({ ask: 2, outcome: "chosen" });
+      yield* settled(() => pico.sent.length > 0);
+      expect(pico.sent).toHaveLength(1);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("refuses to start a session for a message that is retried without a workspace", () =>

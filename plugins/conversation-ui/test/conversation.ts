@@ -236,13 +236,15 @@ export const daemonDouble = Effect.gen(function* () {
               Array.isArray(rows) ? Stream.succeed(rows) : Stream.fail(rows),
             ),
           )
-        : action.name === "pico/transcript/sessions"
-          ? Stream.unwrap(
-              firstList.whenOpen(
-                Effect.succeed(SubscriptionRef.changes(sessions).pipe(Stream.map(() => []))),
-              ),
-            )
-          : Stream.die(`the double answers no ${action.name}`);
+        : action.name === "pico/workspaces/watch"
+          ? Stream.never
+          : action.name === "pico/transcript/sessions"
+            ? Stream.unwrap(
+                firstList.whenOpen(
+                  Effect.succeed(SubscriptionRef.changes(sessions).pipe(Stream.map(() => []))),
+                ),
+              )
+            : Stream.die(`the double answers no ${action.name}`);
     }) as never,
   });
   return {

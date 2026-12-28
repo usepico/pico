@@ -6,7 +6,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { untilSleeping } from "@usepico/kernel/testing";
 import { Actions } from "@usepico/kernel-api";
 import { Secret, Setting, SettingsApi } from "@usepico/settings/api";
-import { fakeKeychain } from "./fake-keychain.ts";
+import { fakeKeychain } from "../test/fake-keychain.ts";
 import { declare, owner, run, tempDir, until } from "../test/settings.ts";
 import {
   failureOf,
@@ -212,6 +212,7 @@ describe("a secret that cannot be saved or read", () => {
         yield* run(
           [linear],
           Effect.gen(function* () {
+            keychain.slowSet = true;
             const slow = yield* Effect.forkChild(failureOf(save("first")));
             const next = yield* Effect.forkChild(failureOf(save(null)));
             yield* untilSleeping(10_000);

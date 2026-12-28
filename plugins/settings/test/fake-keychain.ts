@@ -1,4 +1,4 @@
-import type { Keychain } from "./keychain.ts";
+import type { Keychain } from "../src/keychain.ts";
 
 // A keychain in memory that a test can make fail or hold, shared by the homes of one test.
 export interface FakeKeychain extends Keychain {
@@ -6,6 +6,8 @@ export interface FakeKeychain extends Keychain {
   readonly calls: Array<string>;
   failWith: string | undefined;
   hold: Promise<void> | undefined;
+  // Makes set slower than delete, so that calls that do not wait for each other finish out of order.
+  slowSet: boolean;
 }
 
 export const fakeKeychain = (): FakeKeychain => {
@@ -16,6 +18,7 @@ export const fakeKeychain = (): FakeKeychain => {
     calls,
     failWith: undefined,
     hold: undefined,
+    slowSet: false,
     get: async (service, name) => {
       calls.push(`get ${name}`);
       await keychain.hold;
@@ -25,6 +28,7 @@ export const fakeKeychain = (): FakeKeychain => {
     set: async (service, name, value) => {
       calls.push(`set ${name}`);
       await keychain.hold;
+      if (keychain.slowSet) for (let turn = 0; turn < 20; turn++) await Promise.resolve();
       if (keychain.failWith !== undefined) throw new Error(`${keychain.failWith} ${value}`);
       entries.set(`${service}\n${name}`, value);
     },

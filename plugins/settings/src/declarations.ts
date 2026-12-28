@@ -6,7 +6,14 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { Hooks, Kernel, type PluginName } from "@usepico/kernel-api";
 import { SettingsApi } from "./api.ts";
-import type { Declared, DeclaredSecret } from "./values.ts";
+import type { Declared } from "./values.ts";
+
+interface DeclaredSecret {
+  readonly owner: PluginName;
+  readonly key: string;
+  readonly title: string;
+  readonly description: string;
+}
 
 type Declaration = (typeof SettingsApi.hooks.define.value.Type)[number];
 

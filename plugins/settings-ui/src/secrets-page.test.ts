@@ -193,4 +193,16 @@ describe("a secret on the Settings page", () => {
       expect(pico.state.secretSaves).toStrictEqual([]);
     }).pipe(Effect.scoped),
   );
+
+  it.effect("asks for the secrets once every 5 seconds, one list at a time", () =>
+    Effect.gen(function* () {
+      const pico = withToken();
+      yield* mount(pico);
+      const asks = () => pico.state.calls.get("pico/settings/secrets") ?? 0;
+      expect(asks()).toBe(1);
+      yield* wait("11 seconds");
+      expect(asks()).toBeLessThanOrEqual(4);
+      expect(asks()).toBeGreaterThanOrEqual(2);
+    }).pipe(Effect.scoped),
+  );
 });

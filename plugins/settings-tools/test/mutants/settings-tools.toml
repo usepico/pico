@@ -193,4 +193,4 @@ id = "settings-tools: a keychain that cannot be read stops the settings from bei
 file = 'plugins/settings-tools/src/index.ts'
 find = '''Effect.option(Actions.call(SettingsApi.actions.secrets, {}))'''
 replace = '''Effect.map(Actions.call(SettingsApi.actions.secrets, {}), Option.some)'''
-catcher = { test = 'plugins/settings-tools/src/list.test.ts', title = "says why a secret cannot be read, and still lists the settings" }
+catcher = { test = 'plugins/settings-tools/src/list.test.ts', title = "says the secrets could not be listed, and still lists the settings" }

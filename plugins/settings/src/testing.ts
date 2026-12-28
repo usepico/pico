@@ -26,4 +26,4 @@ export const settingsMount = ["settings", settings] as const;
 export { openStore } from "./store.ts";
 
 // A keychain in memory for a test, which can be made to fail or to hold each call.
-export { type FakeKeychain, fakeKeychain } from "./fake-keychain.ts";
+export { type FakeKeychain, fakeKeychain } from "../test/fake-keychain.ts";

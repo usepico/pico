@@ -116,4 +116,13 @@ describe("settings_list", () => {
       expect(keys(seen.answers[0]?.text ?? "")).toContain("acme/dial/volume");
     }).pipe(Effect.scoped),
   );
+
+  it.effect("says the secrets could not be listed, and still lists the settings", () =>
+    Effect.gen(function* () {
+      const seen = yield* calling([["settings_list", {}]], { secretsDown: true });
+      expect(seen.answers[0]?.failed).toBe(false);
+      expect(keys(seen.answers[0]?.text ?? "")).toContain("acme/dial/volume");
+      expect(seen.answers[0]?.text).toContain("The secrets could not be listed.");
+    }).pipe(Effect.scoped),
+  );
 });

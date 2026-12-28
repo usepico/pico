@@ -5,10 +5,12 @@ export interface Keychain {
 }
 
 // persist "local" keeps a Windows credential on this computer; Bun ignores it elsewhere.
-export const bunKeychain: Keychain = {
-  get: (service, name) => Bun.secrets.get({ service, name }),
-  set: (service, name, value) => Bun.secrets.set({ service, name, value, persist: "local" }),
+export const keychainOver = (secrets: typeof Bun.secrets): Keychain => ({
+  get: (service, name) => secrets.get({ service, name }),
+  set: (service, name, value) => secrets.set({ service, name, value, persist: "local" }),
   delete: async (service, name) => {
-    await Bun.secrets.delete({ service, name });
+    await secrets.delete({ service, name });
   },
-};
+});
+
+export const bunKeychain = keychainOver(Bun.secrets);

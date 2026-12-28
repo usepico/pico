@@ -290,3 +290,17 @@ file = 'plugins/settings/src/secret-store.ts'
 find = '''const next = lane.tail.then(run);'''
 replace = '''const next = run();'''
 catcher = { test = 'plugins/settings/src/secrets-failures.test.ts', title = "says a timed-out save may still land, and keeps saves of one key in order" }
+
+[[mutant]]
+id = "settings: a Windows credential may roam to other computers"
+file = 'plugins/settings/src/keychain.ts'
+find = 'value, persist: "local"'
+replace = 'value'
+catcher = { test = 'plugins/settings/src/keychain.test.ts', title = "keeps a Windows credential on this computer" }
+
+[[mutant]]
+id = "settings: Secret.get answers the text itself, not Redacted"
+file = 'plugins/settings/src/api.ts'
+find = '(value === null ? null : Redacted.make(value))'
+replace = '(value === null ? null : (value as never))'
+catcher = { test = 'plugins/settings/src/secrets.test.ts', title = "is not set until saved, is read at the time of use, and is gone when removed" }

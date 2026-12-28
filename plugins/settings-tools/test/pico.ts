@@ -91,13 +91,13 @@ const dial = (hang: Hang | undefined, reached: Deferred.Deferred<void>) =>
 
 type Definition = Kernel.Enabled["definition"];
 
-// The same plugin with its list action failing.
-const listDown = (definition: Definition): Definition => ({
+// The same plugin with one action failing.
+const actionDown = (definition: Definition, action: "list" | "secrets"): Definition => ({
   ...definition,
   setup: () =>
     Effect.map(definition.setup(), (handlers) => ({
       ...(handlers as Readonly<Record<string, object>>),
-      list: { run: () => Effect.fail(ActionFailed.failed("pico/settings is down")) },
+      [action]: { run: () => Effect.fail(ActionFailed.failed("pico/settings is down")) },
     })),
 });
 
@@ -107,6 +107,7 @@ export interface Options {
   readonly keychain?: ReturnType<typeof fakeKeychain>;
   readonly hang?: Hang;
   readonly listDown?: boolean;
+  readonly secretsDown?: boolean;
   readonly profiles?: ReadonlyArray<Profile>;
   readonly seed?: Readonly<Record<string, Schema.Json>>;
 }
@@ -120,6 +121,7 @@ export const withKernel = <A>(
   {
     hang,
     listDown: down = false,
+    secretsDown = false,
     profiles: defined = [],
     seed = {},
     keychain = fakeKeychain(),
@@ -144,7 +146,12 @@ export const withKernel = <A>(
       ...pi.mounts.map(([name, definition]) => {
         if (name !== "settings") return [name, definition] as const;
         const own = makeSettings(keychain);
-        return [name, down ? listDown(own) : own] as const;
+        const failing = down
+          ? actionDown(own, "list")
+          : secretsDown
+            ? actionDown(own, "secrets")
+            : own;
+        return [name, failing] as const;
       }),
       ["loop", loop],
       ["tools", tools],

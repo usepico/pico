@@ -38,8 +38,8 @@ it("fails a plugin importing the daemon by its name, which only its /api entry i
       mkdirSync(dirname(join(root, path)), { recursive: true });
       writeFileSync(join(root, path), content);
     }
-    expect(checkDeps(root, Object.keys(files)).map((v) => [v.line, v.specifier])).toEqual([
-      [1, "@usepico/daemon"],
+    expect(checkDeps(root, Object.keys(files)).map((v) => v.message)).toEqual([
+      "plugins/page/src/ui.ts:1 imports @usepico/daemon: a plugin reaches the daemon only through its /api entry, @usepico/daemon/api (the layer table in scripts/check-deps.ts)",
     ]);
   } finally {
     rmSync(root, { recursive: true, force: true });

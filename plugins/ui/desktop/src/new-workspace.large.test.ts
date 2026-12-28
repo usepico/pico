@@ -105,6 +105,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const { form, name, folder } = formIn(window);
         const key = (...keys: ReadonlyArray<string>) =>
           Effect.forEach(keys, (each) => promise(() => page.keyboard.press(each)));
+        yield* settled(typedFocus(window), (label) => label === "Name");
         const reached = Effect.gen(function* () {
           const seen = [yield* focusNow(window)];
           for (let nth = 0; nth < 4; nth += 1) {
@@ -127,12 +128,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         expect(above[0]).toBeLessThan(above[1] ?? 0);
 
         yield* chooseFolder(window, { folder: "/Users/me/app" });
-        yield* settled(typedIn(window), ([path]) => path === "/Users/me/app");
+        yield* settled(
+          typedIn(window),
+          ([path, text]) => path === "/Users/me/app" && text === "app",
+        );
         expect(yield* typedIn(window)).toStrictEqual(["/Users/me/app", "app"]);
 
         yield* fill(window, { name: "harbor" });
         yield* chooseFolder(window, { folder: "/Users/me/site" });
-        yield* settled(typedIn(window), ([path]) => path === "/Users/me/site");
+        yield* settled(
+          typedIn(window),
+          ([path, text]) => path === "/Users/me/site" && text === "harbor",
+        );
         expect(yield* typedIn(window)).toStrictEqual(["/Users/me/site", "harbor"]);
 
         yield* fill(window, { name: "" });
@@ -140,7 +147,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* promise(() => page.waitForTimeout(300));
         expect(yield* typedIn(window)).toStrictEqual(["/Users/me/site", ""]);
         yield* chooseFolder(window, { folder: "/Users/me/app" });
-        yield* settled(typedIn(window), ([path]) => path === "/Users/me/app");
+        yield* settled(
+          typedIn(window),
+          ([path, text]) => path === "/Users/me/app" && text === "app",
+        );
         expect(yield* typedIn(window)).toStrictEqual(["/Users/me/app", "app"]);
 
         yield* promise(async () => {
@@ -158,6 +168,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* fill(window, { name: "harbor" });
         yield* promise(() => formIn(window).create.click());
         yield* settled(focusNow(window), (now) => now === "Folder (optional)");
+        yield* settled(alertsIn(window), (alerts) => alerts.length === 1);
         expect(yield* alertsIn(window)).toStrictEqual([
           "Enter the full path, such as /Users/me/app.",
         ]);

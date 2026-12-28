@@ -145,7 +145,7 @@ export default UiPlugin.define(WorkspacesUi, {
       current,
     ]),
     Layer.merge(Layer.effectDiscard(Effect.forkScoped(discardLeft))),
-    Layer.provideMerge(editWorkspace),
+    Layer.merge(editWorkspace),
   ),
   openers,
   sidebars: [SessionTree],

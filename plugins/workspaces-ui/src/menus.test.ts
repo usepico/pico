@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
@@ -196,6 +197,49 @@ describe("the menu of a session row", () => {
         });
         expect(status(element)).toBe("");
       }).pipe(Effect.scoped),
+  );
+
+  const archiveWhileFocused = (focusOn: (element: DomElement) => { focus: () => void }) =>
+    Effect.gen(function* () {
+      const { daemon, element, states } = yield* withSessions();
+      const answered = yield* Deferred.make<void>();
+      daemon.answer("pico/loop/archive", (input) =>
+        Effect.gen(function* () {
+          yield* Deferred.await(answered);
+          Object.assign(states[0] ?? {}, { archived: true });
+          yield* daemon.set.states(states as never);
+          return archived(String(input["session"]));
+        }),
+      );
+      rightClick(element, rowOf(0));
+      yield* settled(() => menuLabels(element).length > 0);
+      pick(element, "Archive");
+      const target = focusOn(element);
+      target.focus();
+      yield* Deferred.succeed(answered, undefined);
+      yield* settled(() => status(element) === "Archived Title 0");
+      return target;
+    });
+
+  it.effect("leaves the focus in a field the user moved to while the archive was on its way", () =>
+    Effect.gen(function* () {
+      const field = dom.document.createElement("textarea");
+      dom.document.body.append(field);
+      yield* Effect.addFinalizer(() => Effect.sync(() => field.remove()));
+      yield* archiveWhileFocused(() => field as unknown as { focus: () => void });
+      expect(dom.document.activeElement).toBe(field);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("takes the focus for Undo when it is on a row of the tree as the archive answers", () =>
+    Effect.gen(function* () {
+      yield* archiveWhileFocused(
+        (element) =>
+          element.querySelector(`${rowOf(1)} > button`) as unknown as { focus: () => void },
+      );
+      yield* settled(() => dom.document.activeElement?.textContent === "Undo");
+      expect(dom.document.activeElement?.textContent).toBe("Undo");
+    }).pipe(Effect.scoped),
   );
 
   it.effect(
@@ -467,6 +511,48 @@ describe("the sessions that pico/loop says are archived", () => {
           ),
         ),
       ),
+  );
+
+  const broken = { _tag: "Failed", message: "boom" } as const;
+
+  it.effect(
+    "stay out of the tree when pico/loop fails in a way that does not say it is off, as the device kept them",
+    () =>
+      Effect.gen(function* () {
+        yield* Effect.gen(function* () {
+          const first = yield* archivedOne;
+          const before = yield* show(first.layer);
+          yield* settled(() => rows(before).length > 0);
+        }).pipe(Effect.scoped);
+
+        const second = yield* archivedOne;
+        yield* second.set.statesFailure(broken);
+        const after = yield* show(second.layer);
+        yield* settled(() => rows(after).length > 0);
+        yield* second.set.sessions([s1, s0]);
+        yield* settled(() => rows(after).length > 1, 50);
+        expect(rows(after)).toStrictEqual(["Title 1"]);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.provide(
+            QueryPersistence.layerKvs({ prefix: "device", maxAge: "1 day" }),
+            KeyValueStore.layerMemory,
+          ),
+        ),
+      ),
+  );
+
+  it.effect(
+    "list every session, not Loading, when pico/loop fails and no archived id is known",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* archivedOne;
+        yield* daemon.set.statesFailure(broken);
+        const element = yield* show(daemon.layer);
+        yield* settled(() => rows(element).length > 0);
+        expect(rows(element)).toStrictEqual(["Title 0", "Title 1"]);
+      }).pipe(Effect.scoped),
   );
 });
 

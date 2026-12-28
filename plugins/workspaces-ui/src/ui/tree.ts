@@ -18,11 +18,18 @@ import { confirmArchive } from "./confirm-archive.ts";
 import { EditWorkspace } from "./edit-workspace.ts";
 import { DraftRows, Lists } from "./draft-rows.ts";
 import { type Marked, Marks } from "./marks.ts";
-import { archiveSession, archiveWorkspace, copyId, focusUndo, unarchive } from "./menu-actions.ts";
+import {
+  archiveSession,
+  archiveWorkspace,
+  copyId,
+  focusUndo,
+  focusUndoIfFree,
+  unarchive,
+} from "./menu-actions.ts";
 import { IsRunning } from "./menu-commands.ts";
 import { icon } from "./icons.ts";
 import { groupSection, opener, TreeMessage, Where } from "./rows.ts";
-import { failure, Notice, noticeView, undoable } from "./notice.ts";
+import { failure, Notice, noticeView, TreeRoot, undoable } from "./notice.ts";
 import { choiceOf, itemsOf, menuOf, Target } from "./row-menu.ts";
 import styles from "./tree.module.css";
 
@@ -182,7 +189,8 @@ export const Tree = Html.component({
         : $.evolve({ confirming: null }).run(archiveSession(confirming.session, confirming.title));
     },
     Noticed: ($, { notice }) =>
-      notice.undo === null ? $.evolve({ notice }) : $.evolve({ notice }).run(focusUndo),
+      notice.undo === null ? $.evolve({ notice }) : $.evolve({ notice }).run(focusUndoIfFree),
+    CheckedFocus: ($, { free }) => (free ? $.run(focusUndo) : $.model),
     ClosedEdit: ($) => $.evolve({ editing: null }),
   },
   view: (h, { notice, restored, creating, menu, editing, confirming }) => {
@@ -198,6 +206,7 @@ export const Tree = Html.component({
     // The row of each target, by the id its element has in this tree, as a tree in a tab has the same targets.
     const triggers = new Map<string, Target>();
     return h.nav
+      .ref(TreeRoot)
       .class(styles.tree)
       .attr("aria-label", "Sessions")
       .children(

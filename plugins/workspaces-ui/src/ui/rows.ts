@@ -40,6 +40,7 @@ export const TreeMessage = UiSchema.TaggedEnum({
   CancelledArchive: {},
   ConfirmedArchive: {},
   Noticed: { notice: Notice },
+  CheckedFocus: { free: Schema.Boolean },
   ClosedEdit: {},
 });
 

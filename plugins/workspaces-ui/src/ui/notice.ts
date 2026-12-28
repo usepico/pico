@@ -22,6 +22,7 @@ export const Notice = Schema.Struct({
 export type Notice = typeof Notice.Type;
 
 export const UndoButton = Html.ref("Undo", "button");
+export const TreeRoot = Html.ref("Tree", "nav");
 
 export const said = (text: string): Notice => ({
   text,

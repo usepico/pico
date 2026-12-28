@@ -5,6 +5,7 @@ import { LoopApi } from "@usepico/loop/api";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { Daemon } from "@usepico/ui/client";
 import type { SessionGroup } from "../tree.ts";
+import { isMissing } from "./menu-commands.ts";
 
 const Ids = Schema.Array(SessionId);
 
@@ -15,18 +16,23 @@ export class Archived extends Query.StreamService<Archived>()("pico/workspaces-u
 }) {}
 
 // The query sends the tree a list only when its ids change, so a run's start or end draws nothing.
-// A subscription ends at its first failure, such as pico/loop being off, so after one the list of sessions,
-// which comes anew at each connection, asks again; until pico/loop answers, no session counts as archived.
+// Only pico/loop being off means nobody is archived. Any other failure keeps the ids known so far, which the
+// device also keeps, and the list of sessions, which comes anew at each connection, asks once more.
 export const archivedIds = Archived.toLayer(
   Daemon.useSync((daemon) => () => {
     const ids = daemon
       .subscribe(LoopApi.actions.states, {})
       .pipe(Stream.map((states) => states.filter((row) => row.archived).map((row) => row.session)));
     const none = Stream.concat(Stream.succeed<typeof Ids.Type>([]), Stream.never);
-    const ask = ids.pipe(Stream.catch(() => none));
+    const settled = (asked: typeof ids) =>
+      asked.pipe(Stream.catch((failed) => (isMissing(failed) ? none : Stream.fail(failed))));
     return ids.pipe(
-      Stream.catch(() =>
-        daemon.subscribe(TranscriptApi.actions.sessions, {}).pipe(Stream.switchMap(() => ask)),
+      Stream.catch((failed) =>
+        isMissing(failed)
+          ? none
+          : daemon
+              .subscribe(TranscriptApi.actions.sessions, {})
+              .pipe(Stream.switchMap(() => settled(ids))),
       ),
       Stream.mapError((failed) => (failed._tag === "Failed" ? failed.message : failed.reason)),
     );

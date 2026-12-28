@@ -1,4 +1,7 @@
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Component from "effect/ui/Component";
+import * as Renderer from "effect/ui/Renderer";
 import * as Command from "effect/ui/Command";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import { SessionId } from "@usepico/transcript/api";
@@ -9,6 +12,7 @@ import {
   maybeDone,
   type Notice,
   said,
+  TreeRoot,
   type Undo,
   undoable,
   UndoButton,
@@ -16,6 +20,30 @@ import {
 import { TreeMessage } from "./rows.ts";
 
 export const focusUndo = HtmlCommand.focus(UndoButton, () => Component.noop);
+
+// An archive can answer long after it was asked. The notice takes the focus only where it would otherwise be
+// lost, so that the user's typing elsewhere never lands on Undo.
+const FocusUndoIfFree = Command.make(
+  "pico/workspaces-ui/FocusUndoIfFree",
+  { args: { tree: Renderer.Ref } },
+  ({ tree }) =>
+    Renderer.Refs.use(
+      (refs) => refs.lookup(tree) as Effect.Effect<Option.Option<globalThis.Element>>,
+    ).pipe(
+      Effect.map((root) => {
+        if (Option.isNone(root)) return TreeMessage.CheckedFocus({ free: false });
+        const active = root.value.ownerDocument.activeElement;
+        return TreeMessage.CheckedFocus({
+          free:
+            active === null ||
+            active === root.value.ownerDocument.body ||
+            root.value.contains(active),
+        });
+      }),
+    ),
+);
+
+export const focusUndoIfFree = FocusUndoIfFree.make({ tree: TreeRoot });
 
 const noticed = (notice: Notice) => TreeMessage.Noticed({ notice });
 

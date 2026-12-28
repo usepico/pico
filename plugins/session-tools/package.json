@@ -1,6 +1,7 @@
 {
   "name": "@usepico/session-tools",
   "private": true,
+  "description": "Lets the model start child sessions and send them messages.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

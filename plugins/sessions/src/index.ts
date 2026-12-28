@@ -199,11 +199,11 @@ export const sessions = Plugin.define(SessionsApi, {
               const parentModel = yield* Actions.call(LoopApi.actions.model, { session: parent });
               if (!("model" in parentModel))
                 return yield* ActionFailed.failed(spawnText.noParent(parent));
+              const chosen = model ?? parentModel.model;
+              yield* Actions.call(ModelsApi.actions.check, { model: chosen });
               const child = id ?? SessionId.make(yield* newUlid);
               return yield* locked(child)(
                 Effect.gen(function* () {
-                  const chosen = model ?? parentModel.model;
-                  yield* Actions.call(ModelsApi.actions.check, { model: chosen });
                   if (
                     (yield* Actions.call(TranscriptApi.actions.session, { session: child })) !==
                     null

@@ -1,7 +1,7 @@
 {
   "name": "@usepico/sessions",
   "private": true,
-  "description": "Lets the model start child sessions that work in the background.",
+  "description": "Runs child sessions in the background and reports their results to the session that started them.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

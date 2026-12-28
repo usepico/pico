@@ -111,8 +111,8 @@ catcher = { test = 'plugins/sessions/src/report.test.ts', title = "end cancelled
 [[mutant]]
 id = "sessions: the child gets the fixed default model, not the parent's"
 file = 'plugins/sessions/src/index.ts'
-find = '                  const chosen = model ?? parentModel.model;'
-replace = '                  const chosen = { provider: "anthropic", model: "claude-fable-5" };'
+find = '              const chosen = model ?? parentModel.model;'
+replace = '              const chosen = { provider: "anthropic", model: "claude-fable-5" };'
 catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "gives the child the parent's model when none is given" }
 
 [[mutant]]
@@ -962,15 +962,15 @@ catcher = { test = 'plugins/sessions/src/restart.test.ts', title = "delivers a p
 [[mutant]]
 id = 'sessions: the model is not checked before the hook'
 file = 'plugins/sessions/src/index.ts'
-find = '                  yield* Actions.call(ModelsApi.actions.check, { model: chosen });'
+find = '              yield* Actions.call(ModelsApi.actions.check, { model: chosen });'
 replace = ''
 catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "fails with the message of pico/models/check for a model pico does not have, and creates nothing and runs no hook" }
 
 [[mutant]]
 id = 'sessions: the caller cannot choose the model'
 file = 'plugins/sessions/src/index.ts'
-find = '                  const chosen = model ?? parentModel.model;'
-replace = '                  const chosen = parentModel.model;'
+find = '              const chosen = model ?? parentModel.model;'
+replace = '              const chosen = parentModel.model;'
 catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "runs the spawned hook once, before the child exists, and the child then has the id, the cwd and the model the caller chose" }
 
 [[mutant]]

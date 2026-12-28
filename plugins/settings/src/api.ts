@@ -1,5 +1,6 @@
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import {
@@ -45,6 +46,21 @@ const Listed = Schema.Struct({
   invalid: Schema.NullOr(Schema.String),
 });
 
+const DeclaredSecret = Schema.Struct({
+  key: Schema.String,
+  title: Schema.String,
+  description: Schema.String,
+});
+
+const SecretRow = Schema.Struct({
+  owner: Schema.String,
+  key: Schema.String,
+  title: Schema.String,
+  description: Schema.String,
+  isSet: Schema.NullOr(Schema.Boolean),
+  error: Schema.NullOr(Schema.String),
+});
+
 const Key = Schema.String.annotate({
   description:
     "A setting's key: its owner's plugin name and the setting's name, such as pico/relay/url.",
@@ -85,8 +101,34 @@ export const SettingsApi = Plugin.api("pico/settings", {
         Schema.TaggedStruct("Refused", { problems: Schema.Array(Problem) }),
       ]),
     }),
+    secrets: Action.define({
+      description:
+        "List every secret that the plugins that are on declare, each with the plugin that owns it, its key, a short title, a description, and whether it is set. Never answers a value. isSet comes from the keychain at the time of the call. When the keychain cannot say, isSet is null and error says why, and the other rows are still answered. A secret is not a setting, so list, get, watch and save never show or take it. Waits up to 10 seconds for each plugin to declare its secrets and for each keychain read.",
+      timeout: Duration.seconds(30),
+      output: Schema.Array(SecretRow),
+    }),
+    saveSecret: Action.define({
+      description:
+        "Set, replace or remove one secret of a plugin that is on, which the person does on the Settings page. value is the new text, kept as it is, or null to remove the secret. An empty value is refused, and so is a key that no plugin that is on declares as a secret. Fails with a message that never holds the value. A failure after the keychain did not answer in time can still have saved the value, so read secrets before you repeat it. The new value is read by the next readSecret, with no restart.",
+      timeout: Duration.seconds(30),
+      input: Schema.Struct({ key: Key, value: Schema.Json }),
+      output: Schema.Struct({}),
+    }),
+    readSecret: Action.define({
+      description:
+        "Answer the value of a secret as text, or null while it is not set. Only the plugin that owns the key may call it, and the answer is the plugin's alone to use; any other caller is Denied before the answer says whether the key exists, and so is a client that comes in through pico/server. Fails when the keychain cannot be read, so a failure is not the same as not set. Use Secret.get, which wraps the text in Redacted.",
+      timeout: Duration.seconds(15),
+      input: Schema.Struct({ key: Key }),
+      output: Schema.NullOr(Schema.String),
+    }),
   },
   hooks: {
+    defineSecret: Hook.define({
+      description:
+        "Runs for each plugin that is on, to collect its secrets. The value is the list of declarations so far, and a handler returns it with its own added. Use Secret.define, which registers a handler. A declaration whose key does not start with its plugin's name, that a plugin declares twice, or that is also one of its settings is left out with a warning. A handler that fails or runs past its timeout of 10 seconds costs only its own plugin's secrets.",
+      value: Schema.Array(DeclaredSecret),
+      onFailure: "skip",
+    }),
     define: Hook.define({
       description:
         "Runs for each plugin that is on, to collect its settings. The value is the list of declarations so far, and a handler returns it with its own added. Use Setting.define, which registers a handler. A declaration whose key does not start with its plugin's name, or that a plugin declares twice, is left out with a warning. A handler that fails or runs past its timeout of 10 seconds costs only its own plugin's settings.",
@@ -148,5 +190,22 @@ export const Setting = {
               Effect.map((message) => ({ ...asked, message })),
             ),
       { stage: "extend", timeout: checkTimeout },
+    ),
+};
+
+export interface Secret {
+  readonly key: string;
+  readonly title: string;
+  readonly description: string;
+}
+
+export const Secret = {
+  define: (secret: Secret) =>
+    Hooks.on(SettingsApi.hooks.defineSecret, (all) => Effect.succeed([...all, secret]), {
+      stage: "extend",
+    }),
+  get: (secret: Secret) =>
+    Actions.call(SettingsApi.actions.readSecret, { key: secret.key }).pipe(
+      Effect.map((value) => (value === null ? null : Redacted.make(value))),
     ),
 };

@@ -1,9 +1,19 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { ActionFailed, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
+import {
+  ActionFailed,
+  Denied,
+  Hooks,
+  Invalid,
+  KernelApi,
+  Paths,
+  Plugin,
+} from "@usepico/kernel-api";
 import { type Problem, SettingsApi } from "./api.ts";
 import { makeDeclarations } from "./declarations.ts";
+import { type Keychain, bunKeychain } from "./keychain.ts";
+import { openSecretStore } from "./secret-store.ts";
 import { openStore } from "./store.ts";
 import { canonical, type Declared, read, settle, textOf } from "./values.ts";
 
@@ -13,130 +23,199 @@ const notKnown = (key: string): Problem => ({
   message: `${key} is not a known setting`,
 });
 
+const isSecret = (key: string): Problem => ({
+  key,
+  path: [],
+  message: `${key} is a secret, not a setting. The person sets it on the Settings page`,
+});
+
+const invalid = (message: string) => new ActionFailed({ reason: new Invalid({ message }) });
+
+const denied = new ActionFailed({
+  reason: new Denied({
+    message:
+      "pico/settings/readSecret answers only the plugin that owns the secret, and never a client",
+  }),
+});
+
 const unchecked = "could not be checked, so it was not saved";
 
-export const settings = Plugin.define(SettingsApi, {
-  requires: [KernelApi],
-  setup: () =>
-    Effect.gen(function* () {
-      const store = yield* openStore(yield* Paths.data);
-      const declarations = yield* makeDeclarations;
-      // What was stored when this start began, which a setting that needs a restart is compared with.
-      const atStart = yield* store.all;
+export const makeSettings = (keychain: Keychain) =>
+  Plugin.define(SettingsApi, {
+    requires: [KernelApi],
+    setup: () =>
+      Effect.gen(function* () {
+        const data = yield* Paths.data;
+        const store = yield* openStore(data);
+        const secretStore = yield* openSecretStore(data, keychain);
+        const declarations = yield* makeDeclarations;
+        // What was stored when this start began, which a setting that needs a restart is compared with.
+        const atStart = yield* store.all;
 
-      const declaredAt = (key: string) =>
-        Effect.flatMap(declarations.find(key), (declared) =>
-          declared === undefined
-            ? Effect.fail(ActionFailed.failed(notKnown(key).message))
-            : Effect.succeed(declared),
-        );
-      const valuesOf = (declared: ReadonlyArray<Declared>) =>
-        Effect.map(store.all, (stored) =>
-          declared.map((each) => ({ each, ...read(each, stored.get(each.key)) })),
-        );
-
-      const checked = (declared: Declared, value: Schema.Json) =>
-        Effect.gen(function* () {
-          const asked = yield* Effect.exit(
-            Hooks.run(
-              SettingsApi.hooks.check,
-              { key: declared.key, value, message: null },
-              { plugins: [declared.owner] },
-            ),
+        const declaredAt = (key: string) =>
+          Effect.flatMap(declarations.find(key), (declared) =>
+            declared === undefined
+              ? Effect.fail(ActionFailed.failed(notKnown(key).message))
+              : Effect.succeed(declared),
           );
-          if (asked._tag === "Failure") {
-            yield* Effect.logWarning(`${declared.key} could not be checked`, asked.cause);
-            return [{ key: declared.key, path: [], message: unchecked }];
-          }
-          return asked.value.message === null
-            ? []
-            : [{ key: declared.key, path: [], message: asked.value.message }];
-        });
+        const valuesOf = (declared: ReadonlyArray<Declared>) =>
+          Effect.map(store.all, (stored) =>
+            declared.map((each) => ({ each, ...read(each, stored.get(each.key)) })),
+          );
 
-      const problemsOf = (key: string, value: Schema.Json) =>
-        Effect.gen(function* () {
-          const declared = yield* declarations.find(key);
-          if (declared === undefined) return { problems: [notKnown(key)] };
-          const settled = settle(declared.schema, value);
-          if (settled.issues !== undefined)
-            return { problems: settled.issues.map((issue) => ({ key, ...issue })) };
-          return { problems: yield* checked(declared, value), stored: textOf(settled.stored) };
-        });
+        const checked = (declared: Declared, value: Schema.Json) =>
+          Effect.gen(function* () {
+            const asked = yield* Effect.exit(
+              Hooks.run(
+                SettingsApi.hooks.check,
+                { key: declared.key, value, message: null },
+                { plugins: [declared.owner] },
+              ),
+            );
+            if (asked._tag === "Failure") {
+              yield* Effect.logWarning(`${declared.key} could not be checked`, asked.cause);
+              return [{ key: declared.key, path: [], message: unchecked }];
+            }
+            return asked.value.message === null
+              ? []
+              : [{ key: declared.key, path: [], message: asked.value.message }];
+          });
 
-      const snapshot = (keys: ReadonlyArray<string> | null) =>
-        Effect.gen(function* () {
-          const declared =
-            keys === null ? yield* declarations.all : yield* Effect.forEach(keys, declaredAt);
-          const values = yield* valuesOf(declared);
-          return Object.fromEntries(values.map(({ each, value }) => [each.key, value]));
-        });
+        const problemsOf = (key: string, value: Schema.Json) =>
+          Effect.gen(function* () {
+            const declared = yield* declarations.find(key);
+            if (declared === undefined)
+              return {
+                problems: [(yield* declarations.findSecret(key)) ? isSecret(key) : notKnown(key)],
+              };
+            const settled = settle(declared.schema, value);
+            if (settled.issues !== undefined)
+              return { problems: settled.issues.map((issue) => ({ key, ...issue })) };
+            return { problems: yield* checked(declared, value), stored: textOf(settled.stored) };
+          });
 
-      return {
-        list: {
-          run: () =>
-            Effect.gen(function* () {
-              const values = yield* valuesOf(yield* declarations.all);
-              return values.map(({ each, value, invalid }) => ({
-                owner: each.owner,
-                key: each.key,
-                title: each.title,
-                description: each.description,
-                schema: each.jsonSchema,
-                default: each.default,
-                value,
-                needsRestart:
-                  each.restart &&
-                  canonical(value) !== canonical(read(each, atStart.get(each.key)).value),
-                invalid,
-              }));
-            }),
-        },
-        get: {
-          run: ({ key }) =>
-            Effect.gen(function* () {
-              const declared = yield* declaredAt(key);
-              return read(declared, (yield* store.all).get(key)).value;
-            }),
-        },
-        watch: {
-          run: ({ keys }) => Effect.succeed(Stream.unwrap(store.watched(snapshot(keys)))),
-        },
-        save: {
-          run: ({ set, reset }) =>
-            Effect.gen(function* () {
-              const sets = Object.entries(set);
-              const both = reset.filter((key) => Object.hasOwn(set, key));
-              const settledSets = yield* Effect.forEach(
-                sets.filter(([key]) => !both.includes(key)),
-                ([key, value]) => Effect.map(problemsOf(key, value), (each) => ({ key, ...each })),
-                { concurrency: "unbounded" },
-              );
-              const problems = [
-                ...both.map((key): Problem => ({
-                  key,
-                  path: [],
-                  message: `${key} is in both set and reset`,
-                })),
-                ...settledSets.flatMap((each) => each.problems),
-                ...(yield* Effect.forEach(
-                  reset.filter((key) => !both.includes(key)),
-                  (key) =>
-                    Effect.map(declarations.find(key), (declared) =>
-                      declared === undefined ? [notKnown(key)] : [],
+        const snapshot = (keys: ReadonlyArray<string> | null) =>
+          Effect.gen(function* () {
+            const declared =
+              keys === null ? yield* declarations.all : yield* Effect.forEach(keys, declaredAt);
+            const values = yield* valuesOf(declared);
+            return Object.fromEntries(values.map(({ each, value }) => [each.key, value]));
+          });
+
+        return {
+          list: {
+            run: () =>
+              Effect.gen(function* () {
+                const values = yield* valuesOf(yield* declarations.all);
+                return values.map(({ each, value, invalid }) => ({
+                  owner: each.owner,
+                  key: each.key,
+                  title: each.title,
+                  description: each.description,
+                  schema: each.jsonSchema,
+                  default: each.default,
+                  value,
+                  needsRestart:
+                    each.restart &&
+                    canonical(value) !== canonical(read(each, atStart.get(each.key)).value),
+                  invalid,
+                }));
+              }),
+          },
+          get: {
+            run: ({ key }) =>
+              Effect.gen(function* () {
+                const declared = yield* declaredAt(key);
+                return read(declared, (yield* store.all).get(key)).value;
+              }),
+          },
+          watch: {
+            run: ({ keys }) => Effect.succeed(Stream.unwrap(store.watched(snapshot(keys)))),
+          },
+          save: {
+            run: ({ set, reset }) =>
+              Effect.gen(function* () {
+                const sets = Object.entries(set);
+                const both = reset.filter((key) => Object.hasOwn(set, key));
+                const settledSets = yield* Effect.forEach(
+                  sets.filter(([key]) => !both.includes(key)),
+                  ([key, value]) =>
+                    Effect.map(problemsOf(key, value), (each) => ({ key, ...each })),
+                  { concurrency: "unbounded" },
+                );
+                const problems = [
+                  ...both.map((key): Problem => ({
+                    key,
+                    path: [],
+                    message: `${key} is in both set and reset`,
+                  })),
+                  ...settledSets.flatMap((each) => each.problems),
+                  ...(yield* Effect.forEach(
+                    reset.filter((key) => !both.includes(key)),
+                    (key) =>
+                      Effect.gen(function* () {
+                        if ((yield* declarations.find(key)) !== undefined) return [];
+                        return [
+                          (yield* declarations.findSecret(key)) ? isSecret(key) : notKnown(key),
+                        ];
+                      }),
+                    { concurrency: "unbounded" },
+                  )).flat(),
+                ];
+                if (problems.length > 0) return { _tag: "Refused", problems } as const;
+                const stored = new Map<string, string>();
+                for (const { key, stored: text } of settledSets)
+                  if (text !== undefined) stored.set(key, text);
+                yield* store.save(stored, reset);
+                return { _tag: "Saved" } as const;
+              }),
+          },
+          secrets: {
+            run: () =>
+              Effect.gen(function* () {
+                const declared = yield* declarations.allSecrets;
+                return yield* Effect.forEach(
+                  declared,
+                  ({ owner, key, title, description }) =>
+                    secretStore.read(key).pipe(
+                      Effect.match({
+                        onFailure: (error) => ({ isSet: null, error }),
+                        onSuccess: (value) => ({ isSet: value !== null, error: null }),
+                      }),
+                      Effect.map((state) => ({ owner, key, title, description, ...state })),
                     ),
                   { concurrency: "unbounded" },
-                )).flat(),
-              ];
-              if (problems.length > 0) return { _tag: "Refused", problems } as const;
-              const stored = new Map<string, string>();
-              for (const { key, stored: text } of settledSets)
-                if (text !== undefined) stored.set(key, text);
-              yield* store.save(stored, reset);
-              return { _tag: "Saved" } as const;
-            }),
-        },
-      };
-    }),
-});
+                );
+              }),
+          },
+          saveSecret: {
+            run: ({ key, value }) =>
+              Effect.gen(function* () {
+                if ((yield* declarations.findSecret(key)) === undefined)
+                  return yield* ActionFailed.failed(`${key} is not a known secret`);
+                if (value !== null && typeof value !== "string")
+                  return yield* invalid("value must be text, or null to remove the secret");
+                if (value === "")
+                  return yield* invalid("value is empty; to remove the secret, give null");
+                yield* Effect.mapError(secretStore.write(key, value), ActionFailed.failed);
+                return {};
+              }),
+          },
+          readSecret: {
+            run: ({ key }, call) =>
+              Effect.gen(function* () {
+                if (call.by === "pico/server" || !key.startsWith(`${call.by}/`))
+                  return yield* denied;
+                const declared = yield* declarations.findSecret(key);
+                if (declared === undefined || declared.owner !== call.by)
+                  return yield* ActionFailed.failed(`${key} is not a known secret`);
+                return yield* Effect.mapError(secretStore.read(key), ActionFailed.failed);
+              }),
+          },
+        };
+      }),
+  });
+
+export const settings = makeSettings(bunKeychain);
 
 export default settings;

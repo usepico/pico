@@ -15,6 +15,13 @@ export interface Declared {
   readonly restart: boolean;
 }
 
+export interface DeclaredSecret {
+  readonly owner: PluginName;
+  readonly key: string;
+  readonly title: string;
+  readonly description: string;
+}
+
 const formatted = SchemaIssue.makeFormatterStandardSchemaV1();
 
 const pathOf = (path: ReadonlyArray<PropertyKey>): Problem["path"] =>

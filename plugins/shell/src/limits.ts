@@ -20,9 +20,4 @@ export const resumeWait = Duration.sum(
   launchBound,
   Duration.sum(Duration.times(jobCallTimeout, 2), Duration.seconds(5)),
 );
-// Commands are stopped at once, so the slowest path is one command: wait for its wrapper to start,
-// stop it, wait for it to die.
-export const deleteWait = Duration.sum(
-  Duration.sum(launchBound, Duration.sum(stopWait, deadWait)),
-  Duration.seconds(30),
-);
+export const deleteWait = Duration.sum(launchBound, Duration.sum(stopWait, deadWait));

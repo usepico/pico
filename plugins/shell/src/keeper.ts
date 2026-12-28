@@ -19,7 +19,7 @@ import {
   watchPoll,
 } from "./limits.ts";
 import { reportText } from "./model-text.ts";
-import { carrying, isWrapper, killGroup, reap, signalStop, windows } from "./platform.ts";
+import { carrying, holds, isWrapper, killGroup, reap, signalStop, windows } from "./platform.ts";
 
 export const keeper = (commands: Store) => {
   const owned = new Set<JobId>();
@@ -52,8 +52,6 @@ export const keeper = (commands: Store) => {
       yield* killGroup(command.pid);
     });
 
-  // Stops the session's command and answers once its wrapper is gone; a wrapper that has not written
-  // its pid yet is waited for, since only its pid can be signalled.
   const halted = (session: SessionId, id: JobId, reason: string) =>
     Effect.gen(function* () {
       const dir = commands.dir(session, id);
@@ -68,8 +66,10 @@ export const keeper = (commands: Store) => {
       }
       const command: Command = { id, dir, meta, pid };
       yield* stopped(command, reason);
+      yield* reap(command.pid, id);
       const dead = Effect.gen(function* () {
-        while (yield* alive(command)) yield* Effect.sleep(pollGone);
+        while ((yield* alive(command)) || (yield* holds(command.pid, id)))
+          yield* Effect.sleep(pollGone);
       });
       if (Option.isNone(yield* Effect.timeoutOption(dead, deadWait)))
         return yield* ActionFailed.failed(`pico/shell could not stop the command ${id}`);

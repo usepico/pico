@@ -45,8 +45,12 @@ export const stopText = {
   unknown: (job: string) => `no running command of pico/shell has the job id ${job}`,
 };
 
+export const deletedText = {
+  unstarted: "the command did not start: its session was deleted",
+  stopped: "the command was stopped: its session was deleted",
+};
+
 export const cwdText = {
-  deleted: "the session is being deleted",
   unstarted: (cwd: string, message: string) => `could not start ${shellName} in ${cwd}: ${message}`,
 };
 

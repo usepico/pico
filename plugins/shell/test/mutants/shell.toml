@@ -521,14 +521,7 @@ id = 'shell: a delete leaves a live marker behind'
 file = 'plugins/shell/src/index.ts'
 find = 'yield* Effect.forEach(unsettled, ({ id }) => forget(id), { discard: true });'
 replace = 'yield* Effect.void;'
-catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops its unfinished command and the command's child, and removes its output directory and live markers, and leaves another session's output and running command alone" }
-
-[[mutant]]
-id = 'shell: a command starts in a session that is being deleted'
-file = 'plugins/shell/src/index.ts'
-find = 'if (session !== undefined && deleting.has(session))'
-replace = 'if (false)'
-catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'a command that starts after the delete began fails and leaves no directory' }
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'finishes a delete whose commands were stopped but whose directory was not removed, and stops the watch on the command, which waits for pico/jobs' }
 
 [[mutant]]
 id = 'shell: a delete leaves the background watchers of its commands running'
@@ -542,18 +535,76 @@ id = 'shell: a delete does not stop the command'
 file = 'plugins/shell/src/keeper.ts'
 find = 'yield* stopped(command, reason);'
 replace = 'yield* Effect.void;'
-catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops its unfinished command and the command's child, and removes its output directory and live markers, and leaves another session's output and running command alone" }
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "lets the command clean up before it is killed" }
+
+[[mutant]]
+id = 'shell: a delete leaves what is left of a command whose wrapper is gone'
+file = 'plugins/shell/src/keeper.ts'
+find = 'yield* reap(command.pid, id);'
+replace = 'yield* Effect.void;'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'stops what is left of a command whose wrapper is gone' }
+
+[[mutant]]
+id = 'shell: a delete leaves a command whose exit file is written running'
+file = 'plugins/shell/src/keeper.ts'
+find = 'yield* reap(command.pid, id);'
+replace = 'if (!(yield* commands.ended(dir))) yield* reap(command.pid, id);'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'stops a command whose exit file is written and whose wrapper is still there' }
 
 [[mutant]]
 id = 'shell: a delete removes only the files of the session directory'
 file = 'plugins/shell/src/commands.ts'
-find = "fs.remove(`${root}/${session}`, { recursive: true, force: true }),"
-replace = "fs.remove(`${root}/${session}`, { force: true }),"
+find = 'fs.remove(`${root}/${session}`, { recursive: true, force: true }),'
+replace = 'fs.remove(`${root}/${session}`, { force: true }),'
 catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops its unfinished command and the command's child, and removes its output directory and live markers, and leaves another session's output and running command alone" }
+
+[[mutant]]
+id = 'shell: a command starts in a session whose delete has begun'
+file = 'plugins/shell/src/index.ts'
+find = '''if (state?.deleted === true)
+                        return'''
+replace = '''if (false)
+                        return'''
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "while a delete waits on a stuck command, another session's and a sessionless command run, and a command in the deleted session is refused and leaves no directory" }
+
+[[mutant]]
+id = 'shell: a delete of one session holds up commands of every session'
+file = 'plugins/shell/src/sessions.ts'
+find = 'launching: Semaphore.makeUnsafe(1),'
+replace = 'launching: (globalThis.__shared ??= Semaphore.makeUnsafe(1)),'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "while a delete waits on a stuck command, another session's and a sessionless command run, and a command in the deleted session is refused and leaves no directory" }
+
+[[mutant]]
+id = 'shell: a delete ignores a directory that cannot be removed'
+file = 'plugins/shell/src/index.ts'
+find = 'yield* commands.removeSession(value.session);'
+replace = 'yield* Effect.ignore(commands.removeSession(value.session));'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'fails and keeps the session when its directory cannot be removed, and a retry once it can answers Deleted' }
+
+[[mutant]]
+id = 'shell: a failed delete leaves the session refusing commands'
+file = 'plugins/shell/src/index.ts'
+find = 'state.deleted = false;'
+replace = 'state.deleted = true;'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "lets the commands that waited for a delete run when the delete fails" }
 
 [[mutant]]
 id = 'shell: a refused command names another reason'
 file = 'plugins/shell/src/model-text.ts'
-find = 'deleted: "the session is being deleted",'
-replace = 'deleted: "the command did not start",'
-catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'a command that starts after the delete began fails and leaves no directory' }
+find = 'unstarted: "the command did not start: its session was deleted",'
+replace = 'unstarted: "the command did not start",'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "while a delete waits on a stuck command, another session's and a sessionless command run, and a command in the deleted session is refused and leaves no directory" }
+
+[[mutant]]
+id = 'shell: a delete is cut short by its hook timeout'
+file = 'plugins/shell/src/limits.ts'
+find = 'export const deleteWait = Duration.sum('
+replace = 'export const deleteWait = Duration.millis(1), unusedWait = Duration.sum('
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops its unfinished command and the command's child, and removes its output directory and live markers, and leaves another session's output and running command alone" }
+
+[[mutant]]
+id = 'shell: a run whose job start a delete interrupted keeps waiting for the start'
+file = 'plugins/shell/src/index.ts'
+find = 'Effect.asVoid(Fiber.await(watcher)),'
+replace = 'Effect.never,'
+catcher = { test = 'plugins/shell/src/handoff.large.test.ts', harness = 'vitest-large', title = 'answers the run at once, and leaves no directory, when a delete interrupts the start of its job' }

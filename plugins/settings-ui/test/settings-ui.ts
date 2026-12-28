@@ -282,7 +282,6 @@ export const picoDouble = (
   );
   return {
     state,
-    // Ends every watch, as a restarted pico does. The page watches again a second later.
     // The Daemon of the page goes on with each subscription across connections: pico starting again answers
     // every watch again with its first item, and the stream does not end.
     reconnect: Effect.forEach(

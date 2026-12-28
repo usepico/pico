@@ -578,7 +578,7 @@ id = 'workspaces-ui: the tree reads pico/loop/states while pico/unread is on'
 file = 'plugins/workspaces-ui/src/ui.ts'
 find = 'daemon.subscribe(UnreadApi.actions.list, {}).pipe('
 replace = 'Stream.merge(daemon.subscribe(LoopApi.actions.states, {}).pipe(Stream.drain), daemon.subscribe(UnreadApi.actions.list, {})).pipe('
-catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'does not read pico/loop/states while pico/unread is on, and builds the lists once for a change of marks' }
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'does not read pico/loop/states while pico/unread is on, and subscribes to nothing again for a change of marks' }
 
 [[mutant]]
 id = 'workspaces-ui: without pico/unread the tree has no marks'

@@ -921,7 +921,7 @@ id = 'workspaces-ui: a draft that begins again after it was discarded is discard
 file = 'plugins/workspaces-ui/src/new-session.ts'
 find = 'seen.delete(session);'
 replace = 'void session;'
-catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "stays when it begins again after it went, until a tab shows it and goes" }
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "stays when it begins again after it went, until a tab shows it and goes" }
 
 [[mutant]]
 id = "workspaces-ui: a draft without a workspace has no row"

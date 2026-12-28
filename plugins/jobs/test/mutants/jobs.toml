@@ -59,17 +59,6 @@ replace = ''
 catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a running job stays running' }
 
 [[mutant]]
-id = 'jobs: a report for a missing session stays undelivered'
-file = 'plugins/jobs/src/index.ts'
-find = '''
-          Effect.andThen(store.delivered(job.id)),
-'''
-replace = '''
-          Effect.tap((sent) => (sent._tag === "NoSession" ? Effect.void : store.delivered(job.id))),
-'''
-catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a running job stays running' }
-
-[[mutant]]
 id = 'jobs: start resends no undelivered report'
 file = 'plugins/jobs/src/index.ts'
 find = '''

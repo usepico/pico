@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Formatter from "effect/Formatter";
 import type * as Schema from "effect/Schema";
-import { type Script, withKernel } from "@usepico/kernel/testing";
+import { type KernelOptions, type Script, withKernel } from "@usepico/kernel/testing";
 import { type ActionFailed, Actions } from "@usepico/kernel-api";
 import { images } from "@usepico/images";
 import { ImagesApi } from "@usepico/images/api";
@@ -21,6 +21,7 @@ export { tempDir } from "@usepico/kernel/testing";
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
 export const S3 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TT");
+export const NEVER = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TV");
 
 export const add = (session: SessionId, data: Uint8Array) =>
   Actions.call(ImagesApi.actions.add, { session, data });
@@ -28,12 +29,31 @@ export const add = (session: SessionId, data: Uint8Array) =>
 export const read = (input: typeof ImagesApi.actions.read.input.Type) =>
   Actions.call(ImagesApi.actions.read, input);
 
-// Starts a kernel whose data is under dir, runs script once every plugin is up, and stops the kernel
-// when the script ends.
-export const withImages = <A>(dir: string, script: Script<A>) => withReplies(dir, () => script);
+// Starts a kernel whose data is under dir, creates the sessions S1, S2 and S3, runs script once every
+// plugin is up, and stops the kernel when the script ends.
+export const withImages = <A>(
+  dir: string,
+  script: Script<A>,
+  handlers?: NonNullable<KernelOptions["handlers"]>,
+) =>
+  withReplies(
+    dir,
+    () =>
+      Effect.andThen(
+        Effect.forEach([S1, S2, S3], (id) =>
+          Actions.call(LoopApi.actions.create, { id, cwd: "/tmp/w", model: fable }),
+        ),
+        script,
+      ),
+    handlers,
+  );
 
 // withImages, with the models whose replies the script gives. The home folder is dir/home.
-export const withReplies = <A>(dir: string, script: (models: ScriptedModels) => Script<A>) =>
+export const withReplies = <A>(
+  dir: string,
+  script: (models: ScriptedModels) => Script<A>,
+  handlers?: KernelOptions["handlers"],
+) =>
   Effect.gen(function* () {
     const models = yield* scriptedModels;
     return yield* withKernel(
@@ -44,7 +64,7 @@ export const withReplies = <A>(dir: string, script: (models: ScriptedModels) => 
         ["images", images],
       ],
       script(models),
-      { dir },
+      { dir, ...(handlers === undefined ? {} : { handlers }) },
     );
   });
 

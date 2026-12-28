@@ -6,6 +6,7 @@ import { type Enabled, layer, PluginStatuses } from "@usepico/kernel";
 import { tempDir } from "@usepico/kernel/testing";
 import images from "@usepico/images";
 import imagesUi from "@usepico/images-ui";
+import { transcript } from "@usepico/transcript";
 import ui from "@usepico/ui";
 
 const statusOnKernelWith = (others: ReadonlyArray<Enabled["definition"]>) =>
@@ -25,8 +26,8 @@ it.effect("is on beside pico/ui and pico/images, and off without either", () =>
       _tag: "Off",
       reason: { _tag: "Requires", plugins: [name] },
     });
-    expect(yield* statusOnKernelWith([ui, images])).toStrictEqual({ _tag: "On" });
-    expect(yield* statusOnKernelWith([ui])).toStrictEqual(offWithout("pico/images"));
-    expect(yield* statusOnKernelWith([images])).toStrictEqual(offWithout("pico/ui"));
+    expect(yield* statusOnKernelWith([ui, images, transcript])).toStrictEqual({ _tag: "On" });
+    expect(yield* statusOnKernelWith([ui, transcript])).toStrictEqual(offWithout("pico/images"));
+    expect(yield* statusOnKernelWith([images, transcript])).toStrictEqual(offWithout("pico/ui"));
   }),
 );

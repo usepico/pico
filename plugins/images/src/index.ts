@@ -1,11 +1,12 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { FilesApi } from "@usepico/files/api";
-import { ActionFailed, Hooks, Paths, Plugin } from "@usepico/kernel-api";
-import { LoopApi } from "@usepico/loop/api";
-import type { SessionId } from "@usepico/transcript/api";
+import { ActionFailed, Actions, Hooks, Paths, Plugin } from "@usepico/kernel-api";
+import { Archive, LoopApi } from "@usepico/loop/api";
+import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { ImageHash, type ImageRef, ImagesApi } from "./api.ts";
 import { fitted } from "./fit.ts";
 import { readFile } from "./read-file.ts";
@@ -14,7 +15,27 @@ import { copyReplyImages } from "./reply-images.ts";
 const hashOf = (data: Uint8Array) =>
   ImageHash.make(new Bun.CryptoHasher("sha256").update(data).digest("hex"));
 
+const decodeArchive = Schema.decodeUnknownEffect(Archive);
+
+// The archive entry is read before the session: a delete that finishes between the two reads leaves
+// no session, and one that marks after the first read is caught by the add's place in adds.
+const lives = (session: SessionId) =>
+  Effect.gen(function* () {
+    const {
+      entries: [mark],
+    } = yield* Actions.call(TranscriptApi.actions.read, {
+      session,
+      where: { _tag: "In", field: "kind", values: ["archive"] },
+      order: "desc",
+      limit: 1,
+    });
+    if (mark !== undefined && (yield* Effect.orDie(decodeArchive(mark.data))).deleting === true)
+      return false;
+    return (yield* Actions.call(TranscriptApi.actions.session, { session })) !== null;
+  });
+
 export const images = Plugin.define(ImagesApi, {
+  requires: [TranscriptApi],
   setup: () =>
     Effect.gen(function* () {
       const root = yield* Paths.data;
@@ -54,6 +75,8 @@ export const images = Plugin.define(ImagesApi, {
           const adding = { session };
           adds.add(adding);
           return Effect.gen(function* () {
+            if (!(yield* lives(session)))
+              return yield* ActionFailed.failed(`no session has the id ${session}`);
             const { image, source } = yield* fitted(data);
             const { mime, width, height } = image;
             const ref = { session, hash: hashOf(image.data), mime, width, height };

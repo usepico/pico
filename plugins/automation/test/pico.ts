@@ -329,7 +329,7 @@ const waitFor = (tick: Effect.Effect<void>, holds: () => boolean): Effect.Effect
 export const world = (from = newYear) =>
   Effect.gen(function* () {
     const dir = yield* tempDir;
-    const { clock, moveTo, now, sleeping } = handClock(from);
+    const { clock, moveTo, now, sleeping, sleepsAsked } = handClock(from);
     // The kernel ends a plugin whose setup takes over a second of its clock, so the clock stands
     // still while pico sets its plugins up. Reading the disk lets the work under way get on.
     let settingUp = false;
@@ -352,11 +352,11 @@ export const world = (from = newYear) =>
       // Effect wakes a body's sleep from the database, so sleeping() does not show it. A clock moved
       // before the sleep is saved wakes it too late.
       untilAsleep: asleepIn(dir, now, tick),
-      // Read before the call that makes the sleeps. The range keeps out the timers pico/automation
-      // keeps for itself and the long ones its calls set.
-      newSleeps: (from: number, to: number, count = 1): Effect.Effect<void> => {
-        const idle = sleeping(from, to);
-        return waitFor(tick, () => sleeping(from, to) >= idle + count);
+      // Read before the call that makes the sleeps. Answers once a sleep of each length in
+      // milliseconds has been asked for since then, so timers pico keeps for itself never count.
+      newSleeps: (...lengths: number[]): Effect.Effect<void> => {
+        const since = sleepsAsked();
+        return waitFor(tick, () => lengths.every((length) => since(length) > 0));
       },
       sql: sqlIn(dir),
       query: queryIn(dir),

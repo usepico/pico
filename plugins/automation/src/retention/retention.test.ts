@@ -192,7 +192,7 @@ describe("a run that deletes old executions", () => {
       const { start, ended, found, did } = client;
       yield* its.quiet;
       const before = (yield* its.query("SELECT id FROM executions")).map(({ id }) => id);
-      const pruneSleeps = its.newSleeps(20_000, 30_000);
+      const pruneSleeps = its.newSleeps(30_000);
       const pruning = yield* Effect.forkChild(
         client.call("pico/automation/prune", { olderThanDays: 90 }),
       );
@@ -511,7 +511,7 @@ describe("an execution whose idempotency key a deleted one had", () => {
       yield* ended(nth(1));
       yield* its.moveTo(due - 25_000);
       yield* its.quiet;
-      const slept = its.newSleeps(20_000, 30_000);
+      const slept = its.newSleeps(30_000);
       const pruning = yield* Effect.forkChild(
         client.call("pico/automation/prune", { olderThanDays: 90 }),
       );

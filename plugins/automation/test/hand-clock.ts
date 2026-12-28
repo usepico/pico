@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 export const handClock = (from: number) => {
   let millis = from;
   const sleeps = new Set<{ readonly at: number; readonly woken: Deferred.Deferred<void> }>();
+  const asked: number[] = [];
   const nanos = () => BigInt(millis) * 1_000_000n;
   const clock: Clock.Clock = {
     currentTimeMillisUnsafe: () => millis,
@@ -23,6 +24,7 @@ export const handClock = (from: number) => {
           woken: Deferred.makeUnsafe<void>(),
         };
         if (sleep.at <= millis) return Effect.yieldNow;
+        asked.push(Duration.toMillis(duration));
         sleeps.add(sleep);
         return Effect.ensuring(
           Deferred.await(sleep.woken),
@@ -43,7 +45,10 @@ export const handClock = (from: number) => {
     clock,
     moveTo,
     now: () => millis,
-    sleeping: (from = 0, to = Infinity) =>
-      [...sleeps].filter(({ at }) => at - millis >= from && at - millis <= to).length,
+    sleeping: () => sleeps.size,
+    sleepsAsked: () => {
+      const seen = asked.length;
+      return (length: number) => asked.slice(seen).filter((millis) => millis === length).length;
+    },
   };
 };

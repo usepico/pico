@@ -46,11 +46,11 @@ describe("pico/automation/wait", () => {
       yield* hold("run-tests");
       yield* start(nth(1), "acme/tests/run", { sha: "a" });
       yield* until("run-tests a starts");
-      const sleeps = newSleeps(61_000, 95_000, 2);
-      const waiting = yield* Effect.forkChild(wait(nth(1), 90));
+      const sleeps = newSleeps(60_000, 65_000);
+      const waiting = yield* Effect.forkChild(wait(nth(1), 60));
       // The wait has its own timer and the kernel's, which ends 5 s later.
       yield* sleeps;
-      yield* moveTo(now() + 89_000);
+      yield* moveTo(now() + 59_000);
       yield* quiet;
       const early = waiting.pollUnsafe();
       yield* moveTo(now() + 1_000);

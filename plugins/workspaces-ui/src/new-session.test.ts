@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import type { UiPlugin } from "@usepico/ui/client";
 import type { Element as DomElement } from "happy-dom";
 import {
@@ -138,31 +139,39 @@ describe("New in the session tree", () => {
       }).pipe(Effect.scoped),
   );
 
-  const offeredBy = Effect.gen(function* () {
-    const daemon = yield* daemonDouble;
-    const offered: Array<UiPlugin.Opener> = [];
-    yield* Stream.runForEach(daemon.openers, (all) => Effect.sync(() => offered.push(...all))).pipe(
-      Effect.forkScoped,
-    );
-    yield* idle;
-    const opener = offered[0];
-    if (opener === undefined) return yield* Effect.die("nothing is offered");
-    return { ...daemon, opener };
-  });
+  const offeredBy = (
+    before: (daemon: Effect.Success<typeof daemonDouble>) => Effect.Effect<void> = () =>
+      Effect.void,
+  ) =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      yield* before(daemon);
+      const offered: Array<UiPlugin.Opener> = [];
+      yield* Stream.runForEach(daemon.openers, (all) =>
+        Effect.sync(() => offered.push(...all)),
+      ).pipe(Effect.forkScoped);
+      yield* idle;
+      const opener = offered[0];
+      if (opener === undefined) return yield* Effect.die("nothing is offered");
+      return { ...daemon, opener };
+    });
 
   it.effect(
     "waits for the first list of workspaces and for nothing else, so that a home that has some never gets a draft without one, whatever the titles do",
     () =>
       Effect.gen(function* () {
-        const { opener, drafts, set } = yield* offeredBy;
-        yield* set.holdWorkspaces(true);
-        yield* set.holdSessions(true);
-        yield* set.titlesFailure({
-          _tag: "Failed",
-          message: "no titles",
-          invalid: true,
-          mayHaveRun: true,
-        });
+        const { opener, drafts, set } = yield* offeredBy(({ set }) =>
+          Effect.all([
+            set.holdWorkspaces(true),
+            set.holdSessions(true),
+            set.titlesFailure({
+              _tag: "Failed",
+              message: "no titles",
+              invalid: true,
+              mayHaveRun: true,
+            }),
+          ]),
+        );
         yield* set.workspaces([demo]);
         const pending = yield* Effect.forkScoped(opener.open([]));
         yield* idle;
@@ -175,7 +184,7 @@ describe("New in the session tree", () => {
 
   it.effect("goes on with the workspaces it knows when the titles fail for good", () =>
     Effect.gen(function* () {
-      const { opener, drafts, set } = yield* offeredBy;
+      const { opener, drafts, set } = yield* offeredBy();
       yield* set.titlesFailure({
         _tag: "Failed",
         message: "titles broke",
@@ -192,10 +201,8 @@ describe("New in the session tree", () => {
     "keeps the last list when the workspaces fail later, and leaves the draft without a workspace only when none was ever listed",
     () =>
       Effect.gen(function* () {
-        const { opener, drafts, set } = yield* offeredBy;
         const away = { _tag: "Offline", reason: "pico/server stopped" } as const;
-        yield* set.workspacesFailure(away);
-        yield* idle;
+        const { opener, drafts, set } = yield* offeredBy(({ set }) => set.workspacesFailure(away));
         const first = sessionIn((yield* opening(opener, [])).props);
         expect((yield* drafts.of(first)).start?.workspace).toBeNull();
         yield* set.workspacesFailure(null);
@@ -239,6 +246,34 @@ describe("New in the session tree", () => {
         if (opener === undefined) return yield* Effect.die("nothing is offered");
         const session = sessionIn((yield* opening(opener, [])).props);
         expect((yield* after.drafts.of(session)).start?.workspace).toBe(demo.id);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "goes by the workspaces that exist now when the tree is not shown, as one made or archived elsewhere since the last press",
+    () =>
+      Effect.gen(function* () {
+        const { openers, drafts, set } = yield* daemonDouble.pipe(
+          Effect.provideService(Device, yield* newDevice),
+        );
+        const offered: Array<UiPlugin.Opener> = [];
+        yield* Stream.runForEach(openers, (all) => Effect.sync(() => offered.push(...all))).pipe(
+          Effect.forkScoped,
+        );
+        yield* idle;
+        const opener = offered[0];
+        if (opener === undefined) return yield* Effect.die("nothing is offered");
+        const first = sessionIn((yield* opening(opener, [])).props);
+        expect((yield* drafts.of(first)).start?.workspace).toBeNull();
+        yield* TestClock.adjust("10 minutes");
+        yield* set.workspaces([demo]);
+        yield* idle;
+        const second = sessionIn((yield* opening(opener, [])).props);
+        expect((yield* drafts.of(second)).start?.workspace).toBe(demo.id);
+        yield* set.workspaces([]);
+        yield* idle;
+        const third = sessionIn((yield* opening(opener, [])).props);
+        expect((yield* drafts.of(third)).start?.workspace).toBeNull();
       }).pipe(Effect.scoped),
   );
 

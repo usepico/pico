@@ -144,8 +144,9 @@ const openers = Stream.unwrap(
       label: "New session",
       open: (panel) => Effect.map(open(panel), conversationOf).pipe(Effect.provideContext(cache)),
     };
-    // The stream stays open, as the list the opener asks for loads by the layer that it holds.
-    return Stream.concat(Stream.make([opener]), Stream.never);
+    // The stream also watches the workspaces for as long as it runs, so that a press reads the list as it is now
+    // and not the one saved when nothing watched.
+    return Stream.concat(Stream.make([opener]), Stream.drain(Members.changes({})));
   }),
 ).pipe(Stream.provide(members));
 

@@ -961,15 +961,15 @@ catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "reu
 [[mutant]]
 id = "workspaces-ui: the + menu offers nothing"
 file = 'plugins/workspaces-ui/src/ui.ts'
-find = 'Stream.concat(Stream.make([opener]), Stream.never)'
-replace = 'Stream.concat(Stream.make([]), Stream.never)'
+find = 'Stream.concat(Stream.make([opener]), Stream.drain(Members.changes({})))'
+replace = 'Stream.concat(Stream.make([]), Stream.drain(Members.changes({})))'
 catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "is one entry of the + menu, and goes by the conversation of that Panel and the newest lists, in no workspace while none is open" }
 
 [[mutant]]
 id = "workspaces-ui: a new session drops the last list of workspaces when the next one fails"
 file = 'plugins/workspaces-ui/src/new-session.ts'
-find = '        AsyncResult.value,'
-replace = '        (result) => AsyncResult.isSuccess(result) ? AsyncResult.value(result) : Option.none(),'
+find = 'Option.flatMap(failed ? yield* read : first, AsyncResult.value)'
+replace = 'Option.flatMap(failed ? yield* read : first, (result) => AsyncResult.isSuccess(result) ? AsyncResult.value(result) : Option.none())'
 catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "keeps the last list when the workspaces fail later, and leaves the draft without a workspace only when none was ever listed" }
 
 [[mutant]]
@@ -985,3 +985,17 @@ file = 'plugins/workspaces-ui/src/new-session.ts'
 find = '  persist: true,'
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = 'opens at once from the last list when pico stops after the tree showed it, and also in a window that starts while pico is stopped' }
+
+[[mutant]]
+id = 'workspaces-ui: the + menu stops watching the workspaces, so a press reads the list saved when nothing watched'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = 'Stream.drain(Members.changes({}))'
+replace = 'Stream.never'
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "goes by the workspaces that exist now when the tree is not shown, as one made or archived elsewhere since the last press" }
+
+[[mutant]]
+id = 'workspaces-ui: a press after a failed list does not ask for the list again'
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'if (failed) yield* Members.invalidate({}).pipe(Effect.provideContext(members));'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "keeps the last list when the workspaces fail later, and leaves the draft without a workspace only when none was ever listed" }

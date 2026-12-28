@@ -98,8 +98,7 @@ export const Tree = Html.component({
       $.evolve({ notice: null, restored: null }).run(
         New.make().pipe(Command.map((session) => TreeMessage.Began({ session, where }))),
       ),
-    Began: ($, { session, where }) =>
-      $.run(Layout.open(Conversation, { session }, { where })),
+    Began: ($, { session, where }) => $.run(Layout.open(Conversation, { session }, { where })),
     ClickedDiscard: ($, { session }) =>
       $.run(
         Discard.make({ session }).pipe(

@@ -49,10 +49,11 @@ export const newSession = Effect.gen(function* () {
   const members = yield* Effect.context<Members>();
   return (tabs: ReadonlyArray<ShownTab>) =>
     Effect.gen(function* () {
-      const answered = Option.flatMap(
-        yield* Members.changes({}).pipe(Stream.runHead, Effect.provideContext(members)),
-        AsyncResult.value,
-      );
+      const read = Members.changes({}).pipe(Stream.runHead, Effect.provideContext(members));
+      const first = yield* read;
+      const failed = Option.exists(first, AsyncResult.isFailure);
+      if (failed) yield* Members.invalidate({}).pipe(Effect.provideContext(members));
+      const answered = Option.flatMap(failed ? yield* read : first, AsyncResult.value);
       const workspaces = Option.getOrElse(
         answered,
         (): (typeof SessionLists.Type)["workspaces"] => [],

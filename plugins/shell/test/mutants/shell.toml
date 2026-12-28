@@ -501,3 +501,59 @@ file = 'plugins/shell/src/resume.ts'
 find = 'const exit = (yield* commands.endedAs(dir)) ?? (began ? lost : undefined);'
 replace = 'const exit = began ? lost : undefined;'
 catcher = { test = 'plugins/shell/src/resume.test.ts', title = "answers Done with run's text and the exit file's ending for a command that is no job and has no live entry, and Done with the Lost ending when only its pid is there, and changes nothing on disk" }
+
+[[mutant]]
+id = 'shell: a delete leaves an unfinished command running'
+file = 'plugins/shell/src/index.ts'
+find = '({ id }) => halted(value.session, id, cancelled),'
+replace = '() => Effect.void,'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops its unfinished command and the command's child, and removes its output directory and live markers, and leaves another session's output and running command alone" }
+
+[[mutant]]
+id = 'shell: a delete keeps the output directory of a session'
+file = 'plugins/shell/src/index.ts'
+find = 'yield* commands.removeSession(value.session);'
+replace = 'yield* Effect.void;'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops its unfinished command and the command's child, and removes its output directory and live markers, and leaves another session's output and running command alone" }
+
+[[mutant]]
+id = 'shell: a delete leaves a live marker behind'
+file = 'plugins/shell/src/index.ts'
+find = 'yield* Effect.forEach(unsettled, ({ id }) => forget(id), { discard: true });'
+replace = 'yield* Effect.void;'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops its unfinished command and the command's child, and removes its output directory and live markers, and leaves another session's output and running command alone" }
+
+[[mutant]]
+id = 'shell: a command starts in a session that is being deleted'
+file = 'plugins/shell/src/index.ts'
+find = 'if (session !== undefined && deleting.has(session))'
+replace = 'if (false)'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'a command that starts after the delete began fails and leaves no directory' }
+
+[[mutant]]
+id = 'shell: a delete leaves the background watchers of its commands running'
+file = 'plugins/shell/src/index.ts'
+find = 'yield* Fiber.interruptAll([...(watching.get(value.session) ?? [])]);'
+replace = 'yield* Effect.void;'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'finishes a delete whose commands were stopped but whose directory was not removed, and stops the watch on the command, which waits for pico/jobs' }
+
+[[mutant]]
+id = 'shell: a delete does not stop the command'
+file = 'plugins/shell/src/keeper.ts'
+find = 'yield* stopped(command, reason);'
+replace = 'yield* Effect.void;'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops its unfinished command and the command's child, and removes its output directory and live markers, and leaves another session's output and running command alone" }
+
+[[mutant]]
+id = 'shell: a delete removes only the files of the session directory'
+file = 'plugins/shell/src/commands.ts'
+find = "fs.remove(`${root}/${session}`, { recursive: true, force: true }),"
+replace = "fs.remove(`${root}/${session}`, { force: true }),"
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops its unfinished command and the command's child, and removes its output directory and live markers, and leaves another session's output and running command alone" }
+
+[[mutant]]
+id = 'shell: a refused command names another reason'
+file = 'plugins/shell/src/model-text.ts'
+find = 'deleted: "the session is being deleted",'
+replace = 'deleted: "the command did not start",'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'a command that starts after the delete began fails and leaves no directory' }

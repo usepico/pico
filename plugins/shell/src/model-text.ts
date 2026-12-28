@@ -46,6 +46,7 @@ export const stopText = {
 };
 
 export const cwdText = {
+  deleted: "the session is being deleted",
   unstarted: (cwd: string, message: string) => `could not start ${shellName} in ${cwd}: ${message}`,
 };
 

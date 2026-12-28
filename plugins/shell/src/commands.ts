@@ -71,6 +71,10 @@ export const store = (root: string) => {
         return dir;
       }).pipe(Effect.orDie),
     dir: (session: SessionId, id: JobId) => commandDir(root, session, id),
+    removeSession: (session: SessionId) =>
+      Effect.flatMap(FileSystem.FileSystem, (fs) =>
+        fs.remove(`${root}/${session}`, { recursive: true, force: true }),
+      ),
     load: (session: SessionId, id: JobId) =>
       Effect.gen(function* () {
         const dir = commandDir(root, session, id);

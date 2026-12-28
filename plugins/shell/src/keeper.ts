@@ -3,13 +3,21 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
-import { type ActionFailed, Actions } from "@usepico/kernel-api";
+import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { type JobId, JobsApi } from "@usepico/jobs/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { ShellApi } from "./api.ts";
 import { type Command, outPath, type Store } from "./commands.ts";
 import { interrupted, killedLine, stateOf } from "./ending.ts";
-import { jobCallTimeout, jobRetry, launchBound, stopWait, watchPoll } from "./limits.ts";
+import {
+  deadWait,
+  jobCallTimeout,
+  jobRetry,
+  launchBound,
+  pollGone,
+  stopWait,
+  watchPoll,
+} from "./limits.ts";
 import { reportText } from "./model-text.ts";
 import { carrying, isWrapper, killGroup, reap, signalStop, windows } from "./platform.ts";
 
@@ -42,6 +50,29 @@ export const keeper = (commands: Store) => {
       if (Option.isSome(ended)) return;
       yield* commands.exitLine(command.dir, killedLine(reason));
       yield* killGroup(command.pid);
+    });
+
+  // Stops the session's command and answers once its wrapper is gone; a wrapper that has not written
+  // its pid yet is waited for, since only its pid can be signalled.
+  const halted = (session: SessionId, id: JobId, reason: string) =>
+    Effect.gen(function* () {
+      const dir = commands.dir(session, id);
+      const meta = yield* commands.meta(session, id);
+      if (meta === undefined) return;
+      let pid = yield* commands.pid(dir);
+      while (pid === undefined) {
+        const waited = (yield* Clock.currentTimeMillis) - meta.started;
+        if (waited >= Duration.toMillis(launchBound) && !(yield* carrying(id))) return;
+        yield* Effect.sleep(pollGone);
+        pid = yield* commands.pid(dir);
+      }
+      const command: Command = { id, dir, meta, pid };
+      yield* stopped(command, reason);
+      const dead = Effect.gen(function* () {
+        while (yield* alive(command)) yield* Effect.sleep(pollGone);
+      });
+      if (Option.isNone(yield* Effect.timeoutOption(dead, deadWait)))
+        return yield* ActionFailed.failed(`pico/shell could not stop the command ${id}`);
     });
 
   const retried = <A, R>(effect: Effect.Effect<A, ActionFailed, R>, what: string, job: JobId) =>
@@ -178,5 +209,6 @@ export const keeper = (commands: Store) => {
     recovered,
     isRunningJob,
     endingOf,
+    halted,
   };
 };

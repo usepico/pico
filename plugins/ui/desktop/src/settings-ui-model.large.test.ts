@@ -279,11 +279,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           page.evaluate((key) => {
             sessionStorage.setItem(
-              "pico/settings-ui/unsaved",
+              "pico/settings-ui/settings",
               JSON.stringify({
                 drafts: { [key]: { t: "json", text: '{"provider":"anthropic","model":"nope-9"}' } },
-                chosen: {},
-                restart: "none",
+                count: 1,
               }),
             );
           }, titleKey),

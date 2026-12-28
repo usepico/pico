@@ -700,18 +700,24 @@ textarea.input {
     padding-inline: 10px;
   }
 
+  .set {
+    column-gap: 12px;
+  }
+
+  .name {
+    gap: 4px;
+  }
+
   .old {
-    flex: none;
-    gap: 0;
-    padding-inline: 4px;
+    gap: 3px;
+    padding-inline: 0 2px;
   }
 
   .old svg {
-    display: none;
+    flex: none;
   }
 
   .old s {
-    flex: none;
     max-width: 12ch;
   }
 

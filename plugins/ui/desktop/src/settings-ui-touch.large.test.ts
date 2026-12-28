@@ -60,6 +60,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             const name = each.closest("button")?.parentElement?.getBoundingClientRect();
             return {
               text: each.textContent,
+              icon: (() => {
+                const icon = each.closest("button")?.querySelector("svg")?.getBoundingClientRect();
+                return icon !== undefined && icon.width > 0 && button !== undefined
+                  ? icon.right <= button.right + 0.5
+                  : false;
+              })(),
+              ellipsis: each.clientWidth < each.scrollWidth,
               whole: each.clientWidth >= each.scrollWidth,
               inside:
                 button !== undefined && name !== undefined && button.right <= name.right + 0.5,
@@ -74,13 +81,28 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           });
         // The old value is 90, then 69, then 3650, each in the row it left.
         yield* promise(() => retention.fill("69"));
-        expect(yield* oldIsWhole).toMatchObject({ text: "90", whole: true, inside: true });
+        expect(yield* oldIsWhole).toMatchObject({
+          text: "90",
+          whole: true,
+          icon: true,
+          inside: true,
+        });
         yield* saveOf("69");
         yield* promise(() => retention.fill("3650"));
-        expect(yield* oldIsWhole).toMatchObject({ text: "69", whole: true, inside: true });
+        expect(yield* oldIsWhole).toMatchObject({
+          text: "69",
+          whole: true,
+          icon: true,
+          inside: true,
+        });
         yield* saveOf("3650");
         yield* promise(() => retention.fill("69"));
-        expect(yield* oldIsWhole).toMatchObject({ text: "3650", whole: true, inside: true });
+        expect(yield* oldIsWhole).toMatchObject({
+          text: "3650",
+          whole: true,
+          icon: true,
+          inside: true,
+        });
         yield* swept("settings, one change, one row to reset");
         yield* promise(() => field("find:settings").fill("days"));
         yield* swept("settings, searched");

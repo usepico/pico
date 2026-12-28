@@ -719,13 +719,13 @@ replace = '''.old,
 catcher = { test = 'plugins/ui/desktop/src/settings-ui-touch.large.test.ts', harness = 'vitest-large', title = "takes a touch on every control of both pages at its middle, 21 px above and 21 px below it, and shows the whole old value of a row" }
 
 [[mutant]]
-id = "settings-ui: the old value of a row is cut on a phone"
+id = "settings-ui: the old value of a row is cut or loses its icon on a phone"
 file = 'plugins/settings-ui/src/ui/settings.module.css'
-find = '''.old svg {
-    display: none;
+find = '''.set {
+    column-gap: 12px;
   }'''
-replace = '''.old svg {
-    display: inline;
+replace = '''.set {
+    column-gap: 20px;
   }'''
 catcher = { test = 'plugins/ui/desktop/src/settings-ui-touch.large.test.ts', harness = 'vitest-large', title = "takes a touch on every control of both pages at its middle, 21 px above and 21 px below it, and shows the whole old value of a row" }
 

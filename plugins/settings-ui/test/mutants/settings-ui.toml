@@ -1054,3 +1054,12 @@ file = 'plugins/settings-ui/src/ui/state.ts'
 find = '''  FailedSecret: {'''
 replace = '''  FailedSecretX: {'''
 catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "keeps the earlier state, the reason and the typed text when a save fails" }
+
+[[mutant]]
+id = "settings-ui: every save of a secret is sent with the same id"
+file = 'plugins/settings-ui/src/ui/settings-page.ts'
+find = '''      PressedSaveSecret: ($, { key }) => {
+        const id = $.model.secretSends + 1;'''
+replace = '''      PressedSaveSecret: ($, { key }) => {
+        const id = 1;'''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "does not end a newer save, and ends only its own" }

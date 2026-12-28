@@ -17,10 +17,10 @@ import styles from "./composer.module.css";
 import { hasContent, needsModel } from "./draft.ts";
 import { icon } from "./icons.ts";
 import { Recorded, thumbnail } from "./device.ts";
-import { ChangeDraft, changes, SessionDraft, SessionRefusals } from "./drafts.ts";
+import { ChangeDraft, changes, SessionDraft, SessionRefusals, SessionStop } from "./drafts.ts";
 import { PanelList } from "./panels.ts";
 import { buttonOf } from "./run.ts";
-import { StopClicks, StopRun, WatchRun } from "./stopping.ts";
+import { StopClicks, StopRun, WatchLink, WatchRun } from "./stopping.ts";
 
 const ComposerMessage = UiSchema.TaggedEnum({
   ...changes,
@@ -30,8 +30,8 @@ const ComposerMessage = UiSchema.TaggedEnum({
   PanelGave: { type: Schema.String, focus: Schema.Boolean },
   PanelFailed: { type: Schema.String },
   RunChanged: { session: SessionId, run: Schema.NullOr(Seq) },
+  LinkChanged: { away: Schema.Boolean },
   StopClicked: { run: Seq },
-  StopAnswered: { run: Seq, problem: Schema.NullOr(Schema.String) },
 });
 
 const Field = Html.ref("Field", "textarea");
@@ -58,24 +58,23 @@ export const ComposerView = Html.component({
   model: Schema.Struct({
     modelProblem: Schema.NullOr(Schema.String),
     taking: Schema.Array(Schema.String),
-    // The open run as the session's entries last said, and the run whose stop the user asked for.
+    // The open run as the session's entries last said, and whether pico is away while the button is not Send.
     open: Schema.NullOr(Schema.Struct({ session: SessionId, run: Seq })),
-    stopping: Schema.NullOr(Seq),
-    stopProblem: Schema.NullOr(Schema.Struct({ run: Seq, problem: Schema.String })),
+    away: Schema.Boolean,
   }),
   queries: { panels: { query: PanelList, args: () => ({}) } },
   message: ComposerMessage,
   reads: {
     draft: { owner: SessionDraft, select: (_model, { session }) => session },
     refusals: { owner: SessionRefusals, select: (_model, { session }) => session },
+    stop: { owner: SessionStop, select: (_model, { session }) => session },
   },
 }).make({
   init: () => ({
     modelProblem: null,
     taking: [],
     open: null,
-    stopping: null,
-    stopProblem: null,
+    away: false,
   }),
   update: ($, message) => {
     if (message._tag === "ModelReported") return $.evolve({ modelProblem: message.problem });
@@ -94,36 +93,28 @@ export const ComposerView = Html.component({
       return $.evolve({
         open: message.run === null ? null : { session: message.session, run: message.run },
       });
-    if (message._tag === "StopClicked") {
-      const { run } = message;
-      return $.evolve({ stopping: run, stopProblem: null }).run(
-        StopRun.make({ session: $.props.session }).pipe(
-          Command.map(({ problem }) => ComposerMessage.StopAnswered({ run, problem })),
+    if (message._tag === "LinkChanged") return $.evolve({ away: message.away });
+    if (message._tag === "StopClicked")
+      return $.run(
+        StopRun.make({ session: $.props.session, run: message.run }).pipe(
+          Command.map(() => Component.noop),
         ),
       );
-    }
-    if (message._tag === "StopAnswered")
-      return message.problem === null || $.model.stopping !== message.run
-        ? $.model
-        : $.evolve({
-            stopping: null,
-            stopProblem: { run: message.run, problem: message.problem },
-          });
-    const changed = (message._tag === "Submitted" ? $.evolve({ stopProblem: null }) : $).run(
-      ChangeDraft.make({ session: $.props.session, change: message }),
-    );
+    const changed = $.run(ChangeDraft.make({ session: $.props.session, change: message }));
     return message._tag === "Removed"
       ? changed.run(HtmlCommand.focus(Field, () => Component.noop))
       : changed;
   },
-  view: (h, { modelProblem, taking, open, stopping, stopProblem }) => {
-    const { draft, refusals } = h.reads;
+  view: (h, { modelProblem, taking, open, away }) => {
+    const { draft, refusals, stop } = h.reads;
     const listed = AsyncResult.getOrElse(h.queries.panels, () => []);
     const takenOver = listed.some(({ type }) => taking.includes(type));
     const { session } = h.props;
     const started = draft.start !== null ? "" : undefined;
     const run = open?.session === session ? open.run : null;
-    const button = buttonOf(draft, run, stopping);
+    const stopped = stop?.run === run && stop.problem === null ? run : null;
+    const button = buttonOf(draft, run, stopped);
+    const unavailable = button === "Stopping" || (button === "Stop" && away);
     const root = h.div
       .class(styles.root)
       .attr("data-start", started)
@@ -171,12 +162,9 @@ export const ComposerView = Html.component({
               .children(...refusals.map((refusal) => h.p.class(styles.alert).children(refusal))),
           modelProblem !== null &&
             h.p.class(styles.alert, styles.refusals).attr("role", "alert").children(modelProblem),
-          stopProblem !== null &&
-            stopProblem.run === run &&
-            h.p
-              .class(styles.alert, styles.refusals)
-              .attr("role", "alert")
-              .children(stopProblem.problem),
+          stop?.problem != null &&
+            stop.run === run &&
+            h.p.class(styles.alert, styles.refusals).attr("role", "alert").children(stop.problem),
           ...listed.map(({ type }) =>
             PanelView(type).render(h, {
               key: `${session}/${type}`,
@@ -198,7 +186,6 @@ export const ComposerView = Html.component({
               .onMount(
                 PastedFiles().pipe(Mount.map((files) => ComposerMessage.Attached({ files }))),
               )
-
               .children(
                 draft.images.length > 0 &&
                   h.ul
@@ -266,12 +253,21 @@ export const ComposerView = Html.component({
                     onEmit: ({ problem }) => ComposerMessage.ModelReported({ problem }),
                     fallback: () => h.span(),
                   }),
+                  button !== "Send" &&
+                    h.span
+                      .key(session)
+                      .class(styles.hidden)
+                      .onMount(
+                        WatchLink({ session }).pipe(
+                          Mount.map((gone) => ComposerMessage.LinkChanged({ away: gone })),
+                        ),
+                      ),
                   h.button
                     .class(styles.send)
                     .attrs({
                       type: button === "Send" ? "submit" : "button",
                       disabled: button === "Send" && noModel !== undefined ? "" : undefined,
-                      "aria-disabled": button === "Stopping" ? "true" : undefined,
+                      "aria-disabled": unavailable ? "true" : undefined,
                       "aria-describedby": noModel,
                       "data-stop": button === "Send" ? undefined : "",
                     })
@@ -282,7 +278,7 @@ export const ComposerView = Html.component({
                       { preventDefault: true },
                     )
                     .onMount(
-                      StopClicks({ run: button === "Stop" ? run : null }).pipe(
+                      StopClicks({ run: button === "Stop" && !unavailable ? run : null }).pipe(
                         Mount.map((clicked) => ComposerMessage.StopClicked({ run: clicked })),
                       ),
                     )

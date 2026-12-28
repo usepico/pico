@@ -1,13 +1,17 @@
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Command from "effect/ui/Command";
 import * as Mount from "effect/ui/Mount";
 import { LoopApi } from "@usepico/loop/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
-import { Daemon, Entries } from "@usepico/ui/client";
+import { Daemon, Drafts, Entries } from "@usepico/ui/client";
 import { failedText } from "./draft.ts";
+import { idsOf, type StopOf, stops } from "./drafts.ts";
 import { openRun } from "./run.ts";
 
 // The session's open run each time its entries change it, and null once they end.
@@ -65,21 +69,57 @@ export const StopClicks = Mount.makeStream(
     ),
 );
 
-// Answers once pico/loop/interrupt does. Idle is no problem: the run ended on its own.
+// Whether pico is away, asked of pico/loop/model every 500 ms for as long as the element is on the page. Until
+// pico has answered once it counts as connected, so that a click then fails with its reason.
+export const WatchLink = Mount.makeStream(
+  "pico/composer-ui/WatchLink",
+  { args: { session: SessionId } },
+  (_node, { session }) =>
+    Stream.unwrap(
+      Daemon.useSync((daemon) =>
+        Stream.concat(
+          Stream.make(false),
+          Stream.fromEffect(
+            daemon.call(LoopApi.actions.model, { session }).pipe(
+              Effect.as(false),
+              Effect.catch((failed) => Effect.succeed(failed._tag === "Offline")),
+            ),
+          ).pipe(Stream.repeat(Schedule.spaced("500 millis"))),
+        ).pipe(Stream.changes),
+      ),
+    ),
+);
+
+// Answers once pico/loop/interrupt does, with the stop in the session's StopOf for every composer of it. Idle is no
+// problem: the run ended on its own. A run already being stopped is not asked again.
 export class StopRun extends Command.Service<StopRun>()("pico/composer-ui/StopRun", {
-  args: { session: SessionId },
-  success: Schema.Struct({ problem: Schema.NullOr(Schema.String) }),
+  args: { session: SessionId, run: Seq },
 }) {}
 
 export const stopping = StopRun.toLayer(
-  Daemon.useSync(
-    (daemon) =>
-      ({ session }) =>
-        daemon.call(LoopApi.actions.interrupt, { session }).pipe(
-          Effect.as({ problem: null }),
-          Effect.catch((failed) =>
-            Effect.succeed({ problem: `Stopping failed: ${failedText(failed)}` }),
-          ),
-        ),
-  ),
-);
+  Effect.gen(function* () {
+    const daemon = yield* Daemon;
+    const held = yield* Drafts;
+    const registry = yield* AtomRegistry.AtomRegistry;
+    return ({ session, run }) =>
+      Effect.gen(function* () {
+        const draft = yield* held.of(session);
+        const set = (stop: StopOf) =>
+          registry.update(stops, (all) => {
+            const next = new Map(all);
+            for (const id of idsOf(draft)) next.set(id, stop);
+            return next;
+          });
+        const before = registry.get(stops).get(draft.session);
+        if (before?.run === run && before.problem === null) return;
+        set({ run, problem: null });
+        yield* daemon
+          .call(LoopApi.actions.interrupt, { session: draft.session })
+          .pipe(
+            Effect.catch((failed) =>
+              Effect.sync(() => set({ run, problem: `Stopping failed: ${failedText(failed)}` })),
+            ),
+          );
+      });
+  }),
+).pipe(Layer.provide(AtomRegistry.layer));

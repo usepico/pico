@@ -9,7 +9,7 @@ import * as Command from "effect/ui/Command";
 import * as UiAtom from "effect/ui/UiAtom";
 import * as UiSchema from "effect/ui/UiSchema";
 import { InputId } from "@usepico/loop/api";
-import { SessionId } from "@usepico/transcript/api";
+import { type Seq, SessionId } from "@usepico/transcript/api";
 import {
   type Draft,
   type DraftImage,
@@ -49,6 +49,15 @@ const refusals = Atom.make<ReadonlyMap<SessionId, ReadonlyArray<string>>>(new Ma
 
 const noRefusals: ReadonlyArray<string> = [];
 
+// The stop the user asked for in a session, under each id its draft has had, so that a tab with an older id
+// finds it, also once the draft is gone: problem is null while pico/loop/interrupt has not answered.
+export interface StopOf {
+  readonly run: Seq;
+  readonly problem: string | null;
+}
+
+export const stops = Atom.make<ReadonlyMap<SessionId, StopOf>>(new Map()).pipe(Atom.keepAlive);
+
 export const SessionDraft = UiAtom.family(
   Atom.family((session: SessionId) => {
     const empty: Draft = { session, start: null, text: "", images: [], messages: [] };
@@ -67,6 +76,13 @@ export const SessionRefusals = UiAtom.family(
   ),
   { name: "SessionRefusals" },
 );
+
+export const SessionStop = UiAtom.family(
+  Atom.family((session: SessionId) => Atom.make((get) => get(stops).get(session) ?? null)),
+  { name: "SessionStop" },
+);
+
+export const idsOf = ({ session, earlier = [] }: Draft) => [session, ...earlier];
 
 // The field shows what Drafts holds, through an Atom set in the task that reads or changes it: a key
 // typed between the two would be written over with the text before it.
@@ -182,6 +198,12 @@ export const drafts = ChangeDraft.toLayer(
             yield* refuse(session, () => []);
             const id = InputId.make(yield* newUlid);
             const message = yield* take(session, (draft) => submit(draft, id));
+            const ids = idsOf(yield* held.of(session));
+            registry.update(stops, (all) => {
+              const next = new Map(all);
+              for (const id of ids) if (next.get(id)?.problem != null) next.delete(id);
+              return next;
+            });
             if (message !== undefined) yield* deliver(session, message);
           }),
         Retried: ({ id }) =>

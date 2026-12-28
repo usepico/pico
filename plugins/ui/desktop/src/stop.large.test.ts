@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import type { Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
@@ -18,7 +19,7 @@ const fill = async (button: Locator) => {
     const now = await button.evaluate((element) => getComputedStyle(element).backgroundColor);
     if (now === last) return now;
     last = now;
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await button.page().waitForTimeout(100);
   }
   throw new Error("the button's background keeps changing");
 };
@@ -82,7 +83,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           conversation.getByText(replyTo("are you there")).waitFor({ timeout: 20_000 }),
         );
-        expect(JSON.stringify(home.requests.at(-1)?.body)).toContain("tool: sleep 300");
+        const lastRequest = yield* Schema.encodeUnknownEffect(
+          Schema.fromJsonString(Schema.Unknown),
+        )(home.requests.at(-1)?.body);
+        expect(lastRequest).toContain("tool: sleep 300");
         expect(yield* promise(() => stop.count())).toBe(0);
       }).pipe(Effect.scoped),
     180_000,

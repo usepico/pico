@@ -239,17 +239,15 @@
 
 /* With nothing to send the button stays pressable, as pico sends nothing then, and looks quiet. */
 .composer:not(:has(.images)):has(.field:placeholder-shown) .send:enabled:not([data-stop]),
-.send:disabled {
+.send:disabled,
+.send[aria-disabled="true"] {
   background: var(--hover);
   color: var(--muted-foreground);
 }
 
-.send:disabled {
-  cursor: not-allowed;
-}
-
+.send:disabled,
 .send[aria-disabled="true"] {
-  cursor: default;
+  cursor: not-allowed;
 }
 
 .note {

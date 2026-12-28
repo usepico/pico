@@ -2,10 +2,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { messageField, sessionId, settled, typeInto } from "@usepico/composer-ui/testing";
-import { daemonDouble, show } from "../test/composer.ts";
+import { daemonDouble, openWindow, show } from "../test/composer.ts";
+import { memoryDrafts } from "@usepico/ui/testing";
 import type { Element as DomElement, Window } from "happy-dom";
 
 const s1 = sessionId(1);
+const s2 = sessionId(2);
 const dom = globalThis as unknown as Window;
 
 const sendButton = (element: DomElement) => {
@@ -197,19 +199,179 @@ describe("the Stop button", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("shows Stop in every composer of the session, and a stop in one shows in both", () =>
+  it.effect(
+    "shows Stopping in every composer of the session at once, and one stop is one interrupt",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const { show: open } = yield* openWindow(daemon);
+        const first = yield* open(s1);
+        const second = yield* open(s1);
+        yield* mark(daemon, "run-start");
+        yield* until(() => nameOf(first.element) === "Stop" && nameOf(second.element) === "Stop");
+
+        press(sendButton(second.element), 1);
+        press(sendButton(first.element), 1);
+        yield* until(
+          () => nameOf(second.element) === "Stopping" && nameOf(first.element) === "Stopping",
+        );
+        expect(sendButton(first.element).getAttribute("aria-disabled")).toBe("true");
+        press(sendButton(first.element), 1);
+        yield* settled(() => daemon.interrupted.length > 1);
+        expect(daemon.interrupted).toStrictEqual([s1]);
+
+        yield* mark(daemon, "run-end");
+        yield* until(() => nameOf(first.element) === "Send" && nameOf(second.element) === "Send");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("shows why a stop failed in every composer of the session", () =>
     Effect.gen(function* () {
       const daemon = yield* daemonDouble;
-      const first = yield* show(daemon, s1);
-      const second = yield* show(daemon, s1);
+      const { show: open } = yield* openWindow(daemon);
+      const first = yield* open(s1);
+      const second = yield* open(s1);
       yield* mark(daemon, "run-start");
       yield* until(() => nameOf(first.element) === "Stop" && nameOf(second.element) === "Stop");
+      yield* daemon.answerInterruptNext({ _tag: "Failed", message: "interrupt refused" });
+      press(sendButton(first.element), 1);
+      yield* until(() => alerts(first.element).length === 1 && alerts(second.element).length === 1);
+      expect(alerts(second.element)).toStrictEqual(["Stopping failed: interrupt refused"]);
+    }).pipe(Effect.scoped),
+  );
 
-      press(sendButton(second.element), 1);
-      yield* until(() => nameOf(second.element) === "Stopping" && nameOf(first.element) === "Stop");
-      yield* mark(daemon, "run-end");
-      yield* until(() => nameOf(first.element) === "Send" && nameOf(second.element) === "Send");
+  it.effect(
+    "stops the session its draft has now when the tab still has the id the draft had before",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const moved = {
+          session: s2,
+          start: null,
+          text: "  ",
+          images: [],
+          messages: [],
+          earlier: [s1],
+        };
+        const { show: open } = yield* openWindow(daemon, undefined, memoryDrafts([moved]));
+        const { element } = yield* open(s1);
+        yield* daemon.record({ session: s1, id: "run-start", text: "" }, "run-start");
+        yield* until(() => nameOf(element) === "Stop");
+
+        press(sendButton(element), 1);
+        yield* until(() => nameOf(element) === "Stopping");
+        expect(daemon.interrupted).toStrictEqual([s2]);
+        const other = yield* open(s2);
+        yield* until(() => nameOf(other.element) === "Stopping");
+        expect(nameOf(other.element)).toBe("Stopping");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("stops the id it shows once its draft is gone", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const { element } = yield* show(daemon, s1);
+      yield* mark(daemon, "run-start");
+      yield* until(() => nameOf(element) === "Stop");
+      press(sendButton(element), 1);
+      yield* until(() => daemon.interrupted.length === 1);
       expect(daemon.interrupted).toStrictEqual([s1]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is disabled while pico is away and ignores a click then, and works again once it is back",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const { element } = yield* show(daemon, s1);
+        yield* mark(daemon, "run-start");
+        yield* until(() => nameOf(element) === "Stop");
+        expect(sendButton(element).getAttribute("aria-disabled")).toBeNull();
+
+        yield* daemon.setAway(true);
+        yield* until(() => sendButton(element).getAttribute("aria-disabled") === "true");
+        expect(nameOf(element)).toBe("Stop");
+        press(sendButton(element), 1);
+        yield* settled(() => daemon.interrupted.length > 0);
+        expect(daemon.interrupted).toStrictEqual([]);
+        expect(alerts(element)).toStrictEqual([]);
+
+        yield* daemon.setAway(false);
+        yield* until(() => sendButton(element).getAttribute("aria-disabled") === null);
+        press(sendButton(element), 1);
+        yield* until(() => nameOf(element) === "Stopping");
+        expect(daemon.interrupted).toStrictEqual([s1]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "fails a click with its reason, and then disables Stop, when pico goes away unheard",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const { element } = yield* show(daemon, s1);
+        yield* mark(daemon, "run-start");
+        yield* until(() => nameOf(element) === "Stop");
+        yield* daemon.setAway(true);
+        press(sendButton(element), 1);
+        yield* until(() => alerts(element).length === 1);
+        expect(alerts(element)).toStrictEqual(["Stopping failed: lost the connection"]);
+        expect(nameOf(element)).toBe("Stop");
+        yield* until(() => sendButton(element).getAttribute("aria-disabled") === "true");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("is not away when pico answers the question with a failure", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const { element } = yield* show(daemon, s1);
+      yield* daemon.refuseModel({ _tag: "Failed", message: "no such action" });
+      yield* mark(daemon, "run-start");
+      yield* until(() => nameOf(element) === "Stop");
+      yield* until(() => daemon.asked.length > 1);
+      expect(sendButton(element).getAttribute("aria-disabled")).toBeNull();
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("is not disabled before pico has answered the question", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const { element } = yield* show(daemon, s1);
+      const release = yield* daemon.holdModelNext;
+      yield* mark(daemon, "run-start");
+      yield* until(() => nameOf(element) === "Stop");
+      yield* until(() => daemon.asked.length === 1);
+      yield* settled(() => false);
+      expect(sendButton(element).getAttribute("aria-disabled")).toBeNull();
+      press(sendButton(element), 1);
+      yield* until(() => daemon.interrupted.length === 1);
+      yield* release;
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("asks pico about nothing while no Stop button is shown", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const { element, field } = yield* show(daemon, s1);
+      yield* settled(() => daemon.asked.length > 0);
+      expect(daemon.asked).toStrictEqual([]);
+
+      yield* mark(daemon, "run-start");
+      yield* until(() => nameOf(element) === "Stop");
+      yield* until(() => daemon.asked.length > 0);
+      const asked = daemon.asked.length;
+      typeInto(field, "hi");
+      yield* until(() => nameOf(element) === "Send");
+      yield* settled(() => false);
+      const afterText = daemon.asked.length;
+      yield* settled(() => false);
+      expect(daemon.asked.length).toBe(afterText);
+      expect(afterText).toBeGreaterThanOrEqual(asked);
+
+      yield* mark(daemon, "run-end");
+      yield* settled(() => false);
+      expect(daemon.asked.length).toBe(afterText);
     }).pipe(Effect.scoped),
   );
 });

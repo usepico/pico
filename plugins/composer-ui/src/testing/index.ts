@@ -82,11 +82,29 @@ export const sendDouble = () => {
     const answer = "message" in next || "reason" in next ? Effect.fail(next) : Effect.succeed(next);
     return hold === undefined ? answer : Effect.andThen(Deferred.await(hold), answer);
   };
-  const interrupt = ({ session }: { readonly session: string }) => {
-    interrupted.push(session);
-    const next = interruptAnswers.shift() ?? { _tag: "Interrupted", seq: 1 };
-    return "message" in next || "reason" in next ? Effect.fail(next) : Effect.succeed(next);
-  };
+  let away = false;
+  let refusing: DaemonFailed | null = null;
+  const asked: Array<string> = [];
+  const offline = Effect.fail<DaemonFailed>({ _tag: "Offline", reason: "lost the connection" });
+  const interrupt = ({ session }: { readonly session: string }) =>
+    Effect.suspend((): Effect.Effect<unknown, DaemonFailed> => {
+      if (away) return offline;
+      interrupted.push(session);
+      const next = interruptAnswers.shift() ?? { _tag: "Interrupted", seq: 1 };
+      return "message" in next || "reason" in next ? Effect.fail(next) : Effect.succeed(next);
+    });
+  const modelHolds: Array<Deferred.Deferred<void>> = [];
+  const model = ({ session }: { readonly session: string }): Effect.Effect<unknown, DaemonFailed> =>
+    Effect.suspend(() => {
+      asked.push(session);
+      const hold = modelHolds.shift();
+      if (hold !== undefined) return Effect.andThen(Deferred.await(hold), model({ session }));
+      return away
+        ? offline
+        : refusing
+          ? Effect.fail(refusing)
+          : Effect.succeed({ _tag: "NoSession" });
+    });
   // Adds the image whose bytes are the text, which added holds.
   const add = (input: AddInput) => {
     added.push(new TextDecoder().decode(input.data));
@@ -102,6 +120,17 @@ export const sendDouble = () => {
     sent,
     added,
     interrupted,
+    // The sessions asked about by pico/loop/model, which the window asks to find out whether pico is away.
+    asked,
+    // Makes every call to pico/loop/interrupt and pico/loop/model fail Offline, or answer again.
+    setAway: (value: boolean) => Effect.sync(() => void (away = value)),
+    // Holds back the answer to the next pico/loop/model until the effect it gives runs.
+    holdModelNext: Effect.map(Deferred.make<void>(), (hold) => {
+      modelHolds.push(hold);
+      return Deferred.succeed(hold, undefined);
+    }),
+    // Makes pico/loop/model fail with the answer, or answer again when it is null.
+    refuseModel: (failure: DaemonFailed | null) => Effect.sync(() => void (refusing = failure)),
     answerInterruptNext: (answer: InterruptAnswer) =>
       Effect.sync(() => void interruptAnswers.push(answer)),
     answerNext: (answer: SendAnswer) => Effect.sync(() => void answers.push(answer)),
@@ -121,9 +150,11 @@ export const sendDouble = () => {
         ? send(input)
         : action.name === "pico/loop/interrupt"
           ? interrupt(input)
-          : action.name === "pico/images/add"
-            ? add(input)
-            : Effect.die(`the double answers no ${action.name}`)) as never,
+          : action.name === "pico/loop/model"
+            ? model(input)
+            : action.name === "pico/images/add"
+              ? add(input)
+              : Effect.die(`the double answers no ${action.name}`)) as never,
   };
 };
 

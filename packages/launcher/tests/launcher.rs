@@ -802,7 +802,9 @@ fn a_daemon_that_exits_at_once_is_noticed_on_every_launch() {
     sandbox.set_current("v1");
     let _launcher = sandbox.launch(&[]);
 
-    sandbox.wait_log("100 spawns", |log| Sandbox::spawns(log).len() >= 100);
+    for spawns in 1..=100 {
+        sandbox.wait_log("the next spawn", |log| Sandbox::spawns(log).len() >= spawns);
+    }
 }
 
 #[test]

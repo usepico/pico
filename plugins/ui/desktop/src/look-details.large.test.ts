@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
-import { BuiltApp, envWith, openApp } from "../test/electron.ts";
+import { BuiltApp, envWith, openApp, shownOnLinux } from "../test/electron.ts";
 import { openFromTree, panels, promise, settled } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, saying, scriptOn, startDaemon } from "../test/pico.ts";
 
@@ -38,6 +38,7 @@ const opened = Effect.gen(function* () {
     args: ["--home", home.home],
     env: envWith(yield* tempDir),
   });
+  yield* shownOnLinux(window);
   yield* settled(panels(window), (shown) => shown.length === 1);
   yield* openFromTree(window, s1);
   const conversation = window.page.locator(`section[aria-label="Session ${s1}"]`);

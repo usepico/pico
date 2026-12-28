@@ -315,7 +315,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "says in the muted color that the + menu has nothing to open",
     () =>
       Effect.gen(function* () {
-        const toml = ["@usepico/relay-ui", "@usepico/workspaces-ui", "@usepico/automation-ui"]
+        // Turns off every first-party plugin that offers a tab in the + menu.
+        const toml = [
+          "@usepico/relay-ui",
+          "@usepico/workspaces-ui",
+          "@usepico/automation-ui",
+          "@usepico/settings-ui",
+        ]
           .map((name) => enabled(name, false))
           .join("");
         const { home } = yield* demoHome(toml);

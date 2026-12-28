@@ -2,7 +2,7 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
-import { BuiltApp } from "../test/electron.ts";
+import { BuiltApp, shownOnLinux } from "../test/electron.ts";
 import { launch, promise } from "../test/layout-window.ts";
 import {
   chooseModel,
@@ -15,7 +15,7 @@ import {
 } from "../test/new-session.ts";
 import { FirstParty, replyTo } from "../test/pico.ts";
 
-// The top of the message field on each animation frame for a second after the first send, with
+// The top of the message field on each animation frame after the first send, until it has moved and then rested for 30 frames (at most 10 seconds), with
 // whether it is still the element and the focus it was.
 const sendAndWatch = (window: Parameters<typeof newPage>[0], reduced: boolean) =>
   promise(async () => {
@@ -34,11 +34,16 @@ const sendAndWatch = (window: Parameters<typeof newPage>[0], reduced: boolean) =
         new Promise<ReadonlyArray<number>>((resolve) => {
           const tops: Array<number> = [];
           const start = performance.now();
+          let rested = 0;
           const frame = () => {
             const form = document.querySelector("textarea")?.closest("form");
-            tops.push(form?.getBoundingClientRect().top ?? -1);
-            if (performance.now() - start < 1000) requestAnimationFrame(frame);
-            else resolve(tops);
+            const top = form?.getBoundingClientRect().top ?? -1;
+            const last = tops.at(-1);
+            const moved = tops.some((each) => Math.abs(each - (tops[0] ?? each)) > 1);
+            rested = last !== undefined && Math.abs(top - last) < 0.5 ? rested + 1 : 0;
+            tops.push(top);
+            if ((moved && rested >= 30) || performance.now() - start > 10_000) resolve(tops);
+            else requestAnimationFrame(frame);
           };
           requestAnimationFrame(frame);
         }),
@@ -61,6 +66,7 @@ const sendFromNewPage = (reduced: boolean, workspace?: string) =>
       yield* script("pico/workspaces/create", { name: workspace, projects: [`${home.dir}/long`] });
     }
     const window = yield* launch(home.home, yield* tempDir);
+    yield* shownOnLinux(window);
     yield* showSidebarTree(window);
     yield* pressNew(window);
     yield* chooseModel(window, "fable");

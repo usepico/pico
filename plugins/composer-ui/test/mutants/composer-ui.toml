@@ -481,8 +481,8 @@ catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'is still t
 [[mutant]]
 id = 'composer-ui: every session shows the same draft'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'get(shown).get(session) ?? empty'
-replace = '[...get(shown).values()][0] ?? empty'
+find = 'get(shown).get(session) ?? get(lookup).of(session)'
+replace = '[...get(shown).values()][0] ?? get(lookup).of(session)'
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'is still there when its session shows again, and another session shown meanwhile has its own' }
 
 [[mutant]]
@@ -584,13 +584,6 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/ui/page/src/service/drafts/composer.test.ts', title = 'a key in the composer is in its draft and in what the composer shows in the same task, also while the device database is busy and the window has not told of the change' }
-
-[[mutant]]
-id = 'composer-ui: the first composer shows an empty field over a kept draft'
-file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'yield* held.all.pipe(Stream.take(1), Stream.runForEach(follow));'
-replace = ''
-catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'shows with the first composer, and typing goes on from it' }
 
 [[mutant]]
 id = 'composer-ui: what another plugin changes in a draft does not show'
@@ -1140,3 +1133,10 @@ file = 'plugins/composer-ui/src/ui/stopping.ts'
 find = 'Entries.useSync((entries) => entries.of(session))).pipe('
 replace = 'Entries.useSync((entries) => entries.of("01KDVDNA006WS0A7AS7VS1T42" as never))).pipe('
 catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'follows the session it is given: Send for one without a run, Stop for the one with' }
+
+[[mutant]]
+id = 'composer-ui: a draft moved to a new id shows empty until Drafts.all tells of the move'
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = 'get(shown).get(session) ?? get(lookup).of(session)'
+replace = 'get(shown).get(session) ?? emptyDraft(session)'
+catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'shows the text of a draft that moved to a new id from the first render of that id, before Drafts.all tells of the move, and a key typed then adds to it' }

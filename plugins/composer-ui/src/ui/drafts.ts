@@ -43,6 +43,18 @@ export class ChangeDraft extends Command.Service<ChangeDraft>()("pico/composer-u
 
 const shown = Atom.make<ReadonlyMap<SessionId, Draft>>(new Map()).pipe(Atom.keepAlive);
 
+const emptyDraft = (session: SessionId): Draft => ({
+  session,
+  start: null,
+  text: "",
+  images: [],
+  messages: [],
+});
+
+// Reads Drafts for an id `shown` has no entry for: a draft moved to a new id is asked for by its tab
+// before Drafts.all tells of the move.
+const lookup = Atom.make({ of: emptyDraft }).pipe(Atom.keepAlive);
+
 const refusals = Atom.make<ReadonlyMap<SessionId, ReadonlyArray<string>>>(new Map()).pipe(
   Atom.keepAlive,
 );
@@ -54,10 +66,9 @@ const noRefusals: ReadonlyArray<string> = [];
 export const stops = Atom.make<ReadonlyMap<Seq, string | null>>(new Map()).pipe(Atom.keepAlive);
 
 export const SessionDraft = UiAtom.family(
-  Atom.family((session: SessionId) => {
-    const empty: Draft = { session, start: null, text: "", images: [], messages: [] };
-    return Atom.make((get) => get(shown).get(session) ?? empty);
-  }),
+  Atom.family((session: SessionId) =>
+    Atom.make((get) => get(shown).get(session) ?? get(lookup).of(session)),
+  ),
   { name: "SessionDraft" },
 );
 
@@ -87,6 +98,7 @@ export const drafts = ChangeDraft.toLayer(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const held = yield* Drafts;
+    registry.set(lookup, { of: (session) => Effect.runSync(held.of(session)) });
     const upload = yield* makeUpload;
     const start = yield* makeStart;
     const send = yield* makeSend(upload, start);
@@ -108,8 +120,6 @@ export const drafts = ChangeDraft.toLayer(
         new Set([...registry.get(shown).keys(), ...all.map(({ session }) => session)]),
         (key) => Effect.map(held.of(key), (draft) => [key, draft] as const),
       ).pipe(Effect.map(show), inOneTask);
-    // The first composer shows only once this is done, so nobody types into a field without its text.
-    yield* held.all.pipe(Stream.take(1), Stream.runForEach(follow));
     yield* held.all.pipe(Stream.runForEach(follow), Effect.forkScoped);
 
     const take = <A>(session: SessionId, f: (draft: Draft) => readonly [A, Draft]) =>

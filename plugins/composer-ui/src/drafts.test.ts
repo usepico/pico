@@ -134,6 +134,31 @@ describe("the draft of a session", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "shows the text of a draft that moved to a new id from the first render of that id, before Drafts.all tells of the move, and a key typed then adds to it",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const context = yield* Layer.build(memoryDrafts());
+        const drafts = Context.get(context, Drafts);
+        const held = Stream.concat(Stream.take(drafts.all, 1), Stream.never);
+        const { show } = yield* openWindow(
+          daemon,
+          undefined,
+          Layer.succeed(Drafts, { ...drafts, all: held }),
+        );
+        const first = yield* show(a);
+        typeInto(first.field, "abc");
+        expect(yield* drafts.move(a, b)).toBe(b);
+        first.close();
+        const moved = yield* show(b);
+        expect(moved.field.value).toBe("abc");
+        typeInto(moved.field, "abcd");
+        yield* idle;
+        expect((yield* drafts.of(b)).text).toBe("abcd");
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("is still there after a while in which no composer shows", () =>
     Effect.gen(function* () {
       const { show } = yield* window;

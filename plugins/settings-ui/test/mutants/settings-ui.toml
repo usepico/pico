@@ -688,7 +688,7 @@ id = "settings-ui: a pico seen gone is not kept for a reload"
 file = 'plugins/settings-ui/src/ui/commit.ts'
 find = 'model.sawDown ? "gone" : "asked"'
 replace = '"asked"'
-catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "does not say pico is back after a reload right after Restart, while the old pico still waits, and does once it was seen gone" }
+catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "keeps for a reload that the restart was asked for, and that pico was seen gone" }
 
 [[mutant]]
 id = "settings-ui: the draft of a key being saved goes with a list that has the new value"

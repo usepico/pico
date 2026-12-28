@@ -351,17 +351,17 @@ describe("a restart of pico", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("says that pico is back after a reload once a page of the restart saw pico gone", () =>
+  it.effect("keeps for a reload that the restart was asked for, and that pico was seen gone", () =>
     Effect.gen(function* () {
       const pico = picoDouble([], [waitingFold, models]);
       const page = yield* mount(pico, "plugins");
+      const kept = () =>
+        JSON.parse(globalThis.sessionStorage.getItem("pico/settings-ui/unsaved") ?? "{}").restart;
       yield* page.click(page.field("bar:main"));
+      expect(kept()).toBe("asked");
       pico.state.connected = false;
       yield* wait("2 seconds");
-      pico.state.connected = true;
-      const reloaded = yield* open(picoDouble([], [waitingFold, models]).layer);
-      yield* wait("1 second");
-      expect(reloaded.bar()).toBe("pico is back.");
+      expect(kept()).toBe("gone");
     }).pipe(Effect.scoped),
   );
 

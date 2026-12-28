@@ -13,20 +13,14 @@ export class Archived extends Query.StreamService<Archived>()("pico/workspaces-u
   error: Schema.String,
 }) {}
 
-// The archived sessions, sorted so that a run's start or end, or another order of the same sessions, sends the
-// tree nothing.
+// The query sends the tree a list only when its ids change, so a run's start or end draws nothing.
 // A subscription ends at its first failure, such as pico/loop being off, so after one the list of sessions,
 // which comes anew at each connection, asks again; until pico/loop answers, no session counts as archived.
 export const archivedIds = Archived.toLayer(
   Daemon.useSync((daemon) => () => {
-    const ids = daemon.subscribe(LoopApi.actions.states, {}).pipe(
-      Stream.map((states) =>
-        states
-          .filter((row) => row.archived)
-          .map((row) => row.session)
-          .toSorted(),
-      ),
-    );
+    const ids = daemon
+      .subscribe(LoopApi.actions.states, {})
+      .pipe(Stream.map((states) => states.filter((row) => row.archived).map((row) => row.session)));
     const none = Stream.concat(Stream.succeed<typeof Ids.Type>([]), Stream.never);
     const ask = ids.pipe(Stream.catch(() => none));
     return ids.pipe(

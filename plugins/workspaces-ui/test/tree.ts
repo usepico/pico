@@ -241,7 +241,6 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
       ) => void answers.set(name, answer),
       // The calls the tree made, in order.
       called,
-      services,
       // The name of each action the tree subscribed to, in order.
       subscribed,
       opened,

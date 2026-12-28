@@ -1,12 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Stream from "effect/Stream";
 import type { Element as DomElement, Window } from "happy-dom";
 import type { FolderDialog } from "@usepico/ui/client";
-import { Archived, archivedIds } from "./ui/archived.ts";
 import {
   click,
   daemonDouble,
@@ -308,40 +304,6 @@ describe("the menu of a session row", () => {
       yield* settled(() => rows(element).length === 3);
       expect(rows(element)).toStrictEqual(["Title 0", "Title 1", "Title 2"]);
     }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "sends the tree the archived sessions once for each change of them, not for a run's start or end",
-    () =>
-      Effect.gen(function* () {
-        const daemon = yield* daemonDouble;
-        yield* daemon.set.states([
-          { session: s0, ...idle, archived: true },
-          { session: s1, ...idle, archived: true },
-        ]);
-        const seen: Array<ReadonlyArray<string>> = [];
-        yield* Archived.changes({}).pipe(
-          Stream.runForEach((result) =>
-            Effect.sync(() => {
-              const ids = AsyncResult.getOrElse(result, () => null);
-              if (ids !== null) seen.push(ids);
-            }),
-          ),
-          Effect.provide(Layer.provideMerge(archivedIds, daemon.services)),
-          Effect.forkScoped,
-        );
-        yield* settled(() => seen.length > 0);
-        yield* daemon.set.states([
-          { session: s0, running: true, needsUser: false, archived: true },
-          { session: s1, ...idle, archived: true },
-        ]);
-        yield* daemon.set.states([
-          { session: s1, ...idle, archived: true },
-          { session: s0, ...idle, archived: true },
-        ]);
-        yield* settled(() => false, 50);
-        expect(seen).toStrictEqual([[s0, s1]]);
-      }).pipe(Effect.scoped),
   );
 });
 

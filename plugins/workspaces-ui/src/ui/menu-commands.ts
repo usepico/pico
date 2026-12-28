@@ -60,7 +60,7 @@ const sessionsBelow = (pairs: Pairs, session: SessionId) => {
   return found;
 };
 
-export const isRunningBelow = (
+const isRunningBelow = (
   states: typeof LoopApi.actions.states.output.Type,
   pairs: Pairs,
   session: SessionId,

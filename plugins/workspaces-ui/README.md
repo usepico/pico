@@ -7,4 +7,3 @@ Owns: the Features `pico/workspaces-ui/tree` and `pico/workspaces-ui/edit-worksp
 Rules for other plugins:
 
 - The tree leaves out the sessions that `pico/loop/states` says are archived, and lists every session while `pico/loop` is off. It reads that stream only for the ids of the archived sessions, so that a run's start or end draws nothing, and also for the marks Needs you and Running while `pico/unread` is off, when it draws no Failed or Unread.
-- Archiving a session does not archive its child sessions' rows: children are not in the tree, and `pico/sessions` archives them with their parent and does not unarchive them at Undo.

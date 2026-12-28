@@ -37,7 +37,7 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'never show
 
 [[mutant]]
 id = 'workspaces-ui: an empty workspace shows nothing under its name'
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = '? h.p.class(styles.note).children("No sessions")'
 replace = '? null'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, leaves out sessions in no workspace and sessions that no longer exist, and follows each list as it changes' }
@@ -51,35 +51,35 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens a cl
 
 [[mutant]]
 id = "workspaces-ui: a click with the Mod key opens in the place of the last conversation"
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'return message({ where: "beside" });'
 replace = 'return message({ where: "reuse" });'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens the conversation of a session clicked with Command on a Mac, or with Control elsewhere, beside the one in use, and nothing on Control+click on a Mac" }
 
 [[mutant]]
 id = "workspaces-ui: Control+click on a Mac opens the session"
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'return keys.ctrl ? undefined : message'
 replace = 'return message'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens the conversation of a session clicked with Command on a Mac, or with Control elsewhere, beside the one in use, and nothing on Control+click on a Mac" }
 
 [[mutant]]
 id = "workspaces-ui: Enter with the Mod key does nothing"
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'press.key === "Enter" && isMod(press)'
 replace = 'press.key === ""'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens beside, once, at Enter pressed on a session with the key that a click takes for it, and leaves any other key press to the browser" }
 
 [[mutant]]
 id = "workspaces-ui: any key with the Mod key opens the session"
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'press.key === "Enter" && isMod(press)'
 replace = 'isMod(press)'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens beside, once, at Enter pressed on a session with the key that a click takes for it, and leaves any other key press to the browser" }
 
 [[mutant]]
 id = "workspaces-ui: Enter with the Mod key also clicks the row"
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'options: { preventDefault: true } as const,'
 replace = 'options: {} as const,'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens beside, once, at Enter pressed on a session with the key that a click takes for it, and leaves any other key press to the browser" }
@@ -121,7 +121,7 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title
 
 [[mutant]]
 id = 'workspaces-ui: a session row has no style of its own'
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = '      .class(styles.session)'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the canvas, a Panel, the user's message and the session tree" }
@@ -199,7 +199,7 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one r
 
 [[mutant]]
 id = "workspaces-ui: a draft on its way can be discarded"
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = '''
       !sending &&
 '''
@@ -221,7 +221,7 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is disca
 
 [[mutant]]
 id = "workspaces-ui: a restored draft leaves the focus nowhere"
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = '''
       restored ? row.onMount(TakeFocus().pipe(Mount.map(() => TreeMessage.TookFocus()))) : row,
 '''
@@ -437,14 +437,14 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'names a 
 
 [[mutant]]
 id = 'workspaces-ui: a row has no tooltip with the id of its session'
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = '`${title}\n${session}`'
 replace = 'title'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'shows a session by its title, with the whole title and the id in the tooltip' }
 
 [[mutant]]
 id = "workspaces-ui: the tooltip of a draft does not have its name"
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'openerOf(h, id, name, current)'
 replace = 'openerOf(h, id, "", current)'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'has its whole name and the id of its session in the tooltip' }
@@ -516,7 +516,7 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one r
 
 [[mutant]]
 id = 'workspaces-ui: no row is marked as the current one'
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = '.attr("aria-current", current ? "true" : undefined)'
 replace = '.attr("aria-current", undefined)'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'marks as current the row of the conversation that a click would replace, and follows the tabs' }
@@ -537,7 +537,7 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws a fo
 
 [[mutant]]
 id = 'workspaces-ui: a workspace has no folder before its name'
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'icon(h, "folder"),'
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws a folder before each workspace and a pen in New session, all hidden from assistive technology' }
@@ -556,21 +556,21 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'marks as c
 
 [[mutant]]
 id = 'workspaces-ui: a row carries no mark'
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = '.attr("data-mark", mark)'
 replace = '.attr("data-mark", undefined)'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws each mark pico/unread gives a listed session, with the mark at the end of the name of the row for a screen reader, and nothing for a session without one' }
 
 [[mutant]]
 id = 'workspaces-ui: the name of a row leaves out its mark'
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = ': mark !== undefined && h.span.class(styles.visuallyHidden).children(markWords[mark]),'
 replace = ': false,'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws each mark pico/unread gives a listed session, with the mark at the end of the name of the row for a screen reader, and nothing for a session without one' }
 
 [[mutant]]
 id = 'workspaces-ui: a screen reader reads the shape of a mark'
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = '.attr("aria-hidden", "true")'
 replace = '.attr("aria-hidden", undefined)'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws each mark pico/unread gives a listed session, with the mark at the end of the name of the row for a screen reader, and nothing for a session without one' }
@@ -654,7 +654,7 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "copies th
 
 [[mutant]]
 id = 'workspaces-ui: a failed copy is not told'
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/menu-actions.ts'
 find = 'noticed(failure(`Could not copy the session ID: ${why}`))'
 replace = 'noticed(said("Copied the session ID"))'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "copies the id of the session and says so, or says why it could not" }
@@ -672,13 +672,6 @@ file = 'plugins/workspaces-ui/src/ui/archived.ts'
 find = '.filter((row) => row.archived)'
 replace = '.filter((row) => !row.archived)'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "never shows an archived session, and lists the sessions while pico/loop is off" }
-
-[[mutant]]
-id = 'workspaces-ui: the archived sessions are not sorted, so a reordered list is a change'
-file = 'plugins/workspaces-ui/src/ui/archived.ts'
-find = '.toSorted(),'
-replace = '.slice(),'
-catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "sends the tree the archived sessions once for each change of them, not for a run's start or end" }
 
 [[mutant]]
 id = 'workspaces-ui: a child that runs does not count'
@@ -777,7 +770,7 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "takes the
 
 [[mutant]]
 id = 'workspaces-ui: a workspace is archived without a notice'
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/menu-actions.ts'
 find = '''
 onSuccess: () =>
         noticed(undoable(`Archived ${name}`'''

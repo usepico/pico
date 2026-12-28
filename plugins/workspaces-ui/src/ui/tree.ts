@@ -1,242 +1,35 @@
-import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
 import * as Component from "effect/ui/Component";
-import * as Mount from "effect/ui/Mount";
-import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
-import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import * as ContextMenu from "effect/ui/kit/ContextMenu";
 import { SessionId } from "@usepico/transcript/api";
 import type { Mark } from "@usepico/unread/api";
-import { isMod, Layout } from "@usepico/ui/client";
+import { Layout } from "@usepico/ui/client";
 import { Conversation, NewWorkspace } from "@usepico/conversation-ui/api";
-import { Workspace, WorkspaceId } from "@usepico/workspaces/api";
+import { Workspace } from "@usepico/workspaces/api";
 import { EditWorkspace, SessionTree } from "../api.ts";
 import { hasWorkspace } from "../new-session.ts";
-import { type DraftNode, type SessionGroup, type SessionNode, treeOf } from "../tree.ts";
+import { treeOf } from "../tree.ts";
 import { Archived, withoutArchived } from "./archived.ts";
 import { BeginIn, Current, Discard, Discarded, New, Restore } from "./commands.ts";
 import { confirmArchive } from "./confirm-archive.ts";
 import { DraftRows, Lists } from "./draft-rows.ts";
 import { type Marked, Marks } from "./marks.ts";
+import { archiveSession, archiveWorkspace, copyId, focusUndo, noticed } from "./menu-actions.ts";
+import { IsRunning, SetArchived, SetWorkspaceArchived } from "./menu-commands.ts";
 import { icon } from "./icons.ts";
-import { CopyId, IsRunning, SetArchived, SetWorkspaceArchived } from "./menu-commands.ts";
-import { failure, Notice, noticeView, said, Undo, undoable, UndoButton } from "./notice.ts";
-import { Choice, choiceOf, itemsOf, menuOf, Target, targetOf, triggerOf } from "./row-menu.ts";
+import { groupSection, opener } from "./rows.ts";
+import { TreeMessage, Where } from "./tree-message.ts";
+import { failure, Notice, noticeView, undoable } from "./notice.ts";
+import { choiceOf, itemsOf, menuOf, Target, targetOf, triggerOf } from "./row-menu.ts";
 import styles from "./tree.module.css";
-
-const Where = Schema.Literals(["reuse", "beside"]);
-
-const TreeMessage = UiSchema.TaggedEnum({
-  ClickedSession: { session: SessionId, where: Where },
-  ClickedNew: { where: Where },
-  ClickedNewWorkspace: { where: Where },
-  ClosedNewWorkspace: {},
-  CreatedWorkspace: { workspace: WorkspaceId, where: Where },
-  Began: { session: Schema.NullOr(SessionId), where: Where },
-  ClickedDiscard: { session: SessionId },
-  DiscardedDraft: { session: SessionId, restorable: Schema.Boolean },
-  ClickedUndo: { undo: Undo },
-  TookFocus: {},
-  DiscardedChanged: { sessions: Schema.Array(SessionId) },
-  OpenedMenu: { target: Schema.NullOr(Target) },
-  ClosedMenu: {},
-  PickedChoice: { choice: Choice },
-  Checked: { session: SessionId, title: Schema.String, running: Schema.Boolean },
-  CancelledArchive: {},
-  ConfirmedArchive: {},
-  Noticed: { notice: Notice },
-  ClosedEdit: {},
-});
-
-const TakeFocus = Mount.make(
-  "pico/workspaces-ui/TakeFocus",
-  {},
-  (row: { readonly focus: () => void }) => Effect.sync(() => row.focus()),
-);
-
-type H = Html.H<typeof TreeMessage.Type>;
-
-const clicked = (
-  message: (args: { readonly where: typeof Where.Type }) => typeof TreeMessage.Type,
-  keys: Pick<Html.PointerPayload, "ctrl" | "meta">,
-) => {
-  if (isMod(keys)) return message({ where: "beside" });
-  // Control+click is a right click on a Mac, the one platform where Control is not Mod.
-  return keys.ctrl ? undefined : message({ where: "reuse" });
-};
-
-// Chromium clicks a focused button on the keypress of Enter, which Command+Enter can lack.
-const opensOnEnter = (message: Parameters<typeof clicked>[0]) => ({
-  handler: (press: Html.KeyPayload) =>
-    press.key === "Enter" && isMod(press) ? clicked(message, press) : undefined,
-  options: { preventDefault: true } as const,
-});
-
-// A button that opens a conversation in the place of the one in use, or beside it with Mod.
-const opener = (h: H, message: Parameters<typeof clicked>[0]) => {
-  const { handler, options } = opensOnEnter(message);
-  return h.button
-    .attr("type", "button")
-    .on("click", (click) => clicked(message, click))
-    .on("keydown", handler, options);
-};
-
-// A row's keydown is heard on the element around it, as a row that handles keydown itself stops the
-// Menu key from reaching that element.
-const rowOpens = (session: SessionId) =>
-  opensOnEnter(({ where }) => TreeMessage.ClickedSession({ session, where }));
-
-const openerOf = (h: H, session: SessionId, title: string, current: boolean) =>
-  h.button
-    .attr("type", "button")
-    .on("click", (click) =>
-      clicked(({ where }) => TreeMessage.ClickedSession({ session, where }), click),
-    )
-    .attr("title", `${title}\n${session}`)
-    .attr("aria-current", current ? "true" : undefined);
-
-const markWords: Record<Mark, string> = {
-  "needs you": "Needs you",
-  running: "Running",
-  failed: "Failed",
-  unread: "Unread",
-};
-
-// The element that opens a menu with a right click, the Menu key or a long press, around the row's button.
-type Trigger = (
-  target: Target,
-  opens?: ReturnType<typeof rowOpens>,
-) => ReturnType<H["div"]["attr"]>;
-
-const sessionItem = (
-  h: H,
-  trigger: Trigger,
-  { id, title }: SessionNode,
-  current: boolean,
-  mark: Mark | undefined,
-) =>
-  h.li.key(id).children(
-    trigger({ _tag: "Session", id }, rowOpens(id)).children(
-      openerOf(h, id, title, current)
-        .class(styles.session)
-        .attr("data-mark", mark)
-        .children(
-          mark !== undefined &&
-            mark !== "needs you" &&
-            h.span
-              .class(styles.lead)
-              .attr("aria-hidden", "true")
-              .children(h.span.class(styles[mark])),
-          h.span.class(styles.name).children(title),
-          mark !== undefined && " ",
-          mark === "needs you"
-            ? h.span.class(styles.word).children(markWords[mark])
-            : mark !== undefined && h.span.class(styles.visuallyHidden).children(markWords[mark]),
-        ),
-    ),
-  );
-
-const draftItem = (
-  h: H,
-  trigger: Trigger,
-  { id, name, sending }: DraftNode,
-  restored: boolean,
-  current: boolean,
-) => {
-  const row = openerOf(h, id, name, current)
-    .class(styles.session, styles.draft)
-    .children(
-      h.span.class(styles.name).children(name),
-      " ",
-      h.span.class(styles.mark).children(sending ? "Sending" : "Draft"),
-    );
-  return h.li
-    .key(id)
-    .class(styles.draftItem)
-    .children(
-      trigger({ _tag: "Draft", id }, rowOpens(id)).children(
-        restored ? row.onMount(TakeFocus().pipe(Mount.map(() => TreeMessage.TookFocus()))) : row,
-      ),
-      !sending &&
-        h.button
-          .class(styles.discard)
-          .attrs({ type: "button", "aria-label": `Discard draft ${name}` })
-          .on("click", TreeMessage.ClickedDiscard({ session: id }))
-          .children(icon(h, "x")),
-    );
-};
-
-const isWorkspace = Schema.is(WorkspaceId);
-
-const groupSection = (
-  h: H,
-  trigger: Trigger,
-  { key, name, drafts, sessions }: SessionGroup,
-  restored: SessionId | null,
-  current: SessionId | null,
-  marks: ReadonlyMap<SessionId, Mark>,
-) =>
-  h.section
-    .key(key)
-    .class(styles.group)
-    .attr("aria-label", name)
-    .children(
-      (isWorkspace(key) ? trigger({ _tag: "Workspace", id: key }) : h.div).children(
-        h.h2
-          .class(styles.heading)
-          .children(icon(h, "folder"), h.span.class(styles.headingName).children(name)),
-      ),
-      drafts.length + sessions.length === 0
-        ? h.p.class(styles.note).children("No sessions")
-        : h.ul
-            .class(styles.sessions)
-            .children(
-              ...drafts.map((node) =>
-                draftItem(h, trigger, node, node.id === restored, node.id === current),
-              ),
-              ...sessions.map((node) =>
-                sessionItem(h, trigger, node, node.id === current, marks.get(node.id)),
-              ),
-            ),
-    );
 
 const noDrafts: Parameters<typeof treeOf>[1] = { rows: [], titles: [] };
 const noMarks: Marked = [];
 const noArchived: ReadonlyArray<SessionId> = [];
-
-const focusUndo = HtmlCommand.focus(UndoButton, () => Component.noop);
-
-const noticed = (notice: Notice) => TreeMessage.Noticed({ notice });
-
-const archiveSession = (session: SessionId, title: string) =>
-  SetArchived.make({ session, archived: true }).pipe(
-    Command.match({
-      onSuccess: () =>
-        noticed(undoable(`Archived ${title}`, { _tag: "Session", session, label: title })),
-      onFailure: (why) => noticed(failure(`Could not archive ${title}: ${why}`)),
-    }),
-  );
-
-const archiveWorkspace = ({ id, name }: Workspace) =>
-  SetWorkspaceArchived.make({ workspace: id, archived: true }).pipe(
-    Command.match({
-      onSuccess: () =>
-        noticed(undoable(`Archived ${name}`, { _tag: "Workspace", workspace: id, label: name })),
-      onFailure: (why) => noticed(failure(`Could not archive ${name}: ${why}`)),
-    }),
-  );
-
-const copyId = (session: SessionId) =>
-  CopyId.make({ session }).pipe(
-    Command.match({
-      onSuccess: () => noticed(said("Copied the session ID")),
-      onFailure: (why) => noticed(failure(`Could not copy the session ID: ${why}`)),
-    }),
-  );
 
 const visibleGroups = (
   lists: Parameters<typeof treeOf>[0],

@@ -62,7 +62,7 @@ catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers CwdNot
 
 [[mutant]]
 id = "sessions: a prompt's input id is fresh, not its job's"
-file = 'plugins/sessions/src/index.ts'
+file = 'plugins/sessions/src/delivery.ts'
 find = 'sendTo(parent, open.child, InputId.make(open.job), prompt)'
 replace = 'sendTo(parent, open.child, InputId.make(yield* newUlid), prompt)'
 catcher = { test = 'plugins/sessions/src/restart.test.ts', title = 'delivers a prompt that pico stopped before delivering at the next start, once, and the child reports once' }
@@ -215,9 +215,9 @@ catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = "answers Dele
 
 [[mutant]]
 id = 'sessions: a message to a child being deleted counts as sent'
-file = 'plugins/sessions/src/index.ts'
-find = '          if (answer._tag === "NoSession") {'
-replace = '          if (false) {'
+file = 'plugins/sessions/src/delivery.ts'
+find = '      if (answer._tag === "NoSession") {'
+replace = '      if (false) {'
 catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'answers Deleted when it was deleted while the message was on its way' }
 
 [[mutant]]
@@ -301,9 +301,9 @@ catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives a c
 
 [[mutant]]
 id = "sessions: a parent's message to its child is a notice"
-file = 'plugins/sessions/src/index.ts'
-find = '          const answer = yield* Actions.call(LoopApi.actions.send, {'
-replace = '          const answer = yield* Actions.call(LoopApi.actions.notify, {'
+file = 'plugins/sessions/src/delivery.ts'
+find = '      const answer = yield* Actions.call(LoopApi.actions.send, {'
+replace = '      const answer = yield* Actions.call(LoopApi.actions.notify, {'
 catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "starts a run on a child whose job the parent cancelled, and the child reads the prompt after a [from pico/sessions] line" }
 
 [[mutant]]
@@ -329,9 +329,9 @@ catcher = { test = 'plugins/sessions/src/archive.test.ts', title = 'archives the
 
 [[mutant]]
 id = "sessions: a child gets a message its parent sent before the parent was archived"
-file = 'plugins/sessions/src/index.ts'
-find = '          const parentArchived = yield* archivedAt(parent);'
-replace = '          const parentArchived = undefined;'
+file = 'plugins/sessions/src/delivery.ts'
+find = '      const parentArchived = yield* archivedAt(parent);'
+replace = '      const parentArchived = undefined;'
 catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "keeps the child the call made from running: the child is archived and the parent's job for it ends cancelled" }
 
 [[mutant]]
@@ -343,36 +343,36 @@ catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives the
 
 [[mutant]]
 id = "sessions: a dropped message for an archived parent leaves the child unarchived"
-file = 'plugins/sessions/src/index.ts'
+file = 'plugins/sessions/src/delivery.ts'
 find = '''
-          if (parentArchived !== undefined)
-            yield* Actions.call(LoopApi.actions.archive, {
+      if (parentArchived !== undefined)
+        yield* Actions.call(LoopApi.actions.archive, {
 '''
 replace = '''
-          if (parentArchived === undefined)
-            yield* Actions.call(LoopApi.actions.archive, {
+      if (parentArchived === undefined)
+        yield* Actions.call(LoopApi.actions.archive, {
 '''
 catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives the child it makes instead of sending it the prompt, and ends the parent's job for it as cancelled" }
 
 [[mutant]]
 id = "sessions: a restart sends an old message to a child archived since"
-file = 'plugins/sessions/src/index.ts'
-find = '              : (yield* archivedAt(open.child)) !== undefined'
-replace = '              : false'
+file = 'plugins/sessions/src/delivery.ts'
+find = '          : (yield* archivedAt(open.child)) !== undefined'
+replace = '          : false'
 catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "is not sent when pico restarts after the child was archived; the parent's job for it ends cancelled with the archived report" }
 
 [[mutant]]
 id = "sessions: a message the child already got counts as lost when it is archived"
-file = 'plugins/sessions/src/index.ts'
-find = '          if (yield* wroteInput(open.child, open.job, after)) return false;'
+file = 'plugins/sessions/src/delivery.ts'
+find = '      if (yield* wroteInput(open.child, open.job, after)) return false;'
 replace = ''
 catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "counts as delivered when pico restarts after the child was archived: the parent gets the report of the child's interrupted run" }
 
 [[mutant]]
 id = "sessions: a parent's message reaches the child without its [from pico/sessions] line"
-file = 'plugins/sessions/src/index.ts'
-find = '            text: fromParent(prompt),'
-replace = '            text: prompt,'
+file = 'plugins/sessions/src/delivery.ts'
+find = '        text: fromParent(prompt),'
+replace = '        text: prompt,'
 catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "reaches the child's model as sent, with no [from line, while the parent's brief has its [from pico/sessions] line" }
 
 [[mutant]]
@@ -398,9 +398,9 @@ catcher = { test = 'plugins/sessions/src/family.test.ts', title = "waits for the
 
 [[mutant]]
 id = "sessions: a parent's message leaves the child running after the parent's archive"
-file = 'plugins/sessions/src/index.ts'
-find = '          if ((yield* archivedAt(parent)) !== undefined)'
-replace = '          if (false)'
+file = 'plugins/sessions/src/delivery.ts'
+find = '      if ((yield* archivedAt(parent)) !== undefined)'
+replace = '      if (false)'
 catcher = { test = 'plugins/sessions/src/family.test.ts', title = 'from session_send to an idle child: the child is archived again once the message unarchived it' }
 
 [[mutant]]
@@ -546,7 +546,7 @@ catcher = { test = 'plugins/sessions/src/archive.test.ts', title = 'changes no c
 
 [[mutant]]
 id = 'sessions: a send that opened a job counts as delivered when the child is gone'
-file = 'plugins/sessions/src/index.ts'
+file = 'plugins/sessions/src/delivery.ts'
 find = 'InputId.make(open.job), prompt))) return false;'
 replace = 'InputId.make(open.job), prompt))) return true;'
 catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'answers Deleted when it was deleted while the message was on its way' }
@@ -943,19 +943,19 @@ catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "fails naming a
 
 [[mutant]]
 id = 'sessions: the hook runs again when a prompt is delivered'
-file = 'plugins/sessions/src/index.ts'
+file = 'plugins/sessions/src/delivery.ts'
 find = '''
-          yield* startJob(parent, open);
-          if (!(yield* sendTo(parent, open.child, InputId.make(open.job), prompt))) return false;
+      yield* startJob(parent, open);
+      if (!(yield* sendTo(parent, open.child, InputId.make(open.job), prompt))) return false;
 '''
 replace = '''
-          yield* Hooks.run(
-            SessionsApi.hooks.spawned,
-            { parent, child: open.child },
-            { plugins: "all" },
-          );
-          yield* startJob(parent, open);
-          if (!(yield* sendTo(parent, open.child, InputId.make(open.job), prompt))) return false;
+      yield* Hooks.run(
+        SessionsApi.hooks.spawned,
+        { parent, child: open.child },
+        { plugins: "all" },
+      );
+      yield* startJob(parent, open);
+      if (!(yield* sendTo(parent, open.child, InputId.make(open.job), prompt))) return false;
 '''
 catcher = { test = 'plugins/sessions/src/restart.test.ts', title = "delivers a prompt that pico stopped before delivering at the next start, once, and the child reports once" }
 
@@ -1099,9 +1099,9 @@ catcher = { test = 'plugins/sessions/src/orphan.test.ts', title = "is deleted wh
 
 [[mutant]]
 id = 'sessions: deleting a child whose prompt was not delivered starts a job for its gone parent'
-file = 'plugins/sessions/src/index.ts'
+file = 'plugins/sessions/src/delivery.ts'
 find = '''
-          if (open.prompt !== null && !(yield* parentLives(parent))) return;
+      if (open.prompt !== null && !(yield* parentLives(parent))) return;
 '''
 replace = '''
 '''

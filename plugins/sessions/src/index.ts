@@ -4,7 +4,7 @@ import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { ActionFailed, Actions, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
-import { type EndState, JobId, JobsApi } from "@usepico/jobs/api";
+import { JobId, JobsApi } from "@usepico/jobs/api";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { ModelsApi } from "@usepico/models/api";
 import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
@@ -13,21 +13,14 @@ import { SessionsApi } from "./api.ts";
 import { archiving } from "./archive.ts";
 import { childPairs } from "./children.ts";
 import { isDirectory } from "./cwd.ts";
+import { delivery } from "./delivery.ts";
 import { sessionLocks } from "./locks.ts";
-import { archivedAt, marksAfter, parentLives, questionOf, wroteInput } from "./marks.ts";
-import {
-  archivedReport,
-  deletedReport,
-  deletingReport,
-  fromParent,
-  reportText,
-  spawnText,
-  subAgentPart,
-} from "./model-text.ts";
+import { marksAfter, parentLives, questionOf } from "./marks.ts";
+import { reportText, spawnText, subAgentPart } from "./model-text.ts";
 import { endStateOf, periods } from "./periods.ts";
 import { childRows } from "./rows.ts";
 import { settling } from "./settled.ts";
-import { type Child, type Open, openStore } from "./store.ts";
+import { openStore } from "./store.ts";
 
 const subAgentPriority = 110;
 
@@ -41,74 +34,9 @@ export const sessions = Plugin.define(SessionsApi, {
       const store = yield* openStore(yield* Paths.data);
       const children = new Set((yield* Effect.orDie(store.children)).map(({ child }) => child));
       const rows = childRows(store, children);
+      const { startJob, finish, gone, sendTo, deliver, dropped } = delivery(store);
       const locked = sessionLocks();
       const freshJob = Effect.map(newUlid, (id) => JobId.make(id));
-      const startJob = (parent: SessionId, { child, job }: Open) =>
-        Actions.call(JobsApi.actions.start, {
-          id: job,
-          session: parent,
-          title: child,
-          cancel: SessionsApi.actions.cancel.name,
-        });
-      const finish = (job: JobId, state: EndState, report: string) =>
-        Actions.call(JobsApi.actions.finish, { id: job, state, report });
-      const cancelled = (parent: SessionId, child: SessionId, report: string) =>
-        Effect.gen(function* () {
-          const open = yield* Effect.orDie(store.open(child));
-          if (open === undefined) return;
-          if (open.prompt !== null && !(yield* parentLives(parent))) return;
-          yield* startJob(parent, open);
-          yield* finish(open.job, "cancelled", report);
-        });
-      const gone = ({ parent, child }: Child) => cancelled(parent, child, deletedReport(child));
-      const sendTo = (parent: SessionId, child: SessionId, id: InputId, prompt: string) =>
-        Effect.gen(function* () {
-          const answer = yield* Actions.call(LoopApi.actions.send, {
-            session: child,
-            id,
-            text: fromParent(prompt),
-          });
-          if (answer._tag === "NoSession") {
-            yield* cancelled(parent, child, deletingReport(child));
-            return false;
-          }
-          if ((yield* archivedAt(parent)) !== undefined)
-            yield* Actions.call(LoopApi.actions.archive, {
-              session: child,
-              archived: true,
-              unchangedSince: answer.seq,
-            });
-          return true;
-        });
-      const deliver = (parent: SessionId, open: Open, prompt: string) =>
-        Effect.gen(function* () {
-          yield* startJob(parent, open);
-          if (!(yield* sendTo(parent, open.child, InputId.make(open.job), prompt))) return false;
-          yield* Effect.orDie(store.delivered(open.job));
-          return true;
-        });
-      const dropped = (parent: SessionId, open: Open, after: Seq) =>
-        Effect.gen(function* () {
-          if (yield* wroteInput(open.child, open.job, after)) return false;
-          const parentArchived = yield* archivedAt(parent);
-          const by =
-            parentArchived !== undefined
-              ? "parent"
-              : (yield* archivedAt(open.child)) !== undefined
-                ? "child"
-                : undefined;
-          if (by === undefined) return false;
-          yield* startJob(parent, open);
-          yield* finish(open.job, "cancelled", archivedReport(open.child, by));
-          yield* Effect.orDie(store.dropOpen(open.job));
-          if (parentArchived !== undefined)
-            yield* Actions.call(LoopApi.actions.archive, {
-              session: open.child,
-              archived: true,
-              unchangedSince: parentArchived,
-            });
-          return true;
-        });
       const reconcile = (child: SessionId) =>
         Effect.gen(function* () {
           const row = yield* rows.rowOf(child, gone);

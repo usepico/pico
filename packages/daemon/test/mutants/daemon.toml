@@ -229,7 +229,7 @@ find = '''
   {
     package: daemonPackage,
     description: "Restarts pico and turns plugins on and off in pico.toml.",
-    definition: daemonPlugin(restart, started, switching),
+    definition: daemonPlugin(home, restart, started, switching),
   },
 '''
 replace = ''
@@ -450,6 +450,27 @@ replace = '    isOff(plugins.length),'
 catcher = { test = 'packages/daemon/src/plugins-off-text.test.ts', title = 'takes the heading from its caller, with the same rows under it' }
 
 [[mutant]]
+id = "daemon: a file of the phone's page is given in another form than base64"
+file = 'packages/daemon/src/restart.ts'
+find = 'Buffer.from(file.bytes).toString("base64")'
+replace = 'Buffer.from(file.bytes).toString("hex")'
+catcher = { test = 'plugins/ui/mobile/src/page/service/daemon-pages.test.ts', title = "lists the files of the page this start runs with, and gives each one's bytes in base64" }
+
+[[mutant]]
+id = "daemon: the phone's page is looked up by the id its caller names"
+file = 'packages/daemon/src/restart.ts'
+find = 'inHome(phonePage(home, page)).pipe('
+replace = 'inHome(phonePage(home, "aaaaaaaaaaaa")).pipe('
+catcher = { test = 'plugins/ui/mobile/src/page/service/daemon-pages.test.ts', title = "fails to list a page that its start runs with and the home no longer has" }
+
+[[mutant]]
+id = "daemon: a page that is gone is listed as empty"
+file = 'packages/daemon/src/restart.ts'
+find = 'found === undefined'
+replace = 'false'
+catcher = { test = 'plugins/ui/mobile/src/page/service/daemon-pages.test.ts', title = "fails to list a page that its start runs with and the home no longer has" }
+
+[[mutant]]
 id = 'daemon: a refused switch fails the call'
 file = 'packages/daemon/src/restart.ts'
 find = '''
@@ -514,3 +535,19 @@ file = 'packages/daemon/src/builtins.ts'
 find = '    description: "Restarts pico and turns plugins on and off in pico.toml.",'
 replace = '    description: undefined,'
 catcher = { test = 'packages/runtime/src/switch.large.test.ts', harness = 'vitest-large', title = "turns three plugins off in pico.toml with the comments kept, shows each as waiting for a restart until switched back, and the next start has them off as a choice" }
+
+[[mutant]]
+id = "daemon: a refusal to give a file of the phone's page has no reason for a file it does not list"
+file = 'packages/daemon/src/api.ts'
+find = 'reason: Schema.Literals(["no such page", "no such file"]),'
+replace = 'reason: Schema.Literals(["no such page"]),'
+catcher = { test = 'plugins/ui/mobile/src/page/service/daemon-pages.test.ts', title = "refuses a path outside the page, a page it does not have and a file it does not list, by type" }
+
+[[mutant]]
+id = "daemon: the phone's page is looked up in no home"
+file = 'packages/daemon/src/daemon.ts'
+find = """          plugins: builtins(
+            home,"""
+replace = """          plugins: builtins(
+            "/nowhere","""
+catcher = { test = 'packages/runtime/src/release.large.test.ts', harness = 'vitest-large', title = "gives the phone app the front end of each of its own UI plugins, as one file of the page it fetches from the daemon" }

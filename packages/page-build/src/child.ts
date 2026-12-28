@@ -9,10 +9,12 @@ import { type Outcome, Outcome as OutcomeJson, type Failed, Request } from "./re
 import type { Shell } from "./shell.ts";
 import { written } from "./written.ts";
 
+type Shells = { readonly desktop: Shell; readonly phone: Shell };
+
 // The umask pico was started with may take the owner's own bits.
 process.umask(0o077);
 
-const built = (request: Request, shell: Shell) =>
+const built = (request: Request, shells: Shells) =>
   Effect.gen(function* () {
     const { out: root, release } = request;
     const failed: Array<Failed> = [];
@@ -20,12 +22,13 @@ const built = (request: Request, shell: Shell) =>
       const plugins = request.plugins.filter(
         ({ package: pkg }) => !failed.some((each) => each.package === pkg),
       );
-      const page = yield* Effect.result(bundle({ release, root, plugins, shell }));
-      if (Result.isSuccess(page)) {
-        const id = yield* written({ ...request, plugins }, shell, page.success);
+      // One build for both shells, as the same plugins go in each, and one that builds in neither is off.
+      const pages = yield* Effect.result(bundle({ release, root, plugins, shells }));
+      if (Result.isSuccess(pages)) {
+        const id = yield* written({ ...request, plugins }, { shells, bundle: pages.success });
         return { _tag: "Built", id, failed } satisfies Outcome;
       }
-      const { problem } = page.failure;
+      const { problem } = pages.failure;
       const users = plugins.filter(({ from }) => from === "user");
       if (users.length === 0) return { _tag: "NotBuilt", problem } satisfies Outcome;
       // A message may name no plugin, so each is built by itself to find the ones at fault.
@@ -33,7 +36,7 @@ const built = (request: Request, shell: Shell) =>
         users,
         (plugin) =>
           Effect.map(
-            Effect.result(bundle({ release, root, plugins: [plugin], shell: undefined })),
+            Effect.result(bundle({ release, root, plugins: [plugin], shells: {} })),
             (result) =>
               Result.isFailure(result)
                 ? [{ package: plugin.package, reason: result.failure.problem }]
@@ -55,10 +58,14 @@ const built = (request: Request, shell: Shell) =>
 
 const program = Effect.gen(function* () {
   const request = yield* Schema.decodeEffect(Request)(Bun.argv[2] ?? "");
-  const module: { readonly default: Shell } = yield* Effect.promise(
-    () => import(`${request.release}/plugins/ui/desktop/src/shell.ts`),
+  const shellOf = (dir: string): Promise<{ readonly default: Shell }> =>
+    import(`${request.release}/plugins/ui/${dir}/src/shell.ts`);
+  const [desktop, phone] = yield* Effect.promise(() =>
+    Promise.all([shellOf("desktop"), shellOf("mobile")]),
   );
-  const outcome = yield* Schema.encodeEffect(OutcomeJson)(yield* built(request, module.default));
+  const outcome = yield* Schema.encodeEffect(OutcomeJson)(
+    yield* built(request, { desktop: desktop.default, phone: phone.default }),
+  );
   const fs = yield* FileSystem.FileSystem;
   yield* fs.writeFileString(`${request.out}/result.json`, outcome);
 }).pipe(Effect.provide(BunServices.layer));

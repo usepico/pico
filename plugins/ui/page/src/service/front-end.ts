@@ -37,9 +37,10 @@ export {
 } from "./relay.ts";
 export { type Plugin, Plugins } from "./plugins.ts";
 export {
-  bundlesThrough,
-  type ImportBundle,
+  type ImportEntry,
+  importBeside,
   type Listed,
+  listedFrom,
   notLoaded,
   PluginSource,
 } from "./plugin-source.ts";
@@ -61,6 +62,13 @@ const connectionStatus = ConnectionStatus.toLayer(
   }),
 );
 
+// The connection to the pico that source gives, and what reads it: the connection's status, Daemon and Query.
+export const ConnectedPico = (source: ConnectionSource) =>
+  connectionStatus.pipe(
+    Layer.provideMerge(Layer.mergeAll(Query.layer(), DaemonLive)),
+    Layer.provideMerge(Connection.layer(source)),
+  );
+
 // The front end of a shell, over the pico that source gives, the plugins that plugins gives and the device
 // database it is provided with, where everything it keeps is under keyPrefix.
 export const FrontEnd = <R>({
@@ -76,14 +84,9 @@ export const FrontEnd = <R>({
   readonly requests: Queue.Enqueue<OpenRequest>;
   readonly tabs: PubSub.PubSub<ShownTabs>;
 }) =>
-  Layer.merge(
-    connectionStatus,
-    Plugins.layer(keyPrefix).pipe(
-      Layer.provide(plugins),
-      Layer.provide([DraftsLive, EntriesLive(keyPrefix), LayoutLive(requests), TabsLive(tabs)]),
-      Layer.provideMerge(DraftStore.layer(keyPrefix)),
-    ),
-  ).pipe(
-    Layer.provideMerge(Layer.mergeAll(Query.layer(), DaemonLive)),
-    Layer.provideMerge(Connection.layer(source)),
+  Plugins.layer(keyPrefix).pipe(
+    Layer.provide(plugins),
+    Layer.provide([DraftsLive, EntriesLive(keyPrefix), LayoutLive(requests), TabsLive(tabs)]),
+    Layer.provideMerge(DraftStore.layer(keyPrefix)),
+    Layer.provideMerge(ConnectedPico(source)),
   );

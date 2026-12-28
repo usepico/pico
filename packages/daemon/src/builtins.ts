@@ -8,6 +8,7 @@ const daemonPackage = "@usepico/daemon";
 export const builtinPackages = [daemonPackage];
 
 export const builtins = (
+  home: string,
   restart: Effect.Effect<void>,
   started: Effect.Effect<Started>,
   switching: Effect.Effect<Host.Switching>,
@@ -15,6 +16,6 @@ export const builtins = (
   {
     package: daemonPackage,
     description: "Restarts pico and turns plugins on and off in pico.toml.",
-    definition: daemonPlugin(restart, started, switching),
+    definition: daemonPlugin(home, restart, started, switching),
   },
 ];

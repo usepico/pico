@@ -7,12 +7,22 @@ import { builtinsLeftOut, outsideThePage, reachedFrom } from "./graph.ts";
 import { macrosRefused } from "./macros.ts";
 import type { PagePlugin } from "./request.ts";
 import { sha256 } from "./sha256.ts";
+import type { ShellName } from "./page.ts";
 import type { Shell } from "./shell.ts";
 
 class NotBundled extends Data.TaggedError("NotBundled")<{ readonly problem: string }> {}
 
+interface BuiltFile {
+  readonly path: string;
+  readonly bytes: Uint8Array;
+}
+
+export type Shells = Readonly<Partial<Record<ShellName, Shell>>>;
+
 export interface Bundle {
-  readonly files: ReadonlyArray<{ readonly path: string; readonly bytes: Uint8Array }>;
+  // The files of each shell asked for, named from the directory of its page: its page.js and worker.js, every
+  // plugin's module, and the chunks these reach.
+  readonly shells: Readonly<Partial<Record<ShellName, ReadonlyArray<BuiltFile>>>>;
   // What each plugin's page half is made of, by package: the modules it imports and, for every file of
   // the user's in it, a hash of the text and what each import led to. The same for the same bundle.
   readonly madeOf: ReadonlyMap<string, string>;
@@ -29,14 +39,14 @@ const nowhere = Object.fromEntries(
 
 const entriesOf = (
   plugins: ReadonlyArray<PagePlugin>,
-  shell: Shell | undefined,
+  shells: Shells,
 ): Readonly<Record<string, string>> => ({
-  ...(shell === undefined
-    ? {}
-    : {
-        "page.js": `import ${JSON.stringify(shell.page)};`,
-        "worker.js": `import ${JSON.stringify(shell.worker)};`,
-      }),
+  ...Object.fromEntries(
+    Object.entries(shells).flatMap(([name, shell]) => [
+      [`${name}.page.js`, `import ${JSON.stringify(shell.page)};`],
+      [`${name}.worker.js`, `import ${JSON.stringify(shell.worker)};`],
+    ]),
+  ),
   ...Object.fromEntries(
     plugins.map(({ package: pkg, ui }) => [
       entryOf(pkg),
@@ -57,20 +67,22 @@ const versionOf = (file: string) =>
 const cssOf = (order: ReadonlyArray<string>, sheets: ReadonlyMap<string, string>) =>
   order.map((file) => sheets.get(file) ?? "").join("");
 
-// One build of a shell and plugins with one copy of what they share. Every file is in one directory: a
-// module that names a file beside it, as the database worker does its wasm, may end up in any of them.
+// One build of the shells and plugins with one copy of what they share, so that the phone's page and the
+// desktop's cost one build. Each shell's page.js and worker.js are entries of their own under the shell's name,
+// and everything else is in the root, where a module that names a file beside it, as the database worker does
+// its wasm, may end up in any of them. A shell gets the files its entries reach and every plugin's module.
 export const bundle = (options: {
   readonly release: string;
   // A directory that exists. Bun shows and resolves the entries' virtual modules from it.
   readonly root: string;
   readonly plugins: ReadonlyArray<PagePlugin>;
-  readonly shell: Shell | undefined;
+  readonly shells: Shells;
 }) =>
   Effect.gen(function* () {
-    const { plugins, release, root, shell } = options;
+    const { plugins, release, root, shells } = options;
     const path = yield* Path.Path;
     const files = Object.fromEntries(
-      Object.entries(entriesOf(plugins, shell)).map(([name, code]) => [
+      Object.entries(entriesOf(plugins, shells)).map(([name, code]) => [
         path.join(root, name),
         code,
       ]),
@@ -170,13 +182,43 @@ export const bundle = (options: {
     );
     const outputs = yield* Effect.forEach(build.outputs, (output) =>
       Effect.promise(async () => {
-        const name = path.basename(output.path);
-        const css = stylesheets.get(name) ?? "";
+        const name = path.normalize(output.path);
+        const css = stylesheets.get(path.basename(name)) ?? "";
         const bytes =
           css === ""
             ? new Uint8Array(await output.arrayBuffer())
             : new TextEncoder().encode(withStylesheet(await output.text(), css));
         return { path: name, bytes };
+      }),
+    );
+    const reached = (starts: ReadonlyArray<string>) => {
+      const seen = new Set<string>();
+      const pending = starts.map((name) => path.normalize(name));
+      for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
+        if (seen.has(name)) continue;
+        seen.add(name);
+        for (const each of build.metafile?.outputs[`./${name}`]?.imports ?? [])
+          pending.push(path.normalize(each.path));
+      }
+      return seen;
+    };
+    const shellOf = (file: string) =>
+      Object.keys(shells).find((name) => file.startsWith(`${name}.`));
+    const shared = outputs.filter(({ path: file }) => shellOf(file) === undefined);
+    const byShell = Object.fromEntries(
+      Object.keys(shells).map((name) => {
+        const own = outputs.filter(({ path: file }) => shellOf(file) === name);
+        const reach = reached([
+          ...own.map(({ path: file }) => file),
+          ...plugins.map(({ package: pkg }) => entryOf(pkg)),
+        ]);
+        return [
+          name,
+          [
+            ...own.map(({ path: file, bytes }) => ({ path: file.slice(name.length + 1), bytes })),
+            ...shared.filter(({ path: file }) => reach.has(file) || !file.endsWith(".js")),
+          ],
+        ];
       }),
     );
     // Bun read a file between the two looks at its version. When they differ, it may have read another text
@@ -207,5 +249,5 @@ export const bundle = (options: {
         return [pkg, (await Promise.all(parts)).join("\0\0")] as const;
       }),
     );
-    return { files: outputs, madeOf: new Map(madeOf) } satisfies Bundle;
+    return { shells: byShell, madeOf: new Map(madeOf) } satisfies Bundle;
   });

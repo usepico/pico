@@ -47,7 +47,7 @@ const git = (root: string, ...args: string[]) => {
 
 const store = "node_modules/.bun";
 
-// A checkout like this one: the runtime, the desktop's page, two plugins with a page half between them, one npm package
+// A checkout like this one: the runtime, the pages of the desktop and the phone, two plugins with a page half between them, one npm package
 // that needs another, and links where bun install puts them.
 const checkout = (more: Readonly<Record<string, string>> = {}) => {
   const root = join(tempRoot(), "checkout");
@@ -80,6 +80,9 @@ const checkout = (more: Readonly<Record<string, string>> = {}) => {
     "plugins/ui/desktop/package.json":
       '{ "name": "@usepico/ui-desktop", "exports": { "./shell": "./src/shell.ts" }, "devDependencies": { "only-dev": "1.0.0" } }',
     "plugins/ui/desktop/src/shell.ts": "",
+    "plugins/ui/mobile/package.json":
+      '{ "name": "@usepico/ui-mobile", "exports": { "./shell": "./src/shell.ts" } }',
+    "plugins/ui/mobile/src/shell.ts": "",
     [`${store}/dep@1.0.0/node_modules/dep/package.json`]:
       '{ "name": "dep", "exports": { "./half": "./half.js" }, "dependencies": { "deep": "1.0.0" }, "optionalDependencies": { "dep-other-os": "1.0.0" } }',
     [`${store}/dep@1.0.0/node_modules/dep/half.js`]: 'export { half } from "deep";\n',
@@ -140,11 +143,15 @@ describe("writeRelease", () => {
     expect(shipped("packages/kit/src")).toEqual(["index.ts", "more.ts"]);
     expect(existsSync(join(out, "packages/kit/test"))).toBe(false);
     expect(readdirSync(join(out, "plugins")).toSorted()).toEqual(["board", "ui"]);
-    expect(shipped("plugins/ui")).toEqual(["desktop/package.json", "desktop/src/shell.ts"]);
+    expect(shipped("plugins/ui")).toEqual([
+      "desktop/package.json",
+      "desktop/src/shell.ts",
+      "mobile/package.json",
+      "mobile/src/shell.ts",
+    ]);
     expect(shipped("plugins/board")).toEqual([
       "package.json",
       "src/daemon/index.ts",
-      "src/daemon/ui.js",
       "src/new.ts",
       "src/title.ts",
       "src/ui.ts",
@@ -164,7 +171,7 @@ describe("writeRelease", () => {
     });
   });
 
-  it("runs after the checkout is gone and the release has moved, with each plugin's page half as one module beside its entry", async () => {
+  it("runs after the checkout is gone and the release has moved", async () => {
     const root = checkout({
       "packages/runtime/package.json":
         '{ "name": "@usepico/runtime", "type": "module", "dependencies": { "@usepico/kit": "workspace:*", "dep": "1.0.0" } }',
@@ -182,19 +189,6 @@ describe("writeRelease", () => {
     ]);
     expect(run.stderr.toString()).toBe("");
     expect(run.stdout.toString()).toBe("one two half\n");
-    const ui = await import(join(moved, "plugins/board/src/daemon/ui.js"));
-    expect(ui.default).toBe("page half");
-  });
-
-  it("gives a plugin's page half the same bytes wherever the release is written", async () => {
-    const root = checkout();
-    const halves: string[] = [];
-    for (const out of [join(dirname(root), "out"), join(tempRoot(), "deeper", "down", "out")]) {
-      await writeRelease(root, out);
-      halves.push(readFileSync(join(out, "plugins/board/src/daemon/ui.js"), "utf8"));
-    }
-    expect(halves[1]).toBe(halves[0]);
-    expect(halves[0]).toContain("// plugins/board/src/title.ts");
   });
 
   it("maps every export of effect and of pico's packages to the release's copy, any other name in them to a module that is none, and no npm package's", async () => {
@@ -206,6 +200,7 @@ describe("writeRelease", () => {
       "@usepico/kit": ["./packages/kit/src/index.ts"],
       "@usepico/kit/more": ["./packages/kit/src/more.ts"],
       "@usepico/ui-desktop/shell": ["./plugins/ui/desktop/src/shell.ts"],
+      "@usepico/ui-mobile/shell": ["./plugins/ui/mobile/src/shell.ts"],
       "@usepico/board": ["./plugins/board/src/daemon/index.ts"],
       "@usepico/board/ui": ["./plugins/board/src/ui.ts"],
       "effect/package.json": [`./${store}/effect@4.0.0/node_modules/effect/package.json`],
@@ -303,13 +298,6 @@ describe("writeRelease from a checkout with other things in it", () => {
     appendFileSync(join(root, ".gitignore"), "h/\n");
     await writeRelease(root, home);
     expect(existsSync(join(home, "release.json"))).toBe(true);
-  });
-
-  it("leaves the working directory as it was when a page half does not build", async () => {
-    const root = checkout({ "plugins/board/src/ui.ts": 'import "./missing.ts";\n' });
-    const cwd = process.cwd();
-    await expect(writeRelease(root, join(dirname(root), "out"))).rejects.toThrow();
-    expect(process.cwd()).toBe(cwd);
   });
 });
 

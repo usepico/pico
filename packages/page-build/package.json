@@ -8,6 +8,7 @@
     "./ends-with-parent": "./src/ends-with-parent.ts",
     "./graph": "./src/graph.ts",
     "./page": "./src/page.ts",
+    "./phone-page": "./src/phone-page.ts",
     "./shell": "./src/shell.ts"
   },
   "dependencies": {

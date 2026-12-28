@@ -54,4 +54,31 @@ export class ScanCode extends Command.Service<ScanCode>()("pico/ui-mobile/ScanCo
   error: Schema.String,
 }) {}
 
+// Goes back to the page the app showed before it opened its own for pairing.
+export class LeavePairing extends Command.Service<LeavePairing>()(
+  "pico/ui-mobile/LeavePairing",
+  {},
+) {}
+
 export class StartAgain extends Command.Service<StartAgain>()("pico/ui-mobile/StartAgain", {}) {}
+
+// What the page the app shows is doing about pico's page, for the strip under the bar.
+export const UpdateState = Schema.Struct({
+  progress: Schema.Union([
+    Schema.TaggedStruct("Idle", {}),
+    Schema.TaggedStruct("Fetching", { done: Schema.Int, total: Schema.Int }),
+    Schema.TaggedStruct("Failed", { reason: Schema.String }),
+  ]),
+  // How far the latest fetch got, kept while it fails, and null before one began or once it ended.
+  bar: Schema.NullOr(Schema.Struct({ done: Schema.Int, total: Schema.Int })),
+  // The latest page that did not start, with why. installed is true when the app shows its own page, so there
+  // is no page from before to fall back to.
+  refused: Schema.NullOr(Schema.Struct({ id: Schema.String, reason: Schema.String })),
+  installed: Schema.Boolean,
+});
+export type UpdateState = typeof UpdateState.Type;
+
+export class UpdateStatus extends Query.StreamService<UpdateStatus>()(
+  "pico/ui-mobile/UpdateStatus",
+  { success: UpdateState },
+) {}

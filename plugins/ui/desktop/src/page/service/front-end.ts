@@ -9,13 +9,14 @@ import { bridge } from "../../bridge.ts";
 import { Closing } from "./closing.ts";
 import { LayoutStore } from "./layout-store.ts";
 import { folderDialogOver } from "./folder-dialog.ts";
-import { type ImportEntry, pagePlugins } from "./plugin-source.ts";
+import { pagePlugins } from "./plugin-source.ts";
 import { fromServerJson } from "./server-file.ts";
 
 export { launchIn, pageWritten } from "../../launch.ts";
 export { folderDialogOver } from "./folder-dialog.ts";
 export { LayoutStore, type Saved } from "./layout-store.ts";
-export { importBeside, type ImportEntry, pagePlugins } from "./plugin-source.ts";
+export { pagePlugins } from "./plugin-source.ts";
+export { importBeside, type ImportEntry } from "@usepico/ui-page/front-end";
 export { fromServerJson } from "./server-file.ts";
 
 export const FrontEnd = ({
@@ -32,7 +33,7 @@ export const FrontEnd = ({
   readonly origin: string;
   readonly store: Page.DeviceStore;
   readonly content: PageContent;
-  readonly importEntry: ImportEntry;
+  readonly importEntry: Page.ImportEntry;
   readonly reload: () => void;
   readonly requests: Queue.Enqueue<Page.OpenRequest>;
   readonly tabs: PubSub.PubSub<ShownTabs>;

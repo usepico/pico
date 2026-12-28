@@ -9,7 +9,7 @@ import * as Schema from "effect/Schema";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Stream from "effect/Stream";
 import { endsWithParent } from "./ends-with-parent.ts";
-import { Current, Page, type Started } from "./page.ts";
+import { Current, Page, shellNames, type Started } from "./page.ts";
 import { type Failed, Outcome, type PagePlugin, Request } from "./request.ts";
 import { sha256 } from "./sha256.ts";
 
@@ -95,11 +95,13 @@ const isWhole = (dir: string, id: string) =>
       fs.readFileString(`${dir}/page.json`),
       Schema.decodeEffect(Page),
     );
-    const files = yield* Effect.forEach(page.shells.desktop, (file) =>
-      Effect.map(
-        fs.readFile(`${dir}/desktop/${file.path}`),
-        (bytes) => bytes.length === file.size && sha256(bytes) === file.sha256,
-      ),
+    const files = yield* Effect.forEach(
+      shellNames.flatMap((shell) => page.shells[shell].map((file) => ({ shell, file }))),
+      ({ shell, file }) =>
+        Effect.map(
+          fs.readFile(`${dir}/${shell}/${file.path}`),
+          (bytes) => bytes.length === file.size && sha256(bytes) === file.sha256,
+        ),
     );
     return page.id === id && files.every(Boolean);
   }).pipe(Effect.orElseSucceed(() => false));

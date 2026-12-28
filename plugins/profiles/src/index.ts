@@ -23,7 +23,9 @@ export const profiles = Plugin.define(ProfilesApi, {
   setup: () =>
     Effect.gen(function* () {
       const store = yield* openStore(yield* Paths.data);
-      const assigned: Map<SessionId, string> = yield* Effect.orDie(store.all);
+      const stored = yield* Effect.orDie(store.all);
+      const assigned: Map<SessionId, string> = stored.profiles;
+      const inherited: Set<SessionId> = stored.inherited;
       const writes = yield* Semaphore.make(1);
       // Hooks.run in a handler runs define under that handler's call, which may end before define does.
       const hooks = yield* Hooks;
@@ -105,7 +107,10 @@ export const profiles = Plugin.define(ProfilesApi, {
               Effect.uninterruptible(
                 Effect.andThen(
                   Effect.orDie(store.unassign(deleted.session)),
-                  Effect.sync(() => assigned.delete(deleted.session)),
+                  Effect.sync(() => {
+                    assigned.delete(deleted.session);
+                    inherited.delete(deleted.session);
+                  }),
                 ),
               ),
             ),
@@ -120,11 +125,20 @@ export const profiles = Plugin.define(ProfilesApi, {
             writes.withPermit(
               Effect.uninterruptible(
                 Effect.gen(function* () {
-                  const inherited = assigned.get(spawned.parent);
-                  if (inherited === undefined || assigned.has(spawned.child)) return;
-                  yield* Effect.orDie(store.assign(spawned.child, inherited));
-                  assigned.set(spawned.child, inherited);
-                }),
+                  const { parent, child } = spawned;
+                  if (assigned.has(child) && !inherited.has(child)) return;
+                  const profile = assigned.get(parent);
+                  if (profile === undefined) {
+                    if (!inherited.has(child)) return;
+                    yield* store.unassign(child);
+                    assigned.delete(child);
+                    inherited.delete(child);
+                    return;
+                  }
+                  yield* store.assign(child, profile, true);
+                  assigned.set(child, profile);
+                  inherited.add(child);
+                }).pipe(Effect.orDie),
               ),
             ),
             spawned,
@@ -145,8 +159,11 @@ export const profiles = Plugin.define(ProfilesApi, {
               yield* writes.withPermit(
                 Effect.uninterruptible(
                   Effect.andThen(
-                    Effect.orDie(store.assign(session, profile)),
-                    Effect.sync(() => assigned.set(session, profile)),
+                    Effect.orDie(store.assign(session, profile, false)),
+                    Effect.sync(() => {
+                      assigned.set(session, profile);
+                      inherited.delete(session);
+                    }),
                   ),
                 ),
               );

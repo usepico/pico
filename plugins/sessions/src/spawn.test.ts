@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -13,6 +14,8 @@ import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
   archive,
+  type Gate,
+  makeGate,
   asUi,
   create,
   failureMessage,
@@ -136,6 +139,45 @@ const handling = (plugin: string, handler: Effect.Effect<void, string>) =>
       }),
   });
 
+// acme/deleter archives and deletes the parent in its spawned handler. With a gate, the delete is
+// held in its deleted handler until the gate opens, and the spawned handler returns once the delete
+// has started.
+const deleter = (gate?: Gate) =>
+  Plugin.define(Plugin.api("acme/deleter", {}), {
+    requires: [LoopApi],
+    setup: () =>
+      Effect.gen(function* () {
+        yield* Hooks.on(
+          SessionsApi.hooks.spawned,
+          (value) =>
+            Effect.gen(function* () {
+              yield* archive(R1);
+              const deleting = Actions.call(LoopApi.actions.delete, { session: R1 });
+              if (gate === undefined) yield* deleting;
+              else {
+                yield* Effect.forkDetach(deleting);
+                yield* Deferred.await(gate.reached);
+              }
+              return value;
+            }),
+          { stage: "extend" },
+        );
+        if (gate !== undefined)
+          yield* Hooks.on(
+            LoopApi.hooks.deleted,
+            (value) =>
+              Effect.as(
+                Effect.andThen(
+                  Deferred.succeed(gate.reached, undefined),
+                  Deferred.await(gate.release),
+                ),
+                value,
+              ),
+            { stage: "extend", timeout: Duration.minutes(2) },
+          );
+      }),
+  });
+
 const nothingMade = Effect.gen(function* () {
   return {
     sessions: (yield* Actions.call(TranscriptApi.actions.list, {})).map(({ id }) => id),
@@ -254,6 +296,60 @@ describe("pico/sessions/spawn", () => {
         expect(seen.failed).toContain("acme/refusing");
         expect(seen.made).toStrictEqual({ sessions: [R1], jobs: [], parent: null });
         expect(seen.again).toStrictEqual({ _tag: "Spawned", session: ID });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "fails with the no-parent message, creating nothing, when the parent was deleted while the hook ran",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* create(R1, dir);
+            const message = yield* failureMessage(
+              spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1, id: ID }),
+            );
+            const all = yield* Actions.call(TranscriptApi.actions.list, {});
+            return { message, sessions: all.map(({ id }) => id) };
+          }),
+          { more: [deleter()] },
+        );
+        expect(seen).toStrictEqual({
+          message: `no session of pico/loop has the id ${R1}`,
+          sessions: [],
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "fails with the no-parent message, creating nothing, when a delete of the parent has started and a plugin holds it open",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const gate = yield* makeGate;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* create(R1, dir);
+            const message = yield* failureMessage(
+              spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1, id: ID }),
+            );
+            const made = yield* nothingMade;
+            yield* Deferred.succeed(gate.release, undefined);
+            return { message, made };
+          }),
+          { more: [deleter(gate)] },
+        );
+        expect(seen.message).toBe(`no session of pico/loop has the id ${R1}`);
+        expect(seen.made.sessions).toStrictEqual([R1]);
+        expect(seen.made.jobs).toStrictEqual([]);
+        expect(seen.made.parent).toBeNull();
       }).pipe(Effect.scoped),
   );
 

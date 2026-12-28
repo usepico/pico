@@ -7,17 +7,19 @@ import assignmentsTable from "./migrations/0001-assignments.ts";
 interface Assignment {
   readonly session: SessionId;
   readonly profile: string;
+  readonly inherited: number;
 }
 
 const store = (sql: SqlClient.SqlClient) => ({
-  all: Effect.map(
-    sql<Assignment>`SELECT session, profile FROM assignments`,
-    (rows) => new Map(rows.map(({ session, profile }) => [session, profile])),
-  ),
-  assign: (session: SessionId, profile: string) =>
+  all: Effect.map(sql<Assignment>`SELECT session, profile, inherited FROM assignments`, (rows) => ({
+    profiles: new Map(rows.map(({ session, profile }) => [session, profile])),
+    inherited: new Set(rows.filter((row) => row.inherited === 1).map((row) => row.session)),
+  })),
+  assign: (session: SessionId, profile: string, inherited: boolean) =>
     sql`
-      INSERT INTO assignments (session, profile) VALUES (${session}, ${profile})
-      ON CONFLICT (session) DO UPDATE SET profile = excluded.profile
+      INSERT INTO assignments (session, profile, inherited)
+      VALUES (${session}, ${profile}, ${inherited ? 1 : 0})
+      ON CONFLICT (session) DO UPDATE SET profile = excluded.profile, inherited = excluded.inherited
     `,
   unassign: (session: SessionId) => sql`DELETE FROM assignments WHERE session = ${session}`,
 });

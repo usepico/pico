@@ -13,7 +13,7 @@ export const TitlesApi = Plugin.api("pico/titles", {
   actions: {
     set: Action.define({
       description:
-        "Give a session the title a caller chose, such as the one a model gave the child session it started. The title is trimmed, each line break becomes one space, and it is cut to 60 characters, like a title a model writes. Answers Set with the stored title. Answers AlreadyTitled, writing nothing, when the session has a stored title: it never changes, so a repeated call is safe. Answers NoSession when the session does not exist or a delete of it has started.",
+        "Give a session the title a caller chose, such as the one a model gave the child session it started. The title is trimmed, each line break becomes one space, and it is cut to 60 characters, like a title a model writes. Answers Set with the stored title. Answers AlreadyTitled, writing nothing, when the session has a stored title: it never changes, so a repeated call is safe. Answers NoSession when the session does not exist.",
       input: Schema.Struct({ session: SessionId, title: Title }),
       output: Schema.Union([
         Schema.TaggedStruct("Set", { title: Schema.String }),

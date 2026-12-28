@@ -155,7 +155,7 @@ const waitFor = (what: string, read: () => boolean) =>
   });
 
 const success = (outcome: { readonly _tag: string }) =>
-  Schema.is(Schema.Struct({ _tag: Schema.Literal("Success"), output: Schema.Unknown }))(outcome)
+  Schema.is(Schema.TaggedStruct("Success", { output: Schema.Unknown }))(outcome)
     ? outcome.output
     : Effect.runSync(Effect.die(`the call did not succeed: ${json(outcome)}`));
 
@@ -225,57 +225,55 @@ describe("session_spawn on a release", () => {
               .at(-1);
             return json(resultBody);
           });
-        const children = () => provider.bodies.filter(isChild);
+        const childOf = (prompt: string) =>
+          provider.bodies.find((body) => isChild(body) && json(body).includes(prompt));
+        const childWaited = (prompt: string) =>
+          Effect.gen(function* () {
+            yield* waitFor(
+              `the request of the child that works on ${prompt}`,
+              () => childOf(prompt) !== undefined,
+            );
+            return childOf(prompt);
+          });
 
         const before0 = yield* ids(client);
-        yield* toolCall({ title: "Find the login timeout" });
+        yield* toolCall({ title: "Find the login timeout", prompt: "task-login" });
         const [first] = (yield* ids(client)).filter((id) => !before0.includes(id));
         if (first === undefined) return yield* Effect.die("no child");
-        yield* waitFor("the child's request", () => children().length >= 1);
-        console.warn("1. tools in the child's request:", toolNamesIn(children()[0]));
-        console.warn("1. title in pico/titles/list:", yield* listedTitle(client, first));
-        const childTitleRequests = provider.titleRequests.filter(({ body }) =>
-          json(body).includes("Find it"),
-        );
-        console.warn(
-          "1. title requests:",
-          provider.titleRequests.length,
-          "of them about the child:",
-          childTitleRequests.length,
-        );
-        expect(toolNamesIn(children()[0])).toStrictEqual(["read", "session_spawn"]);
+        expect(toolNamesIn(yield* childWaited("task-login"))).toStrictEqual([
+          "read",
+          "session_spawn",
+        ]);
         expect(yield* listedTitle(client, first)).toBe("Find the login timeout");
-        expect(childTitleRequests).toHaveLength(0);
+        expect(
+          provider.titleRequests.filter(({ body }) => json(body).includes("task-login")),
+        ).toHaveLength(0);
 
         const spawned = success(
           yield* client.call("pico/sessions/spawn", {
-            prompt: "Find it",
+            prompt: "task-script",
             cwd: root,
             session: PARENT,
           }),
         ) as { _tag: string; session: string };
         expect(spawned._tag).toBe("Spawned");
-        yield* waitFor("the second child's request", () => children().length >= 2);
-        console.warn("3. tools in the script-spawned child's request:", toolNamesIn(children()[1]));
-        expect(toolNamesIn(children()[1])).toStrictEqual(["read", "session_spawn"]);
+        expect(toolNamesIn(yield* childWaited("task-script"))).toStrictEqual([
+          "read",
+          "session_spawn",
+        ]);
         expect(success(yield* client.call("pico/profiles/of", { session: spawned.session }))).toBe(
           "me/limited",
         );
 
         const before9 = yield* ids(client);
-        yield* toolCall({ title: " a\nb " });
+        yield* toolCall({ title: " a\nb ", prompt: "task-ab" });
         const [ninth] = (yield* ids(client)).filter((id) => !before9.includes(id));
-        yield* waitFor("a title", () => true);
-        expect(yield* titlesOf(client, ninth ?? "")).toStrictEqual(["a b"]);
-        console.warn("9. title ' a\\nb ' is stored as:", yield* titlesOf(client, ninth ?? ""));
+        if (ninth === undefined) return yield* Effect.die("no child for the title");
+        expect(yield* titlesOf(client, ninth)).toStrictEqual(["a b"]);
 
         const before6 = yield* ids(client);
         const jobs6 = json(success(yield* client.call("pico/jobs/list", { session: PARENT })));
         const refused = yield* toolCall({ title: "x", profile: "nope" });
-        console.warn(
-          "6. result for profile nope:",
-          refused.slice(refused.indexOf("No profile"), refused.indexOf("No profile") + 80),
-        );
         expect(refused).toContain("No profile is named nope. Known profiles: me/limited.");
         expect(yield* ids(client)).toStrictEqual(before6);
         expect(json(success(yield* client.call("pico/jobs/list", { session: PARENT })))).toBe(
@@ -294,27 +292,22 @@ describe("session_spawn on a release", () => {
           title: "x",
           model: { provider: "anthropic", model: "claude-nope-9" },
         });
-        console.warn(
-          "8. result for an unknown model:",
-          unknown.slice(unknown.indexOf("tool_result"), unknown.indexOf("tool_result") + 200),
-        );
+        expect(unknown).toContain("claude-nope-9");
         expect(yield* ids(client)).toStrictEqual(before6);
-        const countBefore = children().length;
-        const asked = { provider: other.provider, model: other.model };
-        const otherResult = yield* toolCall({ title: "Other model", model: asked });
-        console.warn("8. other model", json(other), otherResult.slice(-300));
-        yield* waitFor("the child of the other model", () => children().length > countBefore);
-        console.warn(
-          "8. model of the child's first request:",
-          (children().at(-1) as { model: string }).model,
-          "asked for",
+        yield* toolCall({
+          title: "Other model",
+          prompt: "task-other-model",
+          model: { provider: other.provider, model: other.model },
+        });
+        expect(((yield* childWaited("task-other-model")) as { model: string }).model).toBe(
           other.model,
         );
-        expect((children().at(-1) as { model: string }).model).toBe(other.model);
-        expect((children().at(-2) as { model: string }).model).toBe("claude-fable-5");
+        expect(((yield* childWaited("task-login")) as { model: string }).model).toBe(
+          "claude-fable-5",
+        );
 
         const sessionsBefore = yield* ids(client);
-        const childRequestsBefore = children().length;
+        const childRequestsBefore = provider.bodies.filter(isChild).length;
         const database = new Database(`${home}/data/@usepico/profiles/profiles.db`);
         database.run(
           "CREATE TRIGGER full BEFORE INSERT ON assignments BEGIN SELECT RAISE(ABORT, 'disk full'); END",
@@ -325,21 +318,14 @@ describe("session_spawn on a release", () => {
           cwd: root,
           session: PARENT,
         });
-        console.warn("4. spawn while the profile store refuses:", json(failed));
         expect(failed._tag).not.toBe("Success");
-        yield* Effect.sleep("2 seconds");
         expect(yield* ids(client)).toStrictEqual(sessionsBefore);
-        expect(children()).toHaveLength(childRequestsBefore);
+        expect(provider.bodies.filter(isChild)).toHaveLength(childRequestsBefore);
         expect((yield* run(["restart"], env)).code).toBe(0);
         const again = yield* clientOf(home);
         yield* Effect.sleep("3 seconds");
         expect(yield* ids(again)).toStrictEqual(sessionsBefore);
-        console.warn(
-          "4. sessions after the restart:",
-          (yield* ids(again)).length,
-          "child requests since:",
-          children().length - childRequestsBefore,
-        );
+        expect(provider.bodies.filter(isChild)).toHaveLength(childRequestsBefore);
       }).pipe(Effect.scoped),
     600_000,
   );
@@ -362,16 +348,17 @@ const unrestricted = (toml: string, call: Record<string, unknown>) =>
     const client = yield* clientOf(home);
     plan.input = { prompt: "Find it", cwd: root, title: "Find it", ...call };
     yield* sendInput(client, 1);
-    yield* waitFor("the parent's second request", () => provider.requests.length >= 2);
-    yield* Effect.sleep("1 second");
+    yield* waitFor("the tool result", () =>
+      provider.bodies.some((body) => !isChild(body) && lastIsResult(body)),
+    );
     const parentBodies = provider.bodies.filter((body) => !isChild(body));
     return {
       client,
       root,
       provider,
       parentTools: toolNamesIn(parentBodies[0]),
-      result: lastIsResult(parentBodies[1]) ? json(parentBodies[1]) : "",
-      children: provider.bodies.filter(isChild),
+      result: json(parentBodies.find(lastIsResult)),
+      children: () => provider.bodies.filter(isChild),
       sessions: yield* ids(client),
     };
   });
@@ -387,12 +374,8 @@ describe("session_spawn when a plugin is off, on a release", () => {
         expect(seen.sessions).toHaveLength(2);
         const child = seen.sessions.find((id) => id !== PARENT) ?? "";
         expect(yield* titlesOf(seen.client, child)).toStrictEqual([]);
-        console.warn(
-          "off: pico/titles: child ran",
-          seen.children.length,
-          "time(s), titles",
-          yield* titlesOf(seen.client, child),
-        );
+        yield* waitFor("the child's request", () => seen.children().length >= 1);
+        expect(seen.children()).toHaveLength(1);
       }).pipe(Effect.scoped),
     300_000,
   );
@@ -406,7 +389,8 @@ describe("session_spawn when a plugin is off, on a release", () => {
         expect(seen.sessions).toHaveLength(2);
         const child = seen.sessions.find((id) => id !== PARENT) ?? "";
         expect(yield* titlesOf(seen.client, child)).toStrictEqual([]);
-        console.warn("off: pico/completion: child ran", seen.children.length, "time(s)");
+        yield* waitFor("the child's request", () => seen.children().length >= 1);
+        expect(seen.children()).toHaveLength(1);
       }).pipe(Effect.scoped),
     300_000,
   );
@@ -423,12 +407,6 @@ describe("session_spawn when a plugin is off, on a release", () => {
           "pico/profiles is off, so no profile can limit the child's tools and me/limited was not given to it. Spawn without profile, or tell the user.",
         );
         expect(given.sessions).toStrictEqual([PARENT]);
-        console.warn(
-          "off: pico/profiles: without profile started",
-          plain.sessions.length - 1,
-          "child; with profile created",
-          given.sessions.length - 1,
-        );
       }).pipe(Effect.scoped),
     300_000,
   );
@@ -451,13 +429,6 @@ describe("session_spawn when a plugin is off, on a release", () => {
         yield* waitFor("the child's report", () =>
           seen.provider.bodies.some((body) => lastText(body).includes("[from pico/jobs]")),
         );
-        console.warn(
-          "off: pico/session-tools: parent tools",
-          seen.parentTools,
-          "; pico/sessions/spawn:",
-          spawned._tag,
-          "; report reached the parent",
-        );
       }).pipe(Effect.scoped),
     300_000,
   );
@@ -476,41 +447,66 @@ describe("session_spawn when a plugin is off, on a release", () => {
           session: PARENT,
         });
         expect(outcome._tag).not.toBe("Success");
-        console.warn(
-          "off: pico/sessions: parent tools",
-          seen.parentTools,
-          "; pico/session-tools/spawn:",
-          json(outcome),
-        );
       }).pipe(Effect.scoped),
     300_000,
   );
 });
 
-const boundaries: ReadonlyArray<{ readonly label: string; readonly at: Record<string, unknown> }> =
-  [
-    { label: "before pico/sessions/spawn", at: { action: "pico/sessions/spawn" } },
-    { label: "before the model is checked", at: { action: "pico/models/check" } },
-    { label: "before the hook's handlers", at: { hook: "init" } },
-    { label: "after the profile is inherited", at: { hook: "final" } },
-    { label: "before the child is created", at: { action: "pico/loop/create", session: "any" } },
-    {
-      label: "between create and the child's record",
-      at: { action: "pico/transcript/write", session: "child" },
-    },
-    { label: "before the job starts", at: { action: "pico/jobs/start", session: "any" } },
-    { label: "before the first input", at: { action: "pico/loop/send", session: "child" } },
-    { label: "before the title", at: { action: "pico/titles/set", session: "any" } },
-    {
-      label: "before the tool's result",
-      at: { action: "pico/transcript/write", session: "parent" },
-    },
-  ];
+type Outcome = "no child" | "child that never runs" | "child that runs once";
+
+const boundaries: ReadonlyArray<{
+  readonly label: string;
+  readonly at: Record<string, unknown>;
+  readonly outcome: Outcome;
+}> = [
+  {
+    label: "before pico/sessions/spawn",
+    at: { action: "pico/sessions/spawn" },
+    outcome: "no child",
+  },
+  {
+    label: "before the model is checked",
+    at: { action: "pico/models/check" },
+    outcome: "no child",
+  },
+  { label: "before the hook's handlers", at: { hook: "init" }, outcome: "no child" },
+  { label: "after the profile is inherited", at: { hook: "final" }, outcome: "no child" },
+  {
+    label: "before the child is created",
+    at: { action: "pico/loop/create", session: "any" },
+    outcome: "no child",
+  },
+  {
+    label: "after the child is created and before its first write",
+    at: { action: "pico/transcript/write", session: "child" },
+    outcome: "child that never runs",
+  },
+  {
+    label: "before the job starts",
+    at: { action: "pico/jobs/start", session: "any" },
+    outcome: "child that runs once",
+  },
+  {
+    label: "before the first input",
+    at: { action: "pico/loop/send", session: "child" },
+    outcome: "child that runs once",
+  },
+  {
+    label: "before the title",
+    at: { action: "pico/titles/set", session: "any" },
+    outcome: "child that runs once",
+  },
+  {
+    label: "before the tool's result",
+    at: { action: "pico/transcript/write", session: "parent" },
+    outcome: "child that runs once",
+  },
+];
 
 describe("a spawn from a restricted parent that pico stops with kill -9", () => {
-  for (const { label, at } of boundaries) {
+  for (const { label, at, outcome } of boundaries) {
     it.live(
-      `${label}: the child never runs, or runs with the parent's limits`,
+      `${label}: ${outcome}, with the parent's limits`,
       () =>
         Effect.gen(function* () {
           const { home, run } = yield* homeWith(built, "plain", shared());
@@ -518,14 +514,7 @@ describe("a spawn from a restricted parent that pico stops with kill -9", () => 
           const { root, auth, provider, env } = yield* world(plan);
           yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
           yield* written(home, { profiling, killer: killer(home) });
-          const startedOut = yield* run(["start"], env);
-          console.warn(
-            startedOut.stdout
-              .split("\n")
-              .filter((line) => line.includes("killer") || line.includes("refused"))
-              .join("\n"),
-          );
-          expect(startedOut.code).toBe(0);
+          expect((yield* run(["start"], env)).code).toBe(0);
           expect(((yield* created(home, PARENT, root)) as { _tag: string })._tag).toBe("Success");
           const first = yield* clientOf(home);
           yield* first.call("pico/profiles/assign", { session: PARENT, profile: "me/limited" });
@@ -533,22 +522,24 @@ describe("a spawn from a restricted parent that pico stops with kill -9", () => 
           plan.input = { prompt: "Find it", cwd: root, title: "Find it" };
           yield* sendInput(first, 1).pipe(Effect.ignore);
           yield* waitFor("the kill", () => !Bun.file(`${home}/kill-at`).size);
-          yield* Effect.sleep("1 second");
-          const restarted = yield* run(["start"], env);
-          expect(restarted.code).toBe(0);
+          expect((yield* run(["start"], env)).code).toBe(0);
           const client = yield* clientOf(home);
-          yield* Effect.sleep("6 seconds");
+          const reported = () =>
+            provider.bodies.some(
+              (body) => !isChild(body) && lastText(body).includes("[from pico/jobs]"),
+            );
+          if (outcome === "child that runs once") yield* waitFor("the child's report", reported);
+          else yield* Effect.sleep("3 seconds");
           const children = (yield* ids(client)).filter((id) => id !== PARENT);
-          const ran = provider.bodies.filter(isChild);
-          const profiles = [];
-          for (const child of children)
-            profiles.push(success(yield* client.call("pico/profiles/of", { session: child })));
-          console.warn(
-            `kill ${label}: children ${children.length}, ran ${ran.length > 0}, tools ${json(ran.map(toolNamesIn))}, profiles ${json(profiles)}`,
+          const requests = provider.bodies.filter(isChild);
+          expect(children).toHaveLength(outcome === "no child" ? 0 : 1);
+          expect(requests.map(toolNamesIn)).toStrictEqual(
+            outcome === "child that runs once" ? [["read", "session_spawn"]] : [],
           );
-          for (const body of ran)
-            expect(toolNamesIn(body)).toStrictEqual(["read", "session_spawn"]);
-          for (const profile of profiles) expect(profile).toBe("me/limited");
+          for (const child of children)
+            expect(success(yield* client.call("pico/profiles/of", { session: child }))).toBe(
+              "me/limited",
+            );
         }).pipe(Effect.scoped),
       300_000,
     );

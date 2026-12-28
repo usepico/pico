@@ -1033,3 +1033,17 @@ file = 'plugins/sessions/src/index.ts'
 find = '              if (!(yield* isDirectory(cwd))) return { _tag: "CwdNotFound", cwd } as const;'
 replace = '              if (cwd === "") return { _tag: "CwdNotFound", cwd } as const;'
 catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers CwdNotFound before it runs the hook or creates anything" }
+
+[[mutant]]
+id = 'sessions: a child is created for a parent deleted while the hook ran'
+file = 'plugins/sessions/src/marks.ts'
+find = '''return "model" in found && (yield* newestArchive(parent))?.deleting !== true;'''
+replace = '''return true;'''
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "fails with the no-parent message, creating nothing, when the parent was deleted while the hook ran" }
+
+[[mutant]]
+id = 'sessions: a child is created for a parent whose delete has started'
+file = 'plugins/sessions/src/marks.ts'
+find = '''return "model" in found && (yield* newestArchive(parent))?.deleting !== true;'''
+replace = '''return "model" in found;'''
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "fails with the no-parent message, creating nothing, when a delete of the parent has started and a plugin holds it open" }

@@ -14,7 +14,7 @@ import { archiving } from "./archive.ts";
 import { childPairs } from "./children.ts";
 import { isDirectory } from "./cwd.ts";
 import { sessionLocks } from "./locks.ts";
-import { archivedAt, marksAfter, questionOf, wroteInput } from "./marks.ts";
+import { archivedAt, marksAfter, parentLives, questionOf, wroteInput } from "./marks.ts";
 import {
   archivedReport,
   deletedReport,
@@ -218,6 +218,8 @@ export const sessions = Plugin.define(SessionsApi, {
                   ).pipe(
                     Effect.catchTag("HookFailed", (failed) => ActionFailed.failed(failed.message)),
                   );
+                  if (!(yield* parentLives(parent)))
+                    return yield* ActionFailed.failed(spawnText.noParent(parent));
                   const created = yield* Actions.call(LoopApi.actions.create, {
                     id: child,
                     cwd,

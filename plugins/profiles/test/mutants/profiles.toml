@@ -106,14 +106,14 @@ catcher = { test = 'plugins/profiles/src/assign.test.ts', title = "a later assig
 [[mutant]]
 id = 'profiles: assign stores but does not apply the profile'
 file = 'plugins/profiles/src/index.ts'
-find = 'Effect.sync(() => assigned.set(session, profile)),'
-replace = 'Effect.void,'
+find = 'assigned.set(session, profile);'
+replace = ''
 catcher = { test = 'plugins/profiles/src/assign.test.ts', title = "a later assign replaces the session's profile, and the profile it answers and the tools it filters survive a restart" }
 
 [[mutant]]
 id = 'profiles: assignments are lost on restart'
 file = 'plugins/profiles/src/index.ts'
-find = 'const assigned: Map<SessionId, string> = yield* Effect.orDie(store.all);'
+find = 'const assigned: Map<SessionId, string> = stored.profiles;'
 replace = 'const assigned = new Map<SessionId, string>();'
 catcher = { test = 'plugins/profiles/src/assign.test.ts', title = "a later assign replaces the session's profile, and the profile it answers and the tools it filters survive a restart" }
 
@@ -170,8 +170,8 @@ catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'shows a sessi
 [[mutant]]
 id = "profiles: a deleted session keeps its profile until a restart"
 file = 'plugins/profiles/src/index.ts'
-find = '                  Effect.sync(() => assigned.delete(deleted.session)),'
-replace = '                  Effect.void,'
+find = 'assigned.delete(deleted.session);'
+replace = ''
 catcher = { test = 'plugins/profiles/src/deleted.test.ts', title = "loses its profile across a restart, and other sessions keep theirs" }
 
 [[mutant]]
@@ -325,27 +325,77 @@ catcher = { test = 'plugins/profiles/src/once.test.ts', title = 'once, and a cal
 [[mutant]]
 id = 'profiles: a child session gets no profile from its parent'
 file = 'plugins/profiles/src/index.ts'
-find = 'if (inherited === undefined || assigned.has(spawned.child)) return;'
-replace = 'return;'
+find = '''const profile = assigned.get(parent);'''
+replace = '''const profile = undefined as string | undefined;'''
 catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "gets its parent's profile when it has none, and gets none from a parent without one, and its model sees only the tools the profile allows" }
 
 [[mutant]]
 id = 'profiles: a child session loses the profile assigned to its id'
 file = 'plugins/profiles/src/index.ts'
-find = 'if (inherited === undefined || assigned.has(spawned.child)) return;'
-replace = 'if (inherited === undefined) return;'
+find = '''if (assigned.has(child) && !inherited.has(child)) return;'''
+replace = ''''''
 catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "keeps the profile assigned to the child's id before it was made" }
 
 [[mutant]]
 id = 'profiles: a child session gets its parent profile only while a plugin defines it'
 file = 'plugins/profiles/src/index.ts'
-find = 'if (inherited === undefined || assigned.has(spawned.child)) return;'
-replace = 'if (inherited === undefined || assigned.has(spawned.child) || !(yield* collected).has(inherited)) return;'
+find = '''const profile = assigned.get(parent);'''
+replace = '''const profile = (yield* collected).has(assigned.get(parent) ?? "") ? assigned.get(parent) : undefined;'''
 catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "gets the name of its parent's profile also when no plugin defines it now, and so has no tools like its parent" }
 
 [[mutant]]
 id = 'profiles: a refused write of the inherited profile lets the child start'
 file = 'plugins/profiles/src/index.ts'
-find = 'yield* Effect.orDie(store.assign(spawned.child, inherited));'
-replace = 'yield* Effect.ignore(store.assign(spawned.child, inherited));'
+find = '''yield* store.assign(child, profile, true);'''
+replace = '''yield* Effect.ignore(store.assign(child, profile, true));'''
 catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "is never made when the profile store refuses the write: the caller is told, no session, no input and no model request exist, and it stays so after a restart" }
+
+[[mutant]]
+id = 'profiles: a leftover inherited profile beats a later inheritance'
+file = 'plugins/profiles/src/index.ts'
+find = '''if (assigned.has(child) && !inherited.has(child)) return;'''
+replace = '''if (assigned.has(child)) return;'''
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "replaces a profile left by a refused spawn of the same id with its new parent's, or with none when the new parent has none, and leaves one made with assign alone" }
+
+[[mutant]]
+id = 'profiles: a leftover inherited profile stays when the new parent has none'
+file = 'plugins/profiles/src/index.ts'
+find = '''if (!inherited.has(child)) return;'''
+replace = '''return;'''
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "removes a profile left by a refused spawn when the new parent has none" }
+
+[[mutant]]
+id = 'profiles: assign leaves the profile marked as inherited'
+file = 'plugins/profiles/src/index.ts'
+find = '''store.assign(session, profile, false)'''
+replace = '''store.assign(session, profile, true)'''
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "keeps a profile assigned over a leftover one, also after a restart" }
+
+[[mutant]]
+id = 'profiles: assign keeps the in-memory mark of an inherited profile'
+file = 'plugins/profiles/src/index.ts'
+find = '''inherited.delete(session);
+                    }),'''
+replace = '''}),'''
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "keeps a profile assigned over a leftover one in the same run" }
+
+[[mutant]]
+id = 'profiles: a restart forgets which assignments were inherited'
+file = 'plugins/profiles/src/store.ts'
+find = 'inherited: new Set(rows.filter((row) => row.inherited === 1).map((row) => row.session)),'
+replace = 'inherited: new Set<SessionId>(),'
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "replaces a profile left by a refused spawn also after a restart" }
+
+[[mutant]]
+id = 'profiles: an inherited assignment is stored as assigned'
+file = 'plugins/profiles/src/store.ts'
+find = 'VALUES (${session}, ${profile}, ${inherited ? 1 : 0})'
+replace = 'VALUES (${session}, ${profile}, 0)'
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "replaces a profile left by a refused spawn also after a restart" }
+
+[[mutant]]
+id = 'profiles: the inherited mark is not an integer'
+file = 'plugins/profiles/src/migrations/0001-assignments.ts'
+find = 'inherited INTEGER NOT NULL'
+replace = 'inherited TEXT NOT NULL'
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "replaces a profile left by a refused spawn also after a restart" }

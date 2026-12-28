@@ -9,6 +9,7 @@ import {
   Archive,
   Input,
   isForeign,
+  LoopApi,
   LoopEntry,
   ModelResult,
   noTurn,
@@ -101,6 +102,12 @@ export const newestArchive = (session: SessionId) =>
     if (mark === undefined) return undefined;
     const { archived, since, deleting } = yield* Effect.orDie(decodeArchive(mark.data));
     return { seq: mark.seq, archived, cutoff: since ?? mark.seq, deleting };
+  });
+
+export const parentLives = (parent: SessionId) =>
+  Effect.gen(function* () {
+    const found = yield* Actions.call(LoopApi.actions.model, { session: parent });
+    return "model" in found && (yield* newestArchive(parent))?.deleting !== true;
   });
 
 export const archivedAt = (session: SessionId) =>

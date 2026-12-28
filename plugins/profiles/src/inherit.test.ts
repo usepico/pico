@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { Actions } from "@usepico/kernel-api";
+import { ActionFailed, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { jobs } from "@usepico/jobs";
 import { LoopApi } from "@usepico/loop/api";
 import { sessions } from "@usepico/sessions";
@@ -21,6 +21,20 @@ import {
 
 const defined = [{ name: "reader", allow: ["acme/notes/read"] }];
 const kit = [notesPlugin, jobs, sessions];
+
+const gate = () => {
+  let open = false;
+  const definition = Plugin.define(Plugin.api("acme/gate", {}), {
+    requires: [SessionsApi],
+    setup: () =>
+      Hooks.on(
+        SessionsApi.hooks.spawned,
+        (spawned) => (open ? Effect.succeed(spawned) : ActionFailed.failed("closed")),
+        { stage: "final" },
+      ),
+  });
+  return { definition, open: () => (open = true) };
+};
 
 const spawn = (parent: typeof S1, id?: typeof S1) =>
   Actions.call(SessionsApi.actions.spawn, {
@@ -162,5 +176,140 @@ describe("a child session started through pico/sessions", () => {
         expect(again.result).toStrictEqual({ sessions: [S1], parent: null, profile: null });
         expect(again.requests.filter(({ session }) => session === S3)).toStrictEqual([]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "replaces a profile left by a refused spawn of the same id with its new parent's, or with none when the new parent has none, and leaves one made with assign alone",
+    () =>
+      Effect.gen(function* () {
+        const gated = gate();
+        const { result } = yield* withKernel(
+          yield* tempDir,
+          [],
+          [...defined, { name: "other", allow: [] }],
+          [...kit, gated.definition],
+          Effect.gen(function* () {
+            yield* makeParent(S1);
+            yield* assign(S1, "reader");
+            yield* makeParent(S2);
+            yield* assign(S2, "other");
+            yield* Effect.ignore(spawn(S1, S3));
+            const left = yield* profileOf(S3);
+            gated.open();
+            yield* spawn(S2, S3);
+            return { left, now: yield* profileOf(S3) };
+          }),
+        );
+        expect(result).toStrictEqual({ left: "reader", now: "other" });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("removes a profile left by a refused spawn when the new parent has none", () =>
+    Effect.gen(function* () {
+      const gated = gate();
+      const { result } = yield* withKernel(
+        yield* tempDir,
+        [],
+        defined,
+        [...kit, gated.definition],
+        Effect.gen(function* () {
+          yield* makeParent(S1);
+          yield* assign(S1, "reader");
+          yield* makeParent(S2);
+          yield* Effect.ignore(spawn(S1, S3));
+          gated.open();
+          yield* spawn(S2, S3);
+          return yield* profileOf(S3);
+        }),
+      );
+      expect(result).toBeNull();
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps a profile assigned over a leftover one, also after a restart", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const all = [...defined, { name: "other", allow: [] }];
+      yield* withKernel(
+        dir,
+        [],
+        all,
+        [...kit, gate().definition],
+        Effect.gen(function* () {
+          yield* makeParent(S1);
+          yield* assign(S1, "reader");
+          yield* Effect.ignore(spawn(S1, S3));
+          yield* assign(S3, "other");
+        }),
+      );
+      const open = gate();
+      open.open();
+      const { result } = yield* withKernel(
+        dir,
+        [],
+        all,
+        [...kit, open.definition],
+        Effect.gen(function* () {
+          yield* spawn(S1, S3);
+          return yield* profileOf(S3);
+        }),
+      );
+      expect(result).toBe("other");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps a profile assigned over a leftover one in the same run", () =>
+    Effect.gen(function* () {
+      const gated = gate();
+      const { result } = yield* withKernel(
+        yield* tempDir,
+        [],
+        [...defined, { name: "other", allow: [] }],
+        [...kit, gated.definition],
+        Effect.gen(function* () {
+          yield* makeParent(S1);
+          yield* assign(S1, "reader");
+          yield* Effect.ignore(spawn(S1, S3));
+          yield* assign(S3, "other");
+          gated.open();
+          yield* spawn(S1, S3);
+          return yield* profileOf(S3);
+        }),
+      );
+      expect(result).toBe("other");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("replaces a profile left by a refused spawn also after a restart", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const all = [...defined, { name: "other", allow: [] }];
+      yield* withKernel(
+        dir,
+        [],
+        all,
+        [...kit, gate().definition],
+        Effect.gen(function* () {
+          yield* makeParent(S1);
+          yield* assign(S1, "reader");
+          yield* makeParent(S2);
+          yield* assign(S2, "other");
+          yield* Effect.ignore(spawn(S1, S3));
+        }),
+      );
+      const open = gate();
+      open.open();
+      const { result } = yield* withKernel(
+        dir,
+        [],
+        all,
+        [...kit, open.definition],
+        Effect.gen(function* () {
+          yield* spawn(S2, S3);
+          return yield* profileOf(S3);
+        }),
+      );
+      expect(result).toBe("other");
+    }).pipe(Effect.scoped),
   );
 });

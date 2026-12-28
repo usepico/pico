@@ -8,10 +8,10 @@ export const spawnText = {
     "The child gets model, else the model of session, and the profile of session, if it has one, from pico/profiles; to give it another profile, choose id, call pico/profiles/assign for it, then call spawn with that id.",
     "Answers Spawned with the child's id once the prompt is delivered, without waiting for the child's work.",
     "Answers CwdNotFound when cwd is not an absolute path to a directory that exists, Exists when a session has the id, and Deleted when a session with the id was deleted; each creates and sends nothing.",
-    "Fails, creating nothing, when session does not exist, when pico/models/check refuses the model with its message, and when a handler of the hook pico/sessions/spawned fails, naming its plugin.",
+    "Fails, creating nothing, when session does not exist or a delete of it started while the hook ran, when pico/models/check refuses the model with its message, and when a handler of the hook pico/sessions/spawned fails, naming its plugin.",
   ].join(" "),
   session: "The parent session, which gets the child's reports",
-  id: "The child's id, a ULID you choose; without it spawn makes one",
+  id: "The child's id, a ULID you choose; without it spawn makes one. Each child needs a new id that nothing else uses: a session another caller makes with it while spawn runs may get the parent's profile and a model from spawn",
   model: "The model the child's runs call; without it, the parent's",
   noParent: (session: SessionId) => `no session of pico/loop has the id ${session}`,
 };
@@ -31,7 +31,7 @@ export const cancelDescription =
   "Stop the child session's work that job tracks: end the child's open run as Interrupted and the job as cancelled, with a report of its runs. A job whose runs already ended ends as its last run did, and the child's later work goes on. pico/jobs calls this when a job of pico/sessions is cancelled.";
 
 export const spawnedDescription =
-  "Runs in spawn once every check that can refuse has passed, before the child session exists, so a child never runs without what its handlers set up for it, such as the limits of its parent's profile. child is the id the session will get; no session has it yet, and no handler reads or writes the session. Handlers return the value unchanged. A handler that fails or runs past its timeout refuses the spawn: no session is created and spawn fails naming the handler's plugin. A record a handler kept for the child may stay behind although no session ever gets that id, so a handler must leave the same state when it runs twice for one id. The hook never runs again for a child that exists.";
+  "Runs in spawn once every check that can refuse has passed, before the child session exists, so a child never runs without what its handlers set up for it, such as the limits of its parent's profile. child is the id the session will get; no session has it yet, and no handler reads or writes the session. Handlers return the value unchanged. A handler that fails or runs past its timeout refuses the spawn: no session is created and spawn fails naming the handler's plugin. A record a handler kept for the child may stay behind although no session ever gets that id, so a handler must leave the same state when it runs twice for one id. All handlers together must finish within the 30 seconds spawn waits; past that, spawn fails with a timeout that names no plugin, and creates nothing. The hook never runs again for a child that exists.";
 
 export const subAgentPart =
   '# Sub-agent\nA parent session started you to do one part of its work. Messages after a [from pico/sessions] line come from the parent; the first one is its brief. Other messages come from the person using pico. Where these instructions say "the user", read "the parent session". Every reply that ends your turn reaches the parent as part of your report, so write it as the report the brief asks for. To ask the parent something, end your reply with the question. When you start a job, wait for it to end before your final reply.';

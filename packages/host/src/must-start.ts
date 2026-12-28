@@ -15,16 +15,6 @@ type Setup =
   | { readonly _tag: "Done" }
   | { readonly _tag: "Failed"; readonly message: string };
 
-export interface StartGuard {
-  // The plugin as given, or with its setup recorded when pico does not run without it.
-  readonly watch: (plugin: HostPlugin) => HostPlugin;
-  // What this start decided for the plugins, which `problems` reads.
-  readonly planned: (plan: Plan) => Effect.Effect<void>;
-  // The start-check problems of this start. Empty while the plugin is off by choice of pico.toml or
-  // because a plugin it requires is off, since its setup then never runs.
-  readonly problems: Effect.Effect<ReadonlyArray<StartProblem>>;
-}
-
 const refusal = (reason: string): StartProblem => ({
   plugins: [mustStart.name],
   message: `${mustStart.name} is on but did not start: ${reason}. pico does not run without it, so that no session gets a tool its profile denies.`,
@@ -42,11 +32,14 @@ const ended = (exit: Exit.Exit<unknown, unknown>): Setup =>
             .join("; "),
         };
 
-export const makeStartGuard = (): StartGuard => {
+// Records how the setup of the plugin pico does not run without ends, and decides at the boot steps.
+export const makeMustStart = () => {
   const setup = Ref.makeUnsafe<Setup>({ _tag: "NotRun" });
-  const planned = Ref.makeUnsafe<Plan | undefined>(undefined);
+  // The kernel yields the next boot step after it has finished with the plugin's setup or given up on
+  // it at the time limit, so the first step after the setup began holds what the kernel saw.
+  const seen = Ref.makeUnsafe<Setup | undefined>(undefined);
   return {
-    watch: (plugin) => {
+    watch: (plugin: HostPlugin): HostPlugin => {
       if (plugin.package !== mustStart.package) return plugin;
       const { definition } = plugin;
       return {
@@ -55,25 +48,27 @@ export const makeStartGuard = (): StartGuard => {
           ...definition,
           setup: () =>
             Ref.set(setup, { _tag: "Running" }).pipe(
-              Effect.andThen(definition.setup()),
+              Effect.andThen(Effect.suspend(() => definition.setup())),
               Effect.onExit((exit) => Ref.set(setup, ended(exit))),
             ),
         },
       };
     },
-    planned: (plan) => Ref.set(planned, plan),
-    problems: Effect.gen(function* () {
-      const plan = yield* Ref.get(planned);
-      const unloaded = plan?.unloaded.find((off) => off.package === mustStart.package);
-      if (unloaded?.problem === true) return [refusal(unloaded.reason)];
-      const starts = plan?.plugins.some(
-        ({ plugin, decision }) => plugin.package === mustStart.package && decision._tag === "Start",
-      );
-      if (starts !== true) return [];
+    onStep: Effect.gen(function* () {
+      if ((yield* Ref.get(seen)) !== undefined) return;
       const state = yield* Ref.get(setup);
-      if (state._tag === "Failed") return [refusal(`its setup failed: ${state.message}`)];
-      if (state._tag === "Running") return [refusal("its setup did not finish in time")];
-      return [];
+      if (state._tag !== "NotRun") yield* Ref.set(seen, state);
     }),
+    // Empty while the plugin is off by choice of pico.toml or because a plugin it requires is off,
+    // since its setup then never runs.
+    problems: (plan: Plan): Effect.Effect<ReadonlyArray<StartProblem>> =>
+      Effect.gen(function* () {
+        const unloaded = plan.unloaded.find((off) => off.package === mustStart.package);
+        if (unloaded?.problem === true) return [refusal(unloaded.reason)];
+        const state = yield* Ref.get(seen);
+        if (state?._tag === "Failed") return [refusal(`its setup failed: ${state.message}`)];
+        if (state?._tag === "Running") return [refusal("its setup did not finish in time")];
+        return [];
+      }),
   };
 };

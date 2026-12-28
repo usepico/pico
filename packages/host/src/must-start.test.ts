@@ -1,35 +1,25 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Host from "@usepico/host";
+import type * as Host from "@usepico/host";
 import { Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { booted, fixture, tempHome, writeToml } from "../test/host.ts";
 
-// Stands in for the plugin that reports the guard's problems in pico/kernel/start-check.
-const reporter = (guard: Host.StartGuard): Host.HostPlugin => {
-  const definition = Plugin.define(Plugin.api("test/reporter", {}), {
-    setup: () =>
-      Effect.gen(function* () {
-        yield* Hooks.on(
-          KernelApi.hooks["start-check"],
-          ({ problems }) =>
-            Effect.map(guard.problems, (found) => ({ problems: [...problems, ...found] })),
-          { stage: "extend" },
-        );
-      }),
-  });
-  return { package: "@acme/reporter", definition };
-};
+const refusal = (why: string) =>
+  `pico/profiles is on but did not start: ${why}. pico does not run without it, so that no session gets a tool its profile denies.`;
 
-const start = (profiles: string, toml = "", own: Readonly<Record<string, string>> = {}) =>
+const start = (
+  profiles: string,
+  toml = "",
+  own: Readonly<Record<string, string>> = {},
+  extra: ReadonlyArray<Host.HostPlugin> = [],
+) =>
   Effect.gen(function* () {
     const home = yield* tempHome;
     yield* writeToml(home, toml);
-    const guard = Host.makeStartGuard();
     const refused: Array<string> = [];
     const exit = yield* Effect.exit(
-      booted(home, [reporter(guard)], {
-        guard,
+      booted(home, extra, {
         own: { profiles: fixture(profiles), ...own },
         refuseStart: (problems) =>
           Effect.sync(() => refused.push(...problems.map(({ message }) => message))),
@@ -38,13 +28,33 @@ const start = (profiles: string, toml = "", own: Readonly<Record<string, string>
     return { started: Exit.isSuccess(exit), refused };
   }).pipe(Effect.scoped);
 
+// A plugin that answers no problems in start-check and reacts to started, which a refusal must outlast.
+const bystander = (ran: Array<string>): Host.HostPlugin => ({
+  package: "@acme/bystander",
+  definition: Plugin.define(Plugin.api("test/bystander", {}), {
+    requires: [KernelApi],
+    setup: () =>
+      Hooks.on(KernelApi.hooks["start-check"], () => Effect.succeed({ problems: [] }), {
+        stage: "extend",
+      }).pipe(
+        Effect.andThen(
+          Hooks.on(KernelApi.hooks.started, () => Effect.sync(() => void ran.push("started")), {
+            stage: "extend",
+          }),
+        ),
+        Effect.as({}),
+      ),
+  }),
+});
+
 describe("a start without pico/profiles", () => {
   it.live(
-    "is refused, naming pico/profiles and why, when its setup fails, does not finish, or its module does not load",
+    "is refused, naming pico/profiles and why, when its setup fails, throws, does not finish, or its module does not load",
     () =>
       Effect.gen(function* () {
         for (const [profiles, why] of [
           ["plugin-profiles-fails", "its setup failed: database is locked"],
+          ["plugin-profiles-throws", "its setup failed: cannot start"],
           ["plugin-profiles-hangs", "its setup did not finish in time"],
           ["plugin-profiles-import-fails", "its module failed to load: cannot load"],
         ] as const) {
@@ -52,17 +62,75 @@ describe("a start without pico/profiles", () => {
           expect({ profiles, started, refused }).toStrictEqual({
             profiles,
             started: false,
-            refused: [
-              `pico/profiles is on but did not start: ${why}. pico does not run without it, so that no session gets a tool its profile denies.`,
-            ],
+            refused: [refusal(why)],
           });
         }
       }),
   );
 
-  it.live("is not refused when pico/profiles starts", () =>
+  it.live(
+    "is refused before any started handler runs, though a start-check handler answers no problems",
+    () =>
+      Effect.gen(function* () {
+        const ran: Array<string> = [];
+        const { started, refused } = yield* start("plugin-profiles-fails", "", {}, [
+          bystander(ran),
+        ]);
+        expect({ started, refused, ran }).toStrictEqual({
+          started: false,
+          refused: [refusal("its setup failed: database is locked")],
+          ran: [],
+        });
+      }),
+  );
+
+  it.live("names pico/profiles beside the problems a start-check handler found", () =>
     Effect.gen(function* () {
-      expect(yield* start("plugin-profiles-ok")).toStrictEqual({ started: true, refused: [] });
+      const refuser: Host.HostPlugin = {
+        package: "@acme/refuser",
+        definition: Plugin.define(Plugin.api("test/refuser", {}), {
+          requires: [KernelApi],
+          setup: () =>
+            Hooks.on(
+              KernelApi.hooks["start-check"],
+              ({ problems }) =>
+                Effect.succeed({
+                  problems: [...problems, { plugins: [], message: "refuser is wrong" }],
+                }),
+              { stage: "extend" },
+            ).pipe(Effect.as({})),
+        }),
+      };
+      const { started, refused } = yield* start("plugin-profiles-fails", "", {}, [refuser]);
+      expect({ started, refused }).toStrictEqual({
+        started: false,
+        refused: ["refuser is wrong", refusal("its setup failed: database is locked")],
+      });
+    }),
+  );
+
+  it.live(
+    "is refused for the setup time limit, not for the failure it ends with after the kernel gave up on it",
+    () =>
+      Effect.gen(function* () {
+        const { started, refused } = yield* start("plugin-profiles-late", "", {
+          slow: fixture("plugin-slow"),
+        });
+        expect({ started, refused }).toStrictEqual({
+          started: false,
+          refused: [refusal("its setup did not finish in time")],
+        });
+      }),
+  );
+
+  it.live("is not refused when pico/profiles starts, and the started handlers run", () =>
+    Effect.gen(function* () {
+      const ran: Array<string> = [];
+      expect(yield* start("plugin-profiles-ok", "", {}, [bystander(ran)])).toStrictEqual({
+        started: true,
+        refused: [],
+      });
+      expect(ran).toStrictEqual(["started"]);
     }),
   );
 

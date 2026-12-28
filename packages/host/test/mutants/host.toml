@@ -239,8 +239,8 @@ catcher = { test = 'packages/host/src/page.test.ts', title = "holds the page hal
 [[mutant]]
 id = 'host: a refused start is not handed to refuseStart'
 file = 'packages/host/src/layer.ts'
-find = 'step._tag === "Refused" && options.refuseStart !== undefined'
-replace = 'false'
+find = 'if (step._tag === "Refused") {'
+replace = 'if (false) {'
 catcher = { test = 'packages/host/src/boot.test.ts', title = 'hands the problems of a refused start to refuseStart before the plugins are cleaned up, also when the plugin named @usepico/daemon is turned off in pico.toml' }
 
 [[mutant]]
@@ -701,30 +701,23 @@ catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'starts an ins
 [[mutant]]
 id = 'host: a start goes on when pico/profiles fails its setup'
 file = 'packages/host/src/must-start.ts'
-find = 'if (state._tag === "Failed") return [refusal(`its setup failed: ${state.message}`)];'
+find = 'if (state?._tag === "Failed") return [refusal(`its setup failed: ${state.message}`)];'
 replace = ''
-catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused, naming pico/profiles and why, when its setup fails, does not finish, or its module does not load' }
+catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused, naming pico/profiles and why, when its setup fails, throws, does not finish, or its module does not load' }
 
 [[mutant]]
 id = 'host: a start goes on when the setup of pico/profiles does not finish'
 file = 'packages/host/src/must-start.ts'
-find = 'if (state._tag === "Running") return [refusal("its setup did not finish in time")];'
+find = 'if (state?._tag === "Running") return [refusal("its setup did not finish in time")];'
 replace = ''
-catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused, naming pico/profiles and why, when its setup fails, does not finish, or its module does not load' }
+catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused, naming pico/profiles and why, when its setup fails, throws, does not finish, or its module does not load' }
 
 [[mutant]]
 id = 'host: a start goes on when the module of pico/profiles does not load'
 file = 'packages/host/src/must-start.ts'
 find = 'if (unloaded?.problem === true) return [refusal(unloaded.reason)];'
 replace = ''
-catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused, naming pico/profiles and why, when its setup fails, does not finish, or its module does not load' }
-
-[[mutant]]
-id = 'host: a start is refused when pico.toml turns pico/profiles off'
-file = 'packages/host/src/must-start.ts'
-find = 'if (starts !== true) return [];'
-replace = ''
-catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is not refused when pico.toml turns pico/profiles off, though it would fail' }
+catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused, naming pico/profiles and why, when its setup fails, throws, does not finish, or its module does not load' }
 
 [[mutant]]
 id = 'host: a start is refused when a plugin that pico/profiles requires is off'
@@ -732,3 +725,38 @@ file = 'packages/host/src/must-start.ts'
 find = 'Ref.makeUnsafe<Setup>({ _tag: "NotRun" })'
 replace = 'Ref.makeUnsafe<Setup>({ _tag: "Running" })'
 catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is not refused when a plugin that pico/profiles requires is off, though it would fail' }
+
+[[mutant]]
+id = 'host: a start goes on when a start-check handler answers no problems after pico/profiles failed'
+file = 'packages/host/src/layer.ts'
+find = '} else if (found.length > 0) {'
+replace = '} else if (false) {'
+catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused before any started handler runs, though a start-check handler answers no problems' }
+
+[[mutant]]
+id = 'host: a setup of pico/profiles that throws while it is built reads as a plugin that is off'
+file = 'packages/host/src/must-start.ts'
+find = 'Effect.suspend(() => definition.setup())'
+replace = 'definition.setup()'
+catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused, naming pico/profiles and why, when its setup fails, throws, does not finish, or its module does not load' }
+
+[[mutant]]
+id = 'host: the setup of pico/profiles is read when the start is checked, not when the kernel moved on'
+file = 'packages/host/src/must-start.ts'
+find = 'const state = yield* Ref.get(seen);'
+replace = 'const state = yield* Ref.get(setup);'
+catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused for the setup time limit, not for the failure it ends with after the kernel gave up on it' }
+
+[[mutant]]
+id = 'host: a start is refused with the problems of a refused start only'
+file = 'packages/host/src/layer.ts'
+find = 'yield* options.refuseStart([...step.problems, ...found]);'
+replace = 'yield* options.refuseStart(step.problems);'
+catcher = { test = 'packages/host/src/must-start.test.ts', title = 'names pico/profiles beside the problems a start-check handler found' }
+
+[[mutant]]
+id = "host: a plugin in the release's plugins/ that pico.toml turns off still runs"
+file = 'packages/host/src/own-plugins.ts'
+find = 'off: switchedOff(toml.plugins.get(plugin.package) ?? {}),'
+replace = 'off: undefined,'
+catcher = { test = 'packages/host/src/page.test.ts', title = "holds the page half of each plugin that may run, pico's own and the user's, and of none that pico.toml turns off" }

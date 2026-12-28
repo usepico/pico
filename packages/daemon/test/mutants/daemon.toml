@@ -71,21 +71,21 @@ id = 'daemon: a broken pico.toml exits 1'
 file = 'packages/daemon/src/exit-code.ts'
 find = '? ExitCode.badConfig'
 replace = '? 1'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, and 78 naming pico.toml, the plugin and enabled when an installed plugin has an enabled that is not a boolean, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
 id = 'daemon: a broken pico.toml does not name the file'
 file = 'packages/daemon/src/exit-code.ts'
 find = '`${failure.file}: ${failure.message}`'
 replace = 'failure.message'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, and 78 naming pico.toml, the plugin and enabled when an installed plugin has an enabled that is not a boolean, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
 id = 'daemon: every other failure exits 78'
 file = 'packages/daemon/src/exit-code.ts'
 find = ': ExitCode.failure;'
 replace = ': ExitCode.badConfig;'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, and 78 naming pico.toml, the plugin and enabled when an installed plugin has an enabled that is not a boolean, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
 id = "daemon: daemon.lock keeps the mode the umask leaves"
@@ -101,7 +101,7 @@ id = 'daemon: a reason keeps its line breaks on stderr'
 file = 'packages/daemon/src/exit-code.ts'
 find = '${oneLine(reason(failure))}'
 replace = '${reason(failure)}'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, and 78 naming pico.toml, the plugin and enabled when an installed plugin has an enabled that is not a boolean, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
 id = "daemon: a plugin table with a key besides enabled stops the daemon's boot"
@@ -171,7 +171,7 @@ id = 'daemon: the bad-config exit code is not 78'
 file = 'packages/daemon/src/exit-code.ts'
 find = 'badConfig: 78,'
 replace = 'badConfig: 79,'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, and 78 naming pico.toml, the plugin and enabled when an installed plugin has an enabled that is not a boolean, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
 id = 'daemon: the usage exit code is not 64'
@@ -229,7 +229,7 @@ find = '''
   {
     package: daemonPackage,
     description: "Restarts pico and turns plugins on and off in pico.toml.",
-    definition: daemonPlugin(home, restart, started, switching, guard, checkConfig),
+    definition: daemonPlugin(home, restart, started, switching, checkConfig),
   },
 '''
 replace = ''
@@ -332,21 +332,21 @@ id = "daemon: a missing HOME falls back to the root directory"
 file = 'packages/daemon/src/homedir.ts'
 find = 'Effect.mapError((error) => new NoHomedir({ message: error.reason.description ?? error.message })),'
 replace = 'Effect.orElseSucceed(() => "/"),'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, and 78 naming pico.toml, the plugin and enabled when an installed plugin has an enabled that is not a boolean, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
 id = "daemon: a missing HOME is reported with the platform error's prefix"
 file = 'packages/daemon/src/homedir.ts'
 find = 'error.reason.description ?? error.message'
 replace = 'error.message'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, and 78 naming pico.toml, the plugin and enabled when an installed plugin has an enabled that is not a boolean, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
 id = "daemon: a missing HOME exits 1"
 file = 'packages/daemon/src/exit-code.ts'
 find = 'failure instanceof Host.BadConfig || failure instanceof NoHomedir'
 replace = 'failure instanceof Host.BadConfig'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, and 78 naming pico.toml, the plugin and enabled when an installed plugin has an enabled that is not a boolean, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
 id = 'daemon: the plugins a problem turned off reach no pico start'
@@ -474,9 +474,9 @@ catcher = { test = 'plugins/ui/mobile/src/page/service/daemon-pages.test.ts', ti
 id = 'daemon: a refused switch fails the call'
 file = 'packages/daemon/src/restart.ts'
 find = '''
-                Effect.catchTag("SwitchRefused", ({ message }) =>
-                  Effect.succeed({ _tag: "Refused", message } as const),
-                ),
+              Effect.catchTag("SwitchRefused", ({ message }) =>
+                Effect.succeed({ _tag: "Refused", message } as const),
+              ),
 '''
 replace = ''
 catcher = { test = 'packages/runtime/src/switch.large.test.ts', harness = 'vitest-large', title = "refuses a package no plugin has, an enabled written as a dotted key and a pico.toml that does not parse, each with its reason and pico.toml as it was" }
@@ -485,9 +485,9 @@ catcher = { test = 'packages/runtime/src/switch.large.test.ts', harness = 'vites
 id = 'daemon: an unreadable pico.toml fails switches'
 file = 'packages/daemon/src/restart.ts'
 find = '''
-                Effect.catchTag("BadConfig", ({ message }) =>
-                  Effect.succeed({ _tag: "Unreadable", message } as const),
-                ),
+              Effect.catchTag("BadConfig", ({ message }) =>
+                Effect.succeed({ _tag: "Unreadable", message } as const),
+              ),
 '''
 replace = ''
 catcher = { test = 'packages/runtime/src/switch.large.test.ts', harness = 'vitest-large', title = "refuses a package no plugin has, an enabled written as a dotted key and a pico.toml that does not parse, each with its reason and pico.toml as it was" }
@@ -568,7 +568,14 @@ catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-
 
 [[mutant]]
 id = 'daemon: a start goes on without pico/profiles'
-file = 'packages/daemon/src/restart.ts'
-find = 'Effect.map(guard.problems, (found) => ({ problems: [...problems, ...found] })),'
-replace = 'Effect.succeed({ problems }),'
-catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = 'vitest-large', title = 'does not run when pico/profiles is on but its setup fails, also with a user plugin installed: pico start exits 79 and names pico/profiles and the reason, the launcher gives up after one restricted start and no daemon is left' }
+file = 'packages/host/src/layer.ts'
+find = '} else if (found.length > 0) {'
+replace = '} else if (false) {'
+catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = 'vitest-large', title = 'does not run when pico/profiles is on but its setup fails, also with a user plugin installed or @usepico/daemon turned off: pico start exits 79 and names pico/profiles and the reason, the launcher gives up after one restricted start and no daemon is left' }
+
+[[mutant]]
+id = 'daemon: a restart is not checked against pico.toml'
+file = 'packages/daemon/src/daemon.ts'
+find = 'Effect.provideService(checkConfig({ home, release }), FileSystem.FileSystem, fs),'
+replace = 'Effect.void,'
+catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-large', title = 'on pico/daemon/restart with a pico.toml that a start fails on: answers Refused with the file and the problem, keeps running and answering, and restarts once the file is fixed' }

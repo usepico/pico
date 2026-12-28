@@ -114,7 +114,27 @@ describe("pico update --checkout", () => {
   );
 
   it.live(
-    "restart during a trial checks the plugins of the staged version, so a bad enabled of a plugin only that version has is refused",
+    "with a bad enabled for a plugin only the current version has, is refused too, since the launcher rolls back to the current version when the trial fails",
+    () =>
+      Effect.gen(function* () {
+        const { home, run, status, checkout, update } = yield* updating(built);
+        yield* willBuild(checkout, { version: "v1" });
+        expect((yield* run(["start"])).code).toBe(0);
+        const before = status();
+        const file = `${home}/user/pico.toml`;
+        yield* writeFile(file, '[plugins."@usepico/shell"]\nenabled = "true"\n');
+        const refused = yield* update;
+        expect(refused.code).toBe(78);
+        expect(refused.stderr).toContain(
+          `pico: ${file}: [plugins."@usepico/shell"]: enabled: invalid type: "true", expected a boolean\n`,
+        );
+        expect(status()).toEqual(before);
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.live(
+    "restart during a trial checks the plugins of the staged version and of the current one, so a bad enabled of a plugin only one of them has is refused",
     () =>
       Effect.gen(function* () {
         const { home, run, status, checkout, update } = yield* updating(built);
@@ -130,6 +150,14 @@ describe("pico update --checkout", () => {
         expect(refused.code).toBe(78);
         expect(refused.stderr).toContain(
           `pico: ${file}: [plugins."@acme/fresh"]: enabled: invalid type: "true", expected a boolean\n`,
+        );
+        expect(status()).toEqual(trial);
+
+        yield* writeFile(file, '[plugins."@usepico/shell"]\nenabled = "true"\n');
+        const refusedForCurrent = yield* run(["restart"]);
+        expect(refusedForCurrent.code).toBe(78);
+        expect(refusedForCurrent.stderr).toContain(
+          `pico: ${file}: [plugins."@usepico/shell"]: enabled: invalid type: "true", expected a boolean\n`,
         );
         expect(status()).toEqual(trial);
       }).pipe(Effect.scoped),

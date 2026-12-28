@@ -241,12 +241,17 @@ describe("a start that a plugin refuses", () => {
     writeFile(`${home}/data/@usepico/profiles/profiles.db/keep`, "");
 
   it.live(
-    "does not run when pico/profiles is on but its setup fails, also with a user plugin installed: pico start exits 79 and names pico/profiles and the reason, the launcher gives up after one restricted start and no daemon is left",
+    "does not run when pico/profiles is on but its setup fails, also with a user plugin installed or @usepico/daemon turned off: pico start exits 79 and names pico/profiles and the reason, the launcher gives up after one restricted start and no daemon is left",
     () =>
       Effect.gen(function* () {
-        for (const folders of [{}, { notes: reporting(false) }]) {
+        for (const [folders, toml] of [
+          [{}, ""],
+          [{ notes: reporting(false) }, ""],
+          [{}, '[plugins."@usepico/daemon"]\nenabled = false\n'],
+        ] as const) {
           const { home, run, status } = yield* homeWith(built, "plain", shared());
           yield* written(home, folders);
+          yield* writeFile(`${home}/user/pico.toml`, toml);
           yield* withBrokenProfiles(home);
           const started = yield* run(["start"]);
           expect(started.code).toBe(79);

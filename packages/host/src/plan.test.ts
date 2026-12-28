@@ -77,8 +77,10 @@ describe("planOf", () => {
         "@test/plain": { url: "wss://x" },
         "@test/plain-too": { enabled: true, loud: true, quiet: false },
         "@test/shy": { enabled: false },
+        "@acme/gone": { enabled: "true", url: "wss://x" },
       }).warnings,
     ).toStrictEqual([
+      '[plugins."@acme/gone"] matches no plugin',
       '[plugins."@test/plain"] unknown key url: a plugin\'s table takes only enabled',
       '[plugins."@test/plain-too"] unknown keys loud, quiet: a plugin\'s table takes only enabled',
     ]);

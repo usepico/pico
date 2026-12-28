@@ -91,6 +91,11 @@ describe("checking the user's plugins", () => {
           file: tomlFile(home),
           message: '[plugins."@me/clock"]: enabled: invalid type: "true", expected a boolean',
         });
+        yield* writeToml(home, '[plugins."@acme/builtin"]\nenabled = 1\n');
+        expect(yield* Effect.flip(checkedOf(home, { builtin: ["@acme/builtin"] }))).toMatchObject({
+          _tag: "BadConfig",
+          message: '[plugins."@acme/builtin"]: enabled: invalid type: 1, expected a boolean',
+        });
       }).pipe(Effect.scoped),
   );
 

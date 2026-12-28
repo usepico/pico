@@ -5,7 +5,6 @@ export { type DependencyFolder, dependencyFolders } from "./user-plugins/depende
 export { dataDir } from "./home.ts";
 export type { HostPlugin } from "./host-plugin.ts";
 export { layer } from "./layer.ts";
-export { makeStartGuard, type StartGuard } from "./must-start.ts";
 export { StartRefused } from "@usepico/kernel";
 export { Report, reportText } from "./report.ts";
 export { type SwitchRow, switching, type Switching, SwitchRefused } from "./switching/switching.ts";

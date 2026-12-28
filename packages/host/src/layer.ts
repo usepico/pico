@@ -12,7 +12,7 @@ import { readConfig } from "./config.ts";
 import { dataDir, userDir } from "./home.ts";
 import type { HostPlugin } from "./host-plugin.ts";
 import { type LoadedPlugins, loadPlugins } from "./load-plugins.ts";
-import type { StartGuard } from "./must-start.ts";
+import { makeMustStart } from "./must-start.ts";
 import { ownPlugins } from "./own-plugins.ts";
 import { isPackageName } from "./package-name.ts";
 import { planOf, problem } from "./plan.ts";
@@ -56,8 +56,6 @@ export const layer = (options: {
   // The pid of the pico-launcher that started this daemon, when one did.
   readonly launcher: string | undefined;
   readonly plugins: ReadonlyArray<HostPlugin>;
-  // Made before the plugins, so that a builtin plugin can report its problems in start-check.
-  readonly guard: StartGuard;
   // Why the plugins in the home's user/plugins/ are off, when none of them is to load.
   readonly userPluginsOff?: string;
   readonly refuseStart?: (problems: ReadonlyArray<StartProblem>) => Effect.Effect<void>;
@@ -71,6 +69,7 @@ export const layer = (options: {
       if (!options.home.startsWith("/"))
         return yield* Effect.die(`home "${options.home}" is not an absolute path`);
       const { home, release, version } = options;
+      const mustStart = makeMustStart();
       const config = yield* readConfig({
         home,
         release,
@@ -150,7 +149,7 @@ export const layer = (options: {
         },
         { concurrency: "unbounded" },
       );
-      const on = [...options.plugins, ...own.loaded.map(options.guard.watch)];
+      const on = [...options.plugins, ...own.loaded.map(mustStart.watch)];
       const others = withoutOwnNames(yield* loadPlugins(checked.user, 1), on);
       const descriptions = new Map<string, string>();
       for (const { package: pkg, description } of [
@@ -161,7 +160,6 @@ export const layer = (options: {
         if (description === undefined) descriptions.delete(pkg);
         else descriptions.set(pkg, description);
       const plan = planOf(toml, [...on, ...others.loaded], [...own.unloaded, ...others.unloaded]);
-      yield* options.guard.planned(plan);
       const started = new Map<HostPlugin, Kernel.Enabled>();
       for (const { plugin, decision } of plan.plugins)
         if (decision._tag === "Start")
@@ -190,9 +188,20 @@ export const layer = (options: {
         Kernel.layer({
           plugins: [...started.values()],
           onBootStep: (step) =>
-            step._tag === "Refused" && options.refuseStart !== undefined
-              ? options.refuseStart(step.problems)
-              : Effect.void,
+            Effect.gen(function* () {
+              yield* mustStart.onStep;
+              if (step._tag === "SetUp") return;
+              // Before any pico/kernel/started handler, which may resume runs, and whatever a
+              // start-check handler answered.
+              const found = yield* mustStart.problems(plan);
+              if (step._tag === "Refused") {
+                if (options.refuseStart !== undefined)
+                  yield* options.refuseStart([...step.problems, ...found]);
+              } else if (found.length > 0) {
+                if (options.refuseStart !== undefined) yield* options.refuseStart(found);
+                return yield* Effect.die(new Kernel.StartRefused({ problems: found }));
+              }
+            }),
         }),
       );
     }),

@@ -135,7 +135,7 @@ find = '''
     Effect.onError(reported),
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, and 78 naming pico.toml, the plugin and enabled when an installed plugin has an enabled that is not a boolean, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
 id = "runtime: a lifecycle failure exits as a daemon failure"
@@ -713,7 +713,7 @@ id = "runtime: restart exits 0 when its helper fails"
 file = 'packages/runtime/src/lifecycle/restart.ts'
 find = 'if (code !== 0) return yield* new ExitWith({ code });'
 replace = ''
-catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harness = 'vitest-large', title = "restart with an invalid pico.toml shows what start shows and exits with its code, and leaves no helper" }
+catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harness = 'vitest-large', title = 'restart exits with the code of the start when the start fails after pico stopped, which no check of pico.toml foresees: 79 when pico/profiles cannot start' }
 
 [[mutant]]
 id = "runtime: the helper flag of restart shows in its help"
@@ -748,4 +748,18 @@ id = 'runtime: restart checks the plugins of the running release when another ve
 file = 'packages/runtime/src/lifecycle/config.ts'
 find = 'staged === undefined || staged === status.current'
 replace = 'true'
-catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harness = 'vitest-large', title = 'restart during a trial checks the plugins of the staged version, so a bad enabled of a plugin only that version has is refused' }
+catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'restart during a trial checks the plugins of the staged version and of the current one, so a bad enabled of a plugin only one of them has is refused' }
+
+[[mutant]]
+id = 'runtime: restart leaves out the current release when another version is staged'
+file = 'packages/runtime/src/lifecycle/config.ts'
+find = ': [release, path.join(target.home, "versions", staged)];'
+replace = ': [path.join(target.home, "versions", staged)];'
+catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'restart during a trial checks the plugins of the staged version and of the current one, so a bad enabled of a plugin only one of them has is refused' }
+
+[[mutant]]
+id = 'runtime: an update leaves out the current release'
+file = 'packages/runtime/src/lifecycle/config.ts'
+find = ': [release, options.staged];'
+replace = ': [options.staged];'
+catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'with a bad enabled for a plugin only the current version has, is refused too, since the launcher rolls back to the current version when the trial fails' }

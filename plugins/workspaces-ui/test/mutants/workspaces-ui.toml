@@ -240,8 +240,8 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is disca
 [[mutant]]
 id = "workspaces-ui: New makes a second empty draft"
 file = 'plugins/workspaces-ui/src/new-session.ts'
-find = 'if (draft !== undefined && draft.start !== null && isBlank(draft)) return draft.session;'
-replace = ''
+find = 'if (draft !== undefined && draft.start !== null && isBlank(draft)) {'
+replace = 'if (false) {'
 catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "opens a new draft in the workspace of the conversation in use, a session's or a draft's, or else the first one, and the same draft while the one in use is empty" }
 
 [[mutant]]
@@ -954,8 +954,8 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "of no wo
 [[mutant]]
 id = "workspaces-ui: a new session is in no workspace though a workspace is open"
 file = 'plugins/workspaces-ui/src/new-session.ts'
-find = 'found?.workspace.id ?? null'
-replace = 'null'
+find = 'drafts.begin(session, found?.workspace.id ?? null)'
+replace = 'drafts.begin(session, null)'
 catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "reuses the blank draft of a session in use, with or without a workspace, and starts another beside one that has text, in the first workspace when its own is none" }
 
 [[mutant]]
@@ -999,3 +999,31 @@ file = 'plugins/workspaces-ui/src/new-session.ts'
 find = 'if (failed) yield* Members.invalidate({}).pipe(Effect.provideContext(members));'
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "keeps the last list when the workspaces fail later, and leaves the draft without a workspace only when none was ever listed" }
+
+[[mutant]]
+id = "workspaces-ui: a blank draft without a workspace stays without one after a workspace exists"
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'if (Option.isSome(answered) && workspace !== draft.start.workspace)'
+replace = 'if (draft.start.workspace !== null && workspace !== draft.start.workspace)'
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "gives the blank draft in use without a workspace the first one once a workspace exists, as it is Undone after it was archived" }
+
+[[mutant]]
+id = "workspaces-ui: a blank draft stays in a workspace that is gone"
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'if (Option.isSome(answered) && workspace !== draft.start.workspace)'
+replace = 'if (Option.isSome(answered) && workspace !== null && workspace !== draft.start.workspace)'
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "takes the blank draft in use out of a workspace that is gone, into the first one, or into none" }
+
+[[mutant]]
+id = "workspaces-ui: a blank draft loses its workspace while the list is unknown"
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'if (Option.isSome(answered) && workspace !== draft.start.workspace)'
+replace = 'if (workspace !== draft.start.workspace)'
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "keeps the last list when the workspaces fail later, and leaves the draft without a workspace only when none was ever listed" }
+
+[[mutant]]
+id = "workspaces-ui: the tree goes on showing the last list when the workspaces fail"
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = 'AsyncResult.isFailure(result)'
+replace = 'false'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "shows the tree as unloadable when the workspaces fail after a list, and goes on showing the list while pico is only away" }

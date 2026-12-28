@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { click, pressEnter, sessionId, settled } from "@usepico/composer-ui/testing";
 import { InputId } from "@usepico/loop/api";
-import { DraftMessageState } from "@usepico/ui/client";
+import { type Draft, DraftMessageState } from "@usepico/ui/client";
 import { unsent } from "../test/composer.ts";
 import { fable, newDraft, p, picoWith } from "../test/pico.ts";
 
@@ -15,9 +15,9 @@ const withoutWorkspace = (text: string, model: typeof fable | null = fable) => {
   return { ...draft, start: { workspace: null, model } };
 };
 
-const chooses = (draft: ReturnType<typeof withoutWorkspace>) => ({
+const chooses = (draft: Draft): Draft => ({
   ...draft,
-  start: { ...draft.start, workspace: p },
+  start: draft.start === null ? null : { ...draft.start, workspace: p },
 });
 
 describe("a draft without a workspace", () => {

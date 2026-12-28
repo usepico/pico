@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
-import { Composer } from "@usepico/composer-ui/api";
+import { Composer, ComposerEvent } from "@usepico/composer-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
 
 // A line in place of the message field; the rows keep the look their owner gives them.
@@ -9,6 +9,7 @@ const ReadOnly = Html.component({
   props: Composer.props,
   model: Schema.Struct({}),
   message: Schema.Never,
+  events: ComposerEvent,
 }).make({
   init: () => ({}),
   update: ($) => $.model,

@@ -744,22 +744,22 @@ replace = '1,'
 catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harness = 'vitest-large', title = 'restart with a pico.toml that a start fails on is refused before anything stops: exit 78 with the file and the problem, pico keeps its daemon and answers, and a restart after the fix brings a new daemon' }
 
 [[mutant]]
-id = 'runtime: restart checks the plugins of the running release when another version is staged'
+id = 'runtime: restart leaves out the staged version'
 file = 'packages/runtime/src/lifecycle/config.ts'
-find = 'staged === undefined || staged === status.current'
-replace = 'true'
+find = '[status.current, status.staged?.version]'
+replace = '[status.current]'
 catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'restart during a trial checks the plugins of the staged version and of the current one, so a bad enabled of a plugin only one of them has is refused' }
 
 [[mutant]]
-id = 'runtime: restart leaves out the current release when another version is staged'
+id = 'runtime: restart leaves out the current version during a trial'
 file = 'packages/runtime/src/lifecycle/config.ts'
-find = ': [release, path.join(target.home, "versions", staged)];'
-replace = ': [path.join(target.home, "versions", staged)];'
-catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'restart during a trial checks the plugins of the staged version and of the current one, so a bad enabled of a plugin only one of them has is refused' }
+find = '[status.current, status.staged?.version]'
+replace = '[status.staged?.version]'
+catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'during a trial, restart and update check the plugins of the current version, not of the release that runs the command, so a bad enabled for a plugin only the current version has is refused' }
 
 [[mutant]]
-id = 'runtime: an update leaves out the current release'
+id = 'runtime: an update leaves out the current version'
 file = 'packages/runtime/src/lifecycle/config.ts'
-find = ': [release, options.staged];'
+find = ': [...(current === undefined ? [] : [current]), options.staged];'
 replace = ': [options.staged];'
-catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'with a bad enabled for a plugin only the current version has, is refused too, since the launcher rolls back to the current version when the trial fails' }
+catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'during a trial, restart and update check the plugins of the current version, not of the release that runs the command, so a bad enabled for a plugin only the current version has is refused' }

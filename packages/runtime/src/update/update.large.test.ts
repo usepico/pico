@@ -165,6 +165,38 @@ describe("pico update --checkout", () => {
   );
 
   it.live(
+    "during a trial, restart and update check the plugins of the current version, not of the release that runs the command, so a bad enabled for a plugin only the current version has is refused",
+    () =>
+      Effect.gen(function* () {
+        const { home, run, status, checkout, update } = yield* updating(built);
+        yield* writeFile(
+          `${home}/versions/dev/plugins/gone/package.json`,
+          '{"name":"@acme/gone","exports":{".":"./index.ts"}}',
+        );
+        yield* willBuild(checkout, { version: "v1" });
+        expect((yield* run(["start"])).code).toBe(0);
+        expect((yield* update).code).toBe(0);
+        const trial = status();
+        expect(trial).toMatchObject({ current: "dev", running: "v1" });
+        const file = `${home}/user/pico.toml`;
+        yield* writeFile(file, '[plugins."@acme/gone"]\nenabled = "true"\n');
+        const message = `pico: ${file}: [plugins."@acme/gone"]: enabled: invalid type: "true", expected a boolean\n`;
+
+        const restart = yield* run(["restart"]);
+        expect(restart.code).toBe(78);
+        expect(restart.stderr).toContain(message);
+        expect(status()).toEqual(trial);
+
+        yield* willBuild(checkout, { version: "v2" });
+        const again = yield* update;
+        expect(again.code).toBe(78);
+        expect(again.stderr).toContain(message);
+        expect(status()).toEqual(trial);
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.live(
     "when pico is not running, says it is already at the current version, else stages the build and starts nothing, says which staged version runs next when the build is the current one, and the next start runs the staged one; a relative --checkout is the working directory's",
     () =>
       Effect.gen(function* () {

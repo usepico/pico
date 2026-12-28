@@ -194,13 +194,10 @@ export const layer = (options: {
               // Before any pico/kernel/started handler, which may resume runs, and whatever a
               // start-check handler answered.
               const found = yield* mustStart.problems(plan);
-              if (step._tag === "Refused") {
-                if (options.refuseStart !== undefined)
-                  yield* options.refuseStart([...step.problems, ...found]);
-              } else if (found.length > 0) {
-                if (options.refuseStart !== undefined) yield* options.refuseStart(found);
-                return yield* Effect.die(new Kernel.StartRefused({ problems: found }));
-              }
+              const problems = step._tag === "Refused" ? [...step.problems, ...found] : found;
+              if (problems.length === 0) return;
+              if (options.refuseStart !== undefined) yield* options.refuseStart(problems);
+              return yield* Effect.die(new Kernel.StartRefused({ problems }));
             }),
         }),
       );

@@ -569,8 +569,8 @@ catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-
 [[mutant]]
 id = 'daemon: a start goes on without pico/profiles'
 file = 'packages/host/src/layer.ts'
-find = '} else if (found.length > 0) {'
-replace = '} else if (false) {'
+find = 'if (problems.length === 0) return;'
+replace = 'return;'
 catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = 'vitest-large', title = 'does not run when pico/profiles is on but its setup fails, also with a user plugin installed or @usepico/daemon turned off: pico start exits 79 and names pico/profiles and the reason, the launcher gives up after one restricted start and no daemon is left' }
 
 [[mutant]]

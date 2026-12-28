@@ -239,8 +239,8 @@ catcher = { test = 'packages/host/src/page.test.ts', title = "holds the page hal
 [[mutant]]
 id = 'host: a refused start is not handed to refuseStart'
 file = 'packages/host/src/layer.ts'
-find = 'if (step._tag === "Refused") {'
-replace = 'if (false) {'
+find = 'step._tag === "Refused" ? [...step.problems, ...found] : found;'
+replace = 'found;'
 catcher = { test = 'packages/host/src/boot.test.ts', title = 'hands the problems of a refused start to refuseStart before the plugins are cleaned up, also when the plugin named @usepico/daemon is turned off in pico.toml' }
 
 [[mutant]]
@@ -729,8 +729,8 @@ catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is not refus
 [[mutant]]
 id = 'host: a start goes on when a start-check handler answers no problems after pico/profiles failed'
 file = 'packages/host/src/layer.ts'
-find = '} else if (found.length > 0) {'
-replace = '} else if (false) {'
+find = 'if (problems.length === 0) return;'
+replace = 'return;'
 catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused before any started handler runs, though a start-check handler answers no problems' }
 
 [[mutant]]
@@ -748,10 +748,10 @@ replace = 'const state = yield* Ref.get(setup);'
 catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused for the setup time limit, not for the failure it ends with after the kernel gave up on it' }
 
 [[mutant]]
-id = 'host: a start is refused with the problems of a refused start only'
+id = 'host: a refused start names the problems of a refused start only'
 file = 'packages/host/src/layer.ts'
-find = 'yield* options.refuseStart([...step.problems, ...found]);'
-replace = 'yield* options.refuseStart(step.problems);'
+find = '[...step.problems, ...found]'
+replace = 'step.problems'
 catcher = { test = 'packages/host/src/must-start.test.ts', title = 'names pico/profiles beside the problems a start-check handler found' }
 
 [[mutant]]

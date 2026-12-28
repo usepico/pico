@@ -1,7 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import type * as Host from "@usepico/host";
+import * as Kernel from "@usepico/kernel";
 import { Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { booted, fixture, tempHome, writeToml } from "../test/host.ts";
 
@@ -25,7 +27,10 @@ const start = (
           Effect.sync(() => refused.push(...problems.map(({ message }) => message))),
       }),
     );
-    return { started: Exit.isSuccess(exit), refused };
+    const failed = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined;
+    const failure =
+      failed instanceof Kernel.StartRefused ? failed.problems.map(({ message }) => message) : [];
+    return { started: Exit.isSuccess(exit), refused, failure };
   }).pipe(Effect.scoped);
 
 // A plugin that answers no problems in start-check and reacts to started, which a refusal must outlast.
@@ -101,10 +106,14 @@ describe("a start without pico/profiles", () => {
             ).pipe(Effect.as({})),
         }),
       };
-      const { started, refused } = yield* start("plugin-profiles-fails", "", {}, [refuser]);
-      expect({ started, refused }).toStrictEqual({
+      const { started, refused, failure } = yield* start("plugin-profiles-fails", "", {}, [
+        refuser,
+      ]);
+      const both = ["refuser is wrong", refusal("its setup failed: database is locked")];
+      expect({ started, refused, failure }).toStrictEqual({
         started: false,
-        refused: ["refuser is wrong", refusal("its setup failed: database is locked")],
+        refused: both,
+        failure: both,
       });
     }),
   );
@@ -129,6 +138,7 @@ describe("a start without pico/profiles", () => {
       expect(yield* start("plugin-profiles-ok", "", {}, [bystander(ran)])).toStrictEqual({
         started: true,
         refused: [],
+        failure: [],
       });
       expect(ran).toStrictEqual(["started"]);
     }),
@@ -140,10 +150,25 @@ describe("a start without pico/profiles", () => {
       expect(yield* start("plugin-profiles-fails", toml)).toStrictEqual({
         started: true,
         refused: [],
+        failure: [],
       });
       expect(yield* start("plugin-profiles-import-fails", toml)).toStrictEqual({
         started: true,
         refused: [],
+        failure: [],
+      });
+    }),
+  );
+
+  it.live("is refused for a module that does not load, also while @usepico/tools is off", () =>
+    Effect.gen(function* () {
+      const { started, refused } = yield* start(
+        "plugin-profiles-import-fails",
+        '[plugins."@usepico/tools"]\nenabled = false\n',
+      );
+      expect({ started, refused }).toStrictEqual({
+        started: false,
+        refused: [refusal("its module failed to load: cannot load")],
       });
     }),
   );
@@ -155,7 +180,7 @@ describe("a start without pico/profiles", () => {
         const toml = '[plugins."@acme/plugin-quiet"]\nenabled = false\n';
         expect(
           yield* start("plugin-profiles-needs-quiet", toml, { quiet: fixture("plugin-quiet") }),
-        ).toStrictEqual({ started: true, refused: [] });
+        ).toStrictEqual({ started: true, refused: [], failure: [] });
       }),
   );
 });

@@ -27,6 +27,8 @@ const readsKey = Schema.is(Schema.Struct({ key: Schema.String }));
 
 const unchecked = "could not be checked, so it was not saved";
 
+export { type Keychain, keychainOver } from "./keychain.ts";
+
 export const makeSettings = (keychain: Keychain) =>
   Plugin.define(SettingsApi, {
     requires: [KernelApi],
@@ -206,7 +208,9 @@ export const makeSettings = (keychain: Keychain) =>
                   return yield* ActionFailed.failed(
                     "value is empty; to remove the secret, give null",
                   );
-                yield* Effect.mapError(secretStore.write(key, value), ActionFailed.failed);
+                yield* Effect.mapError(secretStore.write(key, value), (message) =>
+                  ActionFailed.failed(message),
+                );
                 return {};
               }),
           },
@@ -215,7 +219,9 @@ export const makeSettings = (keychain: Keychain) =>
               Effect.gen(function* () {
                 if ((yield* declarations.findSecret(key)) === undefined)
                   return yield* ActionFailed.failed(`${key} is not a known secret`);
-                return yield* Effect.mapError(secretStore.read(key), ActionFailed.failed);
+                return yield* Effect.mapError(secretStore.read(key), (message) =>
+                  ActionFailed.failed(message),
+                );
               }),
           },
         };

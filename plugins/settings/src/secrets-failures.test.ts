@@ -6,7 +6,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { untilSleeping } from "@usepico/kernel/testing";
 import { Actions } from "@usepico/kernel-api";
 import { Secret, Setting, SettingsApi } from "@usepico/settings/api";
-import { fakeKeychain } from "../test/fake-keychain.ts";
+import { fakeKeychain } from "@usepico/settings/testing";
 import { declare, owner, run, tempDir, until } from "../test/settings.ts";
 import {
   failureOf,

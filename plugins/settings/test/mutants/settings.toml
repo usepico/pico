@@ -304,3 +304,10 @@ file = 'plugins/settings/src/api.ts'
 find = '(value === null ? null : Redacted.make(value))'
 replace = '(value === null ? null : (value as never))'
 catcher = { test = 'plugins/settings/src/secrets.test.ts', title = "is not set until saved, is read at the time of use, and is gone when removed" }
+
+[[mutant]]
+id = "settings: the in-memory keychain keeps a deleted entry"
+file = 'plugins/settings/src/fake-keychain.ts'
+find = 'entries.delete(`${service}\n${name}`);'
+replace = ''
+catcher = { test = 'plugins/settings/src/secrets.test.ts', title = "is not set until saved, is read at the time of use, and is gone when removed" }

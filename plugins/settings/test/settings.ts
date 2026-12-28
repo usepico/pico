@@ -5,8 +5,8 @@ import { Action, Plugin } from "@usepico/kernel-api";
 import { makeSettings } from "@usepico/settings";
 import { Setting, SettingsApi } from "@usepico/settings/api";
 import { seedSettings } from "@usepico/settings/testing";
-import type { Keychain } from "../src/keychain.ts";
-import { fakeKeychain } from "./fake-keychain.ts";
+import type { Keychain } from "@usepico/settings";
+import { fakeKeychain } from "@usepico/settings/testing";
 
 export { tempDir } from "@usepico/kernel/testing";
 

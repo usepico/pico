@@ -8,7 +8,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Schema from "effect/Schema";
 import type { Keychain } from "./keychain.ts";
 
-export const keychainTimeout = Duration.seconds(10);
+const keychainTimeout = Duration.seconds(10);
 
 const HomeId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/));
 
@@ -141,5 +141,3 @@ export const openSecretStore = (data: string, keychain: Keychain) =>
         }),
     };
   });
-
-export type SecretStore = Effect.Success<ReturnType<typeof openSecretStore>>;

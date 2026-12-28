@@ -83,7 +83,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const isSet = row.locator('[data-secret-state="set"]');
         const notSet = row.locator('[data-secret-state="not-set"]');
         const field = page.locator(`[data-field="secret:${key}"]`);
-        const say = page.locator("[data-bar] [role=status]");
         const open = (name: string) =>
           promise(() => row.getByRole("button", { name: `${name} Linear API key` }).click());
         const save = promise(() =>
@@ -167,7 +166,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         // 5. Neither value is in the home, the window's storage or its data.
         const stored = yield* promise(() =>
-          page.evaluate(() => JSON.stringify([{ ...sessionStorage }, { ...localStorage }])),
+          page.evaluate(() =>
+            JSON.stringify([Object.entries(sessionStorage), Object.entries(localStorage)]),
+          ),
         );
         for (const value of [typed, second, refused, unsaved]) {
           expect(stored).not.toContain(value);
@@ -177,8 +178,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* readFile(`${home.home}/data/@usepico/settings/keychain-id`)).toMatch(
           /^[0-9a-f]{32}$/,
         );
-        void daemon;
-        void say;
       }).pipe(Effect.scoped),
     240_000,
   );

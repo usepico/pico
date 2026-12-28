@@ -13,7 +13,7 @@ export interface SecretRow {
 // What the person is doing to one secret, held in the page's memory only. A secret without an edit shows as
 // it is. version counts the edits of the typed text, so that an answer can tell whether the text it was sent
 // with is still the text in the field, without the page keeping a second copy of the value.
-export interface SecretEdit {
+interface SecretEdit {
   readonly typing: boolean;
   readonly text: string;
   readonly busy: boolean;

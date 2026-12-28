@@ -3,8 +3,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Actions } from "@usepico/kernel-api";
 import { SettingsApi } from "@usepico/settings/api";
-import { fakeKeychain } from "../test/fake-keychain.ts";
-import { declare, owner, run, tempDir } from "../test/settings.ts";
+import { fakeKeychain } from "@usepico/settings/testing";
+import { run, tempDir } from "../test/settings.ts";
 import {
   LinearApi,
   linearKey,

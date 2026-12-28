@@ -1,4 +1,4 @@
-import type { Keychain } from "../src/keychain.ts";
+import type { Keychain } from "./keychain.ts";
 
 // A keychain in memory that a test can make fail or hold, shared by the homes of one test.
 export interface FakeKeychain extends Keychain {

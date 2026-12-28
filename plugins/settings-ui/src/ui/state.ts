@@ -10,7 +10,7 @@ import { DaemonApi } from "@usepico/daemon/api";
 import { SettingsApi } from "@usepico/settings/api";
 
 export const Rows = SettingsApi.actions.list.output;
-export const SecretRows = SettingsApi.actions.secrets.output;
+const SecretRows = SettingsApi.actions.secrets.output;
 export const Switches = DaemonApi.actions.switches.output;
 export const Statuses = DaemonApi.actions.plugins.output.fields.plugins;
 

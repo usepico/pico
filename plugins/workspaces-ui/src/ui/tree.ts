@@ -9,6 +9,7 @@ import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import { SessionId } from "@usepico/transcript/api";
+import type { Mark } from "@usepico/unread/api";
 import { isMod, Layout } from "@usepico/ui/client";
 import { Conversation, NewWorkspace } from "@usepico/conversation-ui/api";
 import { WorkspaceId } from "@usepico/workspaces/api";
@@ -17,6 +18,7 @@ import { hasWorkspace } from "../new-session.ts";
 import { type DraftNode, type SessionGroup, type SessionNode, treeOf } from "../tree.ts";
 import { BeginIn, Current, Discard, Discarded, New, Restore } from "./commands.ts";
 import { DraftRows, Lists } from "./draft-rows.ts";
+import { Marks } from "./marks.ts";
 import { icon } from "./icons.ts";
 import styles from "./tree.module.css";
 
@@ -72,14 +74,32 @@ const openerOf = (h: H, session: SessionId, title: string, current: boolean) =>
     .attr("title", `${title}\n${session}`)
     .attr("aria-current", current ? "true" : undefined);
 
-const sessionItem = (h: H, { id, title }: SessionNode, current: boolean) =>
-  h.li
-    .key(id)
-    .children(
-      openerOf(h, id, title, current)
-        .class(styles.session)
-        .children(h.span.class(styles.name).children(title)),
-    );
+const markWords: Record<Mark, string> = {
+  "needs you": "Needs you",
+  running: "Running",
+  failed: "Failed",
+  unread: "Unread",
+};
+
+const sessionItem = (h: H, { id, title }: SessionNode, current: boolean, mark: Mark | undefined) =>
+  h.li.key(id).children(
+    openerOf(h, id, title, current)
+      .class(styles.session)
+      .attr("data-mark", mark)
+      .children(
+        mark !== undefined &&
+          mark !== "needs you" &&
+          h.span
+            .class(styles.lead)
+            .attr("aria-hidden", "true")
+            .children(h.span.class(styles[mark])),
+        h.span.class(styles.name).children(title),
+        mark !== undefined && " ",
+        mark === "needs you"
+          ? h.span.class(styles.word).children(markWords[mark])
+          : mark !== undefined && h.span.class(styles.visuallyHidden).children(markWords[mark]),
+      ),
+  );
 
 const draftItem = (h: H, { id, name, sending }: DraftNode, restored: boolean, current: boolean) => {
   const row = openerOf(h, id, name, current)
@@ -108,6 +128,7 @@ const groupSection = (
   { key, name, drafts, sessions }: SessionGroup,
   restored: SessionId | null,
   current: SessionId | null,
+  marks: ReadonlyMap<SessionId, Mark>,
 ) =>
   h.section
     .key(key)
@@ -125,7 +146,9 @@ const groupSection = (
               ...drafts.map((node) =>
                 draftItem(h, node, node.id === restored, node.id === current),
               ),
-              ...sessions.map((node) => sessionItem(h, node, node.id === current)),
+              ...sessions.map((node) =>
+                sessionItem(h, node, node.id === current, marks.get(node.id)),
+              ),
             ),
     );
 
@@ -145,6 +168,7 @@ export const Tree = Html.component({
     lists: { query: Lists, args: () => ({}) },
     drafts: { query: DraftRows, args: () => ({}) },
     current: { query: Current, args: () => ({}) },
+    marks: { query: Marks, args: () => ({}) },
     discarded: {
       query: Discarded,
       args: () => ({}),
@@ -238,6 +262,11 @@ export const Tree = Html.component({
                     group,
                     restored,
                     AsyncResult.getOrElse(h.queries.current, () => null),
+                    new Map(
+                      AsyncResult.getOrElse(h.queries.marks, () => []).map(
+                        ({ session, mark }) => [session, mark] as const,
+                      ),
+                    ),
                   ),
                 ),
               ),

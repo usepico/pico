@@ -551,3 +551,52 @@ replace = '''
       discarded,
 '''
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'marks as current the row of the conversation that a click would replace, and follows the tabs' }
+
+[[mutant]]
+id = 'workspaces-ui: a row carries no mark'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '.attr("data-mark", mark)'
+replace = '.attr("data-mark", undefined)'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws each mark pico/unread gives a listed session, with the mark at the end of the name of the row for a screen reader, and nothing for a session without one' }
+
+[[mutant]]
+id = 'workspaces-ui: the name of a row leaves out its mark'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = ': mark !== undefined && h.span.class(styles.visuallyHidden).children(markWords[mark]),'
+replace = ': false,'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws each mark pico/unread gives a listed session, with the mark at the end of the name of the row for a screen reader, and nothing for a session without one' }
+
+[[mutant]]
+id = 'workspaces-ui: a screen reader reads the shape of a mark'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '.attr("aria-hidden", "true")'
+replace = '.attr("aria-hidden", undefined)'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws each mark pico/unread gives a listed session, with the mark at the end of the name of the row for a screen reader, and nothing for a session without one' }
+
+[[mutant]]
+id = 'workspaces-ui: the tree reads pico/loop/states while pico/unread is on'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = 'daemon.subscribe(UnreadApi.actions.list, {}).pipe('
+replace = 'Stream.merge(daemon.subscribe(LoopApi.actions.states, {}).pipe(Stream.drain), daemon.subscribe(UnreadApi.actions.list, {})).pipe('
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'does not read pico/loop/states while pico/unread is on, and builds the lists once for a change of marks' }
+
+[[mutant]]
+id = 'workspaces-ui: without pico/unread the tree has no marks'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '.pipe(Stream.map(statesAsMarks))'
+replace = '.pipe(Stream.map(() => []))'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'marks the sessions that need the user or run from pico/loop/states, and no session failed or unread' }
+
+[[mutant]]
+id = 'workspaces-ui: a session that runs and asks shows as running'
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = 'needsUser ? "needs you" : running ? "running" : null'
+replace = 'running ? "running" : needsUser ? "needs you" : null'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'marks the sessions that need the user or run from pico/loop/states, and no session failed or unread' }
+
+[[mutant]]
+id = 'workspaces-ui: the marks of the tree share the query of the lists'
+file = 'plugins/workspaces-ui/src/ui/marks.ts'
+find = '"pico/workspaces-ui/Marks"'
+replace = '"pico/workspaces-ui/Lists"'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws each mark pico/unread gives a listed session, with the mark at the end of the name of the row for a screen reader, and nothing for a session without one' }

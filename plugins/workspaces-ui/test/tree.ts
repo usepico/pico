@@ -25,12 +25,20 @@ import {
 } from "@usepico/ui/client";
 import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
 import { SessionTree } from "@usepico/workspaces-ui/api";
+import type { Mark } from "@usepico/unread/api";
 import workspacesUi from "@usepico/workspaces-ui/ui";
 import { Workspace } from "@usepico/workspaces/api";
 import type { Element as DomElement, Window } from "happy-dom";
 
 type Pair = { readonly parent: SessionId; readonly child: SessionId };
 type Listed = { readonly session: SessionId; readonly title: string | null };
+
+type Marked = { readonly session: SessionId; readonly mark: Mark; readonly readThrough: number };
+type State = {
+  readonly session: SessionId;
+  readonly running: boolean;
+  readonly needsUser: boolean;
+};
 
 type Opened = Parameters<typeof Layout.make>[0];
 export const sessionId = (n: number) => SessionId.make(`01KDVDNA006WS0A7AS7VS1T4T${n}`);
@@ -71,6 +79,10 @@ export const daemonDouble = Effect.gen(function* () {
   const titles = yield* SubscriptionRef.make<ReadonlyArray<Listed>>([]);
   const titlesFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
   const sessions = yield* SubscriptionRef.make<ReadonlyArray<SessionId>>([]);
+  const unread = yield* SubscriptionRef.make<ReadonlyArray<Marked>>([]);
+  const unreadFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
+  const states = yield* SubscriptionRef.make<ReadonlyArray<State>>([]);
+  const subscribed: Array<string> = [];
   const opened: Array<Opened> = [];
   const shown = yield* SubscriptionRef.make<ShownTabs>({ near: [], others: [] });
   const drafts = yield* Layer.build(memoryDrafts());
@@ -111,6 +123,16 @@ export const daemonDouble = Effect.gen(function* () {
             failure === null ? SubscriptionRef.changes(titles) : Stream.fail(failure),
           ),
         );
+      case "pico/unread/list":
+        return SubscriptionRef.changes(unreadFailure).pipe(
+          Stream.switchMap((failure) =>
+            failure === null ? SubscriptionRef.changes(unread) : Stream.fail(failure),
+          ),
+        );
+      case "pico/loop/states":
+        return SubscriptionRef.changes(states).pipe(
+          Stream.map((rows) => rows.map((row) => ({ ...row, archived: false, end: null }))),
+        );
       case "pico/transcript/sessions":
         return SubscriptionRef.changes(sessions).pipe(
           Stream.map((ids) => ids.map((id) => ({ id, cwd: "/work" }))),
@@ -124,7 +146,10 @@ export const daemonDouble = Effect.gen(function* () {
     Daemon.of({
       call: (() => Effect.die("the double answers no call")) as never,
       subscribe: ((action: { readonly name: string }, input: Record<string, unknown>) =>
-        changes(action.name, input)) as never,
+        Stream.suspend(() => {
+          subscribed.push(action.name);
+          return changes(action.name, input);
+        })) as never,
     }),
   );
   const layout = Layout.toLayer((args) => Effect.sync(() => void opened.push(args)));
@@ -164,7 +189,14 @@ export const daemonDouble = Effect.gen(function* () {
       tabs: (near: ReadonlyArray<ShownTab>, others: ReadonlyArray<ShownTab> = []) =>
         SubscriptionRef.set(shown, { near, others }),
       deleted: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(deleted, new Set(ids)),
+      // The rows pico/unread/list streams, and what its subscription fails with, or null while it does not.
+      unread: (rows: ReadonlyArray<Marked>) => SubscriptionRef.set(unread, rows),
+      unreadFailure: (failure: DaemonFailed | null) => SubscriptionRef.set(unreadFailure, failure),
+      // The states pico/loop/states streams.
+      states: (rows: ReadonlyArray<State>) => SubscriptionRef.set(states, rows),
     },
+    // The name of each action the tree subscribed to, in order.
+    subscribed,
     opened,
     drafts: Context.get(drafts, Drafts),
     // The openers the plugin offers now.
@@ -287,3 +319,11 @@ export const platform = (name: string) =>
     ),
     () => Effect.sync(() => Reflect.deleteProperty(navigator, "platform")),
   );
+
+// Each session row's text, as a screen reader gets it from the button, and the mark it draws.
+export const marksOf = (element: DomElement) =>
+  [...element.querySelectorAll("nav li > button")].map((button) => ({
+    name: button.textContent,
+    mark: button.getAttribute("data-mark"),
+    drawn: button.querySelector("[aria-hidden]") !== null,
+  }));

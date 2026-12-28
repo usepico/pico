@@ -5,6 +5,7 @@ import {
   click,
   daemonDouble,
   labelsSeen,
+  marksOf,
   platform,
   send,
   sessionId,
@@ -328,4 +329,157 @@ describe("the session tree while no plugin gives titles", () => {
       expect([...seen].filter((label) => label.startsWith("Session"))).toStrictEqual([]);
     }).pipe(Effect.scoped),
   );
+});
+
+describe("the marks of the session tree", () => {
+  const read = 0;
+  const marked = Effect.gen(function* () {
+    const daemon = yield* daemonDouble;
+    const demo = workspace(1, "demo");
+    const site = workspace(2, "site");
+    yield* daemon.set.workspaces([demo, site]);
+    yield* daemon.set.members(demo.id, [s1, s2, s3]);
+    yield* daemon.set.members(site.id, [s4, s5, s6]);
+    yield* daemon.set.titles([s1, s2, s3, s4, s5, s6].map(titled));
+    yield* daemon.set.unread([
+      { session: s1, mark: "needs you", readThrough: read },
+      { session: s2, mark: "running", readThrough: read },
+      { session: s3, mark: "failed", readThrough: read },
+      { session: s4, mark: "unread", readThrough: read },
+    ]);
+    return daemon;
+  });
+
+  it.effect(
+    "draws each mark pico/unread gives a listed session, with the mark at the end of the name of the row for a screen reader, and nothing for a session without one",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* marked;
+        const element = yield* show(daemon.layer);
+        yield* settled(() => marksOf(element).some(({ mark }) => mark !== null));
+        expect(marksOf(element)).toStrictEqual([
+          { name: "Title 1 Needs you", mark: "needs you", drawn: false },
+          { name: "Title 2 Running", mark: "running", drawn: true },
+          { name: "Title 3 Failed", mark: "failed", drawn: true },
+          { name: "Title 4 Unread", mark: "unread", drawn: true },
+          { name: "Title 5", mark: null, drawn: false },
+          { name: "Title 6", mark: null, drawn: false },
+        ]);
+        expect(element.querySelector("li > button > span:last-child")?.textContent).toBe(
+          "Needs you",
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "takes a mark away when pico/unread stops giving it, and gives a session a mark it had none of",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* marked;
+        const element = yield* show(daemon.layer);
+        yield* settled(() => marksOf(element)[3]?.mark === "unread");
+        yield* daemon.set.unread([
+          { session: s5, mark: "failed", readThrough: read },
+          { session: s2, mark: "unread", readThrough: read },
+        ]);
+        yield* settled(() => marksOf(element)[4]?.mark === "failed");
+        expect(marksOf(element).map(({ mark }) => mark)).toStrictEqual([
+          null,
+          "unread",
+          null,
+          null,
+          "failed",
+          null,
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("gives no mark to a session the tree does not list", () =>
+    Effect.gen(function* () {
+      const daemon = yield* marked;
+      yield* daemon.set.children([{ parent: s5, child: s6 }]);
+      yield* daemon.set.unread([
+        { session: s6, mark: "unread", readThrough: read },
+        { session: s7, mark: "failed", readThrough: read },
+      ]);
+      const element = yield* show(daemon.layer);
+      yield* settled(() => marksOf(element).length > 0);
+      yield* settled(() => false, 20);
+      expect(marksOf(element).map(({ mark }) => mark)).toStrictEqual([
+        null,
+        null,
+        null,
+        null,
+        null,
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "does not read pico/loop/states while pico/unread is on, and builds the lists once for a change of marks",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* marked;
+        const element = yield* show(daemon.layer);
+        yield* settled(() => marksOf(element)[3]?.mark === "unread");
+        const before = [...daemon.subscribed];
+        yield* daemon.set.unread([{ session: s5, mark: "unread", readThrough: read }]);
+        yield* settled(() => marksOf(element)[4]?.mark === "unread");
+        expect(daemon.subscribed).toStrictEqual(before);
+        expect(before).not.toContain("pico/loop/states");
+      }).pipe(Effect.scoped),
+  );
+
+  describe("with pico/unread off", () => {
+    const off = { _tag: "Failed", message: "no such action", invalid: true } as const;
+
+    it.effect(
+      "marks the sessions that need the user or run from pico/loop/states, and no session failed or unread",
+      () =>
+        Effect.gen(function* () {
+          const daemon = yield* marked;
+          yield* daemon.set.unreadFailure(off);
+          yield* daemon.set.states([
+            { session: s1, running: false, needsUser: true },
+            { session: s2, running: true, needsUser: false },
+            { session: s3, running: false, needsUser: false },
+            { session: s4, running: true, needsUser: true },
+          ]);
+          const element = yield* show(daemon.layer);
+          yield* settled(() => marksOf(element).some(({ mark }) => mark !== null));
+          expect(marksOf(element).map(({ mark }) => mark)).toStrictEqual([
+            "needs you",
+            "running",
+            null,
+            "needs you",
+            null,
+            null,
+          ]);
+        }).pipe(Effect.scoped),
+    );
+
+    it.effect(
+      "still lists the sessions, with no alert, when the marks fail for another reason",
+      () =>
+        Effect.gen(function* () {
+          const daemon = yield* marked;
+          yield* daemon.set.unreadFailure({
+            _tag: "Failed",
+            message: "interrupted",
+            mayHaveRun: true,
+          });
+          const element = yield* show(daemon.layer);
+          yield* settled(() => marksOf(element).length > 0);
+          expect(element.querySelector('[role="alert"]')).toBeNull();
+          expect(marksOf(element).map(({ mark }) => mark)).toStrictEqual([
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+          ]);
+        }).pipe(Effect.scoped),
+    );
+  });
 });

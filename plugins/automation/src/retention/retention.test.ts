@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { logged } from "../../test/logged.ts";
+import { always } from "../../test/acme.ts";
 import { type Client, idAt, nth, type PicoOptions, world } from "../../test/pico.ts";
 
 const minute = 60_000;
@@ -417,7 +418,7 @@ describe("the id of a deleted execution", () => {
 
 describe("a cron automation", () => {
   const monthly = { expression: "0 3 1 * *", payload: () => ({ repo: "a" }) };
-  const options = { crons: [monthly], retentionDays: 7 };
+  const options = { crons: always(monthly), retentionDays: 7 };
 
   it.effect(
     "does not run again for a due time whose run was deleted, and runs at the next one",

@@ -12,12 +12,19 @@ import {
   type Step,
   type Summary,
 } from "../api.ts";
-import type { Doing, Ref, Running } from "../shapes.ts";
+import type { Doing, Overview, Ref, Running } from "../shapes.ts";
 import { live, watched } from "./live.ts";
 import type { Atomically } from "../store.ts";
 import { keys } from "./wake.ts";
 
 export type AsText<A, K extends keyof A> = Omit<A, K> & { readonly [Key in K]: string };
+
+// What the crons of an automation are now, given the user's choice, which is undefined when there is none.
+export type Schedule = (
+  automation: string,
+  chosen: boolean | undefined,
+  now: number,
+) => Pick<Overview, "crons" | "cronsOn" | "next">;
 
 export const decoded = (text: string): Schema.Json => JSON.parse(text);
 
@@ -98,10 +105,7 @@ export const viewStore = (
       ORDER BY rowid DESC LIMIT ${listLimit}
     `);
 
-  const overview = (
-    automations: ReadonlyArray<string>,
-    nextDue: (automation: string, now: number) => number | null,
-  ) =>
+  const overview = (automations: ReadonlyArray<string>, schedule: Schedule) =>
     Effect.flatMap(Clock.currentTimeMillis, (now) =>
       atomically(
         Effect.gen(function* () {
@@ -118,6 +122,11 @@ export const viewStore = (
           WHERE e.status = 'running' AND s.execution = e.id AND s.status = 'running'
           ORDER BY s.rowid
         `;
+          const chosen = new Map(
+            (yield* sql<{ automation: string; chosen: number }>`
+              SELECT automation, chosen FROM crons WHERE chosen IS NOT NULL
+            `).map((row) => [row.automation, row.chosen === 1]),
+          );
           const slotOf = new Map(waiting.map((slot) => [slot.execution, slot]));
           const stepOf = new Map(steps.map((step) => [step.execution, step]));
           const childOf = new Map<string, Summary>();
@@ -149,7 +158,7 @@ export const viewStore = (
             `,
               ([last = null]) => ({
                 automation,
-                next: nextDue(automation, now),
+                ...schedule(automation, chosen.get(automation), now),
                 running: running
                   .filter((each) => each.automation === automation)
                   .map((each): Running => ({ ...each, doing: doing(each) })),
@@ -174,15 +183,9 @@ export const viewStore = (
         ],
         list(automation),
       ),
-    watchOverview: (
-      automations: ReadonlyArray<string>,
-      nextDue: (automation: string, now: number) => number | null,
-    ) =>
-      watched(
-        ends,
-        () => [keys.executions, keys.activity, keys.due],
-        overview(automations, nextDue),
-      ),
+    watchOverview: (automations: ReadonlyArray<string>, schedule: Schedule) =>
+      watched(ends, () => [keys.executions, keys.activity, keys.due], overview(automations, schedule)),
+    dueChanges: <A>(read: Effect.Effect<A>) => ends.stream([keys.due], read),
     follow: (id: string) =>
       watched(
         ends,

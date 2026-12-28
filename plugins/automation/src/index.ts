@@ -11,7 +11,7 @@ import * as Stream from "effect/Stream";
 import { Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { Setting, SettingsApi } from "@usepico/settings/api";
 import { AutomationApi, defaultRetentionDays, logLimit } from "./api.ts";
-import { nextDue, runCrons, wakeAtDue } from "./crons.ts";
+import { type CronsLoop, openCrons } from "./crons.ts";
 import { labelOf } from "./label/label.ts";
 import { type Engine, openEngine } from "./engine.ts";
 import type { Registration } from "./registration.ts";
@@ -23,6 +23,7 @@ import { openStore } from "./store.ts";
 interface Running {
   readonly registrations: ReadonlyMap<string, Registration>;
   readonly engine: Engine;
+  readonly crons: CronsLoop;
 }
 
 const groupsSetting = {
@@ -86,10 +87,10 @@ export const automation = Plugin.define(AutomationApi, {
         yield* Stream.runForEach(yield* Setting.changes(retentionDaysSetting), (changed) =>
           Ref.set(days, changed),
         ).pipe(Effect.forkIn(scope));
-        const timed = [...registrations.values()].filter(({ crons }) => crons.length > 0);
-        if (timed.length > 0) yield* Effect.forkIn(runCrons(store, engine, timed), scope);
+        const crons = yield* openCrons(store, engine, registrations);
+        if (crons.timed) yield* Effect.forkIn(crons.run, scope, { startImmediately: true });
         yield* Effect.forkIn(runRetention(store, engine, Ref.get(days)), scope);
-        return { registrations, engine };
+        return { registrations, engine, crons };
       }).pipe(
         Effect.tapCause((cause) => Effect.logError("pico/automation could not start", cause)),
         Effect.orDie,
@@ -102,14 +103,30 @@ export const automation = Plugin.define(AutomationApi, {
       return {
         automations: {
           run: () =>
-            Effect.map(Deferred.await(running), (pico) =>
-              [...(pico?.registrations.values() ?? [])].map(({ workflow, description, crons }) => ({
-                name: workflow._tag,
-                description,
-                payload: jsonSchema(workflow.payloadSchema),
-                crons: crons.map(({ expression }) => expression),
-              })),
-            ),
+            Effect.gen(function* () {
+              const pico = yield* Deferred.await(running);
+              const now = yield* Clock.currentTimeMillis;
+              const chosen = yield* store.chosen;
+              return [...(pico?.registrations.values() ?? [])].map(({ workflow, description }) => {
+                const { crons, cronsOn } = pico?.crons.schedule(workflow._tag, chosen.get(workflow._tag), now) ?? {};
+                return {
+                  name: workflow._tag,
+                  description,
+                  payload: jsonSchema(workflow.payloadSchema),
+                  crons: crons ?? null,
+                  cronsOn: cronsOn ?? true,
+                };
+              });
+            }),
+        },
+        "set-crons": {
+          run: ({ automation: name, on }) =>
+            Effect.gen(function* () {
+              const pico = yield* Deferred.await(running);
+              return (yield* pico?.crons.setCrons(name, on) ?? Effect.succeed(false))
+                ? ({ _tag: "Saved" } as const)
+                : ({ _tag: "NoAutomation" } as const);
+            }),
         },
         start: {
           run: ({ id, automation: name, payload }) =>
@@ -152,15 +169,12 @@ export const automation = Plugin.define(AutomationApi, {
             Effect.gen(function* () {
               const pico = yield* Deferred.await(running);
               if (pico === undefined) return Stream.concat(Stream.succeed([]), Stream.never);
-              const timed = [...pico.registrations.values()].filter(
-                ({ crons }) => crons.length > 0,
-              );
               return Stream.unwrap(
                 Effect.as(
-                  Effect.forkScoped(wakeAtDue(timed, store.due)),
-                  store.watchOverview([...pico.registrations.keys()], (name, now) =>
-                    nextDue(pico.registrations.get(name)?.crons ?? [], now),
-                  ),
+                  pico.crons.timed
+                    ? Effect.forkScoped(pico.crons.wakeAtDue(store.due))
+                    : Effect.void,
+                  store.watchOverview([...pico.registrations.keys()], pico.crons.schedule),
                 ),
               );
             }),

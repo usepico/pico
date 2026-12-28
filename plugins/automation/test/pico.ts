@@ -27,6 +27,7 @@ import { settings } from "@usepico/settings";
 import { seedSettings } from "@usepico/settings/testing";
 import { AutomationApi, type Execution } from "@usepico/automation/api";
 import { ci, type CiOptions, tests } from "./acme.ts";
+import { scheduled } from "./scheduled.ts";
 import { handClock } from "./hand-clock.ts";
 
 export type Call = (action: string, input: Schema.Json) => Effect.Effect<Outcome>;
@@ -78,7 +79,9 @@ export const idAt = (at: number, n: number) => {
 export const nth = (n: number) => idAt(newYear, n);
 
 export interface PicoOptions extends CiOptions {
-  readonly off?: ReadonlyArray<"tests" | "ci">;
+  readonly off?: ReadonlyArray<"tests" | "ci" | "scheduled">;
+  // Adds acme/scheduled, whose crons come from its settings.
+  readonly withScheduled?: boolean;
   // The settings of pico/automation.
   readonly groups?: Readonly<Record<string, number>>;
   readonly retentionDays?: number;
@@ -92,6 +95,7 @@ const files = <A, E, R>(use: (fs: FileSystem.FileSystem) => Effect.Effect<A, E, 
   Effect.orDie(Effect.provide(Effect.flatMap(FileSystem.FileSystem, use), BunFileSystem.layer));
 
 const { automations, start, get, list, wait, log, interrupt } = AutomationApi.actions;
+const setCrons = AutomationApi.actions["set-crons"];
 
 // What a test asks pico/automation, over any way to call an action, and what the bodies traced. A
 // wait looks again after each tick.
@@ -115,6 +119,7 @@ export const clientOf = (dir: string, call: Call, tick: Effect.Effect<void>) => 
   return {
     call,
     automations: asked(automations)({}),
+    setCrons: (automation: string, on: boolean) => asked(setCrons)({ automation, on }),
     start: (id: string, automation: string, payload: Schema.Json) =>
       asked(start)({ id, automation, payload }),
     execution,
@@ -210,7 +215,15 @@ type Services = Kernel | Uses<typeof KernelApi.name>;
 
 export const booted = (
   dir: string,
-  { off = [], groups = {}, retentionDays, odd, stuck = 0, ...options }: PicoOptions = {},
+  {
+    off = [],
+    groups = {},
+    retentionDays,
+    odd,
+    stuck = 0,
+    withScheduled = false,
+    ...options
+  }: PicoOptions = {},
   setupsDone: Effect.Effect<void> = Effect.void,
 ) =>
   Effect.gen(function* () {
@@ -248,7 +261,15 @@ export const booted = (
       "pico/automation/groups": groups,
       ...(retentionDays === undefined ? {} : { "pico/automation/retentionDays": retentionDays }),
     });
-    const all = { settings, automation, tests, odd: strange, ci: ci(options), caller };
+    const all = {
+      settings,
+      automation,
+      tests,
+      odd: strange,
+      ci: ci(options),
+      ...(withScheduled ? { scheduled } : {}),
+      caller,
+    };
     const plugins = yield* Effect.forEach(
       Object.entries(all).filter(([name]) => !off.some((each) => each === name)),
       ([name, definition]) =>

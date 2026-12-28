@@ -572,14 +572,32 @@ const labelOfPayload = ({ text, how }: typeof Labelled.payloadSchema.Type) => {
   return how === "number" ? (5 as unknown as string) : text;
 };
 
-export interface CiOptions {
-  readonly crons?: ReadonlyArray<Cron<{ readonly repo: string }>>;
+// The crons of an automation that never change.
+export const always =
+  (...crons: ReadonlyArray<Cron<{ readonly repo: string }>>) =>
+  () =>
+    Effect.succeed(crons);
+
+interface Timing<Payload> {
+  readonly crons?: () => Effect.Effect<ReadonlyArray<Cron<Payload>>, unknown>;
+  readonly cronsOn?: boolean;
+}
+
+const timed = <Payload>({ crons, cronsOn }: Timing<Payload>) => ({
+  ...(crons === undefined ? {} : { crons }),
+  ...(cronsOn === undefined ? {} : { cronsOn }),
+});
+
+export interface CiOptions extends Timing<{ readonly repo: string }> {
+  // The crons of acme/ci/nap and acme/ci/deploy.
+  readonly nap?: Timing<{ readonly seconds: number }>;
+  readonly deploy?: Timing<{ readonly name: string }>;
   readonly twice?: boolean;
   // What acme/ci/queued asks for instead of what is in its payload.
   readonly asks?: { readonly group: string; readonly priority: number };
 }
 
-export const ci = ({ crons = [], twice = false, asks }: CiOptions = {}) =>
+export const ci = ({ nap, deploy, twice = false, asks, ...check }: CiOptions = {}) =>
   Plugin.define(CiApi, {
     requires: [KernelApi, AutomationApi],
     setup: () =>
@@ -590,12 +608,15 @@ export const ci = ({ crons = [], twice = false, asks }: CiOptions = {}) =>
             if (repo === "loud") throw new Error("no label today");
             return `${repo} head`;
           },
-          crons,
+          ...timed(check),
         });
         if (twice)
           yield* Automation.define(Check, () => Effect.die(new Error("the second body")), test);
-        yield* Automation.define(Nap, napBody, test);
-        yield* Automation.define(Deploy, ({ name }) => Effect.fail({ host: name, code: 7 }), test);
+        yield* Automation.define(Nap, napBody, { ...test, ...timed(nap ?? {}) });
+        yield* Automation.define(Deploy, ({ name }) => Effect.fail({ host: name, code: 7 }), {
+          ...test,
+          ...timed(deploy ?? {}),
+        });
         yield* Automation.define(Pair, pairBody, test);
         yield* Automation.define(Fanout, fanoutBody, { ...test, label: ({ name }) => name });
         yield* Automation.define(Loud, loudBody, test);

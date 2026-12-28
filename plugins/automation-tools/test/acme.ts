@@ -99,7 +99,7 @@ export const ci = Plugin.define(Plugin.api("acme/ci", {}), {
     Effect.gen(function* () {
       yield* Automation.define(Check, checkBody, {
         description: "Checks a repo's head and runs its tests.",
-        crons: [{ expression: "0 3 * * *", payload: () => ({ repo: "nightly" }) }],
+        crons: () => Effect.succeed([{ expression: "0 3 * * *", payload: () => ({ repo: "nightly" }) }]),
       });
       yield* Automation.define(Log, ({ text, times }) => Effect.succeed(text.repeat(times)), {
         description: "Answers a long log.",

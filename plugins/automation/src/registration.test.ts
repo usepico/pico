@@ -13,24 +13,6 @@ const withErrors = (options: PicoOptions) =>
   });
 
 describe("a refused registration", () => {
-  it.effect(
-    "whose cron expression does not parse or never comes due is logged by name, and the other automations run",
-    () =>
-      Effect.forEach(["0 25 * * *", "0 3 30 2 *"], (expression) =>
-        Effect.gen(function* () {
-          const { start, ended, errors } = yield* withErrors({
-            crons: [{ expression, payload: () => ({ repo: "pico" }) }],
-          });
-          const refused = yield* start(nth(1), "acme/ci/check", { repo: "pico" });
-          yield* start(nth(2), "acme/tests/run", { sha: "a" });
-          expect(refused).toEqual({ _tag: "NoAutomation" });
-          expect((yield* ended(nth(2))).status).toBe("succeeded");
-          expect(errors).toEqual([expect.stringContaining("acme/ci/check")]);
-          expect(errors[0]).toContain(expression);
-        }).pipe(Effect.scoped),
-      ),
-  );
-
   it.effect("whose workflow is none is dropped, and the other automations run", () =>
     Effect.gen(function* () {
       const { start, ended } = yield* withErrors({
@@ -38,7 +20,7 @@ describe("a refused registration", () => {
           workflow: { _tag: "acme/odd/x", payloadSchema: null },
           run: () => Effect.void,
           description: "For a test.",
-          crons: [],
+          cronsOn: true,
         },
       });
       const refused = yield* start(nth(1), "acme/odd/x", {});
@@ -52,7 +34,7 @@ describe("a refused registration", () => {
     Effect.gen(function* () {
       const bare = Workflow.make("acme/odd/bare", { payload: {}, idempotencyKey: () => "" });
       const { automations } = yield* withErrors({
-        odd: { workflow: bare, run: () => Effect.void, crons: [] },
+        odd: { workflow: bare, run: () => Effect.void, cronsOn: true },
       });
       const names = (yield* automations).map(({ name }) => name);
       expect(names).toContain("acme/ci/check");

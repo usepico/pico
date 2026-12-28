@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
+import { always } from "../../test/acme.ts";
 import { nth, world } from "../../test/pico.ts";
 
 interface Entry {
@@ -144,7 +145,7 @@ describe("pico/automation/overview", () => {
         const { pico, quiet, moveTo, sleeping, waitFor } = yield* world(at(5, 10, 7, 30).getTime());
         const cron = (expression: string) => ({ expression, payload: () => ({ repo: "r" }) });
         const { reader, hold, release, until } = yield* pico({
-          crons: [cron("0 3 * * *"), cron("*/10 * * * *")],
+          crons: always(cron("0 3 * * *"), cron("*/10 * * * *")),
         });
         yield* hold("run-tests");
         yield* quiet;
@@ -188,7 +189,7 @@ describe("pico/automation/overview", () => {
     Effect.gen(function* () {
       const { pico, waitFor } = yield* world(at(5, 2, 59, 30).getTime());
       const cron = (expression: string) => ({ expression, payload: () => ({ repo: "r" }) });
-      const { reader } = yield* pico({ crons: [cron("0 3 * * *"), cron("30 3 * * *")] });
+      const { reader } = yield* pico({ crons: always(cron("0 3 * * *"), cron("30 3 * * *")) });
       const overview = yield* reader("pico/automation/overview", {});
       yield* waitFor(() => overview.items.length > 0);
       expect(of(lists(overview.items).at(-1), "acme/ci/check")?.next).toBe(at(5, 3).getTime());

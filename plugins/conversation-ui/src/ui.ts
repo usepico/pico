@@ -8,6 +8,7 @@ import { choose } from "./ui/new-page.ts";
 import { newWorkspace } from "./ui/new-workspace.ts";
 import { pages } from "./ui/page.ts";
 import { RowListView } from "./ui/row-list.ts";
+import { seen } from "./seen/ui.ts";
 import { rowViews } from "./ui/row-views.ts";
 import { conversationTitle } from "./ui/title.ts";
 import { workspaces } from "./ui/workspaces.ts";
@@ -16,6 +17,7 @@ export default UiPlugin.define(ConversationUi, {
   features: Layer.mergeAll(
     Conversation.toLayer(ConversationView).pipe(
       Layer.provide([pages, restore, choose, workspaces]),
+      Layer.provide(seen),
     ),
     RowList.toLayer(RowListView),
     ...rowViews,

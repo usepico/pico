@@ -25,6 +25,7 @@
     "@usepico/titles": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ui": "workspace:*",
+    "@usepico/unread": "workspace:*",
     "@usepico/workspaces": "workspace:*",
     "effect": "catalog:"
   },

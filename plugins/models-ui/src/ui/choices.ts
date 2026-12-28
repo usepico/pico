@@ -13,8 +13,7 @@ export const isNone = (row: Row): row is None => row === None;
 export const targetOf = (row: Row): Target =>
   isNone(row) ? None : { provider: row.provider, model: row.model };
 
-const sameTarget = (a: Target, b: Target) =>
-  a === None || b === None ? a === b : sameModel(a, b);
+const sameTarget = (a: Target, b: Target) => (a === None || b === None ? a === b : sameModel(a, b));
 
 const matchesQuery = (text: string, query: string) => {
   const words = query.toLowerCase().split(/\s+/u);

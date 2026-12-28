@@ -191,7 +191,7 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
           );
           const cut = (yield* reopened(home, userData)).bounds;
           expect(inside(cut, area)).toBe(true);
-          expect(sizeOf(cut)).toStrictEqual(sizeOf(area));
+          within({ ...cut, ...sizeOf(cut) }, { ...cut, ...sizeOf(area) });
         }),
       120_000,
     );

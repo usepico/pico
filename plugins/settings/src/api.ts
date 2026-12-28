@@ -107,14 +107,14 @@ export const SettingsApi = Plugin.api("pico/settings", {
       timeout: Duration.seconds(30),
       output: Schema.Array(SecretRow),
     }),
-    saveSecret: Action.define({
+    "save-secret": Action.define({
       description:
-        "Set, replace or remove one secret of a plugin that is on, which the person does on the Settings page. value is the new text, kept as it is, or null to remove the secret. An empty value is refused, and so is a key that no plugin that is on declares as a secret. Fails with a message that never holds the value. A failure after the keychain did not answer in time can still have saved the value, so read secrets before you repeat it. The new value is read by the next readSecret, with no restart.",
+        "Set, replace or remove one secret of a plugin that is on, which the person does on the Settings page. value is the new text, kept as it is, or null to remove the secret. An empty value is refused, and so is a key that no plugin that is on declares as a secret. Fails with a message that never holds the value. A failure after the keychain did not answer in time can still have saved the value, so read secrets before you repeat it. The new value is read by the next read-secret, with no restart.",
       timeout: Duration.seconds(30),
       input: Schema.Struct({ key: Key, value: Schema.Json }),
       output: Schema.Struct({}),
     }),
-    readSecret: Action.define({
+    "read-secret": Action.define({
       description:
         "Answer the value of a secret as text, or null while it is not set. Only the plugin that owns the key may call it, and the answer is the plugin's alone to use; any other caller is Denied before the answer says whether the key exists, and so is a client that comes in through pico/server. Fails when the keychain cannot be read, so a failure is not the same as not set. Use Secret.get, which wraps the text in Redacted.",
       timeout: Duration.seconds(15),
@@ -123,7 +123,7 @@ export const SettingsApi = Plugin.api("pico/settings", {
     }),
   },
   hooks: {
-    defineSecret: Hook.define({
+    "define-secret": Hook.define({
       description:
         "Runs for each plugin that is on, to collect its secrets. The value is the list of declarations so far, and a handler returns it with its own added. Use Secret.define, which registers a handler. A declaration whose key does not start with its plugin's name, that a plugin declares twice, or that is also one of its settings is left out with a warning. A handler that fails or runs past its timeout of 10 seconds costs only its own plugin's secrets.",
       value: Schema.Array(DeclaredSecret),
@@ -201,11 +201,11 @@ export interface Secret {
 
 export const Secret = {
   define: (secret: Secret) =>
-    Hooks.on(SettingsApi.hooks.defineSecret, (all) => Effect.succeed([...all, secret]), {
+    Hooks.on(SettingsApi.hooks["define-secret"], (all) => Effect.succeed([...all, secret]), {
       stage: "extend",
     }),
   get: (secret: Secret) =>
-    Actions.call(SettingsApi.actions.readSecret, { key: secret.key }).pipe(
+    Actions.call(SettingsApi.actions["read-secret"], { key: secret.key }).pipe(
       Effect.map((value) => (value === null ? null : Redacted.make(value))),
     ),
 };

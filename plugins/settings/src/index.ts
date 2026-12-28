@@ -34,7 +34,7 @@ const invalid = (message: string) => new ActionFailed({ reason: new Invalid({ me
 const denied = new ActionFailed({
   reason: new Denied({
     message:
-      "pico/settings/readSecret answers only the plugin that owns the secret, and never a client",
+      "pico/settings/read-secret answers only the plugin that owns the secret, and never a client",
   }),
 });
 
@@ -188,7 +188,7 @@ export const makeSettings = (keychain: Keychain) =>
                 );
               }),
           },
-          saveSecret: {
+          "save-secret": {
             run: ({ key, value }) =>
               Effect.gen(function* () {
                 if ((yield* declarations.findSecret(key)) === undefined)
@@ -201,7 +201,7 @@ export const makeSettings = (keychain: Keychain) =>
                 return {};
               }),
           },
-          readSecret: {
+          "read-secret": {
             run: ({ key }, call) =>
               Effect.gen(function* () {
                 if (call.by === "pico/server" || !key.startsWith(`${call.by}/`))

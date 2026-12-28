@@ -82,13 +82,13 @@ const collectSettings = (owner: PluginName) =>
 
 const collectSecrets = (owner: PluginName) =>
   Effect.gen(function* () {
-    const ran = yield* Hooks.run(SettingsApi.hooks.defineSecret, [], { plugins: [owner] }).pipe(
+    const ran = yield* Hooks.run(SettingsApi.hooks["define-secret"], [], { plugins: [owner] }).pipe(
       Effect.timeoutOption(collectionCap),
     );
     const found = new Map<string, DeclaredSecret>();
     if (Option.isNone(ran)) {
       yield* Effect.logWarning(
-        `the secrets of ${owner} are left out: its pico/settings/defineSecret handlers did not return within ${Duration.format(collectionCap)}`,
+        `the secrets of ${owner} are left out: its pico/settings/define-secret handlers did not return within ${Duration.format(collectionCap)}`,
       );
       return found as ReadonlyMap<string, DeclaredSecret>;
     }

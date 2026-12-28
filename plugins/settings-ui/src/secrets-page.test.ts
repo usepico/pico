@@ -181,4 +181,16 @@ describe("a secret on the Settings page", () => {
       expect(page.text()).toContain("No setting matches");
     }).pipe(Effect.scoped),
   );
+
+  it.effect("is cancelled by Escape from its Save button too", () =>
+    Effect.gen(function* () {
+      const pico = withToken();
+      const page = yield* mount(pico);
+      yield* page.click(page.field(`secret:${token.key}:open`));
+      yield* page.type(page.field(`secret:${token.key}`), typed);
+      yield* page.press(page.field(`secret:${token.key}:save`), { key: "Escape" });
+      expect(page.field(`secret:${token.key}`)).toBeUndefined();
+      expect(pico.state.secretSaves).toStrictEqual([]);
+    }).pipe(Effect.scoped),
+  );
 });

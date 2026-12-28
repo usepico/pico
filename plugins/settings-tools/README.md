@@ -6,4 +6,4 @@ Owns: the `settings` tool group.
 
 Rules for other plugins:
 
-- Every setting that `pico/settings` lists is open to the model, with its value. No secret goes in a setting.
+- Every setting that `pico/settings` lists is open to the model, with its value. No secret goes in a setting: a secret is listed with whether it is set, never its value, and no tool changes it.

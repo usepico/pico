@@ -973,3 +973,10 @@ file = 'plugins/settings-ui/src/ui/settings-view.ts'
 find = '''autocomplete: "new-password",'''
 replace = '''autocomplete: "on",'''
 catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "goes from not set to editing to set, and applies at once without counting as a change" }
+
+[[mutant]]
+id = "settings-ui: Escape does not cancel a secret from its buttons"
+file = 'plugins/settings-ui/src/ui/settings-view.ts'
+find = 'pressed === "Escape" && !composing'
+replace = 'pressed === "NumpadEsc" && !composing'
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "is cancelled by Escape from its Save button too" }

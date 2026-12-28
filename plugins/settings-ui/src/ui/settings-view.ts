@@ -115,6 +115,8 @@ const secretRow = (h: Mine, model: SettingsModel, row: SecretRow) => {
   const message = edit?.error ?? row.error;
   const set = row.isSet === true;
   const field = (name: string) => `secret:${key}${name}`;
+  const escapes = ({ key: pressed }: { readonly key: string }) =>
+    pressed === "Escape" ? SettingsMessage.CancelledSecret({ key }) : undefined;
   return h.div
     .key(key)
     .attrs({ "data-setting": key, "data-secret": "" })
@@ -154,14 +156,12 @@ const secretRow = (h: Mine, model: SettingsModel, row: SecretRow) => {
               })
               .value(edit?.text ?? "")
               .on("input", ({ value }) => SettingsMessage.TypedSecret({ key, text: value }))
-              .on("keydown", ({ key: pressed, composing }) =>
-                composing
+              .on("keydown", (press) =>
+                press.composing
                   ? undefined
-                  : pressed === "Enter"
+                  : press.key === "Enter"
                     ? SettingsMessage.PressedSaveSecret({ key })
-                    : pressed === "Escape"
-                      ? SettingsMessage.CancelledSecret({ key })
-                      : undefined,
+                    : escapes(press),
               ),
             h.button
               .class(styles.text)
@@ -171,6 +171,7 @@ const secretRow = (h: Mine, model: SettingsModel, row: SecretRow) => {
                 "data-field": field(":cancel"),
               })
               .on("click", SettingsMessage.CancelledSecret({ key }))
+              .on("keydown", escapes)
               .children("Cancel"),
             h.button
               .class(styles.secretSave)
@@ -181,6 +182,7 @@ const secretRow = (h: Mine, model: SettingsModel, row: SecretRow) => {
                 disabled: busy || edit?.text === "" ? "" : undefined,
               })
               .on("click", SettingsMessage.PressedSaveSecret({ key }))
+              .on("keydown", escapes)
               .children("Save"),
           )
         : h.div.class(styles.secretSide).children(

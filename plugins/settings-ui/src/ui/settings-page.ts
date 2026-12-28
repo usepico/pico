@@ -150,7 +150,12 @@ const viewOver = (link: Daemon["Service"]) => {
           : $.set(next).run(focus($.model, `secret:${key}:open`));
       },
       FailedSecret: ($, { key, text }) =>
-        $.set({ ...$.model, secretEdits: Secrets.failed($.model.secretEdits, key, text) }),
+        $.set({ ...$.model, secretEdits: Secrets.failed($.model.secretEdits, key, text) }).run(
+          focus(
+            $.model,
+            $.model.secretEdits[key]?.typing === true ? `secret:${key}` : `secret:${key}:open`,
+          ),
+        ),
       Found: ($, { text }) => $.set({ ...$.model, find: text }),
       ClearedFind: ($) => $.set({ ...$.model, find: "" }).run(focus($.model, "find")),
       Edited: ($, { key, item, draft }) => {

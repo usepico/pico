@@ -17,8 +17,11 @@ export type Row =
       readonly label: string;
       // Given for one of several choices, and true for the one in use.
       readonly checked?: boolean;
+      // Stays in the menu, dimmed: choosing it does nothing and leaves the menu open.
+      readonly disabled?: boolean;
       readonly choose: () => void;
     }
+  | { readonly _tag: "Separator" }
   | {
       readonly _tag: "Note";
       readonly tone: "notice" | "problem" | "empty";
@@ -106,9 +109,12 @@ const tabRows = (
   ];
 };
 
+// Where a menu opens: below a button, or at a point such as a right click, given as a box.
+export type Anchor = HTMLElement | Pick<DOMRect, "left" | "top" | "bottom">;
+
 // The menu a shell opens Features from, or fills with rows of its own. An open menu follows the
 // plugins as they change, keeping focus on the entry it was on, closes when it has no rows left,
-// and stays inside the window: below its button, above it when there is no room below, or scrolled.
+// and stays inside the window: below its anchor, above it when there is no room below, or scrolled.
 export const makeMenu = (parent: HTMLElement) => {
   const menu = element("div", "pico-menu");
   menu.setAttribute("role", "menu");
@@ -137,13 +143,13 @@ export const makeMenu = (parent: HTMLElement) => {
   });
   let offer: Offer = { plugins: [], openers: [] };
   let rowsOf: (offer: Offer) => ReadonlyArray<Row> = () => [];
-  let anchor: HTMLElement | undefined;
+  let anchor: Anchor | undefined;
   const margin = 4;
   const place = () => {
     if (anchor === undefined || !menu.matches(":popover-open")) return;
     menu.style.left = "0px";
     menu.style.top = "0px";
-    const at = anchor.getBoundingClientRect();
+    const at = anchor instanceof HTMLElement ? anchor.getBoundingClientRect() : anchor;
     const { offsetWidth: width, offsetHeight: height } = menu;
     const below = at.bottom + 2;
     const above = at.top - 2 - height;
@@ -160,12 +166,19 @@ export const makeMenu = (parent: HTMLElement) => {
     switch (row._tag) {
       case "Note":
         return element("p", `pico-menu-${row.tone}`, row.text);
+      case "Separator": {
+        const line = element("hr", "pico-menu-separator");
+        line.setAttribute("role", "separator");
+        return line;
+      }
       case "Item": {
         const item = element("button", "pico-menu-item", row.label);
         item.setAttribute("role", row.checked === undefined ? "menuitem" : "menuitemradio");
         if (row.checked !== undefined) item.setAttribute("aria-checked", String(row.checked));
         if (row.checked === true) item.append(icon("check"));
+        if (row.disabled === true) item.setAttribute("aria-disabled", "true");
         item.addEventListener("click", () => {
+          if (row.disabled === true) return;
           menu.hidePopover();
           row.choose();
         });
@@ -184,10 +197,10 @@ export const makeMenu = (parent: HTMLElement) => {
       (items.find((item) => item.textContent === focused.textContent) ?? items[0])?.focus();
     }
   };
-  const open = (button: HTMLElement, rows: typeof rowsOf) => {
+  const open = (button: Anchor, rows: typeof rowsOf) => {
     rowsOf = rows;
     anchor = button;
-    menu.showPopover();
+    if (!menu.matches(":popover-open")) menu.showPopover();
     render();
     menu.querySelector("button")?.focus();
   };
@@ -198,7 +211,7 @@ export const makeMenu = (parent: HTMLElement) => {
     },
     show: (button: HTMLElement, chosen: (open: UiPlugin.Opener["open"]) => void) =>
       open(button, (offered) => tabRows(offered, chosen)),
-    showRows: (button: HTMLElement, rows: () => ReadonlyArray<Row>) => open(button, rows),
+    showRows: (button: Anchor, rows: () => ReadonlyArray<Row>) => open(button, rows),
     hide: () => menu.hidePopover(),
     isOpenOn: (button: HTMLElement) => anchor === button && menu.matches(":popover-open"),
   };

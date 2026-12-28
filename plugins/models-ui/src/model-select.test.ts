@@ -88,7 +88,7 @@ describe("the menu", () => {
       const window = yield* showSelect(pico, { value: alpha, nullable: false });
       yield* window.open;
       expect(window.lines()[1]).toBe(">* Alpha One, High effort");
-      expect(window.lines().some((line) => line.includes("None"))).toBe(false);
+      expect(window.lines().some((line) => line?.includes("None"))).toBe(false);
     }).pipe(Effect.scoped),
   );
 

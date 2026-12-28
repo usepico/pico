@@ -15,7 +15,7 @@ import {
   showSidebarTree,
   rowsOf,
 } from "../test/new-session.ts";
-import { formIn } from "../test/new-workspace.ts";
+import { fill, formIn } from "../test/new-workspace.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 // A draft that was started while the home had no workspace, in a window whose home then gets demo and site.
@@ -103,6 +103,39 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* pressNew(window);
         yield* promise(() => newPage(window).field.fill("Read the README"));
         yield* settled(rowsOf(window), ([group]) => group?.[0] === "harbor" && group.length === 2);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "gives a chat opened from the + menu the workspace the first send made, in a window that never showed the tree",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith();
+        yield* startDaemon(home);
+        const window = yield* launch(home.home, yield* tempDir);
+        const openChat = Effect.gen(function* () {
+          yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
+          yield* promise(() =>
+            window.page.getByRole("menuitem", { name: "New session" }).first().click(),
+          );
+          yield* promise(() => newPage(window).field.waitFor());
+        });
+        yield* openChat;
+        expect(yield* promise(() => newPage(window).workspace.innerText())).toBe(
+          "Choose a workspace",
+        );
+        yield* chooseModel(window, "opus-5-5");
+        yield* typeAndSend(window, "Read the README");
+        yield* promise(() => formIn(window).form.waitFor());
+        yield* fill(window, { folder: `${home.dir}/harbor` });
+        yield* promise(() => formIn(window).create.click());
+        yield* hasSessions(home.home, ["harbor | claude-opus-5-5 | Read the README +0"]);
+        yield* openChat;
+        yield* settled(
+          promise(() => newPage(window).workspace.innerText()),
+          (label) => label === "harbor",
+        );
       }).pipe(Effect.scoped),
     180_000,
   );

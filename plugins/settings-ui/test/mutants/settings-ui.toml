@@ -360,7 +360,7 @@ id = "settings-ui: a row shows the saved value instead of the draft"
 file = 'plugins/settings-ui/src/ui/derive.ts'
 find = 'heldDraft(entry, drafts) ?? draftOf(entry.control, entry.row.value)'
 replace = 'draftOf(entry.control, entry.row.value)'
-catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "keeps the changes of each page when switching, and marks the tab" }
+catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "keeps unsaved changes in the window's session storage across a reopened page, also those of a row pico does not list until it lists it again" }
 
 [[mutant]]
 id = "settings-ui: a field with a problem is not marked invalid"

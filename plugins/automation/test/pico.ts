@@ -85,8 +85,6 @@ export interface PicoOptions extends CiOptions {
   readonly withScheduled?: boolean;
   // The settings of pico/automation.
   readonly groups?: Readonly<Record<string, number>>;
-  // Settings that this home has saved, whether or not a plugin declares them.
-  readonly saved?: Readonly<Record<string, Schema.Json>>;
   // What acme/odd appends to the value of the define hook, past the types.
   readonly odd?: unknown;
   // How many handlers acme/odd adds that never answer.
@@ -250,7 +248,6 @@ export const booted = (
   {
     off = [],
     groups = {},
-    saved = {},
     odd,
     stuck = 0,
     withScheduled = false,
@@ -291,7 +288,6 @@ export const booted = (
     });
     yield* seedSettings(`${dir}/settings`, {
       "pico/automation/groups": groups,
-      ...saved,
     });
     const all = {
       settings,

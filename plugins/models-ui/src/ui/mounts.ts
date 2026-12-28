@@ -21,8 +21,9 @@ const byId = (id: string) => `[id=${JSON.stringify(id)}]`;
 
 // Stands 8 px above the anchor, or below it where side is bottom, level with its left edge, and asks to
 // close on Escape, on a press outside and when focus leaves. Above, it keeps its side and shifts to stay
-// in the window; below, it flips above the anchor when there is more room there, and when the window then
-// shrinks past the anchor it slides over the anchor to stay whole.
+// in the window; below, it flips above the anchor when there is more room there, and a menu that fits on neither
+// side, or whose anchor the window has left, slides over the anchor to stay whole. Flipping the alignment too
+// makes the flip run before the slide, which a shifted alignment would put first.
 export const PlaceAndDismiss = Mount.makeStream(
   "pico/models-ui/PlaceAndDismiss",
   { args: { anchor: Schema.String, side: Schema.Literals(["top", "bottom"]) } },
@@ -43,7 +44,7 @@ export const PlaceAndDismiss = Mount.makeStream(
               sticky: side === "bottom",
               collisionAvoidance: {
                 side: side === "top" ? "shift" : "flip",
-                align: "shift",
+                align: side === "top" ? "shift" : "flip",
                 fallbackAxisSide: "none",
               },
             },

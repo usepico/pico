@@ -739,3 +739,10 @@ file = 'plugins/models-ui/src/ui/mounts.ts'
 find = 'sticky: side === "bottom",'
 replace = 'sticky: false,'
 catcher = { test = 'plugins/ui/desktop/src/settings-ui-model.large.test.ts', harness = 'vitest-large', title = "keeps the menu whole in the window when the window shrinks while it is open and the field ends up outside" }
+
+[[mutant]]
+id = 'models-ui: the select menu slides over its field before it tries the other side'
+file = 'plugins/models-ui/src/ui/mounts.ts'
+find = 'align: side === "top" ? "shift" : "flip",'
+replace = 'align: "shift",'
+catcher = { test = 'plugins/ui/desktop/src/settings-ui-model.large.test.ts', harness = 'vitest-large', title = "moves no row while the menu opens, searches, picks and closes, and keeps the menu whole in the window at 900, 390 and 320 px, also for a field at the bottom while the save bar shows" }

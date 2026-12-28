@@ -228,12 +228,17 @@
   stroke-width: 2.2;
 }
 
-.send:active:enabled {
+.send[data-stop] .icon {
+  fill: currentColor;
+  stroke-width: 2;
+}
+
+.send:active:enabled:not([aria-disabled]) {
   transform: scale(0.93);
 }
 
 /* With nothing to send the button stays pressable, as pico sends nothing then, and looks quiet. */
-.composer:not(:has(.images)):has(.field:placeholder-shown) .send:enabled,
+.composer:not(:has(.images)):has(.field:placeholder-shown) .send:enabled:not([data-stop]),
 .send:disabled {
   background: var(--hover);
   color: var(--muted-foreground);
@@ -241,6 +246,10 @@
 
 .send:disabled {
   cursor: not-allowed;
+}
+
+.send[aria-disabled="true"] {
+  cursor: default;
 }
 
 .note {

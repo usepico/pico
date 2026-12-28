@@ -5,6 +5,7 @@ import styles from "./composer.module.css";
 // beside each one says what it is.
 const shapes = {
   "arrow-up": ["m5 12 7-7 7 7", "M12 19V5"],
+  stop: ["M7.5 7.5h9v9h-9z"],
   plus: ["M5 12h14", "M12 5v14"],
   x: ["M18 6 6 18", "m6 6 12 12"],
 } as const;

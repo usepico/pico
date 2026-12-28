@@ -14,6 +14,7 @@ import type { Element as DomElement, HTMLTextAreaElement, Window } from "happy-d
 import { Change, ChangeDraft, drafts, SessionDraft } from "../ui/drafts.ts";
 
 export { default as composerUi } from "@usepico/composer-ui/ui";
+export { buttonOf, openRun } from "../ui/run.ts";
 
 // What the composers of a window change and show its drafts through. type and submit are the bodies of
 // the Commands that a key in the field and Enter run.
@@ -59,12 +60,19 @@ export const referenceOf = ({ session, data }: AddInput) => ({
   height: 30,
 });
 
-// call stands in for Daemon's; a send answers Sent when no answer is queued.
+export type InterruptAnswer =
+  | { readonly _tag: "Interrupted"; readonly seq: number }
+  | { readonly _tag: "Idle" }
+  | DaemonFailed;
+
+// call stands in for Daemon's; a send answers Sent, and an interrupt answers Interrupted, when no answer is queued.
 export const sendDouble = () => {
   const sent: Array<SendInput> = [];
   const added: Array<string> = [];
   const answers: Array<SendAnswer> = [];
   const failures: Array<DaemonFailed> = [];
+  const interrupted: Array<string> = [];
+  const interruptAnswers: Array<InterruptAnswer> = [];
   const holds: Array<Deferred.Deferred<void>> = [];
   const sendHolds: Array<Deferred.Deferred<void>> = [];
   const send = (input: SendInput) => {
@@ -73,6 +81,11 @@ export const sendDouble = () => {
     const next = answers.shift() ?? { _tag: "Sent", seq: 1 };
     const answer = "message" in next || "reason" in next ? Effect.fail(next) : Effect.succeed(next);
     return hold === undefined ? answer : Effect.andThen(Deferred.await(hold), answer);
+  };
+  const interrupt = ({ session }: { readonly session: string }) => {
+    interrupted.push(session);
+    const next = interruptAnswers.shift() ?? { _tag: "Interrupted", seq: 1 };
+    return "message" in next || "reason" in next ? Effect.fail(next) : Effect.succeed(next);
   };
   // Adds the image whose bytes are the text, which added holds.
   const add = (input: AddInput) => {
@@ -88,6 +101,9 @@ export const sendDouble = () => {
   return {
     sent,
     added,
+    interrupted,
+    answerInterruptNext: (answer: InterruptAnswer) =>
+      Effect.sync(() => void interruptAnswers.push(answer)),
     answerNext: (answer: SendAnswer) => Effect.sync(() => void answers.push(answer)),
     // Holds back the answer to the next send until the effect it gives runs.
     holdSendNext: Effect.map(Deferred.make<void>(), (hold) => {
@@ -103,9 +119,11 @@ export const sendDouble = () => {
     call: ((action: { readonly name: string }, input: SendInput & AddInput) =>
       action.name === "pico/loop/send"
         ? send(input)
-        : action.name === "pico/images/add"
-          ? add(input)
-          : Effect.die(`the double answers no ${action.name}`)) as never,
+        : action.name === "pico/loop/interrupt"
+          ? interrupt(input)
+          : action.name === "pico/images/add"
+            ? add(input)
+            : Effect.die(`the double answers no ${action.name}`)) as never,
   };
 };
 

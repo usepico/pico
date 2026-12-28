@@ -103,7 +103,7 @@ catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness 
 [[mutant]]
 id = 'composer-ui: the plugin provides no composer'
 file = 'plugins/composer-ui/src/ui.ts'
-find = 'features: Composer.toLayer(ComposerView).pipe(Layer.provide([drafts, panels])),'
+find = 'features: Composer.toLayer(ComposerView).pipe(Layer.provide([drafts, panels, stopping])),'
 replace = 'features: undefined as never,'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
 
@@ -391,7 +391,7 @@ catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness =
 
 [[mutant]]
 id = 'composer-ui: a message the session holds stays unsent'
-file = 'plugins/composer-ui/src/ui/composer.ts'
+file = 'plugins/composer-ui/src/ui/device.ts'
 find = 'Stream.take(1),'
 replace = 'Stream.take(0),'
 catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = 'is no longer shown as unsent once the session holds it, and its files are given up, while the other unsent messages, the typed text and its images stay' }
@@ -404,27 +404,8 @@ replace = 'draft.messages.filter((message) => message.id === "" && message.id !=
 catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = 'is no longer shown as unsent once the session holds it, and its files are given up, while the other unsent messages, the typed text and its images stay' }
 
 [[mutant]]
-id = 'composer-ui: the entries of the session are read while nothing is unsent'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = '''
-              .class(styles.composer)
-              .on("submit", ComposerMessage.Submitted())
-'''
-replace = '''
-              .class(styles.composer)
-              .onMount(
-                Recorded({
-                  session: h.props.session,
-                  id: InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QA"),
-                }).pipe(Mount.map(() => ComposerMessage.Submitted())),
-              )
-              .on("submit", ComposerMessage.Submitted())
-'''
-catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = "has the composer read the session's entries only while it is unsent" }
-
-[[mutant]]
 id = 'composer-ui: a message that reached the session before its failure stays unsent'
-file = 'plugins/composer-ui/src/ui/composer.ts'
+file = 'plugins/composer-ui/src/ui/device.ts'
 find = '''
       Stream.take(1),
 '''
@@ -436,21 +417,21 @@ catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = 'is not s
 
 [[mutant]]
 id = 'composer-ui: an unsent message goes when the session holds any other input'
-file = 'plugins/composer-ui/src/ui/composer.ts'
+file = 'plugins/composer-ui/src/ui/device.ts'
 find = 'kind === "input" && key === id'
 replace = 'kind === "input"'
 catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = 'stays unsent while the session holds only the same text under another id and another kind of entry under its id, and Retry then sends it' }
 
 [[mutant]]
 id = 'composer-ui: an unsent message goes when the session holds another kind of entry under its id'
-file = 'plugins/composer-ui/src/ui/composer.ts'
+file = 'plugins/composer-ui/src/ui/device.ts'
 find = 'kind === "input" && key === id'
 replace = 'key === id'
 catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = 'stays unsent while the session holds only the same text under another id and another kind of entry under its id, and Retry then sends it' }
 
 [[mutant]]
 id = 'composer-ui: an unsent message goes when the entries of the session cannot be read'
-file = 'plugins/composer-ui/src/ui/composer.ts'
+file = 'plugins/composer-ui/src/ui/device.ts'
 find = 'Stream.catch(() => Stream.empty)'
 replace = 'Stream.catch(() => Stream.succeed([]))'
 catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = "stays unsent when the session's entries cannot be read, and the composer goes on" }
@@ -511,6 +492,10 @@ find = '''
   model: Schema.Struct({
     modelProblem: Schema.NullOr(Schema.String),
     taking: Schema.Array(Schema.String),
+    // The open run as the session's entries last said, and the run whose stop the user asked for.
+    open: Schema.NullOr(Schema.Struct({ session: SessionId, run: Seq })),
+    stopping: Schema.NullOr(Seq),
+    stopProblem: Schema.NullOr(Schema.Struct({ run: Seq, problem: Schema.String })),
   }),
   queries: { panels: { query: PanelList, args: () => ({}) } },
   message: ComposerMessage,
@@ -519,12 +504,22 @@ find = '''
     refusals: { owner: SessionRefusals, select: (_model, { session }) => session },
   },
 }).make({
-  init: () => ({ modelProblem: null, taking: [] }),
+  init: () => ({
+    modelProblem: null,
+    taking: [],
+    open: null,
+    stopping: null,
+    stopProblem: null,
+  }),
 '''
 replace = '''
   model: Schema.Struct({
     modelProblem: Schema.NullOr(Schema.String),
     taking: Schema.Array(Schema.String),
+    // The open run as the session's entries last said, and the run whose stop the user asked for.
+    open: Schema.NullOr(Schema.Struct({ session: SessionId, run: Seq })),
+    stopping: Schema.NullOr(Seq),
+    stopProblem: Schema.NullOr(Schema.Struct({ run: Seq, problem: Schema.String })),
     first: SessionId,
   }),
   queries: { panels: { query: PanelList, args: () => ({}) } },
@@ -534,7 +529,15 @@ replace = '''
     refusals: { owner: SessionRefusals, select: (_model, { session }) => session },
   },
 }).make({
-  init: ($) => $.set({ modelProblem: null, taking: [], first: $.props.session }),
+  init: ($) =>
+    $.set({
+      modelProblem: null,
+      taking: [],
+      open: null,
+      stopping: null,
+      stopProblem: null,
+      first: $.props.session,
+    }),
 '''
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'is the one a mounted composer shows once it is given the session, with a message whose sending failed meanwhile' }
 
@@ -615,7 +618,7 @@ catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'wait for o
 
 [[mutant]]
 id = 'composer-ui: the file of an image that no longer shows is kept'
-file = 'plugins/composer-ui/src/ui/composer.ts'
+file = 'plugins/composer-ui/src/ui/device.ts'
 find = '(url) => Effect.sync(() => URL.revokeObjectURL(url)),'
 replace = '() => Effect.void,'
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'give their files up when the composer goes away, also those of a message it could not send' }
@@ -672,7 +675,7 @@ catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "waits fo
 [[mutant]]
 id = "composer-ui: Send looks usable without a model"
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'disabled: noModel === undefined ? undefined : "",'
+find = 'disabled: button === "Send" && noModel !== undefined ? "" : undefined,'
 replace = ''
 catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "waits for a model, on Send and on Enter, and both say so, which ends once one is chosen" }
 
@@ -871,6 +874,152 @@ catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'draws a 
 [[mutant]]
 id = 'composer-ui: Send is named by nothing'
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'h.span.class(styles.hidden).children("Send")'
+find = 'h.span.class(styles.hidden).children(button)'
 replace = 'h.span.class(styles.hidden)'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'draws a plus to attach images and an arrow in Send, whose name stays Send' }
+
+[[mutant]]
+id = 'composer-ui: a run that ended stays open'
+file = 'plugins/composer-ui/src/ui/run.ts'
+find = 'end === undefined || start.seq > end.seq'
+replace = 'true'
+catcher = { test = 'plugins/composer-ui/src/run.test.ts', title = 'is the newest run-start unless a run-end follows it' }
+
+[[mutant]]
+id = 'composer-ui: an earlier run-end closes a later run'
+file = 'plugins/composer-ui/src/ui/run.ts'
+find = 'end === undefined || start.seq > end.seq'
+replace = 'end === undefined'
+catcher = { test = 'plugins/composer-ui/src/run.test.ts', title = 'is the newest run-start unless a run-end follows it' }
+
+[[mutant]]
+id = 'composer-ui: text in the field keeps Stop'
+file = 'plugins/composer-ui/src/ui/run.ts'
+find = 'draft.text.trim() !== ""'
+replace = 'false'
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'replaces Send while a run is open and the field is empty, and turns back to Send with text or an image, or once the run ended' }
+
+[[mutant]]
+id = 'composer-ui: blank text turns Stop to Send'
+file = 'plugins/composer-ui/src/ui/run.ts'
+find = 'draft.text.trim() !== ""'
+replace = 'draft.text !== ""'
+catcher = { test = 'plugins/composer-ui/src/run.test.ts', title = 'is Stop for an empty field in an open run, Stopping once that run is stopped, and Send otherwise' }
+
+[[mutant]]
+id = 'composer-ui: an image in the message keeps Stop'
+file = 'plugins/composer-ui/src/ui/run.ts'
+find = ' || draft.images.length > 0'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/run.test.ts', title = 'is Stop for an empty field in an open run, Stopping once that run is stopped, and Send otherwise' }
+
+[[mutant]]
+id = 'composer-ui: a draft that is no session yet can stop'
+file = 'plugins/composer-ui/src/ui/run.ts'
+find = 'draft.start !== null || '
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/run.test.ts', title = 'is Send for a draft that is no session yet' }
+
+[[mutant]]
+id = 'composer-ui: a later run shows Stopping'
+file = 'plugins/composer-ui/src/ui/run.ts'
+find = 'stopping === run'
+replace = 'stopping !== null'
+catcher = { test = 'plugins/composer-ui/src/run.test.ts', title = 'is Stop for an empty field in an open run, Stopping once that run is stopped, and Send otherwise' }
+
+[[mutant]]
+id = 'composer-ui: the button never says Stopping'
+file = 'plugins/composer-ui/src/ui/run.ts'
+find = 'stopping === run'
+replace = 'false'
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'interrupts the session once on a click, says Stopping until the run-end arrives, and then Send again' }
+
+[[mutant]]
+id = 'composer-ui: Stopping is not marked disabled'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '"aria-disabled": button === "Stopping" ? "true" : undefined,'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'interrupts the session once on a click, says Stopping until the run-end arrives, and then Send again' }
+
+[[mutant]]
+id = 'composer-ui: Stop submits the form'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'type: button === "Send" ? "submit" : "button",'
+replace = 'type: "submit",'
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'replaces Send while a run is open and the field is empty, and turns back to Send with text or an image, or once the run ended' }
+
+[[mutant]]
+id = 'composer-ui: the second click of a double click stops'
+file = 'plugins/composer-ui/src/ui/stopping.ts'
+find = 'detail <= 1 && run !== null'
+replace = 'run !== null'
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'stops only on a click that is the first of a press, and never on Enter in the field or a held Enter on the button' }
+
+[[mutant]]
+id = 'composer-ui: a click on a button that is not Stop stops'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'StopClicks({ run: button === "Stop" ? run : null })'
+replace = 'StopClicks({ run })'
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'a double click on Send sends once and stops nothing' }
+
+[[mutant]]
+id = 'composer-ui: a held Enter on the button clicks it again'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'key !== "Enter" || !repeat ? undefined : ComposerMessage.HeldEnter()'
+replace = 'undefined'
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'stops only on a click that is the first of a press, and never on Enter in the field or a held Enter on the button' }
+
+[[mutant]]
+id = 'composer-ui: a failed stop is not shown'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'stopProblem !== null &&'
+replace = 'false &&'
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'shows why a stop failed and offers Stop again, until the next stop, the next message or the end of that run' }
+
+[[mutant]]
+id = 'composer-ui: a failed stop is shown for the next run'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'stopProblem.run === run &&'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'shows why a stop failed and offers Stop again, until the next stop, the next message or the end of that run' }
+
+[[mutant]]
+id = 'composer-ui: a message does not clear the reason a stop failed'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'message._tag === "Submitted" ? $.evolve({ stopProblem: null }) : $'
+replace = '$'
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'shows why a stop failed and offers Stop again, until the next stop, the next message or the end of that run' }
+
+[[mutant]]
+id = 'composer-ui: a failed stop leaves the button on Stopping'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '''
+        : $.evolve({
+            stopping: null,
+'''
+replace = '''
+        : $.evolve({
+            stopping: message.run,
+'''
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'shows why a stop failed and offers Stop again, until the next stop, the next message or the end of that run' }
+
+[[mutant]]
+id = 'composer-ui: Stop interrupts another session'
+file = 'plugins/composer-ui/src/ui/stopping.ts'
+find = 'daemon.call(LoopApi.actions.interrupt, { session })'
+replace = 'daemon.call(LoopApi.actions.interrupt, { session: `${session}x` as typeof session })'
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'interrupts the session once on a click, says Stopping until the run-end arrives, and then Send again' }
+
+[[mutant]]
+id = 'composer-ui: Stop looks as quiet as Send does with an empty field'
+file = 'plugins/composer-ui/src/ui/composer.module.css'
+find = '.send:enabled:not([data-stop]),'
+replace = '.send:enabled,'
+catcher = { test = 'plugins/ui/desktop/src/stop.large.test.ts', harness = 'vitest-large', title = 'stops the open run from the message box when the field is empty, turns to Send with text, and leaves the conversation ready for the next message' }
+
+[[mutant]]
+id = 'composer-ui: Stop is drawn as the arrow of Send'
+file = 'plugins/composer-ui/src/ui/icons.ts'
+find = 'stop: ["M7.5 7.5h9v9h-9z"],'
+replace = 'stop: ["m5 12 7-7 7 7", "M12 19V5"],'
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'replaces Send while a run is open and the field is empty, and turns back to Send with text or an image, or once the run ended' }

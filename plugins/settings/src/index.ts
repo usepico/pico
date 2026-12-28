@@ -1,15 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import {
-  ActionFailed,
-  Denied,
-  Hooks,
-  Invalid,
-  KernelApi,
-  Paths,
-  Plugin,
-} from "@usepico/kernel-api";
+import { ActionFailed, Decision, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { type Problem, SettingsApi } from "./api.ts";
 import { makeDeclarations } from "./declarations.ts";
 import { type Keychain, bunKeychain } from "./keychain.ts";
@@ -29,14 +21,9 @@ const isSecret = (key: string): Problem => ({
   message: `${key} is a secret, not a setting. The person sets it on the Settings page`,
 });
 
-const invalid = (message: string) => new ActionFailed({ reason: new Invalid({ message }) });
+const notYours = "pico/settings/read-secret answers only the plugin that owns the key";
 
-const denied = new ActionFailed({
-  reason: new Denied({
-    message:
-      "pico/settings/read-secret answers only the plugin that owns the secret, and never a client",
-  }),
-});
+const readsKey = Schema.is(Schema.Struct({ key: Schema.String }));
 
 const unchecked = "could not be checked, so it was not saved";
 
@@ -49,6 +36,24 @@ export const makeSettings = (keychain: Keychain) =>
         const store = yield* openStore(data);
         const secretStore = yield* openSecretStore(data, keychain);
         const declarations = yield* makeDeclarations;
+        // pico/server calls for its clients, so it reads no secret, not even one under its own name.
+        yield* Hooks.on(
+          KernelApi.hooks["action-call"],
+          (asked) => {
+            const { call, decision } = asked;
+            const key =
+              decision._tag === "Continue" && readsKey(decision.input)
+                ? decision.input.key
+                : undefined;
+            return Effect.succeed(
+              call.action === SettingsApi.actions["read-secret"].name &&
+                (call.by === "pico/server" || key === undefined || !key.startsWith(`${call.by}/`))
+                ? { call, decision: Decision.block(notYours) }
+                : asked,
+            );
+          },
+          { stage: "extend" },
+        );
         // What was stored when this start began, which a setting that needs a restart is compared with.
         const atStart = yield* store.all;
 
@@ -194,20 +199,21 @@ export const makeSettings = (keychain: Keychain) =>
                 if ((yield* declarations.findSecret(key)) === undefined)
                   return yield* ActionFailed.failed(`${key} is not a known secret`);
                 if (value !== null && typeof value !== "string")
-                  return yield* invalid("value must be text, or null to remove the secret");
+                  return yield* ActionFailed.failed(
+                    "value must be text, or null to remove the secret",
+                  );
                 if (value === "")
-                  return yield* invalid("value is empty; to remove the secret, give null");
+                  return yield* ActionFailed.failed(
+                    "value is empty; to remove the secret, give null",
+                  );
                 yield* Effect.mapError(secretStore.write(key, value), ActionFailed.failed);
                 return {};
               }),
           },
           "read-secret": {
-            run: ({ key }, call) =>
+            run: ({ key }) =>
               Effect.gen(function* () {
-                if (call.by === "pico/server" || !key.startsWith(`${call.by}/`))
-                  return yield* denied;
-                const declared = yield* declarations.findSecret(key);
-                if (declared === undefined || declared.owner !== call.by)
+                if ((yield* declarations.findSecret(key)) === undefined)
                   return yield* ActionFailed.failed(`${key} is not a known secret`);
                 return yield* Effect.mapError(secretStore.read(key), ActionFailed.failed);
               }),

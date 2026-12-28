@@ -2,9 +2,11 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { type Script, withKernel } from "@usepico/kernel/testing";
 import { Action, Plugin } from "@usepico/kernel-api";
-import { settings } from "@usepico/settings";
+import { makeSettings } from "@usepico/settings";
 import { Setting, SettingsApi } from "@usepico/settings/api";
 import { seedSettings } from "@usepico/settings/testing";
+import type { Keychain } from "../src/keychain.ts";
+import { fakeKeychain } from "./keychain.ts";
 
 export { tempDir } from "@usepico/kernel/testing";
 
@@ -56,8 +58,17 @@ export const owner = (
   ] as const satisfies Mounted;
 };
 
-export const run = <A, E>(plugins: ReadonlyArray<Mounted>, script: Script<A, E>, dir?: string) =>
-  withKernel([["settings", settings], ...plugins], script, dir === undefined ? {} : { dir });
+export const run = <A, E>(
+  plugins: ReadonlyArray<Mounted>,
+  script: Script<A, E>,
+  dir?: string,
+  keychain: Keychain = fakeKeychain(),
+) =>
+  withKernel(
+    [["settings", makeSettings(keychain)], ...plugins],
+    script,
+    dir === undefined ? {} : { dir },
+  );
 
 export const seeded = (dir: string, values: Readonly<Record<string, Schema.Json>>) =>
   seedSettings(`${dir}/settings`, values);

@@ -482,7 +482,11 @@ catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'is still t
 id = 'composer-ui: a composer given another session goes on showing the draft of the first'
 file = 'plugins/composer-ui/src/ui/composer.ts'
 find = '''
+  // taking: the types of the panels that took the message field's place. asked: whether this composer asked
+  // the page for a workspace to send to, and then whether the page is asking: a send waits only for an
+  // answer it saw asked for.
   model: Schema.Struct({
+    asked: Schema.Literals(["no", "waiting", "asking"]),
     modelProblem: Schema.NullOr(Schema.String),
     taking: Schema.Array(Schema.String),
     // The open run as the session's entries last said, and whether pico is away while the button is not Send.
@@ -491,6 +495,7 @@ find = '''
   }),
   queries: { panels: { query: PanelList, args: () => ({}) } },
   message: ComposerMessage,
+  events: ComposerEvent,
   reads: {
     draft: { owner: SessionDraft, select: (_model, { session }) => session },
     refusals: { owner: SessionRefusals, select: (_model, { session }) => session },
@@ -501,6 +506,7 @@ find = '''
   },
 }).make({
   init: () => ({
+    asked: "no",
     modelProblem: null,
     taking: [],
     open: null,
@@ -508,7 +514,11 @@ find = '''
   }),
 '''
 replace = '''
+  // taking: the types of the panels that took the message field's place. asked: whether this composer asked
+  // the page for a workspace to send to, and then whether the page is asking: a send waits only for an
+  // answer it saw asked for.
   model: Schema.Struct({
+    asked: Schema.Literals(["no", "waiting", "asking"]),
     modelProblem: Schema.NullOr(Schema.String),
     taking: Schema.Array(Schema.String),
     // The open run as the session's entries last said, and whether pico is away while the button is not Send.
@@ -518,6 +528,7 @@ replace = '''
   }),
   queries: { panels: { query: PanelList, args: () => ({}) } },
   message: ComposerMessage,
+  events: ComposerEvent,
   reads: {
     draft: { owner: SessionDraft, select: ({ first }) => first },
     refusals: { owner: SessionRefusals, select: (_model, { session }) => session },
@@ -658,8 +669,8 @@ catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "goes onc
 [[mutant]]
 id = "composer-ui: a message can be sent without a model"
 file = 'plugins/composer-ui/src/ui/draft.ts'
-find = 'needsModel(draft) || ('
-replace = '('
+find = 'needsModel(draft) ||'
+replace = ''
 catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "waits for a model, on Send and on Enter, and both say so, which ends once one is chosen" }
 
 [[mutant]]
@@ -1133,3 +1144,52 @@ file = 'plugins/composer-ui/src/ui/drafts.ts'
 find = 'get(shown).get(session) ?? get(lookup).of(session)'
 replace = 'get(shown).get(session) ?? emptyDraft(session)'
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'shows the text of a draft that moved to a new id from the first render of that id, before Drafts.all tells of the move, and a key typed then adds to it' }
+
+[[mutant]]
+id = "composer-ui: a draft without a workspace sends without one"
+file = 'plugins/composer-ui/src/ui/draft.ts'
+find = 'needsWorkspace(draft) ||'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "sends once when the page that was asked is done and the draft has a workspace, however often it asked" }
+
+[[mutant]]
+id = "composer-ui: a send asks for a workspace with no model chosen"
+file = 'plugins/composer-ui/src/ui/draft.ts'
+find = '!needsModel(draft) &&'
+replace = 'true &&'
+catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "does not ask while no model is chosen, or while there is nothing to send" }
+
+[[mutant]]
+id = "composer-ui: a send asks for a workspace with nothing to send"
+file = 'plugins/composer-ui/src/ui/draft.ts'
+find = '(draft.text.trim() !== "" || draft.images.length > 0)'
+replace = 'true'
+catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "does not ask while no model is chosen, or while there is nothing to send" }
+
+[[mutant]]
+id = "composer-ui: a send of a draft without a workspace does not ask the page"
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'if (message._tag === "Submitted" && asksForWorkspace($.reads.draft))'
+replace = 'if (message._tag === "Submitted" && asksForWorkspace($.reads.draft) && false)'
+catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "asks the page for a workspace at each send instead of sending, and keeps its text" }
+
+[[mutant]]
+id = "composer-ui: the composer sends once the page is done even when it never asked"
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'asked === "asking" &&'
+replace = 'true &&'
+catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "sends nothing when the page gives up without a workspace, nor for one chosen by hand after that, and nothing for an asking it did not cause" }
+
+[[mutant]]
+id = "composer-ui: the composer sends when the page gave up without a workspace"
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'return $.reads.draft.start?.workspace == null'
+replace = 'return $.reads.draft.start?.workspace === undefined'
+catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "sends nothing when the page gives up without a workspace, nor for one chosen by hand after that, and nothing for an asking it did not cause" }
+
+[[mutant]]
+id = "composer-ui: the composer takes an asking it did not wait for as its own"
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'asked === "waiting" &&'
+replace = 'true &&'
+catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "sends nothing when the page gives up without a workspace, nor for one chosen by hand after that, and nothing for an asking it did not cause" }

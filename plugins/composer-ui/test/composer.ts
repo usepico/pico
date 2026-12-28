@@ -45,17 +45,15 @@ const Root = Html.component({
   init: () => ({ asked: 0 }),
   update: ($) => $.evolve({ asked: $.model.asked + 1 }),
   view: (h, { asked }) =>
-    h.div
-      .attr("data-asked", String(asked))
-      .children(
-        h.props.session !== null &&
-          Composer.render(h, {
-            key: "composer",
-            props: { session: h.props.session, asking: h.props.asking === true },
-            onEmit: { NeedsWorkspace: () => "NeedsWorkspace" as const },
-            fallback: () => h.p("Loading the Feature"),
-          }),
-      ),
+    h.div.attr("data-asked", String(asked)).children(
+      h.props.session !== null &&
+        Composer.render(h, {
+          key: "composer",
+          props: { session: h.props.session, asking: h.props.asking === true },
+          onEmit: { NeedsWorkspace: () => "NeedsWorkspace" as const },
+          fallback: () => h.p("Loading the Feature"),
+        }),
+    ),
 });
 
 export const daemonDouble = Effect.gen(function* () {

@@ -158,7 +158,9 @@ export const WorkspaceChoice = Html.component({
         h.div.class(styles.choice).children(
           asked &&
             list.length === 0 &&
-            h.span.key("none").onMount(NoneToChoose().pipe(Mount.map(() => ChoiceMessage.AskedForm()))),
+            h.span
+              .key("none")
+              .onMount(NoneToChoose().pipe(Mount.map(() => ChoiceMessage.AskedForm()))),
           parts
             .trigger({ element: h.button.class(styles.chip) })
             .on("keydown", escaped)

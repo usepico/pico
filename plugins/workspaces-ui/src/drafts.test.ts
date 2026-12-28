@@ -6,7 +6,13 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { InputId } from "@usepico/loop/api";
 import type { SessionId } from "@usepico/transcript/api";
-import { type Draft, DraftImageId, DraftMessageState, type ShownTab, type UiPlugin } from "@usepico/ui/client";
+import {
+  type Draft,
+  DraftImageId,
+  DraftMessageState,
+  type ShownTab,
+  type UiPlugin,
+} from "@usepico/ui/client";
 import type { Workspace } from "@usepico/workspaces/api";
 import type { Element as DomElement, Window } from "happy-dom";
 import {
@@ -145,7 +151,10 @@ describe("a draft in the session tree", () => {
           ["No workspace", "second Draft", "first Draft"],
           ["demo", "in demo Draft"],
         ]);
-        yield* drafts.update(s2, (draft) => ({ ...draft, start: { workspace: demo.id, model: null } }));
+        yield* drafts.update(s2, (draft) => ({
+          ...draft,
+          start: { workspace: demo.id, model: null },
+        }));
         yield* drafts.discard(s3);
         yield* shows(element, [["demo", "in demo Draft", "first Draft"]]);
       }).pipe(Effect.scoped),

@@ -1,6 +1,5 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Stream from "effect/Stream";
 import type * as Query from "effect/ui/Query";
 import { LoopApi } from "@usepico/loop/api";
@@ -117,8 +116,7 @@ const openers = Stream.unwrap(
     const cache = yield* Effect.context<Query.Cache>();
     const opener: UiPlugin.Opener = {
       label: "New session",
-      open: (panel) =>
-        Effect.map(open(panel), conversationOf).pipe(Effect.provideContext(cache)),
+      open: (panel) => Effect.map(open(panel), conversationOf).pipe(Effect.provideContext(cache)),
     };
     // The stream stays open, as the lists the opener asks for load by the layer that it holds.
     return Stream.concat(Stream.make([opener]), Stream.never);

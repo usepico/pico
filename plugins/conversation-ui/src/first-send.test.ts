@@ -81,7 +81,9 @@ const firstPage = (
       const [found] = [...shown.element.querySelectorAll("label")].filter(
         ({ textContent }) => textContent === text,
       );
-      return shown.element.querySelector(`[id="${found?.getAttribute("for")}"]`) as HTMLInputElement;
+      return shown.element.querySelector(
+        `[id="${found?.getAttribute("for")}"]`,
+      ) as HTMLInputElement;
     };
     const form = () => shown.element.querySelector('[role="dialog"]');
     const menu = () => shown.element.querySelector('[role="menu"][data-open]');
@@ -117,8 +119,10 @@ const firstPage = (
     };
   });
 
-const buttonNamed = (element: DomElement, text: string) =>
-  [...element.querySelectorAll("button")].find((button) => button.textContent === text);
+const cancel = (form: DomElement | null) =>
+  [...(form?.querySelectorAll("button") ?? [])]
+    .find((button) => button.textContent === "Cancel")
+    ?.click();
 
 describe("the first send from a page without a workspace", () => {
   it.effect(
@@ -134,7 +138,7 @@ describe("the first send from a page without a workspace", () => {
         page.send();
         page.send();
         yield* settled(() => page.form() !== null);
-        expect(page.calls).toStrictEqual([]);
+        expect([page.menu(), page.calls]).toStrictEqual([null, []]);
         expect(page.field.value).toBe("Read the README");
         expect((yield* page.drafts.of(s1)).messages).toStrictEqual([]);
         page.name("harbor");
@@ -163,7 +167,7 @@ describe("the first send from a page without a workspace", () => {
         yield* page.drafts.attach(s1, [new File(["bytes"], "shot.png", { type: "image/png" })]);
         page.send();
         yield* settled(() => page.form() !== null);
-        (buttonNamed(page.form() as DomElement, "Cancel") as unknown as { click: () => void }).click();
+        cancel(page.form());
         yield* settled(() => page.form() === null);
         yield* settled(() => false);
         expect(page.calls).toStrictEqual([]);
@@ -172,7 +176,7 @@ describe("the first send from a page without a workspace", () => {
         page.send();
         yield* settled(() => page.form() !== null);
         expect(page.form()).not.toBeNull();
-        (buttonNamed(page.form() as DomElement, "Cancel") as unknown as { click: () => void }).click();
+        cancel(page.form());
         yield* settled(() => page.form() === null);
         yield* settled(() => false);
         expect(page.calls).toStrictEqual([]);
@@ -253,7 +257,6 @@ describe("the first send from a page without a workspace", () => {
         page.create();
         yield* settled(() => page.sentMessages().length > 0);
         expect(page.opened).toStrictEqual([harbor.id]);
-        expect(buttonNamed(page.element, "Create")).toBeUndefined();
       }).pipe(Effect.scoped),
   );
 

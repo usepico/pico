@@ -213,10 +213,14 @@ export const ComposerView = Html.component({
           ),
           asked === "waiting" &&
             h.props.asking === true &&
-            h.span.key("asking").onMount(Answered().pipe(Mount.map(() => ComposerMessage.AskSeen()))),
+            h.span
+              .key("asking")
+              .onMount(Answered().pipe(Mount.map(() => ComposerMessage.AskSeen()))),
           asked === "asking" &&
             h.props.asking !== true &&
-            h.span.key("asked").onMount(Answered().pipe(Mount.map(() => ComposerMessage.Resumed()))),
+            h.span
+              .key("asked")
+              .onMount(Answered().pipe(Mount.map(() => ComposerMessage.Resumed()))),
           !takenOver &&
             h.form
               .class(styles.composer)

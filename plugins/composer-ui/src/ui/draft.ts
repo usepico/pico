@@ -27,7 +27,7 @@ export const isEmpty = ({ start, text, images, messages }: Draft) =>
 export const needsModel = ({ start }: Draft) => start?.model === null;
 
 // A message waits until the draft has a workspace, which the page where the composer is shown asks for.
-export const needsWorkspace = ({ start }: Draft) => start?.workspace === null;
+const needsWorkspace = ({ start }: Draft) => start?.workspace === null;
 
 // Whether a send of the draft now is for the page to answer with a choice of workspace.
 export const asksForWorkspace = (draft: Draft) =>

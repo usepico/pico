@@ -198,7 +198,9 @@ export const ConversationView = Html.component({
     },
     // The tab is there, so this only gives the focus to its message field, as opening the draft does.
     Ready: ($) =>
-      $.evolve({ ask: "no" }).run(Layout.open(Conversation, { session: $.props.session }, { where: "replace" })),
+      $.evolve({ ask: "no" }).run(
+        Layout.open(Conversation, { session: $.props.session }, { where: "replace" }),
+      ),
   },
   view: (h, { creating, ask }) => {
     const { session } = h.props;

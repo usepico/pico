@@ -19,7 +19,7 @@ export class ModelPicker extends Feature.Service<ModelPicker>()("pico/models-ui/
   events: ModelPickerEvent,
 }) {}
 
-export const ModelSelect = Control("pico/models-ui/model-select");
 export const modelSelectName = "pico/models-ui/model-select";
+export const ModelSelect = Control(modelSelectName);
 
 export const ModelsUi = UiPlugin.api("pico/models-ui", { features: [ModelPicker, ModelSelect] });

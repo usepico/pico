@@ -161,7 +161,7 @@ export const popup = <Msg>(
         .children(
           noneRow,
           found.length === 0 &&
-            (options.length === 0 || open.query === "") &&
+            (options.length === 0 || models.length === 0) &&
             h.p.class(styles.group).children(emptyText(list, open.query)),
           ...byProvider(found).map(([provider, group]) =>
             h.div

@@ -661,7 +661,7 @@ catcher = { test = 'plugins/models-ui/src/model-select.test.ts', title = "finds 
 [[mutant]]
 id = 'models-ui: a search for the empty choice shows that no model matches'
 file = 'plugins/models-ui/src/ui/popup.ts'
-find = '(options.length === 0 || open.query === "")'
+find = '(options.length === 0 || models.length === 0)'
 replace = 'true'
 catcher = { test = 'plugins/models-ui/src/model-select.test.ts', title = "finds the empty choice by its name and leaves it out of a search for a model, and reports nothing while it opens, searches and closes" }
 
@@ -753,3 +753,10 @@ file = 'plugins/models-ui/src/ui/popup.ts'
 find = '.key(`provider:${provider}`)'
 replace = '.key(provider)'
 catcher = { test = 'plugins/models-ui/src/model-select.test.ts', title = "lists the empty choice and providers named with an empty string and with none as separate rows" }
+
+[[mutant]]
+id = 'models-ui: a search that finds only the empty choice hides that no list was read'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = '(options.length === 0 || models.length === 0) &&'
+replace = '(options.length === 0 || open.query === "") &&'
+catcher = { test = 'plugins/models-ui/src/model-select.test.ts', title = 'says why there are no models while pico is offline, and still offers the empty choice' }

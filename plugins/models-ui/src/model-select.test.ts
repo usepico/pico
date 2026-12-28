@@ -178,6 +178,11 @@ describe("the menu", () => {
           "Models available when connected to pico",
         ]);
         expect(window.chip()).toBe("a-1 · High");
+        yield* window.type("none");
+        expect(window.lines()).toStrictEqual([
+          ">  None",
+          "Models available when connected to pico",
+        ]);
       }).pipe(Effect.scoped),
   );
 });

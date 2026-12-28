@@ -112,4 +112,29 @@ describe("the profile of a child started with session_spawn", () => {
         expect(seen.child.toSorted()).toStrictEqual(["session_send", "session_spawn"]);
       }).pipe(Effect.scoped),
   );
+
+  it.effect("never gets a tool the parent's profile denies, whichever profile the call names", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        dir,
+        models,
+        Effect.gen(function* () {
+          yield* Actions.call(ProfilesApi.actions.assign, { session: R1, profile: "restricted" });
+          yield* started(R1, dir);
+          const { child } = yield* spawnVia(models, R1, {
+            prompt: "x",
+            cwd: dir,
+            title: "Looser",
+            profile: "jobless",
+          });
+          if (child === undefined) return yield* Effect.die("no child");
+          return { tools: toolNames(yield* models.next(child)), profile: yield* of(child) };
+        }),
+        { profiles },
+      );
+      expect(seen).toStrictEqual({ tools: ["session_spawn"], profile: "jobless" });
+    }).pipe(Effect.scoped),
+  );
 });

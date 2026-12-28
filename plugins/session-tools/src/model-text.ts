@@ -6,7 +6,7 @@ export const spawnText = {
     "prompt is the child's whole brief: it starts with none of your context.",
     "cwd is the child's working directory, an absolute path to a directory that exists: pass your own to share files with it, or a directory you made for it.",
     "title names the child's session for the user in a few words, such as Find the login timeout.",
-    "profile limits the tools the child sees; without it the child gets your profile.",
+    "profile names a profile for the child; the child never gets a tool or plugin your own profile denies, and without profile it gets yours.",
     "model is for when the user asks for another model for the child; leave it out otherwise and the child gets yours.",
     "Returns at once with the child's id, so keep working or end your reply.",
     "Each time the child finishes, the final reply of each of its runs arrives here as a report from pico/jobs.",

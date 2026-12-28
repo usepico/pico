@@ -123,6 +123,7 @@ describe("pico/loop/render", () => {
         expect(seen.rendered).toStrictEqual({
           model: fable,
           system: ["You fix printers in /tmp/w."],
+          tail: [],
           tools: [printers],
           messages: [user("A")],
           cacheKey: S1,

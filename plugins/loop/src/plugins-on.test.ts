@@ -249,7 +249,7 @@ describe("a plugin the plugins hook takes out for a session", () => {
           { acme: printPlugin().plugin, more },
         );
         expect(told).toStrictEqual([every, others, others, others]);
-        const keys = ["cacheKey", "messages", "model", "system", "tools"];
+        const keys = ["cacheKey", "messages", "model", "system", "tail", "tools"];
         expect(Object.keys(sent).toSorted()).toStrictEqual(keys);
         expect(Object.keys(rendered).toSorted()).toStrictEqual([...keys, "through"].toSorted());
       }).pipe(Effect.scoped),

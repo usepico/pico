@@ -5,6 +5,7 @@ import type {
   Message as PiMessage,
   Tool as PiTool,
 } from "@oh-my-pi/pi-ai/types";
+import { markPerCallContextMessage } from "@oh-my-pi/pi-ai/utils/block-symbols";
 import { Actions } from "@usepico/kernel-api";
 import { ImagesApi } from "@usepico/images/api";
 import { type CatalogModel, catalogModel } from "../catalog/catalog.ts";
@@ -15,6 +16,7 @@ export interface ModelRequest {
   readonly system: ReadonlyArray<string>;
   readonly tools: ReadonlyArray<Tool>;
   readonly messages: ReadonlyArray<Message>;
+  readonly tail: ReadonlyArray<string>;
 }
 
 type Content = Exclude<Extract<PiMessage, { readonly role: "user" }>["content"], string>;
@@ -76,9 +78,20 @@ const toolOf = (tool: Tool): PiTool => ({
   strict: false,
 });
 
+const tailOf = (tail: ReadonlyArray<string>): ReadonlyArray<PiMessage> => {
+  if (tail.length === 0) return [];
+  const message: PiMessage = {
+    role: "user",
+    content: tail.map((text) => ({ type: "text", text })),
+    timestamp: 0,
+  };
+  markPerCallContextMessage(message);
+  return [message];
+};
+
 export const requestOf = (request: ModelRequest, target: CatalogModel) =>
   Effect.map(messagesOf(target, request.messages), (messages): PiContext => ({
     systemPrompt: [...request.system],
-    messages,
+    messages: [...messages, ...tailOf(request.tail)],
     tools: request.tools.map(toolOf),
   }));

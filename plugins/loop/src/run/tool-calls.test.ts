@@ -448,6 +448,7 @@ describe("the request hook", () => {
           last: values[0]?.entries.at(-1)?.seq,
           plugins: expect.arrayContaining([LoopApi.name, "test/ui"]),
           system: [],
+          tail: [],
           tools: [],
           entries: [],
         });

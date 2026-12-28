@@ -112,14 +112,11 @@ export const versionIn = (messages: ReadonlyArray<Message>) => {
   return (JSON.parse(text) as { readonly version: number }).version;
 };
 
-// The text of the ledger notice that ends messages, or undefined when they do not end with one.
-export const noticeIn = (messages: ReadonlyArray<Message>) => {
-  const last = messages.at(-1);
-  const part = last?.role === "user" ? last.parts.at(-1) : undefined;
+// The text of the ledger notice in a request's tail, or undefined when the tail holds none.
+export const noticeIn = ({ tail = [] }: { readonly tail?: ReadonlyArray<string> }) => {
   const prefix = "[from pico/fold]\n";
-  return part?.type === "text" && part.text.startsWith(prefix)
-    ? part.text.slice(prefix.length)
-    : undefined;
+  const text = tail.at(-1);
+  return text?.startsWith(prefix) ? text.slice(prefix.length) : undefined;
 };
 
 export const render = (session: SessionId = S1) =>

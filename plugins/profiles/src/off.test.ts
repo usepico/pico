@@ -38,13 +38,11 @@ const render = (session: SessionId) =>
 
 const reading = [called("call_1", "notes_read", {})];
 
-const foldIn = ({ system, tools, messages }: Effect.Success<ReturnType<typeof render>>) => ({
+const foldIn = ({ system, tools, messages, tail }: Effect.Success<ReturnType<typeof render>>) => ({
   system: system.filter((part) => /^# (Ledger|Ended runs)/u.test(part)).length,
   tools: tools.map(({ name }) => name).filter((name) => name.startsWith("ledger_")),
   results: messages.filter(({ role }) => role === "result").length,
-  notices: messages
-    .flatMap((message) => (message.role === "user" ? message.parts : []))
-    .filter((part) => part.type === "text" && part.text.startsWith("[from pico/fold]")).length,
+  notices: tail.filter((text) => text.startsWith("[from pico/fold]")).length,
 });
 
 const failureOf = <A, E extends { readonly message: string }, R>(call: Effect.Effect<A, E, R>) =>

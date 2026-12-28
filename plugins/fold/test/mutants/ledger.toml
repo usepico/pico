@@ -113,12 +113,12 @@ catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'shows the version
 id = 'ledger: the notice is appended in filter'
 file = 'plugins/fold/src/index.ts'
 find = '''
-              entries: [...request.entries, ...notice],
+              tail: [...request.tail, ...notice],
             };
           }),
         { stage: "extend" },'''
 replace = '''
-              entries: [...request.entries, ...notice],
+              tail: [...request.tail, ...notice],
             };
           }),
         { stage: "filter" },'''
@@ -241,20 +241,6 @@ file = 'plugins/fold/src/forget.ts'
 find = 'sessions.map(({ id }) => id)'
 replace = '[]'
 catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'deleted while pico/fold was off has its ledger versions removed when pico/fold starts again' }
-
-[[mutant]]
-id = "ledger: the notice takes the newest entry's seq"
-file = 'plugins/fold/src/index.ts'
-find = 'seq: Seq.make(request.last + 1),'
-replace = 'seq: Seq.make(request.last),'
-catcher = { test = 'plugins/fold/src/ledger.test.ts', title = "numbers the notice one past the session's newest entry, also when an init request handler hid that entry" }
-
-[[mutant]]
-id = 'ledger: the notice takes the seq after the last entry the request keeps'
-file = 'plugins/fold/src/index.ts'
-find = 'seq: Seq.make(request.last + 1),'
-replace = 'seq: Seq.make((request.entries.at(-1)?.seq ?? -1) + 1),'
-catcher = { test = 'plugins/fold/src/ledger.test.ts', title = "numbers the notice one past the session's newest entry, also when an init request handler hid that entry" }
 
 [[mutant]]
 id = 'ledger: a U+2028 or U+2029 passes as one line'
@@ -611,3 +597,17 @@ file = 'plugins/fold/src/index.ts'
 find = 'last === null || deleting.has(session)'
 replace = 'last === null'
 catcher = { test = 'plugins/fold/src/deleted.test.ts', title = "is refused when it passed its check of the session before the delete began and its read of the transcript ends after the deleted handler ran, so its text is not kept" }
+
+[[mutant]]
+id = 'ledger: the notice goes to the request as a tail part no longer'
+file = 'plugins/fold/src/index.ts'
+find = 'tail: [...request.tail, ...notice],'
+replace = 'tail: request.tail,'
+catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every request after a write with each key' }
+
+[[mutant]]
+id = 'ledger: the notice loses its from line'
+file = 'plugins/fold/src/index.ts'
+find = 'text: `[from ${FoldApi.name}]\n${text}`'
+replace = 'text'
+catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every request after a write with each key' }

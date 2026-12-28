@@ -42,13 +42,14 @@ export const ModelsApi = Plugin.api("pico/models", {
     }),
     reply: Action.define({
       description:
-        "Send one request to a model and answer its reply. A model pico/models/check refuses fails the call before any request, with check's message. messages is the conversation so far: user messages, the model's earlier replies with their native, and tool results. An image part is a reference pico/images/add answered; the request carries the image itself, or a line of text saying why not when pico/images/read fails. cacheKey reaches the provider as its prompt cache key. Answers Error with Transient when a later try may succeed, with after, the milliseconds to wait first when the provider named a wait; Overflow when the messages exceed the model's context window; and Rejected otherwise. Fails with the provider action's message when that action fails. It never retries.",
+        "Send one request to a model and answer its reply. A model pico/models/check refuses fails the call before any request, with check's message. messages is the conversation so far: user messages, the model's earlier replies with their native, and tool results. tail is the current state, for this request only, after messages: later requests reuse messages and not tail. An image part is a reference pico/images/add answered; the request carries the image itself, or a line of text saying why not when pico/images/read fails. cacheKey reaches the provider as its prompt cache key. Answers Error with Transient when a later try may succeed, with after, the milliseconds to wait first when the provider named a wait; Overflow when the messages exceed the model's context window; and Rejected otherwise. Fails with the provider action's message when that action fails. It never retries.",
       timeout: Duration.minutes(10),
       input: Schema.Struct({
         model: ModelRef,
         system: Schema.optionalKey(Schema.Array(Schema.String)),
         tools: Schema.optionalKey(Schema.Array(Tool)),
         messages: Schema.Array(Message),
+        tail: Schema.optionalKey(Schema.Array(Schema.String)),
         cacheKey: Schema.optionalKey(Schema.String),
       }),
       output: Schema.Union([Reply, ReplyError]),

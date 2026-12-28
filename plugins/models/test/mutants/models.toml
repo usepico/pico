@@ -154,3 +154,12 @@ file = 'plugins/models/src/model.ts'
 find = '}).annotate({ identifier: "pico/models/ModelRef" });'
 replace = '});'
 catcher = { test = 'plugins/models/src/api.test.ts', title = 'is a named type in a JSON Schema, so that a nullable one is a $ref beside null' }
+
+[[mutant]]
+id = 'models: reply takes no tail'
+file = 'plugins/models/src/api.ts'
+find = '''
+        tail: Schema.optionalKey(Schema.Array(Schema.String)),
+'''
+replace = ''
+catcher = { test = 'plugins/pi/src/model-call/tail.test.ts', title = 'sends the tail text last in an OpenAI request' }

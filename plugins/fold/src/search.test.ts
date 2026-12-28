@@ -55,11 +55,11 @@ describe("ledger_search", () => {
             yield* TestClock.setTime(Date.parse("2026-12-22T08:02:00Z"));
             yield* Actions.call(write, { ...status, summary: "port 7788" });
             yield* Actions.call(write, { ...status, summary: "port 9000" });
-            const beforeInvalidate = noticeIn((yield* render()).messages);
+            const beforeInvalidate = noticeIn(yield* render());
             const replaced = yield* Actions.call(search, { session: S1, query: "7788" });
             const current = (yield* Actions.call(search, { session: S1, query: "9000" })).text;
             const { version } = yield* Actions.call(invalidate, status);
-            const afterInvalidate = noticeIn((yield* render()).messages);
+            const afterInvalidate = noticeIn(yield* render());
             const invalidated = yield* Actions.call(search, { session: S1, query: "9000" });
             const tombstone = yield* failureOf(Actions.call(read, { session: S1, version }));
             yield* Actions.call(write, { ...status, summary: "port 9100" });
@@ -187,13 +187,14 @@ describe("ledger_search", () => {
             yield* Actions.call(write, { session: S1, key: "notes/api", summary: "needs a token" });
             yield* send("U2");
             yield* answer(calling("ledger_search", { query: "needs" }));
-            const { messages } = yield* answer(text("done"));
+            const request = yield* answer(text("done"));
+            const { messages } = request;
             const lines = (text: string | undefined) => text?.split("\n");
-            const shown = [noticeIn(messages), resultIn(messages).text];
+            const shown = [noticeIn(request), resultIn(messages).text];
             return {
               notice: lines(shown[0])?.slice(1, -1),
               found: lines(shown[1])?.slice(2),
-              other: lines(noticeIn((yield* render(S2)).messages))?.slice(1, -1),
+              other: lines(noticeIn(yield* render(S2)))?.slice(1, -1),
               relative: shown.filter((text) => /\bago\b|\bruns?\b/u.test(text ?? "")),
             };
           }),
@@ -363,7 +364,7 @@ describe("ledger_search", () => {
             yield* Actions.call(write, { session: S1, key: "k/1", summary: `osprey ${pad}` });
             for (let at = 2; at <= 9; at++)
               yield* Actions.call(write, { session: S1, key: `k/${at}`, summary: `filler ${pad}` });
-            const shown = noticeIn((yield* render()).messages);
+            const shown = noticeIn(yield* render());
             return {
               left: shown?.includes("osprey"),
               found: (yield* Actions.call(search, { session: S1, query: "osprey" })).text,
@@ -433,7 +434,7 @@ describe("ledger_search after a rewind", () => {
               );
               const second = yield* answer(text("done"));
               return {
-                notice: noticeIn(first.messages),
+                notice: noticeIn(first),
                 old: resultIn(first.messages).text,
                 rewound: resultIn(second.messages).text,
               };
@@ -466,9 +467,9 @@ describe("ledger_search after a rewind", () => {
               yield* Actions.call(RewindApi.actions.to, { session: S1, input: second });
               yield* send("U3");
               yield* answer(calling("ledger_search", { query: "abc" }));
-              const { messages } = yield* answer(text("done"));
-              const noticed = noticeIn(messages)?.split("\n")[1];
-              const found = lastLine(resultIn(messages).text);
+              const request = yield* answer(text("done"));
+              const noticed = noticeIn(request)?.split("\n")[1];
+              const found = lastLine(resultIn(request.messages).text);
               return { noticed, same: found === noticed };
             }),
           { plugins: [["rewind", rewind]] },
@@ -492,13 +493,13 @@ describe("ledger_search after a rewind", () => {
               yield* rewoundPort(answer);
               yield* send("U3");
               yield* answer(calling("ledger_search", { query: "7788" }));
-              const { messages } = yield* answer(text("ok"));
+              const request = yield* answer(text("ok"));
               yield* runsEnded(3);
-              const noticed = noticeIn(messages)?.split("\n")[1];
+              const noticed = noticeIn(request)?.split("\n")[1];
               const other = yield* Actions.call(search, { session: S2, query: "7788" });
               return {
                 noticed,
-                own: lastLine(resultIn(messages).text) === noticed,
+                own: lastLine(resultIn(request.messages).text) === noticed,
                 other: other.text,
                 inserted: lastLine(other.text) === noticed?.replace(" (", ` (session ${S1}, `),
                 rewound: yield* Effect.map(
@@ -559,7 +560,7 @@ describe("ledger_search after a rewind", () => {
               yield* Deferred.succeed(gate.release, undefined);
               yield* Fiber.join(older);
               return {
-                notice: noticeIn(newer.messages),
+                notice: noticeIn(newer),
                 old: (yield* Actions.call(search, { session: S1, query: "7788" })).text,
                 rewound: (yield* Actions.call(search, { session: S1, query: "9000" })).total,
               };

@@ -94,6 +94,7 @@ describe("the request hook's entries", () => {
           "plugins",
           "session",
           "system",
+          "tail",
           "tools",
         ]);
         expect(values[0]?.entries.map(({ seq, kind }) => ({ seq, kind }))).toStrictEqual(
@@ -509,6 +510,57 @@ describe("the request hook's system parts", () => {
         );
         expect(models.seen.map(({ system }) => system)).toStrictEqual([
           ["negative", "half", "x", "z"],
+        ]);
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("the request hook's tail parts", () => {
+  it.effect(
+    "reach the model as their own field of texts, by ascending priority and in append order among equals, and no entry holds them; a priority that is not a finite number skips the handler that returned it",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(send, { session: S1, id: I1, text: "hi" });
+            yield* answer(models, text("你好"));
+            yield* until(S1, runEnds(1));
+          }),
+          {
+            more: () =>
+              Effect.andThen(
+                Hooks.on(
+                  request,
+                  (value) =>
+                    Effect.succeed({
+                      ...value,
+                      tail: [
+                        ...value.tail,
+                        { priority: 300, text: "x" },
+                        { priority: -1, text: "negative" },
+                        { priority: 300, text: "z" },
+                      ],
+                    }),
+                  { stage: "extend" },
+                ),
+                Hooks.on(
+                  request,
+                  (value) =>
+                    Effect.succeed({
+                      ...value,
+                      tail: [...value.tail, { priority: Number.POSITIVE_INFINITY, text: "last" }],
+                    }),
+                  { stage: "extend" },
+                ),
+              ),
+          },
+        );
+        expect(models.seen.map(({ tail }) => tail)).toStrictEqual([["negative", "x", "z"]]);
+        expect(models.seen.map(({ messages }) => messages)).toStrictEqual([
+          [{ role: "user", parts: [{ type: "text", text: "hi" }] }],
         ]);
       }).pipe(Effect.scoped),
   );

@@ -628,3 +628,26 @@ file = 'plugins/pi/src/index.ts'
 find = 'Effect.map((chosen) => chosen ?? `${homedir}/.omp/agent/agent.db`),'
 replace = 'Effect.map(() => `${homedir}/.omp/agent/agent.db`),'
 catcher = { test = 'plugins/pi/src/auth-file.test.ts', title = 'reads the login file again for each reply, so a saved file is used by the next one, and null goes back to the default place' }
+
+[[mutant]]
+id = 'pi: the tail is not marked, so the newest-message breakpoint lands on it'
+file = 'plugins/pi/src/model-call/request.ts'
+find = '''
+  markPerCallContextMessage(message);
+'''
+replace = ''
+catcher = { test = 'plugins/pi/src/model-call/ledger-cache.test.ts', title = 'stays at the end without a breakpoint, and the newest tool result keeps its, with 15 user messages' }
+
+[[mutant]]
+id = 'pi: the tail goes before the messages'
+file = 'plugins/pi/src/model-call/request.ts'
+find = 'messages: [...messages, ...tailOf(request.tail)],'
+replace = 'messages: [...tailOf(request.tail), ...messages],'
+catcher = { test = 'plugins/pi/src/model-call/tail.test.ts', title = 'sends the tail text last in an OpenAI request' }
+
+[[mutant]]
+id = 'pi: a tail is dropped'
+file = 'plugins/pi/src/index.ts'
+find = 'messages, tail: tail ?? [] }'
+replace = 'messages, tail: [] }'
+catcher = { test = 'plugins/pi/src/model-call/tail.test.ts', title = 'sends the tail text last in an OpenAI request' }

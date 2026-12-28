@@ -123,6 +123,8 @@ export const withKernel = <A>(
     readonly onReply?: Effect.Effect<void>;
     // Runs in pico/kernel's action-call hook before each pico/transcript/write of pico/aside.
     readonly beforeWrite?: Script<void>;
+    // A tail part every request gets.
+    readonly tail?: string;
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -166,6 +168,10 @@ export const withKernel = <A>(
           Effect.succeed({
             ...request,
             system: [...request.system, { priority: 100, text: system }],
+            tail: [
+              ...request.tail,
+              ...(options.tail === undefined ? [] : [{ priority: 100, text: options.tail }]),
+            ],
             tools: [...request.tools, lpstat],
           }),
         { stage: "extend" },

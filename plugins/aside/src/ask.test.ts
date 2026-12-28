@@ -36,6 +36,35 @@ const answered = <A extends { readonly _tag: string }>(output: A) =>
 
 describe("pico/aside/ask", () => {
   it.effect(
+    "sends the render's tail as one user message after the conversation and before the thread's earlier exchanges and the question",
+    () =>
+      withKernel(
+        (kit) =>
+          Effect.gen(function* () {
+            yield* afterA(kit);
+            const first = yield* Effect.forkChild(ask("q1"));
+            yield* kit.answer(text("a1"));
+            const { thread } = yield* answered(yield* Fiber.join(first));
+            const rendered = yield* render();
+            expect(rendered.tail).toStrictEqual(["state: printer idle"]);
+            const second = yield* Effect.forkChild(ask("q2", thread));
+            const request = yield* kit.answer(text("a2"));
+            yield* Fiber.join(second);
+            expect(request.tail).toBeUndefined();
+            expect(texts(request.messages)).toStrictEqual([
+              "A",
+              "reply to A",
+              "state: printer idle",
+              expect.stringContaining("q1"),
+              "a1",
+              expect.stringContaining("q2"),
+            ]);
+          }),
+        { tail: "state: printer idle" },
+      ),
+  );
+
+  it.effect(
     "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer and render's through, and one completion entry with the reply's usage",
     () =>
       withKernel((kit) =>

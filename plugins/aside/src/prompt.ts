@@ -23,6 +23,11 @@ export const userMessage = (text: string): Message => ({
   parts: [{ type: "text", text }],
 });
 
+export const tailMessages = (tail: ReadonlyArray<string>): ReadonlyArray<Message> =>
+  tail.length === 0
+    ? []
+    : [{ role: "user", parts: tail.map((text) => ({ type: "text" as const, text })) }];
+
 export const exchangeMessages = (
   model: ModelRef,
   exchanges: ReadonlyArray<Asked>,

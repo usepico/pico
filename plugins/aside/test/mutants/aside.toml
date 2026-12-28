@@ -5,11 +5,8 @@ id = 'aside: the request leaves out the rendered messages'
 file = 'plugins/aside/src/index.ts'
 find = '''
         ...rendered.messages,
-        ...exchangeMessages(rendered.model, exchanges),
 '''
-replace = '''
-        ...exchangeMessages(rendered.model, exchanges),
-'''
+replace = ''
 catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer and render's through, and one completion entry with the reply's usage" }
 
 [[mutant]]
@@ -332,3 +329,32 @@ file = 'plugins/aside/src/prompt.ts'
 find = 'Tools are not available in an aside, so this call did not run.'
 replace = 'This call did not run.'
 catcher = { test = 'plugins/aside/src/ask.test.ts', title = "runs no tool the aside's reply calls: it answers each call with a failed result, asks once more, and stores only the question and the final answer, which is empty when that reply calls tools too" }
+
+[[mutant]]
+id = "aside: the request leaves out the render's tail"
+file = 'plugins/aside/src/index.ts'
+find = '''
+        ...tailMessages(rendered.tail),
+'''
+replace = ''''''
+catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the render's tail as one user message after the conversation and before the thread's earlier exchanges and the question" }
+
+[[mutant]]
+id = "aside: the render's tail comes after the thread's earlier exchanges"
+file = 'plugins/aside/src/index.ts'
+find = '''
+        ...tailMessages(rendered.tail),
+        ...exchangeMessages(rendered.model, exchanges),
+'''
+replace = '''
+        ...exchangeMessages(rendered.model, exchanges),
+        ...tailMessages(rendered.tail),
+'''
+catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the render's tail as one user message after the conversation and before the thread's earlier exchanges and the question" }
+
+[[mutant]]
+id = "aside: the render's tail becomes no message"
+file = 'plugins/aside/src/prompt.ts'
+find = '  tail.length === 0'
+replace = '  true'
+catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the render's tail as one user message after the conversation and before the thread's earlier exchanges and the question" }

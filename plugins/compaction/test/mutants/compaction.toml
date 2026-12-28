@@ -404,3 +404,15 @@ file = 'plugins/compaction/src/index.ts'
 find = 'requires: [CompletionApi, LoopApi, ModelsApi, TranscriptApi],'
 replace = 'requires: [LoopApi, ModelsApi, TranscriptApi],'
 catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'fails and writes no compaction when the model call fails or its reply holds no text, and the completion entries hold the error and the tokens the blank summary used' }
+
+[[mutant]]
+id = "compaction: the summary request carries the render's tail"
+file = 'plugins/compaction/src/compact.ts'
+find = '''
+        cacheKey: rendered.cacheKey,
+'''
+replace = '''
+        tail: rendered.tail,
+        cacheKey: rendered.cacheKey,
+'''
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = "leaves the render's tail out of the summary request, and the next run's request has it again" }

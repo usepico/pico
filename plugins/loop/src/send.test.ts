@@ -86,6 +86,7 @@ describe("send", () => {
           {
             model: fable,
             system: [],
+            tail: [],
             tools: [],
             messages: [user("打印机打印不了")],
             cacheKey: S1,

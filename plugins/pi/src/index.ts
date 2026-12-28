@@ -85,14 +85,14 @@ export const piPlugin = (options: PiOptions = {}) =>
         );
         return {
           reply: {
-            run: ({ model, system, tools, messages, cacheKey }) =>
+            run: ({ model, system, tools, messages, tail, cacheKey }) =>
               Effect.gen(function* () {
                 const target = yield* inCatalog(model);
                 const { call } = yield* loaded;
                 return yield* call(
                   target,
                   model,
-                  { system: system ?? [], tools: tools ?? [], messages },
+                  { system: system ?? [], tools: tools ?? [], messages, tail: tail ?? [] },
                   cacheKey,
                 );
               }),

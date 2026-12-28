@@ -2,8 +2,8 @@ name: daily
 
 on:
   schedule:
-    # 3:47 at night in Vancouver, all year.
-    - cron: "47 3 * * *"
+    # Evening on purpose: GitHub starts this run about six hours late, so it lands just after midnight.
+    - cron: "17 18 * * *"
       timezone: America/Vancouver
   workflow_dispatch:
 

@@ -15,7 +15,7 @@ export type End = Exclude<
 export const descriptions = {
   list: "List the automations you can start: each one's name, what it does, the JSON Schema of its payload, and its cron expressions, which it runs by only when they are not marked off.",
   start:
-    "Start an automation as a background job of this session. Answers at once with the id of the execution, which is also the job's id; the job's report, with the result or the error, arrives as a notice when the execution ends. Each call runs the automation again, also with the same payload. Cancelling the job interrupts the execution. When a call is stopped or times out before it answers, an execution that had not started never begins, and one that still runs is interrupted; one that has ended by then keeps its end, and its report arrives. A call cut by a restart of pico is different, though it reads as interrupted: its execution goes on as a job of this session, so look at the session's jobs before you start it again.",
+    "Start an automation as a background job of this session. Answers at once with the id of the execution, or fails, starting nothing, when the session does not exist or is being deleted; which is also the job's id; the job's report, with the result or the error, arrives as a notice when the execution ends. Each call runs the automation again, also with the same payload. Cancelling the job interrupts the execution. When a call is stopped or times out before it answers, an execution that had not started never begins, and one that still runs is interrupted; one that has ended by then keeps its end, and its report arrives. A call cut by a restart of pico is different, though it reads as interrupted: its execution goes on as a job of this session, so look at the session's jobs before you start it again.",
   payload: "Matches the automation's payload schema, as automation_list shows it",
   session: "The session whose job the execution becomes",
   get: `Read one execution as JSON: its label, status, payload, result, error, errorLine, steps and slots, with times in epoch milliseconds. The label is what people see instead of the id, or null; errorLine is error put on one line and cut at 200 characters, when the execution failed. A group of slots limits how many executions do one piece of work at a time; slots are those this execution waits for or holds now. While the state of one is waiting, the execution stands in line, from the time in since until another execution gives back a slot of the group; the wait is also a running step, named wait for slot <name>. Shows ${shownLimit} characters from offset on, and names the next offset when there is more. An execution that still runs can change between two calls, so its parts may not fit together.`,
@@ -100,5 +100,7 @@ export const failure = {
   noExecution: (id: string) => `no execution has the id ${id}`,
   pastEnd: (offset: number, total: number) =>
     `offset ${offset} is past the end of the execution's text (${total} characters)`,
+  noSession: (session: string) =>
+    `no automation was started: session ${session} does not exist or is being deleted`,
   noJob: (id: string) => `no running job of pico/automation-tools has the id ${id}`,
 };

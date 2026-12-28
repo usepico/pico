@@ -24,10 +24,7 @@ export const delivery = (store: Store) => {
     Effect.gen(function* () {
       const open = yield* Effect.orDie(store.open(child));
       if (open === undefined) return;
-      if (yield* orphaned(parent, open)) {
-        const { jobs } = yield* Actions.call(JobsApi.actions.list, { session: parent });
-        if (!jobs.some(({ id, state }) => id === open.job && state === "running")) return;
-      } else yield* startJob(parent, open);
+      yield* startJob(parent, open);
       yield* finish(open.job, "cancelled", report);
     });
   const gone = ({ parent, child }: Child) => cancelled(parent, child, deletedReport(child));

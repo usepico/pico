@@ -25,15 +25,17 @@ export type Job = typeof Job.Type;
 
 const Started = Schema.TaggedStruct("Started", {});
 const Duplicate = Schema.TaggedStruct("Duplicate", { job: Job });
+const NoSession = Schema.TaggedStruct("NoSession", {});
 const Finished = Schema.TaggedStruct("Finished", {});
 const AlreadyEnded = Schema.TaggedStruct("AlreadyEnded", { state: EndState });
 const NotOwner = Schema.TaggedStruct("NotOwner", { owner: PluginName });
+const NotFound = Schema.TaggedStruct("NotFound", {});
 
 export const JobsApi = Plugin.api("pico/jobs", {
   actions: {
     start: Action.define({
       description:
-        "Record a job: work your plugin runs in the background for a session, such as a long command. id is a ULID you choose; starting an id again records nothing and answers Duplicate with that job, so starting it again after a restart is safe. Fails when cancel is not an action of your plugin.",
+        "Record a job: work your plugin runs in the background for a session, such as a long command. id is a ULID you choose; starting an id again records nothing and answers Duplicate with that job, so starting it again after a restart is safe. Answers NoSession, recording nothing, when the session does not exist or is being deleted; the work has no session to report to, so stop it. Fails when cancel is not an action of your plugin.",
       input: Schema.Struct({
         id: JobId,
         session: SessionId,
@@ -43,13 +45,13 @@ export const JobsApi = Plugin.api("pico/jobs", {
             "The action pico/jobs calls with { job }, the job's id, when the model cancels the job and when the job's session is archived. It stops the work and finishes the job as cancelled; a job whose work ended before the cancel reached it keeps the state it ended in.",
         }),
       }),
-      output: Schema.Union([Started, Duplicate]),
+      output: Schema.Union([Started, Duplicate, NoSession]),
     }),
     finish: Action.define({
       description:
-        "End a job your plugin started, with its state and a report for the model: what the work did, its result, and where its output is. The model reads the report once, as a notice. Answers AlreadyEnded with the job's state when it already ended, as when pico/jobs cancelled it after its cancel action failed, and NotOwner when another plugin started it. Fails when no job has this id.",
+        "End a job your plugin started, with its state and a report for the model: what the work did, its result, and where its output is. The model reads the report once, as a notice. Answers AlreadyEnded with the job's state when it already ended, as when pico/jobs cancelled it after its cancel action failed, NotOwner when another plugin started it, and NotFound when no job has this id, as after its session was deleted; the job is gone, so stop trying.",
       input: Schema.Struct({ id: JobId, state: EndState, report: Schema.String }),
-      output: Schema.Union([Finished, AlreadyEnded, NotOwner]),
+      output: Schema.Union([Finished, AlreadyEnded, NotOwner, NotFound]),
     }),
     list: Action.define({
       description: `List this session's jobs: work that plugins run in the background, such as a long command. Shows every running job, then the ${endedShown} that ended last. A job's report arrives as a notice when it ends.`,

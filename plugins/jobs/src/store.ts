@@ -93,6 +93,7 @@ const store = (
       `),
       ([row]) => (row === undefined ? undefined : endedOf(row)),
     ),
+  removeSession: (session: SessionId) => writing(sql`DELETE FROM jobs WHERE session = ${session}`),
   delivered: (id: JobId) => writing(sql`UPDATE jobs SET delivered = 1 WHERE id = ${id}`),
   pending: (session: SessionId) => watching(pending(sql, session)),
   undelivered: Effect.map(

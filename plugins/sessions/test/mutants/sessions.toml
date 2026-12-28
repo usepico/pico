@@ -1096,25 +1096,3 @@ file = 'plugins/sessions/src/index.ts'
 find = '            if (!(yield* parentLives(row.parent))) return false;'
 replace = ''
 catcher = { test = 'plugins/sessions/src/orphan.test.ts', title = "is deleted when pico starts again with its prompt not delivered and its parent gone, and gets no model request" }
-
-[[mutant]]
-id = 'sessions: deleting a child whose prompt was not delivered starts a job for its gone parent'
-file = 'plugins/sessions/src/delivery.ts'
-find = '''
-      if (yield* orphaned(parent, open)) {
-'''
-replace = '''
-      if (false) {
-'''
-catcher = { test = 'plugins/sessions/src/orphan.test.ts', title = "is deleted again and spawn fails with the no-parent message, after the parent's delete finished" }
-
-[[mutant]]
-id = 'sessions: a job started for a gone parent stays running when its child is deleted'
-file = 'plugins/sessions/src/delivery.ts'
-find = '''
-        if (!jobs.some(({ id, state }) => id === open.job && state === "running")) return;
-'''
-replace = '''
-        return;
-'''
-catcher = { test = 'plugins/sessions/src/orphan.test.ts', title = "ends the job it started when the parent's delete deletes the child before the prompt is sent" }

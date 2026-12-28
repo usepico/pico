@@ -259,7 +259,7 @@ describe("a child spawned while its parent is deleted", () => {
   );
 
   it.effect(
-    "ends the job it started when the parent's delete deletes the child before the prompt is sent",
+    "leaves no job of the parent when the parent's delete deletes the child before the prompt is sent",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -303,7 +303,7 @@ describe("a child spawned while its parent is deleted", () => {
         );
         expect(seen.spawned).toStrictEqual({ _tag: "Spawned", session: CHILD });
         expect(seen.deleted).toStrictEqual({ _tag: "Deleted" });
-        expect(seen.jobs).toStrictEqual(["cancelled"]);
+        expect(seen.jobs).toStrictEqual([]);
         expect(models.seen).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );

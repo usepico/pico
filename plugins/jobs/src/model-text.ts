@@ -53,7 +53,3 @@ export const startText = {
   notOwnCancel: (owner: string, cancel: string) =>
     `cancel must name an action of ${owner}, the plugin that starts the job, such as ${owner}/stop; ${cancel} is not one`,
 };
-
-export const finishText = {
-  unknown: (id: string) => `no job has the id ${id}`,
-};

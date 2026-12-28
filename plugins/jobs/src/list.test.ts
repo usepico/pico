@@ -10,6 +10,7 @@ import {
   begin,
   calls,
   create,
+  createArchived,
   end,
   J1,
   J2,
@@ -39,6 +40,7 @@ describe("jobs", () => {
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
+            yield* createArchived(S2);
             const empty = yield* Actions.call(JobsApi.actions.list, { session: S2 });
             for (let n = 1; n <= 22; n++) {
               yield* begin({ id: id(n), session: S2, title: `job ${n}` });

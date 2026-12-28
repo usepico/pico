@@ -22,7 +22,6 @@ import {
   J6,
   readAll,
   S1,
-  S9,
   scriptedModels,
   settle,
   until,
@@ -33,7 +32,7 @@ import {
 
 describe("delivery", () => {
   it.effect(
-    "a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running; a report whose notice was written before the daemon stopped is not written again on the next start, and a job that ends after a restart is sent",
+    "a report pico/loop did not take is delivered once on the next start and never again, a running job stays running; a report whose notice was written before the daemon stopped is not written again on the next start, and a job that ends after a restart is sent",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -63,8 +62,8 @@ describe("delivery", () => {
             yield* untilTrue(() => second.answered.length === 2);
             yield* begin({ id: J3, session: S1, title: "bun build" });
             yield* end({ id: J3, state: "failed", report: "exit 1" });
-            yield* begin({ id: J4, session: S9, title: "gone" });
-            yield* end({ id: J4, state: "done", report: "nobody reads this" });
+            yield* begin({ id: J4, session: S1, title: "bun fmt" });
+            yield* end({ id: J4, state: "done", report: "formatted" });
             yield* untilTrue(() => tries(J3) === 2);
             yield* begin({ id: J6, session: S1, title: "bun check" });
             yield* end({ id: J6, state: "done", report: "ok" });
@@ -100,7 +99,7 @@ describe("delivery", () => {
         expect(second.notified).toStrictEqual([J5, J1, J3, J4, J3, J6, J3]);
         expect(second.answered.toSorted()).toStrictEqual([
           `${J1} Sent`,
-          `${J4} NoSession`,
+          `${J4} Sent`,
           `${J5} Duplicate`,
           `${J6} Sent`,
         ]);

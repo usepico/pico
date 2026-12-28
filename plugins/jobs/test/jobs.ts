@@ -1,13 +1,20 @@
 // Runs pico/jobs on a real kernel with the real pico/transcript, pico/loop and pico/tools, a
 // pico/models double whose requests the test answers, the acme/worker fixture that starts and
 // finishes jobs, and a test plugin that runs the test's script.
+import { Database } from "bun:sqlite";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Formatter from "effect/Formatter";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import type * as Kernel from "@usepico/kernel";
-import { type Script, untilSleeping, withKernel } from "@usepico/kernel/testing";
+import {
+  type KernelOptions,
+  type Script,
+  untilSleeping,
+  withKernel,
+} from "@usepico/kernel/testing";
 import { ActionFailed, Actions, Kernel as KernelService } from "@usepico/kernel-api";
 import { jobs } from "@usepico/jobs";
 import { JobId } from "@usepico/jobs/api";
@@ -47,6 +54,7 @@ export interface Options {
   readonly loop?: Definition;
   readonly transcript?: Definition;
   readonly more?: ReadonlyArray<readonly [string, Definition]>;
+  readonly handlers?: NonNullable<KernelOptions["handlers"]>;
 }
 
 // Starts a kernel on dir, or a temp directory, runs script once every plugin is up, and stops the
@@ -63,7 +71,10 @@ export const asUi = <A>(models: ScriptedModels, script: Script<A>, options: Opti
       ...(options.more ?? []),
     ],
     script,
-    options.dir === undefined ? {} : { dir: options.dir },
+    {
+      ...(options.dir === undefined ? {} : { dir: options.dir }),
+      ...(options.handlers === undefined ? {} : { handlers: options.handlers }),
+    },
   );
 
 // pico/loop, except that notify fails for each input id fails names: before it writes the notice, as
@@ -156,12 +167,70 @@ export const stops = viaWorker(WorkerApi.actions.stops);
 export const create = (session: SessionId) =>
   Actions.call(LoopApi.actions.create, { id: session, cwd: "/tmp/w", model: fable });
 
+// A session that no run of its own disturbs: a job's report for it starts no model request.
+export const createArchived = (session: SessionId) =>
+  Effect.andThen(
+    create(session),
+    Actions.call(LoopApi.actions.archive, { session, archived: true }),
+  );
+
 // Creates the session and sends it a user message, which starts a run.
 export const started = (session: SessionId = S1, said = "跑一下测试") =>
   Effect.andThen(
     create(session),
     Actions.call(LoopApi.actions.send, { session, id: I1, text: said }),
   );
+
+export const remove = (session: SessionId) => Actions.call(LoopApi.actions.delete, { session });
+
+// The jobs pico/jobs keeps for a session, read from its database file under dir.
+export const rowsOf = (dir: string, session: SessionId) =>
+  Effect.sync(() => {
+    const db = new Database(`${dir}/jobs/jobs.db`, { readonly: true });
+    try {
+      return db
+        .query<{ id: string; report: string | null }, [string]>(
+          "SELECT id, report FROM jobs WHERE session = ? ORDER BY id",
+        )
+        .all(session);
+    } finally {
+      db.close();
+    }
+  });
+
+// A pico/transcript whose next session lookup, once armed, answers and then waits until release is
+// done, so that a delete can finish after the answer was decided.
+export const holdingLookup = (
+  reached: Deferred.Deferred<void>,
+  release: Deferred.Deferred<void>,
+) => {
+  let armed = false;
+  return {
+    arm: Effect.sync(() => {
+      armed = true;
+    }),
+    transcript: {
+      ...transcript,
+      setup: () =>
+        Effect.map(transcript.setup(), (handlers) => ({
+          ...handlers,
+          session: {
+            run: (input, call) =>
+              Effect.tap(handlers.session.run(input, call), () =>
+                Effect.suspend(() => {
+                  if (!armed) return Effect.void;
+                  armed = false;
+                  return Effect.andThen(
+                    Deferred.succeed(reached, undefined),
+                    Deferred.await(release),
+                  );
+                }),
+              ),
+          },
+        })),
+    } satisfies typeof transcript,
+  };
+};
 
 export const inputsKeyed = (key: string) => (entries: ReadonlyArray<Entry>) =>
   entries.filter((entry) => entry.kind === "input" && entry.key === key);

@@ -8,7 +8,7 @@ import type { Script } from "@usepico/kernel/testing";
 import { Actions, Kernel } from "@usepico/kernel-api";
 import { JobsApi } from "@usepico/jobs/api";
 import { ShellApi } from "@usepico/shell/api";
-import { asUi, S1, S2, scriptedModels, tempDir } from "../test/shell.ts";
+import { asUi, create, S1, S2, scriptedModels, tempDir } from "../test/shell.ts";
 
 const toJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
@@ -296,6 +296,7 @@ describe("pico/shell/resume", () => {
           ],
           (cwd) =>
             Effect.gen(function* () {
+              yield* create(S1, cwd);
               const answers = yield* Effect.all([
                 resume(cwd, "sleep 99", "call_1"),
                 resume(cwd, "echo late", "call_2"),

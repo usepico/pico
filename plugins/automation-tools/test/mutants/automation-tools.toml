@@ -297,3 +297,33 @@ find = '''
 replace = '''
 '''
 catcher = { test = 'plugins/automation-tools/src/resume.test.ts', title = 'let a resumed run list and read again, and never start or interrupt again' }
+
+[[mutant]]
+id = 'automation-tools: an execution whose job pico/jobs refuses for a gone session is not interrupted'
+file = 'plugins/automation-tools/src/keeper.ts'
+find = '''
+      if (recorded._tag === "NoSession") {
+        yield* retried(interrupt(id));'''
+replace = '      if (recorded._tag === "NoSession") {'
+catcher = { test = 'plugins/automation-tools/src/gone.test.ts', title = "is not started for a session that does not exist: the call fails, no start is kept and no job is recorded" }
+
+[[mutant]]
+id = 'automation-tools: the start of an execution whose job pico/jobs refuses is kept'
+file = 'plugins/automation-tools/src/keeper.ts'
+find = '''
+        yield* retried(interrupt(id));
+        yield* retried(store.remove(id));
+        yield* Deferred.succeed(answered, recorded);'''
+replace = '''
+        yield* retried(interrupt(id));
+        yield* Deferred.succeed(answered, recorded);'''
+catcher = { test = 'plugins/automation-tools/src/gone.test.ts', title = "is not started for a session that does not exist: the call fails, no start is kept and no job is recorded" }
+
+[[mutant]]
+id = 'automation-tools: a start for a gone session answers with an execution'
+file = 'plugins/automation-tools/src/index.ts'
+find = '''
+if (answer._tag === "NoSession")
+                return yield* ActionFailed.failed(failure.noSession(session));'''
+replace = ''
+catcher = { test = 'plugins/automation-tools/src/gone.test.ts', title = "is not started for a session that does not exist: the call fails, no start is kept and no job is recorded" }

@@ -4,6 +4,7 @@ import * as Queue from "effect/Queue";
 import * as Scheduler from "effect/Scheduler";
 import * as Stream from "effect/Stream";
 import { Actions } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
 import { type Job, JobId, JobsApi } from "@usepico/jobs/api";
 import {
   asUi,
@@ -87,6 +88,30 @@ describe("pending", () => {
           later: [undelivered],
         });
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("streams an empty list when the session's jobs are deleted with the session", () =>
+    Effect.gen(function* () {
+      const loop = watchedLoop({ [J1]: "before" });
+      const seen = yield* asUi(
+        yield* scriptedModels,
+        Effect.gen(function* () {
+          yield* create(S1);
+          yield* begin({ id: J1, session: S1, title: "bun test" });
+          yield* end({ id: J1, state: "done", report: "ok" });
+          const lists = yield* Queue.unbounded<Jobs>();
+          yield* Effect.forkScoped(
+            Stream.runForEach(yield* pending, (jobs) => Queue.offer(lists, jobs)),
+          );
+          const before = yield* Queue.take(lists);
+          yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
+          yield* Actions.call(LoopApi.actions.delete, { session: S1 });
+          return { before: states(before), after: states(yield* Queue.take(lists)) };
+        }),
+        { loop: loop.definition },
+      );
+      expect(seen).toStrictEqual({ before: [{ id: J1, state: "done" }], after: [] });
+    }).pipe(Effect.scoped),
   );
 
   it.effect("misses no job that starts while the subscription starts", () =>

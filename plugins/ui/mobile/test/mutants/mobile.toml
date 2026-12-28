@@ -796,7 +796,7 @@ id = "mobile app: a page of a draft that moved keeps the old id"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
 find = 'stack = [first, ...rest];'
 replace = ''
-catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "shows a page of a draft that moved to another id at its new id, in its place, and saves the stack so" }
+catcher = { test = 'plugins/ui/mobile/src/page/stack/moved-draft.test.ts', title = "shows a page of a draft that moved to another id at its new id, in its place, and saves the stack so" }
 
 [[mutant]]
 id = "phone update: a page that is shown is fetched again"

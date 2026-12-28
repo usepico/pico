@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type { DaemonFailed } from "@usepico/ui/client";
-import { open, picoDouble, plugin, wait } from "../test/settings-ui.ts";
+import { open, picoDouble, wait } from "../test/settings-ui.ts";
 import { fold, models, retention, switchOf, waitingFold, window } from "../test/tabs.ts";
 
 describe("the restart that both tabs share", () => {

@@ -351,6 +351,20 @@ describe("a restart of pico", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("says that pico is back after a reload once a page of the restart saw pico gone", () =>
+    Effect.gen(function* () {
+      const pico = picoDouble([], [waitingFold, models]);
+      const page = yield* mount(pico, "plugins");
+      yield* page.click(page.field("bar:main"));
+      pico.state.connected = false;
+      yield* wait("2 seconds");
+      pico.state.connected = true;
+      const reloaded = yield* open(picoDouble([], [waitingFold, models]).layer);
+      yield* wait("1 second");
+      expect(reloaded.bar()).toBe("pico is back.");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "does not say pico is back after a reload right after Restart, while the old pico still waits, and does once it was seen gone",
     () =>

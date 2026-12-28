@@ -474,7 +474,7 @@ catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "of a row 
 id = "settings-ui: a flip back to what pico.toml has drops the choice while its save is out"
 file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
 find = 'on === one.enabled && !Object.hasOwn(model.sentPlugins, pkg)'
-replace = 'on === one.enabled'
+replace = 'on === (Object.hasOwn(model.sentPlugins, pkg) ? model.sentPlugins[pkg] === true : one.enabled)'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "keep a plugin turned off again while its save is out, when pico refuses it" }
 
 [[mutant]]

@@ -55,15 +55,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         const old = page.getByRole("button", { name: /^Undo Days to keep executions/ });
         const oldIsWhole = promise(() =>
-          old.locator("s").evaluate((each) => ({
-            text: each.textContent,
-            whole: each.clientWidth >= each.scrollWidth,
-            row: JSON.stringify(
-              [each.closest("button"), each.closest("button")?.previousElementSibling].map(
-                (box) => box?.getBoundingClientRect().width,
-              ),
-            ),
-          })),
+          old.locator("s").evaluate((each) => {
+            const button = each.closest("button")?.getBoundingClientRect();
+            const name = each.closest("button")?.parentElement?.getBoundingClientRect();
+            return {
+              text: each.textContent,
+              whole: each.clientWidth >= each.scrollWidth,
+              inside:
+                button !== undefined && name !== undefined && button.right <= name.right + 0.5,
+            };
+          }),
         );
         const saveOf = (days: string) =>
           Effect.gen(function* () {
@@ -73,13 +74,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           });
         // The old value is 90, then 69, then 3650, each in the row it left.
         yield* promise(() => retention.fill("69"));
-        expect(yield* oldIsWhole).toMatchObject({ text: "90", whole: true });
+        expect(yield* oldIsWhole).toMatchObject({ text: "90", whole: true, inside: true });
         yield* saveOf("69");
         yield* promise(() => retention.fill("3650"));
-        expect(yield* oldIsWhole).toMatchObject({ text: "69", whole: true });
+        expect(yield* oldIsWhole).toMatchObject({ text: "69", whole: true, inside: true });
         yield* saveOf("3650");
         yield* promise(() => retention.fill("69"));
-        expect(yield* oldIsWhole).toMatchObject({ text: "3650", whole: true });
+        expect(yield* oldIsWhole).toMatchObject({ text: "3650", whole: true, inside: true });
         yield* swept("settings, one change, one row to reset");
         yield* promise(() => field("find:settings").fill("days"));
         yield* swept("settings, searched");

@@ -95,18 +95,11 @@ export const fill = (window: Window, { folder, name }: { folder?: string; name?:
     if (name !== undefined) await form.name.fill(name);
   });
 
-export const openForm = (window: Window, from: "tree" | "menu") =>
+export const openForm = (window: Window) =>
   promise(async () => {
     const { page } = window;
-    if (from === "tree")
-      await page
-        .getByRole("navigation", { name: "Sessions" })
-        .getByRole("button", { name: "New workspace" })
-        .click();
-    else {
-      await page.getByRole("button", { name: /^(?:Workspace: |Choose a workspace$)/u }).click();
-      await page.getByRole("menuitem", { name: "New workspace…" }).click();
-    }
+    await page.getByRole("button", { name: /^(?:Workspace: |Choose a workspace$)/u }).click();
+    await page.getByRole("menuitem", { name: "New workspace…" }).click();
     await formIn(window).name.waitFor();
   });
 

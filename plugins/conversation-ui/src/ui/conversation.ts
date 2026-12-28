@@ -18,8 +18,10 @@ import { seedRows } from "../rows.ts";
 import { type Look, lookedAt } from "../seen/look.ts";
 import styles from "./conversation.module.css";
 import { HeldEntries } from "./held-entries.ts";
-import { Choose, NewHeading, WorkspaceChoice } from "./new-page.ts";
+import { Ask, answerOf, askOf, decided, endedAs } from "./new-page/ask.ts";
+import { Choose, NewHeading, WorkspaceChoice } from "./new-page/new-page.ts";
 import { Page, PageOf } from "./page.ts";
+import { Workspaces } from "./workspaces.ts";
 import { KeepInPlace, SlideOnSend } from "./motion.ts";
 import { Listed, Newest, Read, WatchSight } from "../seen/ui.ts";
 import { RowListView } from "./row-list.ts";
@@ -58,6 +60,11 @@ const ConversationMessage = UiSchema.TaggedEnum({
   AskedForNewWorkspace: {},
   ClosedNewWorkspace: {},
   CreatedWorkspace: { workspace: WorkspaceId },
+  NeedsWorkspace: { ask: Schema.Int },
+  Dismissed: {},
+  Chose: {},
+  ChoseCreated: {},
+  WorkspacesChanged: {},
   Ready: {},
   Saw: { seen: Schema.Boolean },
   Held: { newest: Schema.NullOr(Seq) },
@@ -101,8 +108,11 @@ export const ConversationView = Html.component({
   // newest seq reported, until pico answers that it could not take it; listed: the count of the last list;
   // sentAfter: listed when the report went, so that a list that came after a report that failed tries it
   // again.
+  // creating: the session the open form for a new workspace is for; ask: the composer's latest ask for a
+  // workspace to send to. Each counts as none on the page of another session.
   model: Schema.Struct({
-    creating: Schema.Boolean,
+    creating: Schema.NullOr(SessionId),
+    ask: Schema.NullOr(Ask),
     seen: Schema.Boolean,
     newest: Schema.NullOr(Seq),
     row: Schema.NullOr(Schema.Struct({ mark: Mark, readThrough: Seq })),
@@ -130,12 +140,18 @@ export const ConversationView = Html.component({
           onSome: ({ n, rows }) => ConversationMessage.Listed({ n, rows }),
         }),
     },
+    workspaces: {
+      query: Workspaces,
+      args: () => ({}),
+      onChange: () => ConversationMessage.WorkspacesChanged(),
+    },
     rows: { query: Rows, args: ($) => ({ session: $.props.session }) },
     page: { query: PageOf, args: ($) => ({ session: $.props.session }) },
   },
 }).make({
   init: () => ({
-    creating: false,
+    creating: null,
+    ask: null,
     seen: false,
     newest: null,
     row: null,
@@ -150,13 +166,25 @@ export const ConversationView = Html.component({
           Command.map(() => ConversationMessage.Ready()),
         ),
       ),
-    AskedForNewWorkspace: ($) => $.evolve({ creating: true }),
-    ClosedNewWorkspace: ($) => $.evolve({ creating: false }),
+    AskedForNewWorkspace: ($) => $.evolve({ creating: $.props.session }),
+    ClosedNewWorkspace: ($) =>
+      $.evolve({ creating: null, ...endedAs(askOf($), "withdrawn", ["open"]) }),
+    NeedsWorkspace: ($, { ask }) => {
+      const open = { id: ask, state: "open", session: $.props.session } as const;
+      return $.evolve({ ask: open, ...decided(open, $.queries.workspaces) });
+    },
+    Dismissed: ($) => $.evolve(endedAs(askOf($), "withdrawn", ["open"])),
+    Chose: ($) => $.evolve(endedAs(askOf($), "chosen", ["open", "choosing"])),
+    WorkspacesChanged: ($) => $.evolve(decided(askOf($), $.queries.workspaces)),
     CreatedWorkspace: ($, { workspace }) =>
-      $.evolve({ creating: false }).run(
+      $.evolve({ creating: null, ...endedAs(askOf($), "choosing", ["open"]) }).run(
         Choose.make({ session: $.props.session, workspace }).pipe(
-          Command.map(() => ConversationMessage.Ready()),
+          Command.map(() => ConversationMessage.ChoseCreated()),
         ),
+      ),
+    ChoseCreated: ($) =>
+      $.evolve(endedAs(askOf($), "chosen", ["choosing"])).run(
+        Layout.open(Conversation, { session: $.props.session }, { where: "replace" }),
       ),
     Saw: ($, { seen }) => {
       const { patch, through } = lookedAt(lookOf($), { seen });
@@ -192,11 +220,16 @@ export const ConversationView = Html.component({
     Ready: ($) =>
       $.run(Layout.open(Conversation, { session: $.props.session }, { where: "replace" })),
   },
-  view: (h, { creating }) => {
+  view: (h, model) => {
     const { session } = h.props;
+    const ask = model.ask?.session === session ? model.ask : null;
+    const creating = model.creating === session;
     const { rows } = h.queries;
     const page = AsyncResult.getOrElse(h.queries.page, () => Page.Session());
     const deleted = Option.exists(AsyncResult.error(rows), ({ _tag }) => _tag === "Deleted");
+    const noList = Option.isNone(AsyncResult.value(h.queries.workspaces))
+      ? Option.getOrNull(AsyncResult.error(h.queries.workspaces))
+      : null;
     const status = (text: string) => h.p.class(styles.status).children(text);
     const notLoaded = (why: string) =>
       h.p
@@ -248,14 +281,30 @@ export const ConversationView = Html.component({
           page._tag !== "Discarded" &&
           Composer.render(h, {
             key: "composer",
-            props: { session },
+            props: { session, ...answerOf(ask) },
+            onEmit: { NeedsWorkspace: ({ ask }) => ConversationMessage.NeedsWorkspace({ ask }) },
             fallback: () => status("The message field is not available"),
           }),
         page._tag === "New" &&
+          noList !== null &&
+          h.p
+            .class(styles.alert)
+            .attr("role", "alert")
+            .children(`The workspaces could not be loaded: ${noList}`),
+        page._tag === "New" &&
           WorkspaceChoice(h, {
             key: "workspace",
-            props: { session, workspace: page.workspace, creating },
-            onEmit: () => ConversationMessage.AskedForNewWorkspace(),
+            props: {
+              session,
+              workspace: page.workspace,
+              creating,
+              ask: ask?.state === "open" ? ask.id : null,
+            },
+            onEmit: {
+              AskedForNew: () => ConversationMessage.AskedForNewWorkspace(),
+              Dismissed: () => ConversationMessage.Dismissed(),
+              Chose: () => ConversationMessage.Chose(),
+            },
           }),
         // Beside the page, so that what the user typed stays when the page changes under the form.
         creating &&

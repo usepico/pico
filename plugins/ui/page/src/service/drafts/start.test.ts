@@ -54,6 +54,31 @@ describe("the draft of a session pico does not have", () => {
   );
 
   it.effect(
+    "has no workspace until the user chooses one, and is back so in the next window, with its text, and can be discarded and restored",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* deviceFile;
+        const first = yield* openDrafts(file);
+        yield* first.drafts.begin(s1, null);
+        yield* first.drafts.update(s1, typed("Read the README"));
+        yield* first.stored;
+        yield* first.close;
+
+        const next = yield* openDrafts(file);
+        const kept = {
+          session: s1,
+          start: { workspace: null, model: null },
+          text: "Read the README",
+        };
+        expect(yield* allOf(next)).toMatchObject([kept]);
+        expect(yield* next.drafts.discard(s1)).toBe(true);
+        expect(yield* allOf(next)).toStrictEqual([]);
+        yield* next.drafts.restore(s1);
+        expect(yield* allOf(next)).toMatchObject([kept]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "leaves the device with its images at the next start when it was discarded, and is back as it was once restored, also in the database, with images that were stored and one that was not yet",
     () =>
       Effect.gen(function* () {

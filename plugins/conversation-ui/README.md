@@ -1,6 +1,6 @@
 # @usepico/conversation-ui
 
-Shows one session's conversation in the desktop window, or the page of a session that has only a draft, where the user chooses its workspace or makes one: the user's messages and the replies, with the work between them folded into one row and each switch of the model as one line, above the message field of `pico/composer-ui`. It reports the entries the user has seen to `pico/unread/read`.
+Shows one session's conversation in the desktop window, or the page of a session that has only a draft, where the user chooses its workspace or makes one, which a first send from a draft without a workspace asks for: the user's messages and the replies, with the work between them folded into one row and each switch of the model as one line, above the message field of `pico/composer-ui`. It reports the entries the user has seen to `pico/unread/read`.
 
 Owns: the Features `pico/conversation-ui/conversation`, `pico/conversation-ui/row-list`, `pico/conversation-ui/new-workspace` and `pico/conversation-ui/<type>/row-view` for the row types `user`, `assistant`, `steps`, `thinking`, `tool-call`, `model-switch` and `run-end`, the rows hook `pico/conversation-ui/rows`, the terms row and outline, a session's entries without the thinking texts, tool inputs and tool results, and the row types under `pico/conversation-ui/`.
 

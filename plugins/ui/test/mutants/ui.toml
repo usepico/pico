@@ -296,3 +296,10 @@ file = 'plugins/ui/src/theme.ts'
 find = 'sidebar: { light: "#e9e9ed"'
 replace = 'sidebar: { light: "#6b6b74"'
 catcher = { test = 'plugins/ui/src/theme.test.ts', title = 'keeps --muted-foreground on --sidebar at a contrast of 4.5:1 or more in light' }
+
+[[mutant]]
+id = "ui drafts: a draft without a workspace cannot be read back"
+file = 'plugins/ui/src/drafts.ts'
+find = 'workspace: Schema.NullOr(WorkspaceId),'
+replace = 'workspace: WorkspaceId,'
+catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "has no workspace until the user chooses one, and is back so in the next window, with its text, and can be discarded and restored" }

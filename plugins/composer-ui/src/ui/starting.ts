@@ -44,6 +44,7 @@ export const makeStart = Effect.gen(function* () {
       });
       const { workspace, model } = start;
       if (model === null) return yield* refused("no model is selected.");
+      if (workspace === null) return yield* refused("no workspace is selected.");
       const opened = yield* daemon
         .call(WorkspacesApi.actions.open, { workspace, session })
         .pipe(Effect.mapError(failedSend));

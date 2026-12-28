@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
 import * as UiSchema from "effect/ui/UiSchema";
@@ -10,7 +11,7 @@ import { WorkspaceId } from "@usepico/workspaces/api";
 // What a conversation shows above its message field.
 export const Page = UiSchema.TaggedEnum({
   Session: {},
-  New: { workspace: WorkspaceId },
+  New: { workspace: Schema.NullOr(WorkspaceId) },
   Starting: {},
   Discarded: {},
 });

@@ -18,7 +18,6 @@ import {
   showsPanels,
   spaces,
   tabIn,
-  texts,
 } from "../test/layout-window.ts";
 import {
   chooseModel,
@@ -36,6 +35,7 @@ import {
   treeShown,
   twoWorkspaces,
 } from "../test/new-session.ts";
+import { workspacesOf } from "../test/new-workspace.ts";
 import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
@@ -221,7 +221,47 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
   );
 
   it.effect(
-    "is not offered while there is no workspace, where the tree offers a new one",
+    "is kept without a workspace across a quit, with its text, in a group called No workspace, and can be discarded and restored",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith();
+        yield* startDaemon(home);
+        const userData = yield* tempDir;
+        let window = yield* launch(home.home, userData);
+        yield* showSidebarTree(window);
+        yield* pressNew(window);
+        yield* promise(() => newPage(window).field.fill("a draft"));
+        yield* settled(rowsOf(window), (rows) => rows.length === 1);
+        expect(yield* rowsOf(window)).toStrictEqual([["No workspace", "a draft Draft"]]);
+        yield* quit(window);
+        window = yield* launch(home.home, userData);
+        yield* treeShown(window);
+        expect(yield* rowsOf(window)).toStrictEqual([["No workspace", "a draft Draft"]]);
+        const inTree = (name: string) =>
+          promise(() =>
+            window.page
+              .getByRole("navigation", { name: "Sessions" })
+              .getByRole("button", { name })
+              .click(),
+          );
+        yield* inTree("Discard draft a draft");
+        yield* settled(rowsOf(window), (rows) => rows.length === 0);
+        yield* inTree("Undo");
+        yield* settled(rowsOf(window), (rows) => rows.length === 1);
+        yield* promise(() =>
+          window.page
+            .getByRole("navigation", { name: "Sessions" })
+            .locator("li > div > button:first-child")
+            .click(),
+        );
+        yield* showsDraft(window, ["a draft", "Select model", "Choose a workspace", 0]);
+        expect(yield* workspacesOf(home.home)).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "is offered while there is no workspace, in the tree and in the + menu, and opens a page that asks for the workspace at its first send",
     () =>
       Effect.gen(function* () {
         const home = yield* picoHomeWith();
@@ -231,13 +271,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         window.page.on("pageerror", (error) => errors.push(error.message));
         yield* showSidebarTree(window);
         const tree = window.page.getByRole("navigation", { name: "Sessions" });
-        yield* promise(() => tree.getByRole("button", { name: "New workspace" }).waitFor());
+        yield* promise(() => tree.getByRole("button", { name: "New session" }).waitFor());
         expect(yield* promise(() => tree.getByRole("button").count())).toBe(1);
+        yield* pressNew(window);
+        yield* promise(() =>
+          newPage(window).section.getByRole("heading", { name: "What should we do?" }).waitFor(),
+        );
+        expect(yield* promise(() => newPage(window).workspace.innerText())).toBe(
+          "Choose a workspace",
+        );
+        expect(yield* workspacesOf(home.home)).toStrictEqual([]);
         yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
-        yield* promise(() => window.page.getByRole("menuitem").first().waitFor());
-        expect(
-          yield* texts(window.page.getByRole("menuitem", { name: "New session" })),
-        ).toStrictEqual([]);
+        yield* promise(() =>
+          window.page.getByRole("menuitem", { name: "New session" }).first().waitFor(),
+        );
         expect(errors).toStrictEqual([]);
       }).pipe(Effect.scoped),
     180_000,

@@ -32,9 +32,10 @@ export const DraftMessage = Schema.Struct({
 });
 export type DraftMessage = typeof DraftMessage.Type;
 
-// What pico makes the session with at the first send. model is null until the user picks one.
+// What pico makes the session with at the first send. model is null until the user picks one, and
+// workspace until the user picks one or makes one.
 export const DraftStart = Schema.Struct({
-  workspace: WorkspaceId,
+  workspace: Schema.NullOr(WorkspaceId),
   model: Schema.NullOr(ModelRef),
 });
 export type DraftStart = typeof DraftStart.Type;
@@ -109,7 +110,7 @@ export class Drafts extends Context.Service<
     readonly image: (session: SessionId, id: DraftImageId) => Effect.Effect<Blob | null>;
     // Gives a session pico does not have, by a ULID you choose, a draft with a start, whose model is the
     // one last chosen on this device.
-    readonly begin: (session: SessionId, workspace: WorkspaceId) => Effect.Effect<Draft>;
+    readonly begin: (session: SessionId, workspace: WorkspaceId | null) => Effect.Effect<Draft>;
     // Gives the draft of from the id to, one write on the device that also moves its images, for when
     // pico/loop/create or pico/workspaces/open refuses from as a deleted session's. Answers the id the
     // draft has after it: to, or the id an earlier move gave, so that every message of the draft moves

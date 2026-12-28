@@ -7,8 +7,6 @@ import * as Command from "effect/ui/Command";
 import * as Query from "effect/ui/Query";
 import { SessionId } from "@usepico/transcript/api";
 import { Drafts, Tabs } from "@usepico/ui/client";
-import { newUlid } from "@usepico/ulid";
-import { WorkspaceId } from "@usepico/workspaces/api";
 import { currentOf, newSession } from "../new-session.ts";
 
 export class Discarded extends Query.StreamService<Discarded>()("pico/workspaces-ui/Discarded", {
@@ -36,11 +34,6 @@ export const current = Current.toLayer(
 );
 
 export class New extends Command.Service<New>()("pico/workspaces-ui/New", {
-  success: Schema.NullOr(SessionId),
-}) {}
-
-export class BeginIn extends Command.Service<BeginIn>()("pico/workspaces-ui/BeginIn", {
-  args: { workspace: WorkspaceId },
   success: SessionId,
 }) {}
 
@@ -63,18 +56,6 @@ export const commands = Layer.mergeAll(
           open(Option.match(shown, { onNone: () => [], onSome: ({ near }) => near })),
         );
     }),
-  ),
-  // The lists may not have the workspace yet, so nothing asks them for it.
-  BeginIn.toLayer(
-    Drafts.useSync(
-      (drafts) =>
-        ({ workspace }) =>
-          Effect.gen(function* () {
-            const session = SessionId.make(yield* newUlid);
-            yield* drafts.begin(session, workspace);
-            return session;
-          }),
-    ),
   ),
   Discard.toLayer(
     Drafts.useSync(

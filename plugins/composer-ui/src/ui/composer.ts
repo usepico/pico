@@ -1,5 +1,4 @@
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Command from "effect/ui/Command";
 import * as Component from "effect/ui/Component";
@@ -10,21 +9,23 @@ import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import * as FileDrop from "effect/ui/kit/FileDrop";
 import { ModelPicker } from "@usepico/models-ui/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
-import type { Draft } from "@usepico/ui/client";
-import { Composer, PanelView } from "../api.ts";
+import { Composer, ComposerEvent, PanelView } from "../api.ts";
 import { accept, PastedFiles } from "./attaching.ts";
 import styles from "./composer.module.css";
-import { hasContent, needsModel } from "./draft.ts";
+import { Asking, AnswerShown, answered, nextAsk, notAsking, waitingIn } from "./asking.ts";
+import { asksForWorkspace, needsModel } from "./draft.ts";
 import { icon } from "./icons.ts";
-import { Recorded, thumbnail } from "./device.ts";
-import { ChangeDraft, changes, SessionDraft, RunStop, SessionRefusals } from "./drafts.ts";
-import { PanelList } from "./panels.ts";
+import { thumbnail } from "./device.ts";
+import { Change, ChangeDraft, changes, SessionDraft, RunStop, SessionRefusals } from "./drafts.ts";
+import { unsentMessages } from "./unsent.ts";
+import { Absent, PanelList } from "./panels.ts";
 import { buttonOf } from "./run.ts";
 import { StopClicks, StopRun, WatchLink, WatchRun } from "./stopping.ts";
 
 const ComposerMessage = UiSchema.TaggedEnum({
   ...changes,
   HeldEnter: {},
+  Answered: { outcome: Schema.Literals(["chosen", "withdrawn"]) },
   ModelReported: { problem: Schema.NullOr(Schema.String) },
   PanelTook: { type: Schema.String },
   PanelGave: { type: Schema.String, focus: Schema.Boolean },
@@ -39,26 +40,13 @@ const ComposerMessage = UiSchema.TaggedEnum({
 
 const Field = Html.ref("Field", "textarea");
 
-// Fires once when its element is on the page: the element stands in for a panel that is not there.
-const Absent = Mount.makeStream("pico/composer-ui/Absent", { args: { type: Schema.String } }, () =>
-  Stream.make(undefined),
-);
-
-const unsentIn = ({ messages }: Draft) =>
-  messages.flatMap(({ state, ...message }) =>
-    state._tag === "Sending" || !hasContent(message)
-      ? []
-      : {
-          ...message,
-          reason: state._tag === "Failed" ? state.reason : "the window closed before pico answered",
-        },
-  );
-
 export const ComposerView = Html.component({
   name: "Composer",
   props: Composer.props,
-  // taking: the types of the panels that took the message field's place.
+  // taking: the types of the panels that took the message field's place. asking: the asks this composer made
+  // of the page for a workspace, and the one it waits for an answer to.
   model: Schema.Struct({
+    asking: Asking,
     modelProblem: Schema.NullOr(Schema.String),
     taking: Schema.Array(Schema.String),
     // The open run as the session's entries last said, and whether pico is away while the button is not Send.
@@ -67,6 +55,7 @@ export const ComposerView = Html.component({
   }),
   queries: { panels: { query: PanelList, args: () => ({}) } },
   message: ComposerMessage,
+  events: ComposerEvent,
   reads: {
     draft: { owner: SessionDraft, select: (_model, { session }) => session },
     refusals: { owner: SessionRefusals, select: (_model, { session }) => session },
@@ -77,6 +66,7 @@ export const ComposerView = Html.component({
   },
 }).make({
   init: () => ({
+    asking: notAsking,
     modelProblem: null,
     taking: [],
     open: null,
@@ -95,6 +85,17 @@ export const ComposerView = Html.component({
         : given;
     }
     if (message._tag === "HeldEnter") return $.model;
+    if (message._tag === "Answered") {
+      const ended = $.evolve({ asking: answered($.model.asking) });
+      return message.outcome === "chosen"
+        ? ended.run(ChangeDraft.make({ session: $.props.session, change: Change.Submitted() }))
+        : ended;
+    }
+    if (message._tag === "Submitted" && asksForWorkspace($.reads.draft)) {
+      if (waitingIn($.model.asking, $.props.session) !== null) return $.model;
+      const asking = nextAsk($.model.asking, $.props.session);
+      return $.evolve({ asking }).emit(ComposerEvent.NeedsWorkspace({ ask: asking.asks }));
+    }
     if (message._tag === "RunChanged")
       return $.evolve({
         open: message.run === null ? null : { watched: message.watched, ...message.run },
@@ -111,11 +112,11 @@ export const ComposerView = Html.component({
       ? changed.run(HtmlCommand.focus(Field, () => Component.noop))
       : changed;
   },
-  view: (h, { modelProblem, taking, open, away }) => {
+  view: (h, { asking, modelProblem, taking, open, away }) => {
     const { draft, refusals, stop } = h.reads;
     const listed = AsyncResult.getOrElse(h.queries.panels, () => []);
     const takenOver = listed.some(({ type }) => taking.includes(type));
-    const { session } = h.props;
+    const { session, answer } = h.props;
     const started = draft.start !== null ? "" : undefined;
     const run = open?.watched === session ? open.run : null;
     const stopped = stop === null ? run : null;
@@ -138,33 +139,12 @@ export const ComposerView = Html.component({
       onEmit: ({ files }) => ComposerMessage.Attached({ files }),
       view: (drop) =>
         drop.root(root).children(
-          ...unsentIn(draft).map(({ id, text, images, reason }) =>
-            h.div
-              .key(id)
-              .class(styles.unsent)
-              .attr("aria-label", "Unsent message")
-              .onMount(
-                Recorded({ session, id }).pipe(Mount.map(() => ComposerMessage.Cleared({ id }))),
-              )
-              .children(
-                h.p.class(styles.alert).attr("role", "alert").children(`Sending failed: ${reason}`),
-                images.length > 0 &&
-                  h.div
-                    .class(styles.images)
-                    .children(...images.map((image) => thumbnail(h, session, image).key(image.id))),
-                text !== "" && h.p.class(styles.unsentText).children(text),
-                h.button
-                  .class(styles.secondary)
-                  .attr("type", "button")
-                  .on("click", ComposerMessage.Retried({ id }))
-                  .children("Retry"),
-                h.button
-                  .class(styles.secondary)
-                  .attr("type", "button")
-                  .on("click", ComposerMessage.Cleared({ id }))
-                  .children("Discard"),
-              ),
-          ),
+          ...unsentMessages(h, {
+            session,
+            draft,
+            retried: (id) => ComposerMessage.Retried({ id }),
+            cleared: (id) => ComposerMessage.Cleared({ id }),
+          }),
           refusals.length > 0 &&
             h.div
               .class(styles.refusals)
@@ -188,6 +168,15 @@ export const ComposerView = Html.component({
                 ),
             }),
           ),
+          answer !== undefined &&
+            answer.ask === waitingIn(asking, session) &&
+            h.span
+              .key(`answer-${answer.ask}`)
+              .onMount(
+                AnswerShown().pipe(
+                  Mount.map(() => ComposerMessage.Answered({ outcome: answer.outcome })),
+                ),
+              ),
           !takenOver &&
             h.form
               .class(styles.composer)

@@ -11,7 +11,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
-import { Composer } from "@usepico/composer-ui/api";
+import { Composer, ComposerEvent, WorkspaceAnswer } from "@usepico/composer-ui/api";
 import {
   composerUi,
   messageField,
@@ -32,23 +32,35 @@ import {
 import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
 import type { Element as DomElement, Window } from "happy-dom";
 
+// asked counts the times the composer asked for a workspace and ask is the id of the latest ask; both are on
+// the element as data-asked and data-ask.
 const Root = Html.component({
   name: "Root",
-  props: Schema.Struct({ session: Schema.NullOr(SessionId) }),
-  model: Schema.Struct({}),
-  message: Schema.Never,
+  props: Schema.Struct({
+    session: Schema.NullOr(SessionId),
+    answer: Schema.optionalKey(WorkspaceAnswer),
+  }),
+  model: Schema.Struct({ asked: Schema.Int, ask: Schema.Int }),
+  message: ComposerEvent,
 }).make({
-  init: () => ({}),
-  update: ($) => $.model,
-  view: (h) =>
-    h.div.children(
-      h.props.session !== null &&
-        Composer.render(h, {
-          key: "composer",
-          props: { session: h.props.session },
-          fallback: () => h.p("Loading the Feature"),
-        }),
-    ),
+  init: () => ({ asked: 0, ask: 0 }),
+  update: ($, { ask }) => $.evolve({ asked: $.model.asked + 1, ask }),
+  view: (h, { asked, ask }) =>
+    h.div
+      .attr("data-asked", String(asked))
+      .attr("data-ask", String(ask))
+      .children(
+        h.props.session !== null &&
+          Composer.render(h, {
+            key: "composer",
+            props: {
+              session: h.props.session,
+              ...(h.props.answer === undefined ? {} : { answer: h.props.answer }),
+            },
+            onEmit: { NeedsWorkspace: ({ ask }) => ComposerEvent.NeedsWorkspace({ ask }) },
+            fallback: () => h.p("Loading the Feature"),
+          }),
+      ),
 });
 
 export const daemonDouble = Effect.gen(function* () {
@@ -204,6 +216,11 @@ export const openWindow = (
             field,
             close: () => root.setProps({ session: null }),
             switchTo: (session: SessionId) => root.setProps({ session }),
+            // How often the composer asked, the id of its latest ask, and what the page answers to an ask.
+            asked: () => Number(element.firstElementChild?.getAttribute("data-asked")),
+            ask: () => Number(element.firstElementChild?.getAttribute("data-ask")),
+            answer: (answer: typeof WorkspaceAnswer.Type | null) =>
+              root.setProps(answer === null ? { session } : { session, answer }),
           };
         }),
       unload: Scope.close(plugin, Exit.void),

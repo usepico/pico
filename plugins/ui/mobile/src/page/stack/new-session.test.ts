@@ -59,103 +59,106 @@ const settled = (check: () => boolean) =>
   );
 
 // The phone with pico's own front ends for the tree, the conversation, its message field and its model,
-// over a pico with the workspace demo that records its calls.
-const phone = Effect.gen(function* () {
-  const requests = yield* Queue.unbounded<OpenRequest>();
-  const tabs = yield* shownTabs;
-  const sessions = yield* SubscriptionRef.make<
-    ReadonlyArray<{ readonly session: string; readonly title: string | null }>
-  >([]);
-  const calls: Array<{ readonly name: string; readonly input: Record<string, unknown> }> = [];
-  const answers: Record<string, unknown> = {
-    "pico/models/list": [delta],
-    "pico/workspaces/create": { id: shop.id },
-    "pico/workspaces/open": { _tag: "Opened", cwd: "/tmp/demo" },
-    "pico/loop/create": { _tag: "Created" },
-    "pico/loop/send": { _tag: "Sent", seq: 2 },
-  };
-  const daemon = Layer.succeed(Daemon, {
-    call: ({ name }: { readonly name: string }, input: Record<string, unknown>) =>
-      Effect.gen(function* () {
-        if (name !== "pico/models/list") calls.push({ name, input });
-        if (name === "pico/loop/create")
-          yield* SubscriptionRef.set(sessions, [{ session: String(input["id"]), title: null }]);
-        if (name === "pico/loop/send")
-          yield* SubscriptionRef.set(sessions, [
-            { session: String(input["session"]), title: String(input["text"]) },
-          ]);
-        return answers[name];
-      }),
-    subscribe: ({ name }: { readonly name: string }) => {
-      if (name === "pico/workspaces/watch") return Stream.make([demo]);
-      if (name === "pico/sessions/children") return Stream.make([]);
-      const all = SubscriptionRef.changes(sessions);
-      return name === "pico/titles/list"
-        ? all
-        : Stream.map(all, (each) => each.map(({ session }) => session));
-    },
-  } as never);
-  const drafts = yield* Layer.build(memoryDrafts());
-  const services = Layer.mergeAll(
-    Query.layer(),
-    daemon,
-    noEntries,
-    Layer.succeedContext(drafts),
-    LayoutLive(requests),
-    TabsLive(tabs),
-    Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
-  );
-  const plugins = yield* Effect.forEach(
-    [workspacesUi, conversationUi, composerUi, modelsUi],
-    (ui) =>
-      Effect.map(Layer.build(ui.features.pipe(Layer.provide(services))), (context): Plugin => ({
-        _tag: "Loaded",
-        plugin: ui.api.name,
-        id: "a".repeat(64),
-        context,
-        replaces: Context.empty(),
-        tabs: ui.tabs,
-        openers: ui.openers.pipe(Stream.provide(services)),
-        sidebars: ui.sidebars,
-        titles: ui.titles.map(({ key, of }) => ({
-          key,
-          of:
-            typeof of === "string"
-              ? of
-              : (props: unknown) => of(props).pipe(Stream.provide(services)),
-        })),
-        marks: [],
-        hooks: ui.hooks,
-        stylesheet: "",
-        hold: Effect.succeed(true),
-      })),
-  );
-  const [bar, pages] = [document.createElement("header"), document.createElement("main")];
-  document.body.replaceChildren(bar, pages);
-  yield* showStack({ bar, pages, pair: () => {} }, requests, tabs).pipe(
-    Effect.provideService(Plugins, Plugins.of({ plugins: Stream.make(plugins) })),
-    Effect.provideContext(drafts),
-  );
-  const button = (label: string) =>
-    [...document.querySelectorAll("button")].find(
-      (each) =>
-        !each.hidden &&
-        each.closest("[inert]") === null &&
-        (each.getAttribute("aria-label") ?? each.textContent) === label,
+// over a pico with the workspaces given that records its calls.
+const phoneWith = (open: ReadonlyArray<Workspace>) =>
+  Effect.gen(function* () {
+    const requests = yield* Queue.unbounded<OpenRequest>();
+    const tabs = yield* shownTabs;
+    const sessions = yield* SubscriptionRef.make<
+      ReadonlyArray<{ readonly session: string; readonly title: string | null }>
+    >([]);
+    const calls: Array<{ readonly name: string; readonly input: Record<string, unknown> }> = [];
+    const answers: Record<string, unknown> = {
+      "pico/models/list": [delta],
+      "pico/workspaces/create": { id: shop.id },
+      "pico/workspaces/open": { _tag: "Opened", cwd: "/tmp/demo" },
+      "pico/loop/create": { _tag: "Created" },
+      "pico/loop/send": { _tag: "Sent", seq: 2 },
+    };
+    const daemon = Layer.succeed(Daemon, {
+      call: ({ name }: { readonly name: string }, input: Record<string, unknown>) =>
+        Effect.gen(function* () {
+          if (name !== "pico/models/list") calls.push({ name, input });
+          if (name === "pico/loop/create")
+            yield* SubscriptionRef.set(sessions, [{ session: String(input["id"]), title: null }]);
+          if (name === "pico/loop/send")
+            yield* SubscriptionRef.set(sessions, [
+              { session: String(input["session"]), title: String(input["text"]) },
+            ]);
+          return answers[name];
+        }),
+      subscribe: ({ name }: { readonly name: string }) => {
+        if (name === "pico/workspaces/watch") return Stream.make(open);
+        if (name === "pico/sessions/children") return Stream.make([]);
+        const all = SubscriptionRef.changes(sessions);
+        return name === "pico/titles/list"
+          ? all
+          : Stream.map(all, (each) => each.map(({ session }) => session));
+      },
+    } as never);
+    const drafts = yield* Layer.build(memoryDrafts());
+    const services = Layer.mergeAll(
+      Query.layer(),
+      daemon,
+      noEntries,
+      Layer.succeedContext(drafts),
+      LayoutLive(requests),
+      TabsLive(tabs),
+      Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
     );
-  const press = (label: string) =>
-    Effect.gen(function* () {
-      yield* settled(() => button(label) !== undefined);
-      if (button(label) === undefined) return yield* Effect.die(`no button is called ${label}`);
-      button(label)?.click();
-    });
-  const kept = Context.get(drafts, Drafts).all.pipe(
-    Stream.runHead,
-    Effect.map(Option.getOrElse(() => [])),
-  );
-  const header = () => bar.querySelector("h1")?.textContent;
-  return { press, button, header, pages, calls, kept };
-});
+    const plugins = yield* Effect.forEach(
+      [workspacesUi, conversationUi, composerUi, modelsUi],
+      (ui) =>
+        Effect.map(Layer.build(ui.features.pipe(Layer.provide(services))), (context): Plugin => ({
+          _tag: "Loaded",
+          plugin: ui.api.name,
+          id: "a".repeat(64),
+          context,
+          replaces: Context.empty(),
+          tabs: ui.tabs,
+          openers: ui.openers.pipe(Stream.provide(services)),
+          sidebars: ui.sidebars,
+          titles: ui.titles.map(({ key, of }) => ({
+            key,
+            of:
+              typeof of === "string"
+                ? of
+                : (props: unknown) => of(props).pipe(Stream.provide(services)),
+          })),
+          marks: [],
+          hooks: ui.hooks,
+          stylesheet: "",
+          hold: Effect.succeed(true),
+        })),
+    );
+    const [bar, pages] = [document.createElement("header"), document.createElement("main")];
+    document.body.replaceChildren(bar, pages);
+    yield* showStack({ bar, pages, pair: () => {} }, requests, tabs).pipe(
+      Effect.provideService(Plugins, Plugins.of({ plugins: Stream.make(plugins) })),
+      Effect.provideContext(drafts),
+    );
+    const button = (label: string) =>
+      [...document.querySelectorAll("button")].find(
+        (each) =>
+          !each.hidden &&
+          each.closest("[inert]") === null &&
+          (each.getAttribute("aria-label") ?? each.textContent) === label,
+      );
+    const press = (label: string) =>
+      Effect.gen(function* () {
+        yield* settled(() => button(label) !== undefined);
+        if (button(label) === undefined) return yield* Effect.die(`no button is called ${label}`);
+        button(label)?.click();
+      });
+    const kept = Context.get(drafts, Drafts).all.pipe(
+      Stream.runHead,
+      Effect.map(Option.getOrElse(() => [])),
+    );
+    const header = () => bar.querySelector("h1")?.textContent;
+    return { press, button, header, pages, calls, kept };
+  });
+
+const phone = phoneWith([demo]);
 
 const store = StackStore.layer("a/").pipe(Layer.provide(KeyValueStore.layerMemory));
 
@@ -269,5 +272,46 @@ it.effect(
         { name: "pico/workspaces/create", input: { name: "shop", projects: ["/Users/sam/shop"] } },
       ]);
       expect((yield* kept).map(({ start }) => start?.workspace)).toStrictEqual([shop.id]);
+    }).pipe(Effect.provide(store), Effect.scoped),
+);
+
+it.effect(
+  "a new session on the phone with no workspace opens its page without one, and the first send asks for a workspace and goes once it is made",
+  () =>
+    Effect.gen(function* () {
+      const { press, button, calls, kept, pages } = yield* phoneWith([]);
+      yield* press("New session");
+      yield* settled(() => pages.querySelector("textarea") !== null);
+      expect((yield* kept).map(({ start }) => start?.workspace)).toStrictEqual([null]);
+      yield* settled(() => pages.querySelector("h2")?.textContent === "What should we do?");
+      expect(pages.querySelector("h2")?.textContent).toBe("What should we do?");
+      const area = pages.querySelector("textarea");
+      if (area === null) return yield* Effect.die("no message field");
+      area.value = "Read the README";
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+      yield* press("Select model");
+      yield* settled(() => document.querySelector('[role="option"]') !== null);
+      document.querySelector<HTMLElement>('[role="option"]')?.click();
+      yield* settled(() => button("Send")?.hasAttribute("disabled") === false);
+      yield* press("Send");
+      yield* settled(() => button("Create") !== undefined);
+      expect(calls).toStrictEqual([]);
+      expect(area.value).toBe("Read the README");
+      const label = [...document.querySelectorAll("label")].find(
+        ({ textContent }) => textContent === "Folder (optional)",
+      );
+      const folder = document.querySelector<HTMLInputElement>(`[id="${label?.htmlFor}"]`);
+      if (folder === null) return yield* Effect.die("no field for the folder");
+      folder.value = "/Users/sam/shop";
+      folder.dispatchEvent(new Event("input", { bubbles: true }));
+      yield* press("Create");
+      yield* settled(() => calls.length === 4);
+      expect(calls.map(({ name }) => name)).toStrictEqual([
+        "pico/workspaces/create",
+        "pico/workspaces/open",
+        "pico/loop/create",
+        "pico/loop/send",
+      ]);
+      expect(calls[3]?.input).toMatchObject({ text: "Read the README" });
     }).pipe(Effect.provide(store), Effect.scoped),
 );

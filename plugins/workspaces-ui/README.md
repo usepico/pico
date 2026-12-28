@@ -1,6 +1,6 @@
 # @usepico/workspaces-ui
 
-Shows the open workspaces, their root sessions by title, each with the mark `pico/unread/list` gives it (Needs you, Running, Failed or Unread), and the drafts of new sessions in the desktop window, in a Space's sidebar or a tab, and opens a clicked session's conversation in the place of an open one, or beside it at Command+click on a Mac and Control+click elsewhere. A right click, the Menu key or a long press opens a menu: Open to the side, Copy ID and Archive for a session, Rename, Change folder and Archive for a workspace, and Open to the side for a draft. An archive shows Archived with an Undo below the tree. While no workspace is open, it offers a new one.
+Shows the open workspaces, their root sessions by title, each with the mark `pico/unread/list` gives it (Needs you, Running, Failed or Unread), and the drafts of new sessions, those without a workspace first in a group called No workspace, in the desktop window, in a Space's sidebar or a tab, and opens a clicked session's conversation in the place of an open one, or beside it at Command+click on a Mac and Control+click elsewhere. A right click, the Menu key or a long press opens a menu: Open to the side, Copy ID and Archive for a session, Rename, Change folder and Archive for a workspace, and Open to the side for a draft. An archive shows Archived with an Undo below the tree.
 
 Owns: the Feature `pico/workspaces-ui/tree` and the opener "New session".
 

@@ -4,7 +4,7 @@ import { Conversation, ConversationUi, RowList } from "./api.ts";
 import { foldRows } from "./rows.ts";
 import { ConversationView, restore, rows } from "./ui/conversation.ts";
 import { HeldEntries } from "./ui/held-entries.ts";
-import { choose } from "./ui/new-page.ts";
+import { choose } from "./ui/new-page/new-page.ts";
 import { newWorkspace } from "./ui/new-workspace.ts";
 import { pages } from "./ui/page.ts";
 import { RowListView } from "./ui/row-list.ts";

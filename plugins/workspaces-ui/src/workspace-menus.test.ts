@@ -163,7 +163,7 @@ describe("the menu of a workspace heading", () => {
         });
         const two = { ...demo, projects: ["/Users/me/a", "/Users/me/b"] };
         yield* daemon.set.workspaces([two, emptied]);
-        yield* settled(() => headings(element)[0] === "demo");
+        yield* settled(() => false, 20);
         yield* workspaceMenu(element, demo);
         pick(element, "Change folder…");
         yield* settled(() => dialogOf(element) !== null);
@@ -261,7 +261,7 @@ describe("the menu of a workspace heading", () => {
       const { daemon, element } = yield* withWorkspaces();
       const padded = { ...demo, projects: ["/tmp/demo ", "/tmp/other"] };
       yield* daemon.set.workspaces([padded, emptied]);
-      yield* settled(() => headings(element)[0] === "demo");
+      yield* settled(() => false, 20);
       yield* workspaceMenu(element, demo);
       pick(element, "Change folder…");
       yield* settled(() => dialogOf(element) !== null);

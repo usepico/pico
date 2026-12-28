@@ -7,9 +7,9 @@ import * as Menu from "effect/ui/kit/Menu";
 import { SessionId } from "@usepico/transcript/api";
 import { Drafts } from "@usepico/ui/client";
 import { type Workspace, WorkspaceId } from "@usepico/workspaces/api";
-import { icon } from "./icons.ts";
+import { icon } from "../icons.ts";
 import styles from "./new-page.module.css";
-import { Workspaces } from "./workspaces.ts";
+import { Workspaces } from "../workspaces.ts";
 
 export class Choose extends Command.Service<Choose>()("pico/conversation-ui/Choose", {
   args: { session: SessionId, workspace: WorkspaceId },
@@ -29,12 +29,12 @@ const queries = { workspaces: { query: Workspaces, args: () => ({}) } };
 
 const chosenIn = (
   list: AsyncResult.AsyncResult<ReadonlyArray<Workspace>, unknown>,
-  workspace: WorkspaceId,
+  workspace: WorkspaceId | null,
 ) => AsyncResult.getOrElse(list, () => []).find(({ id }) => id === workspace);
 
 export const NewHeading = Html.component({
   name: "NewHeading",
-  props: Schema.Struct({ workspace: WorkspaceId }),
+  props: Schema.Struct({ workspace: Schema.NullOr(WorkspaceId) }),
   model: Schema.Struct({}),
   message: Schema.Never,
   queries,
@@ -57,11 +57,17 @@ const ChoiceMessage = UiSchema.TaggedEnum({
   Picked: { value: Schema.String },
   PressedEscape: {},
   Closed: {},
+  Chose: {},
 });
 
-const ChoiceEvent = UiSchema.TaggedEnum({ AskedForNew: {} });
+const ChoiceEvent = UiSchema.TaggedEnum({ AskedForNew: {}, Dismissed: {}, Chose: {} });
 
 const newItem = "new";
+
+const waiting = (
+  { ask }: { readonly ask: number | null },
+  { picked }: { readonly picked: number | null },
+) => ask !== null && picked !== ask;
 
 const escaped = ({ key }: Html.KeyPayload) =>
   key === "Escape" ? ChoiceMessage.PressedEscape() : undefined;
@@ -69,47 +75,72 @@ const escaped = ({ key }: Html.KeyPayload) =>
 // The workspace the first message goes to. An archived one is not in the list, and pico would refuse it.
 export const WorkspaceChoice = Html.component({
   name: "WorkspaceChoice",
-  // creating is that the form is open, which has the keys only some frames later.
-  props: Schema.Struct({ session: SessionId, workspace: WorkspaceId, creating: Schema.Boolean }),
-  // asking is that New workspace… was picked and the menu is on its way out. The form opens once the menu is
-  // gone, as the menu keeps the focus and Escape from it until then.
-  model: Schema.Struct({ menu: Schema.Literals(["closed", "open", "asking"]) }),
+  props: Schema.Struct({
+    session: SessionId,
+    workspace: Schema.NullOr(WorkspaceId),
+    creating: Schema.Boolean,
+    ask: Schema.NullOr(Schema.Int),
+  }),
+  // menu "asking": New workspace… was picked and the menu is on its way out; the form opens once it is gone.
+  // picked: the ask a workspace was picked for, which is written to the draft before the page answers it.
+  model: Schema.Struct({
+    menu: Schema.Literals(["closed", "open", "asking"]),
+    picked: Schema.NullOr(Schema.Int),
+  }),
   message: ChoiceMessage,
   events: ChoiceEvent,
   queries,
 }).make({
-  init: () => ({ menu: "closed" }),
+  init: () => ({ menu: "closed", picked: null }),
   update: {
     RequestedOpen: ($) =>
-      $.model.menu === "asking" || $.props.creating ? $.model : $.set({ menu: "open" }),
-    RequestedClose: ($) => ($.model.menu === "asking" ? $.model : $.set({ menu: "closed" })),
-    PressedEscape: ($) => ($.model.menu === "asking" ? $.set({ menu: "closed" }) : $.model),
+      $.model.menu === "asking" || $.props.creating ? $.model : $.evolve({ menu: "open" }),
+    RequestedClose: ($) => {
+      if ($.model.menu === "asking") return $.model;
+      return waiting($.props, $.model)
+        ? $.emit(ChoiceEvent.Dismissed())
+        : $.evolve({ menu: "closed" });
+    },
+    PressedEscape: ($) =>
+      $.model.menu === "asking"
+        ? $.evolve({ menu: "closed" }).emit(ChoiceEvent.Dismissed())
+        : $.model,
     Closed: ($) =>
       $.model.menu === "asking"
-        ? $.set({ menu: "closed" }).emit(ChoiceEvent.AskedForNew())
+        ? $.evolve({ menu: "closed" }).emit(ChoiceEvent.AskedForNew())
         : $.model,
+    Chose: ($) => $.emit(ChoiceEvent.Chose()),
     Picked: ($, { value }) => {
-      if (value === newItem) return $.set({ menu: "asking" });
+      if (value === newItem) return $.evolve({ menu: "asking" });
       const chosen = AsyncResult.getOrElse($.queries.workspaces, () => []).find(
         ({ id }) => id === value,
       );
       return chosen === undefined
         ? $.model
-        : $.run(
-            Choose.make({ session: $.props.session, workspace: chosen.id }).pipe(Command.asNoop),
+        : $.evolve({ picked: $.props.ask }).run(
+            Choose.make({ session: $.props.session, workspace: chosen.id }).pipe(
+              Command.map(() => ChoiceMessage.Chose()),
+            ),
           );
     },
   },
-  view: (h, { menu }) => {
+  view: (h, { menu, picked }) => {
     const { workspaces } = h.queries;
+    const asked = waiting(h.props, { picked }) && !h.props.creating && menu === "closed";
     // Whether the draft's workspace is open is not known yet.
-    if (AsyncResult.isInitial(workspaces)) return h.div.class(styles.choice);
+    if (AsyncResult.isInitial(workspaces))
+      return h.div
+        .class(styles.choice)
+        .children(
+          waiting(h.props, { picked }) &&
+            h.span.attr("role", "status").children("Loading workspaces…"),
+        );
     const list = AsyncResult.getOrElse(workspaces, () => []);
     const chosen = chosenIn(workspaces, h.props.workspace);
     const label = chosen?.name ?? "Choose a workspace";
     return Menu.Menu(h, {
       props: {
-        open: menu === "open",
+        open: menu === "open" || asked,
         align: "start",
         items: [
           ...list.map(({ id, name }) => ({ value: id, label: name, checked: id === chosen?.id })),

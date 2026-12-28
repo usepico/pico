@@ -3,14 +3,15 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
 import * as Query from "effect/ui/Query";
+import * as QueryPersistence from "effect/ui/QueryPersistence";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
-import { NewWorkspace, NewWorkspaceEvent } from "@usepico/conversation-ui/api";
 import { SessionId } from "@usepico/transcript/api";
 import {
   Daemon,
@@ -89,8 +90,19 @@ export const Both = Html.component({
     ),
 });
 
+// A device whose saved query lists outlive a double: provide one to several to start a window again.
+export const Device = Context.Reference<KeyValueStore.KeyValueStore | undefined>(
+  "pico/workspaces-ui/test/Device",
+  { defaultValue: () => undefined },
+);
+
+export const newDevice = Effect.map(Layer.build(KeyValueStore.layerMemory), (context) =>
+  Context.get(context, KeyValueStore.KeyValueStore),
+);
+
 export const daemonDoubleWith = (dialog: FolderDialog | null) =>
   Effect.gen(function* () {
+    const device = yield* Device;
     const open = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
     const archived = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
     const members = new Map<string, SubscriptionRef.SubscriptionRef<ReadonlyArray<SessionId>>>();
@@ -111,6 +123,8 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
     >();
     const called: Array<{ readonly name: string; readonly input: Record<string, unknown> }> = [];
     const sessionsHeld = yield* SubscriptionRef.make(false);
+    const workspacesHeld = yield* SubscriptionRef.make(false);
+    const workspacesFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
     const subscribed: Array<string> = [];
     const opened: Array<Opened> = [];
     const shown = yield* SubscriptionRef.make<ShownTabs>({ near: [], others: [] });
@@ -141,7 +155,15 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
     ): Stream.Stream<unknown, DaemonFailed> => {
       switch (name) {
         case "pico/workspaces/watch":
-          return SubscriptionRef.changes(input["archived"] === true ? archived : open);
+          if (input["archived"] === true) return SubscriptionRef.changes(archived);
+          return SubscriptionRef.changes(workspacesHeld).pipe(
+            Stream.switchMap((held) =>
+              held ? Stream.never : SubscriptionRef.changes(workspacesFailure),
+            ),
+            Stream.switchMap((failure) =>
+              failure === null ? SubscriptionRef.changes(open) : Stream.fail(failure),
+            ),
+          );
         case "pico/workspaces/sessions":
           return SubscriptionRef.changes(membersOf(String(input["workspace"])));
         case "pico/sessions/children":
@@ -204,7 +226,15 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
     );
     const layout = Layout.toLayer((args) => Effect.sync(() => void opened.push(args)));
     const services = Layer.mergeAll(
-      Query.layer(),
+      device === undefined
+        ? Query.layer()
+        : Query.layer().pipe(
+            Layer.provide(
+              QueryPersistence.layerKvs({ prefix: "pico/workspaces-ui", maxAge: "1 day" }).pipe(
+                Layer.provide(Layer.succeed(KeyValueStore.KeyValueStore, device)),
+              ),
+            ),
+          ),
       daemon,
       layout,
       Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
@@ -242,6 +272,10 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
         // The sessions pico/transcript/sessions lists, which the tree falls back on while titlesFailure is set.
         sessions: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(sessions, ids),
         // Whether pico/transcript/sessions holds its first list back, as a connection that is not up yet does.
+        // pico/workspaces/watch sends no list while held, and fails while failure is set, after the lists it sent.
+        holdWorkspaces: (held: boolean) => SubscriptionRef.set(workspacesHeld, held),
+        workspacesFailure: (failure: DaemonFailed | null) =>
+          SubscriptionRef.set(workspacesFailure, failure),
         holdSessions: (held: boolean) => SubscriptionRef.set(sessionsHeld, held),
         // A new connection to a daemon whose titles are now present or missing: pico/transcript/sessions lists
         // anew, as it does at each connection.
@@ -282,45 +316,13 @@ export const daemonDouble = daemonDoubleWith(null);
 // The test environment's happy-dom window, which the root tsconfig's types leave out.
 const dom = globalThis as unknown as Window;
 
-// Stands in for the form of pico/conversation-ui, and ends as one that made the workspace, or as one the
-// user gave up.
-export const formMaking = (workspace: Workspace) =>
-  NewWorkspace.toLayer(
-    Html.component({
-      name: "FakeForm",
-      props: NewWorkspace.props,
-      model: Schema.Struct({}),
-      message: NewWorkspaceEvent,
-      events: NewWorkspaceEvent,
-    }).make({
-      init: () => ({}),
-      update: {
-        Created: ($, event) => $.emit(event),
-        Closed: ($, event) => $.emit(event),
-      },
-      view: (h) =>
-        h.form.children(
-          h.button
-            .on("click", NewWorkspaceEvent.Created({ workspace: workspace.id }))
-            .children("Create"),
-          h.button.on("click", NewWorkspaceEvent.Closed()).children("Cancel"),
-        ),
-    }),
-  );
-
 // Shows the tree in a new element of the document.
-export const show = (
-  built: Layer.Layer<never>,
-  form: Layer.Layer<NewWorkspace> | null = null,
-  root: typeof Root | typeof Both = Root,
-) =>
+export const show = (built: Layer.Layer<never>, root: typeof Root | typeof Both = Root) =>
   Effect.gen(function* () {
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
-    const context = (yield* Layer.build(
-      form === null ? built : Layer.merge(built, form),
-    )) as Context.Context<SessionTree>;
+    const context = (yield* Layer.build(built)) as Context.Context<SessionTree>;
     yield* BrowserHost.mountEffect(root, {}, element as never, { head: false }).pipe(
       Effect.provideContext(context),
     );

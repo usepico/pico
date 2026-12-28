@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
 import * as Html from "effect/ui/html/Html";
-import { Composer } from "@usepico/composer-ui/api";
+import { Composer, ComposerEvent } from "@usepico/composer-ui/api";
 import { SessionModel } from "@usepico/loop/api";
 import { SessionId } from "@usepico/transcript/api";
 import { Entries, UiPlugin } from "@usepico/ui/client";
@@ -34,11 +34,12 @@ const WithModel = Html.component({
   name: "WithModel",
   props: Composer.props,
   model: Schema.Struct({}),
-  message: Schema.Never,
+  message: ComposerEvent,
+  events: ComposerEvent,
   queries: { model: { query: CurrentModel, args: ($) => ({ session: $.props.session }) } },
 }).make({
   init: () => ({}),
-  update: ($) => $.model,
+  update: { NeedsWorkspace: ($, event) => $.emit(event) },
   view: (h) => {
     const current = Option.getOrNull(AsyncResult.value(h.queries.model));
     return h.div.children(
@@ -48,6 +49,7 @@ const WithModel = Html.component({
       MessageField.render(h, {
         key: "field",
         props: h.props,
+        onEmit: { NeedsWorkspace: (event) => event },
         fallback: () => h.p("No message field"),
       }),
     );

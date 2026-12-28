@@ -823,8 +823,8 @@ catcher = { test = 'plugins/loop/src/request/request.test.ts', title = 'that a h
 [[mutant]]
 id = "loop: a model-result's seen comes from the request hook's entries"
 file = 'plugins/loop/src/run/run.ts'
-find = 'yield* keepReply(cwd, result, seen, plugins);'
-replace = 'yield* keepReply(cwd, result, request.entries.at(-1)?.seq ?? seen, plugins);'
+find = 'yield* keepReply(cwd, result, seen, startedAt, plugins);'
+replace = 'yield* keepReply(cwd, result, request.entries.at(-1)?.seq ?? seen, startedAt, plugins);'
 catcher = { test = 'plugins/loop/src/request/request.test.ts', title = 'that a handler appends leave seen to the transcript, so an input that takes an appended seq gets its own request' }
 
 [[mutant]]
@@ -1837,8 +1837,8 @@ catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'is writte
 [[mutant]]
 id = 'loop: a reply is written without the images its handlers add'
 file = 'plugins/loop/src/run/run.ts'
-find = '{ ...reply, seen, ...(images.length === 0 ? {} : { images }) }'
-replace = '{ ...reply, seen }'
+find = '...(images.length === 0 ? {} : { images }),'
+replace = ''
 catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = "gets the reply's session, cwd and content with no images before the reply is written; the model-result keeps the images the last handler returns and the content as the model wrote it, and the next request carries neither the images nor a sign of them" }
 
 [[mutant]]
@@ -2460,3 +2460,135 @@ file = 'plugins/loop/src/api.ts'
 find = 'Schema.Literals(["Done", "WaitingForUser", "Interrupted", "Failed"])'
 replace = 'Schema.Literals(["Done", "WaitingForUser", "Interrupted"])'
 catcher = { test = 'plugins/loop/src/states.test.ts', title = "follows a session from its start through each run, its question, the notice that runs while the user has not answered, the answer, a failure, an interrupt and an archive, and drops it when deleted" }
+
+[[mutant]]
+id = 'loop: a request starts before its retry wait'
+file = 'plugins/loop/src/run/run.ts'
+find = '''
+      if (step.after !== undefined) {
+        yield* Effect.sleep(step.after);
+        yield* sync;
+      }
+      const { last: seen, model } = folded;
+      if (seen === null) return yield* new RunClosed();
+      if (model === undefined)
+        return { _tag: "Failed", error: "session has no model" } satisfies RunEnd;
+      const plugins = yield* pluginsOn(session);
+      const request = yield* renderRequest(session, cwd, model, entries.slice(), seen, plugins);
+      const startedAt = yield* Clock.currentTimeMillis;
+'''
+replace = '''
+      const startedAt = yield* Clock.currentTimeMillis;
+      if (step.after !== undefined) {
+        yield* Effect.sleep(step.after);
+        yield* sync;
+      }
+      const { last: seen, model } = folded;
+      if (seen === null) return yield* new RunClosed();
+      if (model === undefined)
+        return { _tag: "Failed", error: "session has no model" } satisfies RunEnd;
+      const plugins = yield* pluginsOn(session);
+      const request = yield* renderRequest(session, cwd, model, entries.slice(), seen, plugins);
+'''
+catcher = { test = 'plugins/loop/src/run/started-at.test.ts', title = 'a retried request starts after the retry wait, and the failed one has its own startedAt' }
+
+[[mutant]]
+id = 'loop: a request starts after its reply came back'
+file = 'plugins/loop/src/run/run.ts'
+find = '''
+      const startedAt = yield* Clock.currentTimeMillis;
+      const answer = yield* Effect.result(Actions.call(ModelsApi.actions.reply, request));
+'''
+replace = '''
+      const answer = yield* Effect.result(Actions.call(ModelsApi.actions.reply, request));
+      const startedAt = yield* Clock.currentTimeMillis;
+'''
+catcher = { test = 'plugins/loop/src/run/started-at.test.ts', title = 'a retried request starts after the retry wait, and the failed one has its own startedAt' }
+
+[[mutant]]
+id = 'loop: a request starts before its request hooks'
+file = 'plugins/loop/src/run/run.ts'
+find = '''
+      const request = yield* renderRequest(session, cwd, model, entries.slice(), seen, plugins);
+      const startedAt = yield* Clock.currentTimeMillis;
+'''
+replace = '''
+      const startedAt = yield* Clock.currentTimeMillis;
+      const request = yield* renderRequest(session, cwd, model, entries.slice(), seen, plugins);
+'''
+catcher = { test = 'plugins/loop/src/run/started-at.test.ts', title = 'a request starts after the request hooks ran' }
+
+[[mutant]]
+id = 'loop: the model-result of a failed request has no startedAt'
+file = 'plugins/loop/src/run/run.ts'
+find = 'else yield* write(() => [newEntry.modelResult({ ...result, seen, startedAt })]);'
+replace = 'else yield* write(() => [newEntry.modelResult({ ...result, seen })]);'
+catcher = { test = 'plugins/loop/src/run/started-at.test.ts', title = 'a retried request starts after the retry wait, and the failed one has its own startedAt' }
+
+[[mutant]]
+id = 'loop: a held reply written by an interrupt loses its startedAt'
+file = 'plugins/loop/src/run/run.ts'
+find = '{ session, start: run.start, reply: { ...reply, seen, startedAt } },'
+replace = '{ session, start: run.start, reply: { ...reply, seen } },'
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'an interrupt during it stops the handler, writes the reply without images right before the run-end, and runs none of its calls, which the next request answers as interrupted' }
+
+[[mutant]]
+id = 'loop: a tool-result has no startedAt'
+file = 'plugins/loop/src/run/run.ts'
+find = '...(startedAt === undefined ? {} : { startedAt }),'
+replace = ''
+catcher = { test = 'plugins/loop/src/run/started-at.test.ts', title = 'a tool-result has the time its tool call started, also for a tool that fails' }
+
+[[mutant]]
+id = 'loop: a resumed tool call gets a startedAt'
+file = 'plugins/loop/src/run/run.ts'
+find = 'const startedAt = how === "run" ? yield* Clock.currentTimeMillis : undefined;'
+replace = 'const startedAt = yield* Clock.currentTimeMillis;'
+catcher = { test = 'plugins/loop/src/run/resume.test.ts', title = 'asks resume-tool-call about the first call without a result, writes its answer as a tool-result, and runs the calls after it through tool-call' }
+
+[[mutant]]
+id = 'loop: a tool call starts after its tool-call hook'
+file = 'plugins/loop/src/run/run.ts'
+find = '''
+      const startedAt = how === "run" ? yield* Clock.currentTimeMillis : undefined;
+      const { result } = yield* Hooks.run(
+        LoopApi.hooks[how === "run" ? "tool-call" : "resume-tool-call"],
+        { session, cwd, plugins, call: { id, name, input }, result: null },
+        { plugins },
+      );
+'''
+replace = '''
+      const { result } = yield* Hooks.run(
+        LoopApi.hooks[how === "run" ? "tool-call" : "resume-tool-call"],
+        { session, cwd, plugins, call: { id, name, input }, result: null },
+        { plugins },
+      );
+      const startedAt = how === "run" ? yield* Clock.currentTimeMillis : undefined;
+'''
+catcher = { test = 'plugins/loop/src/run/started-at.test.ts', title = 'a tool-result has the time its tool call started, also for a tool that fails' }
+
+[[mutant]]
+id = 'loop: the model-result of a reply has no startedAt'
+file = 'plugins/loop/src/run/run.ts'
+find = '''
+            seen,
+            startedAt,
+            ...(images.length'''
+replace = '''
+            seen,
+            ...(images.length'''
+catcher = { test = 'plugins/loop/src/run/started-at.test.ts', title = 'a model-result has the time its request started, before the 500 ms it took' }
+
+[[mutant]]
+id = 'loop: a lost call gets a startedAt'
+file = 'plugins/loop/src/run/run.ts'
+find = '? writeResult(step.call.id, { failed: true, text: noResultText })'
+replace = '? writeResult(step.call.id, { failed: true, text: noResultText }, 1)'
+catcher = { test = 'plugins/loop/src/run/resume.test.ts', title = 'writes its own text without asking the hook once five restarts in a row left the call without a result, and the run ends Done' }
+
+[[mutant]]
+id = 'loop: a session whose entries lack startedAt cannot be read'
+file = 'plugins/loop/src/entry.ts'
+find = 'const StartedAt = Schema.optionalKey(Schema.Int);'
+replace = 'const StartedAt = Schema.Int;'
+catcher = { test = 'plugins/loop/src/run/started-at.test.ts', title = 'opens and runs, and sends the model the same whole request as one whose entries have it' }

@@ -19,7 +19,7 @@ import {
 } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
-import { runEnds, until } from "@usepico/loop/testing";
+import { runEnds, until, withoutStartedAt } from "@usepico/loop/testing";
 import { type Reply, type ReplyPart, ToolCallId, ToolName } from "@usepico/models/api";
 import {
   answer,
@@ -69,7 +69,7 @@ export const asides = (entries: ReadonlyArray<Entry>) =>
   entries.filter(({ kind }) => kind === "aside").map(({ data }) => data);
 
 export const completions = (entries: ReadonlyArray<Entry>) =>
-  entries.filter(({ kind }) => kind === "completion").map(({ data }) => data);
+  entries.filter(({ kind }) => kind === "completion").map(({ data }) => withoutStartedAt(data));
 
 // Waits, without polling, until the session has count run-end entries.
 export const untilRunEnds = (session: SessionId, count: number) => until(session, runEnds(count));

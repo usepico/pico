@@ -17,22 +17,22 @@ catcher = { test = 'plugins/completion/src/run.test.ts', title = 'sends only the
 [[mutant]]
 id = 'completion: the entry holds another purpose than the caller gave'
 file = 'plugins/completion/src/index.ts'
-find = '? { purpose, model: answer.model, usage: answer.usage }'
-replace = '? { purpose: "completion", model: answer.model, usage: answer.usage }'
+find = '? { purpose, model: answer.model, usage: answer.usage, startedAt }'
+replace = '? { purpose: "completion", model: answer.model, usage: answer.usage, startedAt }'
 catcher = { test = 'plugins/completion/src/run.test.ts', title = "sends the provider exactly model, system, tools, messages and cacheKey as given, answers its reply with the tool call in it, runs no tool, and writes one completion entry with the purpose, the model and the reply's usage" }
 
 [[mutant]]
 id = 'completion: the entry of a reply holds no usage'
 file = 'plugins/completion/src/index.ts'
-find = '? { purpose, model: answer.model, usage: answer.usage }'
-replace = '? { purpose, model: answer.model, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }'
+find = '? { purpose, model: answer.model, usage: answer.usage, startedAt }'
+replace = '? { purpose, model: answer.model, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, startedAt }'
 catcher = { test = 'plugins/completion/src/run.test.ts', title = "sends the provider exactly model, system, tools, messages and cacheKey as given, answers its reply with the tool call in it, runs no tool, and writes one completion entry with the purpose, the model and the reply's usage" }
 
 [[mutant]]
 id = 'completion: the entry of an error answer holds no error'
 file = 'plugins/completion/src/index.ts'
-find = ': { purpose, model: answer.model, error: answer.error },'
-replace = ': { purpose, model: answer.model, error: { _tag: "Rejected", message: "" } },'
+find = ': { purpose, model: answer.model, error: answer.error, startedAt },'
+replace = ': { purpose, model: answer.model, error: { _tag: "Rejected", message: "" }, startedAt },'
 catcher = { test = 'plugins/completion/src/run.test.ts', title = 'answers the same Error pico/models/reply answers and writes one completion entry with the purpose, the model and the error' }
 
 [[mutant]]
@@ -115,15 +115,15 @@ catcher = { test = 'plugins/completion/src/run.test.ts', title = "fails with the
 [[mutant]]
 id = 'completion: the entry of a reply is not read as one'
 file = 'plugins/completion/src/entry.ts'
-find = 'model: ModelRef, usage: Usage'
-replace = 'model: ModelRef, usage: Schema.Null'
+find = 'usage: Usage,'
+replace = 'usage: Schema.Null,'
 catcher = { test = 'plugins/completion/src/run.test.ts', title = "sends the provider exactly model, system, tools, messages and cacheKey as given, answers its reply with the tool call in it, runs no tool, and writes one completion entry with the purpose, the model and the reply's usage" }
 
 [[mutant]]
 id = 'completion: the entry of an error answer is not read as one'
 file = 'plugins/completion/src/entry.ts'
-find = 'model: ModelRef, error: ModelError'
-replace = 'model: ModelRef, error: Schema.Null'
+find = 'error: ModelError,'
+replace = 'error: Schema.Null,'
 catcher = { test = 'plugins/completion/src/run.test.ts', title = 'answers the same Error pico/models/reply answers and writes one completion entry with the purpose, the model and the error' }
 
 [[mutant]]
@@ -153,3 +153,56 @@ file = "plugins/completion/src/index.ts"
 find = "yield* Fiber.awaitAll([...writes]);"
 replace = ""
 catcher = { test = "plugins/usage/src/delete.test.ts", title = "counts an aside whose reply arrived and whose transcript write is still out when the delete begins" }
+
+[[mutant]]
+id = 'completion: the entry has no startedAt'
+file = 'plugins/completion/src/index.ts'
+find = '? { purpose, model: answer.model, usage: answer.usage, startedAt }'
+replace = '? { purpose, model: answer.model, usage: answer.usage }'
+catcher = { test = 'plugins/completion/src/run.test.ts', title = "sends the provider exactly model, system, tools, messages and cacheKey as given, answers its reply with the tool call in it, runs no tool, and writes one completion entry with the purpose, the model and the reply's usage" }
+
+[[mutant]]
+id = 'completion: a failed request has no startedAt'
+file = 'plugins/completion/src/index.ts'
+find = ': { purpose, model: answer.model, error: answer.error, startedAt },'
+replace = ': { purpose, model: answer.model, error: answer.error },'
+catcher = { test = 'plugins/completion/src/run.test.ts', title = 'answers the same Error pico/models/reply answers and writes one completion entry with the purpose, the model and the error' }
+
+[[mutant]]
+id = 'completion: startedAt is read after the model answered'
+file = 'plugins/completion/src/index.ts'
+find = '''
+              const startedAt = yield* Clock.currentTimeMillis;
+              const answer = yield* Actions.call(ModelsApi.actions.reply, request);
+'''
+replace = '''
+              const answer = yield* Actions.call(ModelsApi.actions.reply, request);
+              const startedAt = yield* Clock.currentTimeMillis;
+'''
+catcher = { test = 'plugins/completion/src/run.test.ts', title = "sends the provider exactly model, system, tools, messages and cacheKey as given, answers its reply with the tool call in it, runs no tool, and writes one completion entry with the purpose, the model and the reply's usage" }
+
+[[mutant]]
+id = 'completion: a reply entry without startedAt cannot be read'
+file = 'plugins/completion/src/entry.ts'
+find = '''
+    usage: Usage,
+    startedAt: Schema.optionalKey(Schema.Int),
+'''
+replace = '''
+    usage: Usage,
+    startedAt: Schema.Int,
+'''
+catcher = { test = 'plugins/completion/src/run.test.ts', title = 'reads a completion entry written without startedAt, a reply or an error' }
+
+[[mutant]]
+id = 'completion: an error entry without startedAt cannot be read'
+file = 'plugins/completion/src/entry.ts'
+find = '''
+    error: ModelError,
+    startedAt: Schema.optionalKey(Schema.Int),
+'''
+replace = '''
+    error: ModelError,
+    startedAt: Schema.Int,
+'''
+catcher = { test = 'plugins/completion/src/run.test.ts', title = 'reads a completion entry written without startedAt, a reply or an error' }

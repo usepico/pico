@@ -401,7 +401,7 @@ describe("set-model during a run", () => {
           {
             kind: "model-result",
             key: null,
-            data: { ...text("先看一下电源"), seen: expect.any(Number) },
+            data: { ...text("先看一下电源"), seen: expect.any(Number), startedAt: 0 },
           },
           { kind: "run-end", key: null, data: { _tag: "Done" } },
         ]);

@@ -27,5 +27,10 @@ export const until = (session: SessionId, done: (entries: ReadonlyArray<Entry>) 
 export const runEnds = (count: number) => (entries: ReadonlyArray<Entry>) =>
   entries.filter(({ kind }) => kind === "run-end").length >= count;
 
+export const withoutStartedAt = (data: Entry["data"]) =>
+  typeof data === "object" && data !== null && !Array.isArray(data)
+    ? Object.fromEntries(Object.entries(data).filter(([key]) => key !== "startedAt"))
+    : data;
+
 export const toolResults = (entries: ReadonlyArray<Entry>) =>
-  entries.filter(({ kind }) => kind === "tool-result").map(({ data }) => data);
+  entries.filter(({ kind }) => kind === "tool-result").map(({ data }) => withoutStartedAt(data));

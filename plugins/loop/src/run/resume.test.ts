@@ -179,6 +179,10 @@ describe("a restart during a tool call", () => {
         );
         expect(asking.map(({ call }) => call.id)).toStrictEqual(["call_2"]);
         expect(ran).toStrictEqual(["lpr"]);
+        const startedAts = seen.entries
+          .filter(({ kind }) => kind === "tool-result")
+          .map(({ data }) => "startedAt" in (data as object));
+        expect(startedAts).toStrictEqual([true, false, true]);
         expect(shown(seen.entries).slice(4)).toMatchObject([
           { kind: "tool-result", data: { call: "call_1", text: "hp idle" } },
           { kind: "resume" },
@@ -304,6 +308,7 @@ describe("a restart during a tool call", () => {
           failed: true,
           text: noResultText,
         });
+        expect(callTwo(seen.entries)).not.toHaveProperty("startedAt");
         expect(seen.entries.at(-1)?.data).toStrictEqual({ _tag: "Done" });
       }).pipe(Effect.scoped),
   );

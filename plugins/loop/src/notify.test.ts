@@ -61,7 +61,11 @@ describe("notify", () => {
             data: { from: "acme/notifier", text: "job j1 done", notice: true },
           },
           { kind: "run-start", key: null, data: {} },
-          { kind: "model-result", key: null, data: { ...text("好的"), seen: runStart?.seq } },
+          {
+            kind: "model-result",
+            key: null,
+            data: { ...text("好的"), seen: runStart?.seq, startedAt: 0 },
+          },
           { kind: "run-end", key: null, data: { _tag: "Done" } },
         ]);
         expect(seen.request.messages).toStrictEqual([user("[from acme/notifier]\njob j1 done")]);

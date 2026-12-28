@@ -68,7 +68,7 @@ describe("two sessions", () => {
         [seen.s2, "S2 done"],
       ] as const)
         expect(entries.slice(-2).map(({ data }) => data)).toStrictEqual([
-          { ...text(said), seen: entries[2]?.seq },
+          { ...text(said), seen: entries[2]?.seq, startedAt: 0 },
           { _tag: "Done" },
         ]);
     }).pipe(Effect.scoped),

@@ -1,4 +1,5 @@
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import { Actions, Hooks, type PluginName } from "@usepico/kernel-api";
@@ -71,13 +72,14 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>, held
       if (nextStart !== undefined) yield* next({ session, start: nextStart, resume: false });
     });
 
-  const writeResult = (call: ToolCallId, answer: typeof Answer.Type) => {
+  const writeResult = (call: ToolCallId, answer: typeof Answer.Type, startedAt?: number) => {
     const { failed, text, action, output, images } = answer;
     return write(() => [
       newEntry.toolResult({
         call,
         failed,
         text,
+        ...(startedAt === undefined ? {} : { startedAt }),
         ...(action === undefined ? {} : { action }),
         ...(output === undefined ? {} : { output }),
         ...(images === undefined ? {} : { images }),
@@ -88,6 +90,7 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>, held
   const answerCall = (cwd: string, { id, name, input }: CallPart, how: "run" | "resume") =>
     Effect.gen(function* () {
       const plugins = yield* pluginsOn(session);
+      const startedAt = how === "run" ? yield* Clock.currentTimeMillis : undefined;
       const { result } = yield* Hooks.run(
         LoopApi.hooks[how === "run" ? "tool-call" : "resume-tool-call"],
         { session, cwd, plugins, call: { id, name, input }, result: null },
@@ -99,12 +102,19 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>, held
           (how === "run"
             ? { failed: true, text: `no plugin ran the tool ${name}` }
             : { failed: true, text: noResultText }),
+        startedAt,
       );
     });
 
-  const keepReply = (cwd: string, reply: Reply, seen: Seq, plugins: ReadonlyArray<PluginName>) =>
+  const keepReply = (
+    cwd: string,
+    reply: Reply,
+    seen: Seq,
+    startedAt: number,
+    plugins: ReadonlyArray<PluginName>,
+  ) =>
     held.during(
-      { session, start: run.start, reply: { ...reply, seen } },
+      { session, start: run.start, reply: { ...reply, seen, startedAt } },
       Effect.gen(function* () {
         const { images } = yield* Hooks.run(
           LoopApi.hooks.reply,
@@ -112,7 +122,12 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>, held
           { plugins },
         );
         yield* write(() => [
-          newEntry.modelResult({ ...reply, seen, ...(images.length === 0 ? {} : { images }) }),
+          newEntry.modelResult({
+            ...reply,
+            seen,
+            startedAt,
+            ...(images.length === 0 ? {} : { images }),
+          }),
         ]);
       }),
     );
@@ -145,12 +160,13 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>, held
         return { _tag: "Failed", error: "session has no model" } satisfies RunEnd;
       const plugins = yield* pluginsOn(session);
       const request = yield* renderRequest(session, cwd, model, entries.slice(), seen, plugins);
+      const startedAt = yield* Clock.currentTimeMillis;
       const answer = yield* Effect.result(Actions.call(ModelsApi.actions.reply, request));
       if (answer._tag === "Failure")
         return { _tag: "Failed", error: answer.failure.message } satisfies RunEnd;
       const result = answer.success;
-      if (result._tag === "Reply") yield* keepReply(cwd, result, seen, plugins);
-      else yield* write(() => [newEntry.modelResult({ ...result, seen })]);
+      if (result._tag === "Reply") yield* keepReply(cwd, result, seen, startedAt, plugins);
+      else yield* write(() => [newEntry.modelResult({ ...result, seen, startedAt })]);
     }
   });
 

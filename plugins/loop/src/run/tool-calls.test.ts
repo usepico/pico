@@ -108,6 +108,7 @@ describe("a tool result with images", () => {
         call: "call_1",
         failed: false,
         text: "PNG image, 40x30",
+        startedAt: 0,
         images: [shot],
       });
       const sent = {
@@ -163,7 +164,11 @@ describe("a Reply with tool calls", () => {
           },
         ]);
         expect(shown(seen.entries).slice(3)).toStrictEqual([
-          { kind: "model-result", key: null, data: { ...asked, seen: seen.entries[2]?.seq } },
+          {
+            kind: "model-result",
+            key: null,
+            data: { ...asked, seen: seen.entries[2]?.seq, startedAt: 0 },
+          },
           {
             kind: "tool-result",
             key: null,
@@ -171,6 +176,7 @@ describe("a Reply with tool calls", () => {
               call: "call_1",
               failed: false,
               text: "lpstat ran",
+              startedAt: 0,
               action: "acme/cups/lpstat",
               output: { ran: "lpstat" },
             },
@@ -182,6 +188,7 @@ describe("a Reply with tool calls", () => {
               call: "call_2",
               failed: false,
               text: "cancel ran",
+              startedAt: 0,
               action: "acme/cups/cancel",
               output: { ran: "cancel" },
             },
@@ -189,7 +196,7 @@ describe("a Reply with tool calls", () => {
           {
             kind: "model-result",
             key: null,
-            data: { ...text("打印机好了"), seen: seen.entries[5]?.seq },
+            data: { ...text("打印机好了"), seen: seen.entries[5]?.seq, startedAt: 0 },
           },
           { kind: "run-end", key: null, data: { _tag: "Done" } },
         ]);
@@ -249,6 +256,7 @@ describe("a Reply with tool calls", () => {
           call: "call_0",
           failed: false,
           text: "lpstat ran",
+          startedAt: 0,
           action: ActionName.make("acme/cups/lpstat"),
           output: { ran: "lpstat" },
           cachedAt: 1,
@@ -267,6 +275,7 @@ describe("a Reply with tool calls", () => {
           call: "call_1",
           failed: false,
           text: "lpstat ran",
+          startedAt: 0,
           action: "acme/cups/lpstat",
           output: { ran: "lpstat" },
         });
@@ -302,6 +311,7 @@ describe("a Reply with tool calls", () => {
           call: "call_1",
           failed: true,
           text: "no plugin ran the tool bash",
+          startedAt: 0,
         });
         expect(seen.second.messages.at(-1)).toStrictEqual(
           result("call_1", true, "no plugin ran the tool bash"),

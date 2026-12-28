@@ -56,7 +56,7 @@ describe("a restart on the same data dir", () => {
         {
           kind: "model-result",
           key: null,
-          data: { ...text("先看一下电源"), seen: seen.entries[3]?.seq },
+          data: { ...text("先看一下电源"), seen: seen.entries[3]?.seq, startedAt: 0 },
         },
         { kind: "run-end", key: null, data: { _tag: "Done" } },
       ]);
@@ -148,7 +148,7 @@ describe("a restart on the same data dir", () => {
         {
           kind: "model-result",
           key: null,
-          data: { ...text("S2 done"), seen: seen.entries[3]?.seq },
+          data: { ...text("S2 done"), seen: seen.entries[3]?.seq, startedAt: 0 },
         },
         { kind: "run-end", key: null, data: { _tag: "Done" } },
       ]);
@@ -203,7 +203,7 @@ describe("a restart on the same data dir", () => {
         {
           kind: "model-result",
           key: null,
-          data: { ...text("先看一下电源"), seen: seen.s1[2]?.seq },
+          data: { ...text("先看一下电源"), seen: seen.s1[2]?.seq, startedAt: 0 },
         },
         { kind: "run-end", key: null, data: { _tag: "Done" } },
       ]);
@@ -214,7 +214,7 @@ describe("a restart on the same data dir", () => {
         {
           kind: "model-result",
           key: null,
-          data: { ...text("墨盒还有一半"), seen: seen.s2.at(-3)?.seq },
+          data: { ...text("墨盒还有一半"), seen: seen.s2.at(-3)?.seq, startedAt: 0 },
         },
         { kind: "run-end", key: null, data: { _tag: "Done" } },
       ]);
@@ -342,7 +342,7 @@ describe("a restart on the same data dir", () => {
             {
               kind: "model-result",
               key: null,
-              data: { ...text("墨盒还有一半"), seen: 7 },
+              data: { ...text("墨盒还有一半"), seen: 7, startedAt: 0 },
             },
             { kind: "run-end", key: null, data: { _tag: "Done" } },
           ],

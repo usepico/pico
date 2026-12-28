@@ -25,13 +25,16 @@ export const ReplyImage = Schema.Struct({
 });
 export type ReplyImage = typeof ReplyImage.Type;
 
+const StartedAt = Schema.optionalKey(Schema.Int);
+
 export const ModelResult = Schema.Union([
   Schema.Struct({
     ...Reply.fields,
     seen: Seq,
+    startedAt: StartedAt,
     images: Schema.optionalKey(Schema.Array(ReplyImage)),
   }),
-  Schema.Struct({ ...ReplyError.fields, seen: Seq }),
+  Schema.Struct({ ...ReplyError.fields, seen: Seq, startedAt: StartedAt }),
 ]);
 export type ModelResult = typeof ModelResult.Type;
 
@@ -43,7 +46,11 @@ export const Answer = Schema.Struct({
   images: Schema.optionalKey(Schema.Array(ImageRef)),
 });
 
-export const ToolResult = Schema.Struct({ call: ToolCallId, ...Answer.fields });
+export const ToolResult = Schema.Struct({
+  call: ToolCallId,
+  ...Answer.fields,
+  startedAt: StartedAt,
+});
 export type ToolResult = typeof ToolResult.Type;
 
 export const Resume = Schema.Struct({});

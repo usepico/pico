@@ -600,3 +600,10 @@ file = 'plugins/workspaces-ui/src/ui/marks.ts'
 find = '"pico/workspaces-ui/Marks"'
 replace = '"pico/workspaces-ui/Lists"'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws each mark pico/unread gives a listed session, with the mark at the end of the name of the row for a screen reader, and nothing for a session without one' }
+
+[[mutant]]
+id = 'workspaces-ui: the marks are not asked for again at the next connection after a failure'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = 'Stream.concat(Stream.suspend(asked)),'
+replace = 'Stream.concat(Stream.never),'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'returns to pico/unread/list at the next connection once the plugin is on again, and reads no more states' }

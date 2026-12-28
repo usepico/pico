@@ -5,7 +5,7 @@ import * as Schedule from "effect/Schedule";
 import type { CDPSession, Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
-import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
+import { BuiltApp, envWith, openApp, shownOnLinux, type Window } from "../test/electron.ts";
 import { panel, promise, sessionRow, sidebarToggle } from "../test/layout-window.ts";
 import {
   asking,
@@ -27,7 +27,7 @@ const input = () => `01KDVDNAZ9GMVY4WV00000${String((inputs += 1)).padStart(4, "
 
 const start = Effect.gen(function* () {
   const home = yield* picoHomeWith();
-  yield* startDaemon(home);
+  let daemon = yield* startDaemon(home);
   const script = yield* scriptOn(home.home);
   const project = `${home.dir}/demo`;
   yield* makeDirectory(project);
@@ -42,7 +42,19 @@ const start = Effect.gen(function* () {
     });
   const send = (session: string, text: string) =>
     script("pico/loop/send", { session, id: input(), text });
-  return { home, make, send };
+  // The daemon starts again with pico/unread on or off, as when the user changes the setting.
+  const restartWith = (enabled: boolean) =>
+    Effect.gen(function* () {
+      yield* daemon.stop;
+      yield* promise(() =>
+        Bun.write(
+          `${home.home}/user/pico.toml`,
+          `[plugins."@usepico/unread"]\nenabled = ${enabled}\n`,
+        ),
+      );
+      daemon = yield* startDaemon(home);
+    });
+  return { home, make, send, restartWith };
 });
 
 // Reads until check holds, every 100 ms for up to a minute: a run ends a moment after its message.
@@ -70,7 +82,7 @@ const marksAre = (
   expected: ReadonlyArray<string | null>,
 ) =>
   eventually(
-    Effect.all(sessions.map((session) => markOf(window, session))),
+    Effect.forEach(sessions, (session) => markOf(window, session)),
     (marks) => JSON.stringify(marks) === JSON.stringify(expected),
   );
 
@@ -86,11 +98,13 @@ const stays = (window: Window, session: string, expected: string | null) =>
 
 const openWindow = (home: { readonly home: string }) =>
   Effect.gen(function* () {
-    return yield* openApp(yield* BuiltApp, {
+    const window = yield* openApp(yield* BuiltApp, {
       userData: yield* tempDir,
       args: ["--home", home.home],
       env: envWith(yield* tempDir),
     });
+    yield* shownOnLinux(window);
+    return window;
   });
 
 // Playwright pins the window's focus to true; the page then answers as a window that is not in front.
@@ -101,6 +115,14 @@ const inFront = (window: Window, front: boolean) =>
     const session = emulations.get(window) ?? window.page.context().newCDPSession(window.page);
     emulations.set(window, session);
     await (await session).send("Emulation.setFocusEmulationEnabled", { enabled: front });
+    // A window shown without a window manager may hold the focus itself, which the emulation does not take away.
+    if (!front && process.platform === "linux")
+      await window.app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().forEach((each) => each.blur()),
+      );
+    await window.page.waitForFunction((expected) => document.hasFocus() === expected, front, {
+      polling: 100,
+    });
   });
 
 // Records each change of a row's mark with its time, until the page is gone.
@@ -314,6 +336,32 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => card.getByRole("radio", { name: /Maple/u }).check());
         yield* promise(() => card.getByRole("button", { name: "Send", exact: true }).click());
         for (const window of windows) yield* markIs(window, ask, null);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+  it.effect(
+    "marks and reports again when pico/unread is turned off and on in a window that stays open, also for a conversation opened while it was off",
+    () =>
+      Effect.gen(function* () {
+        const { home, make, send, restartWith } = yield* start;
+        yield* make(done);
+        yield* send(done, "say: finished");
+        const window = yield* openWindow(home);
+        yield* pickTree(window);
+        yield* markIs(window, done, "unread");
+
+        yield* restartWith(false);
+        yield* markIs(window, done, null);
+        yield* restartWith(true);
+        yield* markIs(window, done, "unread");
+        yield* restartWith(false);
+        yield* markIs(window, done, null);
+
+        yield* press(sessionRow(window, done));
+        yield* promise(() => conversationOf(window, done).waitFor());
+        yield* restartWith(true);
+        yield* markIs(window, done, null);
+        yield* stays(window, done, null);
       }).pipe(Effect.scoped),
     300_000,
   );

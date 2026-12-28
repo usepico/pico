@@ -416,7 +416,7 @@ describe("the marks of the session tree", () => {
   );
 
   it.effect(
-    "does not read pico/loop/states while pico/unread is on, and builds the lists once for a change of marks",
+    "does not read pico/loop/states while pico/unread is on, and subscribes to nothing again for a change of marks",
     () =>
       Effect.gen(function* () {
         const daemon = yield* marked;
@@ -428,6 +428,19 @@ describe("the marks of the session tree", () => {
         expect(daemon.subscribed).toStrictEqual(before);
         expect(before).not.toContain("pico/loop/states");
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps the other rows as they are when a mark changes", () =>
+    Effect.gen(function* () {
+      const daemon = yield* marked;
+      const element = yield* show(daemon.layer);
+      yield* settled(() => marksOf(element)[3]?.mark === "unread");
+      const rows = [...element.querySelectorAll("li > button:first-child")];
+      yield* daemon.set.unread([{ session: s5, mark: "unread", readThrough: read }]);
+      yield* settled(() => marksOf(element)[4]?.mark === "unread");
+      const after = [...element.querySelectorAll("li > button:first-child")];
+      expect(after.filter((row, at) => row !== rows[at])).toStrictEqual([]);
+    }).pipe(Effect.scoped),
   );
 
   describe("with pico/unread off", () => {
@@ -480,6 +493,70 @@ describe("the marks of the session tree", () => {
             null,
           ]);
         }).pipe(Effect.scoped),
+    );
+
+    const marksBack = [{ session: s5, mark: "unread", readThrough: read }] as const;
+
+    it.effect(
+      "returns to pico/unread/list at the next connection once the plugin is on again, and reads no more states",
+      () =>
+        Effect.gen(function* () {
+          const daemon = yield* marked;
+          yield* daemon.set.unreadFailure(off);
+          yield* daemon.set.states([{ session: s1, running: true, needsUser: false }]);
+          const element = yield* show(daemon.layer);
+          yield* settled(() => marksOf(element)[0]?.mark === "running");
+          yield* daemon.set.unreadFailure(null);
+          yield* daemon.set.unread(marksBack);
+          yield* daemon.set.reconnect([s1, s2]);
+          yield* settled(() => marksOf(element)[4]?.mark === "unread");
+          expect(marksOf(element)[0]?.mark).toBeNull();
+          const before = daemon.subscribed.length;
+          yield* daemon.set.states([{ session: s1, running: false, needsUser: true }]);
+          yield* settled(() => false, 20);
+          expect(daemon.subscribed.length).toBe(before);
+          expect(marksOf(element)[0]?.mark).toBeNull();
+        }).pipe(Effect.scoped),
+    );
+
+    it.effect("asks again for each failure, so that off, on and off again falls back again", () =>
+      Effect.gen(function* () {
+        const daemon = yield* marked;
+        yield* daemon.set.states([{ session: s1, running: true, needsUser: false }]);
+        const element = yield* show(daemon.layer);
+        yield* settled(() => marksOf(element)[3]?.mark === "unread");
+        expect(marksOf(element)[3]?.mark).toBe("unread");
+        yield* daemon.set.unreadFailure(off);
+        yield* daemon.set.reconnect([s1]);
+        yield* settled(() => marksOf(element)[0]?.mark === "running");
+        expect(marksOf(element)[0]?.mark).toBe("running");
+        yield* daemon.set.unreadFailure(null);
+        yield* daemon.set.reconnect([s1, s2]);
+        yield* settled(() => marksOf(element)[3]?.mark === "unread");
+        expect(marksOf(element)[3]?.mark).toBe("unread");
+        yield* daemon.set.unreadFailure(off);
+        yield* daemon.set.reconnect([s1]);
+        yield* settled(() => marksOf(element)[0]?.mark === "running");
+        expect(marksOf(element)[0]?.mark).toBe("running");
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("asks again at the next connection after a failure that is not invalid", () =>
+      Effect.gen(function* () {
+        const daemon = yield* marked;
+        yield* daemon.set.unreadFailure({
+          _tag: "Failed",
+          message: "interrupted",
+          mayHaveRun: true,
+        });
+        const element = yield* show(daemon.layer);
+        yield* settled(() => marksOf(element).length > 0);
+        expect(marksOf(element)[3]?.mark).toBeNull();
+        yield* daemon.set.unreadFailure(null);
+        yield* daemon.set.reconnect([s1]);
+        yield* settled(() => marksOf(element)[3]?.mark === "unread");
+        expect(marksOf(element)[3]?.mark).toBe("unread");
+      }).pipe(Effect.scoped),
     );
   });
 });

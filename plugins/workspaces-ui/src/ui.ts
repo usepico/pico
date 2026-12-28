@@ -15,7 +15,7 @@ import { conversationOf, discardLeft, hasWorkspace, newSession } from "./new-ses
 import { type SessionLists, statesAsMarks } from "./tree.ts";
 import { draftRows, Lists } from "./ui/draft-rows.ts";
 import { commands, current, discarded } from "./ui/commands.ts";
-import { Marks } from "./ui/marks.ts";
+import { type Marked, Marks } from "./ui/marks.ts";
 import { Tree } from "./ui/tree.ts";
 
 const failedText = (failed: DaemonFailed) =>
@@ -77,7 +77,11 @@ const lists = Lists.toLayer(
       ),
     );
     return Stream.zipLatestAll(workspaces, children, titles).pipe(
-      Stream.map(([workspaces, children, titles]) => ({ workspaces, children, titles })),
+      Stream.map(([workspaces, children, titles]) => ({
+        workspaces,
+        children,
+        titles,
+      })),
       Stream.mapError(failedText),
     );
   }),
@@ -85,18 +89,29 @@ const lists = Lists.toLayer(
 
 // pico/unread gives the marks. Without it the tree marks only the sessions that wait for the user or run,
 // from pico/loop/states, which it does not read while pico/unread is on, as it sends every session at each
-// change. Any other failure leaves the tree without marks.
+// change. Any other failure leaves the tree without marks. A subscription ends at its first failure, so after
+// one the list of sessions, which comes anew at each connection, asks again.
 const marks = Marks.toLayer(
-  Daemon.useSync(
-    (daemon) => () =>
+  Daemon.useSync((daemon) => () => {
+    const asked = (): Stream.Stream<Marked, DaemonFailed> =>
       daemon.subscribe(UnreadApi.actions.list, {}).pipe(
         Stream.map((rows) => rows.map(({ session, mark }) => ({ session, mark }))),
-        orWhenMissing(() =>
-          daemon.subscribe(LoopApi.actions.states, {}).pipe(Stream.map(statesAsMarks)),
+        Stream.catch((failed) =>
+          (failed._tag === "Failed" && failed.invalid === true
+            ? daemon.subscribe(LoopApi.actions.states, {}).pipe(Stream.map(statesAsMarks))
+            : Stream.concat(Stream.succeed<Marked>([]), Stream.never)
+          ).pipe(
+            Stream.interruptWhen(
+              daemon
+                .subscribe(TranscriptApi.actions.sessions, {})
+                .pipe(Stream.drop(1), Stream.runHead),
+            ),
+            Stream.concat(Stream.suspend(asked)),
+          ),
         ),
-        Stream.mapError(failedText),
-      ),
-  ),
+      );
+    return asked().pipe(Stream.mapError(failedText));
+  }),
 );
 
 // An open menu draws its entries anew for each list of them, and a press that is under way is lost, so

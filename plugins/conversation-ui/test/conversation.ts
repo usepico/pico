@@ -205,6 +205,8 @@ export const daemonDouble = Effect.gen(function* () {
       );
     });
   const unread = yield* SubscriptionRef.make<ReadonlyArray<UnreadRow> | DaemonFailed>([]);
+  const sessions = yield* SubscriptionRef.make(0);
+  const reading = yield* Latch.make(true);
   const reads: Array<UnreadInput> = [];
   let readFailure: DaemonFailed | null = null;
   const subscribed: Array<string> = [];
@@ -214,9 +216,14 @@ export const daemonDouble = Effect.gen(function* () {
       if (action.name === "pico/unread/read")
         return Effect.suspend(() => {
           const asked = input as UnreadInput;
-          if (readFailure !== null) return Effect.fail(readFailure);
-          reads.push(asked);
-          return Effect.succeed({ _tag: "Read", through: asked.through });
+          const failure = readFailure;
+          return reading.whenOpen(
+            Effect.suspend(() => {
+              if (failure !== null) return Effect.fail(failure);
+              reads.push(asked);
+              return Effect.succeed({ _tag: "Read", through: asked.through });
+            }),
+          );
         });
       return (call as typeof Daemon.Service.call)(action as never, input);
     }) as never,
@@ -228,7 +235,9 @@ export const daemonDouble = Effect.gen(function* () {
               Array.isArray(rows) ? Stream.succeed(rows) : Stream.fail(rows),
             ),
           )
-        : Stream.die(`the double answers no ${action.name}`);
+        : action.name === "pico/transcript/sessions"
+          ? SubscriptionRef.changes(sessions).pipe(Stream.map(() => []))
+          : Stream.die(`the double answers no ${action.name}`);
     }) as never,
   });
   return {
@@ -240,6 +249,10 @@ export const daemonDouble = Effect.gen(function* () {
     unread: (rows: ReadonlyArray<UnreadRow> | DaemonFailed) => SubscriptionRef.set(unread, rows),
     // What pico/unread/read was called with and answered, in order.
     reads,
+    // pico/unread/read answers once the latch is open.
+    reading,
+    // A new connection: pico/transcript/sessions lists anew, as it does at each connection.
+    connect: SubscriptionRef.update(sessions, (n) => n + 1),
     // What pico/unread/read fails with, or null while it answers.
     failReads: (failure: DaemonFailed | null) => Effect.sync(() => void (readFailure = failure)),
     // The name of each action the conversation subscribed to.
@@ -414,13 +427,22 @@ export const argumentsOf = (element: DomElement) =>
 export const view = (element: DomElement) =>
   Effect.acquireRelease(
     Effect.sync(() => {
-      const state = { front: true, atEnd: true, hidden: false, visible: true };
+      const state = { front: true, atEnd: true, hidden: false, visible: true, modal: false };
+      const dialog = dom.document.createElement("dialog");
+      dom.document.body.append(dialog);
       const proto = dom.HTMLElement.prototype as unknown as Record<string, unknown>;
       const before = {
         rect: proto["getBoundingClientRect"],
         visible: proto["checkVisibility"],
         focus: Object.getOwnPropertyDescriptor(dom.document, "hasFocus"),
+        query: dom.document.querySelectorAll,
       };
+      // happy-dom matches no :modal, so the dialog answers for it while state.modal is set.
+      dom.document.querySelectorAll = function (this: Document, selector: string) {
+        return selector === "dialog:modal"
+          ? ((state.modal ? [dialog] : []) as unknown as NodeListOf<Element>)
+          : before.query.call(this, selector);
+      } as typeof dom.document.querySelectorAll;
       // The scroller ends at 100; its column, which the elements are redrawn under, ends there at the end.
       proto["getBoundingClientRect"] = function (this: DomElement) {
         const scroller = this.getAttribute("aria-label") === "Conversation";
@@ -435,10 +457,12 @@ export const view = (element: DomElement) =>
         get: () => (state.visible ? "visible" : "hidden"),
         configurable: true,
       });
-      return { state, before };
+      return { state, before, dialog };
     }),
-    ({ before }) =>
+    ({ before, dialog }) =>
       Effect.sync(() => {
+        dialog.remove();
+        dom.document.querySelectorAll = before.query;
         const proto = dom.HTMLElement.prototype as unknown as Record<string, unknown>;
         proto["getBoundingClientRect"] = before.rect;
         proto["checkVisibility"] = before.visible;
@@ -446,7 +470,14 @@ export const view = (element: DomElement) =>
         Reflect.deleteProperty(dom.document, "visibilityState");
       }),
   ).pipe(
-    Effect.map(({ state }) => ({
+    Effect.map(({ state, dialog }) => ({
+      // A modal dialog opens over the whole window, or closes.
+      modal: (open: boolean) =>
+        Effect.sync(() => {
+          state.modal = open;
+          if (open) dialog.setAttribute("open", "");
+          else dialog.removeAttribute("open");
+        }).pipe(Effect.andThen(idle)),
       // The window comes to the front, or goes behind another.
       front: (front: boolean) =>
         Effect.sync(() => {

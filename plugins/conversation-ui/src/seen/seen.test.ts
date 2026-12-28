@@ -2,6 +2,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { s1 } from "@usepico/conversation-ui/testing";
+import { EntriesFailed } from "@usepico/ui/client";
 import {
   daemonDouble,
   entry,
@@ -101,6 +102,19 @@ describe("what the conversation reports to pico/unread", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("waits while a modal dialog covers the window", () =>
+    Effect.gen(function* () {
+      const { daemon, sight, row, last } = yield* start;
+      yield* sight.modal(true);
+      yield* daemon.unread([row("unread")]);
+      yield* idle;
+      expect(daemon.reads).toStrictEqual([]);
+      yield* sight.modal(false);
+      yield* idle;
+      expect(daemon.reads).toStrictEqual([{ session: s1, through: last }]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("reports nothing for a session that needs the user or runs, or has no mark", () =>
     Effect.gen(function* () {
       const { daemon, row } = yield* start;
@@ -170,5 +184,60 @@ describe("what the conversation reports to pico/unread", () => {
         yield* idle;
         expect(daemon.reads).toStrictEqual([{ session: s1, through: last }]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("reports again at the next connection once pico/unread is on, after it was off", () =>
+    Effect.gen(function* () {
+      const { daemon, row, last } = yield* start;
+      yield* daemon.unread({ _tag: "Failed", message: "no such action", invalid: true });
+      yield* idle;
+      yield* daemon.unread([row("unread")]);
+      yield* idle;
+      expect(daemon.reads).toStrictEqual([]);
+      yield* daemon.connect;
+      yield* idle;
+      expect(daemon.reads).toStrictEqual([{ session: s1, through: last }]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("reports again at the next connection after a failure that is not invalid", () =>
+    Effect.gen(function* () {
+      const { daemon, row, last } = yield* start;
+      yield* daemon.unread({ _tag: "Failed", message: "interrupted", mayHaveRun: true });
+      yield* idle;
+      yield* daemon.unread([row("unread")]);
+      yield* daemon.connect;
+      yield* idle;
+      expect(daemon.reads).toStrictEqual([{ session: s1, through: last }]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "sends again a report whose failure arrives after the list of the next connection",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, row, last } = yield* start;
+        yield* daemon.failReads({ _tag: "Offline", reason: "pico/server stopped" });
+        yield* daemon.reading.close;
+        yield* daemon.unread([row("unread")]);
+        yield* idle;
+        yield* daemon.failReads(null);
+        yield* daemon.unread([row("unread")]);
+        yield* idle;
+        yield* daemon.reading.open;
+        yield* idle;
+        expect(daemon.reads).toStrictEqual([{ session: s1, through: last }]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("reports nothing while the rows are not drawn, however the user last looked", () =>
+    Effect.gen(function* () {
+      const { daemon, row } = yield* start;
+      yield* daemon.end(EntriesFailed.Deleted());
+      yield* idle;
+      yield* daemon.unread([row("unread")]);
+      yield* idle;
+      expect(daemon.reads).toStrictEqual([]);
+    }).pipe(Effect.scoped),
   );
 });

@@ -18,7 +18,7 @@ import { hasWorkspace } from "../new-session.ts";
 import { type DraftNode, type SessionGroup, type SessionNode, treeOf } from "../tree.ts";
 import { BeginIn, Current, Discard, Discarded, New, Restore } from "./commands.ts";
 import { DraftRows, Lists } from "./draft-rows.ts";
-import { Marks } from "./marks.ts";
+import { type Marked, Marks } from "./marks.ts";
 import { icon } from "./icons.ts";
 import styles from "./tree.module.css";
 
@@ -152,6 +152,12 @@ const groupSection = (
             ),
     );
 
+const noDrafts: Parameters<typeof treeOf>[1] = { rows: [], titles: [] };
+const noMarks: Marked = [];
+
+const marksOf = (marked: Marked): ReadonlyMap<SessionId, Mark> =>
+  new Map(marked.map(({ session, mark }) => [session, mark] as const));
+
 export const Tree = Html.component({
   name: "SessionTree",
   props: SessionTree.props,
@@ -253,22 +259,14 @@ export const Tree = Html.component({
               .key("groups")
               .class(styles.groups)
               .children(
-                ...treeOf(
-                  value,
-                  AsyncResult.getOrElse(h.queries.drafts, () => ({ rows: [], titles: [] })),
-                ).map((group) =>
-                  groupSection(
-                    h,
-                    group,
-                    restored,
-                    AsyncResult.getOrElse(h.queries.current, () => null),
-                    new Map(
-                      AsyncResult.getOrElse(h.queries.marks, () => []).map(
-                        ({ session, mark }) => [session, mark] as const,
-                      ),
-                    ),
-                  ),
-                ),
+                ...(() => {
+                  const drafts = AsyncResult.getOrElse(h.queries.drafts, () => noDrafts);
+                  const current = AsyncResult.getOrElse(h.queries.current, () => null);
+                  const marks = marksOf(AsyncResult.getOrElse(h.queries.marks, () => noMarks));
+                  return treeOf(value, drafts).map((group) =>
+                    groupSection(h, group, restored, current, marks),
+                  );
+                })(),
               ),
           ],
         }),

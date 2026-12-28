@@ -9,11 +9,13 @@ import * as Layer from "effect/Layer";
 import * as Kernel from "@usepico/kernel";
 import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@usepico/kernel-api";
 import { images } from "@usepico/images";
+import { transcript } from "@usepico/transcript";
 import { models } from "@usepico/models";
 import { ModelsApi } from "@usepico/models/api";
 import { settings } from "@usepico/settings";
 import { seedSettings } from "@usepico/settings/testing";
 import { piPlugin } from "@usepico/pi";
+import { makeFolder } from "../test/folder.ts";
 import { treeOf } from "../test/tree.ts";
 
 const CallerApi = Plugin.api("test/caller", {});
@@ -78,10 +80,19 @@ describe("pico/pi", () => {
             ),
         });
         const authFile = `${logins}/agent.db`;
+        yield* makeFolder(`${data}/transcript`);
         yield* seedSettings(`${data}/settings`, { "pico/pi/authFile": authFile });
         yield* Layer.build(
           Kernel.layer({
             plugins: [
+              {
+                definition: transcript,
+                paths: {
+                  data: `${data}/transcript`,
+                  user: `${data}/user`,
+                  homedir: `${data}/home`,
+                },
+              },
               {
                 definition: images,
                 paths: { data: `${data}/images`, user: `${data}/user`, homedir: `${data}/home` },

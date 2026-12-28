@@ -137,12 +137,12 @@ export const withFiles = <A>(
     return { result, bodies: fake.bodies };
   });
 
+export const createS1 = (cwd: string) =>
+  Actions.call(LoopApi.actions.create, { id: S1, cwd, model: fable });
+
 // Creates S1 in cwd and sends it one input.
 export const ask = (text: string, cwd: string) =>
-  Effect.andThen(
-    Actions.call(LoopApi.actions.create, { id: S1, cwd, model: fable }),
-    Actions.call(LoopApi.actions.send, { session: S1, id: I1, text }),
-  );
+  Effect.andThen(createS1(cwd), Actions.call(LoopApi.actions.send, { session: S1, id: I1, text }));
 
 export const askAndWait = (text: string, cwd: string) =>
   Effect.andThen(ask(text, cwd), until(S1, runEnds(1)));

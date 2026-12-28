@@ -15,6 +15,7 @@ import { called, imagesIn, resultsIn, said, toolSchemasIn } from "@usepico/pi/te
 import {
   ask,
   askAndWait,
+  createS1,
   failureOf,
   listDir,
   read,
@@ -272,8 +273,11 @@ describe("read on an image", () => {
           yield* writeBytes(`${dir}/w/${name}`, bytes);
         const { result } = yield* withFiles(
           dir,
-          Effect.forEach(Object.keys(files), (path) =>
-            Effect.map(readImage({ path, cwd: `${dir}/w`, session: S1 }), ({ text }) => text),
+          Effect.andThen(
+            createS1(`${dir}/w`),
+            Effect.forEach(Object.keys(files), (path) =>
+              Effect.map(readImage({ path, cwd: `${dir}/w`, session: S1 }), ({ text }) => text),
+            ),
           ),
         );
         expect(result).toStrictEqual([
@@ -302,9 +306,12 @@ describe("read on an image", () => {
         yield* writeBytes(`${dir}/w/large.png`, large);
         const { result } = yield* withFiles(
           dir,
-          Effect.forEach(
-            ["./cut.png", "miscounted.png", "anim.webp", "icon.png", "large.png"],
-            (path) => failureOf(read({ path, cwd: `${dir}/w`, session: S1 })),
+          Effect.andThen(
+            createS1(`${dir}/w`),
+            Effect.forEach(
+              ["./cut.png", "miscounted.png", "anim.webp", "icon.png", "large.png"],
+              (path) => failureOf(read({ path, cwd: `${dir}/w`, session: S1 })),
+            ),
           ),
         );
         expect(result).toStrictEqual([

@@ -23,6 +23,7 @@ import {
   type Uses,
 } from "@usepico/kernel-api";
 import { images } from "@usepico/images";
+import { transcript } from "@usepico/transcript";
 import { type ImageRef, ImagesApi } from "@usepico/images/api";
 import { models } from "@usepico/models";
 import {
@@ -34,7 +35,7 @@ import {
 } from "@usepico/models/api";
 import { type PiOptions, piPlugin } from "@usepico/pi";
 import { PiApi } from "@usepico/pi/api";
-import { SessionId } from "@usepico/transcript/api";
+import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { redirectTo } from "./fake-model.ts";
 
 // The first test of a file waits for pico/pi to load pi-ai, which takes seconds on a busy machine.
@@ -103,7 +104,11 @@ export interface Started {
 type Caller =
   | Actions
   | Uses<
-      typeof ModelsApi.name | typeof PiApi.name | typeof ImagesApi.name | typeof SettingsApi.name
+      | typeof ModelsApi.name
+      | typeof PiApi.name
+      | typeof ImagesApi.name
+      | typeof SettingsApi.name
+      | typeof TranscriptApi.name
     >;
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
@@ -140,11 +145,12 @@ export const startModels = (
     yield* Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       yield* fs.makeDirectory(dir, { recursive: true });
+      yield* fs.makeDirectory(`${dir}-transcript`, { recursive: true });
     }).pipe(Effect.provide(BunFileSystem.layer));
     const ready = yield* Deferred.make<Context.Context<Caller>>();
     let collected: ReadonlyArray<Provider> = [];
     const caller = Plugin.define(CallerApi, {
-      requires: [ModelsApi, PiApi, ImagesApi, KernelApi, SettingsApi],
+      requires: [ModelsApi, PiApi, ImagesApi, KernelApi, SettingsApi, TranscriptApi],
       setup: () =>
         Effect.andThen(
           Hooks.on(
@@ -165,6 +171,7 @@ export const startModels = (
     yield* Layer.build(
       Kernel.layer({
         plugins: [
+          { definition: transcript, paths: paths(`${dir}-transcript`) },
           { definition: images, paths: paths(`${dir}-images`) },
           { definition: models, paths: paths(`${dir}-models`) },
           { definition: settings, paths: paths(`${dir}-settings`) },
@@ -197,7 +204,8 @@ export const startModels = (
       piReply: (input) =>
         Actions.call(PiApi.actions.reply, input).pipe(Effect.provideContext(context)),
       keep: (data) =>
-        Actions.call(ImagesApi.actions.add, { session: S1, data }).pipe(
+        Actions.call(TranscriptApi.actions.create, { id: S1, cwd: "/tmp/w" }).pipe(
+          Effect.andThen(Actions.call(ImagesApi.actions.add, { session: S1, data })),
           Effect.map(({ source: _source, ...ref }) => ({ type: "image" as const, ...ref })),
           Effect.provideContext(context),
         ),

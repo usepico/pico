@@ -10,11 +10,13 @@ import * as Schema from "effect/Schema";
 import * as Kernel from "@usepico/kernel";
 import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@usepico/kernel-api";
 import { images } from "@usepico/images";
+import { transcript } from "@usepico/transcript";
 import { models } from "@usepico/models";
 import { ModelsApi } from "@usepico/models/api";
 import { settings } from "@usepico/settings";
 import { seedSettings } from "@usepico/settings/testing";
 import { piPlugin } from "@usepico/pi";
+import { makeFolder } from "./folder.ts";
 
 const before = { ...Bun.env };
 const url = Bun.env.PICO_TEST_MODEL_URL ?? "";
@@ -43,12 +45,17 @@ const main = Effect.gen(function* () {
       return Bun.fetch(`${url}${target.pathname}${target.search}`, { ...init, proxy: undefined });
     },
   });
+  yield* makeFolder(`${data}/transcript`);
   yield* seedSettings(`${data}/settings`, {
     "pico/pi/authFile": Bun.env.PICO_TEST_AUTH_FILE ?? "",
   });
   yield* Layer.build(
     Kernel.layer({
       plugins: [
+        {
+          definition: transcript,
+          paths: { data: `${data}/transcript`, user: `${data}/user`, homedir: `${data}/home` },
+        },
         {
           definition: images,
           paths: { data: `${data}/images`, user: `${data}/user`, homedir: `${data}/home` },

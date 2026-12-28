@@ -74,10 +74,9 @@ const Scratch = Workflow.make("pico/retention/scratch", {
 });
 
 // A failure inside an Activity ends the execution, so the Activity answers a failure of the owner as a
-// value and the body fails with it. A call that pico cut because it is shutting down fails the same way
-// and must not end the execution, which the next start finishes. The kernel stops answering calls
-// before it stops the plugins, so when pico/automation answers no more, the shutdown comes next and
-// interrupts the wait.
+// value after 15 seconds, and the body fails with it.
+// pico-launcher kills the daemon 10 seconds after it asks it to stop, so a stop always cuts that wait
+// and the next start runs the Activity again.
 const cleanup = <R>(
   name: string,
   work: Effect.Effect<{ readonly deleted: number }, ActionFailed, R>,
@@ -88,10 +87,7 @@ const cleanup = <R>(
       success: Schema.Union([Deleted, Refused]),
       execute: work.pipe(
         Effect.catchTag("ActionFailed", (error) =>
-          Effect.matchEffect(Actions.call(AutomationApi.actions.automations, {}), {
-            onFailure: () => Effect.never,
-            onSuccess: () => Effect.succeed({ failed: error.message }),
-          }),
+          Effect.as(Effect.sleep("15 seconds"), { failed: error.message }),
         ),
       ),
     }),

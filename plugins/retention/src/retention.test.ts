@@ -153,7 +153,7 @@ describe("pico/retention/executions", () => {
   );
 
   it.effect(
-    "does not end as failed when pico cut the call because it was shutting down, and the next start finishes it",
+    "does not end as failed when pico stops within 15 seconds of a call that failed, and the next start finishes it",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -163,7 +163,7 @@ describe("pico/retention/executions", () => {
           dir,
           Effect.gen(function* () {
             yield* start(first, executionsAutomation, { days: 90 });
-            yield* Effect.sleep("2 minutes");
+            yield* Effect.sleep("5 seconds");
             return yield* Actions.call(AutomationApi.actions.get, { execution: first });
           }),
           {

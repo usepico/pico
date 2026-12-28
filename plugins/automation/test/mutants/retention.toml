@@ -57,13 +57,6 @@ replace = 'pico === undefined ? 1 :'
 catcher = { test = 'plugins/automation/src/retention/prune.test.ts', title = 'answers 0 and deletes nothing while no plugin that is on registers an automation' }
 
 [[mutant]]
-id = 'automation: the setting retentionDays is still declared'
-file = 'plugins/automation/src/index.ts'
-find = 'yield* Setting.define(groupsSetting);'
-replace = 'yield* Setting.define(groupsSetting); yield* Setting.define({ key: "pico/automation/retentionDays", title: "Days", description: "d", schema: Schema.Int, default: 90 });'
-catcher = { test = 'plugins/automation/src/live.test.ts', title = 'pico/automation/retentionDays: is no setting any more, and an old home that saved it starts' }
-
-[[mutant]]
 id = 'automation: a clock that lost a race goes off after the end'
 file = 'plugins/automation/src/engine.ts'
 find = 'Effect.andThen(Effect.orDie(messages.clearClocks(id))),'

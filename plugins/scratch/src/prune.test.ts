@@ -1,8 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
+import { vi } from "vitest";
 import * as Deferred from "effect/Deferred";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as PlatformError from "effect/PlatformError";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
 import { readAll } from "@usepico/loop/testing";
@@ -31,6 +35,35 @@ import {
   tempDir,
   warningsInto,
 } from "../test/scratch.ts";
+
+// File modes cannot fail a deletion, since removeTree sets them right, and a race with the removal is not
+// certain, so the disk fails the removals that `removalFails` names.
+const disk = vi.hoisted(() => ({ removalFails: (_path: string): boolean => false }));
+
+// oxlint-disable-next-line eslint/no-restricted-properties -- the disk is the external boundary, and no other seam fails a deletion for certain
+vi.mock("@effect/platform-bun/BunFileSystem", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@effect/platform-bun/BunFileSystem")>();
+  return {
+    ...original,
+    layer: Layer.effect(
+      FileSystem.FileSystem,
+      Effect.map(Effect.provide(FileSystem.FileSystem, original.layer), (fs) => ({
+        ...fs,
+        remove: (path, options) =>
+          disk.removalFails(path)
+            ? Effect.fail(
+                PlatformError.systemError({
+                  _tag: "Busy",
+                  module: "FileSystem",
+                  method: "remove",
+                  pathOrDescriptor: path,
+                }),
+              )
+            : fs.remove(path, options),
+      })),
+    ),
+  };
+});
 
 const prune = (archivedForDays: number) =>
   Actions.call(ScratchApi.actions.prune, { archivedForDays });
@@ -314,17 +347,7 @@ describe("pico/scratch/prune", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const parent = `${dir}/scratch`;
-        let locked = false;
-        let locking = false;
-        const lockOnceMoved = Effect.gen(function* () {
-          while (true) {
-            if ((yield* namesIn(parent)).some((name) => name.includes(".removing-"))) {
-              locked = true;
-              return yield* chmod(parent, 0o500);
-            }
-            yield* macrotasks;
-          }
-        });
+        disk.removalFails = (path) => path.includes(`${S1}.removing-`);
         const seen = yield* asUi(
           dir,
           yield* scriptedModels,
@@ -340,7 +363,7 @@ describe("pico/scratch/prune", () => {
             const left = (yield* namesIn(parent)).map((name) =>
               name.replace(/removing-.*/u, "removing"),
             );
-            yield* chmod(parent, 0o700);
+            disk.removalFails = () => false;
             yield* hours(1);
             return {
               pruned,
@@ -349,26 +372,6 @@ describe("pico/scratch/prune", () => {
               after: yield* namesIn(parent),
             };
           }),
-          {
-            // The parent turns read-only once the first session's directory is on its way out, so that
-            // its last unlink fails, and writable again before the next session.
-            afterRead: (session) =>
-              Effect.flatMap(namesIn(parent), (names) =>
-                !locking && names.includes(`${session}.claimed`)
-                  ? Effect.andThen(
-                      Effect.sync(() => (locking = true)),
-                      Effect.asVoid(Effect.forkDetach(lockOnceMoved)),
-                    )
-                  : Effect.void,
-              ),
-            beforeRead: () =>
-              locked
-                ? Effect.andThen(
-                    Effect.sync(() => (locked = false)),
-                    chmod(parent, 0o700),
-                  )
-                : Effect.void,
-          },
         );
         expect(seen).toStrictEqual({
           pruned: { deleted: 1, failed: 1 },

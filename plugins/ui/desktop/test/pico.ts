@@ -103,7 +103,7 @@ const scripted = (body: unknown, at: number): Reply => {
 
 // A home of the release, whose pico/pi calls the fake through the login file saved for it, with
 // extraToml as pico.toml and each fixture that extraToml names in user/plugins/. requests holds what
-// the fake was asked.
+// the fake was asked, and titleRequests the requests for a session's title.
 export const picoHomeWith = (extraToml = "") =>
   Effect.gen(function* () {
     const release = yield* FirstParty;
@@ -127,6 +127,7 @@ export const picoHomeWith = (extraToml = "") =>
       release,
       env: { ANTHROPIC_BASE_URL: base, HOME: dir },
       requests: fake.requests,
+      titleRequests: fake.titleRequests,
     };
   }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
 

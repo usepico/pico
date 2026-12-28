@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Plugin } from "@usepico/kernel-api";
+import { ModelRef } from "@usepico/models/api";
 import { Setting, SettingsApi } from "@usepico/settings/api";
 
 const Color = Schema.String.annotate({ identifier: "acme/notes/Color" });
@@ -33,6 +34,20 @@ const declared = [
     description: "The color of a note.",
     schema: Color,
     default: "#ffd166",
+  }),
+  Setting.define({
+    key: "acme/settings-notes/reviewer",
+    title: "Reviewer model",
+    description: "The model that reviews a note.",
+    schema: Schema.NullOr(ModelRef),
+    default: null,
+  }),
+  Setting.define({
+    key: "acme/settings-notes/panel",
+    title: "Panel models",
+    description: "The models that vote on a note.",
+    schema: Schema.Array(ModelRef),
+    default: [],
   }),
 ];
 

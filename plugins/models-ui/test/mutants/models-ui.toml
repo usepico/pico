@@ -685,3 +685,17 @@ file = 'plugins/models-ui/src/ui/model-select.ts'
 find = '.emit(ControlEvent.Changed({ value: next.pick }))'
 replace = ''
 catcher = { test = 'plugins/models-ui/src/model-select.test.ts', title = "asks for an effort of a model that has some, then reports the model with it and gives the focus back to the field" }
+
+[[mutant]]
+id = 'models-ui: the select Feature has another name than the one the controls hook maps'
+file = 'plugins/models-ui/src/api.ts'
+find = 'export const modelSelectName = "pico/models-ui/model-select";'
+replace = 'export const modelSelectName = "pico/models-ui/model-picker";'
+catcher = { test = 'plugins/models-ui/src/model-select.test.ts', title = "is mapped to the type pico/models/ModelRef by a handler of the controls hook, with a name under pico/models-ui" }
+
+[[mutant]]
+id = 'models-ui: no row is the empty choice'
+file = 'plugins/models-ui/src/ui/choices.ts'
+find = 'export const isNone = (id: ModelId) => sameModel(id, noneId);'
+replace = 'export const isNone = (id: ModelId) => !sameModel(id, id);'
+catcher = { test = 'plugins/models-ui/src/model-select.test.ts', title = "reports null for the empty choice" }

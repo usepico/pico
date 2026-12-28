@@ -951,16 +951,9 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "offers Op
 [[mutant]]
 id = 'workspaces-ui: a failure of pico/loop that is not its absence counts as nobody archived'
 file = 'plugins/workspaces-ui/src/ui/archived.ts'
-find = 'isMissing(failed) ? none : Stream.fail(failed)'
-replace = 'none'
+find = ': Effect.map(Archived.peek({}), (known) => AsyncResult.getOrElse(known, () => [])),'
+replace = ': Effect.succeed<typeof Ids.Type>([]),'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "stay out of the tree when pico/loop fails in a way that does not say it is off, as the device kept them" }
-
-[[mutant]]
-id = 'workspaces-ui: the tree waits for pico/loop for good after it failed'
-file = 'plugins/workspaces-ui/src/ui/archived.ts'
-find = '.subscribe(TranscriptApi.actions.sessions, {})'
-replace = '.subscribe(TranscriptApi.actions.sessions, {}).pipe(Stream.take(0))'
-catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "list every session, not Loading, when pico/loop fails and no archived id is known" }
 
 [[mutant]]
 id = 'workspaces-ui: an archive that answers late takes the focus from a field outside the tree'
@@ -975,3 +968,17 @@ file = 'plugins/workspaces-ui/src/ui/menu-actions.ts'
 find = 'root.value.contains(active)'
 replace = 'false'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "takes the focus for Undo when it is on a row of the tree as the archive answers" }
+
+[[mutant]]
+id = 'workspaces-ui: an ordinary failure of pico/loop ends the query when the next one comes'
+file = 'plugins/workspaces-ui/src/ui/archived.ts'
+find = 'const ask = ids.pipe(Stream.catch(shown));'
+replace = 'const ask = ids;'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "ask again at each new list of sessions however often pico/loop failed, and show an unarchived session again" }
+
+[[mutant]]
+id = 'workspaces-ui: the tree never asks pico/loop again after it was found off'
+file = 'plugins/workspaces-ui/src/ui/archived.ts'
+find = 'Stream.catch(() => retry)'
+replace = 'Stream.catch((failed) => (isMissing(failed) ? Stream.concat(Stream.succeed<typeof Ids.Type>([]), Stream.never) : retry))'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "hide a session archived after pico/loop came back on, at the next list of sessions" }

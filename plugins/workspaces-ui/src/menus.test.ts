@@ -554,6 +554,49 @@ describe("the sessions that pico/loop says are archived", () => {
         expect(rows(element)).toStrictEqual(["Title 0", "Title 1"]);
       }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "ask again at each new list of sessions however often pico/loop failed, and show an unarchived session again",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* archivedOne;
+        const element = yield* show(daemon.layer);
+        yield* settled(() => rows(element).length > 0);
+        expect(rows(element)).toStrictEqual(["Title 1"]);
+        yield* daemon.set.statesFailure(broken);
+        yield* daemon.set.sessions([s0, s1, s2]);
+        yield* settled(() => rows(element).length > 1, 50);
+        expect(rows(element)).toStrictEqual(["Title 1"]);
+        yield* daemon.set.states([
+          { session: s0, ...idle },
+          { session: s1, ...idle },
+        ]);
+        yield* daemon.set.statesFailure(null);
+        yield* daemon.set.sessions([s1, s0]);
+        yield* settled(() => rows(element).length > 1);
+        expect(rows(element)).toStrictEqual(["Title 0", "Title 1"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "hide a session archived after pico/loop came back on, at the next list of sessions",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* archivedOne;
+        yield* daemon.set.statesFailure({
+          _tag: "Failed",
+          message: "no such action",
+          invalid: true,
+        });
+        const element = yield* show(daemon.layer);
+        yield* settled(() => rows(element).length > 1);
+        expect(rows(element)).toStrictEqual(["Title 0", "Title 1"]);
+        yield* daemon.set.statesFailure(null);
+        yield* daemon.set.sessions([s1, s0]);
+        yield* settled(() => rows(element).length === 1);
+        expect(rows(element)).toStrictEqual(["Title 1"]);
+      }).pipe(Effect.scoped),
+  );
 });
 
 describe("the menu of a draft row", () => {

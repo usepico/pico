@@ -234,6 +234,9 @@ describe("the form for a new workspace", () => {
         window.type("Folder (optional)", "/Users/me/ap");
         yield* settled(() => fields()[1] !== "");
         expect(fields()).toStrictEqual(["/Users/me/ap", "ap"]);
+        window.type("Folder (optional)", "/Users/me/app");
+        yield* settled(() => fields()[1] === "app");
+        expect(fields()).toStrictEqual(["/Users/me/app", "app"]);
         window.type("Name", "  ");
         window.type("Folder (optional)", "/Users/me/app");
         yield* settled(() => false);

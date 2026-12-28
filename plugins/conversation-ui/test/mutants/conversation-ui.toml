@@ -923,6 +923,17 @@ replace = '''folder,
 catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "names the workspace after the folder again once an empty name meets another folder, typed or chosen, and leaves a name that was cleared with the folder in place empty" }
 
 [[mutant]]
+id = 'conversation-ui: a cleared name is filled in once and then stays as it was'
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = '''folder,
+              name: refilled($.model),
+              dialogProblem'''
+replace = '''folder,
+              name: $.model.name === "" ? (folder.split("/").filter(Boolean).at(-1) ?? "") : $.model.name,
+              dialogProblem'''
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "names the workspace after the folder again once an empty name meets another folder, typed or chosen, and leaves a name that was cleared with the folder in place empty" }
+
+[[mutant]]
 id = 'conversation-ui: a name is filled in again as the user deletes it'
 file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
 find = '''$.evolve({ name, attempt'''

@@ -354,8 +354,6 @@ const leftRunning = (dir: string, cwd: string, models: ScriptedModels) =>
     }),
   );
 
-// pico/jobs, except that start never answers, which holds the watch on a command the way a busy
-// pico/jobs does.
 const holdingStart = () => {
   const state = { entered: false, interrupted: false };
   const definition: typeof jobs = {

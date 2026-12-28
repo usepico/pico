@@ -186,17 +186,17 @@ describe("the crons function", () => {
       ),
   );
 
-  it.effect(
-    "that answers an expression that does not parse or never comes due keeps its automation listed and startable, and is logged with the expression",
-    () =>
-      Effect.forEach(["nonsense", "0 25 * * *", "0 3 30 2 *"], (expression) =>
-        scenario(({ jumpTo, quiet, pico }) =>
+  for (const expression of ["nonsense", "0 25 * * *", "0 3 30 2 *"])
+    it.effect(
+      `that answers the expression ${expression} keeps its automation listed and startable, and is logged with the expression`,
+      () =>
+        scenario(({ jumpTo, quiet, pico, waitFor }) =>
           Effect.gen(function* () {
             const lines: Array<Line> = [];
             const client = yield* logged(pico({ crons: always(every(expression)) }), lines).pipe(
               Effect.map(({ value }) => value),
             );
-            yield* quiet;
+            yield* waitFor(() => errorsOf(lines, check).length > 0);
             yield* jumpTo(5, 10, 5);
             yield* quiet;
             const listed = (yield* client.automations).find(({ name }) => name === check);
@@ -209,8 +209,7 @@ describe("the crons function", () => {
             expect(errors[0]).toContain(`"${expression}"`);
           }),
         ),
-      ),
-  );
+    );
 
   it.effect("runs as its plugin, so it may call the actions its plugin may call", () =>
     scenario(({ tick, pico }) =>
@@ -226,26 +225,27 @@ describe("the crons function", () => {
   );
 
   it.effect("calls Setting.get of its own plugin's settings, and follows a saved setting", () =>
-    scenario(({ jumpTo, quiet, pico }) =>
+    scenario(({ jumpTo, quiet, pico, waitFor }) =>
       Effect.gen(function* () {
         const clean = "acme/scheduled/clean";
         const client = yield* pico({ withScheduled: true });
-        yield* quiet;
-        const listed = () =>
-          Effect.map(client.automations, (all) => all.find(({ name }) => name === clean));
-        expect(yield* listed()).toMatchObject({ crons: ["0 3 * * *"], cronsOn: false });
+        const overview = yield* client.reader("pico/automation/overview", {});
+        const listed = () => seen(overview.items, clean);
+        yield* waitFor(() => listed()?.crons != null);
+        expect(listed()).toMatchObject({ crons: ["0 3 * * *"], cronsOn: false });
         yield* client.call("pico/settings/save", {
           set: { "acme/scheduled/cron": "* * * * *", "acme/scheduled/days": 5 },
           reset: [],
         });
         expect(yield* client.setCrons(clean, true)).toEqual({ _tag: "Saved" });
         yield* jumpTo(5, 10, 1, 5);
-        yield* quiet;
+        yield* waitFor(() => listed()?.crons?.[0] === "* * * * *");
         yield* jumpTo(5, 10, 2, 5);
         yield* quiet;
-        expect(yield* listed()).toMatchObject({ crons: ["* * * * *"], cronsOn: true });
+        expect(listed()).toMatchObject({ crons: ["* * * * *"], cronsOn: true });
         const id = `${clean}@${at(5, 10, 2).toISOString()}`;
         expect((yield* client.ended(id)).payload).toEqual({ days: 5 });
+        yield* overview.close;
       }),
     ),
   );

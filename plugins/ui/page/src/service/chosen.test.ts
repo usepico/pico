@@ -25,6 +25,7 @@ const plugin = (
     openers: Stream.empty,
     sidebars: [],
     titles: [],
+    marks: [],
     hooks: [],
     stylesheet: "",
     hold: Effect.succeed(true),

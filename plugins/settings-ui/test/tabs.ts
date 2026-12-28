@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
-  followTitle,
+  followMark,
   open,
   type Page,
   type picoDouble,
@@ -30,15 +30,15 @@ export const switchOf = (page: Page, name: string) =>
 export const value = (page: Page, key: string) =>
   (page.field(key) as HTMLInputElement | undefined)?.value;
 
-// The two tabs of one window, over one pico, with the title each tab shows.
+// The two tabs of one window, over one pico, with the mark each tab shows.
 export const window = (pico: ReturnType<typeof picoDouble>) =>
   Effect.gen(function* () {
     const settings = yield* open(pico.layer, "settings");
     const plugins = yield* open(pico.layer, "plugins");
-    const titles = {
-      settings: yield* followTitle("settings"),
-      plugins: yield* followTitle("plugins"),
+    const marks = {
+      settings: yield* followMark("settings"),
+      plugins: yield* followMark("plugins"),
     };
     yield* wait("1 second");
-    return { settings, plugins, titles };
+    return { settings, plugins, marks };
   });

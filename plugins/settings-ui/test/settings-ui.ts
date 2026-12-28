@@ -427,23 +427,22 @@ export const open = (built: Layer.Layer<never>, tab: "settings" | "plugins" = "s
 
 export type Page = Effect.Success<ReturnType<typeof open>>;
 
-// What the window shows on the tab of a Feature, each title the plugin's title stream gave, the last the
+// What the window shows as the mark of the tab of a Feature, each mark the plugin's stream gave, the last the
 // current one, from the first instant the tab is followed.
-export const followTitle = (tab: "settings" | "plugins") =>
+export const followMark = (tab: "settings" | "plugins") =>
   Effect.gen(function* () {
     const key = (tab === "settings" ? Settings : Plugins).key;
-    const title = settingsUi.titles.find((each) => each.key === key);
-    if (title === undefined || typeof title.of !== "function")
-      return yield* Effect.die(`no title stream for ${key}`);
-    const seen: Array<string> = [];
-    yield* Stream.runForEach(title.of({}) as Stream.Stream<string>, (each) =>
+    const mark = settingsUi.marks.find((each) => each.key === key);
+    if (mark === undefined) return yield* Effect.die(`no mark stream for ${key}`);
+    const seen: Array<"unsaved" | null> = [];
+    yield* Stream.runForEach(mark.of({}) as Stream.Stream<"unsaved" | null>, (each) =>
       Effect.sync(() => void seen.push(each)),
     ).pipe(Effect.forkScoped);
     yield* Effect.yieldNow;
     return { seen, now: () => seen.at(-1) };
   });
 
-// How many changes a page's record says it counts, which the tab's title shows.
+// How many changes a page's record says it counts, which the tab's mark shows.
 export const countKept = (tab: "settings" | "plugins") =>
   (
     JSON.parse(globalThis.sessionStorage.getItem(`pico/settings-ui/${tab}`) ?? "null") as {

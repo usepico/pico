@@ -57,8 +57,9 @@ export const titled = UiPlugin.define(TodoUi, {
   titles: [
     UiPlugin.title(List, "Todos"),
     UiPlugin.title(Item, ({ id }) => Stream.make(id.toUpperCase())),
-    UiPlugin.title(Search, { menu: "Search", tab: () => Stream.make("Search") }),
+    UiPlugin.title(Search, () => Stream.make("Search")),
   ],
+  marks: [UiPlugin.mark(Item, ({ id }) => Stream.make(id === "" ? null : "unsaved"))],
 });
 
 export const wrongTitleProps = UiPlugin.define(TodoUi, {
@@ -67,10 +68,16 @@ export const wrongTitleProps = UiPlugin.define(TodoUi, {
   titles: [UiPlugin.title(Item, ({ name }) => Stream.make(name))],
 });
 
-export const wrongMenuTitleProps = UiPlugin.define(TodoUi, {
+export const wrongMarkProps = UiPlugin.define(TodoUi, {
   features: Layer.mergeAll(item, list, search),
-  // @ts-expect-error a title stream with a menu name, made of a prop the Feature does not take
-  titles: [UiPlugin.title(Item, { menu: "Item", tab: ({ name }) => Stream.make(name) })],
+  // @ts-expect-error a mark made of a prop the Feature does not take
+  marks: [UiPlugin.mark(Item, ({ name }) => Stream.make(name === "" ? null : "unsaved"))],
+});
+
+export const wrongMarkValue = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  // @ts-expect-error a mark other than "unsaved"
+  marks: [UiPlugin.mark(Item, () => Stream.make("running"))],
 });
 
 export const noFeatures = UiPlugin.define(UiPlugin.api("acme/notes", {}), {
@@ -85,6 +92,12 @@ export const titlesAnotherPlugins = UiPlugin.define(TodoUi, {
   features: Layer.mergeAll(item, list, search),
   // @ts-expect-error a title for another plugin's Feature
   titles: [UiPlugin.title(Board, "Board")],
+});
+
+export const marksAnotherPlugins = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  // @ts-expect-error a mark for another plugin's Feature
+  marks: [UiPlugin.mark(Board, () => Stream.make("unsaved"))],
 });
 
 const BoardView = Html.component({

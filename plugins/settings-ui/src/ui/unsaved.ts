@@ -8,11 +8,10 @@ const counts = {
   plugins: () => pluginsRecord.load().count,
 };
 
-// The title of a page's tab: its name, with "● " before it while the page counts unsaved changes, as VS Code
-// and Theia mark a tab that has some. The count is the one the page's bar shows, which the page keeps in the
-// window's session storage, so the title is right from the first instant after a reload. The listener is on
-// before the first read, so no change falls between the two.
-export const tabTitle = (page: keyof typeof counts, name: string): Stream.Stream<string> =>
+// "unsaved" while the page counts unsaved changes. The count is the one the page's bar shows, which the page
+// keeps in the window's session storage, so the mark is right from the first instant after a reload. The
+// listener is on before the first read, so no change falls between the two.
+export const unsaved = (page: keyof typeof counts): Stream.Stream<"unsaved" | null> =>
   Stream.callback<boolean>((queue) => {
     const read = () => Queue.offerUnsafe(queue, counts[page]() > 0);
     return Effect.acquireRelease(
@@ -24,5 +23,5 @@ export const tabTitle = (page: keyof typeof counts, name: string): Stream.Stream
     );
   }).pipe(
     Stream.changes,
-    Stream.map((marked) => (marked ? `● ${name}` : name)),
+    Stream.map((marked) => (marked ? "unsaved" : null)),
   );

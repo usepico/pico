@@ -32,13 +32,12 @@ const titled = Effect.gen(function* () {
     plugin._tag === "Broken"
       ? plugin
       : plugin.plugin === "acme/todo"
-        ? { ...plugin, titles: [{ key: `feature/${todoList}`, menu: "Todos", of: "Todos" }] }
+        ? { ...plugin, titles: [{ key: `feature/${todoList}`, of: "Todos" }] }
         : {
             ...plugin,
             titles: [
               {
                 key: `feature/${hello}`,
-                menu: null,
                 of: (props) =>
                   Stream.map(
                     SubscriptionRef.changes(words),

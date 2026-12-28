@@ -94,7 +94,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.mouse.click(600, 400));
         yield* promise(() => page.keyboard.press("Meta+S"));
         yield* promise(() => page.waitForTimeout(1500));
-        yield* promise(() => tabIn(window, 0, "● Settings").click());
+        yield* promise(() => tabIn(window, 0, "Settings, unsaved changes").click());
         yield* promise(() =>
           mine.locator("[data-bar] [role=status]").getByText("1 unsaved change").waitFor(),
         );
@@ -131,12 +131,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         yield* Effect.flatMap(field("bar:main"), (each) => promise(() => each.click()));
         yield* sees("1 change applies after a restart.");
-        yield* activate("● Settings");
+        yield* activate("Settings, unsaved changes");
         yield* sees("1 unsaved change");
         yield* activate("Plugins");
         yield* Effect.flatMap(field("bar:main"), (each) => promise(() => each.click()));
         yield* sees("Restarting.");
-        yield* activate("● Settings");
+        yield* activate("Settings, unsaved changes");
         yield* sees("Restarting. 1 unsaved change stays here.");
         yield* daemon.stop;
         yield* startDaemon({ home: home.home, release: home.release, env: home.env });

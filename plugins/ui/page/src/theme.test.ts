@@ -28,6 +28,7 @@ const loaded = (
   openers: Stream.empty,
   sidebars: [],
   titles: [],
+  marks: [],
   hooks: theme === undefined ? [] : [Theme.on("filter", theme)],
   stylesheet,
   hold: Effect.succeed(true),

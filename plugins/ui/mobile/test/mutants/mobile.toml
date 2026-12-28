@@ -1084,3 +1084,38 @@ file = 'plugins/ui/mobile/src/page/service/plugin-source.ts'
 find = 'KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, keyPrefix)'
 replace = 'yield* KeyValueStore.KeyValueStore'
 catcher = { test = 'plugins/ui/mobile/src/page/service/plugin-source.test.ts', title = "keeps each pico's last plugins apart in one device store: a start with no pico runs those kept under its own key prefix and none of another's" }
+
+[[mutant]]
+id = "phone page: the bar shows the mark of another page than the one in view"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'unsaved.has(topOf(stack).id)'
+replace = 'unsaved.size > 0'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "shows a dot after the title of a page its plugin marks, none on the list or on another page, and the mark of the page below after back" }
+
+[[mutant]]
+id = "phone page: the bar shows no dot"
+file = 'plugins/ui/mobile/src/page/stack/bar.ts'
+find = 'heading.toggleAttribute("data-unsaved", unsaved);'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "shows a dot after the title of a page its plugin marks, none on the list or on another page, and the mark of the page below after back" }
+
+[[mutant]]
+id = "phone page: the dot is not named"
+file = 'plugins/ui/mobile/src/page/stack/bar.ts'
+find = 'dot.setAttribute("aria-label", "Unsaved changes");'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "shows a dot after the title of a page its plugin marks, none on the list or on another page, and the mark of the page below after back" }
+
+[[mutant]]
+id = "phone page: the dot of the bar shows on a page without unsaved changes"
+file = 'plugins/ui/mobile/src/shell.ts'
+find = '.pico-bar-dot { display: none; }'
+replace = '.pico-bar-dot { display: block; }'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "shows a dot after the title of a page its plugin marks, none on the list or on another page, and the mark of the page below after back" }
+
+[[mutant]]
+id = "phone page: the dot of the bar has no border, so nothing is painted"
+file = 'plugins/ui/mobile/src/shell.ts'
+find = 'border: 4px solid; border-radius: 50%; }'
+replace = 'border-radius: 50%; }'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "shows a dot after the title of a page its plugin marks, none on the list or on another page, and the mark of the page below after back" }

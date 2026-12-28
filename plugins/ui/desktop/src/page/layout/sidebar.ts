@@ -47,6 +47,7 @@ export const showedSidebar = (dock: SerializedDockview) =>
 // The layout to save, with the sidebar as the user left it even while no plugin offers one.
 export const savedDock = ({ api, sidebarHidden }: Space): SerializedDockview => {
   const dock = api.toJSON();
+  for (const panel of Object.values(dock.panels)) delete panel.tabComponent;
   const sidebar = dock.edgeGroups?.[edge];
   return sidebar === undefined
     ? dock

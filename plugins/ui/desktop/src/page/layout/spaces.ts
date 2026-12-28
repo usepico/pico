@@ -15,17 +15,12 @@ import { makeTabTitles } from "@usepico/ui-page/titles";
 import { LayoutStore, type Saved } from "../service/layout-store.ts";
 import { focusOpened } from "./focus.ts";
 import { followDrafts } from "./follow.ts";
+import { makeMarks } from "./marks.ts";
 import { decide, shownIn } from "./open.ts";
 import { savedDock } from "./sidebar.ts";
 import { makeSidebarControls } from "./sidebar-controls.ts";
-import { makeSpace, panelsOf, type Space, tabComponent, tabOf } from "./space.ts";
+import { firstFree, makeSpace, panelsOf, type Space, tabComponent, tabOf } from "./space.ts";
 import { showStrip } from "./strip.ts";
-
-const firstFree = (titles: ReadonlyArray<string>) => {
-  let n = 1;
-  while (titles.includes(`Space ${n}`)) n += 1;
-  return `Space ${n}`;
-};
 
 // The window's Spaces, a strip to switch, add, close and drop tabs on them, with status at its end,
 // the controls of their sidebars, and the Layout.open requests of plugin components carried out in
@@ -64,8 +59,11 @@ export const showLayout = (
 
     const spaceOfTab = (id: string) => spaces.find((space) => space.api.getPanel(id) !== undefined);
 
-    const titles = yield* makeTabTitles((id, title) =>
-      spaceOfTab(id)?.api.getPanel(id)?.api.setTitle(title),
+    const marks = makeMarks(() => spaces);
+
+    const titles = yield* makeTabTitles(
+      (id, title) => spaceOfTab(id)?.api.getPanel(id)?.api.setTitle(title),
+      marks.set,
     );
 
     const tabsOf = (each: ReadonlyArray<Space>) =>
@@ -73,6 +71,7 @@ export const showLayout = (
 
     // dockview tells of a change once the task that made it ends, so a tab that moves is always in a Space.
     const save = () => {
+      marks.paintAll();
       if (loading) return;
       tellTabs(shown, {
         near: tabsOf(spaces.filter(({ id }) => id === current)),
@@ -135,6 +134,7 @@ export const showLayout = (
             ),
           ),
         sidebarMenu: sidebars.showMenu,
+        marked: marks.has,
         changed: save,
         removed: dropClosedTabs,
       });

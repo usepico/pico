@@ -1,3 +1,4 @@
+import { inflateSync } from "node:zlib";
 // Builds the desktop app once into a temporary directory and opens it in Electron, hidden, with a
 // fresh or given user data directory, through Playwright's Electron driver. Electron runs the app
 // from test-app, whose package.json is the app's own with a main module that replaces
@@ -98,6 +99,17 @@ export const shownOnLinux = ({ app }: Window) =>
         ),
       )
     : Effect.void;
+
+// A one-pixel PNG has one scanline, whose first pixel no filter changes, so the pixel is the three bytes after the filter byte.
+export const pixelOf = (png: Buffer) => {
+  const parts: Array<Buffer> = [];
+  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
+    if (png.toString("latin1", at + 4, at + 8) === "IDAT") {
+      parts.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+    }
+  }
+  return [...inflateSync(Buffer.concat(parts)).subarray(1, 4)];
+};
 
 export const quit = ({ app }: Window) => Effect.promise(() => app.close());
 

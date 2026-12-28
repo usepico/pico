@@ -25,6 +25,7 @@ class Note extends Feature.Service<Note>()("acme/notes/note", {
   props: Schema.Struct({ id: Schema.FiniteFromString }),
 }) {}
 class Board extends Feature.Service<Board>()("acme/board/board", { props: Schema.Struct({}) }) {}
+class Pin extends Feature.Service<Pin>()("acme/notes/pin", { props: Schema.Struct({}) }) {}
 
 type Loaded = Extract<Plugin, { readonly _tag: "Loaded" }>;
 
@@ -32,6 +33,7 @@ const plugin = (
   name: string,
   titles: ReadonlyArray<UiPlugin.Title>,
   more: Partial<Loaded> = {},
+  marks: ReadonlyArray<UiPlugin.Mark> = [],
 ): Loaded => ({
   _tag: "Loaded",
   plugin: name,
@@ -42,6 +44,7 @@ const plugin = (
   openers: Stream.empty,
   sidebars: [],
   titles: titles as unknown as Loaded["titles"],
+  marks: marks as unknown as Loaded["marks"],
   hooks: [],
   stylesheet: "",
   hold: Effect.succeed(true),
@@ -57,9 +60,15 @@ const settle = Effect.yieldNow.pipe(Effect.repeat({ times: 100 }));
 const tabs = Effect.gen(function* () {
   const shown: Record<string, Array<string>> = {};
   const running = new Map<number, Queue.Enqueue<string>>();
-  const titles = yield* makeTabTitles((id, title) => {
-    (shown[id] ??= []).push(title);
-  });
+  const marked: Record<string, Array<UiPlugin.Unsaved | null>> = {};
+  const titles = yield* makeTabTitles(
+    (id, title) => {
+      (shown[id] ??= []).push(title);
+    },
+    (id, mark) => {
+      (marked[id] ??= []).push(mark);
+    },
+  );
   const notes = UiPlugin.title(Note, ({ id }) =>
     Stream.callback<string>((queue) =>
       Effect.acquireRelease(
@@ -90,7 +99,7 @@ const tabs = Effect.gen(function* () {
       Effect.sync(() => titles.showPlugins(plugins)),
       settle,
     );
-  return { titles, shown, running, notes, say, show, list };
+  return { titles, shown, marked, running, notes, say, show, list };
 });
 
 describe("the title of a tab", () => {
@@ -197,36 +206,6 @@ describe("the title of a tab", () => {
   );
 
   it.effect(
-    "names the Feature in the menus by its menu name whatever its stream says, and is that name on a tab whose stream gives nothing or fails",
-    () =>
-      Effect.gen(function* () {
-        const { shown, show, list } = yield* tabs;
-        const named = (tab: () => Stream.Stream<string, string>) =>
-          plugin("acme/board", [UiPlugin.title(Board, { menu: "Boards", tab })]);
-        const marked = named(() => Stream.make("● Boards"));
-        expect(nameOf([marked], "acme/board/board")).toBe("Boards");
-        expect(nameOf([named(() => Stream.never)], "acme/board/board")).toBe("Boards");
-        expect(
-          nameOf(
-            [plugin("acme/board", [UiPlugin.title(Board, { menu: " ", tab: () => Stream.never })])],
-            "acme/board/board",
-          ),
-        ).toBe("acme/board/board");
-        yield* list(marked);
-        yield* show("tab-1", board);
-        expect(shown["tab-1"]).toStrictEqual(["● Boards"]);
-        for (const [tab, silent] of [
-          ["tab-2", Stream.empty],
-          ["tab-3", Stream.fail("no")],
-        ] as const) {
-          yield* list(named(() => silent));
-          yield* show(tab, board);
-          expect(shown[tab]).toStrictEqual(["Boards"]);
-        }
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
     "says Loading… once its plugin took a while to load or to give one, unless the tab has one from the last window",
     () =>
       Effect.gen(function* () {
@@ -250,7 +229,7 @@ describe("the title of a tab", () => {
   );
 
   it.effect(
-    "of a loaded plugin reads the window's services",
+    "of a loaded plugin reads the window's services, in its titles and in its marks",
     () =>
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
@@ -263,15 +242,22 @@ describe("the title of a tab", () => {
             default: UiPlugin.define(UiPlugin.api("acme/todo", { features: [List] }), {
               features: Layer.empty as unknown as Layer.Layer<List>,
               titles: [
-                UiPlugin.title(List, {
-                  menu: "Todos",
-                  tab: () =>
-                    Stream.unwrap(
-                      Drafts.useSync((drafts) =>
-                        Stream.map(drafts.all, (all) => `${all.length} drafts`),
-                      ),
+                UiPlugin.title(List, () =>
+                  Stream.unwrap(
+                    Drafts.useSync((drafts) =>
+                      Stream.map(drafts.all, (all) => `${all.length} drafts`),
                     ),
-                }),
+                  ),
+                ),
+              ],
+              marks: [
+                UiPlugin.mark(List, () =>
+                  Stream.unwrap(
+                    Drafts.useSync((drafts) =>
+                      Stream.map(drafts.all, (all) => (all.length === 0 ? "unsaved" : null)),
+                    ),
+                  ),
+                ),
               ],
             }),
           },
@@ -279,13 +265,134 @@ describe("the title of a tab", () => {
         const source = listing(importBundle);
         source.set([{ plugin: "acme/todo", text: textA }]);
         const { until } = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
-        const { shown, show, list } = yield* tabs;
+        const { shown, marked, show, list } = yield* tabs;
         const loadedPlugins = yield* until(loaded("acme/todo", sha256Of(textA)));
         yield* list(...loadedPlugins);
         yield* show("tab-1", { feature: "acme/todo/list", props: {} });
         expect(shown).toStrictEqual({ "tab-1": ["0 drafts"] });
-        expect(nameOf(loadedPlugins, "acme/todo/list")).toBe("Todos");
+        expect(marked).toStrictEqual({ "tab-1": ["unsaved"] });
       }).pipe(Effect.scoped),
     30_000,
+  );
+});
+
+describe("the mark of a tab", () => {
+  const running = new Map<number, Queue.Enqueue<UiPlugin.Unsaved | null>>();
+  const dots = UiPlugin.mark(Note, ({ id }) =>
+    Stream.callback<UiPlugin.Unsaved | null>((queue) =>
+      Effect.acquireRelease(
+        Effect.sync(() => running.set(id, queue)),
+        () => Effect.sync(() => running.delete(id)),
+      ),
+    ),
+  );
+  const mark = (id: number, value: UiPlugin.Unsaved | null) =>
+    Effect.andThen(
+      Effect.sync(() => {
+        const queue = running.get(id);
+        if (queue !== undefined) Queue.offerUnsafe(queue, value);
+      }),
+      settle,
+    );
+  const pinned = UiPlugin.mark(Pin, () => Stream.make("unsaved"));
+  const owner = (more: Partial<Loaded> = {}, marks = [dots, pinned]) =>
+    plugin("acme/notes", [], more, marks);
+
+  it.effect(
+    "is the newest of the stream its plugin makes from the decoded props of each tab, and null for a tab whose plugin gives none or whose props it cannot decode",
+    () =>
+      Effect.gen(function* () {
+        running.clear();
+        const { shown, marked, show, list } = yield* tabs;
+        yield* list(owner());
+        yield* show("tab-1", note("1"));
+        yield* show("tab-2", note("2"));
+        yield* show("tab-3", note({ not: "a number" }));
+        yield* show("tab-4", board);
+        yield* show("tab-5", { feature: "acme/notes/pin", props: {} });
+        expect(marked).toStrictEqual({ "tab-3": [null], "tab-4": [null], "tab-5": ["unsaved"] });
+        yield* mark(1, "unsaved");
+        yield* mark(2, "unsaved");
+        yield* mark(1, null);
+        expect(marked["tab-1"]).toStrictEqual(["unsaved", null]);
+        expect(marked["tab-2"]).toStrictEqual(["unsaved"]);
+        expect(shown["tab-1"]).toStrictEqual(["acme/notes/note"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "stays when its stream ends, goes with a failure of its stream or of its plugin, and stops with its tab",
+    () =>
+      Effect.gen(function* () {
+        running.clear();
+        const { titles, marked, show, list } = yield* tabs;
+        const ending = UiPlugin.mark(Note, () => Stream.make("unsaved"));
+        yield* list(owner({}, [ending]));
+        yield* show("tab-1", note("1"));
+        expect(marked["tab-1"]).toStrictEqual(["unsaved"]);
+
+        const failing = UiPlugin.mark(Note, () =>
+          Stream.concat(Stream.make("unsaved"), Stream.fail("no")),
+        );
+        yield* list(owner({ id: "b" }, [failing]));
+        expect(marked["tab-1"]).toStrictEqual(["unsaved", "unsaved", null]);
+
+        yield* list(owner({ id: "c" }));
+        yield* mark(1, "unsaved");
+        expect(marked["tab-1"]?.at(-1)).toBe("unsaved");
+        yield* list();
+        expect(marked["tab-1"]?.at(-1)).toBeNull();
+        expect(running.size).toBe(0);
+
+        yield* list(owner({ id: "d" }));
+        expect(running.size).toBe(1);
+        yield* mark(1, "unsaved");
+        expect(marked["tab-1"]?.at(-1)).toBe("unsaved");
+        titles.keepOnly(() => false);
+        yield* settle;
+        expect(running.size).toBe(0);
+        expect(marked["tab-1"]?.at(-1)).toBeNull();
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "starts as none on a tab id that shows another Feature or other props, and stays none until the new stream speaks",
+    () =>
+      Effect.gen(function* () {
+        running.clear();
+        const { marked, show, list } = yield* tabs;
+        yield* list(owner());
+        yield* show("tab-1", note("1"));
+        yield* mark(1, "unsaved");
+        yield* show("tab-1", board);
+        expect(marked["tab-1"]).toStrictEqual(["unsaved", null, null]);
+        yield* show("tab-1", note("1"));
+        yield* mark(1, "unsaved");
+        yield* show("tab-1", note("2"));
+        expect(marked["tab-1"]?.at(-1)).toBeNull();
+        expect(marked["tab-1"]?.filter((each) => each !== null)).toHaveLength(2);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("runs while the layer of its plugin is held, and not once it has left", () =>
+    Effect.gen(function* () {
+      running.clear();
+      const { marked, show, list } = yield* tabs;
+      let holders = 0;
+      const hold = Effect.acquireRelease(
+        Effect.sync(() => {
+          holders += 1;
+          return true;
+        }),
+        () => Effect.sync(() => void (holders -= 1)),
+      );
+      yield* list(owner({ hold }));
+      yield* show("tab-1", note("1"));
+      expect(holders).toBe(1);
+      yield* list(owner({ id: "b", hold: Effect.succeed(false) }));
+      yield* mark(1, "unsaved");
+      expect(holders).toBe(0);
+      expect(marked["tab-1"]).toBeUndefined();
+    }).pipe(Effect.scoped),
   );
 });

@@ -8,7 +8,7 @@ import { Control, ControlEvent, SettingsUi } from "@usepico/settings-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
 import {
   countKept,
-  followTitle,
+  followMark,
   leaveUnsaved,
   open,
   picoDouble,
@@ -109,7 +109,7 @@ describe("a control a plugin supplies for a named type", () => {
   );
 
   it.effect(
-    "marks the title with the same count as the bar when the controls arrive after the rows",
+    "gives the tab a mark of the same count as the bar when the controls arrive after the rows",
     () =>
       Effect.gen(function* () {
         const Shade = Schema.String.annotate({ identifier: "Shade" });
@@ -122,9 +122,9 @@ describe("a control a plugin supplies for a named type", () => {
         const slow = picoDouble(shade, [], supply());
         slow.state.controlsDelay = "800 millis";
         const reloaded = yield* open(slow.layer);
-        const title = yield* followTitle("settings");
+        const mark = yield* followMark("settings");
         yield* wait("400 millis");
-        expect([reloaded.bar(), title.now()]).toStrictEqual(["1 unsaved change", "● Settings"]);
+        expect([reloaded.bar(), mark.now()]).toStrictEqual(["1 unsaved change", "unsaved"]);
         expect(countKept("settings")).toBe(1);
       }).pipe(Effect.scoped),
   );

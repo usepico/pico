@@ -242,21 +242,21 @@ id = "workspaces-ui: New makes a second empty draft"
 file = 'plugins/workspaces-ui/src/new-session.ts'
 find = 'if (draft !== undefined && draft.start !== null && isBlank(draft)) return draft.session;'
 replace = ''
-catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "opens a new draft in the workspace of the conversation in use, a session's or a draft's, or else the first one, and the same draft while the one in use is empty" }
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "opens a new draft in the workspace of the conversation in use, a session's or a draft's, or else the first one, and the same draft while the one in use is empty" }
 
 [[mutant]]
 id = "workspaces-ui: New always starts in the first workspace"
 file = 'plugins/workspaces-ui/src/new-session.ts'
 find = '? workspace.id === draft.start.workspace'
 replace = '? workspace.name === draft.start.workspace'
-catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "opens a new draft in the workspace of the conversation in use, a session's or a draft's, or else the first one, and the same draft while the one in use is empty" }
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "opens a new draft in the workspace of the conversation in use, a session's or a draft's, or else the first one, and the same draft while the one in use is empty" }
 
 [[mutant]]
 id = "workspaces-ui: a Panel's + goes by the tabs of the window"
 file = 'plugins/workspaces-ui/src/ui.ts'
 find = 'Effect.map(open(panel), conversationOf)'
 replace = 'Effect.map(open(panel.slice(panel.length)), conversationOf)'
-catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one entry of the + menu, and goes by the conversation of that Panel and the newest lists, in no workspace while none is open" }
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "is one entry of the + menu, and goes by the conversation of that Panel and the newest lists, in no workspace while none is open" }
 
 [[mutant]]
 id = "workspaces-ui: an empty draft stays when its tab is gone"
@@ -267,28 +267,28 @@ find = '''
 replace = '''
             yield* Effect.void;
 '''
-catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "goes once no tab shows it any more, or when it is emptied after that, while one that never had a tab, one with something in it and one in another Space stay" }
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "goes once no tab shows it any more, or when it is emptied after that, while one that never had a tab, one with something in it and one in another Space stay" }
 
 [[mutant]]
 id = "workspaces-ui: an empty draft goes while a tab in another Space shows it"
 file = 'plugins/workspaces-ui/src/new-session.ts'
 find = 'sessionsIn([...near, ...others])'
 replace = 'sessionsIn(others.length < 0 ? others : near)'
-catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "goes once no tab shows it any more, or when it is emptied after that, while one that never had a tab, one with something in it and one in another Space stay" }
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "goes once no tab shows it any more, or when it is emptied after that, while one that never had a tab, one with something in it and one in another Space stay" }
 
 [[mutant]]
 id = "workspaces-ui: a draft goes before its tab is there"
 file = 'plugins/workspaces-ui/src/new-session.ts'
 find = 'seen.has(session) && !shown.has(session)'
 replace = '!shown.has(session)'
-catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "goes once no tab shows it any more, or when it is emptied after that, while one that never had a tab, one with something in it and one in another Space stay" }
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "goes once no tab shows it any more, or when it is emptied after that, while one that never had a tab, one with something in it and one in another Space stay" }
 
 [[mutant]]
 id = "workspaces-ui: an empty draft of the last window stays"
 file = 'plugins/workspaces-ui/src/new-session.ts'
 find = 'Effect.sync(() => all.forEach(({ session }) => seen.add(session)))'
 replace = 'Effect.sync(() => void all)'
-catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "goes at the start of a window whose tabs do not show it" }
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "goes at the start of a window whose tabs do not show it" }
 
 [[mutant]]
 id = "workspaces-ui: a session deleted before the lists had it is not noticed"
@@ -302,7 +302,7 @@ id = "workspaces-ui: New opens another tab"
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
 find = '$.run(Layout.open(Conversation, { session }, { where })),'
 replace = '$.run(Layout.open(Conversation, { session }, { where: "tab" })),'
-catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "opens a new draft in the workspace of the conversation in use, a session's or a draft's, or else the first one, and the same draft while the one in use is empty" }
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "opens a new draft in the workspace of the conversation in use, a session's or a draft's, or else the first one, and the same draft while the one in use is empty" }
 
 [[mutant]]
 id = "workspaces-ui: a restored draft takes the focus each time its row comes back"
@@ -956,18 +956,18 @@ id = "workspaces-ui: a new session is in no workspace though a workspace is open
 file = 'plugins/workspaces-ui/src/new-session.ts'
 find = 'found?.workspace.id ?? null'
 replace = 'null'
-catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "reuses the blank draft of a session in use, with or without a workspace, and starts another beside one that has text, in the first workspace when its own is none" }
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "reuses the blank draft of a session in use, with or without a workspace, and starts another beside one that has text, in the first workspace when its own is none" }
 
 [[mutant]]
 id = "workspaces-ui: a new session does not wait for the lists"
 file = 'plugins/workspaces-ui/src/new-session.ts'
 find = 'yield* Lists.get({}).pipe('
 replace = 'yield* Effect.succeed({ workspaces: [] }).pipe('
-catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "waits for the first list of workspaces, so that a home that has some never gets a draft without one" }
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "waits for the first list of workspaces, so that a home that has some never gets a draft without one" }
 
 [[mutant]]
 id = "workspaces-ui: the + menu offers nothing"
 file = 'plugins/workspaces-ui/src/ui.ts'
 find = 'Stream.concat(Stream.make([opener]), Stream.never)'
 replace = 'Stream.concat(Stream.make([]), Stream.never)'
-catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one entry of the + menu, and goes by the conversation of that Panel and the newest lists, in no workspace while none is open" }
+catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "is one entry of the + menu, and goes by the conversation of that Panel and the newest lists, in no workspace while none is open" }

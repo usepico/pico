@@ -257,6 +257,10 @@ describe("what the conversation reports to pico/unread", () => {
       yield* daemon.unread([row("unread")]);
       yield* idle;
       expect(daemon.reads).toStrictEqual([]);
+      const control = yield* start;
+      yield* control.daemon.unread([control.row("unread")]);
+      yield* idle;
+      expect(control.daemon.reads).toStrictEqual([{ session: s1, through: control.last }]);
     }).pipe(Effect.scoped),
   );
 });

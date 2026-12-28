@@ -327,3 +327,10 @@ if (answer._tag === "NoSession")
                 return yield* ActionFailed.failed(failure.noSession(session));'''
 replace = ''
 catcher = { test = 'plugins/automation-tools/src/gone.test.ts', title = "is not started for a session that does not exist: the call fails, no start is kept and no job is recorded" }
+
+[[mutant]]
+id = 'automation-tools: a start for a gone session fails without naming the session'
+file = 'plugins/automation-tools/src/model-text.ts'
+find = 'does not exist or is being deleted`'
+replace = 'does not exist`'
+catcher = { test = 'plugins/automation-tools/src/gone.test.ts', title = "is not started for a session that does not exist: the call fails, no start is kept and no job is recorded" }

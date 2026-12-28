@@ -444,3 +444,17 @@ file = 'plugins/jobs/src/index.ts'
 find = 'Effect.orDie(store.removeSession(deleted.session))'
 replace = 'Effect.void'
 catcher = { test = 'plugins/jobs/src/gone.test.ts', title = "that was never delivered is not delivered after a restart" }
+
+[[mutant]]
+id = 'jobs: start cannot answer NoSession'
+file = 'plugins/jobs/src/api.ts'
+find = 'output: Schema.Union([Started, Duplicate, NoSession]),'
+replace = 'output: Schema.Union([Started, Duplicate]),'
+catcher = { test = 'plugins/jobs/src/gone.test.ts', title = "that never existed answers NoSession and records nothing" }
+
+[[mutant]]
+id = 'jobs: finish cannot answer NotFound'
+file = 'plugins/jobs/src/api.ts'
+find = 'output: Schema.Union([Finished, AlreadyEnded, NotOwner, NotFound]),'
+replace = 'output: Schema.Union([Finished, AlreadyEnded, NotOwner]),'
+catcher = { test = 'plugins/jobs/src/gone.test.ts', title = "answers NotFound, writes no row and sends no notice" }

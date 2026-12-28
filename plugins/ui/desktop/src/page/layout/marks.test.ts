@@ -42,7 +42,10 @@ const marked = Effect.gen(function* () {
         },
   );
   const tab = () => window.container.querySelector(".dv-tab");
-  const seen = () => [tab()?.hasAttribute("data-unsaved"), tab()?.getAttribute("aria-label")];
+  const seen = () => [
+    tab()?.querySelector(".dv-default-tab")?.hasAttribute("data-unsaved"),
+    tab()?.getAttribute("aria-label"),
+  ];
   const shows = (expected: ReturnType<typeof seen>) =>
     Effect.gen(function* () {
       yield* settled(() => JSON.stringify(seen()) === JSON.stringify(expected));
@@ -83,6 +86,7 @@ describe("the mark of a tab in the window", () => {
         const kept = yield* (yield* KeyValueStore.KeyValueStore).get(layoutKey);
         expect(kept).toContain("Todo list");
         expect(kept).not.toContain("unsaved");
+        expect(kept).not.toContain("tabComponent");
         yield* window.unsaved(false);
         yield* window.shows([false, "Todo list"]);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),

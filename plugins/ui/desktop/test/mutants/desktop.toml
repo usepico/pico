@@ -1277,7 +1277,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/marks.test.ts', title = "
 [[mutant]]
 id = "desktop window: a tab is not marked"
 file = 'plugins/ui/desktop/src/page/layout/marks.ts'
-find = 'wrapper.toggleAttribute("data-unsaved", unsaved.has(id));'
+find = 'wrapper.querySelector(".dv-default-tab")?.toggleAttribute("data-unsaved", unsaved.has(id));'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/marks.test.ts', title = "makes the accessible name of the tab say unsaved changes while its plugin says so, also after the title changes, and no longer once it says null, without writing the title or the layout" }
 
@@ -1294,15 +1294,15 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/marks.test.ts', title = "
 [[mutant]]
 id = "desktop window: a marked tab shows no dot"
 file = 'plugins/ui/desktop/src/shell.ts'
-find = '.pico-docks .dv-tab[data-unsaved] .dv-default-tab-action::after { content: "";'
+find = '.pico-docks .dv-default-tab[data-unsaved] .dv-default-tab-action::after { content: "";'
 replace = '.pico-docks .dv-tab[data-unsaved] .dv-default-tab-action::after { content: none;'
 catcher = { test = 'plugins/ui/desktop/src/tab-marks.large.test.ts', harness = 'vitest-large', title = "is a dot in the place of the close button that leaves the name and the width of the tab where they are, gives way to the close button under the pointer, and is whole on a tab too narrow for its name" }
 
 [[mutant]]
 id = "desktop window: the dot stays under the pointer"
 file = 'plugins/ui/desktop/src/shell.ts'
-find = ':is(:hover, :focus-visible, :has(:focus-visible)) .dv-default-tab-action::after { display: none; }'
-replace = ':is(.never) .dv-default-tab-action::after { display: none; }'
+find = ':is(:hover, :focus-visible, :has(:focus-visible)) .dv-default-tab[data-unsaved] .dv-default-tab-action::after { display: none; }'
+replace = ':is(.never) .dv-default-tab[data-unsaved] .dv-default-tab-action::after { display: none; }'
 catcher = { test = 'plugins/ui/desktop/src/tab-marks.large.test.ts', harness = 'vitest-large', title = "is a dot in the place of the close button that leaves the name and the width of the tab where they are, gives way to the close button under the pointer, and is whole on a tab too narrow for its name" }
 
 [[mutant]]
@@ -1315,8 +1315,8 @@ catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vit
 [[mutant]]
 id = "desktop window: the dot of a tab that is not the active one stays hidden"
 file = 'plugins/ui/desktop/src/shell.ts'
-find = '.dv-default-tab .dv-default-tab-action { visibility: visible; }'
-replace = '.dv-default-tab .dv-default-tab-action { }'
+find = '.dv-default-tab[data-unsaved] .dv-default-tab-action { visibility: visible; }'
+replace = '.dv-default-tab[data-unsaved] .dv-default-tab-action { }'
 catcher = { test = 'plugins/ui/desktop/src/tab-marks.large.test.ts', harness = 'vitest-large', title = "is a dot in the place of the close button that leaves the name and the width of the tab where they are, gives way to the close button under the pointer, and is whole on a tab too narrow for its name" }
 
 [[mutant]]
@@ -1325,3 +1325,24 @@ file = 'plugins/ui/desktop/src/shell.ts'
 find = 'overflow: visible; opacity: 0; transition: opacity 0.16s; }'
 replace = 'overflow: visible; opacity: 1; transition: opacity 0.16s; }'
 catcher = { test = 'plugins/ui/desktop/src/tab-marks.large.test.ts', harness = 'vitest-large', title = "is a dot in the place of the close button that leaves the name and the width of the tab where they are, gives way to the close button under the pointer, and is whole on a tab too narrow for its name" }
+
+[[mutant]]
+id = "desktop window: the cross of a marked tab fades out when the pointer leaves it, under the dot"
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '.dv-default-tab[data-unsaved] .dv-default-tab-action .dv-svg { transition: none; }'
+replace = '.dv-default-tab[data-unsaved] .dv-default-tab-action .dv-svg { }'
+catcher = { test = 'plugins/ui/desktop/src/tab-marks.large.test.ts', harness = 'vitest-large', title = "is a dot in the place of the close button that leaves the name and the width of the tab where they are, gives way to the close button under the pointer, and is whole on a tab too narrow for its name" }
+
+[[mutant]]
+id = "desktop window: a tab made after a mark is set, such as a row of the list of tabs that do not fit, shows no dot"
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = 'shown.element.toggleAttribute("data-unsaved", marked(tab));'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/tab-marks.large.test.ts', harness = 'vitest-large', title = "shows a dot in the list of the tabs that do not fit for a tab with unsaved changes, and none for a tab without" }
+
+[[mutant]]
+id = "desktop window: the saved layout names the tab component dockview makes tabs with"
+file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
+find = 'delete panel.tabComponent;'
+replace = 'void panel;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/marks.test.ts', title = "makes the accessible name of the tab say unsaved changes while its plugin says so, also after the title changes, and no longer once it says null, without writing the title or the layout" }

@@ -134,6 +134,7 @@ export const showLayout = (
             ),
           ),
         sidebarMenu: sidebars.showMenu,
+        marked: marks.has,
         changed: save,
         removed: dropClosedTabs,
       });

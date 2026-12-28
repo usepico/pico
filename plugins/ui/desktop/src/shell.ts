@@ -98,11 +98,12 @@ const styles = (id: string) => `
   .pico-docks .dv-default-tab { gap: 7px; }
   .pico-docks .dv-default-tab-content { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .pico-docks .dv-default-tab-action { position: relative; width: 20px; height: 20px; margin-right: -4px; display: grid; place-items: center; border-radius: calc(var(--radius) - 3px); }
-  .pico-docks .dv-default-tab-action .dv-svg { grid-area: 1 / 1; width: 15.1667px; height: 15.1667px; overflow: visible; opacity: 0; transition: opacity 0.16s; }
+  .pico-docks .dv-default-tab-action .dv-svg { width: 15.1667px; height: 15.1667px; overflow: visible; opacity: 0; transition: opacity 0.16s; }
   .pico-docks .dv-tab:hover .dv-default-tab-action .dv-svg, .pico-docks .dv-tab:focus-visible .dv-default-tab-action .dv-svg, .pico-docks .dv-tab:has(:focus-visible) .dv-default-tab-action .dv-svg { opacity: 1; }
-  .pico-docks .dv-tab[data-unsaved] .dv-default-tab .dv-default-tab-action { visibility: visible; }
-  .pico-docks .dv-tab[data-unsaved] .dv-default-tab-action::after { content: ""; position: absolute; inset: 0; margin: auto; width: 8px; height: 8px; border-radius: 50%; background: currentColor; forced-color-adjust: none; }
-  .pico-docks .dv-tab[data-unsaved]:is(:hover, :focus-visible, :has(:focus-visible)) .dv-default-tab-action::after { display: none; }
+  .pico-docks .dv-default-tab[data-unsaved] .dv-default-tab-action { visibility: visible; }
+  .pico-docks .dv-default-tab[data-unsaved] .dv-default-tab-action .dv-svg { transition: none; }
+  .pico-docks .dv-default-tab[data-unsaved] .dv-default-tab-action::after { content: ""; position: absolute; inset: 0; margin: auto; width: 8px; height: 8px; border-radius: 50%; background: currentColor; forced-color-adjust: none; }
+  .pico-docks .dv-tab:is(:hover, :focus-visible, :has(:focus-visible)) .dv-default-tab[data-unsaved] .dv-default-tab-action::after { display: none; }
   .pico-docks .dv-default-tab-action .dv-svg path { d: path("M18 6 6 18M6 6l12 12"); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   .pico-docks .dv-view:not(.visible) + .dv-view::before { content: none; }
   .pico-docks .dv-drop-target-anchor { border-radius: var(--pico-panel-radius); }

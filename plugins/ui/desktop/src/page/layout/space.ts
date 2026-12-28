@@ -1,5 +1,6 @@
 import {
   createDockview,
+  DefaultTab,
   type DockviewApi,
   type DockviewGroupPanel,
   type IDockviewPanel,
@@ -79,6 +80,7 @@ export const makeSpace = ({
   show,
   menu,
   sidebarMenu,
+  marked,
   changed,
   removed,
   saved,
@@ -90,6 +92,7 @@ export const makeSpace = ({
   readonly show: (tab: string, shown: Tab) => void;
   readonly menu: (space: Space, group: DockviewGroupPanel, anchor: HTMLElement) => void;
   readonly sidebarMenu: (space: Space, anchor: HTMLElement) => void;
+  readonly marked: (tab: string) => boolean;
   readonly changed: () => void;
   readonly removed: () => void;
   readonly saved?:
@@ -112,6 +115,12 @@ export const makeSpace = ({
       closeEmptyGroups: false,
       disableFloatingGroups: true,
       noPanelsOverlay: "emptyGroup",
+      defaultTabComponent: "tab",
+      createTabComponent: ({ id: tab }) => {
+        const shown = new DefaultTab();
+        shown.element.toggleAttribute("data-unsaved", marked(tab));
+        return shown;
+      },
       createComponent: ({ id: tab, name }) =>
         name === sidebarComponent
           ? sidebarContent({

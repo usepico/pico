@@ -3,7 +3,15 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
-import { openFromMenu, panel, panels, promise, settled, tabIn } from "../test/layout-window.ts";
+import {
+  openFromMenu,
+  panel,
+  panels,
+  promise,
+  resize,
+  settled,
+  tabIn,
+} from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
@@ -34,8 +42,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             const wrapper = box(tab);
             return { nameLeft: name?.left, nameWidth: name?.width, tabWidth: wrapper?.width };
           });
-        const dot = () =>
-          settings.evaluate((tab) => {
+        const dotOf = (each: typeof settings) => () =>
+          each.evaluate((tab) => {
             const action = tab.querySelector(".dv-default-tab-action");
             if (action === null) return undefined;
             const after = getComputedStyle(action, "::after");
@@ -44,13 +52,23 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               dotShown: after.display !== "none" && after.content !== "none",
               dotSize: [after.width, after.height],
               dotColor: after.backgroundColor === getComputedStyle(tab).color,
-              cross: cross === null ? undefined : getComputedStyle(cross).opacity,
+              cross:
+                cross === null
+                  ? undefined
+                  : getComputedStyle(cross).display === "none" ||
+                      getComputedStyle(cross).visibility !== "visible"
+                    ? 0
+                    : Number(getComputedStyle(action).opacity) *
+                      Number(getComputedStyle(cross).opacity),
             };
           });
+        const dot = dotOf(settings);
 
         yield* promise(() => page.mouse.move(600, 500));
         const before = yield* promise(geometry);
-        expect(yield* promise(dot)).toMatchObject({ dotShown: false, cross: "0" });
+        expect(yield* settled(promise(dot), (shown) => shown?.cross === 0)).toMatchObject({
+          dotShown: false,
+        });
 
         const field = page.locator('[data-field="pico/automation/retentionDays"]');
         yield* settled(
@@ -61,14 +79,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const marked = tabIn(window, 0, "Settings, unsaved changes");
         yield* promise(() => marked.waitFor());
         yield* promise(() => page.mouse.move(600, 500));
-        yield* promise(() => page.waitForTimeout(400));
         const after = yield* promise(geometry);
         expect(after).toStrictEqual(before);
-        expect(yield* promise(dot)).toStrictEqual({
+        expect(yield* settled(promise(dot), (shown) => shown?.cross === 0)).toStrictEqual({
           dotShown: true,
           dotSize: ["8px", "8px"],
           dotColor: true,
-          cross: "0",
+          cross: 0,
         });
         expect(yield* promise(() => plugins.getAttribute("aria-label"))).toBe("Plugins");
         expect(
@@ -76,13 +93,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ).toBe("Settings");
 
         yield* promise(() => settings.hover());
-        expect(yield* settled(promise(dot), (shown) => shown?.cross === "1")).toMatchObject({
+        expect(yield* settled(promise(dot), (shown) => shown?.cross === 1)).toMatchObject({
           dotShown: false,
         });
         yield* promise(() => page.mouse.move(600, 500));
+        expect(yield* promise(dot)).toMatchObject({ dotShown: true, cross: 0 });
         yield* promise(() => plugins.click());
         yield* promise(() => page.mouse.move(600, 500));
-        yield* promise(() => page.waitForTimeout(400));
         expect(
           yield* promise(() =>
             settings.evaluate((tab) => {
@@ -91,15 +108,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             }),
           ),
         ).toBe("visible");
-        expect(yield* promise(dot)).toMatchObject({ dotShown: true, cross: "0" });
-        expect(
-          yield* promise(() =>
-            plugins.evaluate((tab) => {
-              const cross = tab.querySelector(".dv-default-tab-action .dv-svg");
-              return cross === null ? undefined : getComputedStyle(cross).opacity;
-            }),
-          ),
-        ).toBe("0");
+        expect(yield* settled(promise(dot), (shown) => shown?.cross === 0)).toMatchObject({
+          dotShown: true,
+        });
+        yield* settled(promise(dotOf(plugins)), (shown) => shown?.cross === 0);
         yield* promise(() => settings.click());
         yield* promise(() => panel(window, 0).getByRole("button", { name: "Open a tab" }).click());
         const entries = yield* promise(() => page.getByRole("menuitem").allInnerTexts());
@@ -145,50 +157,34 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         yield* promise(() =>
           page.evaluate(() => {
-            const frames: Array<{ dot: boolean; cross: number }> = [];
-            const w = window as unknown as { frames: typeof frames; sampling: boolean };
-            w.frames = frames;
-            w.sampling = true;
-            const sample = () => {
+            const w = window as unknown as { painted: number[] };
+            w.painted = [];
+            new MutationObserver(() => {
               const tab = document.querySelector('.dv-tab[aria-label^="Settings"]');
+              if (tab?.matches("[data-unsaved]") || tab?.querySelector("[data-unsaved]")) return;
               const action = tab?.querySelector(".dv-default-tab-action");
               const cross = action?.querySelector(".dv-svg");
-              if (action && cross) {
-                const shown = getComputedStyle(action).visibility === "visible";
-                frames.push({
-                  dot: getComputedStyle(action, "::after").content !== "none",
-                  cross: shown ? Number(getComputedStyle(cross).opacity) : 0,
-                });
-              }
-              if (w.sampling) requestAnimationFrame(sample);
-            };
-            sample();
-            requestAnimationFrame(sample);
-            new MutationObserver(sample).observe(document.body, {
+              if (!action || !cross) return;
+              const [a, c] = [getComputedStyle(action), getComputedStyle(cross)];
+              w.painted.push(
+                c.display === "none" || c.visibility !== "visible"
+                  ? 0
+                  : Number(a.opacity) * Number(c.opacity),
+              );
+            }).observe(document.body, {
               subtree: true,
               attributes: true,
               attributeFilter: ["data-unsaved"],
             });
           }),
         );
-        yield* promise(() => page.waitForTimeout(100));
         yield* promise(() => page.keyboard.press("Meta+S"));
         yield* promise(() => tabIn(window, 0, "Settings").waitFor());
-        yield* promise(() => page.waitForTimeout(400));
-        const frames = yield* promise(() =>
-          page.evaluate(() => {
-            const w = window as unknown as {
-              frames: Array<{ dot: boolean; cross: number }>;
-              sampling: boolean;
-            };
-            w.sampling = false;
-            return w.frames;
-          }),
+        const painted = yield* promise(() =>
+          page.evaluate(() => (window as unknown as { painted: number[] }).painted),
         );
-        expect(frames.some((frame) => !frame.dot)).toBe(true);
-        expect(frames[0]?.dot).toBe(true);
-        expect(frames.at(-1)?.dot).toBe(false);
-        expect(frames.filter((frame) => frame.cross > 0)).toEqual([]);
+        expect(painted).toHaveLength(1);
+        expect(painted).toStrictEqual([0]);
         expect(
           yield* promise(() => page.getByRole("tab", { name: /unsaved changes/u }).count()),
         ).toBe(0);
@@ -216,6 +212,43 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           promise(() => page.getByRole("tab", { name: "Phones", exact: true }).count()),
           (n) => n === 0,
         );
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+  it.effect(
+    "shows a dot in the list of the tabs that do not fit for a tab with unsaved changes, and none for a tab without",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith("");
+        yield* startDaemon(home);
+        const window = yield* openApp(yield* BuiltApp, {
+          userData: yield* tempDir,
+          args: ["--home", home.home],
+          env: envWith(yield* tempDir),
+        });
+        const { page } = window;
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        for (const name of ["Plugins", "Phones", "Automations", "Sessions", "Settings"])
+          yield* openFromMenu(window, 0, name);
+        yield* promise(() => tabIn(window, 0, "Settings").click());
+        yield* promise(() =>
+          page.locator('[data-field="pico/automation/retentionDays"]').fill("45"),
+        );
+        yield* promise(() => tabIn(window, 0, "Settings, unsaved changes").waitFor());
+        yield* promise(() => tabIn(window, 0, "Plugins").click());
+        yield* resize(window, 200, 800);
+        yield* promise(() => page.locator(".dv-tabs-overflow-dropdown-default").click());
+        const rows = page.locator(".dv-tabs-overflow-container .dv-tab");
+        const dotOf = (name: string) =>
+          rows
+            .filter({ hasText: name })
+            .locator(".dv-default-tab-action")
+            .evaluate((action) => {
+              const after = getComputedStyle(action, "::after");
+              return after.display !== "none" && after.content !== "none";
+            });
+        expect(yield* promise(() => dotOf("Settings"))).toBe(true);
+        expect(yield* promise(() => dotOf("Automations"))).toBe(false);
       }).pipe(Effect.scoped),
     180_000,
   );

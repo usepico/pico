@@ -12,7 +12,7 @@ export const makeMarks = (spaces: () => ReadonlyArray<Space>) => {
       const wrapper = space.element.querySelector(`.dv-tab[data-tab-panel-id="${CSS.escape(id)}"]`);
       if (wrapper === null) continue;
       const label = space.api.getPanel(id)?.title ?? id;
-      wrapper.toggleAttribute("data-unsaved", unsaved.has(id));
+      wrapper.querySelector(".dv-default-tab")?.toggleAttribute("data-unsaved", unsaved.has(id));
       wrapper.setAttribute("aria-label", unsaved.has(id) ? `${label}, unsaved changes` : label);
     }
   };
@@ -23,6 +23,7 @@ export const makeMarks = (spaces: () => ReadonlyArray<Space>) => {
       else unsaved.add(id);
       paint(id);
     },
+    has: (id: string) => unsaved.has(id),
     paintAll: () => unsaved.forEach(paint),
   };
 };

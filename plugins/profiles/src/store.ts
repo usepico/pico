@@ -10,11 +10,22 @@ interface Assignment {
   readonly inherited: number;
 }
 
+export interface Held {
+  readonly profile: string;
+  readonly inherited: boolean;
+}
+
 const store = (sql: SqlClient.SqlClient) => ({
-  all: Effect.map(sql<Assignment>`SELECT session, profile, inherited FROM assignments`, (rows) => ({
-    profiles: new Map(rows.map(({ session, profile }) => [session, profile])),
-    inherited: new Set(rows.filter((row) => row.inherited === 1).map((row) => row.session)),
-  })),
+  all: Effect.map(
+    sql<Assignment>`SELECT session, profile, inherited FROM assignments`,
+    (rows) =>
+      new Map<SessionId, Held>(
+        rows.map(({ session, profile, inherited }) => [
+          session,
+          { profile, inherited: inherited === 1 },
+        ]),
+      ),
+  ),
   assign: (session: SessionId, profile: string, inherited: boolean) =>
     sql`
       INSERT INTO assignments (session, profile, inherited)

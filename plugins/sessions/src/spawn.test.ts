@@ -7,6 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as TestClock from "effect/testing/TestClock";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { Actions, Hooks, Plugin } from "@usepico/kernel-api";
+import type * as Kernel from "@usepico/kernel";
 import { loop } from "@usepico/loop";
 import { LoopApi } from "@usepico/loop/api";
 import { SessionsApi } from "@usepico/sessions/api";
@@ -177,6 +178,33 @@ const deleter = (gate?: Gate) =>
           );
       }),
   });
+
+type Definition = Kernel.Enabled["definition"];
+type Handler = (input: never, call: never) => Effect.Effect<unknown, unknown, never>;
+
+// Once the gated delete has started, the next pico/loop/model answer is followed by the end of that
+// delete, so the delete finishes between two reads of the parent.
+const finishingDeleteAfterModel = (gate: Gate): Definition => ({
+  ...loop,
+  setup: () =>
+    Effect.map(loop.setup(), (result) => {
+      const handlers = result as unknown as Readonly<Record<string, { readonly run: Handler }>>;
+      const own = handlers["model"];
+      if (own === undefined) throw new Error("pico/loop has no action model");
+      const run: Handler = (input, call) =>
+        Effect.tap(
+          own.run(input, call),
+          () =>
+            Effect.gen(function* () {
+              if (!(yield* Deferred.isDone(gate.reached))) return;
+              yield* Deferred.succeed(gate.release, undefined);
+              while ((yield* Actions.call(TranscriptApi.actions.session, { session: R1 })) !== null)
+                yield* Effect.yieldNow;
+            }) as unknown as Effect.Effect<void>,
+        );
+      return { ...handlers, model: { ...own, run } };
+    }),
+});
 
 const nothingMade = Effect.gen(function* () {
   return {
@@ -350,6 +378,33 @@ describe("pico/sessions/spawn", () => {
         expect(seen.made.sessions).toStrictEqual([R1]);
         expect(seen.made.jobs).toStrictEqual([]);
         expect(seen.made.parent).toBeNull();
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "fails with the no-parent message, creating nothing, when a delete of the parent that has started finishes between the two reads of the parent",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const gate = yield* makeGate;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* create(R1, dir);
+            const message = yield* failureMessage(
+              spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1, id: ID }),
+            );
+            const all = yield* Actions.call(TranscriptApi.actions.list, {});
+            return { message, sessions: all.map(({ id }) => id) };
+          }),
+          { more: [deleter(gate)], loop: finishingDeleteAfterModel(gate) },
+        );
+        expect(seen).toStrictEqual({
+          message: `no session of pico/loop has the id ${R1}`,
+          sessions: [],
+        });
       }).pipe(Effect.scoped),
   );
 

@@ -10,7 +10,7 @@ import type { SessionId } from "@usepico/transcript/api";
 import { type Profile, ProfilesApi } from "./api.ts";
 import { lateError, sharedWarning, undefinedNotice } from "./model-text.ts";
 import { definedOf, visible } from "./rules.ts";
-import { openStore } from "./store.ts";
+import { type Held, openStore } from "./store.ts";
 
 const defineWithin = Duration.seconds(3);
 
@@ -24,8 +24,7 @@ export const profiles = Plugin.define(ProfilesApi, {
     Effect.gen(function* () {
       const store = yield* openStore(yield* Paths.data);
       const stored = yield* Effect.orDie(store.all);
-      const assigned: Map<SessionId, string> = stored.profiles;
-      const inherited: Set<SessionId> = stored.inherited;
+      const assigned: Map<SessionId, Held> = stored;
       const writes = yield* Semaphore.make(1);
       // Hooks.run in a handler runs define under that handler's call, which may end before define does.
       const hooks = yield* Hooks;
@@ -52,7 +51,7 @@ export const profiles = Plugin.define(ProfilesApi, {
       ) => {
         if (!assigned.has(session)) return Effect.succeed(value);
         return Effect.map(collected, (profiles) => {
-          const name = assigned.get(session);
+          const name = assigned.get(session)?.profile;
           return name === undefined ? value : change(name, profiles.get(name));
         });
       };
@@ -109,7 +108,6 @@ export const profiles = Plugin.define(ProfilesApi, {
                   Effect.orDie(store.unassign(deleted.session)),
                   Effect.sync(() => {
                     assigned.delete(deleted.session);
-                    inherited.delete(deleted.session);
                   }),
                 ),
               ),
@@ -126,18 +124,17 @@ export const profiles = Plugin.define(ProfilesApi, {
               Effect.uninterruptible(
                 Effect.gen(function* () {
                   const { parent, child } = spawned;
-                  if (assigned.has(child) && !inherited.has(child)) return;
-                  const profile = assigned.get(parent);
+                  const own = assigned.get(child);
+                  if (own !== undefined && !own.inherited) return;
+                  const profile = assigned.get(parent)?.profile;
                   if (profile === undefined) {
-                    if (!inherited.has(child)) return;
+                    if (own === undefined) return;
                     yield* store.unassign(child);
                     assigned.delete(child);
-                    inherited.delete(child);
                     return;
                   }
                   yield* store.assign(child, profile, true);
-                  assigned.set(child, profile);
-                  inherited.add(child);
+                  assigned.set(child, { profile, inherited: true });
                 }).pipe(Effect.orDie),
               ),
             ),
@@ -161,8 +158,7 @@ export const profiles = Plugin.define(ProfilesApi, {
                   Effect.andThen(
                     Effect.orDie(store.assign(session, profile, false)),
                     Effect.sync(() => {
-                      assigned.set(session, profile);
-                      inherited.delete(session);
+                      assigned.set(session, { profile, inherited: false });
                     }),
                   ),
                 ),
@@ -170,7 +166,7 @@ export const profiles = Plugin.define(ProfilesApi, {
               return { _tag: "Assigned" } as const;
             }),
         },
-        of: { run: ({ session }) => Effect.sync(() => assigned.get(session) ?? null) },
+        of: { run: ({ session }) => Effect.sync(() => assigned.get(session)?.profile ?? null) },
       };
     }),
 });

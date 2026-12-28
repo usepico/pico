@@ -106,8 +106,9 @@ export const newestArchive = (session: SessionId) =>
 
 export const parentLives = (parent: SessionId) =>
   Effect.gen(function* () {
+    const deleting = (yield* newestArchive(parent))?.deleting === true;
     const found = yield* Actions.call(LoopApi.actions.model, { session: parent });
-    return "model" in found && (yield* newestArchive(parent))?.deleting !== true;
+    return !deleting && "model" in found;
   });
 
 export const archivedAt = (session: SessionId) =>

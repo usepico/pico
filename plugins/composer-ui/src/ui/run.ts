@@ -1,12 +1,19 @@
 import type { Draft } from "@usepico/ui/client";
-import type { Entry, Seq } from "@usepico/transcript/api";
+import type { Entry, Seq, SessionId } from "@usepico/transcript/api";
 
-// The newest run-start's seq while no run-end follows it: the rule of `running` in pico/loop's states, over
-// the entries a window holds.
-export const openRun = (entries: ReadonlyArray<Entry>): Seq | null => {
+export interface OpenRun {
+  readonly session: SessionId;
+  readonly run: Seq;
+}
+
+// The newest run-start while no run-end follows it: the rule of `running` in pico/loop's states, over the
+// entries a window holds. A run-start's seq is global, so it names its run, and its session is the one to stop.
+export const openRun = (entries: ReadonlyArray<Entry>): OpenRun | null => {
   const start = entries.findLast(({ kind }) => kind === "run-start");
   const end = entries.findLast(({ kind }) => kind === "run-end");
-  return start !== undefined && (end === undefined || start.seq > end.seq) ? start.seq : null;
+  return start !== undefined && (end === undefined || start.seq > end.seq)
+    ? { session: start.session, run: start.seq }
+    : null;
 };
 
 export type SendButton = "Send" | "Stop" | "Stopping";

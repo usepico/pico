@@ -21,12 +21,15 @@ const draft = (over: Partial<Draft> = {}): Draft => ({
 });
 
 describe("openRun", () => {
-  it("is the newest run-start unless a run-end follows it", () => {
+  it("is the newest run-start with its session unless a run-end follows it", () => {
     expect(openRun(entries())).toBeNull();
     expect(openRun(entries("input"))).toBeNull();
-    expect(openRun(entries("input", "run-start"))).toBe(2);
+    expect(openRun(entries("input", "run-start"))).toStrictEqual({ session, run: 2 });
     expect(openRun(entries("run-start", "reply", "run-end"))).toBeNull();
-    expect(openRun(entries("run-start", "run-end", "input", "run-start", "reply"))).toBe(4);
+    expect(openRun(entries("run-start", "run-end", "input", "run-start", "reply"))).toStrictEqual({
+      session,
+      run: 4,
+    });
   });
 });
 

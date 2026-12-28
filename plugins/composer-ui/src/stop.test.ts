@@ -99,11 +99,11 @@ describe("the Stop button", () => {
   );
 
   it.effect(
-    "shows why a stop failed and offers Stop again, until the next stop, the next message or the end of that run",
+    "shows why a stop failed and offers Stop again, until the next stop or the end of that run",
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
-        const { element, field } = yield* show(daemon, s1);
+        const { element } = yield* show(daemon, s1);
         yield* mark(daemon, "run-start");
         yield* until(() => nameOf(element) === "Stop");
 
@@ -136,16 +136,6 @@ describe("the Stop button", () => {
         yield* until(() => alerts(element).length === 0);
         expect(alerts(element)).toStrictEqual([]);
         expect(nameOf(element)).toBe("Stop");
-
-        yield* daemon.answerInterruptNext({ _tag: "Failed", message: "once more" });
-        press(sendButton(element), 1);
-        yield* until(() => alerts(element).length === 1);
-        typeInto(field, "hello");
-        yield* until(() => nameOf(element) === "Send");
-        (sendButton(element) as unknown as { click: () => void }).click();
-        yield* until(() => alerts(element).length === 0 && daemon.sent.length === 1);
-        expect(alerts(element)).toStrictEqual([]);
-        expect(daemon.sent.map(({ text }) => text)).toStrictEqual(["hello"]);
       }).pipe(Effect.scoped),
   );
 
@@ -240,42 +230,117 @@ describe("the Stop button", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("stops the session the run belongs to, whatever id the composer was given", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const { element } = yield* show(daemon, s1);
+      yield* daemon.record({ session: s2, id: "run-start", text: "" }, "run-start");
+      yield* until(() => nameOf(element) === "Stop");
+      press(sendButton(element), 1);
+      yield* until(() => daemon.interrupted.length === 1);
+      expect(daemon.interrupted).toStrictEqual([s2]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("stops the session it was clicked in when the composer is given another at once", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const { element, switchTo } = yield* show(daemon, s1);
+      yield* mark(daemon, "run-start");
+      yield* until(() => nameOf(element) === "Stop");
+      press(sendButton(element), 1);
+      switchTo(s2);
+      yield* until(() => daemon.interrupted.length === 1);
+      expect(daemon.interrupted).toStrictEqual([s1]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
-    "stops the session its draft has now when the tab still has the id the draft had before",
+    "goes on with a stop whose composer closed, and shows its end to the composer opened after",
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
-        const moved = {
-          session: s2,
-          start: null,
-          text: "  ",
-          images: [],
-          messages: [],
-          earlier: [s1],
-        };
-        const { show: open } = yield* openWindow(daemon, undefined, memoryDrafts([moved]));
-        const { element } = yield* open(s1);
-        yield* daemon.record({ session: s1, id: "run-start", text: "" }, "run-start");
-        yield* until(() => nameOf(element) === "Stop");
+        const { show: open } = yield* openWindow(daemon);
+        const first = yield* open(s1);
+        yield* mark(daemon, "run-start");
+        yield* until(() => nameOf(first.element) === "Stop");
+        const release = yield* daemon.holdInterruptNext;
+        yield* daemon.answerInterruptNext({ _tag: "Failed", message: "interrupt refused" });
+        press(sendButton(first.element), 1);
+        yield* until(() => daemon.interrupted.length === 1);
+        first.close();
 
-        press(sendButton(element), 1);
-        yield* until(() => nameOf(element) === "Stopping");
-        expect(daemon.interrupted).toStrictEqual([s2]);
-        const other = yield* open(s2);
-        yield* until(() => nameOf(other.element) === "Stopping");
-        expect(nameOf(other.element)).toBe("Stopping");
+        const second = yield* open(s1);
+        yield* until(() => nameOf(second.element) === "Stopping");
+        yield* release;
+        yield* until(() => alerts(second.element).length === 1);
+        expect(alerts(second.element)).toStrictEqual(["Stopping failed: interrupt refused"]);
+        expect(nameOf(second.element)).toBe("Stop");
       }).pipe(Effect.scoped),
   );
 
-  it.effect("stops the id it shows once its draft is gone", () =>
+  it.effect(
+    "ends as Send when the interrupt of a closed composer is answered and the run ends",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const { show: open } = yield* openWindow(daemon);
+        const first = yield* open(s1);
+        yield* mark(daemon, "run-start");
+        yield* until(() => nameOf(first.element) === "Stop");
+        const release = yield* daemon.holdInterruptNext;
+        press(sendButton(first.element), 1);
+        yield* until(() => daemon.interrupted.length === 1);
+        first.close();
+        const second = yield* open(s1);
+        yield* until(() => nameOf(second.element) === "Stopping");
+        yield* release;
+        yield* mark(daemon, "run-end");
+        yield* until(() => nameOf(second.element) === "Send");
+        expect(alerts(second.element)).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("offers Stop again when the interrupt breaks instead of answering", () =>
     Effect.gen(function* () {
       const daemon = yield* daemonDouble;
       const { element } = yield* show(daemon, s1);
       yield* mark(daemon, "run-start");
       yield* until(() => nameOf(element) === "Stop");
+      yield* daemon.answerInterruptNext({ _tag: "Defect" });
       press(sendButton(element), 1);
       yield* until(() => daemon.interrupted.length === 1);
-      expect(daemon.interrupted).toStrictEqual([s1]);
+      yield* until(() => nameOf(element) === "Stop");
+      press(sendButton(element), 1);
+      yield* until(() => daemon.interrupted.length === 2);
+      expect(nameOf(element)).toBe("Stopping");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("leaves the stop of a later run alone when an earlier run interrupt fails late", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const { element } = yield* show(daemon, s1);
+      yield* mark(daemon, "run-start");
+      yield* until(() => nameOf(element) === "Stop");
+      const release = yield* daemon.holdInterruptNext;
+      yield* daemon.answerInterruptNext({ _tag: "Failed", message: "late" });
+      press(sendButton(element), 1);
+      yield* until(() => daemon.interrupted.length === 1);
+      yield* mark(daemon, "run-end");
+      yield* mark(daemon, "run-start");
+      yield* until(() => nameOf(element) === "Stop");
+      press(sendButton(element), 1);
+      yield* until(() => nameOf(element) === "Stopping");
+      expect(daemon.interrupted).toHaveLength(2);
+
+      yield* release;
+      yield* settled(() => false);
+      expect(nameOf(element)).toBe("Stopping");
+      expect(alerts(element)).toStrictEqual([]);
+      press(sendButton(element), 1);
+      yield* settled(() => daemon.interrupted.length > 2);
+      expect(daemon.interrupted).toHaveLength(2);
     }).pipe(Effect.scoped),
   );
 

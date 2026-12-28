@@ -493,7 +493,7 @@ find = '''
     modelProblem: Schema.NullOr(Schema.String),
     taking: Schema.Array(Schema.String),
     // The open run as the session's entries last said, and whether pico is away while the button is not Send.
-    open: Schema.NullOr(Schema.Struct({ session: SessionId, run: Seq })),
+    open: Schema.NullOr(Schema.Struct({ watched: SessionId, session: SessionId, run: Seq })),
     away: Schema.Boolean,
   }),
   queries: { panels: { query: PanelList, args: () => ({}) } },
@@ -501,7 +501,10 @@ find = '''
   reads: {
     draft: { owner: SessionDraft, select: (_model, { session }) => session },
     refusals: { owner: SessionRefusals, select: (_model, { session }) => session },
-    stop: { owner: SessionStop, select: (_model, { session }) => session },
+    stop: {
+      owner: RunStop,
+      select: ({ open }, { session }) => (open?.watched === session ? open.run : null),
+    },
   },
 }).make({
   init: () => ({
@@ -516,7 +519,7 @@ replace = '''
     modelProblem: Schema.NullOr(Schema.String),
     taking: Schema.Array(Schema.String),
     // The open run as the session's entries last said, and whether pico is away while the button is not Send.
-    open: Schema.NullOr(Schema.Struct({ session: SessionId, run: Seq })),
+    open: Schema.NullOr(Schema.Struct({ watched: SessionId, session: SessionId, run: Seq })),
     away: Schema.Boolean,
     first: SessionId,
   }),
@@ -525,7 +528,10 @@ replace = '''
   reads: {
     draft: { owner: SessionDraft, select: ({ first }) => first },
     refusals: { owner: SessionRefusals, select: (_model, { session }) => session },
-    stop: { owner: SessionStop, select: (_model, { session }) => session },
+    stop: {
+      owner: RunStop,
+      select: ({ open }, { session }) => (open?.watched === session ? open.run : null),
+    },
   },
 }).make({
   init: ($) =>
@@ -881,14 +887,14 @@ id = 'composer-ui: a run that ended stays open'
 file = 'plugins/composer-ui/src/ui/run.ts'
 find = 'end === undefined || start.seq > end.seq'
 replace = 'true'
-catcher = { test = 'plugins/composer-ui/src/run.test.ts', title = 'is the newest run-start unless a run-end follows it' }
+catcher = { test = 'plugins/composer-ui/src/run.test.ts', title = 'is the newest run-start with its session unless a run-end follows it' }
 
 [[mutant]]
 id = 'composer-ui: an earlier run-end closes a later run'
 file = 'plugins/composer-ui/src/ui/run.ts'
 find = 'end === undefined || start.seq > end.seq'
 replace = 'end === undefined'
-catcher = { test = 'plugins/composer-ui/src/run.test.ts', title = 'is the newest run-start unless a run-end follows it' }
+catcher = { test = 'plugins/composer-ui/src/run.test.ts', title = 'is the newest run-start with its session unless a run-end follows it' }
 
 [[mutant]]
 id = 'composer-ui: text in the field keeps Stop'
@@ -949,15 +955,15 @@ catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'replaces Sen
 [[mutant]]
 id = 'composer-ui: the second click of a double click stops'
 file = 'plugins/composer-ui/src/ui/stopping.ts'
-find = 'detail <= 1 && run !== null'
-replace = 'run !== null'
+find = 'detail <= 1 && open !== null'
+replace = 'open !== null'
 catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'stops only on a click that is the first of a press, and never on Enter in the field or a held Enter on the button' }
 
 [[mutant]]
 id = 'composer-ui: a click on a button that is not Stop stops'
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'StopClicks({ run: button === "Stop" && !unavailable ? run : null })'
-replace = 'StopClicks({ run: !unavailable ? run : null })'
+find = 'open: button === "Stop" && !unavailable && open !== null ? open : null,'
+replace = 'open: !unavailable && open !== null ? open : null,'
 catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'a double click on Send sends once and stops nothing' }
 
 [[mutant]]
@@ -970,64 +976,64 @@ catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'stops only o
 [[mutant]]
 id = 'composer-ui: a failed stop is not shown'
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'stop?.problem != null &&'
+find = 'typeof stop === "string" &&'
 replace = 'false &&'
-catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'shows why a stop failed and offers Stop again, until the next stop, the next message or the end of that run' }
-
-[[mutant]]
-id = 'composer-ui: a failed stop is shown for the next run'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'stop.run === run &&'
-replace = ''
-catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'shows why a stop failed and offers Stop again, until the next stop, the next message or the end of that run' }
-
-[[mutant]]
-id = 'composer-ui: a message does not clear the reason a stop failed'
-file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'for (const id of ids) if (next.get(id)?.problem != null) next.delete(id);'
-replace = ''
-catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'shows why a stop failed and offers Stop again, until the next stop, the next message or the end of that run' }
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'shows why a stop failed and offers Stop again, until the next stop or the end of that run' }
 
 [[mutant]]
 id = 'composer-ui: a failed stop leaves the button on Stopping'
 file = 'plugins/composer-ui/src/ui/stopping.ts'
-find = 'Effect.sync(() => set({ run, problem: `Stopping failed: ${failedText(failed)}` }))'
+find = 'Effect.sync(() => set(run, `Stopping failed: ${failedText(failed)}`))'
 replace = 'Effect.void'
-catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'shows why a stop failed and offers Stop again, until the next stop, the next message or the end of that run' }
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'shows why a stop failed and offers Stop again, until the next stop or the end of that run' }
 
 [[mutant]]
 id = 'composer-ui: Stop interrupts another session'
 file = 'plugins/composer-ui/src/ui/stopping.ts'
-find = '{ session: draft.session }'
-replace = '{ session: `${draft.session}x` as typeof session }'
+find = 'daemon.call(LoopApi.actions.interrupt, { session })'
+replace = 'daemon.call(LoopApi.actions.interrupt, { session: `${session}x` as typeof session })'
 catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'interrupts the session once on a click, says Stopping until the run-end arrives, and then Send again' }
 
 [[mutant]]
-id = 'composer-ui: Stop interrupts the id the tab has, not the id its draft has now'
-file = 'plugins/composer-ui/src/ui/stopping.ts'
-find = '{ session: draft.session }'
-replace = '{ session }'
-catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'stops the session its draft has now when the tab still has the id the draft had before' }
+id = 'composer-ui: Stop interrupts the id the composer has, not the session of the run'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'StopRun.make({ session: message.session, run: message.run })'
+replace = 'StopRun.make({ session: $.props.session, run: message.run })'
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'stops the session the run belongs to, whatever id the composer was given' }
 
 [[mutant]]
-id = 'composer-ui: a moved draft shows Stopping only to composers with its new id'
-file = 'plugins/composer-ui/src/ui/stopping.ts'
-find = 'for (const id of idsOf(draft)) next.set(id, stop);'
-replace = 'next.set(draft.session, stop);'
-catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'stops the session its draft has now when the tab still has the id the draft had before' }
+id = 'composer-ui: Stop interrupts the id the composer has when it is clicked'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'StopRun.make({ session: message.session, run: message.run })'
+replace = 'StopRun.make({ session: $.props.session, run: message.run })'
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'stops the session it was clicked in when the composer is given another at once' }
 
 [[mutant]]
-id = 'composer-ui: the stop of a session is kept for its draft only'
+id = 'composer-ui: a stop ends with the composer that asked for it'
 file = 'plugins/composer-ui/src/ui/stopping.ts'
-find = 'const before = registry.get(stops).get(draft.session);'
-replace = 'const before = undefined;'
-catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'shows Stopping in every composer of the session at once, and one stop is one interrupt' }
+find = 'Effect.forkDetach({ startImmediately: true }),'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'goes on with a stop whose composer closed, and shows its end to the composer opened after' }
+
+[[mutant]]
+id = 'composer-ui: a stop whose call broke stays Stopping'
+file = 'plugins/composer-ui/src/ui/stopping.ts'
+find = 'Effect.onError(() => Effect.sync(() => clear(run))),'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'offers Stop again when the interrupt breaks instead of answering' }
+
+[[mutant]]
+id = 'composer-ui: the record of a stop replaces the records of other runs'
+file = 'plugins/composer-ui/src/ui/stopping.ts'
+find = 'registry.update(stops, (all) => new Map(all).set(run, problem));'
+replace = 'registry.update(stops, () => new Map([[run, problem]]));'
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'leaves the stop of a later run alone when an earlier run interrupt fails late' }
 
 [[mutant]]
 id = 'composer-ui: a stop in one composer is not shown in the others'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'Atom.make((get) => get(stops).get(session) ?? null)'
-replace = 'Atom.make(() => null)'
+find = 'run === null ? undefined : get(stops).get(run)'
+replace = 'undefined'
 catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'shows Stopping in every composer of the session at once, and one stop is one interrupt' }
 
 [[mutant]]
@@ -1040,8 +1046,8 @@ catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'is disabled 
 [[mutant]]
 id = 'composer-ui: a click while pico is away is sent'
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'button === "Stop" && !unavailable ? run : null'
-replace = 'button === "Stop" ? run : null'
+find = 'open: button === "Stop" && !unavailable && open !== null ? open : null,'
+replace = 'open: button === "Stop" && open !== null ? open : null,'
 catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'is disabled while pico is away and ignores a click then, and works again once it is back' }
 
 [[mutant]]

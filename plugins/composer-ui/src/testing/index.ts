@@ -63,6 +63,7 @@ export const referenceOf = ({ session, data }: AddInput) => ({
 export type InterruptAnswer =
   | { readonly _tag: "Interrupted"; readonly seq: number }
   | { readonly _tag: "Idle" }
+  | { readonly _tag: "Defect" }
   | DaemonFailed;
 
 // call stands in for Daemon's; a send answers Sent, and an interrupt answers Interrupted, when no answer is queued.
@@ -86,12 +87,20 @@ export const sendDouble = () => {
   let refusing: DaemonFailed | null = null;
   const asked: Array<string> = [];
   const offline = Effect.fail<DaemonFailed>({ _tag: "Offline", reason: "lost the connection" });
+  const interruptHolds: Array<Deferred.Deferred<void>> = [];
   const interrupt = ({ session }: { readonly session: string }) =>
     Effect.suspend((): Effect.Effect<unknown, DaemonFailed> => {
       if (away) return offline;
       interrupted.push(session);
       const next = interruptAnswers.shift() ?? { _tag: "Interrupted", seq: 1 };
-      return "message" in next || "reason" in next ? Effect.fail(next) : Effect.succeed(next);
+      const answer =
+        next._tag === "Defect"
+          ? Effect.die("the double's interrupt broke")
+          : "message" in next || "reason" in next
+            ? Effect.fail(next)
+            : Effect.succeed(next);
+      const hold = interruptHolds.shift();
+      return hold === undefined ? answer : Effect.andThen(Deferred.await(hold), answer);
     });
   const modelHolds: Array<Deferred.Deferred<void>> = [];
   const model = ({ session }: { readonly session: string }): Effect.Effect<unknown, DaemonFailed> =>
@@ -131,6 +140,11 @@ export const sendDouble = () => {
     }),
     // Makes pico/loop/model fail with the answer, or answer again when it is null.
     refuseModel: (failure: DaemonFailed | null) => Effect.sync(() => void (refusing = failure)),
+    // Holds back the answer to the next interrupt until the effect it gives runs.
+    holdInterruptNext: Effect.map(Deferred.make<void>(), (hold) => {
+      interruptHolds.push(hold);
+      return Deferred.succeed(hold, undefined);
+    }),
     answerInterruptNext: (answer: InterruptAnswer) =>
       Effect.sync(() => void interruptAnswers.push(answer)),
     answerNext: (answer: SendAnswer) => Effect.sync(() => void answers.push(answer)),

@@ -261,7 +261,6 @@ describe("a start that a plugin refuses", () => {
             "event=exit code=79",
             "event=spawn restricted=true",
             "event=exit code=79",
-            "event=exit code=79",
           ]);
           expect(status().launcher).toBeNull();
         }

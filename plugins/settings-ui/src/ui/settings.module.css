@@ -700,21 +700,12 @@ textarea.input {
     padding-inline: 10px;
   }
 
-  .set {
-    column-gap: 12px;
+  .set > :first-child {
+    display: contents;
   }
 
   .name {
-    gap: 4px;
-  }
-
-  .old {
-    gap: 3px;
-    padding-inline: 0 2px;
-  }
-
-  .old svg {
-    flex: none;
+    grid-column: 1 / -1;
   }
 
   .old s {

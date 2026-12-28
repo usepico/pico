@@ -723,22 +723,22 @@ replace = '''.old,
   .text {
     position: relative;
   }'''
-catcher = { test = 'plugins/ui/desktop/src/settings-ui-touch.large.test.ts', harness = 'vitest-large', title = "takes a touch on every control of both pages at its middle, 21 px above and 21 px below it, and shows the whole old value of a row" }
+catcher = { test = 'plugins/ui/desktop/src/settings-ui-touch.large.test.ts', harness = 'vitest-large', title = "takes a touch on every control of both pages at its middle, 21 px above and 21 px below it, and shows the whole old value of a row, at 390 px with a 0 px scrollbar" }
 
 [[mutant]]
 id = "settings-ui: the old value of a row is cut or loses its icon on a phone"
 file = 'plugins/settings-ui/src/ui/settings.module.css'
-find = '''.set {
-    column-gap: 12px;
+find = '''.name {
+    grid-column: 1 / -1;
   }'''
-replace = '''.set {
-    column-gap: 20px;
+replace = '''.name {
+    grid-column: 1;
   }'''
-catcher = { test = 'plugins/ui/desktop/src/settings-ui-touch.large.test.ts', harness = 'vitest-large', title = "takes a touch on every control of both pages at its middle, 21 px above and 21 px below it, and shows the whole old value of a row" }
+catcher = { test = 'plugins/ui/desktop/src/settings-ui-touch.large.test.ts', harness = 'vitest-large', title = "takes a touch on every control of both pages at its middle, 21 px above and 21 px below it, and shows the whole old value of a row, at 375 px with a 15 px scrollbar" }
 
 [[mutant]]
 id = "settings-ui: a focused row stays under the search"
 file = 'plugins/settings-ui/src/ui/data.ts'
 find = 'found.closest("[data-setting]")?.scrollIntoView({ block: "nearest" });'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/settings-ui-touch.large.test.ts', harness = 'vitest-large', title = "takes a touch on every control of both pages at its middle, 21 px above and 21 px below it, and shows the whole old value of a row" }
+catcher = { test = 'plugins/ui/desktop/src/settings-ui-touch.large.test.ts', harness = 'vitest-large', title = "takes a touch on every control of both pages at its middle, 21 px above and 21 px below it, and shows the whole old value of a row, at 390 px with a 0 px scrollbar" }

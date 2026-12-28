@@ -148,6 +148,8 @@ export const namesIn = (path: string) =>
 
 export const exists = (path: string) => fsDo((fs) => fs.exists(path));
 
+export const rename = (from: string, to: string) => fsDo((fs) => fs.rename(from, to));
+
 export const chmod = (path: string, mode: number) => fsDo((fs) => fs.chmod(path, mode));
 
 export const modeOf = (path: string) =>

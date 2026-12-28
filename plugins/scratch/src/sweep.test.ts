@@ -22,6 +22,7 @@ import {
   opened,
   put,
   readText,
+  rename,
   S1,
   S2,
   scratchOf,
@@ -146,7 +147,7 @@ describe("the hourly sweep of the scratch directories", () => {
   );
 
   it.effect(
-    "leaves a directory that prune moved away to prune while it may still put it back",
+    "leaves a directory that prune has claimed and not decided on to prune, and takes nothing of it",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -181,7 +182,7 @@ describe("the hourly sweep of the scratch directories", () => {
           {
             beforeRead: (session) =>
               Effect.flatMap(namesIn(`${dir}/scratch`), (names) =>
-                names.some((name) => name.startsWith(`${session}.removing`))
+                names.includes(`${session}.claimed`)
                   ? Effect.andThen(Deferred.succeed(looking, undefined), Deferred.await(lookedUp))
                   : Effect.void,
               ),
@@ -192,6 +193,42 @@ describe("the hourly sweep of the scratch directories", () => {
           file: "kept",
           names: [S1],
         });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "gives the files of a claim that a crash left back to their session when pico starts, and again when a request comes first",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const seen = [];
+        for (const requested of [false, true]) {
+          yield* asUi(dir, models, filled(dir, requested ? S2 : S1));
+          const session = requested ? S2 : S1;
+          yield* rename(scratchOf(dir, session), `${scratchOf(dir, session)}.claimed`);
+          seen.push(
+            yield* asUi(
+              dir,
+              models,
+              Effect.gen(function* () {
+                if (requested) {
+                  yield* send(session);
+                  yield* nextRequest(models);
+                }
+                yield* hours(1);
+                return {
+                  file: yield* fileOf(dir, session),
+                  names: yield* namesIn(`${dir}/scratch`),
+                };
+              }),
+            ),
+          );
+        }
+        expect(seen).toStrictEqual([
+          { file: "kept", names: [S1] },
+          { file: "kept", names: [S1, S2] },
+        ]);
       }).pipe(Effect.scoped),
   );
 

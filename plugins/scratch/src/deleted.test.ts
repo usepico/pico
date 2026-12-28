@@ -38,7 +38,7 @@ const untilMovedAway = (dir: string, session: SessionId) =>
 
 describe("deleting a session", () => {
   it.effect(
-    "answers Deleted once the session's scratch directory is gone, and leaves what a symlink in it points at, the directory of another session and a name it does not give",
+    "answers Deleted once the session's scratch directory is gone, and leaves what a symlink in it points at, the directory of another session, what a remove of another session left, and a name it does not give",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -55,7 +55,9 @@ describe("deleting a session", () => {
           Effect.gen(function* () {
             yield* opened(S1);
             yield* opened(S2);
+            yield* swept;
             yield* put(`${mine}/nested/deep/file`);
+            yield* put(`${scratchOf(dir, S2)}.removing-01KDVDNB2B3W6KX8M3RXZ0Q4QT/file`);
             yield* put(`${mine}/read-only/file`);
             yield* put(`${scratchOf(dir, S2)}/file`, "of S2");
             yield* put(`${scratchOf(dir, S1)}.removing-notes/file`);
@@ -69,7 +71,10 @@ describe("deleting a session", () => {
             return { _tag, left: yield* namesIn(`${dir}/scratch`) };
           }),
         );
-        expect(deleted).toStrictEqual({ _tag: "Deleted", left: [`${S1}.removing-notes`, S2] });
+        expect(deleted).toStrictEqual({
+          _tag: "Deleted",
+          left: [`${S1}.removing-notes`, S2, `${S2}.removing-01KDVDNB2B3W6KX8M3RXZ0Q4QT`],
+        });
         expect(yield* readText(`${outside}/kept`)).toBe("kept");
         expect(yield* namesIn(`${outside}/nested`)).toStrictEqual(["file"]);
         expect(

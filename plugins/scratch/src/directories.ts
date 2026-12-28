@@ -2,6 +2,7 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as RcMap from "effect/RcMap";
@@ -15,10 +16,14 @@ import { standingOf } from "./standing.ts";
 const isSession = Schema.is(SessionId);
 
 const movedName = /^(.+)\.removing-[0-7][0-9A-HJKMNP-TV-Z]{25}$/u;
+const claimedName = /^(.+)\.claimed$/u;
 
+// "moved" is decided for deletion. "claimed" is a claim that has not decided, and `alone` undoes it.
 const ownEntry = (name: string) => {
-  const session = movedName.exec(name)?.[1] ?? name;
-  return isSession(session) ? [{ session, name, movedAway: session !== name }] : [];
+  const moved = movedName.exec(name)?.[1];
+  const claimed = claimedName.exec(name)?.[1];
+  const session = moved ?? claimed ?? name;
+  return isSession(session) ? [{ session, name, movedAway: moved !== undefined }] : [];
 };
 
 const orNextSweep = <E, R>(effect: Effect.Effect<void, E, R>) =>
@@ -33,22 +38,36 @@ export const scratchDirectories = (data: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const naming = yield* RcMap.make({ lookup: () => Semaphore.make(1) });
-    const alone = <A, E, R>(session: SessionId, effect: Effect.Effect<A, E, R>) =>
-      Effect.scoped(Effect.flatMap(RcMap.get(naming, session), (lock) => lock.withPermit(effect)));
-    const removal = yield* Semaphore.make(1);
     const directoryOf = (session: SessionId) => `${data}/${session}`;
+    const claimedOf = (session: SessionId) => `${directoryOf(session)}.claimed`;
+    // A claim that stopped before it decided (an interrupt, a timeout, a defect or a crash) left the
+    // directory under its claimed name. Whoever holds the lock next puts it back before anything else.
+    const unclaim = (session: SessionId) =>
+      fs
+        .rename(claimedOf(session), directoryOf(session))
+        .pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.void));
+    const alone = <A, E, R>(session: SessionId, effect: Effect.Effect<A, E, R>) =>
+      Effect.scoped(
+        Effect.flatMap(RcMap.get(naming, session), (lock) =>
+          lock.withPermit(Effect.andThen(unclaim(session), effect)),
+        ),
+      );
+    const removal = yield* Semaphore.make(1);
     const ownEntries = fs.readDirectory(data).pipe(
       Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed([])),
       Effect.map((names) => names.flatMap(ownEntry)),
     );
-    // The name the directory has now, or undefined when there was none.
+    const undecidedSessions = Effect.map(ownEntries, (entries) => [
+      ...new Set(entries.filter(({ movedAway }) => !movedAway).map(({ session }) => session)),
+    ]);
+    const removingName = Effect.map(newUlid, (id) => `.removing-${id}`);
     const moveAway = (session: SessionId) =>
-      Effect.flatMap(newUlid, (id) =>
+      Effect.flatMap(removingName, (suffix) =>
         Effect.as(
-          fs.rename(directoryOf(session), `${directoryOf(session)}.removing-${id}`),
-          `${session}.removing-${id}`,
+          fs.rename(directoryOf(session), `${directoryOf(session)}${suffix}`),
+          `${session}${suffix}`,
         ),
-      ).pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)));
+      ).pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.undefined));
     // An interrupt does not stop fs.rm, and of two on one tree one fails with EPERM or answers too early.
     const removeMoved = (name: string) =>
       Effect.flatMap(
@@ -56,8 +75,8 @@ export const scratchDirectories = (data: string) =>
         Fiber.join,
       );
     // Under the session's lock, so that a request cannot make the directory between the two looks. The
-    // transcript is not under it: an unarchive may land after the first look, and the second look puts
-    // the directory back.
+    // transcript is not under it: an unarchive may land after the first look. The directory waits under
+    // its claimed name until the second look has decided, so that nothing mistakes it for a decided one.
     const claim = (session: SessionId, days: number) =>
       alone(
         session,
@@ -71,13 +90,19 @@ export const scratchDirectories = (data: string) =>
             );
           });
           if (!(yield* archivedLongEnough)) return undefined;
-          const name = yield* moveAway(session);
-          if (name === undefined) return undefined;
-          // A look that fails is no reason to delete.
-          const confirmed = yield* Effect.result(archivedLongEnough);
-          if (confirmed._tag === "Success" && confirmed.success) return name;
-          yield* fs.rename(`${data}/${name}`, directoryOf(session));
-          return confirmed._tag === "Failure" ? yield* Effect.fail(confirmed.failure) : undefined;
+          const claimed = yield* fs.rename(directoryOf(session), claimedOf(session)).pipe(
+            Effect.as(true),
+            Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(false)),
+          );
+          if (!claimed) return undefined;
+          const second = yield* Effect.exit(archivedLongEnough);
+          if (Exit.isSuccess(second) && second.value) {
+            const suffix = yield* removingName;
+            yield* fs.rename(claimedOf(session), `${directoryOf(session)}${suffix}`);
+            return `${session}${suffix}`;
+          }
+          yield* unclaim(session);
+          return Exit.isFailure(second) ? yield* Effect.failCause(second.cause) : undefined;
         }),
       );
     return {
@@ -85,8 +110,7 @@ export const scratchDirectories = (data: string) =>
         Effect.gen(function* () {
           let deleted = 0;
           let failed = 0;
-          for (const { session, movedAway } of yield* ownEntries) {
-            if (movedAway) continue;
+          for (const session of yield* undecidedSessions) {
             const outcome = yield* claim(session, days).pipe(
               Effect.flatMap((name) =>
                 name === undefined ? Effect.succeed(false) : Effect.as(removeMoved(name), true),
@@ -112,26 +136,24 @@ export const scratchDirectories = (data: string) =>
         Effect.gen(function* () {
           yield* alone(session, Effect.asVoid(moveAway(session)));
           for (const entry of yield* ownEntries)
-            if (entry.session === session) yield* removeMoved(entry.name);
+            if (entry.session === session && entry.movedAway) yield* removeMoved(entry.name);
         }),
       sweep: orNextSweep(
         Effect.gen(function* () {
-          for (const { session, movedAway } of yield* ownEntries)
-            if (!movedAway)
-              yield* orNextSweep(
-                alone(
-                  session,
-                  Effect.flatMap(standingOf(session), ({ _tag }) =>
-                    _tag === "Gone" ? Effect.asVoid(moveAway(session)) : Effect.void,
-                  ),
+          for (const session of yield* undecidedSessions)
+            yield* orNextSweep(
+              alone(
+                session,
+                Effect.flatMap(standingOf(session), ({ _tag }) =>
+                  _tag === "Gone" ? Effect.asVoid(moveAway(session)) : Effect.void,
                 ),
-              ).pipe(Effect.annotateLogs({ session }));
+              ),
+            ).pipe(Effect.annotateLogs({ session }));
           for (const entry of yield* ownEntries)
             if (entry.movedAway)
-              // A prune that holds the session's lock may still put the directory back.
-              yield* orNextSweep(
-                Effect.andThen(alone(entry.session, Effect.void), removeMoved(entry.name)),
-              ).pipe(Effect.annotateLogs({ session: entry.session }));
+              yield* orNextSweep(removeMoved(entry.name)).pipe(
+                Effect.annotateLogs({ session: entry.session }),
+              );
         }),
       ),
     };

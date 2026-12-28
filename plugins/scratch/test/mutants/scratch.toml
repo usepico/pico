@@ -40,8 +40,8 @@ catcher = { test = 'plugins/scratch/src/deleted.test.ts', title = "answers Delet
 [[mutant]]
 id = "scratch: a delete removes every session's directory"
 file = 'plugins/scratch/src/directories.ts'
-find = '            if (entry.session === session) yield* removeMoved(entry.name);'
-replace = '            yield* removeMoved(entry.name);'
+find = 'if (entry.session === session && entry.movedAway)'
+replace = 'if (entry.movedAway)'
 catcher = { test = 'plugins/scratch/src/deleted.test.ts', title = "answers Deleted once the session's scratch directory is gone" }
 
 [[mutant]]
@@ -54,7 +54,7 @@ catcher = { test = 'plugins/scratch/src/deleted.test.ts', title = "answers Delet
 [[mutant]]
 id = "scratch: a delete fails when the session's directory is gone"
 file = 'plugins/scratch/src/directories.ts'
-find = '.pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)));'
+find = '.pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.undefined));'
 replace = ';'
 catcher = { test = 'plugins/scratch/src/deleted.test.ts', title = "answers Deleted when the directory, or the one of every session, is already gone" }
 
@@ -163,11 +163,11 @@ catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "keeps a directo
 id = 'scratch: a failed lookup ends the sweep'
 file = 'plugins/scratch/src/directories.ts'
 find = '''
-              yield* orNextSweep(
-                alone'''
+            yield* orNextSweep(
+              alone('''
 replace = '''
-              yield* Effect.asVoid(
-                alone'''
+            yield* Effect.asVoid(
+              alone('''
 catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "keeps a directory whose session it cannot look up and says so" }
 
 [[mutant]]
@@ -182,7 +182,7 @@ id = 'scratch: a request makes its directory while the sweep decides'
 file = 'plugins/scratch/src/directories.ts'
 find = 'alone(session, fs.makeDirectory(directoryOf(session), { recursive: true }))'
 replace = 'fs.makeDirectory(directoryOf(session), { recursive: true })'
-catcher = { test = 'plugins/scratch/src/prune.test.ts', title = "makes no directory for a request while prune has the old one moved away, so that it can put it back whole" }
+catcher = { test = 'plugins/scratch/src/prune.test.ts', title = "makes no directory for a request while prune has the old one claimed, so that it can put it back whole" }
 
 [[mutant]]
 id = 'scratch: a remove gives up on a directory it may not read'
@@ -228,16 +228,16 @@ catcher = { test = 'plugins/scratch/src/deleted.test.ts', title = "fails and kee
 id = 'scratch: the sweep lists the sessions before the directories'
 file = 'plugins/scratch/src/directories.ts'
 find = '''
-          for (const { session, movedAway } of yield* ownEntries)
-            if (!movedAway)
+          for (const session of yield* undecidedSessions)
+            yield* orNextSweep(
 '''
 replace = '''
           const { Actions } = yield* Effect.promise(() => import("@usepico/kernel-api"));
           const { TranscriptApi } = yield* Effect.promise(() => import("@usepico/transcript/api"));
           const known = yield* Actions.call(TranscriptApi.actions.list, {});
-          for (const { session, movedAway } of yield* ownEntries)
-            if (!movedAway && known.every(({ id }) => id !== session)) yield* moveAway(session);
-            else if (!movedAway)
+          for (const session of yield* undecidedSessions)
+            if (known.every(({ id }) => id !== session)) yield* moveAway(session);
+            else yield* orNextSweep(
 '''
 catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "keeps the files of a session created while the sweep looks up which sessions exist" }
 
@@ -272,8 +272,8 @@ catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "removes the dir
 [[mutant]]
 id = 'scratch: a pruned session keeps its files'
 file = 'plugins/scratch/src/directories.ts'
-find = 'fs.rename(directoryOf(session), `${directoryOf(session)}.removing-${id}`)'
-replace = 'fs.copy(directoryOf(session), `${directoryOf(session)}.removing-${id}`)'
+find = 'yield* fs.rename(claimedOf(session), `${directoryOf(session)}${suffix}`);'
+replace = 'yield* fs.copy(claimedOf(session), `${directoryOf(session)}${suffix}`);'
 catcher = { test = 'plugins/scratch/src/prune.test.ts', title = "gives a session whose directory it deleted the same part and an empty directory at its next message" }
 
 [[mutant]]
@@ -291,25 +291,49 @@ replace = ''
 catcher = { test = 'plugins/scratch/src/prune.test.ts', title = "goes on with the others and counts a directory it could not delete as failed, not deleted, and the next sweep removes what it moved" }
 
 [[mutant]]
-id = 'scratch: prune does not look at the session again after it moved the directory'
+id = 'scratch: prune does not look at the session again after it claimed the directory'
 file = 'plugins/scratch/src/directories.ts'
-find = 'const confirmed = yield* Effect.result(archivedLongEnough);'
-replace = 'const confirmed = { _tag: "Success", success: true } as const;'
+find = 'const second = yield* Effect.exit(archivedLongEnough);'
+replace = 'const second = Exit.succeed(true);'
 catcher = { test = 'plugins/scratch/src/prune.test.ts', title = "puts the directory back when the session is unarchived after the first look, and the hourly sweep deletes nothing of it" }
 
 [[mutant]]
 id = 'scratch: prune deletes after a second look that failed'
 file = 'plugins/scratch/src/directories.ts'
-find = 'if (confirmed._tag === "Success" && confirmed.success) return name;'
-replace = 'if (confirmed._tag === "Failure" || confirmed.success) return name;'
+find = 'if (Exit.isSuccess(second) && second.value) {'
+replace = 'if (Exit.isFailure(second) || second.value) {'
 catcher = { test = 'plugins/scratch/src/prune.test.ts', title = "puts the directory back and counts it as failed when the second look fails" }
 
 [[mutant]]
-id = 'scratch: the sweep removes a directory that prune may still put back'
+id = 'scratch: a second look that failed leaves the directory under its claimed name'
 file = 'plugins/scratch/src/directories.ts'
-find = 'Effect.andThen(alone(entry.session, Effect.void), removeMoved(entry.name))'
-replace = 'removeMoved(entry.name)'
-catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "leaves a directory that prune moved away to prune while it may still put it back" }
+find = '''
+          yield* unclaim(session);
+          return Exit.isFailure'''
+replace = '''
+          return Exit.isFailure'''
+catcher = { test = 'plugins/scratch/src/prune.test.ts', title = "puts the directory back at once, before any sweep, when the second look ends in an error" }
+
+[[mutant]]
+id = 'scratch: whoever takes the session lock next does not undo an unfinished claim'
+file = 'plugins/scratch/src/directories.ts'
+find = 'lock.withPermit(Effect.andThen(unclaim(session), effect))'
+replace = 'lock.withPermit(effect)'
+catcher = { test = 'plugins/scratch/src/prune.test.ts', title = "keeps the files of a session unarchived after prune was interrupted between its claim and its second look" }
+
+[[mutant]]
+id = 'scratch: the sweep does not list a claim as its session'
+file = 'plugins/scratch/src/directories.ts'
+find = 'const claimed = claimedName.exec(name)?.[1];'
+replace = 'const claimed = undefined;'
+catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "gives the files of a claim that a crash left back to their session when pico starts" }
+
+[[mutant]]
+id = 'scratch: the sweep removes a claim that prune has not decided on'
+file = 'plugins/scratch/src/directories.ts'
+find = 'movedAway: moved !== undefined'
+replace = 'movedAway: moved !== undefined || claimed !== undefined'
+catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "leaves a directory that prune has claimed and not decided on to prune, and takes nothing of it" }
 
 [[mutant]]
 id = 'scratch: prune takes 0 days or a fraction'

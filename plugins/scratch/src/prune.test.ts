@@ -262,7 +262,7 @@ describe("pico/scratch/prune", () => {
   );
 
   it.effect(
-    "goes on with the others and counts a directory it could not delete as failed, not deleted, and the next sweep removes what it moved",
+    "goes on with the others and counts a directory it could not move as failed, not deleted, and the next sweep gives its files back",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -278,32 +278,106 @@ describe("pico/scratch/prune", () => {
             yield* archive(S2);
             yield* TestClock.adjust("4 days");
             const pruned = yield* prune(3);
-            const left = (yield* namesIn(`${dir}/scratch`)).map((name) =>
-              name.replace(/removing-.*/u, "removing"),
-            );
+            const left = yield* namesIn(`${dir}/scratch`);
             yield* chmod(`${dir}/scratch`, 0o700);
             yield* hours(1);
-            return { pruned, left, after: yield* namesIn(`${dir}/scratch`) };
+            return {
+              pruned,
+              left,
+              after: yield* namesIn(`${dir}/scratch`),
+              file: yield* fileOf(dir, S1),
+            };
           }),
           {
-            // The parent turns read-only once S1 is moved, and writable again before S2 is looked at.
+            // The parent turns read-only once S1 is claimed, and writable again before S2 is looked at.
             afterRead: (session) =>
               session === S2
                 ? chmod(`${dir}/scratch`, 0o700)
                 : Effect.flatMap(namesIn(`${dir}/scratch`), (names) =>
-                    names.some((name) => name.startsWith(`${S1}.removing`))
-                      ? chmod(`${dir}/scratch`, 0o500)
-                      : Effect.void,
+                    names.includes(`${S1}.claimed`) ? chmod(`${dir}/scratch`, 0o500) : Effect.void,
                   ),
           },
         ).pipe(Effect.provide(warningsInto(lines)));
         expect(seen).toStrictEqual({
           pruned: { deleted: 1, failed: 1 },
-          left: [`${S1}.removing`],
-          after: [],
+          left: [`${S1}.claimed`, S2].filter((name) => name !== S2),
+          after: [S1],
+          file: "kept",
         });
         expect(lines.filter((line) => line.startsWith("pico/scratch"))).toHaveLength(1);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "goes on with the others and counts a directory it could not delete as failed, not deleted, and the next sweep removes what it moved",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const parent = `${dir}/scratch`;
+        let locked = false;
+        let locking = false;
+        const lockOnceMoved = Effect.gen(function* () {
+          while (true) {
+            if ((yield* namesIn(parent)).some((name) => name.includes(".removing-"))) {
+              locked = true;
+              return yield* chmod(parent, 0o500);
+            }
+            yield* macrotasks;
+          }
+        });
+        const seen = yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* swept;
+            for (const session of [S1, S2]) {
+              yield* opened(session);
+              yield* manyFiles(scratchOf(dir, session), 600);
+              yield* archive(session);
+            }
+            yield* TestClock.adjust("4 days");
+            const pruned = yield* prune(3);
+            const left = (yield* namesIn(parent)).map((name) =>
+              name.replace(/removing-.*/u, "removing"),
+            );
+            yield* chmod(parent, 0o700);
+            yield* hours(1);
+            return {
+              pruned,
+              left: left.length,
+              moved: left.filter((name) => name.includes(".removing")).length,
+              after: yield* namesIn(parent),
+            };
+          }),
+          {
+            // The parent turns read-only once the first session's directory is on its way out, so that
+            // its last unlink fails, and writable again before the next session.
+            afterRead: (session) =>
+              Effect.flatMap(namesIn(parent), (names) =>
+                !locking && names.includes(`${session}.claimed`)
+                  ? Effect.andThen(
+                      Effect.sync(() => (locking = true)),
+                      Effect.asVoid(Effect.forkDetach(lockOnceMoved)),
+                    )
+                  : Effect.void,
+              ),
+            beforeRead: () =>
+              locked
+                ? Effect.andThen(
+                    Effect.sync(() => (locked = false)),
+                    chmod(parent, 0o700),
+                  )
+                : Effect.void,
+          },
+        );
+        expect(seen).toStrictEqual({
+          pruned: { deleted: 1, failed: 1 },
+          left: 1,
+          moved: 1,
+          after: [],
+        });
+      }).pipe(Effect.scoped),
+    60_000,
   );
 
   it.effect(
@@ -360,7 +434,7 @@ describe("pico/scratch/prune", () => {
   );
 
   it.effect(
-    "makes no directory for a request while prune has the old one moved away, so that it can put it back whole",
+    "makes no directory for a request while prune has the old one claimed, so that it can put it back whole",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -397,7 +471,7 @@ describe("pico/scratch/prune", () => {
           {
             beforeRead: (session) =>
               Effect.flatMap(namesIn(`${dir}/scratch`), (names) =>
-                holding && names.some((name) => name.startsWith(`${session}.removing`))
+                holding && names.includes(`${session}.claimed`)
                   ? Effect.andThen(Deferred.succeed(looking, undefined), Deferred.await(lookedUp))
                   : Effect.void,
               ),
@@ -413,6 +487,91 @@ describe("pico/scratch/prune", () => {
         });
       }).pipe(Effect.scoped),
     60_000,
+  );
+
+  it.effect(
+    "keeps the files of a session unarchived after prune was interrupted between its claim and its second look, and the sweep gives them back",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const looking = yield* Deferred.make<void>();
+        let looks = 0;
+        let armed = false;
+        const seen = yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* swept;
+            yield* filled(dir, S1);
+            yield* archive(S1);
+            yield* TestClock.adjust("4 days");
+            yield* swept;
+            armed = true;
+            const pruning = yield* Effect.forkScoped(prune(3));
+            yield* Deferred.await(looking);
+            const whileClaimed = yield* namesIn(`${dir}/scratch`);
+            yield* Fiber.interrupt(pruning);
+            armed = false;
+            yield* archive(S1, false);
+            yield* hours(1);
+            return {
+              whileClaimed,
+              file: yield* fileOf(dir, S1),
+              names: yield* namesIn(`${dir}/scratch`),
+            };
+          }),
+          {
+            afterRead: () =>
+              armed && ++looks === 2
+                ? Effect.andThen(Deferred.succeed(looking, undefined), Effect.never)
+                : Effect.void,
+          },
+        );
+        expect(seen).toStrictEqual({ whileClaimed: [`${S1}.claimed`], file: "kept", names: [S1] });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "puts the directory back at once, before any sweep, when the second look ends in an error, and keeps it when the session is unarchived after",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        let looks = 0;
+        let armed = false;
+        const seen = yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* swept;
+            yield* filled(dir, S1);
+            yield* archive(S1);
+            yield* TestClock.adjust("4 days");
+            yield* swept;
+            armed = true;
+            const pruned = yield* prune(3);
+            armed = false;
+            const right = yield* namesIn(`${dir}/scratch`);
+            yield* archive(S1, false);
+            yield* hours(1);
+            return {
+              pruned,
+              right,
+              file: yield* fileOf(dir, S1),
+              names: yield* namesIn(`${dir}/scratch`),
+            };
+          }),
+          {
+            afterRead: () =>
+              armed && ++looks === 2 ? Effect.die("the second look is broken") : Effect.void,
+          },
+        );
+        expect(seen).toStrictEqual({
+          pruned: { deleted: 0, failed: 1 },
+          right: [S1],
+          file: "kept",
+          names: [S1],
+        });
+      }).pipe(Effect.scoped),
   );
 
   it.effect(

@@ -109,14 +109,14 @@ export const retention = Plugin.define(RetentionApi, {
             "delete old executions",
             Effect.andThen(
               Effect.log(
-                `Deleting the executions that ended more than ${days} days ago. pico/automation waits 30 seconds first, so that a message Effect delivers late does not reach an execution that has the idempotency key of a deleted one.`,
+                `Deleting the executions that ended more than ${days} days ago. When something is old enough, pico/automation waits 30 seconds before it deletes, so that a message Effect delivers late does not reach an execution that has the idempotency key of a deleted one; when nothing is old enough it answers at once.`,
               ),
               Actions.call(AutomationApi.actions.prune, { olderThanDays: days }),
             ),
           ),
         {
           description:
-            "Deletes the executions of every automation that ended longer ago than the days in the payload, with their steps and logs, and answers { deleted }, how many it deleted. Start it only when the user asks for it. It runs by itself only when the user has switched its crons on. An execution stays while it runs and while an execution it called, or that called it, runs or ended more recently than that. A run that a crash cut counts only what its rerun deleted. Once an execution of this automation is deleted, the same idempotency key runs it again.",
+            "Deletes the executions of every automation that ended longer ago than the days in the payload, with their steps and logs, and answers { deleted }, how many it deleted. A Stop ends the run before the next execution. Start it only when the user asks for it. It runs by itself only when the user has switched its crons on. An execution stays while it runs and while an execution it called, or that called it, runs or ended more recently than that. A run that a crash cut counts only what its rerun deleted. Once an execution of this automation is deleted, the same idempotency key runs it again.",
           cronsOn: false,
           crons: () =>
             Effect.gen(function* () {
@@ -144,7 +144,7 @@ export const retention = Plugin.define(RetentionApi, {
           ),
         {
           description:
-            "Deletes the scratch directories of the sessions that have been archived for at least the days in the payload, and answers { deleted }, how many it deleted. The sessions and their messages stay, and so does a session that was unarchived. Start it only when the user asks for it. It runs by itself only when the user has switched its crons on. A directory it could not delete is logged and tried again by the hourly cleanup of pico/scratch. A run that a crash cut counts only what its rerun deleted. Once an execution of this automation is deleted, the same idempotency key runs it again.",
+            "Deletes the scratch directories of the sessions that have been archived for at least the days in the payload, and answers { deleted }, how many it deleted. The sessions and their messages stay, and so does a session that was unarchived before the call decided on its directory. A directory it has begun to delete is deleted whole, also when the session is unarchived after that or a Stop ends the run; a Stop leaves the others. Start it only when the user asks for it. It runs by itself only when the user has switched its crons on. A directory it could not delete is logged and tried again by the hourly cleanup of pico/scratch. A run that a crash cut counts only what its rerun deleted. Once an execution of this automation is deleted, the same idempotency key runs it again.",
           cronsOn: false,
           crons: () =>
             Effect.gen(function* () {

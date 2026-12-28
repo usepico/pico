@@ -19,7 +19,8 @@ const button = (label: string, path: string) => {
 };
 
 // The bar over the pages: the menu button and the way to the pairing page on home, a back button on every
-// other page, and the title of the page in view.
+// other page, and the title of the page in view,
+// with a dot after it while the page has unsaved changes.
 export const makeBar = (
   header: HTMLElement,
   actions: {
@@ -34,16 +35,22 @@ export const makeBar = (
   const back = button("Back", "M15 5l-7 7 7 7");
   back.addEventListener("click", actions.back);
   const heading = element("h1", "pico-bar-title");
+  const name = element("span", "pico-bar-name");
+  const dot = element("span", "pico-bar-dot");
+  dot.setAttribute("role", "img");
+  dot.setAttribute("aria-label", "Unsaved changes");
+  heading.append(name, dot);
   const pair = element("button", "pico-bar-button pico-bar-text", "Pair");
   pair.addEventListener("click", actions.pair);
   header.prepend(menu, back, heading, pair);
   return {
-    show: (stack: Stack, title: string) => {
+    show: (stack: Stack, title: string, unsaved: boolean) => {
       const atHome = stack.length === 1;
       menu.hidden = !atHome;
       back.hidden = atHome;
       pair.hidden = !atHome;
-      heading.textContent = atHome ? "Sessions" : title;
+      name.textContent = atHome ? "Sessions" : title;
+      heading.toggleAttribute("data-unsaved", unsaved);
     },
   };
 };

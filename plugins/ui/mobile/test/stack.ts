@@ -36,6 +36,7 @@ export const slides: Array<Slide> = [];
 export const state = {
   reducedMotion: false,
   todoHeld: Effect.succeed(true) as Effect.Effect<boolean, never, Scope.Scope>,
+  todoMarks: [] as Extract<Plugin, { readonly _tag: "Loaded" }>["marks"],
 };
 
 // happy-dom lays nothing out, draws no animation and has no popover.
@@ -44,6 +45,7 @@ export const registerStackHooks = () => {
     slides.splice(0);
     state.reducedMotion = false;
     state.todoHeld = Effect.succeed(true);
+    state.todoMarks = [];
     Element.prototype.animate = function (this: Element, frames) {
       const [from, to] = (frames as Array<{ readonly transform: string }>).map((f) => f.transform);
       const animation = { onfinish: null as (() => void) | null, cancel: () => {} };
@@ -83,7 +85,11 @@ export const item = (id: string) => ({ feature: "acme/todo/item", props: { id } 
 export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scope.Scope>) =>
   Effect.gen(function* () {
     const requests = yield* Queue.unbounded<OpenRequest>();
-    const todo = { ...(yield* todoOver(requests)), hold: Effect.suspend(() => state.todoHeld) };
+    const todo = {
+      ...(yield* todoOver(requests)),
+      hold: Effect.suspend(() => state.todoHeld),
+      marks: state.todoMarks,
+    };
     const workspaces: Plugin = {
       ...todo,
       plugin: "pico/workspaces-ui",
@@ -113,6 +119,8 @@ export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scop
         (each) => !each.hidden && (each.getAttribute("aria-label") ?? each.textContent) === label,
       );
     const title = () => bar.querySelector("h1")?.textContent;
+    const dot = () =>
+      bar.querySelector('h1[data-unsaved] [role="img"]')?.getAttribute("aria-label");
     const endSlides = () => {
       for (const slide of slides.splice(0)) slide.end();
     };
@@ -124,6 +132,7 @@ export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scop
       inView,
       button,
       title,
+      dot,
       endSlides,
       tabs,
       told,

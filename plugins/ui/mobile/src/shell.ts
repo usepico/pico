@@ -24,6 +24,10 @@ export const styles = `
   .pico-bar-text { padding: 0; }
   .pico-bar-title:has(+ [hidden]) { margin-right: 44px; }
   .pico-bar-title { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 600; }
+  .pico-bar-dot { display: none; }
+  .pico-bar-title[data-unsaved] { display: grid; grid-template-columns: minmax(14px, 1fr) auto minmax(14px, 1fr); align-items: center; }
+  .pico-bar-title[data-unsaved] .pico-bar-name { grid-column: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .pico-bar-title[data-unsaved] .pico-bar-dot { grid-column: 3; display: block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: currentColor; forced-color-adjust: none; }
   #status { flex: none; }
   .pico-status { padding: 6px max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left)); background: var(--muted); border-bottom: 1px solid var(--border); color: var(--muted-foreground); font-size: 13px; line-height: 1.4; }
   .pico-status p { margin: 0; overflow-wrap: anywhere; }

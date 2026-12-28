@@ -79,10 +79,17 @@ export const showStack = (
     });
 
     const titles = new Map<string, string>();
-    const showBar = () => bar.show(stack, titles.get(topOf(stack).id) ?? "");
+    const unsaved = new Set<string>();
+    const showBar = () =>
+      bar.show(stack, titles.get(topOf(stack).id) ?? "", unsaved.has(topOf(stack).id));
     const tabTitles = yield* makeTabTitles(
       (id, title) => {
         titles.set(id, title);
+        showBar();
+      },
+      (id, mark) => {
+        if (mark === null) unsaved.delete(id);
+        else unsaved.add(id);
         showBar();
       },
       (feature) => feature.split("/").at(-1) ?? "",

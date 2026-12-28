@@ -4,6 +4,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import { SessionId } from "@usepico/transcript/api";
 import {
   deviceStore,
@@ -448,5 +449,34 @@ describe("a swipe from the left edge", () => {
       expect(phone.title()).toBe("item");
       expect(phone.shown().map((page) => page.style.transform)).toStrictEqual(["", "", ""]);
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "shows a dot after the title of a page its plugin marks, none on the list or on another page, and the mark of the page below after back",
+    () =>
+      Effect.gen(function* () {
+        const unsaved = yield* SubscriptionRef.make(true);
+        state.todoMarks = [
+          {
+            key: "feature/acme/todo/list",
+            of: () => Stream.map(SubscriptionRef.changes(unsaved), (on) => (on ? "unsaved" : null)),
+          },
+        ];
+        const phone = yield* show;
+        expect(phone.dot()).toBeUndefined();
+        yield* phone.open(list);
+        yield* settled(() => phone.dot() !== undefined);
+        expect([phone.title(), phone.dot()]).toStrictEqual(["list", "Unsaved changes"]);
+        yield* phone.open(item("1"));
+        expect([phone.title(), phone.dot()]).toStrictEqual(["item", undefined]);
+        phone.button("Back")?.click();
+        yield* settled(() => phone.title() === "list");
+        expect(phone.dot()).toBe("Unsaved changes");
+        yield* SubscriptionRef.set(unsaved, false);
+        yield* settled(() => phone.dot() === undefined);
+        phone.button("Back")?.click();
+        yield* settled(() => phone.title() === "Sessions");
+        expect(phone.dot()).toBeUndefined();
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });

@@ -2,7 +2,7 @@
 
 Shows in the desktop window and on the phone the settings of every plugin and the plugins themselves, each in a tab of its own, to change several of either at once and save them together.
 
-Owns: the Features `pico/settings-ui/settings` and `pico/settings-ui/plugins`, the tabs Settings and Plugins, whose titles show "● " before the name while the tab has unsaved changes; the UI hook `pico/settings-ui/controls`, which maps the name of a type to the Feature that draws its control; and `Control(name)` in `@usepico/settings-ui/api`, which makes that Feature.
+Owns: the Features `pico/settings-ui/settings` and `pico/settings-ui/plugins`, the tabs Settings and Plugins, whose marks show a dot where the close button is while the tab has unsaved changes; the UI hook `pico/settings-ui/controls`, which maps the name of a type to the Feature that draws its control; and `Control(name)` in `@usepico/settings-ui/api`, which makes that Feature.
 
 Rules for other plugins:
 

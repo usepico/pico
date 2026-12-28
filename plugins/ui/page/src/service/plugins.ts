@@ -27,6 +27,7 @@ import {
   type UiHook,
   UiPlugin,
 } from "@usepico/ui/client";
+import type { OwnMark, OwnTitle } from "../titles.ts";
 import { Connection } from "./connection.ts";
 import { leaseOn } from "./lease.ts";
 import { loadedFrom } from "./loaded.ts";
@@ -35,13 +36,6 @@ import { type Listed, type PluginCode, PluginSource } from "./plugin-source.ts";
 // What the window reads of a Feature a plugin lists in its tabs or sidebars. Feature.Any takes no
 // Feature whose props are required.
 export type OfferedFeature = Pick<Feature.Any, typeof Feature.TypeId | "props">;
-
-// A title of a loaded plugin, with all its stream needs.
-interface OwnTitle {
-  readonly key: string;
-  readonly menu: string | null;
-  readonly of: string | ((props: unknown) => Stream.Stream<string, unknown>);
-}
 
 export type Plugin =
   | {
@@ -55,6 +49,7 @@ export type Plugin =
       readonly openers: Stream.Stream<ReadonlyArray<UiPlugin.Opener>>;
       readonly sidebars: ReadonlyArray<OfferedFeature>;
       readonly titles: ReadonlyArray<OwnTitle>;
+      readonly marks: ReadonlyArray<OwnMark>;
       readonly hooks: ReadonlyArray<UiHook.Handler>;
       readonly stylesheet: string;
       // Keeps the plugin's layer open until the caller's scope closes; false once the plugin has
@@ -173,7 +168,7 @@ export class Plugins extends Context.Service<
             const { plugin, id } = code;
             const last = closing.get(plugin);
             if (last !== undefined) yield* Fiber.await(last);
-            const [context, replaces, openers, titles] = yield* Effect.flatMap(
+            const [context, replaces, openers, titles, marks] = yield* Effect.flatMap(
               Layer.buildWithScope(queriesOf(code, store), scope),
               (queries) => {
                 const built = (layer: Layer.Layer<never, never, UiPlugin.Services>) =>
@@ -184,13 +179,18 @@ export class Plugins extends Context.Service<
                   built(ui.replaces),
                   Effect.succeed(Stream.provideContext(ui.openers, own)),
                   Effect.succeed(
-                    ui.titles.map(({ key, menu, of }): OwnTitle => ({
+                    ui.titles.map(({ key, of }): OwnTitle => ({
                       key,
-                      menu,
                       of:
                         typeof of === "string"
                           ? of
                           : (props) => Stream.provideContext(of(props), own),
+                    })),
+                  ),
+                  Effect.succeed(
+                    ui.marks.map(({ key, of }): OwnMark => ({
+                      key,
+                      of: (props) => Stream.provideContext(of(props), own),
                     })),
                   ),
                 ]);
@@ -213,6 +213,7 @@ export class Plugins extends Context.Service<
               openers,
               sidebars: ui.sidebars,
               titles,
+              marks,
               hooks: ui.hooks,
               stylesheet: stylesheetOf(exports),
               hold: lease.hold,

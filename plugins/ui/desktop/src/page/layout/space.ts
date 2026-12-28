@@ -27,6 +27,12 @@ export interface Space {
   sidebarHidden: boolean;
 }
 
+export const firstFree = (titles: ReadonlyArray<string>) => {
+  let n = 1;
+  while (titles.includes(`Space ${n}`)) n += 1;
+  return `Space ${n}`;
+};
+
 export const tabComponent = "tab";
 
 export const tabOf = (panel: IDockviewPanel) => decodeTab(panel.params);

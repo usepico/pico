@@ -1266,3 +1266,55 @@ file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
 find = 'yield* Effect.forkScoped(followDrafts({ spaces: () => spaces, titles, roots, save }));'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = "shows the draft at its new id in the place it had, saves that layout, and leaves the other tabs as they are" }
+
+[[mutant]]
+id = "desktop window: the accessible name of a marked tab does not say unsaved changes"
+file = 'plugins/ui/desktop/src/page/layout/marks.ts'
+find = '`${label}, unsaved changes`'
+replace = 'label'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/marks.test.ts', title = "makes the accessible name of the tab say unsaved changes while its plugin says so, also after the title changes, and no longer once it says null, without writing the title or the layout" }
+
+[[mutant]]
+id = "desktop window: a tab is not marked"
+file = 'plugins/ui/desktop/src/page/layout/marks.ts'
+find = 'wrapper.toggleAttribute("data-unsaved", unsaved.has(id));'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/marks.test.ts', title = "makes the accessible name of the tab say unsaved changes while its plugin says so, also after the title changes, and no longer once it says null, without writing the title or the layout" }
+
+[[mutant]]
+id = "desktop window: a mark is not painted again after a change of the layout"
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = '''
+      marks.paintAll();
+'''
+replace = '''
+'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/marks.test.ts', title = "stays on a tab dropped on another Space, which dockview makes anew" }
+
+[[mutant]]
+id = "desktop window: a marked tab shows no dot"
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '.pico-docks .dv-tab[data-unsaved] .dv-default-tab-action::after { content: ""; width: 8px;'
+replace = '.pico-docks .dv-tab[data-unsaved] .dv-default-tab-action::after { content: none; width: 8px;'
+catcher = { test = 'plugins/ui/desktop/src/tab-marks.large.test.ts', harness = 'vitest-large', title = "is a dot in the place of the close button that leaves the name and the width of the tab where they are, gives way to the close button under the pointer, and is whole on a tab too narrow for its name" }
+
+[[mutant]]
+id = "desktop window: the dot stays under the pointer"
+file = 'plugins/ui/desktop/src/shell.ts'
+find = ':is(:hover, :focus-visible, :has(:focus-visible)) .dv-default-tab-action::after { display: none; }'
+replace = ':is(.never) .dv-default-tab-action::after { display: none; }'
+catcher = { test = 'plugins/ui/desktop/src/tab-marks.large.test.ts', harness = 'vitest-large', title = "is a dot in the place of the close button that leaves the name and the width of the tab where they are, gives way to the close button under the pointer, and is whole on a tab too narrow for its name" }
+
+[[mutant]]
+id = "desktop window: a new Space takes the first free number only when the last Space has the one before it"
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = 'while (titles.includes(`Space ${n}`)) n += 1;'
+replace = 'if (titles.includes(`Space ${n}`)) n += 1;'
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "keeps a tab's content as it is when the tab is dragged into another Panel, to a Panel's edge, onto another Space or onto the new-Space button" }
+
+[[mutant]]
+id = "desktop window: the dot of a tab that is not the active one stays hidden"
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '.dv-default-tab-action { opacity: 1; visibility: visible; }'
+replace = '.dv-default-tab-action { opacity: 1; }'
+catcher = { test = 'plugins/ui/desktop/src/tab-marks.large.test.ts', harness = 'vitest-large', title = "is a dot in the place of the close button that leaves the name and the width of the tab where they are, gives way to the close button under the pointer, and is whole on a tab too narrow for its name" }

@@ -5,7 +5,7 @@ import { Plugins, Settings, SettingsUi } from "@usepico/settings-ui/api";
 import settingsUi from "@usepico/settings-ui/ui";
 import {
   countKept,
-  followTitle,
+  followMark,
   leaveUnsaved,
   open,
   type Page,
@@ -22,7 +22,7 @@ describe("Settings and Plugins as two tabs", () => {
     expect(SettingsUi.features).toStrictEqual([Settings, Plugins]);
     expect(settingsUi.tabs).toStrictEqual([Settings, Plugins]);
     expect(settingsUi.sidebars).toStrictEqual([]);
-    expect(settingsUi.titles.map(({ key, menu }) => [key, menu])).toStrictEqual([
+    expect(settingsUi.titles.map(({ key, of }) => [key, of])).toStrictEqual([
       [Settings.key, "Settings"],
       [Plugins.key, "Plugins"],
     ]);
@@ -44,16 +44,11 @@ describe("Settings and Plugins as two tabs", () => {
   );
 
   it.effect(
-    "keep the changes made in both without waiting between, count their own, and mark their own title",
+    "keep the changes made in both without waiting between, count their own, and mark their own tab",
     () =>
       Effect.gen(function* () {
-        const { settings, plugins, titles } = yield* window(
-          picoDouble([retention], [models, fold]),
-        );
-        expect([titles.settings.now(), titles.plugins.now()]).toStrictEqual([
-          "Settings",
-          "Plugins",
-        ]);
+        const { settings, plugins, marks } = yield* window(picoDouble([retention], [models, fold]));
+        expect([marks.settings.now(), marks.plugins.now()]).toStrictEqual([null, null]);
         const input = settings.field(retention.key) as HTMLInputElement;
         input.value = "30";
         input.dispatchEvent(new (globalThis as never as { Event: typeof Event }).Event("input"));
@@ -67,10 +62,7 @@ describe("Settings and Plugins as two tabs", () => {
           "1 unsaved change",
           "1 unsaved change",
         ]);
-        expect([titles.settings.now(), titles.plugins.now()]).toStrictEqual([
-          "● Settings",
-          "● Plugins",
-        ]);
+        expect([marks.settings.now(), marks.plugins.now()]).toStrictEqual(["unsaved", "unsaved"]);
       }).pipe(Effect.scoped),
   );
 
@@ -79,26 +71,20 @@ describe("Settings and Plugins as two tabs", () => {
     () =>
       Effect.gen(function* () {
         const pico = picoDouble([retention], [models, fold]);
-        const { settings, plugins, titles } = yield* window(pico);
+        const { settings, plugins, marks } = yield* window(pico);
         yield* settings.type(settings.field(retention.key), "30");
         yield* plugins.toggle(switchOf(plugins, "pico/fold"));
 
         yield* settings.click(settings.field("bar:main"));
         expect(pico.state.saves).toStrictEqual([{ set: { [retention.key]: 30 }, reset: [] }]);
-        expect([titles.settings.now(), titles.plugins.now()]).toStrictEqual([
-          "Settings",
-          "● Plugins",
-        ]);
+        expect([marks.settings.now(), marks.plugins.now()]).toStrictEqual([null, "unsaved"]);
         expect(switchOf(plugins, "pico/fold")?.checked).toBe(false);
         expect(plugins.bar()).toBe("1 unsaved change");
 
         yield* settings.type(settings.field(retention.key), "45");
         yield* plugins.click(plugins.field("bar:main"));
         expect(pico.state.switchCalls).toStrictEqual([{ [fold.package]: false }]);
-        expect([titles.settings.now(), titles.plugins.now()]).toStrictEqual([
-          "● Settings",
-          "Plugins",
-        ]);
+        expect([marks.settings.now(), marks.plugins.now()]).toStrictEqual(["unsaved", null]);
         expect(value(settings, retention.key)).toBe("45");
         expect(settings.bar()).toBe("1 unsaved change");
       }).pipe(Effect.scoped),
@@ -108,29 +94,29 @@ describe("Settings and Plugins as two tabs", () => {
     "clear the mark by Discard, by Undo, and by a value typed back to the saved one, each in its own tab",
     () =>
       Effect.gen(function* () {
-        const { settings, plugins, titles } = yield* window(
+        const { settings, plugins, marks } = yield* window(
           picoDouble([retention, address], [models, fold]),
         );
         yield* plugins.toggle(switchOf(plugins, "pico/fold"));
         yield* settings.type(settings.field(retention.key), "30");
         yield* settings.type(settings.field(retention.key), "90");
-        expect(titles.settings.now()).toBe("Settings");
-        expect(titles.plugins.now()).toBe("● Plugins");
+        expect(marks.settings.now()).toBe(null);
+        expect(marks.plugins.now()).toBe("unsaved");
 
         yield* settings.type(settings.field(address.key), "wss://x");
-        expect(titles.settings.now()).toBe("● Settings");
+        expect(marks.settings.now()).toBe("unsaved");
         yield* settings.click(settings.byText("button", "Discard"));
-        expect(titles.settings.now()).toBe("Settings");
-        expect(titles.plugins.now()).toBe("● Plugins");
+        expect(marks.settings.now()).toBe(null);
+        expect(marks.plugins.now()).toBe("unsaved");
         expect(globalThis.document.activeElement).toBe(settings.one("[data-settings-ui]"));
 
         yield* settings.type(settings.field(address.key), "wss://x");
         yield* settings.click(settings.one('button[aria-label^="Undo"]'));
-        expect(titles.settings.now()).toBe("Settings");
-        expect(titles.plugins.now()).toBe("● Plugins");
+        expect(marks.settings.now()).toBe(null);
+        expect(marks.plugins.now()).toBe("unsaved");
 
         yield* plugins.click(plugins.byText("button", "Discard"));
-        expect(titles.plugins.now()).toBe("Plugins");
+        expect(marks.plugins.now()).toBe(null);
         expect(globalThis.document.activeElement).toBe(plugins.one("[data-settings-ui]"));
       }).pipe(Effect.scoped),
   );
@@ -144,12 +130,12 @@ describe("Settings and Plugins as two tabs", () => {
       const pico = picoDouble([retention], [models, fold]);
       const settings = yield* open(pico.layer, "settings");
       const plugins = yield* open(pico.layer, "plugins");
-      const titles = {
-        settings: yield* followTitle("settings"),
-        plugins: yield* followTitle("plugins"),
+      const marks = {
+        settings: yield* followMark("settings"),
+        plugins: yield* followMark("plugins"),
       };
-      expect(titles.settings.seen).toStrictEqual(["● Settings"]);
-      expect(titles.plugins.seen).toStrictEqual(["● Plugins"]);
+      expect(marks.settings.seen).toStrictEqual(["unsaved"]);
+      expect(marks.plugins.seen).toStrictEqual(["unsaved"]);
       yield* wait("1 second");
       expect(value(settings, retention.key)).toBe("7");
       expect(switchOf(plugins, "pico/fold")?.checked).toBe(false);
@@ -157,10 +143,7 @@ describe("Settings and Plugins as two tabs", () => {
         "1 unsaved change",
         "1 unsaved change",
       ]);
-      expect([titles.settings.now(), titles.plugins.now()]).toStrictEqual([
-        "● Settings",
-        "● Plugins",
-      ]);
+      expect([marks.settings.now(), marks.plugins.now()]).toStrictEqual(["unsaved", "unsaved"]);
     }).pipe(Effect.scoped),
   );
 
@@ -172,22 +155,19 @@ describe("Settings and Plugins as two tabs", () => {
       });
       const pico = picoDouble([retention], [models, fold]);
       pico.state.connected = false;
-      const { settings, plugins, titles } = yield* window(pico);
+      const { settings, plugins, marks } = yield* window(pico);
       expect([settings.bar(), plugins.bar()]).toStrictEqual([
         "pico is not connected. 1 unsaved change stays here.",
         "pico is not connected. 1 unsaved change stays here.",
       ]);
-      expect([titles.settings.now(), titles.plugins.now()]).toStrictEqual([
-        "● Settings",
-        "● Plugins",
-      ]);
+      expect([marks.settings.now(), marks.plugins.now()]).toStrictEqual(["unsaved", "unsaved"]);
       expect(settings.byText("button", "Review")).toBeUndefined();
       expect(plugins.byText("button", "Review")).toBeUndefined();
       yield* settings.click(settings.byText("button", "Discard"));
-      expect([settings.barState(), titles.settings.now(), titles.plugins.now()]).toStrictEqual([
+      expect([settings.barState(), marks.settings.now(), marks.plugins.now()]).toStrictEqual([
         "NotConnected",
-        "Settings",
-        "● Plugins",
+        null,
+        "unsaved",
       ]);
     }).pipe(Effect.scoped),
   );
@@ -202,11 +182,11 @@ describe("Settings and Plugins as two tabs", () => {
         yield* settings.type(settings.field(retention.key), "90");
       }).pipe(Effect.scoped);
       const again = yield* open(pico.layer);
-      const title = yield* followTitle("settings");
-      expect(title.seen).toStrictEqual(["Settings"]);
+      const mark = yield* followMark("settings");
+      expect(mark.seen).toStrictEqual([null]);
       yield* wait("1 second");
       expect(again.barState()).toBe("Clean");
-      expect(title.now()).toBe("Settings");
+      expect(mark.now()).toBe(null);
     }).pipe(Effect.scoped),
   );
 
@@ -260,10 +240,10 @@ describe("Settings and Plugins as two tabs", () => {
         leaveUnsaved({ chosen: { [fold.package]: false } });
         const pico = picoDouble([retention], [models, fold]);
         pico.state.unreadable = "line 3";
-        const { settings, plugins, titles } = yield* window(pico);
+        const { settings, plugins, marks } = yield* window(pico);
         expect(plugins.text()).toContain("pico cannot read pico.toml");
         expect(plugins.text()).toContain("line 3");
-        expect([plugins.barState(), titles.plugins.now()]).toStrictEqual(["Unsaved", "● Plugins"]);
+        expect([plugins.barState(), marks.plugins.now()]).toStrictEqual(["Unsaved", "unsaved"]);
         expect(settings.text()).not.toContain("pico cannot read pico.toml");
         yield* settings.type(settings.field(retention.key), "30");
         yield* settings.click(settings.field("bar:main"));
@@ -272,23 +252,23 @@ describe("Settings and Plugins as two tabs", () => {
   );
 
   it.effect(
-    "keep the count the window last measured, in the bar and in the title, while pico fails to list the settings",
+    "keep the count the window last measured, in the bar and in the mark, while pico fails to list the settings",
     () =>
       Effect.gen(function* () {
         leaveUnsaved({ drafts: { [retention.key]: { t: "text", text: "7" } } });
         const pico = picoDouble([retention], [models, fold]);
         pico.state.listAnswer = () => Effect.fail({ _tag: "Failed", message: "timed out" });
-        const { settings, titles } = yield* window(pico);
-        expect([settings.bar(), titles.settings.now()]).toStrictEqual([
+        const { settings, marks } = yield* window(pico);
+        expect([settings.bar(), marks.settings.now()]).toStrictEqual([
           "1 unsaved change",
-          "● Settings",
+          "unsaved",
         ]);
         expect(countKept("settings")).toBe(1);
         pico.state.listAnswer = undefined;
         yield* wait("2 seconds");
-        expect([settings.bar(), titles.settings.now()]).toStrictEqual([
+        expect([settings.bar(), marks.settings.now()]).toStrictEqual([
           "1 unsaved change",
-          "● Settings",
+          "unsaved",
         ]);
         expect(countKept("settings")).toBe(1);
       }).pipe(Effect.scoped),
@@ -315,12 +295,12 @@ describe("Settings and Plugins as two tabs", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("keep what each of two Settings tabs typed, and mark the title", () =>
+  it.effect("keep what each of two Settings tabs typed, and mark the tab", () =>
     Effect.gen(function* () {
       const pico = picoDouble([retention, address]);
       const first = yield* open(pico.layer);
       const second = yield* open(pico.layer);
-      const titles = [yield* followTitle("settings")];
+      const marks = [yield* followMark("settings")];
       yield* wait("1 second");
       yield* first.type(first.field(retention.key), "30");
       yield* second.type(second.field(address.key), "wss://x");
@@ -331,7 +311,7 @@ describe("Settings and Plugins as two tabs", () => {
         expect(value(page, address.key)).toBe("wss://x");
         expect(page.bar()).toBe("2 unsaved changes");
       }
-      expect(titles[0]?.now()).toBe("● Settings");
+      expect(marks[0]?.now()).toBe("unsaved");
     }).pipe(Effect.scoped),
   );
 

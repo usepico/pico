@@ -1994,27 +1994,9 @@ catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'comes from the
 [[mutant]]
 id = "ui page: a title does not name its Feature in the menus"
 file = 'plugins/ui/page/src/titles.ts'
-find = 'orElse(titleOf(ownerOf(plugins, feature), feature)?.menu ?? "", feature);'
-replace = 'feature;'
+find = 'return orElse(typeof of === "string" ? of : "", feature);'
+replace = 'return feature;'
 catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'comes from the plugin that owns the Feature alone, and a string names the Feature in the menus too' }
-
-[[mutant]]
-id = "ui page: a tab whose title stream gives nothing is called by the Feature's name, not its menu name"
-file = 'plugins/ui/page/src/titles.ts'
-find = 'const name = orElse(title?.menu ?? "", nameless(feature));'
-replace = 'const name = nameless(feature);'
-catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "names the Feature in the menus by its menu name whatever its stream says, and is that name on a tab whose stream gives nothing or fails" }
-
-[[mutant]]
-id = "ui page: the menu names of the titles of a loaded plugin are dropped"
-file = 'plugins/ui/page/src/service/plugins.ts'
-find = '''
-                      menu,
-'''
-replace = '''
-                      menu: null,
-'''
-catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "of a loaded plugin reads the window's services" }
 
 [[mutant]]
 id = "ui page: a tab waits for its title without a word"
@@ -2047,16 +2029,20 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = 
 [[mutant]]
 id = "ui page: a title gets no service of the window"
 file = 'plugins/ui/page/src/service/plugins.ts'
-find = 'Stream.provideContext(of(props), own)'
-replace = '(of(props) as Stream.Stream<string, unknown>)'
-catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "of a loaded plugin reads the window's services" }
+find = '''
+                          : (props) => Stream.provideContext(of(props), own),
+'''
+replace = '''
+                          : (props) => (of(props) as Stream.Stream<string, unknown>),
+'''
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "of a loaded plugin reads the window's services, in its titles and in its marks" }
 
 [[mutant]]
 id = "ui page: the titles of a loaded plugin are dropped"
 file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'ui.titles.map('
 replace = 'ui.titles.slice(ui.titles.length).map('
-catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "of a loaded plugin reads the window's services" }
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "of a loaded plugin reads the window's services, in its titles and in its marks" }
 
 [[mutant]]
 id = "page plugins: a window that connected to a pico which stopped before it answered shows no plugin"
@@ -2260,3 +2246,62 @@ file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'Effect.flatMap((offline) => (offline ? fromLast : Effect.void)),'
 replace = 'Effect.flatMap(() => fromLast),'
 catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "opened while pico/server is up, runs only the plugins its source lists now, never one it ran last" }
+
+[[mutant]]
+id = "ui page: a mark runs without the layer of its plugin held"
+file = 'plugins/ui/page/src/titles.ts'
+find = 'markRun(id, holding(owner, marks));'
+replace = 'markRun(id, Effect.scoped(marks));'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "runs while the layer of its plugin is held, and not once it has left" }
+
+[[mutant]]
+id = "ui page: a tab whose plugin gives no mark keeps the last one"
+file = 'plugins/ui/page/src/titles.ts'
+find = '''
+        markRun(id, Effect.void);
+        mark(id, null);
+'''
+replace = '''
+        markRun(id, Effect.void);
+'''
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "is the newest of the stream its plugin makes from the decoded props of each tab, and null for a tab whose plugin gives none or whose props it cannot decode" }
+
+[[mutant]]
+id = "ui page: a tab follows the mark of another Feature of its plugin"
+file = 'plugins/ui/page/src/titles.ts'
+find = 'owner?.marks.find((each) => each.key === `feature/${feature}`)?.of'
+replace = 'owner?.marks[0]?.of'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "is the newest of the stream its plugin makes from the decoded props of each tab, and null for a tab whose plugin gives none or whose props it cannot decode" }
+
+[[mutant]]
+id = "ui page: a mark whose stream fails stays"
+file = 'plugins/ui/page/src/titles.ts'
+find = 'Effect.sync(() => mark(id, null)),'
+replace = 'Effect.void,'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "stays when its stream ends, goes with a failure of its stream or of its plugin, and stops with its tab" }
+
+[[mutant]]
+id = "ui page: the mark of a closed tab keeps running"
+file = 'plugins/ui/page/src/titles.ts'
+find = '''
+            markRun(id, Effect.void);
+            mark(id, null);
+'''
+replace = '''
+            markRun(id, Effect.void);
+'''
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "stays when its stream ends, goes with a failure of its stream or of its plugin, and stops with its tab" }
+
+[[mutant]]
+id = "ui page: the marks of a loaded plugin are dropped"
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'ui.marks.map('
+replace = 'ui.marks.slice(0, 0).map('
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "of a loaded plugin reads the window's services, in its titles and in its marks" }
+
+[[mutant]]
+id = "ui page: the marks of a loaded plugin do not read the window's services"
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'of: (props) => Stream.provideContext(of(props), own),'
+replace = 'of: (props) => of(props),'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "of a loaded plugin reads the window's services, in its titles and in its marks" }

@@ -1,0 +1,163 @@
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { tempDir } from "@usepico/kernel/testing";
+import { BuiltApp, envWith, openApp } from "../test/electron.ts";
+import { openFromMenu, panel, panels, promise, settled, tabIn } from "../test/layout-window.ts";
+import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
+
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
+  excludeTestServices: true,
+  timeout: "3 minutes",
+})("the mark of the Settings and Plugins tabs of the desktop window", (it) => {
+  it.effect(
+    "is a dot in the place of the close button that leaves the name and the width of the tab where they are, gives way to the close button under the pointer, and is whole on a tab too narrow for its name",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith("");
+        yield* startDaemon(home);
+        const window = yield* openApp(yield* BuiltApp, {
+          userData: yield* tempDir,
+          args: ["--home", home.home],
+          env: envWith(yield* tempDir),
+        });
+        const { page } = window;
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* openFromMenu(window, 0, "Settings");
+        yield* openFromMenu(window, 0, "Plugins");
+        const settings = page.locator(".dv-tab").filter({ hasText: "Settings" });
+        const plugins = page.locator(".dv-tab").filter({ hasText: "Plugins" });
+        const geometry = () =>
+          settings.evaluate((tab) => {
+            const box = (each: Element | null) => each?.getBoundingClientRect();
+            const name = box(tab.querySelector(".dv-default-tab-content"));
+            const wrapper = box(tab);
+            return { nameLeft: name?.left, nameWidth: name?.width, tabWidth: wrapper?.width };
+          });
+        const dot = () =>
+          settings.evaluate((tab) => {
+            const action = tab.querySelector(".dv-default-tab-action");
+            if (action === null) return undefined;
+            const after = getComputedStyle(action, "::after");
+            const cross = action.querySelector(".dv-svg");
+            return {
+              dotShown: after.display !== "none" && after.content !== "none",
+              dotSize: [after.width, after.height],
+              dotColor: after.backgroundColor === getComputedStyle(tab).color,
+              crossShown: cross !== null && getComputedStyle(cross).display !== "none",
+              opacity: getComputedStyle(action).opacity,
+            };
+          });
+
+        yield* promise(() => page.mouse.move(600, 500));
+        const before = yield* promise(geometry);
+        expect(yield* promise(dot)).toMatchObject({ dotShown: false, opacity: "0" });
+
+        const field = page.locator('[data-field="pico/automation/retentionDays"]');
+        yield* settled(
+          promise(() => tabIn(window, 0, "Settings").click()),
+          () => true,
+        );
+        yield* promise(() => field.fill("45"));
+        const marked = tabIn(window, 0, "Settings, unsaved changes");
+        yield* promise(() => marked.waitFor());
+        yield* promise(() => page.mouse.move(600, 500));
+        yield* promise(() => page.waitForTimeout(400));
+        const after = yield* promise(geometry);
+        expect(after).toStrictEqual(before);
+        expect(yield* promise(dot)).toStrictEqual({
+          dotShown: true,
+          dotSize: ["8px", "8px"],
+          dotColor: true,
+          crossShown: false,
+          opacity: "1",
+        });
+        expect(yield* promise(() => plugins.getAttribute("aria-label"))).toBe("Plugins");
+        expect(
+          yield* promise(() => settings.locator(".dv-default-tab-content").textContent()),
+        ).toBe("Settings");
+
+        yield* promise(() => settings.hover());
+        expect(yield* promise(dot)).toMatchObject({ dotShown: false, crossShown: true });
+        yield* promise(() => page.mouse.move(600, 500));
+        yield* promise(() => plugins.click());
+        yield* promise(() => page.mouse.move(600, 500));
+        yield* promise(() => page.waitForTimeout(400));
+        expect(
+          yield* promise(() =>
+            settings.evaluate((tab) => {
+              const action = tab.querySelector(".dv-default-tab-action");
+              return action === null ? undefined : getComputedStyle(action).visibility;
+            }),
+          ),
+        ).toBe("visible");
+        expect(yield* promise(dot)).toMatchObject({ dotShown: true, crossShown: false });
+        expect(
+          yield* promise(() =>
+            plugins.evaluate((tab) => {
+              const action = tab.querySelector(".dv-default-tab-action");
+              return action === null ? undefined : getComputedStyle(action).opacity;
+            }),
+          ),
+        ).toBe("0");
+        yield* promise(() => settings.click());
+        yield* promise(() => panel(window, 0).getByRole("button", { name: "Open a tab" }).click());
+        const entries = yield* promise(() => page.getByRole("menuitem").allInnerTexts());
+        expect(entries).toEqual(expect.arrayContaining(["Settings", "Plugins"]));
+        yield* promise(() => page.keyboard.press("Escape"));
+        yield* promise(() => page.reload());
+        yield* promise(() => tabIn(window, 0, "Settings, unsaved changes").waitFor());
+        expect(
+          yield* promise(() => page.locator('[role="tab"][aria-label="Plugins"]').count()),
+        ).toBe(1);
+
+        yield* promise(() =>
+          settings.evaluate((tab) => {
+            tab.style.maxWidth = "60px";
+          }),
+        );
+        const narrow = yield* promise(() =>
+          settings.evaluate((tab) => {
+            const wrapper = tab.getBoundingClientRect();
+            const action = tab.querySelector(".dv-default-tab-action")?.getBoundingClientRect();
+            const name = tab.querySelector(".dv-default-tab-content");
+            return {
+              inside:
+                action !== undefined &&
+                action.left >= wrapper.left &&
+                action.right <= wrapper.right,
+              cut: name !== null && name.scrollWidth > name.clientWidth,
+            };
+          }),
+        );
+        expect(narrow).toStrictEqual({ inside: true, cut: true });
+        yield* promise(() =>
+          settings.evaluate((tab) => {
+            tab.style.maxWidth = "";
+          }),
+        );
+
+        yield* promise(() =>
+          page
+            .locator("[data-settings-ui]")
+            .first()
+            .click({ position: { x: 4, y: 200 } }),
+        );
+        yield* promise(() => page.keyboard.press("Meta+S"));
+        yield* promise(() => tabIn(window, 0, "Settings").waitFor());
+        expect(
+          yield* promise(() => page.getByRole("tab", { name: /unsaved changes/u }).count()),
+        ).toBe(0);
+
+        yield* promise(() => field.fill("46"));
+        yield* promise(() => marked.waitFor());
+        yield* promise(() => settings.hover());
+        yield* promise(() => settings.getByRole("button", { name: /^Close/u }).click());
+        yield* settled(
+          promise(() => page.getByRole("tab", { name: /^Settings/u }).count()),
+          (n) => n === 0,
+        );
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+});

@@ -326,11 +326,18 @@ replace = 'tabs: [Settings],'
 catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "are two Features the + menu offers by the names Settings and Plugins, in that order, and no sidebar" }
 
 [[mutant]]
-id = "settings-ui: the + menu shows the title of the Settings tab"
+id = "settings-ui: the title of the Settings tab carries the mark"
 file = 'plugins/settings-ui/src/ui.ts'
-find = 'menu: "Settings",'
-replace = 'menu: "● Settings",'
+find = 'UiPlugin.title(Settings, "Settings")'
+replace = 'UiPlugin.title(Settings, "● Settings")'
 catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "are two Features the + menu offers by the names Settings and Plugins, in that order, and no sidebar" }
+
+[[mutant]]
+id = "settings-ui: the Settings tab shows the mark of the Plugins tab"
+file = 'plugins/settings-ui/src/ui.ts'
+find = 'UiPlugin.mark(Settings, () => unsaved("settings")),'
+replace = 'UiPlugin.mark(Settings, () => unsaved("plugins")),'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "clear the mark of a tab by Save, and leave the other tab's change and mark alone" }
 
 [[mutant]]
 id = "settings-ui: Review does not name what else goes off"
@@ -752,14 +759,14 @@ catcher = { test = 'plugins/ui/desktop/src/settings-ui-touch.large.test.ts', har
 
 [[mutant]]
 id = "settings-ui: a tab with unsaved changes is not marked"
-file = 'plugins/settings-ui/src/ui/title.ts'
-find = 'marked ? `● ${name}` : name'
-replace = 'name'
-catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "keep the changes made in both without waiting between, count their own, and mark their own title" }
+file = 'plugins/settings-ui/src/ui/unsaved.ts'
+find = 'marked ? "unsaved" : null'
+replace = 'null'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "keep the changes made in both without waiting between, count their own, and mark their own tab" }
 
 [[mutant]]
 id = "settings-ui: the tab of Plugins is marked by the changes of Settings"
-file = 'plugins/settings-ui/src/ui/title.ts'
+file = 'plugins/settings-ui/src/ui/unsaved.ts'
 find = 'plugins: () => pluginsRecord.load().count'
 replace = 'plugins: () => settingsRecord.load().count'
 catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "clear the mark of a tab by Save, and leave the other tab's change and mark alone" }
@@ -804,14 +811,14 @@ id = "settings-ui: the count of the Settings tab is not kept for its title"
 file = 'plugins/settings-ui/src/ui/settings-page.ts'
 find = 'count: (model) => settingsShownOf(model, suppliedOf($.queries.controls)).changes,'
 replace = 'count: () => 0,'
-catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "keep the changes made in both without waiting between, count their own, and mark their own title" }
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "keep the changes made in both without waiting between, count their own, and mark their own tab" }
 
 [[mutant]]
 id = "settings-ui: the Plugins tab writes the record of the Settings tab"
 file = 'plugins/settings-ui/src/ui/plugins-page.ts'
 find = 'pluginsRecord.keep({ chosen: chosen ?? pluginsRecord.load().chosen, count }),'
 replace = 'settingsRecord.keep({ drafts: {}, count }),'
-catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "keep the changes made in both without waiting between, count their own, and mark their own title" }
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "keep the changes made in both without waiting between, count their own, and mark their own tab" }
 
 [[mutant]]
 id = "settings-ui: Discard in Settings focuses the search"
@@ -895,7 +902,7 @@ id = "settings-ui: the Settings page does not count again under controls that ar
 file = 'plugins/settings-ui/src/ui/settings-page.ts'
 find = 'Stream.make(Message.Recounted())'
 replace = 'Stream.empty'
-catcher = { test = 'plugins/settings-ui/src/controls.test.ts', title = "marks the title with the same count as the bar when the controls arrive after the rows" }
+catcher = { test = 'plugins/settings-ui/src/controls.test.ts', title = "gives the tab a mark of the same count as the bar when the controls arrive after the rows" }
 
 [[mutant]]
 id = "settings-ui: Save is enabled before the changes can be listed"

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import {
   countKept,
-  followTitle,
+  followMark,
   leaveUnsaved,
   open,
   picoDouble,
@@ -40,7 +40,7 @@ describe("two Settings tabs that count differently", () => {
     Effect.gen(function* () {
       const pico = picoDouble([retention, address], []);
       const first = yield* open(pico.layer, "settings");
-      const title = yield* followTitle("settings");
+      const mark = yield* followMark("settings");
       yield* wait("1 second");
       yield* first.type(first.field(retention.key), "30");
       yield* first.type(first.field(retention.key), "90");
@@ -48,7 +48,7 @@ describe("two Settings tabs that count differently", () => {
       yield* wait("5 seconds");
       const second = yield* open(pico.layer, "settings");
       yield* wait("2 seconds");
-      expect(title.now()).toBe("Settings");
+      expect(mark.now()).toBe(null);
       for (const page of [first, second]) expect(page.bar()).not.toContain("unsaved change");
       expect(countKept("settings")).toBe(0);
     }).pipe(Effect.scoped),
@@ -120,10 +120,10 @@ describe("two Settings tabs that count differently", () => {
       const pico = picoDouble([retention], []);
       pico.state.listAnswer = () => Effect.fail({ _tag: "Failed", message: "timed out" });
       const page = yield* open(pico.layer, "settings");
-      const title = yield* followTitle("settings");
+      const mark = yield* followMark("settings");
       yield* wait("1 second");
       yield* page.click(page.byText("button", "Discard"));
-      expect([page.barState(), title.now()]).toStrictEqual(["Clean", "Settings"]);
+      expect([page.barState(), mark.now()]).toStrictEqual(["Clean", null]);
       expect(countKept("settings")).toBeUndefined();
     }).pipe(Effect.scoped),
   );

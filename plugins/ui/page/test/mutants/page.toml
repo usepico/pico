@@ -767,14 +767,7 @@ id = 'page entries: a deleted session the database kept shows when it is opened 
 file = 'plugins/ui/page/src/service/entries/entries.ts'
 find = 'return unremoved.has(session) ? copy.deleted : Effect.void;'
 replace = 'return Effect.void;'
-catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'to remove a deleted session shows it as deleted all the same, also when it is opened again while pico/server is away, and removes it on the next connection, after which its id can be used again' }
-
-[[mutant]]
-id = 'page entries: a session whose rows were removed at last stays deleted when its id is used again'
-file = 'plugins/ui/page/src/service/entries/entries.ts'
-find = 'unremoved.delete(session);'
-replace = ''
-catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'to remove a deleted session shows it as deleted all the same, also when it is opened again while pico/server is away, and removes it on the next connection, after which its id can be used again' }
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'to remove a deleted session shows it as deleted all the same, also when it is opened again while pico/server is away, and removes it on the next connection' }
 
 [[mutant]]
 id = 'page entries: entries of another kind come as the newest of this one'
@@ -1183,21 +1176,21 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 
 [[mutant]]
 id = 'page drafts: a message on its way still shows as sending after a restart'
-file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+file = 'plugins/ui/page/src/service/drafts/left-behind.ts'
 find = 'message.state._tag === "Sending" ? DraftMessageState.Interrupted() : message.state'
 replace = 'message.state'
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'hold a message on its way when the window closed as interrupted, under its id' }
 
 [[mutant]]
 id = 'page drafts: an image without bytes comes back after a restart'
-file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+file = 'plugins/ui/page/src/service/drafts/left-behind.ts'
 find = 'images.filter(({ id }) => stored.includes(id))'
 replace = 'images'
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'lose an image whose bytes the last window had not stored, and a message with nothing else' }
 
 [[mutant]]
 id = 'page drafts: a message with nothing left comes back after a restart'
-file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+file = 'plugins/ui/page/src/service/drafts/left-behind.ts'
 find = 'text !== "" || images.length > 0'
 replace = 'images !== undefined || text !== ""'
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'lose an image whose bytes the last window had not stored, and a message with nothing else' }
@@ -1302,7 +1295,7 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 
 [[mutant]]
 id = "page drafts: a change moves the draft it answers to another session"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
-find = 'const draft = { ...to(before), session };'
+find = 'const draft = { ...to(before), session: before.session };'
 replace = 'const draft = to(before);'
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "stays with its session, also when it answers the draft of another" }
 
@@ -1354,23 +1347,23 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 
 id = "page drafts: a page that goes loses the images it had read"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-[...texts(), ...readImages()]'''
+[...texts(true), ...readImages(true)]'''
 replace = '''
-texts()'''
+texts(true)'''
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "hands an image it could not store to the page that goes, though nothing changed" }
 
 [[mutant]]
 id = "page drafts: an image holds up the texts of a page that goes"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-[...texts(), ...readImages()]'''
+[...texts(true), ...readImages(true)]'''
 replace = '''
-[...readImages(), ...texts()]'''
+[...readImages(true), ...texts(true)]'''
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "that waits for a busy database is handed to the page that goes, the texts of all sessions ahead of any image, and does no harm once it was stored" }
 
 [[mutant]]
 id = "page drafts: an image is read only once the database is free"
-file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+file = 'plugins/ui/page/src/service/drafts/left-behind.ts'
 find = 'Effect.promise(() => file.arrayBuffer())'
 replace = 'Effect.andThen(Effect.ignore(table.all), Effect.promise(() => file.arrayBuffer()))'
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "that waits for a busy database is handed to the page that goes, the texts of all sessions ahead of any image, and does no harm once it was stored" }
@@ -1405,8 +1398,8 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/deleted.test.ts', title =
 [[mutant]]
 id = "page drafts: a plugin can forget drafts"
 file = 'plugins/ui/page/src/service/drafts/drafts.ts'
-find = '["forget", "started", "written"]'
-replace = '["started", "written"]'
+find = '["forget", "head", "started", "written"]'
+replace = '["head", "started", "written"]'
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "is all a plugin can make: it cannot forget a session's draft" }
 
 [[mutant]]
@@ -1632,8 +1625,8 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/written.test.ts', title =
 [[mutant]]
 id = "page drafts: a plugin can wait for the drafts"
 file = 'plugins/ui/page/src/service/drafts/drafts.ts'
-find = '["forget", "started", "written"]'
-replace = '["forget", "started"]'
+find = '["forget", "head", "started", "written"]'
+replace = '["forget", "head", "started"]'
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "is all a plugin can make: it cannot forget a session's draft" }
 
 [[mutant]]
@@ -1654,9 +1647,9 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "
 id = "page drafts: the model chosen last is forgotten with the window"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-statement: table.saveModel(chosen.model),'''
+statements: [table.saveModel(chosen.model)],'''
 replace = '''
-statement: table.forget([]),'''
+statements: [table.forget([])],'''
 catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "starts with the model last chosen on this device for this pico, in this window or the last, and is there from the start, also in the next window" }
 
 [[mutant]]
@@ -1696,15 +1689,15 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "
 [[mutant]]
 id = "page entries: a session that has only a draft is asked for"
 file = 'plugins/ui/page/src/service/entries/entries.ts'
-find = 'Effect.andThen(drafts.started(session), RcMap.get(copies, session))'
-replace = 'RcMap.get(copies, session)'
+find = 'drafts.started(session),'
+replace = 'Effect.void,'
 catcher = { test = 'plugins/ui/page/src/service/entries/unstarted.test.ts', title = "the entries of a session that has only a draft wait, while it is discarded too, and come to every reader that was there once pico has the session" }
 
 [[mutant]]
 id = "page entries: a session whose draft was discarded is asked for"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-(held.get(session)?.draft.start ?? null) === null'''
+(held.get(resolve(session))?.draft.start ?? null) === null'''
 replace = '''
 draftOf(session).start === null'''
 catcher = { test = 'plugins/ui/page/src/service/entries/unstarted.test.ts', title = "the entries of a session that has only a draft wait, while it is discarded too, and come to every reader that was there once pico has the session" }
@@ -1773,9 +1766,9 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/written.test.ts', title =
 id = "page drafts: a page that goes loses the model chosen last"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-[...texts(), ...readImages()]'''
+[...texts(true), ...readImages(true)]'''
 replace = '''
-[...texts().filter(({ key }) => key !== unwrittenModel), ...readImages()]'''
+[...texts(true).filter(({ key }) => key !== unwrittenModel), ...readImages(true)]'''
 catcher = { test = 'plugins/ui/page/src/service/drafts/written.test.ts', title = "tries again to store the model chosen last, which the page that reloads hands over too while the database is busy" }
 
 [[mutant]]
@@ -2128,6 +2121,120 @@ file = 'plugins/ui/page/src/menu.ts'
 find = 'if (row.checked === true) item.append(icon("check"));'
 replace = 'if (row.checked === false) item.append(icon("check"));'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 'draws the check of the sidebar shown as an icon after its name, and no check on the others' }
+
+[[mutant]]
+id = "page drafts: the move of a stored draft changes no row"
+file = 'plugins/ui/page/src/service/drafts/device-drafts.ts'
+find = 'WHERE pico = ${pico} AND session = ${from}'
+replace = 'WHERE pico = ${pico} AND session = ${from} AND 0'
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "is held by the new id alone with its text, start and images, stored in the device database, and answers to the old id" }
+
+[[mutant]]
+id = "page drafts: the images of a moved draft stay under its old id"
+file = 'plugins/ui/page/src/service/drafts/migrations/0001-drafts.ts'
+find = '''
+  UPDATE device_draft_images SET session = new.session
+  WHERE pico = old.pico AND session = old.session AND old.session <> new.session;
+'''
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "is held by the new id alone with its text, start and images, stored in the device database, and answers to the old id" }
+
+[[mutant]]
+id = "page drafts: an image not read yet is stored under the old id of a moved draft"
+file = 'plugins/ui/page/src/service/drafts/draft-move.ts'
+find = 'files.set(id, { ...image, session: to })'
+replace = 'files.set(id, image)'
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "stores an image attached while the move waits for the database under the new id" }
+
+[[mutant]]
+id = "page tab: a tab follows its draft to the id it had"
+file = 'plugins/ui/page/src/tab.ts'
+find = '''
+  value === from
+    ? to
+'''
+replace = '''
+  value === from
+    ? from
+'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = "shows the draft at its new id in the place it had, saves that layout, and leaves the other tabs as they are" }
+
+[[mutant]]
+id = "page drafts: a second move of a draft gives it another id"
+file = 'plugins/ui/page/src/service/drafts/draft-move.ts'
+find = 'held.get(from)?.discarded !== false'
+replace = 'false'
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "is held by the new id alone with its text, start and images, stored in the device database, and answers to the old id" }
+
+[[mutant]]
+id = "page drafts: a move the device could not store changes the draft in memory"
+file = 'plugins/ui/page/src/service/drafts/draft-move.ts'
+find = 'if (!stored) return from;'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "stays where it was, in memory and on the device, when the device cannot store the move" }
+
+[[mutant]]
+id = "page drafts: a draft that moved twice knows only its last old id"
+file = 'plugins/ui/page/src/service/drafts/draft-move.ts'
+find = 'const earlier = [...(before.draft.earlier ?? []), from];'
+replace = 'const earlier = [from];'
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "keeps every id it had, so each of them reaches the draft after two moves and a restart" }
+
+[[mutant]]
+id = "page drafts: an image attached with the old id of a moved draft is stored under it"
+file = 'plugins/ui/src/drafts.ts'
+find = 'attach: (session, files) => Effect.suspend(() => drafts.attach(resolve(session), files)),'
+replace = 'attach: (session, files) => Effect.suspend(() => drafts.attach(session, files)),'
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "stores an image attached with the old id after the move under the new one" }
+
+[[mutant]]
+id = "page drafts: a draft is discarded by its new id only"
+file = 'plugins/ui/src/drafts.ts'
+find = 'discard: (session) => Effect.suspend(() => drafts.discard(resolve(session))),'
+replace = 'discard: (session) => Effect.suspend(() => drafts.discard(session)),'
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "is discarded and restored by the old id as by the new one" }
+
+[[mutant]]
+id = "page drafts: a draft is restored by its new id only"
+file = 'plugins/ui/src/drafts.ts'
+find = 'restore: (session) => Effect.suspend(() => drafts.restore(resolve(session))),'
+replace = 'restore: (session) => Effect.suspend(() => drafts.restore(session)),'
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "is discarded and restored by the old id as by the new one" }
+
+[[mutant]]
+id = "page drafts: the moves of a draft before the window started are told to no one"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'PubSub.publishUnsafe(moves, { from, to: draft.session });'
+replace = 'void from;'
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "keeps every id it had, so each of them reaches the draft after two moves and a restart" }
+
+[[mutant]]
+id = "page drafts: a reader that is busy loses a move"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'PubSub.unbounded<Move>({ replay: Number.POSITIVE_INFINITY })'
+replace = 'PubSub.sliding<Move>({ capacity: 1, replay: Number.POSITIVE_INFINITY })'
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "tells each move to a reader that is busy meanwhile, once and in order" }
+
+[[mutant]]
+id = "page drafts: a page that goes while a draft moves hands over nothing for the new id"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'table.move(session, draft), '
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "keeps the newest text, the message and every image, under the new id alone, when the page goes before the database ran the move, with a letter typed and an image attached while the move is under way" }
+
+[[mutant]]
+id = "page drafts: a page that goes while a draft moves does not store the newest state under the new id"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = ', table.save({ draft, discarded: false })]'
+replace = ']'
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "keeps the newest text, the message and every image, under the new id alone, when the page goes after it ran the move and before the window switched, with a letter typed and an image attached while the move is under way" }
+
+[[mutant]]
+id = "page drafts: an image attached while a draft moves is handed over under the old id"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'const session = move?.to ?? asked;'
+replace = 'const session = asked;'
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "keeps the newest text, the message and every image, under the new id alone, when the page goes before the database ran the move, with a letter typed and an image attached while the move is under way" }
 
 [[mutant]]
 id = "page plugins: a window that starts online runs the plugins its source ran last first"

@@ -8,6 +8,10 @@ export default Effect.gen(function* () {
   cwd TEXT NOT NULL,
   created_at INTEGER NOT NULL
 ) STRICT`;
+  yield* sql`CREATE TABLE deleted_sessions (
+  id TEXT PRIMARY KEY,
+  deleted_at INTEGER NOT NULL
+) STRICT, WITHOUT ROWID`;
   yield* sql`CREATE TABLE entries (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,

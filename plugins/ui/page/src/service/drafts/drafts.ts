@@ -7,5 +7,7 @@ import { DraftStore } from "./draft-store.ts";
 // Entries waits for one that starts.
 export const DraftsLive = Layer.effect(
   Drafts,
-  DraftStore.useSync((store) => Drafts.of(Struct.omit(store, ["forget", "started", "written"]))),
+  DraftStore.useSync((store) =>
+    Drafts.of(Struct.omit(store, ["forget", "head", "started", "written"])),
+  ),
 );

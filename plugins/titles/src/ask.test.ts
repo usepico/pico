@@ -7,18 +7,20 @@ import { warningsInto } from "@usepico/kernel/testing";
 import { LoopApi } from "@usepico/loop/api";
 import { fable, nextRequest, reply, text } from "@usepico/models/testing";
 import { transcript } from "@usepico/transcript";
-import { TranscriptApi } from "@usepico/transcript/api";
+import { type Seq, TranscriptApi } from "@usepico/transcript/api";
 import { remove, subscribed } from "../test/lists.ts";
 import {
   asTitles,
   client,
   completionsOf,
+  lastSeq,
   made,
   onActionCall,
   run,
   S1,
   S2,
   S3,
+  rewind,
   scriptedModels,
   settle,
   storedTitles,
@@ -274,32 +276,25 @@ describe("titles written by a model", () => {
   });
 
   describe("while the model answers", () => {
-    it.effect(
-      "a delete does not wait for it, and a session made again under the id gets nothing from it",
-      () =>
-        Effect.gen(function* () {
-          const models = yield* scriptedModels;
-          yield* asTitles(
-            models,
-            Effect.gen(function* () {
-              yield* made(S1);
-              yield* made(S2);
-              yield* client(S1, "Why does login time out?");
-              yield* run(S1, ["The pool is full"]);
-              const request = yield* nextRequest(models);
-              yield* remove(S1);
-              yield* made(S1);
-              yield* client(S1, "Rename the report");
-              yield* reply(request, text("Login timeouts"));
-              yield* settle;
-              expect(yield* storedTitles(S1)).toStrictEqual([]);
-              expect(yield* storedTitles(S2)).toStrictEqual([]);
-              yield* run(S1, ["Renamed"]);
-              const second = yield* nextRequest(models);
-              expect(asked(second)).toContain("Rename the report");
-            }),
-          );
-        }).pipe(Effect.scoped),
+    it.effect("a delete does not wait for it, and its late answer is stored nowhere", () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        yield* asTitles(
+          models,
+          Effect.gen(function* () {
+            yield* made(S1);
+            yield* made(S2);
+            yield* client(S1, "Why does login time out?");
+            yield* run(S1, ["The pool is full"]);
+            const request = yield* nextRequest(models);
+            yield* remove(S1);
+            yield* reply(request, text("Login timeouts"));
+            yield* settle;
+            expect(yield* storedTitles(S1)).toStrictEqual([]);
+            expect(yield* storedTitles(S2)).toStrictEqual([]);
+          }),
+        );
+      }).pipe(Effect.scoped),
     );
 
     it.effect("a session deleted meanwhile ends the try without an entry or a log line", () =>
@@ -468,7 +463,50 @@ describe("titles written by a model", () => {
       }).pipe(Effect.scoped),
     );
 
-    it.effect("stores nothing in a session made again under the id", () =>
+    it.effect("stores nothing when the first input is rewound just before the write", () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        let armed = false;
+        let first: Seq | undefined;
+        yield* asTitles(
+          models,
+          Effect.gen(function* () {
+            yield* made(S1);
+            yield* client(S1, "Why does login time out?");
+            first = yield* lastSeq(S1);
+            yield* run(S1, ["The pool is full"]);
+            const request = yield* nextRequest(models);
+            armed = true;
+            yield* reply(request, text("Login timeouts"));
+            yield* settle;
+            expect(yield* storedTitles(S1)).toStrictEqual([]);
+            // The rewound input is the one the title came from, so the next exchange gets its own.
+            yield* client(S1, "Why is the pool full?");
+            yield* run(S1, ["Too many open connections"]);
+            const next = yield* nextRequest(models);
+            expect(asked(next)).toContain("Why is the pool full?");
+          }),
+          {
+            more: () =>
+              onActionCall((value) =>
+                armed &&
+                value.call.by === "pico/titles" &&
+                value.call.action === TranscriptApi.actions.write.name
+                  ? Effect.suspend(() => {
+                      armed = false;
+                      return Effect.as(
+                        first === undefined ? Effect.void : rewind(S1, first),
+                        value,
+                      );
+                    })
+                  : Effect.succeed(value),
+              ),
+          },
+        );
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("stores nothing in a session deleted just before the write", () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         let armed = false;
@@ -493,10 +531,7 @@ describe("titles written by a model", () => {
                   ? Effect.suspend(() => {
                       armed = false;
                       return Effect.as(
-                        Effect.andThen(
-                          Actions.call(TranscriptApi.actions.delete, { session: S1 }),
-                          Actions.call(TranscriptApi.actions.create, { id: S1, cwd: "/tmp/w" }),
-                        ),
+                        Actions.call(TranscriptApi.actions.delete, { session: S1 }),
                         value,
                       );
                     })

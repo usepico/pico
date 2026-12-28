@@ -5,7 +5,7 @@ import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import { Actions } from "@usepico/kernel-api";
-import { Seq, TranscriptApi } from "@usepico/transcript/api";
+import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { asChat, dataDir, S1, S2, S9, written } from "../test/chat.ts";
 
 const { create, follow } = TranscriptApi.actions;
@@ -72,8 +72,9 @@ describe("follow", () => {
             Array.from({ length: 20 }, (_, round) => round),
             (round) =>
               Effect.gen(function* () {
-                const session = round % 2 === 0 ? S1 : S2;
-                yield* Actions.call(remove, { session });
+                const session = SessionId.make(
+                  `01KDVDNA006WS0A7AS7VS1T${String(round).padStart(3, "0")}`,
+                );
                 yield* Actions.call(create, { id: session, cwd: "/tmp/w" });
                 const midway = yield* Deferred.make<void>();
                 const writing = yield* Effect.forkChild(
@@ -138,38 +139,6 @@ describe("follow", () => {
           before: [1, 2],
           after: [],
         });
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "ends without an entry of a session created later with the same id, when the delete and the create both land before it reads again",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* dataDir;
-        const seen = yield* asChat(
-          dir,
-          Effect.gen(function* () {
-            yield* created;
-            for (const n of [1, 2, 3]) yield* sent(S1, n);
-            const entries = yield* Actions.subscribe(follow, { session: S1 });
-            // A subscription queues one item, so follow reads no page past entry 3 until entry 2 is taken.
-            const replaced = Effect.all([
-              Actions.call(remove, { session: S1 }),
-              Actions.call(create, { id: S1, cwd: "/tmp/w" }),
-              written(S1, [{ kind: "input", data: "replacement" }]),
-            ]);
-            return yield* Stream.runCollect(
-              entries.pipe(
-                Stream.tap(({ data }) => (data === 1 ? replaced : Effect.void)),
-                Stream.takeUntil(({ data }) => data === "replacement"),
-                Stream.map(({ data }) => data),
-              ),
-            );
-          }),
-        );
-        expect(seen[0]).toBe(1);
-        expect(seen).toStrictEqual([1, 2, 3].slice(0, seen.length));
-        expect(seen).not.toContain("replacement");
       }).pipe(Effect.scoped),
   );
 });

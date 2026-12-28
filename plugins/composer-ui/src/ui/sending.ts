@@ -1,9 +1,17 @@
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { type InputId, LoopApi } from "@usepico/loop/api";
 import type { SessionId } from "@usepico/transcript/api";
-import { Daemon, type Draft, type DraftImage, type DraftMessage, Drafts } from "@usepico/ui/client";
+import {
+  Daemon,
+  type Draft,
+  type DraftImage,
+  type DraftMessage,
+  Drafts,
+  headOf,
+} from "@usepico/ui/client";
 import { notAttached } from "./attaching.ts";
 import { type FailedSend, failedSend, failedText } from "./draft.ts";
 import type { makeStart } from "./starting.ts";
@@ -11,7 +19,8 @@ import type { makeUpload } from "./uploads.ts";
 
 // Whether every message the user sent before this one has its answer.
 const isNext = (session: SessionId, id: InputId) => (drafts: ReadonlyArray<Draft>) => {
-  const messages = drafts.find((draft) => draft.session === session)?.messages ?? [];
+  const head = headOf(drafts, session);
+  const messages = drafts.find((draft) => draft.session === head)?.messages ?? [];
   return messages
     .slice(
       0,
@@ -20,8 +29,11 @@ const isNext = (session: SessionId, id: InputId) => (drafts: ReadonlyArray<Draft
     .every(({ state }) => state._tag !== "Sending");
 };
 
-const isStarted = (session: SessionId) => (drafts: ReadonlyArray<Draft>) =>
-  !drafts.some((draft) => draft.session === session && draft.start !== null);
+// The id the draft of session has once pico has its session, which the draft's moves may change.
+const startedAs = (session: SessionId) => (drafts: ReadonlyArray<Draft>) => {
+  const head = headOf(drafts, session);
+  return drafts.some((draft) => draft.session === head && draft.start !== null) ? [] : [head];
+};
 
 export const makeSend = (
   upload: Effect.Success<typeof makeUpload>,
@@ -57,23 +69,28 @@ export const makeSend = (
     ): Effect.Effect<void, FailedSend> =>
       Effect.gen(function* () {
         const adding = yield* drafts.all.pipe(
-          Stream.filter(isStarted(session)),
+          Stream.flatMap((all) => Stream.fromIterable(startedAs(session)(all))),
           Stream.runHead,
-          Effect.andThen(referencesOf(session, images)),
+          Effect.flatMap((head) =>
+            referencesOf(
+              Option.getOrElse(head, () => session),
+              images,
+            ),
+          ),
           Effect.forkChild({ startImmediately: true }),
         );
         yield* drafts.all.pipe(Stream.filter(isNext(session, id)), Stream.runHead);
-        yield* start(session);
+        const started = yield* start(session, true);
         const references = yield* Fiber.join(adding);
         const sent = yield* daemon
           .call(LoopApi.actions.send, {
-            session,
+            session: started,
             id,
             text,
             ...(references.length > 0 && { images: references }),
           })
           .pipe(Effect.mapError(failedSend));
         if (sent._tag === "NoSession")
-          return yield* Effect.fail({ reason: `no session ${session}`, refused: [] });
+          return yield* Effect.fail({ reason: `no session ${started}`, refused: [] });
       });
   });

@@ -13,7 +13,7 @@ import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as Html from "effect/ui/html/Html";
 import * as TodoUi from "@acme/todo/ui";
-import { Daemon, type ShownTabs, UiPlugin } from "@usepico/ui/client";
+import { Daemon, type Drafts, type ShownTabs, UiPlugin } from "@usepico/ui/client";
 import { memoryDrafts, noEntries, memoryTabs } from "@usepico/ui/testing";
 import { LayoutStore } from "@usepico/ui-desktop/front-end";
 import { showLayout } from "@usepico/ui-desktop/layout";
@@ -111,6 +111,7 @@ const greeting = Effect.map(Layer.build(Greeting.toLayer(Hello)), (context): Plu
 // the caller's context, carrying out the requests offered to the returned requests.
 export const showWith = (
   lists: (plugins: ReadonlyArray<Plugin>) => Stream.Stream<ReadonlyArray<Plugin>>,
+  drafts: Layer.Layer<Drafts> = memoryDrafts(),
 ) =>
   Effect.gen(function* () {
     const requests = yield* Queue.unbounded<OpenRequest>();
@@ -131,6 +132,7 @@ export const showWith = (
           plugins: lists(plugins),
         }),
       ),
+      Effect.provide(drafts),
       Scope.provide(scope),
     );
     return { container, requests, plugins, tabs, told, close: Scope.close(scope, Exit.void) };

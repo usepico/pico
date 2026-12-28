@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { titleIn } from "@usepico/titles/api";
 import type { SessionId } from "@usepico/transcript/api";
-import { type DraftTitle, draftTitle, Drafts, Entries } from "@usepico/ui/client";
+import { type DraftTitle, draftTitle, Drafts, Entries, headOf } from "@usepico/ui/client";
 import { type Page, pageOf } from "./page.ts";
 
 type Read =
@@ -42,7 +42,10 @@ export const conversationTitle = ({ session }: { readonly session: SessionId }) 
         Stream.mapAccum(
           (): DraftTitle => ({ title: null, sending: null }),
           (last, [read, all, discarded]) => {
-            const draft = draftTitle(all.find((each) => each.session === session) ?? nothing, last);
+            const draft = draftTitle(
+              all.find((each) => each.session === headOf(all, session)) ?? nothing,
+              last,
+            );
             const title = titleNow(read, pageOf(session, all, discarded), draft.title);
             return [draft, title === undefined ? [] : [title]] as const;
           },

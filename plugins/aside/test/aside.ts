@@ -246,7 +246,7 @@ const isAsideRead = Schema.is(
 const awaitHold = (hold: Hold) =>
   Effect.andThen(Deferred.succeed(hold.started, undefined), Deferred.await(hold.text));
 
-export const create = (session = S1) =>
+const create = (session = S1) =>
   Actions.call(LoopApi.actions.create, { id: session, cwd: "/tmp/w", model: fable });
 
 export const render = (session = S1) =>

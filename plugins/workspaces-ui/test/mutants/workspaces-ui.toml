@@ -466,21 +466,21 @@ id = "workspaces-ui: a session keeps the title of its draft for as long as the w
 file = 'plugins/workspaces-ui/src/tree.ts'
 find = 'sending !== null && !isOver(id)'
 replace = 'sending !== null'
-catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'lends its name to its session until that has a title or is deleted, so a later session with the same id gets none of it' }
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'lends its name to its session until that has a title or is deleted' }
 
 [[mutant]]
 id = "workspaces-ui: the title of a draft outlives the title of its session"
 file = 'plugins/workspaces-ui/src/tree.ts'
 find = ': title !== null;'
 replace = ': false;'
-catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'lends its name to its session until that has a title or is deleted, so a later session with the same id gets none of it' }
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'lends its name to its session until that has a title or is deleted' }
 
 [[mutant]]
 id = "workspaces-ui: the title of a draft outlives its session"
 file = 'plugins/workspaces-ui/src/tree.ts'
 find = 'gone.has(id) || titleIn(before.lists, id) !== undefined'
 replace = 'gone.has(id)'
-catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'lends its name to its session until that has a title or is deleted, so a later session with the same id gets none of it' }
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'lends its name to its session until that has a title or is deleted' }
 
 [[mutant]]
 id = 'workspaces-ui: a failure of the titles other than a missing action is answered with the sessions'
@@ -497,15 +497,17 @@ replace = 'title: null'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'lists every session that is not a child, each as Session' }
 
 [[mutant]]
-id = 'workspaces-ui: a message sent while no plugin gives titles keeps its name when its session is made again'
-file = 'plugins/workspaces-ui/src/ui.ts'
-find = 'sessions.map(({ id }) => ({ session: id, title: "Session" }))'
-replace = 'sessions.map(({ id }) => ({ session: id, title: null }))'
-catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'gives a session that was made again under the id of a deleted one no name of the message sent first, while no plugin gives titles' }
-
-[[mutant]]
 id = 'workspaces-ui: the sessions that stand in for the titles do not ask for the titles again at each list'
 file = 'plugins/workspaces-ui/src/ui.ts'
 find = 'named.pipe(orWhenMissing(() => Stream.succeed(asSession(sessions))))'
 replace = 'Stream.succeed(asSession(sessions))'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'returns to the titles at the next connection while the tree alone holds the query, and goes back to Session when they are missing again' }
+
+[[mutant]]
+id = "workspaces-ui: the row of the id a draft moved from stays"
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = '''
+      !drafts.some(({ earlier }) => earlier?.includes(node.id)) &&
+'''
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one row, with its title, before, while and after it moves to another id" }

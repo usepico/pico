@@ -741,14 +741,12 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title
 id = "mobile app: the plugins hear of no pages"
 file = 'plugins/ui/mobile/src/page/phone.ts'
 find = '''
-                requests,
-                tabs,
-              ),
+                  requests,
+                  tabs,
 '''
 replace = '''
-                requests,
-                Effect.runSync(shownTabs),
-              ),
+                  requests,
+                  Effect.runSync(shownTabs),
 '''
 catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "tells the plugins it runs which pages it has" }
 
@@ -792,6 +790,13 @@ file = 'plugins/ui/mobile/src/page/stack/pages.ts'
 find = 'titles.set(id, title);'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = 'a new session on the phone starts from the tree or the menu, is typed and sent on a page of its own, which takes no focus by itself, and an empty one goes with Back' }
+
+[[mutant]]
+id = "mobile app: a page of a draft that moved keeps the old id"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'stack = [first, ...rest];'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/moved-draft.test.ts', title = "shows a page of a draft that moved to another id at its new id, in its place, and saves the stack so" }
 
 [[mutant]]
 id = "phone update: a page that is shown is fetched again"

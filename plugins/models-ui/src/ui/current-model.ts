@@ -8,7 +8,7 @@ import * as Query from "effect/ui/Query";
 import { SessionModel } from "@usepico/loop/api";
 import { ModelRef } from "@usepico/models/api";
 import { SessionId } from "@usepico/transcript/api";
-import { Drafts, Entries } from "@usepico/ui/client";
+import { Drafts, Entries, headOf } from "@usepico/ui/client";
 import { ModelName } from "../ready-models.ts";
 
 // model is null for a draft whose model the user has not chosen yet.
@@ -43,7 +43,9 @@ export const currentModel = CurrentModel.toLayer(
     const drafts = yield* Drafts;
     return ({ session }: { readonly session: SessionId }) =>
       drafts.all.pipe(
-        Stream.map((all) => all.find((draft) => draft.session === session)?.start ?? null),
+        Stream.map(
+          (all) => all.find((draft) => draft.session === headOf(all, session))?.start ?? null,
+        ),
         Stream.map((start) => (start === null ? null : { model: start.model })),
         Stream.changesWith((a, b) => Equal.equals(a, b)),
         Stream.switchMap((chosen): Stream.Stream<Current | null, never, ModelName | Query.Cache> =>

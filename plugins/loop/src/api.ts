@@ -76,9 +76,9 @@ export const LoopApi = Plugin.api("pico/loop", {
   actions: {
     create: Action.define({
       description:
-        "Create a session with an id you choose, its working directory, and the model its runs call, which pico/loop/set-model can change. A model pico/models/check refuses fails the call with check's message and creates nothing. Answers Exists when a session has this id already; that session keeps its model.",
+        "Create a session with an id you choose, its working directory, and the model its runs call, which pico/loop/set-model can change. A model pico/models/check refuses fails the call with check's message and creates nothing. Answers Exists when a session has this id already; that session keeps its model. Answers Deleted, writing nothing, when a session with this id was deleted: a deleted session's id is never a session again.",
       input: Schema.Struct({ id: SessionId, cwd: Schema.String, model: ModelRef }),
-      output: Schema.Union([Created, Exists]),
+      output: Schema.Union([Created, Exists, Deleted]),
     }),
     send: Action.define({
       description:

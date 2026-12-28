@@ -20,6 +20,7 @@ export { tempDir } from "@usepico/kernel/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
+export const S3 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TT");
 
 export const add = (session: SessionId, data: Uint8Array) =>
   Actions.call(ImagesApi.actions.add, { session, data });

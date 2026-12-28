@@ -20,3 +20,38 @@ export const focusOpened = (content: HTMLElement) =>
       Effect.asVoid,
     );
   });
+
+// What a tab's content had the focus on, to give it back once a tab that shows other props builds its
+// content again: the element by its label, or else the one that asks for the focus, with its selection.
+export const focusIn = (content: HTMLElement) => {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !content.contains(active)) return undefined;
+  const label = active.getAttribute("aria-label");
+  const selection: [number | null, number | null] | undefined =
+    active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement
+      ? [active.selectionStart, active.selectionEnd]
+      : undefined;
+  return {
+    find: (inside: HTMLElement) =>
+      inside.querySelector<HTMLElement>(
+        label === null ? "[data-autofocus]" : `[aria-label=${JSON.stringify(label)}]`,
+      ),
+    selection,
+  };
+};
+
+export const refocus = (content: HTMLElement, had: NonNullable<ReturnType<typeof focusIn>>) =>
+  Effect.sync(() => {
+    const field = had.find(content);
+    field?.focus();
+    if (
+      had.selection !== undefined &&
+      (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)
+    )
+      field.setSelectionRange(...had.selection);
+    return field !== null && document.activeElement === field;
+  }).pipe(
+    Effect.repeat({ until: (done) => done, schedule: Schedule.spaced("20 millis") }),
+    Effect.timeoutOption("2 seconds"),
+    Effect.asVoid,
+  );

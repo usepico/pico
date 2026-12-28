@@ -38,11 +38,14 @@ export const picoWith = (given: ReadonlyArray<Draft>) =>
     const calls: Array<string> = [];
     const archived = new Set<WorkspaceId>();
     const refused = new Set<string>();
+    const deleted = new Set<string>();
+    let listing = true;
     const latches = new Map<string, Latch.Latch>();
     let cut: string | undefined;
     const done = (name: string, input: Input) => {
       switch (name) {
         case "open": {
+          if (deleted.has(input.session)) return Effect.succeed({ _tag: "SessionDeleted" });
           const before = sessions.get(input.session);
           if (before === undefined && archived.has(input.workspace))
             return Effect.succeed({ _tag: "WorkspaceArchived" });
@@ -55,6 +58,7 @@ export const picoWith = (given: ReadonlyArray<Draft>) =>
           return Effect.succeed({ _tag: "Opened", cwd: `/tmp/${input.session}` });
         }
         case "create": {
+          if (deleted.has(input.id)) return Effect.succeed({ _tag: "Deleted" });
           const session = sessions.get(input.id);
           if (session === undefined) return Effect.die("created before it was opened");
           if (refused.has(input.model.model))
@@ -62,7 +66,9 @@ export const picoWith = (given: ReadonlyArray<Draft>) =>
           if (session.model !== undefined) return Effect.succeed({ _tag: "Exists" });
           session.model = input.model;
           return Effect.as(
-            SubscriptionRef.update(listed, (all) => [...all, { id: input.id }]),
+            listing
+              ? SubscriptionRef.update(listed, (all) => [...all, { id: input.id }])
+              : Effect.void,
             { _tag: "Created" },
           );
         }
@@ -90,14 +96,35 @@ export const picoWith = (given: ReadonlyArray<Draft>) =>
         })) as never,
       subscribe: (() => SubscriptionRef.changes(listed)) as never,
     });
-    const context = yield* Layer.build(memoryDrafts(given));
+    const memory = yield* Layer.build(memoryDrafts(given));
+    let noRoom = false;
+    // Drafts of a device that cannot store a move while noRoom holds.
+    const own = Context.get(memory, Drafts);
+    const context = Context.make(
+      Drafts,
+      Drafts.of({
+        ...own,
+        move: (from, to) => (noRoom ? Effect.succeed(from) : own.move(from, to)),
+      }),
+    );
     return {
       ...double,
       sessions,
       calls,
       archived,
       refused,
-      drafts: Context.get(context, Drafts),
+      // Stops pico/transcript/sessions from telling of the sessions made from now on, as a window that
+      // is cut off from pico does not hear of them.
+      unlist: Effect.sync(() => void (listing = false)),
+      // The device cannot store a draft's move while on.
+      noRoom: (on: boolean) => Effect.sync(() => void (noRoom = on)),
+      // Deletes the session in pico, as a second window can, so pico answers its id as deleted from then on.
+      remove: (session: SessionId) =>
+        Effect.sync(() => {
+          sessions.delete(session);
+          deleted.add(session);
+        }),
+      drafts: own,
       window: yield* openWindow({ ...double, daemon }, undefined, Layer.succeedContext(context)),
       // The next call of the action reaches pico, and its answer is lost.
       cutAfter: (name: string) => Effect.sync(() => void (cut = name)),

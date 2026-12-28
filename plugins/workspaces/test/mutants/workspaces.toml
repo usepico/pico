@@ -433,8 +433,8 @@ catcher = { test = 'plugins/sessions/src/workspaces.test.ts', title = "is in the
 [[mutant]]
 id = "workspaces: a deleted session stays in its workspace"
 file = 'plugins/workspaces/src/index.ts'
-find = '(deleted) => Effect.as(store.leave(deleted.session), deleted),'
-replace = '(deleted) => Effect.succeed(deleted),'
+find = 'store.leave(deleted.session),'
+replace = 'Effect.void,'
 catcher = { test = 'plugins/workspaces/src/deleted.test.ts', title = "leaves its workspace, so of answers null, and its cwd stays on disk; other sessions stay" }
 
 [[mutant]]
@@ -573,3 +573,34 @@ file = 'plugins/workspaces/src/index.ts'
 find = '...(action === "list" ? { resume: WorkspacesApi.actions.list.name } : {}),'
 replace = '...(action === "list" ? {} : { resume: WorkspacesApi.actions.list.name }),'
 catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are one workspaces group of deferred tools for create, list and patch with tools = true, and none by default or with tools = false' }
+
+[[mutant]]
+id = "workspaces: open puts a deleted session in a workspace"
+file = 'plugins/workspaces/src/index.ts'
+find = 'if (yield* Actions.call(TranscriptApi.actions["was-deleted"], { session }))'
+replace = 'if (false)'
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = "answers SessionDeleted for the id of a deleted session, putting it in no workspace and making no folder" }
+
+[[mutant]]
+id = "workspaces: open leaves the row of a session deleted while it joins"
+file = 'plugins/workspaces/src/index.ts'
+find = 'if (deleting.has(session)) return yield* refused;'
+replace = ''
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = "answers SessionDeleted, and leaves no row, for a session whose delete has run the workspaces' hook and not yet pico/transcript's" }
+
+[[mutant]]
+id = "workspaces: open cannot answer SessionDeleted"
+file = 'plugins/workspaces/src/api.ts'
+find = '''
+        SessionInOtherWorkspace,
+        SessionDeleted,
+'''
+replace = '        SessionInOtherWorkspace,'
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = "answers SessionDeleted for the id of a deleted session, putting it in no workspace and making no folder" }
+
+[[mutant]]
+id = "workspaces: open leaves the row of a session pico/transcript deleted"
+file = 'plugins/workspaces/src/index.ts'
+find = '                return yield* refused;'
+replace = '                return { _tag: "SessionDeleted" } as const;'
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = "takes the row of a deleted session away when it answers SessionDeleted, as one that pico/transcript deleted without the hook leaves" }

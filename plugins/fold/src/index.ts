@@ -40,11 +40,15 @@ export const fold = Plugin.define(FoldApi, {
     Effect.gen(function* () {
       const store = yield* openStore(yield* Paths.data);
       yield* Hooks.on(KernelApi.hooks.started, () => forgetDeleted(store), { stage: "extend" });
+      // A write after the deleted hook ran and before pico/transcript deleted the session would keep its
+      // text until the next start.
+      const deleting = new Set<SessionId>();
       const add = (session: SessionId, version: NewVersion) =>
         Effect.gen(function* () {
           const { last } = yield* Actions.call(TranscriptApi.actions.read, { session, limit: 1 });
-          if (last === null) return yield* ActionFailed.failed(`no session has the id ${session}`);
           const at = yield* Clock.currentTimeMillis;
+          if (last === null || deleting.has(session))
+            return yield* ActionFailed.failed(`no session has the id ${session}`);
           return { version: yield* store.add(session, last, at, version) };
         });
       yield* Hooks.on(
@@ -99,7 +103,14 @@ export const fold = Plugin.define(FoldApi, {
       );
       yield* Hooks.on(
         LoopApi.hooks.deleted,
-        (deleted) => Effect.as(store.drop(deleted.session), deleted),
+        (deleted) =>
+          Effect.as(
+            Effect.andThen(
+              Effect.sync(() => deleting.add(deleted.session)),
+              store.drop(deleted.session),
+            ),
+            deleted,
+          ),
         { stage: "extend" },
       );
       return {
@@ -118,14 +129,11 @@ export const fold = Plugin.define(FoldApi, {
           run: ({ session, version }) =>
             Effect.gen(function* () {
               const found = yield* store.at(version);
-              const first =
+              const live =
                 found === undefined
-                  ? undefined
-                  : (yield* Actions.call(TranscriptApi.actions.read, {
-                      session: found.session,
-                      limit: 1,
-                    })).entries[0];
-              if (found === undefined || found.anchor < (first?.seq ?? Number.POSITIVE_INFINITY))
+                  ? null
+                  : yield* Actions.call(TranscriptApi.actions.session, { session: found.session });
+              if (found === undefined || live === null)
                 return yield* ActionFailed.failed(`no ledger version ${version}`);
               if (found.invalidated === 1)
                 return yield* ActionFailed.failed(

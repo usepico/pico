@@ -57,8 +57,14 @@ export const SessionDraft = UiAtom.family(
   { name: "SessionDraft" },
 );
 
+// A draft moved to another id keeps its refusals under the new one, which a tab that still has the old
+// one reads through the draft it shows.
 export const SessionRefusals = UiAtom.family(
-  Atom.family((session: SessionId) => Atom.make((get) => get(refusals).get(session) ?? noRefusals)),
+  Atom.family((session: SessionId) =>
+    Atom.make(
+      (get) => get(refusals).get(get(shown).get(session)?.session ?? session) ?? noRefusals,
+    ),
+  ),
   { name: "SessionRefusals" },
 );
 
@@ -76,18 +82,20 @@ export const drafts = ChangeDraft.toLayer(
     const scope = yield* Effect.scope;
     yield* Effect.forkScoped(startListed(start));
 
-    const show = (changed: ReadonlyArray<Draft>) =>
+    // Each draft by the id a tab asks for it with, which is not its own id while a tab still has the id the
+    // draft had before it moved.
+    const show = (changed: ReadonlyArray<readonly [SessionId, Draft]>) =>
       registry.update(shown, (before) => {
         const next = new Map(before);
-        for (const draft of changed)
-          if (isEmpty(draft)) next.delete(draft.session);
-          else next.set(draft.session, draft);
+        for (const [key, draft] of changed)
+          if (isEmpty(draft)) next.delete(key);
+          else next.set(key, draft);
         return next;
       });
     const follow = (all: ReadonlyArray<Draft>) =>
       Effect.forEach(
         new Set([...registry.get(shown).keys(), ...all.map(({ session }) => session)]),
-        held.of,
+        (key) => Effect.map(held.of(key), (draft) => [key, draft] as const),
       ).pipe(Effect.map(show), inOneTask);
     // The first composer shows only once this is done, so nobody types into a field without its text.
     yield* held.all.pipe(Stream.take(1), Stream.runForEach(follow));
@@ -96,18 +104,24 @@ export const drafts = ChangeDraft.toLayer(
     const take = <A>(session: SessionId, f: (draft: Draft) => readonly [A, Draft]) =>
       Effect.gen(function* () {
         const [taken, next] = f(yield* held.of(session));
-        show([yield* held.update(session, () => next)]);
+        const draft = yield* held.update(session, () => next);
+        show([
+          [session, draft],
+          [draft.session, draft],
+        ]);
         return taken;
       }).pipe(inOneTask);
     const update = (session: SessionId, f: (draft: Draft) => Draft) =>
       take(session, (draft) => [undefined, f(draft)]);
 
     const refuse = (
-      session: SessionId,
+      given: SessionId,
       f: (before: ReadonlyArray<string>) => ReadonlyArray<string>,
     ) =>
-      Effect.sync(() =>
-        registry.update(refusals, (all) => new Map(all).set(session, f(all.get(session) ?? []))),
+      Effect.flatMap(held.of(given), ({ session }) =>
+        Effect.sync(() =>
+          registry.update(refusals, (all) => new Map(all).set(session, f(all.get(session) ?? []))),
+        ),
       );
 
     const add = (session: SessionId, image: DraftImage) =>
@@ -154,7 +168,7 @@ export const drafts = ChangeDraft.toLayer(
           Effect.gen(function* () {
             yield* refuse(session, () => files.filter((file) => !isImage(file)).map(notAnImage));
             const images = yield* held.attach(session, files.filter(isImage)).pipe(
-              Effect.tap(() => Effect.map(held.of(session), (draft) => show([draft]))),
+              Effect.tap(() => Effect.map(held.of(session), (draft) => show([[session, draft]]))),
               inOneTask,
             );
             // pico keeps the images of an id that never becomes a session for ever.

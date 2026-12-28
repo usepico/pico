@@ -1,22 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import { Actions, Decision, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { tempDir } from "@usepico/kernel/testing";
 import { LoopApi } from "@usepico/loop/api";
 import { FoldApi } from "@usepico/fold/api";
 import { Sqlite } from "@usepico/sqlite";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
-import {
-  create,
-  noticeIn,
-  read,
-  render,
-  S1,
-  S2,
-  search,
-  withLedger,
-  write,
-} from "../test/ledger.ts";
+import { create, read, render, S1, S2, search, withLedger, write } from "../test/ledger.ts";
 
 const S3 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TV");
 
@@ -141,11 +133,11 @@ describe("a deleted session", () => {
               yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
               const deleted = yield* Actions.call(LoopApi.actions.delete, { session: S1 });
               const read1 = yield* Effect.result(Actions.call(read, { session: S1, ...gone }));
-              yield* create(S1);
-              yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
-              const again = yield* Actions.call(LoopApi.actions.delete, { session: S1 });
+              yield* create(S3);
+              yield* Actions.call(LoopApi.actions.archive, { session: S3, archived: true });
+              const empty = yield* Actions.call(LoopApi.actions.delete, { session: S3 });
               return {
-                deleted: [deleted._tag, again._tag],
+                deleted: [deleted._tag, empty._tag],
                 gone: read1._tag === "Failure" ? read1.failure.message : "read",
                 kept: yield* Actions.call(read, { session: S2, ...kept }),
               };
@@ -294,8 +286,8 @@ const writesBeforeList = Plugin.define(Plugin.api("acme/before-list", {}), {
     }),
 });
 
-// Writes a version of S1 that a request of S1 shows, then deletes S1 while pico/fold is off, and creates it again when recreate.
-const deletedWhileOff = (dir: string, recreate = false) =>
+// Writes a version of S1 that a request of S1 shows, then deletes S1 while pico/fold is off.
+const deletedWhileOff = (dir: string) =>
   Effect.gen(function* () {
     const written = yield* withLedger(
       () =>
@@ -316,7 +308,6 @@ const deletedWhileOff = (dir: string, recreate = false) =>
         Effect.gen(function* () {
           yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
           yield* Actions.call(LoopApi.actions.delete, { session: S1 });
-          if (recreate) yield* create(S1);
         }),
       { dir, fold: false },
     );
@@ -334,37 +325,21 @@ describe("a version of a session deleted while pico/fold was off", () => {
       const dir = yield* tempDir;
       const written = yield* deletedWhileOff(dir);
       const value = yield* withLedger(
-        () => failureOf(Actions.call(read, { session: S1, ...written })),
+        () =>
+          Effect.gen(function* () {
+            yield* create(S2);
+            return [
+              yield* failureOf(Actions.call(read, { session: S1, ...written })),
+              yield* failureOf(Actions.call(read, { session: S2, ...written })),
+            ];
+          }),
         { dir, plugins: [["no-list", listBlocked]] },
       );
       expect({ value, sessions: yield* sessionsIn(dir) }).toStrictEqual({
-        value: "no ledger version 1",
+        value: ["no ledger version 1", "no ledger version 1"],
         sessions: [S1],
       });
     }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "reads as not found in a session created since under the same id, which shows no notice of it",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const written = yield* deletedWhileOff(dir, true);
-        const value = yield* withLedger(
-          () =>
-            Effect.gen(function* () {
-              return {
-                read: yield* failureOf(Actions.call(read, { session: S1, ...written })),
-                notice: noticeIn((yield* render(S1)).messages),
-              };
-            }),
-          { dir },
-        );
-        expect(value).toStrictEqual({
-          read: "no ledger version 1",
-          notice: undefined,
-        });
-      }).pipe(Effect.scoped),
   );
 });
 
@@ -382,34 +357,6 @@ describe("ledger_search, for a session deleted while pico/fold was off", () => {
         indexed: [],
       });
     }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "finds only the versions of a session created since under the same id, and counts only those",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        yield* deletedWhileOff(dir, true);
-        const value = yield* withLedger(
-          () =>
-            Effect.gen(function* () {
-              const before = yield* found(S1, "abc");
-              yield* Actions.call(write, {
-                session: S1,
-                key: "status/daemon",
-                summary: "daemon on abc again",
-              });
-              yield* render(S1);
-              return { before, after: yield* found(S1, "abc") };
-            }),
-          { dir, plugins: [["no-list", listBlocked]] },
-        );
-        expect({ ...value, indexed: yield* indexedIn(dir) }).toStrictEqual({
-          before: { total: 0, hits: [] },
-          after: { total: 1, hits: [{ version: 2, session: S1 }] },
-          indexed: [2],
-        });
-      }).pipe(Effect.scoped),
   );
 });
 
@@ -433,6 +380,105 @@ describe("the start-up sweep", () => {
           plugins: [["before-list", writesBeforeList]],
         });
         expect(yield* sessionsIn(dir)).toStrictEqual([S1, S3]);
+      }).pipe(Effect.scoped),
+  );
+});
+
+// After pico/fold's deleted handler and before pico/transcript deletes the session, writes a ledger version
+// of the session and keeps pico/fold's answer.
+const answers: Array<string> = [];
+const writesInDelete = Plugin.define(Plugin.api("acme/write-in-delete", {}), {
+  requires: [FoldApi, LoopApi],
+  setup: () =>
+    Hooks.on(
+      LoopApi.hooks.deleted,
+      (deleted) =>
+        Effect.map(
+          Effect.result(
+            Actions.call(FoldApi.actions.write, {
+              session: deleted.session,
+              key: "status/late",
+              summary: "late text",
+            }),
+          ),
+          (result) => {
+            answers.push(result._tag === "Failure" ? result.failure.message : "written");
+            return deleted;
+          },
+        ),
+      { stage: "filter" },
+    ),
+});
+
+describe("a write made while its session is being deleted", () => {
+  it.effect("is refused, so its text is not kept until the next start", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      yield* withLedger(
+        () =>
+          Effect.gen(function* () {
+            yield* create(S1);
+            yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
+            yield* Actions.call(LoopApi.actions.delete, { session: S1 });
+          }),
+        { dir, plugins: [["write-in-delete", writesInDelete]] },
+      );
+      expect(answers).toStrictEqual([`no session has the id ${S1}`]);
+      expect(yield* sessionsIn(dir)).toStrictEqual([]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is refused when it passed its check of the session before the delete began and its read of the transcript ends after the deleted handler ran, so its text is not kept",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const held = {
+          on: false,
+          gate: Deferred.makeUnsafe<void>(),
+          entered: Deferred.makeUnsafe<void>(),
+        };
+        const holdingRead = Plugin.define(Plugin.api("acme/hold-read", {}), {
+          setup: () =>
+            Hooks.on(
+              KernelApi.hooks["action-call"],
+              (value) =>
+                Effect.gen(function* () {
+                  const { action, by } = value.call;
+                  if (held.on && by === "pico/fold" && action === TranscriptApi.actions.read.name) {
+                    held.on = false;
+                    yield* Deferred.succeed(held.entered, undefined);
+                    yield* Deferred.await(held.gate);
+                  }
+                  if (action === TranscriptApi.actions.delete.name) {
+                    yield* Deferred.succeed(held.gate, undefined);
+                    yield* Effect.repeat(Effect.yieldNow, { times: 200 });
+                  }
+                  return value;
+                }),
+              { stage: "init" },
+            ),
+        });
+        const message = yield* withLedger(
+          () =>
+            Effect.gen(function* () {
+              yield* create(S1);
+              held.on = true;
+              const writing = yield* Effect.forkChild(
+                Effect.result(
+                  Actions.call(write, { session: S1, key: "status/late", summary: "late text" }),
+                ),
+              );
+              yield* Deferred.await(held.entered);
+              yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
+              yield* Actions.call(LoopApi.actions.delete, { session: S1 });
+              const result = yield* Fiber.join(writing);
+              return result._tag === "Failure" ? result.failure.message : "written";
+            }),
+          { dir, plugins: [["hold-read", holdingRead]] },
+        );
+        expect(message).toBe(`no session has the id ${S1}`);
+        expect(yield* sessionsIn(dir)).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );
 });

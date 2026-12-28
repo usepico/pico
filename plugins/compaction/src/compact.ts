@@ -64,12 +64,7 @@ const dropReason = (marks: ReadonlyArray<Entry>, through: Seq): DropReason | und
 
 const dropped = (reason: DropReason) => ({ _tag: "Dropped", reason }) as const;
 
-// A session created again after a delete keeps its id; seqs are global, so its first seq differs.
-const originOf = (session: SessionId) =>
-  Effect.map(read({ session, limit: 1 }), ({ entries }) => entries[0]?.seq);
-
 interface Start {
-  readonly origin: Seq | undefined;
   // The session's last seq before the render.
   readonly last: Seq | null;
 }
@@ -82,7 +77,6 @@ const write = (session: SessionId, start: Start, compaction: Compaction) =>
       const { marks, last } = yield* marksIn(session, start.last);
       const reason = dropReason(marks, compaction.upTo);
       if (reason !== undefined) return dropped(reason);
-      if ((yield* originOf(session)) !== start.origin) return dropped("Deleted");
       const written = yield* Actions.call(TranscriptApi.actions.write, {
         session,
         entries: [{ kind: compactionKind, data: compaction }],
@@ -119,7 +113,6 @@ const covered = (session: SessionId, through: Seq) =>
 
 export const compactSession = (session: SessionId) =>
   Effect.gen(function* () {
-    const origin = yield* originOf(session);
     const { last: started } = yield* read({ session, order: "desc", limit: 1 });
     const rendered = yield* Actions.call(LoopApi.actions.render, { session });
     if ("_tag" in rendered) return rendered;
@@ -130,5 +123,5 @@ export const compactSession = (session: SessionId) =>
     if (yield* covered(session, rendered.through)) return { _tag: "Empty" } as const;
     const summary = yield* summarize(session, rendered);
     if (typeof summary !== "string") return dropped("Deleted");
-    return yield* write(session, { origin, last: started }, { upTo: rendered.through, summary });
+    return yield* write(session, { last: started }, { upTo: rendered.through, summary });
   });

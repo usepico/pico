@@ -107,6 +107,31 @@ describe("a draft in the session tree", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("is one row, with its title, before, while and after it moves to another id", () =>
+    Effect.gen(function* () {
+      const { element, drafts } = yield* tree;
+      yield* drafts.begin(s2, site.id);
+      yield* drafts.update(s2, withMessage("Sending"));
+      yield* shows(element, [
+        ["demo", own],
+        ["site", "hello Sending"],
+      ]);
+      const rows = new Set<ReturnType<typeof treeOf>>();
+      const observer = new dom.MutationObserver(() => {
+        rows.add(treeOf(element));
+      });
+      observer.observe(element as never, { subtree: true, childList: true, characterData: true });
+      yield* drafts.move(s2, s3);
+      yield* idle;
+      observer.disconnect();
+      yield* shows(element, [
+        ["demo", own],
+        ["site", "hello Sending"],
+      ]);
+      for (const seen of rows) expect(seen[1]).toStrictEqual(["site", "hello Sending"]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("has its whole name and the id of its session in the tooltip", () =>
     Effect.gen(function* () {
       const { element, drafts } = yield* tree;
@@ -293,61 +318,34 @@ describe("a draft in the session tree", () => {
     30_000,
   );
 
-  it.effect(
-    "lends its name to its session until that has a title or is deleted, so a later session with the same id gets none of it",
-    () =>
-      Effect.gen(function* () {
-        const { element, drafts, set } = yield* tree;
-        // s2 stays in the lists without a title while s3 has its turn, to show a row of its own.
-        const before = (session: SessionId) =>
-          session === s3 ? [{ session: s2, title: null }] : [];
-        const rows = (session: SessionId, last: string) => [
-          "demo",
-          own,
-          ...before(session).map(() => "New session"),
-          last,
-        ];
-        const listed = (session: SessionId, title: string | null) =>
-          set.titles([titled(s1), ...before(session), { session, title }]);
-        yield* set.members(demo.id, [s1, s2, s3]);
-        for (const id of [s2, s3]) {
-          yield* drafts.begin(id, demo.id);
-          yield* drafts.update(id, withMessage("Sending"));
-          yield* idle;
-          yield* drafts.update(id, (draft) => ({ ...draft, start: null, messages: [] }));
-          yield* listed(id, null);
-          yield* shows(element, [rows(id, "hello"), ["site"]]);
-          if (id === s2) yield* listed(id, "hello");
-          else yield* set.titles([titled(s1), ...before(id)]);
-          yield* idle;
-          yield* listed(id, null);
-          yield* shows(element, [rows(id, "New session"), ["site"]]);
-        }
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "gives a session that was made again under the id of a deleted one no name of the message sent first, while no plugin gives titles",
-    () =>
-      Effect.gen(function* () {
-        const { element, drafts, set } = yield* tree;
-        yield* set.titlesFailure({ _tag: "Failed", message: "no titles", invalid: true });
-        yield* set.members(demo.id, [s1]);
-        yield* set.sessions([s1]);
-        yield* drafts.begin(s2, demo.id);
-        yield* drafts.update(s2, withMessage("Sending"));
+  it.effect("lends its name to its session until that has a title or is deleted", () =>
+    Effect.gen(function* () {
+      const { element, drafts, set } = yield* tree;
+      // s2 stays in the lists without a title while s3 has its turn, to show a row of its own.
+      const before = (session: SessionId) => (session === s3 ? [{ session: s2, title: null }] : []);
+      const rows = (session: SessionId, last: string) => [
+        "demo",
+        own,
+        ...before(session).map(() => "New session"),
+        last,
+      ];
+      const listed = (session: SessionId, title: string | null) =>
+        set.titles([titled(s1), ...before(session), { session, title }]);
+      yield* set.members(demo.id, [s1, s2, s3]);
+      for (const id of [s2, s3]) {
+        yield* drafts.begin(id, demo.id);
+        yield* drafts.update(id, withMessage("Sending"));
         yield* idle;
-        yield* drafts.update(s2, (draft) => ({ ...draft, start: null, messages: [] }));
-        yield* set.members(demo.id, [s1, s2]);
-        yield* set.sessions([s1, s2]);
-        yield* shows(element, [["demo", "Session", "Session"], ["site"]]);
-        yield* set.members(demo.id, [s1]);
-        yield* set.sessions([s1]);
-        yield* shows(element, [["demo", "Session"], ["site"]]);
-        yield* set.members(demo.id, [s1, s2]);
-        yield* set.sessions([s1, s2]);
-        yield* shows(element, [["demo", "Session", "Session"], ["site"]]);
-      }).pipe(Effect.scoped),
+        yield* drafts.update(id, (draft) => ({ ...draft, start: null, messages: [] }));
+        yield* listed(id, null);
+        yield* shows(element, [rows(id, "hello"), ["site"]]);
+        if (id === s2) yield* listed(id, "hello");
+        else yield* set.titles([titled(s1), ...before(id)]);
+        yield* idle;
+        yield* listed(id, null);
+        yield* shows(element, [rows(id, "New session"), ["site"]]);
+      }
+    }).pipe(Effect.scoped),
   );
 
   it.effect(

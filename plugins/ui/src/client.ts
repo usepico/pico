@@ -1,5 +1,6 @@
 export { Daemon, type DaemonFailed } from "./daemon.ts";
 export {
+  atHead,
   Draft,
   type DraftImage,
   DraftImageId,
@@ -9,8 +10,10 @@ export {
   type DraftStart,
   type DraftTitle,
   draftTitle,
+  headOf,
   isBlank,
   isSending,
+  type Move,
 } from "./drafts.ts";
 export { Entries, EntriesFailed, EntriesLoading } from "./entries.ts";
 export { FolderDialog } from "./folder-dialog.ts";

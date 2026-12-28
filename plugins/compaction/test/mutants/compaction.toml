@@ -378,13 +378,6 @@ replace = '          if (!dueForSummary(used, contextWindow, failedAt.get(sessio
 catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'when the summary call fails, writes no compaction entry' }
 
 [[mutant]]
-id = 'compaction: a summary of a deleted session lands in the session created again with its id'
-file = 'plugins/compaction/src/compact.ts'
-find = '      if ((yield* originOf(session)) !== start.origin) return dropped("Deleted");'
-replace = ''
-catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'while a compact that started during the delete runs, keeps its summary out of the session created again with the same id, and the compact answers Dropped Deleted' }
-
-[[mutant]]
 id = 'compaction: a later request sends the images of the first message with the summary'
 file = 'plugins/compaction/src/collapse.ts'
 find = 'data: { from, text: summaryText(summary) }'

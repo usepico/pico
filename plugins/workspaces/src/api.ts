@@ -46,6 +46,7 @@ const Projects = Schema.Array(Project)
   );
 
 const Patched = Schema.TaggedStruct("Patched", {});
+const SessionDeleted = Schema.TaggedStruct("SessionDeleted", {});
 const Opened = Schema.TaggedStruct("Opened", { cwd: Schema.String });
 const WorkspaceNotFound = Schema.TaggedStruct("WorkspaceNotFound", {});
 const WorkspaceArchived = Schema.TaggedStruct("WorkspaceArchived", {});
@@ -94,9 +95,15 @@ export const WorkspacesApi = Plugin.api("pico/workspaces", {
     }),
     open: Action.define({
       description:
-        "Put a session in a workspace and answer Opened with the session's working directory, which open creates. A session stays in the workspace it first opened in: opening it there again answers the same cwd, also after the workspace was archived. Answers SessionInOtherWorkspace, with that workspace's id, when the session is in another workspace, and WorkspaceArchived when the session is in no workspace yet and this one is archived.",
+        "Put a session in a workspace and answer Opened with the session's working directory, which open creates. A session stays in the workspace it first opened in: opening it there again answers the same cwd, also after the workspace was archived. Answers SessionInOtherWorkspace, with that workspace's id, when the session is in another workspace, and WorkspaceArchived when the session is in no workspace yet and this one is archived. Answers SessionDeleted, putting the session nowhere and creating no folder, when a session with this id was deleted: its id is never a session again, so call open with a new id.",
       input: Schema.Struct({ workspace: WorkspaceId, session: SessionId }),
-      output: Schema.Union([Opened, WorkspaceNotFound, WorkspaceArchived, SessionInOtherWorkspace]),
+      output: Schema.Union([
+        Opened,
+        WorkspaceNotFound,
+        WorkspaceArchived,
+        SessionInOtherWorkspace,
+        SessionDeleted,
+      ]),
     }),
     sessions: Action.define({
       description:

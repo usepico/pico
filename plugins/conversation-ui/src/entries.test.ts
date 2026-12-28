@@ -250,41 +250,6 @@ describe("pico/conversation-ui/outline", () => {
   );
 
   it.effect(
-    "sends the entries of the new session alone when the session is deleted and created again while the outline starts",
-    () => {
-      let replaced = false;
-      const replacing = Hooks.on(
-        KernelApi.hooks["action-call"],
-        (value) =>
-          Effect.gen(function* () {
-            if (replaced || value.call.action !== TranscriptApi.actions.follow.name) return value;
-            replaced = true;
-            yield* Actions.call(TranscriptApi.actions.delete, { session: s1 });
-            yield* created(s1);
-            yield* written(s1, [{ kind: "acme/note", data: "new" }]);
-            return value;
-          }),
-        { stage: "init" },
-      );
-      return withPlugins(
-        Effect.gen(function* () {
-          yield* created(s1);
-          yield* written(s1, [{ kind: "acme/note", data: "old" }]);
-          const items = yield* Actions.subscribe(outline, { session: s1 }).pipe(
-            Effect.flatMap((sent) =>
-              Stream.runCollect(
-                Stream.takeUntil(sent, (item) => item.some(({ data }) => data === "new")),
-              ),
-            ),
-          );
-          expect(items.flat().map(({ data }) => data)).toStrictEqual(["new"]);
-        }),
-        { handlers: replacing },
-      );
-    },
-  );
-
-  it.effect(
     "sends none of the entries committed up to the seq it is given when the session has not reached it yet",
     () =>
       withPlugins(

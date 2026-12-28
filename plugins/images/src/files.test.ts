@@ -13,6 +13,7 @@ import {
   removeFile,
   S1,
   S2,
+  S3,
   tempDir,
   withImages,
   writeBytes,
@@ -59,8 +60,8 @@ describe("the files of pico/images", () => {
             yield* add(S1, png);
             const { hash } = yield* add(S2, png);
             const first = yield* remove(S1);
-            yield* createArchived(S1);
-            return { answers: [first, yield* remove(S1)], hash };
+            yield* createArchived(S3);
+            return { answers: [first, yield* remove(S3)], hash };
           }),
         );
         expect(answers).toStrictEqual([{ _tag: "Deleted" }, { _tag: "Deleted" }]);
@@ -69,7 +70,7 @@ describe("the files of pico/images", () => {
   );
 
   it.effect(
-    "stay gone when an add still at work outlives the delete, and a new session with that id keeps images again",
+    "stay gone when an add still at work outlives the delete, and a new session keeps images",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -84,11 +85,12 @@ describe("the files of pico/images", () => {
             yield* remove(S1);
             yield* Fiber.join(late);
             const left = yield* kept(dir);
-            return { left, hash: (yield* add(S1, small)).hash };
+            yield* createArchived(S3);
+            return { left, hash: (yield* add(S3, small)).hash };
           }),
         );
         expect(left).toStrictEqual([]);
-        expect(yield* kept(dir)).toStrictEqual([S1, `${S1}/${hash}`]);
+        expect(yield* kept(dir)).toStrictEqual([S3, `${S3}/${hash}`]);
       }).pipe(Effect.scoped),
   );
 

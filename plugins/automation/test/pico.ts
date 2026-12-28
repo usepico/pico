@@ -309,6 +309,19 @@ export const booted = (
     return { call, subscribe };
   });
 
+const asleepIn = (dir: string, now: () => number, tick: Effect.Effect<void>) => {
+  const asleep: Effect.Effect<void> = Effect.flatMap(
+    Effect.suspend(() =>
+      queryIn(dir)(
+        `SELECT count(*) AS count FROM cluster_messages
+         WHERE entity_type = 'Workflow/-/DurableClock' AND json_extract(payload, '$.wakeUp') > ${now()}`,
+      ),
+    ),
+    ([row]) => (row?.["count"] === 0 ? Effect.andThen(tick, asleep) : Effect.void),
+  );
+  return asleep;
+};
+
 const waitFor = (tick: Effect.Effect<void>, holds: () => boolean): Effect.Effect<void> =>
   Effect.suspend(() => (holds() ? Effect.void : Effect.andThen(tick, waitFor(tick, holds))));
 
@@ -316,7 +329,7 @@ const waitFor = (tick: Effect.Effect<void>, holds: () => boolean): Effect.Effect
 export const world = (from = newYear) =>
   Effect.gen(function* () {
     const dir = yield* tempDir;
-    const { clock, moveTo, now, sleeping } = handClock(from);
+    const { clock, moveTo, now, sleeping, sleepsAsked } = handClock(from);
     // The kernel ends a plugin whose setup takes over a second of its clock, so the clock stands
     // still while pico sets its plugins up. Reading the disk lets the work under way get on.
     let settingUp = false;
@@ -336,6 +349,15 @@ export const world = (from = newYear) =>
       // Answers once the state holds: wait on what has to have happened, such as the items a reader
       // was given, and use quiet only for what should not happen.
       waitFor: (holds: () => boolean): Effect.Effect<void> => waitFor(tick, holds),
+      // Effect wakes a body's sleep from the database, so sleeping() does not show it. A clock moved
+      // before the sleep is saved wakes it too late.
+      untilAsleep: asleepIn(dir, now, tick),
+      // Read before the call that makes the sleeps. Answers once a sleep of each length in
+      // milliseconds has been asked for since then, so timers pico keeps for itself never count.
+      newSleeps: (...lengths: number[]): Effect.Effect<void> => {
+        const since = sleepsAsked();
+        return waitFor(tick, () => lengths.every((length) => since(length) > 0));
+      },
       sql: sqlIn(dir),
       query: queryIn(dir),
       rows: rowsIn(dir),

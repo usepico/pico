@@ -121,7 +121,7 @@ describe("the label of an execution", () => {
       }));
       expect((yield* list).map(({ label }) => label)).toEqual(["kept"]);
       const reader = yield* watch;
-      yield* its.quiet;
+      yield* its.waitFor(() => reader.items.length > 0);
       expect(reader.items).toMatchObject([[{ label: "kept" }]]);
     }).pipe(Effect.scoped),
   );

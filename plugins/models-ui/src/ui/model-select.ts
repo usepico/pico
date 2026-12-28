@@ -24,9 +24,6 @@ const decode = Schema.decodeUnknownOption(ModelRef);
 
 const focusField = () => HtmlCommand.focus(Field, () => Component.noop, { preventScroll: true });
 
-// The control of a setting whose type is ModelRef, nullable or not: a field that opens a menu of the ready
-// models, with the empty choice first where the value may be null. It reports the pick as Changed and
-// keeps nothing, so the page's Save is what stores it.
 export const ModelSelectView = Html.component({
   name: "ModelSelect",
   props: ModelSelect.props,

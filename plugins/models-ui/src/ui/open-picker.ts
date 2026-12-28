@@ -48,8 +48,6 @@ export type List = AsyncResult.AsyncResult<
   (typeof ReadyModels.error)["Type"]
 >;
 
-// none is the name of the empty choice, which comes first, or null where the menu has none. The active row
-// starts at the current model, or at the empty choice while the value is empty.
 export const pickerOf = (open: Open, current: ModelRef | null, list: List, none: string | null) => {
   const models = Option.getOrElse(AsyncResult.value(list), () => []);
   const options = matching(none === null ? models : [noneRow(none), ...models], open.query);

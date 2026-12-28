@@ -5,7 +5,6 @@ import { idOf, type Open, type OpenPicker } from "./open-picker.ts";
 
 export const freshMenu: Open = { query: "", active: null, levels: [], asking: null, moves: 0 };
 
-// What the model list changing does to an open menu: the active row is kept in view.
 export const listed = ({ open, active }: OpenPicker): Open =>
   active === undefined ? open : { ...open, active: idOf(active), moves: open.moves + 1 };
 
@@ -36,8 +35,6 @@ export const leveled = ({ open, current, active }: OpenPicker, by: 1 | -1): Open
 
 export const pointed = (open: Open, model: ModelId): Open => ({ ...open, active: model });
 
-// What choosing a row does: ask for its effort first when it has efforts and none is set, else pick it.
-// A pick is null for the empty choice.
 export const chosen = (
   { open, current, options }: OpenPicker,
   model: ModelId | null,

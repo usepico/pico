@@ -39,7 +39,6 @@ const hintOf = (asked: ListedModel | undefined, current: ModelRef | null) => {
     : `${asked.name} has no ${effortLabel(current.effort)} effort. Pick one to switch.`;
 };
 
-// Where the menu stands against its anchor, and what names its dialog.
 export interface Place {
   readonly anchor: string;
   readonly side: "top" | "bottom";
@@ -48,7 +47,6 @@ export interface Place {
 
 type Menu = typeof MenuMessage;
 
-// The messages a menu sends, made by the enum of the component that draws it, which has these among its own.
 export interface Says<Msg> {
   readonly Dismissed: (...given: Parameters<Menu["Dismissed"]>) => Msg;
   readonly Searched: (...given: Parameters<Menu["Searched"]>) => Msg;

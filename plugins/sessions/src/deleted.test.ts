@@ -227,7 +227,6 @@ describe("a child session that was deleted", () => {
         expect(seen.sent).toStrictEqual({
           _tag: "Deleted",
           child: seen.child,
-          text: `Session ${seen.child} was deleted or is being deleted, so it cannot take messages. Start a new session with session_spawn if the work still needs one.`,
         });
         expect(seen.deleted).toStrictEqual({ _tag: "Deleted" });
         const job = busy ? seen.job : (seen.jobs.find(({ id }) => id !== seen.job)?.id ?? "");
@@ -367,7 +366,6 @@ describe("a child session that was deleted", () => {
           sent: {
             _tag: "NotYourChild",
             child: before.child,
-            text: `You cannot send to session ${before.child}: you did not start it, or it was deleted. Send only to the sessions session_spawn started for you that were not deleted.`,
           },
           jobs: [{ id: before.job, state: "cancelled" }],
         });

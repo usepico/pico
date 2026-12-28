@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import * as Semaphore from "effect/Semaphore";
 import { ActionFailed, Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
+import { SessionsApi } from "@usepico/sessions/api";
 import { ToolsApi } from "@usepico/tools/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { type Profile, ProfilesApi } from "./api.ts";
@@ -109,6 +110,24 @@ export const profiles = Plugin.define(ProfilesApi, {
               ),
             ),
             deleted,
+          ),
+        { stage: "extend" },
+      );
+      yield* Hooks.on(
+        SessionsApi.hooks.spawned,
+        (spawned) =>
+          Effect.as(
+            writes.withPermit(
+              Effect.uninterruptible(
+                Effect.gen(function* () {
+                  const inherited = assigned.get(spawned.parent);
+                  if (inherited === undefined || assigned.has(spawned.child)) return;
+                  yield* Effect.orDie(store.assign(spawned.child, inherited));
+                  assigned.set(spawned.child, inherited);
+                }),
+              ),
+            ),
+            spawned,
           ),
         { stage: "extend" },
       );

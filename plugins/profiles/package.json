@@ -10,6 +10,7 @@
   "dependencies": {
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
+    "@usepico/sessions": "workspace:*",
     "@usepico/sqlite": "workspace:*",
     "@usepico/tools": "workspace:*",
     "@usepico/transcript": "workspace:*",
@@ -19,6 +20,7 @@
     "@usepico/files": "workspace:*",
     "@usepico/fold": "workspace:*",
     "@usepico/images": "workspace:*",
+    "@usepico/jobs": "workspace:*",
     "@usepico/kernel": "workspace:*",
     "@usepico/models": "workspace:*",
     "@usepico/pi": "workspace:*"

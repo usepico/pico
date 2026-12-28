@@ -45,6 +45,7 @@ import { profiles } from "@usepico/profiles";
 import { rewind } from "@usepico/rewind";
 import { scratch } from "@usepico/scratch";
 import { server } from "@usepico/server";
+import { sessionTools } from "@usepico/session-tools";
 import { sessions as sessionsPlugin } from "@usepico/sessions";
 import { skills } from "@usepico/skills";
 import { tools } from "@usepico/tools";
@@ -232,6 +233,7 @@ export const requestsOf = <A>(
       { definition: scratch, name: "scratch" },
       { definition: server, name: "server" },
       { definition: sessionsPlugin, name: "sessions" },
+      { definition: sessionTools, name: "session-tools" },
       { definition: workspaces, name: "workspaces" },
       { definition: notes, name: "notes" },
       { definition: watching(seen), name: "watch" },

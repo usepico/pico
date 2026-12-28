@@ -168,6 +168,7 @@
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/rewind": "workspace:*",
+        "@usepico/session-tools": "workspace:*",
         "happy-dom": "catalog:",
       },
     },
@@ -240,6 +241,7 @@
         "@usepico/rewind": "workspace:*",
         "@usepico/scratch": "workspace:*",
         "@usepico/server": "workspace:*",
+        "@usepico/session-tools": "workspace:*",
         "@usepico/sessions": "workspace:*",
         "@usepico/shell": "workspace:*",
         "@usepico/skills": "workspace:*",
@@ -578,6 +580,7 @@
       "dependencies": {
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
+        "@usepico/sessions": "workspace:*",
         "@usepico/sqlite": "workspace:*",
         "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
@@ -587,6 +590,7 @@
         "@usepico/files": "workspace:*",
         "@usepico/fold": "workspace:*",
         "@usepico/images": "workspace:*",
+        "@usepico/jobs": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/pi": "workspace:*",
@@ -684,6 +688,27 @@
         "@usepico/kernel": "workspace:*",
       },
     },
+    "plugins/session-tools": {
+      "name": "@usepico/session-tools",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/profiles": "workspace:*",
+        "@usepico/sessions": "workspace:*",
+        "@usepico/titles": "workspace:*",
+        "@usepico/tools": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "@usepico/ulid": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/completion": "workspace:*",
+        "@usepico/jobs": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/settings": "workspace:*",
+      },
+    },
     "plugins/sessions": {
       "name": "@usepico/sessions",
       "dependencies": {
@@ -692,9 +717,7 @@
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/models": "workspace:*",
-        "@usepico/profiles": "workspace:*",
         "@usepico/sqlite": "workspace:*",
-        "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "@usepico/ulid": "workspace:*",
         "@usepico/workspaces": "workspace:*",
@@ -704,6 +727,7 @@
         "@usepico/base": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/settings": "workspace:*",
+        "@usepico/tools": "workspace:*",
       },
     },
     "plugins/settings": {
@@ -1961,6 +1985,8 @@
     "@usepico/scratch": ["@usepico/scratch@workspace:plugins/scratch"],
 
     "@usepico/server": ["@usepico/server@workspace:plugins/server"],
+
+    "@usepico/session-tools": ["@usepico/session-tools@workspace:plugins/session-tools"],
 
     "@usepico/sessions": ["@usepico/sessions@workspace:plugins/sessions"],
 

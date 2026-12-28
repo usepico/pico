@@ -321,3 +321,31 @@ replace = '''
         const name = assigned.get(session);
         return Effect.map(collected, (profiles) => {'''
 catcher = { test = 'plugins/profiles/src/once.test.ts', title = 'once, and a call that waits for them goes by no profile when its session is deleted meanwhile' }
+
+[[mutant]]
+id = 'profiles: a child session gets no profile from its parent'
+file = 'plugins/profiles/src/index.ts'
+find = 'if (inherited === undefined || assigned.has(spawned.child)) return;'
+replace = 'return;'
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "gets its parent's profile when it has none, and gets none from a parent without one, and its model sees only the tools the profile allows" }
+
+[[mutant]]
+id = 'profiles: a child session loses the profile assigned to its id'
+file = 'plugins/profiles/src/index.ts'
+find = 'if (inherited === undefined || assigned.has(spawned.child)) return;'
+replace = 'if (inherited === undefined) return;'
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "keeps the profile assigned to the child's id before it was made" }
+
+[[mutant]]
+id = 'profiles: a child session gets its parent profile only while a plugin defines it'
+file = 'plugins/profiles/src/index.ts'
+find = 'if (inherited === undefined || assigned.has(spawned.child)) return;'
+replace = 'if (inherited === undefined || assigned.has(spawned.child) || !(yield* collected).has(inherited)) return;'
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "gets the name of its parent's profile also when no plugin defines it now, and so has no tools like its parent" }
+
+[[mutant]]
+id = 'profiles: a refused write of the inherited profile lets the child start'
+file = 'plugins/profiles/src/index.ts'
+find = 'yield* Effect.orDie(store.assign(spawned.child, inherited));'
+replace = 'yield* Effect.ignore(store.assign(spawned.child, inherited));'
+catcher = { test = 'plugins/profiles/src/inherit.test.ts', title = "is never made when the profile store refuses the write: the caller is told, no session, no input and no model request exist, and it stays so after a restart" }

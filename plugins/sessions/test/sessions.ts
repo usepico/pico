@@ -1,6 +1,6 @@
 // Runs pico/sessions on a real kernel with the real pico/transcript, pico/loop, pico/tools and
 // pico/jobs, a pico/models double whose requests the test answers per session, optionally
-// pico/base, pico/profiles and pico/workspaces, acme/work, which runs jobs for a session on request,
+// pico/base and pico/workspaces, acme/spawn-tools, which gives the model session_spawn and session_send, acme/work, which runs jobs for a session on request,
 // and a test plugin that runs the test's script. Each plugin keeps its data under dir, so a second
 // run on the same dir restarts on it.
 import * as Deferred from "effect/Deferred";
@@ -18,17 +18,16 @@ import { InputId, LoopApi } from "@usepico/loop/api";
 import { readAll, toolResults, until } from "@usepico/loop/testing";
 import { type ModelRef, ModelsApi } from "@usepico/models/api";
 import { calls, type ReplyInput, type ReplyOutput } from "@usepico/models/testing";
-import { profiles } from "@usepico/profiles";
-import { type Profile, ProfilesApi } from "@usepico/profiles/api";
 import { sessions } from "@usepico/sessions";
 import { SessionsApi } from "@usepico/sessions/api";
 import { tools } from "@usepico/tools";
+import { ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
 import { type Entry, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { settingsMount } from "@usepico/settings/testing";
 import { workspaces } from "@usepico/workspaces";
 
-export { tempDir } from "@usepico/kernel/testing";
+export { tempDir, untilSleeping } from "@usepico/kernel/testing";
 export { readAll, runEnds, until } from "@usepico/loop/testing";
 export { calls, text } from "@usepico/models/testing";
 
@@ -38,6 +37,9 @@ const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
 export const I3 = InputId.make("01KDVDNB02ZXW1S5TTKEWWQ4B9");
 export const W1 = JobId.make("01KDVDP000000000000000000A");
+
+// The one model the pico/models double refuses.
+export const nope: ModelRef = { provider: "anthropic", model: "claude-nope" };
 
 interface Request {
   readonly input: ReplyInput;
@@ -58,7 +60,12 @@ export const scriptedModels = Effect.sync(() => {
   const definition = Plugin.define(ModelsApi, {
     setup: () =>
       Effect.succeed({
-        check: { run: () => Effect.succeed({ contextWindow: null }) },
+        check: {
+          run: ({ model }) =>
+            model.model === nope.model
+              ? ActionFailed.failed(`${model.provider} has no model ${model.model}`)
+              : Effect.succeed({ contextWindow: null }),
+        },
         list: { run: () => Effect.succeed([]) },
         reply: {
           run: (input: ReplyInput) =>
@@ -136,18 +143,39 @@ const work = Plugin.define(WorkApi, {
 
 type Definition = Kernel.Enabled["definition"];
 
-const defining = (defined: ReadonlyArray<Profile>) =>
-  Plugin.define(Plugin.api("acme/defining", {}), {
-    requires: [ProfilesApi],
-    setup: () =>
-      Hooks.on(ProfilesApi.hooks.define, (all) => Effect.succeed([...all, ...defined]), {
-        stage: "extend",
-      }),
-  });
+const spawnTools = Plugin.define(Plugin.api("acme/spawn-tools", {}), {
+  requires: [SessionsApi, ToolsApi],
+  setup: () =>
+    Hooks.on(
+      ToolsApi.hooks.register,
+      (groups) =>
+        Effect.succeed([
+          ...groups,
+          {
+            group: "spawn-tools",
+            description: "Start child sessions",
+            tools: [
+              {
+                tool: "session_spawn",
+                action: SessionsApi.actions.spawn.name,
+                mode: "eager" as const,
+                context: ["session" as const],
+              },
+              {
+                tool: "session_send",
+                action: SessionsApi.actions.send.name,
+                mode: "eager" as const,
+                context: ["session" as const],
+              },
+            ],
+          },
+        ]),
+      { stage: "extend" },
+    ),
+});
 
 export interface Options {
   readonly base?: boolean;
-  readonly profiles?: ReadonlyArray<Profile>;
   readonly workspaces?: boolean;
   readonly sessions?: boolean;
   readonly transcript?: Definition;
@@ -173,10 +201,8 @@ export const asUi = <A>(
       ["jobs", options.jobs ?? jobs],
       ...(options.sessions === false ? [] : [["sessions", sessions] as const]),
       ...(options.base === true ? [["base", base] as const] : []),
-      ...(options.profiles === undefined
-        ? []
-        : [["profiles", profiles] as const, ["defining", defining(options.profiles)] as const]),
       ...(options.workspaces === true ? [settingsMount, ["workspaces", workspaces] as const] : []),
+      ...(options.sessions === false ? [] : [["spawn-tools", spawnTools] as const]),
       ["work", work],
       ...(options.more ?? []).map((definition, at) => [`more-${at}`, definition] as const),
     ],
@@ -264,8 +290,6 @@ export const userText = (request: Request) =>
   request.input.messages
     .filter(({ role }) => role === "user")
     .map(({ parts }) => parts.map((part) => (part.type === "text" ? part.text : "")).join(""));
-
-export const toolNames = (request: Request) => (request.input.tools ?? []).map(({ name }) => name);
 
 // pico/loop, except that send fails, before it writes anything, for each message from plugin, as
 // when the daemon stops between a plugin's step before a message and the message.
@@ -404,24 +428,25 @@ export const cancelJob = (session: SessionId, job: JobId) =>
 // Lets every other fiber take many turns, for a check that something did not happen.
 export const settle = Effect.repeat(Effect.yieldNow, { times: 100 });
 
-// acme/spawned records the value of each run of pico/sessions' spawned hook, with the number of
-// inputs the child's transcript held then.
+// acme/spawned records the value of each run of pico/sessions' spawned hook, with whether a session
+// had the child's id then.
 export const spawnedRecorder = () => {
-  const spawned: Array<typeof SessionsApi.hooks.spawned.value.Type & { readonly inputs: number }> =
-    [];
+  const spawned: Array<
+    typeof SessionsApi.hooks.spawned.value.Type & { readonly existed: boolean }
+  > = [];
   const definition = Plugin.define(Plugin.api("acme/spawned", {}), {
     requires: [TranscriptApi],
     setup: () =>
       Hooks.on(
         SessionsApi.hooks.spawned,
         (value) =>
-          Effect.map(readAll(value.child), (entries) => {
-            spawned.push({
-              ...value,
-              inputs: entries.filter(({ kind }) => kind === "input").length,
-            });
-            return value;
-          }),
+          Effect.map(
+            Actions.call(TranscriptApi.actions.session, { session: value.child }),
+            (found) => {
+              spawned.push({ ...value, existed: found !== null });
+              return value;
+            },
+          ),
         { stage: "extend" },
       ),
   });
@@ -459,3 +484,10 @@ export const archive = (session: SessionId, archived = true) =>
   Actions.call(LoopApi.actions.archive, { session, archived });
 
 export const kindsOf = (entries: ReadonlyArray<Entry>) => entries.map(({ kind }) => kind);
+
+// The message of the ActionFailed effect fails with, or undefined when it succeeds.
+export const failureMessage = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>
+  effect.pipe(
+    Effect.as(undefined),
+    Effect.catchTag("ActionFailed", (failed) => Effect.succeed(failed.message)),
+  );

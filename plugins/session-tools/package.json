@@ -1,0 +1,27 @@
+{
+  "name": "@usepico/session-tools",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/models": "workspace:*",
+    "@usepico/profiles": "workspace:*",
+    "@usepico/sessions": "workspace:*",
+    "@usepico/titles": "workspace:*",
+    "@usepico/tools": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "@usepico/ulid": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/completion": "workspace:*",
+    "@usepico/jobs": "workspace:*",
+    "@usepico/kernel": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/settings": "workspace:*"
+  }
+}

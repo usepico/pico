@@ -4,24 +4,19 @@ import { Action, Hook, Plugin } from "@usepico/kernel-api";
 import { JobId } from "@usepico/jobs/api";
 import { RunEnd } from "@usepico/loop/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
+import { ModelRef } from "@usepico/models/api";
 import { cancelDescription, sendText, spawnedDescription, spawnText } from "./model-text.ts";
 
 const sendTimeout = Duration.minutes(2);
+const spawnTimeout = Duration.seconds(30);
 
-const Spawned = Schema.TaggedStruct("Spawned", { session: SessionId, text: Schema.String });
-const CwdNotFound = Schema.TaggedStruct("CwdNotFound", { cwd: Schema.String, text: Schema.String });
-const ProfilesOff = Schema.TaggedStruct("ProfilesOff", { text: Schema.String });
-const ProfileNotFound = Schema.TaggedStruct("ProfileNotFound", {
-  profile: Schema.String,
-  known: Schema.Array(Schema.String),
-  text: Schema.String,
-});
-const Sent = Schema.TaggedStruct("Sent", { text: Schema.String });
-const NotYourChild = Schema.TaggedStruct("NotYourChild", {
-  child: Schema.String,
-  text: Schema.String,
-});
-const Deleted = Schema.TaggedStruct("Deleted", { child: SessionId, text: Schema.String });
+const Spawned = Schema.TaggedStruct("Spawned", { session: SessionId });
+const CwdNotFound = Schema.TaggedStruct("CwdNotFound", { cwd: Schema.String });
+const Exists = Schema.TaggedStruct("Exists", { session: SessionId });
+const Deleted = Schema.TaggedStruct("Deleted", { session: SessionId });
+const Sent = Schema.TaggedStruct("Sent", {});
+const NotYourChild = Schema.TaggedStruct("NotYourChild", { child: Schema.String });
+const SendDeleted = Schema.TaggedStruct("Deleted", { child: SessionId });
 const Settled = Schema.TaggedStruct("Settled", {
   end: RunEnd,
   reply: Schema.NullOr(Schema.String),
@@ -34,13 +29,15 @@ export const SessionsApi = Plugin.api("pico/sessions", {
   actions: {
     spawn: Action.define({
       description: spawnText.description,
+      timeout: spawnTimeout,
       input: Schema.Struct({
         prompt: Schema.String,
         cwd: Schema.String,
-        profile: Schema.optionalKey(Schema.String),
         session: SessionId.annotate({ description: spawnText.session }),
+        id: Schema.optionalKey(SessionId.annotate({ description: spawnText.id })),
+        model: Schema.optionalKey(ModelRef.annotate({ description: spawnText.model })),
       }),
-      output: Schema.Union([Spawned, CwdNotFound, ProfilesOff, ProfileNotFound]),
+      output: Schema.Union([Spawned, CwdNotFound, Exists, Deleted]),
     }),
     send: Action.define({
       description: sendText.description,
@@ -50,7 +47,7 @@ export const SessionsApi = Plugin.api("pico/sessions", {
         prompt: Schema.String,
         session: SessionId.annotate({ description: sendText.session }),
       }),
-      output: Schema.Union([Sent, NotYourChild, Deleted]),
+      output: Schema.Union([Sent, NotYourChild, SendDeleted]),
     }),
     cancel: Action.define({
       description: cancelDescription,
@@ -88,7 +85,7 @@ export const SessionsApi = Plugin.api("pico/sessions", {
     spawned: Hook.define({
       description: spawnedDescription,
       value: Schema.Struct({ parent: SessionId, child: SessionId }),
-      onFailure: "skip",
+      onFailure: "fail",
     }),
   },
 });

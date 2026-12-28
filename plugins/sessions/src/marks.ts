@@ -183,16 +183,6 @@ export const holdsReport = (session: SessionId, after: Seq) =>
     hasAny,
   );
 
-export const hasInput = (session: SessionId) =>
-  Effect.map(
-    Actions.call(TranscriptApi.actions.read, {
-      session,
-      where: { _tag: "In", field: "kind", values: ["input"] },
-      limit: 1,
-    }),
-    ({ entries }) => entries.length > 0,
-  );
-
 export const wroteInput = (session: SessionId, key: string, after: Seq) =>
   entriesAfter(session, ["input"], after).pipe(
     Stream.filter((entry) => entry.key === key),

@@ -17,6 +17,7 @@ import {
   sendDirectly,
   settle,
   spawnDirectly,
+  spawnedRecorder,
   spawnVia,
   started,
   stopAfterFinish,
@@ -81,6 +82,7 @@ describe("pico/sessions across a restart", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const models = yield* scriptedModels;
+        const recorder = spawnedRecorder();
         const stopped = yield* asUi(
           dir,
           models,
@@ -92,7 +94,7 @@ describe("pico/sessions across a restart", () => {
             });
             return { result, jobs: yield* jobsOf(R1) };
           }),
-          { loop: failingSend("pico/sessions") },
+          { loop: failingSend("pico/sessions"), more: [recorder.definition] },
         );
         const [job] = stopped.jobs.jobs;
         const child = job?.title as SessionId;
@@ -110,7 +112,9 @@ describe("pico/sessions across a restart", () => {
             );
             return { first: first.input, parent, childEntries: yield* readAll(child) };
           }),
+          { more: [recorder.definition] },
         );
+        expect(recorder.spawned).toHaveLength(1);
         expect(stopped.result).toMatchObject({ failed: true });
         expect(job?.state).toBe("running");
         expect(inputsFrom(seen.childEntries, "pico/sessions")).toStrictEqual([

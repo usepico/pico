@@ -16,7 +16,14 @@ const controls = "button, input, select, textarea, [role=tab], [role=radio], [ro
 export const sweep = (page: Page): Promise<ReadonlyArray<Touched>> =>
   page.evaluate(
     ({ selector }) => {
-      const root = document.querySelector("[data-settings-ui]");
+      const root = [...document.querySelectorAll("[data-settings-ui]")].find((each) => {
+        const box = each.getBoundingClientRect();
+        return (
+          document
+            .elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+            ?.closest("[data-settings-ui]") === each
+        );
+      });
       const pane = root?.querySelector("[class*=pane]");
       if (root === null || root === undefined || pane === null || pane === undefined) return [];
       const visible = (each: Element) => {

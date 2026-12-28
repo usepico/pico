@@ -223,7 +223,7 @@ describe("the switch of the crons", () => {
           yield* waitFor(() => latest()?.cronsOn === true);
           expect(latest()?.next).toBe(at(5, 10, 1).getTime());
           yield* jumpTo(5, 10, 1);
-          yield* client.ended(runAt(5, 10, 1));
+          yield* client.execution(runAt(5, 10, 1));
           yield* client.setCrons(check, false);
           yield* waitFor(() => latest()?.cronsOn === false);
           expect(latest()?.next).toBeNull();

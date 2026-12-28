@@ -156,12 +156,12 @@ export const openCrons = (
           yield* Effect.logInfo(`the crons of ${automation} are read again`);
         const entries = asked.answer;
         const expressions = entries.map(({ expression }) => expression);
-        yield* learn(automation, expressions);
         const now = yield* Clock.currentTimeMillis;
         const key = keyOf(expressions);
         const before = lastGood.get(automation);
         const seen = before?.key === key ? before.seen : now;
         lastGood.set(automation, { key, seen });
+        yield* learn(automation, expressions);
         const from = yield* store.countFor(automation, key, registration.cronsOn, seen);
         if (from === null) return;
         const next = latestDue(entries, from, now);

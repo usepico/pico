@@ -240,6 +240,7 @@ describe("the crons function", () => {
         expect(yield* client.setCrons(clean, true)).toEqual({ _tag: "Saved" });
         yield* jumpTo(5, 10, 1, 5);
         yield* waitFor(() => listed()?.crons?.[0] === "* * * * *");
+        yield* quiet;
         yield* jumpTo(5, 10, 2, 5);
         yield* quiet;
         expect(listed()).toMatchObject({ crons: ["* * * * *"], cronsOn: true });

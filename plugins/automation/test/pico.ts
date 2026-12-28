@@ -113,8 +113,10 @@ export const clientOf = (dir: string, call: Call, tick: Effect.Effect<void>) => 
       found === null ? Effect.die(new Error(`no execution ${id}`)) : Effect.succeed(found),
     );
   const ended: (id: string) => Effect.Effect<Execution> = (id) =>
-    Effect.flatMap(execution(id), (found) =>
-      found.ended === null ? Effect.andThen(tick, ended(id)) : Effect.succeed(found),
+    Effect.flatMap(asked(get)({ execution: id }), (found) =>
+      found === null || found.ended === null
+        ? Effect.andThen(tick, ended(id))
+        : Effect.succeed(found),
     );
   return {
     call,

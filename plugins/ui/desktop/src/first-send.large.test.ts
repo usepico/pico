@@ -85,7 +85,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
   );
 
   it.effect(
-    "opens a new chat in the workspace the tree listed at once when New session is pressed while pico is stopped",
+    "opens a new chat in the workspace the tree listed at once when New session is pressed while pico is stopped, as a draft of that workspace",
     () =>
       Effect.gen(function* () {
         const home = yield* picoHomeWith();
@@ -101,9 +101,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* daemon.stop;
         yield* settled(statusOf(window), (status) => status === "Disconnected");
         yield* pressNew(window);
-        expect(yield* promise(() => newPage(window).heading.textContent())).toBe(
-          "What should we do in harbor?",
-        );
+        yield* promise(() => newPage(window).field.fill("Read the README"));
+        yield* settled(rowsOf(window), ([group]) => group?.[0] === "harbor" && group.length === 2);
       }).pipe(Effect.scoped),
     180_000,
   );

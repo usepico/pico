@@ -1216,8 +1216,8 @@ catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "takes a
 [[mutant]]
 id = "composer-ui: the composer goes on waiting after an answer"
 file = 'plugins/composer-ui/src/ui/asking.ts'
-find = '({ asks, waiting: null })'
-replace = '({ asks, waiting: asks })'
+find = 'export const answered = ({ asks }: Asking): Asking => ({ asks, waiting: null });'
+replace = 'export const answered = (asking: Asking): Asking => asking;'
 catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "takes an answer only for the ask it waits for" }
 
 [[mutant]]

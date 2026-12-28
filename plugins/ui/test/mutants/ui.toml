@@ -264,6 +264,20 @@ replace = 'Effect.succeed(props as Props)'
 catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'is the newest of the stream its plugin makes from its decoded props, until it shows something else, closes or its plugin leaves, and stays when that is all' }
 
 [[mutant]]
+id = "ui plugin: a string title does not name its Feature in the menus"
+file = 'plugins/ui/src/title.ts'
+find = 'menu: typeof of === "string" ? of : null'
+replace = 'menu: null'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'comes from the plugin that owns the Feature alone, and a string names the Feature in the menus too' }
+
+[[mutant]]
+id = "ui plugin: the menu name of a title is dropped"
+file = 'plugins/ui/src/title.ts'
+find = 'typeof of === "object" ? of :'
+replace = 'typeof of === "object" ? { menu: null, tab: of.tab } :'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "names the Feature in the menus by its menu name whatever its stream says, and is that name on a tab whose stream gives nothing or fails" }
+
+[[mutant]]
 id = "ui plugin: the titles a plugin defines are dropped"
 file = 'plugins/ui/src/ui-plugin.ts'
 find = 'titles: implementation.titles ?? [],'

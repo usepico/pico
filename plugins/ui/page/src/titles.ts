@@ -10,17 +10,15 @@ const ownerOf = (plugins: ReadonlyArray<Plugin>, feature: string) =>
   )[0];
 
 const titleOf = (owner: ReturnType<typeof ownerOf>, feature: string) =>
-  owner?.titles.find(({ key }) => key === `feature/${feature}`)?.of;
+  owner?.titles.find(({ key }) => key === `feature/${feature}`);
 
 const loading = "Loading…";
 
 const orElse = (title: string, name: string) => (title.trim() === "" ? name : title);
 
-// What the menus call a Feature: its title where that is one string, or its name.
-export const nameOf = (plugins: ReadonlyArray<Plugin>, feature: string) => {
-  const title = titleOf(ownerOf(plugins, feature), feature);
-  return typeof title === "string" ? orElse(title, feature) : feature;
-};
+// What the menus call a Feature: the menu name of its title, or its name.
+export const nameOf = (plugins: ReadonlyArray<Plugin>, feature: string) =>
+  orElse(titleOf(ownerOf(plugins, feature), feature)?.menu ?? "", feature);
 
 interface Followed {
   readonly tab: Tab;
@@ -58,19 +56,20 @@ export const makeTabTitles = (
       const key = owner && `${owner.id} ${identityOf(entry.tab)}`;
       if (entry.key === key) return;
       entry.key = key;
-      const name = nameless(feature);
+      const title = titleOf(owner, feature);
+      const name = orElse(title?.menu ?? "", nameless(feature));
       const tell = (title: string) => {
         entry.titled = true;
         show(id, orElse(title, name));
       };
-      const title = titleOf(owner, feature);
-      if (owner === undefined || typeof title !== "function") {
+      const of = title?.of;
+      if (owner === undefined || typeof of !== "function") {
         run(id, Effect.void);
-        if (owner !== undefined || !entry.titled) tell(typeof title === "string" ? title : name);
+        if (owner !== undefined || !entry.titled) tell(typeof of === "string" ? of : name);
         return;
       }
       let told = false;
-      const titles = Stream.suspend(() => title(props)).pipe(
+      const titles = Stream.suspend(() => of(props)).pipe(
         Stream.runForEach((each) =>
           Effect.sync(() => {
             told = true;

@@ -57,6 +57,7 @@ export const titled = UiPlugin.define(TodoUi, {
   titles: [
     UiPlugin.title(List, "Todos"),
     UiPlugin.title(Item, ({ id }) => Stream.make(id.toUpperCase())),
+    UiPlugin.title(Search, { menu: "Search", tab: () => Stream.make("Search") }),
   ],
 });
 
@@ -64,6 +65,12 @@ export const wrongTitleProps = UiPlugin.define(TodoUi, {
   features: Layer.mergeAll(item, list, search),
   // @ts-expect-error a title made of a prop the Feature does not take
   titles: [UiPlugin.title(Item, ({ name }) => Stream.make(name))],
+});
+
+export const wrongMenuTitleProps = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  // @ts-expect-error a title stream with a menu name, made of a prop the Feature does not take
+  titles: [UiPlugin.title(Item, { menu: "Item", tab: ({ name }) => Stream.make(name) })],
 });
 
 export const noFeatures = UiPlugin.define(UiPlugin.api("acme/notes", {}), {

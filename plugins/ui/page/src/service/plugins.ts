@@ -39,6 +39,7 @@ export type OfferedFeature = Pick<Feature.Any, typeof Feature.TypeId | "props">;
 // A title of a loaded plugin, with all its stream needs.
 interface OwnTitle {
   readonly key: string;
+  readonly menu: string | null;
   readonly of: string | ((props: unknown) => Stream.Stream<string, unknown>);
 }
 
@@ -183,8 +184,9 @@ export class Plugins extends Context.Service<
                   built(ui.replaces),
                   Effect.succeed(Stream.provideContext(ui.openers, own)),
                   Effect.succeed(
-                    ui.titles.map(({ key, of }): OwnTitle => ({
+                    ui.titles.map(({ key, menu, of }): OwnTitle => ({
                       key,
+                      menu,
                       of:
                         typeof of === "string"
                           ? of

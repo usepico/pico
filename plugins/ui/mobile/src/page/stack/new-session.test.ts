@@ -117,8 +117,9 @@ const phone = Effect.gen(function* () {
         tabs: ui.tabs,
         openers: ui.openers.pipe(Stream.provide(services)),
         sidebars: ui.sidebars,
-        titles: ui.titles.map(({ key, of }) => ({
+        titles: ui.titles.map(({ key, menu, of }) => ({
           key,
+          menu,
           of:
             typeof of === "string"
               ? of

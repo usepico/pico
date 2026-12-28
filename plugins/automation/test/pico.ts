@@ -245,14 +245,7 @@ type Services = Kernel | Uses<typeof KernelApi.name>;
 
 export const booted = (
   dir: string,
-  {
-    off = [],
-    groups = {},
-    odd,
-    stuck = 0,
-    withScheduled = false,
-    ...options
-  }: PicoOptions = {},
+  { off = [], groups = {}, odd, stuck = 0, withScheduled = false, ...options }: PicoOptions = {},
   setupsDone: Effect.Effect<void> = Effect.void,
 ) =>
   Effect.gen(function* () {

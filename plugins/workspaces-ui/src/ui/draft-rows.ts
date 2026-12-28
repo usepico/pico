@@ -23,11 +23,6 @@ export class Lists extends Query.StreamService<Lists>()("pico/workspaces-ui/List
   persist: true,
 }) {}
 
-export class Members extends Query.StreamService<Members>()("pico/workspaces-ui/Members", {
-  success: SessionLists.fields.workspaces,
-  error: Schema.String,
-}) {}
-
 export class DraftRows extends Query.StreamService<DraftRows>()("pico/workspaces-ui/DraftRows", {
   success: Schema.Struct({ rows: Schema.Array(DraftNode), titles: DraftTitles }),
 }) {}

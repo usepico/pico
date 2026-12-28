@@ -4,12 +4,17 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
+import * as Query from "effect/ui/Query";
 import { Conversation } from "@usepico/conversation-ui/api";
 import { SessionId } from "@usepico/transcript/api";
 import { Drafts, isBlank, type ShownTab, Tabs } from "@usepico/ui/client";
 import { newUlid } from "@usepico/ulid";
-import type { SessionLists } from "./tree.ts";
-import { Members } from "./ui/draft-rows.ts";
+import { SessionLists } from "./tree.ts";
+
+export class Members extends Query.StreamService<Members>()("pico/workspaces-ui/Members", {
+  success: SessionLists.fields.workspaces,
+  error: Schema.String,
+}) {}
 
 const feature = Conversation[Feature.TypeId].name;
 const decodeProps = Schema.decodeUnknownOption(Conversation.props);
@@ -49,7 +54,7 @@ export const newSession = Effect.gen(function* () {
       );
       const workspaces = Option.getOrElse(
         Option.flatMap(answered, AsyncResult.value),
-        (): SessionLists["workspaces"] => [],
+        (): (typeof SessionLists.Type)["workspaces"] => [],
       );
       const [inUse] = sessionsIn(tabs);
       const draft = inUse === undefined ? undefined : yield* drafts.of(inUse);

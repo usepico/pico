@@ -1205,3 +1205,24 @@ file = 'plugins/composer-ui/src/ui/composer.ts'
 find = 'if ($.model.asking.waiting !== null) return $.model;'
 replace = ''
 catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "asks the page for a workspace once instead of sending, however often send is pressed, and keeps its text" }
+
+[[mutant]]
+id = "composer-ui: the ids of asks do not count up"
+file = 'plugins/composer-ui/src/ui/asking.ts'
+find = '({ asks: asks + 1, waiting: asks + 1 })'
+replace = '({ asks, waiting: asks })'
+catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "takes an answer only for the ask it waits for" }
+
+[[mutant]]
+id = "composer-ui: the composer goes on waiting after an answer"
+file = 'plugins/composer-ui/src/ui/asking.ts'
+find = '({ asks, waiting: null })'
+replace = '({ asks, waiting: asks })'
+catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "takes an answer only for the ask it waits for" }
+
+[[mutant]]
+id = "composer-ui: a panel that cannot be drawn never gives the message field back"
+file = 'plugins/composer-ui/src/ui/panels.ts'
+find = '() => Stream.make(undefined),'
+replace = '() => Stream.never,'
+catcher = { test = 'plugins/composer-ui/src/panels.test.ts', title = "gives the field back when the panel that took its place fails, and leaves the other panel as it was" }

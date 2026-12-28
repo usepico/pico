@@ -111,7 +111,7 @@ const secretRow = (h: Mine, model: SettingsModel, row: SecretRow) => {
   const edit = model.secretEdits[key];
   const ids = idsOf(model.id, key);
   const typing = edit?.typing === true;
-  const busy = edit?.busy === true;
+  const busy = edit?.sent != null;
   const message = edit?.error ?? row.error;
   const set = row.isSet === true;
   const field = (name: string) => `secret:${key}${name}`;

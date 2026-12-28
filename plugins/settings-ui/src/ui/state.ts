@@ -51,16 +51,28 @@ export const SettingsMessage = UiSchema.TaggedEnum({
   Renamed: { key: Schema.String, id: Schema.Int, name: Schema.String },
   Undone: { key: Schema.String },
   Reset: { key: Schema.String },
-  SecretsListed: { rows: SecretRows },
+  // ticket orders the lists by when they were asked for: a list never replaces one asked for after it.
+  SecretsListed: { rows: SecretRows, ticket: Schema.Int },
   SecretsListFailed: { text: Schema.String },
   OpenedSecret: { key: Schema.String },
   TypedSecret: { key: Schema.String, text: Schema.String },
   CancelledSecret: { key: Schema.String },
   PressedSaveSecret: { key: Schema.String },
   PressedRemoveSecret: { key: Schema.String },
-  // The save or remove that was sent with this version of the typed text ended. rows is what pico lists now.
-  SavedSecret: { key: Schema.String, version: Schema.Int, rows: Schema.NullOr(SecretRows) },
-  FailedSecret: { key: Schema.String, text: Schema.String },
+  // The save or remove sent with this id ended. rows is what pico lists now, asked for with this ticket.
+  SavedSecret: {
+    key: Schema.String,
+    id: Schema.Int,
+    rows: Schema.NullOr(SecretRows),
+    ticket: Schema.Int,
+  },
+  FailedSecret: {
+    key: Schema.String,
+    id: Schema.Int,
+    text: Schema.String,
+    rows: Schema.NullOr(SecretRows),
+    ticket: Schema.Int,
+  },
   SavedSettings: { rows: Schema.NullOr(Rows) },
   RefusedSettings: {
     problems: Schema.Array(
@@ -138,7 +150,7 @@ const SecretsState = UiSchema.TaggedEnum({
 const SecretEdit = Schema.Struct({
   typing: Schema.Boolean,
   text: Schema.String,
-  busy: Schema.Boolean,
+  sent: Schema.NullOr(Schema.Struct({ id: Schema.Int, version: Schema.Int })),
   error: Schema.NullOr(Schema.String),
   version: Schema.Int,
 });
@@ -154,6 +166,10 @@ export const SettingsModel = Schema.Struct({
   // here and nowhere else, never in the window's storage, and a save applies at once.
   secrets: SecretsState,
   secretEdits: Schema.Record(Schema.String, SecretEdit),
+  // How many saves and removes of secrets this page has sent. Each is named by its count, which is never reused.
+  secretSends: Schema.Int,
+  // The ticket of the newest list of the secrets that was applied.
+  secretsTicket: Schema.Int,
 });
 export type SettingsModel = typeof SettingsModel.Type;
 

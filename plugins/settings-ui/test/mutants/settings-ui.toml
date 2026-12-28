@@ -921,14 +921,14 @@ catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "is n
 [[mutant]]
 id = "settings-ui: an answer clears the field even when text was typed since"
 file = 'plugins/settings-ui/src/ui/model/secrets.ts'
-find = '''return edit.version === version ? without(edits, key) :'''
-replace = '''return true ? without(edits, key) :'''
+find = '''return edit.version === edit.sent.version'''
+replace = '''return true'''
 catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "keeps text typed while a save is in flight, and writes nothing back after a cancel" }
 
 [[mutant]]
 id = "settings-ui: a failed save drops the typed text"
 file = 'plugins/settings-ui/src/ui/model/secrets.ts'
-find = '''return edit === undefined ? edits : put(edits, key, { ...edit, busy: false, error: text });'''
+find = '''return edit.sent?.id === id ? put(edits, key, { ...edit, sent: null, error: text }) : edits;'''
 replace = '''return without(edits, key);'''
 catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "keeps the earlier state, the reason and the typed text when a save fails" }
 
@@ -982,22 +982,75 @@ replace = 'pressed === "NumpadEsc"'
 catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "is cancelled by Escape from its Save button too" }
 
 [[mutant]]
-id = "settings-ui: the secrets are asked for every millisecond"
+id = "settings-ui: the secrets are asked for again every second"
 file = 'plugins/settings-ui/src/ui/data.ts'
-find = '''Schedule.spaced("5 seconds")'''
-replace = '''Schedule.spaced("1 millis")'''
-catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "asks for the secrets once every 5 seconds, one list at a time" }
+find = '''    Stream.catch(() => Stream.empty),
+    Stream.repeat(Schedule.spaced("1 second")),
+  );
+
+// What another tab'''
+replace = '''    Stream.catch(() => Stream.empty),
+    Stream.repeat(Schedule.spaced("1 second")),
+    Stream.merge(Stream.fromEffect(listedSecrets(link)).pipe(Stream.repeat(Schedule.spaced("1 second")))),
+  );
+
+// What another tab'''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "lists the secrets when the page opens and when pico connects again, not on a timer" }
+
+[[mutant]]
+id = "settings-ui: a list is not asked for again when pico connects again"
+file = 'plugins/settings-ui/src/ui/data.ts'
+find = '''Stream.filter(([, at]) => at === 0),'''
+replace = '''Stream.filter(([, at]) => at === 0 && lastTicket === 0),'''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "lists the secrets when the page opens and when pico connects again, not on a timer" }
+
+[[mutant]]
+id = "settings-ui: a list whose call failed is not asked for again"
+file = 'plugins/settings-ui/src/ui/data.ts'
+find = '''message._tag === "SecretsListed"
+        ? Stream.make(message)'''
+replace = '''true
+        ? Stream.make(message)'''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "asks again, apart, when the call failed, and never when a row is in error" }
+
+[[mutant]]
+id = "settings-ui: a list asked for before a save replaces the one after it"
+file = 'plugins/settings-ui/src/ui/transition/secrets.ts'
+find = '''ticket < model.secretsTicket'''
+replace = '''false'''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "is not overwritten by a list that was asked for before the save" }
+
+[[mutant]]
+id = "settings-ui: an answer ends a save that is not its own"
+file = 'plugins/settings-ui/src/ui/model/secrets.ts'
+find = '''if (edit?.sent?.id !== id) return edits;'''
+replace = '''if (edit === undefined || edit.sent === null) return edits;'''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "does not end a newer save, and ends only its own" }
+
+[[mutant]]
+id = "settings-ui: a failed save is shown on the newer edit"
+file = 'plugins/settings-ui/src/ui/model/secrets.ts'
+find = '''return edit.sent?.id === id ? put('''
+replace = '''return true ? put('''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "does not put its failure on a newer edit" }
+
+[[mutant]]
+id = "settings-ui: a failed save after a cancel says nothing"
+file = 'plugins/settings-ui/src/ui/model/secrets.ts'
+find = '''error: `A change that was cancelled failed: ${text}`,'''
+replace = '''error: null,'''
+catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "tells of its failure after a cancel, with what pico lists now" }
 
 [[mutant]]
 id = "settings-ui: a saved secret shows as before until the next list"
-file = 'plugins/settings-ui/src/ui/settings-page.ts'
-find = '''secrets: fresh === null ? $.model.secrets : SecretsState.Listed({ rows: fresh }),'''
-replace = '''secrets: $.model.secrets,'''
+file = 'plugins/settings-ui/src/ui/transition/secrets.ts'
+find = '''fresh === null || ticket < model.secretsTicket'''
+replace = '''true'''
 catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "goes from not set to editing to set, and applies at once without counting as a change" }
 
 [[mutant]]
 id = "settings-ui: a failed save of a secret is not a message the page knows"
 file = 'plugins/settings-ui/src/ui/state.ts'
-find = '''FailedSecret: { key: Schema.String, text: Schema.String },'''
-replace = '''FailedSecretX: { key: Schema.String, text: Schema.String },'''
+find = '''  FailedSecret: {'''
+replace = '''  FailedSecretX: {'''
 catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "keeps the earlier state, the reason and the typed text when a save fails" }

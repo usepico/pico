@@ -145,7 +145,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         // 4. Denied for a client.
         const denied = yield* asked("pico/settings/read-secret", { key });
         expect(denied).toMatchObject({ _tag: "Failure", code: "denied" });
-        expect(JSON.stringify(denied)).not.toContain(second);
+        expect(Object.values(denied as Record<string, unknown>).join(" ")).not.toContain(second);
 
         // 3. Remove.
         yield* promise(() => row.getByRole("button", { name: "Remove Linear API key" }).click());

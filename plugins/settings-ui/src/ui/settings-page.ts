@@ -26,6 +26,7 @@ import {
 } from "./state.ts";
 import { ControlMap, controls, type Supplied, suppliedOf } from "./supplied.ts";
 import { calm, saveFailed } from "./transition/outcome.ts";
+import { withSecrets } from "./transition/secrets.ts";
 import { edited, listed, refused, saved, send } from "./transition/settings.ts";
 import {
   noticeEnded,
@@ -37,7 +38,9 @@ import {
 
 interface Stepping {
   readonly model: Model;
-  readonly queries: { readonly controls: AsyncResult.AsyncResult<Supplied, never> };
+  readonly queries: {
+    readonly controls: AsyncResult.AsyncResult<Supplied, never>;
+  };
 }
 
 const shownNow = ($: Stepping) => settingsShownOf($.model, suppliedOf($.queries.controls));
@@ -54,6 +57,8 @@ const initial = (): Model => {
     sent: {},
     secrets: SecretsState.Loading(),
     secretEdits: {},
+    secretSends: 0,
+    secretsTicket: 0,
   };
 };
 
@@ -66,7 +71,10 @@ const viewOver = (link: Daemon["Service"]) => {
     held: (model) => model.drafts,
     count: (model) => settingsShownOf(model, suppliedOf($.queries.controls)).changes,
     keep: (drafts, count) =>
-      settingsRecord.keep({ drafts: drafts ?? settingsRecord.load().drafts, count }),
+      settingsRecord.keep({
+        drafts: drafts ?? settingsRecord.load().drafts,
+        count,
+      }),
   });
   const put = <S>($: Stepping & { readonly set: (model: Model) => S }, next: Model): S =>
     commit($, next, keepingOf($));
@@ -106,56 +114,71 @@ const viewOver = (link: Daemon["Service"]) => {
         $.model.rows._tag === "Listed"
           ? $.model
           : put($, { ...$.model, rows: RowsState.Failed({ text }) }),
-      SecretsListed: ($, { rows: fresh }) =>
-        $.set({ ...$.model, secrets: SecretsState.Listed({ rows: fresh }) }),
+      SecretsListed: ($, { rows: fresh, ticket }) => $.set(withSecrets($.model, fresh, ticket)),
       SecretsListFailed: ($, { text }) =>
         $.model.secrets._tag === "Listed"
           ? $.model
           : $.set({ ...$.model, secrets: SecretsState.Failed({ text }) }),
       OpenedSecret: ($, { key }) =>
-        $.set({ ...$.model, secretEdits: Secrets.opened($.model.secretEdits, key) }).run(
-          focus($.model, `secret:${key}`),
-        ),
+        $.set({
+          ...$.model,
+          secretEdits: Secrets.opened($.model.secretEdits, key),
+        }).run(focus($.model, `secret:${key}`)),
       TypedSecret: ($, { key, text }) =>
-        $.set({ ...$.model, secretEdits: Secrets.typed($.model.secretEdits, key, text) }),
+        $.set({
+          ...$.model,
+          secretEdits: Secrets.typed($.model.secretEdits, key, text),
+        }),
       CancelledSecret: ($, { key }) =>
-        $.set({ ...$.model, secretEdits: Secrets.cancelled($.model.secretEdits, key) }).run(
-          focus($.model, `secret:${key}:open`),
-        ),
+        $.set({
+          ...$.model,
+          secretEdits: Secrets.cancelled($.model.secretEdits, key),
+        }).run(focus($.model, `secret:${key}:open`)),
       PressedSaveSecret: ($, { key }) => {
-        const { edits, send } = Secrets.saving($.model.secretEdits, key);
+        const id = $.model.secretSends + 1;
+        const { edits, send } = Secrets.saving($.model.secretEdits, key, id);
         return send === undefined
           ? $.model
-          : $.set({ ...$.model, secretEdits: edits }).run(
-              SaveSecret.make({ key, value: send.value, version: send.version }),
+          : $.set({ ...$.model, secretEdits: edits, secretSends: id }).run(
+              SaveSecret.make({ key, value: send.value, id }),
             );
       },
       PressedRemoveSecret: ($, { key }) => {
-        const { edits, send } = Secrets.removing($.model.secretEdits, key);
+        const id = $.model.secretSends + 1;
+        const { edits, send } = Secrets.removing($.model.secretEdits, key, id);
         return send === undefined
           ? $.model
-          : $.set({ ...$.model, secretEdits: edits }).run(
-              SaveSecret.make({ key, value: send.value, version: send.version }),
+          : $.set({ ...$.model, secretEdits: edits, secretSends: id }).run(
+              SaveSecret.make({ key, value: send.value, id }),
             );
       },
-      SavedSecret: ($, { key, version, rows: fresh }) => {
-        const edits = Secrets.answered($.model.secretEdits, key, version);
-        const next = {
-          ...$.model,
-          secretEdits: edits,
-          secrets: fresh === null ? $.model.secrets : SecretsState.Listed({ rows: fresh }),
-        };
-        return Object.hasOwn(edits, key)
-          ? $.set(next)
-          : $.set(next).run(focus($.model, `secret:${key}:open`));
+      SavedSecret: ($, { key, id, rows: fresh, ticket }) => {
+        const current = Secrets.isInFlight($.model.secretEdits, key, id);
+        const edits = Secrets.answered($.model.secretEdits, key, id);
+        const next = withSecrets({ ...$.model, secretEdits: edits }, fresh, ticket);
+        return current && !Object.hasOwn(edits, key)
+          ? $.set(next).run(focus($.model, `secret:${key}:open`))
+          : $.set(next);
       },
-      FailedSecret: ($, { key, text }) =>
-        $.set({ ...$.model, secretEdits: Secrets.failed($.model.secretEdits, key, text) }).run(
-          focus(
-            $.model,
-            $.model.secretEdits[key]?.typing === true ? `secret:${key}` : `secret:${key}:open`,
-          ),
-        ),
+      FailedSecret: ($, { key, id, text, rows: fresh, ticket }) => {
+        const current = Secrets.isInFlight($.model.secretEdits, key, id);
+        const next = withSecrets(
+          {
+            ...$.model,
+            secretEdits: Secrets.failed($.model.secretEdits, key, id, text),
+          },
+          fresh,
+          ticket,
+        );
+        return current
+          ? $.set(next).run(
+              focus(
+                $.model,
+                $.model.secretEdits[key]?.typing === true ? `secret:${key}` : `secret:${key}:open`,
+              ),
+            )
+          : $.set(next);
+      },
       Found: ($, { text }) => $.set({ ...$.model, find: text }),
       ClearedFind: ($) => $.set({ ...$.model, find: "" }).run(focus($.model, "find")),
       Edited: ($, { key, item, draft }) => {
@@ -216,7 +239,10 @@ const viewOver = (link: Daemon["Service"]) => {
         if (entry === undefined) return $.model;
         return put($, {
           ...$.model,
-          drafts: { ...$.model.drafts, [key]: draftOf(entry.control, entry.row.default) },
+          drafts: {
+            ...$.model.drafts,
+            [key]: draftOf(entry.control, entry.row.default),
+          },
           problems: without($.model.problems, key),
           outcome: calm($.model.outcome),
         }).run(focus($.model, key));

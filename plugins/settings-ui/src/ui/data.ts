@@ -82,19 +82,47 @@ export const rows = (link: Link) =>
     Stream.repeat(Schedule.spaced("1 second")),
   );
 
+let lastTicket = 0;
+
+// Asked for at the start of each list, so that a list never replaces one asked for after it.
 const listedSecrets = (link: Link) =>
-  link.call(settings.secrets, {}).pipe(
-    Effect.map((rows) => SettingsMessage.SecretsListed({ rows })),
-    Effect.catch((failed) =>
-      Effect.succeed(SettingsMessage.SecretsListFailed({ text: textOf(failed) })),
+  Effect.suspend(() => {
+    const ticket = (lastTicket += 1);
+    return link.call(settings.secrets, {}).pipe(
+      Effect.map((rows) => SettingsMessage.SecretsListed({ rows, ticket })),
+      Effect.catch((failed) =>
+        Effect.succeed(SettingsMessage.SecretsListFailed({ text: textOf(failed) })),
+      ),
+    );
+  });
+
+const untilSecretsListed = (link: Link): Stream.Stream<typeof SettingsMessage.Type> =>
+  Stream.unwrap(
+    Effect.map(listedSecrets(link), (message) =>
+      message._tag === "SecretsListed"
+        ? Stream.make(message)
+        : Stream.make(message).pipe(
+            Stream.concat(
+              Stream.fromEffect(Effect.sleep("5 seconds")).pipe(
+                Stream.flatMap(() => untilSecretsListed(link)),
+              ),
+            ),
+          ),
     ),
   );
 
-// The secrets, asked for one after another and 5 seconds apart, so that a keychain that is slow to answer
-// holds one list at a time. They are apart from the settings, so that a keychain that does not answer does
-// not hold them back.
+// The secrets, listed when the page opens and each time a connection opens again, apart from the settings so
+// that a keychain that does not answer holds nothing else back. No timer: every list reads the keychain, which
+// may ask the person at the OS. A list whose call failed is asked for again; one that came back with a row
+// whose keychain read failed is not.
 export const secretRows = (link: Link) =>
-  Stream.fromEffect(listedSecrets(link)).pipe(Stream.repeat(Schedule.spaced("5 seconds")));
+  link.subscribe(settings.watch, { keys: null }).pipe(
+    Stream.zipWithIndex,
+    Stream.filter(([, at]) => at === 0),
+    Stream.switchMap(() => untilSecretsListed(link)),
+    Stream.catch(() => Stream.empty),
+    Stream.repeat(Schedule.spaced("1 second")),
+  );
 
 // What another tab of this window did to the unsaved changes or the restart.
 export const kept = Stream.fromEventListener(globalThis, changedEvent).pipe(
@@ -113,11 +141,24 @@ const failedSave = (failed: DaemonFailed) =>
     text: failed._tag === "Offline" ? "pico is not connected." : failed.message,
   });
 
+// What pico lists after a save or remove, which may or may not have landed, with its ticket.
+const listedAfter = (link: Link) =>
+  Effect.suspend(() => {
+    const ticket = (lastTicket += 1);
+    return Effect.map(
+      Effect.option(link.call(settings.secrets, {})),
+      (rows) => [Option.getOrNull(rows), ticket] as const,
+    );
+  });
+
 export const commandsOver = (link: Link) => ({
   SaveSettings: Command.make(
     "pico/settings-ui/SaveSettings",
     {
-      args: { set: Schema.Record(Schema.String, Schema.Json), reset: Schema.Array(Schema.String) },
+      args: {
+        set: Schema.Record(Schema.String, Schema.Json),
+        reset: Schema.Array(Schema.String),
+      },
     },
     ({ set, reset }) =>
       Effect.gen(function* () {
@@ -130,24 +171,35 @@ export const commandsOver = (link: Link) => ({
   ),
   SaveSecret: Command.make(
     "pico/settings-ui/SaveSecret",
-    { args: { key: Schema.String, value: Schema.NullOr(Schema.String), version: Schema.Int } },
-    ({ key, value, version }) =>
+    {
+      args: {
+        key: Schema.String,
+        value: Schema.NullOr(Schema.String),
+        id: Schema.Int,
+      },
+    },
+    ({ key, value, id }) =>
       Effect.gen(function* () {
         yield* link.call(settings["save-secret"], { key, value });
-        const rows = yield* Effect.option(link.call(settings.secrets, {}));
-        return SettingsMessage.SavedSecret({ key, version, rows: Option.getOrNull(rows) });
+        const [rows, ticket] = yield* listedAfter(link);
+        return SettingsMessage.SavedSecret({ key, id, rows, ticket });
       }).pipe(
         Effect.catch((failed) =>
-          Effect.succeed(
-            SettingsMessage.FailedSecret({
-              key,
-              text:
-                failed._tag === "Offline"
-                  ? "pico is not connected."
-                  : failed.mayHaveRun === true
-                    ? "pico did not answer, so the change may still have been saved."
-                    : failed.message,
-            }),
+          Effect.map(
+            failed._tag === "Offline" ? Effect.succeed([null, 0] as const) : listedAfter(link),
+            ([rows, ticket]) =>
+              SettingsMessage.FailedSecret({
+                key,
+                id,
+                rows,
+                ticket,
+                text:
+                  failed._tag === "Offline"
+                    ? "pico is not connected."
+                    : failed.mayHaveRun === true
+                      ? "pico did not answer, so the change may still have been saved."
+                      : failed.message,
+              }),
           ),
         ),
       ),
@@ -161,7 +213,9 @@ export const commandsOver = (link: Link) => ({
         if (answer._tag === "Refused")
           return PluginsMessage.RefusedSwitch({ message: answer.message });
         const switches = yield* Effect.option(link.call(daemonActions.switches, {}));
-        return PluginsMessage.SwitchedPlugins({ switches: Option.getOrNull(switches) });
+        return PluginsMessage.SwitchedPlugins({
+          switches: Option.getOrNull(switches),
+        });
       }).pipe(Effect.catch((failed) => Effect.succeed(failedSave(failed)))),
   ),
   Restart: Command.make("pico/settings-ui/Restart", { args: {} }, () =>

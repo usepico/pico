@@ -9,7 +9,10 @@ import {
   LinearApi,
   linearKey,
   linearWith,
+  decoy,
+  DecoyApi,
   other,
+  rewriter,
   OtherApi,
   ServerApi,
   serverLike,
@@ -119,6 +122,43 @@ describe("a secret", () => {
           expect(refused.tag).toBe("Denied");
           expect(refused.message).not.toContain(typed);
           expect((yield* Actions.call(ServerApi.actions.peek, {})).tag).toBe("Denied");
+        }),
+      ),
+    ),
+  );
+
+  it.effect("is not read through a key that a later handler rewrote", () =>
+    Effect.scoped(
+      run(
+        [linear, decoy, rewriter],
+        Effect.gen(function* () {
+          yield* save(linearKey.key, typed);
+          const refused = yield* Actions.call(DecoyApi.actions.own, {});
+          expect(refused.message).toBe(
+            "pico/settings/read-secret answers only the plugin that owns the key",
+          );
+          expect(refused.message).not.toContain(typed);
+        }),
+      ),
+    ),
+  );
+
+  it.effect("is refused once, with the secret message, however a save names its key", () =>
+    Effect.scoped(
+      run(
+        [linear],
+        Effect.gen(function* () {
+          const message = `${linearKey.key} is a secret, not a setting. The person sets it on the Settings page`;
+          const problem = { key: linearKey.key, path: [], message };
+          for (const [set, reset] of [
+            [{}, [linearKey.key]],
+            [{ [linearKey.key]: typed }, [linearKey.key]],
+            [{ [linearKey.key]: typed }, []],
+          ] as const)
+            expect(yield* Actions.call(actions.save, { set, reset })).toStrictEqual({
+              _tag: "Refused",
+              problems: [problem],
+            });
         }),
       ),
     ),

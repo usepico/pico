@@ -22,6 +22,8 @@ const withToken = (rest: Parameters<typeof secret>[3] = {}) => {
   return pico;
 };
 
+type Page = Effect.Success<ReturnType<typeof mount>>;
+
 describe("a secret on the Settings page", () => {
   beforeEach(() => {
     globalThis.sessionStorage.clear();
@@ -194,15 +196,167 @@ describe("a secret on the Settings page", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("asks for the secrets once every 5 seconds, one list at a time", () =>
+  it.effect(
+    "lists the secrets when the page opens and when pico connects again, not on a timer",
+    () =>
+      Effect.gen(function* () {
+        const pico = withToken();
+        yield* mount(pico);
+        const asks = () => pico.state.calls.get("pico/settings/secrets") ?? 0;
+        expect(asks()).toBe(1);
+        yield* wait("60 seconds");
+        expect(asks()).toBe(1);
+        yield* pico.cut;
+        yield* wait("3 seconds");
+        expect(asks()).toBe(2);
+        yield* wait("60 seconds");
+        expect(asks()).toBe(2);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("asks again, apart, when the call failed, and never when a row is in error", () =>
     Effect.gen(function* () {
-      const pico = withToken();
-      yield* mount(pico);
-      const asks = () => pico.state.calls.get("pico/settings/secrets") ?? 0;
-      expect(asks()).toBe(1);
-      yield* wait("11 seconds");
-      expect(asks()).toBeLessThanOrEqual(4);
-      expect(asks()).toBeGreaterThanOrEqual(2);
+      const failing = withToken();
+      failing.state.secretsAnswer = () => Effect.fail({ _tag: "Failed", message: "no keychain" });
+      yield* mount(failing);
+      yield* wait("60 seconds");
+      const retried = failing.state.calls.get("pico/settings/secrets") ?? 0;
+      expect(retried).toBeGreaterThan(3);
+      expect(retried).toBeLessThanOrEqual(14);
+
+      const unreadable = withToken({
+        isSet: null,
+        error: "the keychain could not be read: locked",
+      });
+      yield* mount(unreadable);
+      yield* wait("60 seconds");
+      expect(unreadable.state.calls.get("pico/settings/secrets")).toBe(1);
     }).pipe(Effect.scoped),
   );
+
+  describe("a save that is answered late", () => {
+    const open = (page: Page) => page.click(page.field(`secret:${token.key}:open`));
+    const input = (page: Page) => page.field(`secret:${token.key}`) as HTMLInputElement | undefined;
+    const saveOf = (page: Page) => page.field(`secret:${token.key}:save`);
+
+    const held = (pico: ReturnType<typeof withToken>, count: number) =>
+      Effect.gen(function* () {
+        const answers = yield* Effect.forEach(Array.from({ length: count }), () =>
+          Deferred.make<string>(),
+        );
+        let next = 0;
+        pico.state.secretSaveAnswer = () =>
+          Effect.gen(function* () {
+            const outcome = yield* Deferred.await(answers[next++] as Deferred.Deferred<string>);
+            if (outcome === "saved") return {};
+            pico.state.secrets = pico.state.secrets.map((each) => ({ ...each, isSet: true }));
+            return yield* Effect.fail({ _tag: "Failed", message: outcome } as const);
+          });
+        return answers;
+      });
+
+    it.effect("does not clear text typed after a cancel and reopen", () =>
+      Effect.gen(function* () {
+        const pico = withToken();
+        const [first] = yield* held(pico, 1);
+        const page = yield* mount(pico);
+        yield* open(page);
+        yield* page.type(input(page), typed);
+        yield* page.click(saveOf(page));
+        yield* page.click(page.field(`secret:${token.key}:cancel`));
+        yield* open(page);
+        yield* page.type(input(page), "lin_test_4712");
+        yield* Deferred.succeed(first as Deferred.Deferred<string>, "saved");
+        yield* settled();
+        expect(input(page)?.value).toBe("lin_test_4712");
+        expect(saveOf(page)?.hasAttribute("disabled")).toBe(false);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("does not end a newer save, and ends only its own", () =>
+      Effect.gen(function* () {
+        const pico = withToken();
+        const [first, second] = yield* held(pico, 2);
+        const page = yield* mount(pico);
+        yield* open(page);
+        yield* page.type(input(page), typed);
+        yield* page.click(saveOf(page));
+        yield* page.click(page.field(`secret:${token.key}:cancel`));
+        yield* open(page);
+        yield* page.type(input(page), "lin_test_4712");
+        yield* page.click(saveOf(page));
+        yield* Deferred.succeed(first as Deferred.Deferred<string>, "saved");
+        yield* settled();
+        expect(input(page)?.value).toBe("lin_test_4712");
+        expect(saveOf(page)?.hasAttribute("disabled")).toBe(true);
+        yield* Deferred.succeed(second as Deferred.Deferred<string>, "saved");
+        yield* settled();
+        expect(input(page)).toBeUndefined();
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("does not put its failure on a newer edit", () =>
+      Effect.gen(function* () {
+        const pico = withToken();
+        const [first] = yield* held(pico, 1);
+        const page = yield* mount(pico);
+        yield* open(page);
+        yield* page.type(input(page), typed);
+        yield* page.click(saveOf(page));
+        yield* page.click(page.field(`secret:${token.key}:cancel`));
+        yield* open(page);
+        yield* page.type(input(page), "lin_test_4712");
+        yield* Deferred.succeed(first as Deferred.Deferred<string>, "the keychain is locked");
+        yield* settled();
+        const row = page.one(`[data-setting="${token.key}"]`);
+        expect(row?.textContent).not.toContain("the keychain is locked");
+        expect(input(page)?.value).toBe("lin_test_4712");
+        expect(saveOf(page)?.hasAttribute("disabled")).toBe(false);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("tells of its failure after a cancel, with what pico lists now", () =>
+      Effect.gen(function* () {
+        const pico = withToken();
+        const [first] = yield* held(pico, 1);
+        const page = yield* mount(pico);
+        yield* open(page);
+        yield* page.type(input(page), typed);
+        yield* page.click(saveOf(page));
+        yield* page.click(page.field(`secret:${token.key}:cancel`));
+        expect(page.one(`[data-setting="${token.key}"]`)?.textContent).toContain("Not set");
+        yield* Deferred.succeed(first as Deferred.Deferred<string>, "the keychain is locked");
+        yield* settled();
+        const text = page.one(`[data-setting="${token.key}"]`)?.textContent;
+        expect(text).toContain("A change that was cancelled failed: the keychain is locked");
+        expect(text).toContain("Set");
+        expect(text).not.toContain("Not set");
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("is not overwritten by a list that was asked for before the save", () =>
+      Effect.gen(function* () {
+        const pico = withToken();
+        const slow = yield* Deferred.make<void>();
+        const page = yield* mount(pico);
+        let asked = 0;
+        pico.state.secretsAnswer = () =>
+          Effect.suspend(() => {
+            const before = pico.state.secrets.map((each) => ({ ...each }));
+            return asked++ === 0
+              ? Effect.as(Deferred.await(slow), before)
+              : Effect.succeed(pico.state.secrets);
+          });
+        yield* pico.cut;
+        yield* wait("3 seconds");
+        yield* open(page);
+        yield* page.type(input(page), typed);
+        yield* page.click(saveOf(page));
+        expect(page.one(`[data-setting="${token.key}"]`)?.textContent).not.toContain("Not set");
+        yield* Deferred.succeed(slow, undefined);
+        yield* settled();
+        expect(page.one(`[data-setting="${token.key}"]`)?.textContent).not.toContain("Not set");
+      }).pipe(Effect.scoped),
+    );
+  });
 });

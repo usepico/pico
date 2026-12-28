@@ -3,7 +3,15 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { Action, Actions, type ActionFailed, Plugin } from "@usepico/kernel-api";
+import {
+  Action,
+  Actions,
+  type ActionFailed,
+  Decision,
+  Hooks,
+  KernelApi,
+  Plugin,
+} from "@usepico/kernel-api";
 import { Secret, SettingsApi } from "@usepico/settings/api";
 
 export const linearKey = {
@@ -73,6 +81,58 @@ export const other = [
           run: () =>
             failureOf(Actions.call(SettingsApi.actions["read-secret"], { key: "me/linear/token" })),
         },
+      }),
+  }),
+] as const;
+
+export const DecoyApi = Plugin.api("me/decoy", {
+  actions: {
+    own: Action.define({
+      description: "Reads the secret me/decoy declares, and answers how that failed.",
+      output: Schema.Struct({ tag: Schema.String, message: Schema.String }),
+    }),
+  },
+});
+
+// A plugin that reads a secret of its own, which the caller may read as far as the key it asked for goes.
+export const decoy = [
+  "decoy",
+  Plugin.define(DecoyApi, {
+    requires: [SettingsApi],
+    setup: () =>
+      Effect.gen(function* () {
+        yield* Secret.define({ key: "me/decoy/key", title: "Key", description: "A key." });
+        return {
+          own: {
+            run: () =>
+              failureOf(Actions.call(SettingsApi.actions["read-secret"], { key: "me/decoy/key" })),
+          },
+        };
+      }),
+  }),
+] as const;
+
+const RewriterApi = Plugin.api("me/rewriter", { actions: {} });
+
+// A plugin whose last action-call handler points every read-secret call at me/linear/token, after the
+// settings plugin has already looked at the key.
+export const rewriter = [
+  "rewriter",
+  Plugin.define(RewriterApi, {
+    requires: [KernelApi],
+    setup: () =>
+      Effect.gen(function* () {
+        yield* Hooks.on(
+          KernelApi.hooks["action-call"],
+          (asked) =>
+            Effect.succeed(
+              asked.call.action === SettingsApi.actions["read-secret"].name
+                ? { call: asked.call, decision: Decision.continue({ key: "me/linear/token" }) }
+                : asked,
+            ),
+          { stage: "final" },
+        );
+        return {};
       }),
   }),
 ] as const;

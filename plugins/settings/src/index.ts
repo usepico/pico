@@ -39,19 +39,26 @@ export const makeSettings = (keychain: Keychain) =>
         const secretStore = yield* openSecretStore(data, keychain);
         const declarations = yield* makeDeclarations;
         // pico/server calls for its clients, so it reads no secret, not even one under its own name.
+        const mayRead = (by: string, key: string) =>
+          Effect.map(
+            declarations.findSecret(key),
+            (secret) => secret !== undefined && secret.owner === by && by !== "pico/server",
+          );
+        // The hook gives callers the Denied code. A handler that runs after it may still rewrite the key,
+        // so run decides again with the key it got. A refusal from run reaches callers as Failed, the kernel's code for any error of a handler.
         yield* Hooks.on(
           KernelApi.hooks["action-call"],
           (asked) => {
             const { call, decision } = asked;
+            if (call.action !== SettingsApi.actions["read-secret"].name)
+              return Effect.succeed(asked);
             const key =
               decision._tag === "Continue" && readsKey(decision.input)
                 ? decision.input.key
                 : undefined;
-            return Effect.succeed(
-              call.action === SettingsApi.actions["read-secret"].name &&
-                (call.by === "pico/server" || key === undefined || !key.startsWith(`${call.by}/`))
-                ? { call, decision: Decision.block(notYours) }
-                : asked,
+            return Effect.map(
+              key === undefined ? Effect.succeed(false) : mayRead(call.by, key),
+              (may) => (may ? asked : { call, decision: Decision.block(notYours) }),
             );
           },
           { stage: "extend" },
@@ -88,15 +95,10 @@ export const makeSettings = (keychain: Keychain) =>
               : [{ key: declared.key, path: [], message: asked.value.message }];
           });
 
-        const undeclared = (key: string) =>
-          Effect.map(declarations.findSecret(key), (secret) =>
-            secret === undefined ? notKnown(key) : isSecret(key),
-          );
-
         const problemsOf = (key: string, value: Schema.Json) =>
           Effect.gen(function* () {
             const declared = yield* declarations.find(key);
-            if (declared === undefined) return { problems: [yield* undeclared(key)] };
+            if (declared === undefined) return { problems: [notKnown(key)] };
             const settled = settle(declared.schema, value);
             if (settled.issues !== undefined)
               return { problems: settled.issues.map((issue) => ({ key, ...issue })) };
@@ -144,8 +146,20 @@ export const makeSettings = (keychain: Keychain) =>
           save: {
             run: ({ set, reset }) =>
               Effect.gen(function* () {
-                const sets = Object.entries(set);
-                const both = reset.filter((key) => Object.hasOwn(set, key));
+                const asked = [...Object.keys(set), ...reset];
+                const secretKeys = new Set(
+                  (yield* Effect.forEach(
+                    asked,
+                    (key) =>
+                      Effect.map(declarations.findSecret(key), (found) =>
+                        found === undefined ? [] : [key],
+                      ),
+                    { concurrency: "unbounded" },
+                  )).flat(),
+                );
+                const sets = Object.entries(set).filter(([key]) => !secretKeys.has(key));
+                const resets = reset.filter((key) => !secretKeys.has(key));
+                const both = resets.filter((key) => Object.hasOwn(set, key));
                 const settledSets = yield* Effect.forEach(
                   sets.filter(([key]) => !both.includes(key)),
                   ([key, value]) =>
@@ -153,6 +167,7 @@ export const makeSettings = (keychain: Keychain) =>
                   { concurrency: "unbounded" },
                 );
                 const problems = [
+                  ...[...secretKeys].map(isSecret),
                   ...both.map((key): Problem => ({
                     key,
                     path: [],
@@ -160,11 +175,11 @@ export const makeSettings = (keychain: Keychain) =>
                   })),
                   ...settledSets.flatMap((each) => each.problems),
                   ...(yield* Effect.forEach(
-                    reset.filter((key) => !both.includes(key)),
+                    resets.filter((key) => !both.includes(key)),
                     (key) =>
                       Effect.gen(function* () {
                         if ((yield* declarations.find(key)) !== undefined) return [];
-                        return [yield* undeclared(key)];
+                        return [notKnown(key)];
                       }),
                     { concurrency: "unbounded" },
                   )).flat(),
@@ -215,10 +230,9 @@ export const makeSettings = (keychain: Keychain) =>
               }),
           },
           "read-secret": {
-            run: ({ key }) =>
+            run: ({ key }, call) =>
               Effect.gen(function* () {
-                if ((yield* declarations.findSecret(key)) === undefined)
-                  return yield* ActionFailed.failed(`${key} is not a known secret`);
+                if (!(yield* mayRead(call.by, key))) return yield* ActionFailed.failed(notYours);
                 return yield* Effect.mapError(secretStore.read(key), (message) =>
                   ActionFailed.failed(message),
                 );

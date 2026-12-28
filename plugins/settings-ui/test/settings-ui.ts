@@ -1,6 +1,7 @@
 // Shows pico/settings-ui's Settings or Plugins Feature from its ./ui module in a happy-dom element, over a Daemon double
 // that stands for a pico with settings and plugins the test declares, saves it answers as the test says, and
 // a connection it cuts.
+import type * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -156,7 +157,7 @@ export const picoDouble = (
       | undefined
       | (() => Effect.Effect<ReadonlyArray<Setting>, DaemonFailed>),
   };
-  const watchers = new Set<Queue.Queue<Schema.Json>>();
+  const watchers = new Set<Queue.Queue<Schema.Json, Cause.Done>>();
   const values = () => Object.fromEntries(state.settings.map((each) => [each.key, each.value]));
   const tellOfSaves = Effect.forEach(watchers, (queue) => Queue.offer(queue, values()), {
     discard: true,
@@ -247,7 +248,7 @@ export const picoDouble = (
             if (action.name !== "pico/settings/watch")
               return yield* Effect.die(`the double streams no ${action.name}`);
             if (!state.connected) return Stream.fail(offline);
-            const queue = yield* Queue.unbounded<Schema.Json>();
+            const queue = yield* Queue.unbounded<Schema.Json, Cause.Done>();
             yield* Effect.acquireRelease(
               Effect.sync(() => void watchers.add(queue)),
               () => Effect.sync(() => void watchers.delete(queue)),
@@ -260,6 +261,8 @@ export const picoDouble = (
   );
   return {
     state,
+    // Ends every watch, as a restarted pico does. The page watches again a second later.
+    cut: Effect.forEach(watchers, (queue) => Queue.end(queue), { discard: true }),
     // Another device saved these values: the double changes them and tells every watcher.
     savedElsewhere: (changes: Record<string, Schema.Json>) =>
       Effect.andThen(

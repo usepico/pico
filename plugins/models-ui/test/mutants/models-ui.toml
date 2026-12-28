@@ -699,3 +699,22 @@ file = 'plugins/models-ui/src/ui/choices.ts'
 find = 'export const isNone = (id: ModelId) => sameModel(id, noneId);'
 replace = 'export const isNone = (id: ModelId) => !sameModel(id, id);'
 catcher = { test = 'plugins/models-ui/src/model-select.test.ts', title = "reports null for the empty choice" }
+
+[[mutant]]
+id = 'models-ui: the select menu stays below its field and covers it when there is no room'
+file = 'plugins/models-ui/src/ui/mounts.ts'
+find = 'side: side === "top" ? "shift" : "flip",'
+replace = 'side: "shift",'
+catcher = { test = 'plugins/ui/desktop/src/settings-ui-model.large.test.ts', harness = 'vitest-large', title = "moves no row while the menu opens, searches, picks and closes, and keeps the menu whole in the window at 900, 390 and 320 px, also for a field at the bottom while the save bar shows" }
+
+[[mutant]]
+id = 'models-ui: an effort button of the select reports nothing'
+file = 'plugins/models-ui/src/ui/model-select.ts'
+find = '''
+          .run(focusField())
+          .emit(ControlEvent.Changed({ value: model })),
+'''
+replace = '''
+          .run(focusField()),
+'''
+catcher = { test = 'plugins/models-ui/src/model-select.test.ts', title = "reports a model with no efforts at once, and an effort button's model with its effort" }

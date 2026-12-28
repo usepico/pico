@@ -86,6 +86,14 @@ const waitForTitleRequests = (
     expect(home.titleRequests).toHaveLength(count);
   });
 
+// Whether the menu leaves the field it belongs to uncovered, so that it stands above or below it.
+const clearOf = (menu: Locator, field: Locator) =>
+  promise(async () => {
+    const [a, b] = await Promise.all([menu.boundingBox(), field.boundingBox()]);
+    if (a === null || b === null) throw new Error("no box");
+    return a.y + a.height <= b.y + 1 || a.y >= b.y + b.height - 1;
+  });
+
 const withinWindow = (page: Page, dialog: Locator) =>
   promise(async () => {
     const box = await dialog.boundingBox();
@@ -305,6 +313,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           );
           expect(yield* rowTops(page)).toStrictEqual(before);
           expect(yield* withinWindow(page, menuOf(page))).toBe(true);
+          expect(yield* clearOf(menuOf(page), trigger(page))).toBe(true);
           if (shots) yield* promise(() => page.screenshot({ path: `${shots}/open-${width}.png` }));
           yield* promise(() => page.keyboard.type("opus"));
           expect(yield* rowTops(page)).toStrictEqual(before);
@@ -427,6 +436,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           page.getByRole("button", { name: /^Model: Claude Opus 4.8/ }).waitFor(),
         );
+        yield* promise(() => page.getByRole("button", { name: "Open a tab" }).first().click());
+        yield* promise(() => page.getByRole("menuitem").first().waitFor());
+        expect(
+          yield* promise(() =>
+            page.getByRole("menuitem", { name: "Settings", exact: true }).count(),
+          ),
+        ).toBe(0);
       }).pipe(Effect.scoped),
     240_000,
   );

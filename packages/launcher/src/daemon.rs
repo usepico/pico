@@ -233,11 +233,21 @@ mod platform {
         io::{self, ErrorKind},
         process::{Child, ChildStdin},
     };
+    #[cfg(target_os = "macos")]
+    use std::{
+        os::fd::{AsRawFd, FromRawFd, OwnedFd},
+        thread,
+        time::Duration,
+    };
+
+    #[cfg(target_os = "macos")]
+    const RETRY: Duration = Duration::from_millis(100);
 
     pub fn contain(_child: &Child) -> io::Result<()> {
         Ok(())
     }
 
+    #[cfg(not(target_os = "macos"))]
     pub fn exit_waiter(child: &Child) -> impl FnOnce() + Send + 'static {
         let pid = child.id();
         move || loop {
@@ -250,6 +260,60 @@ mod platform {
             if waited == 0 || io::Error::last_os_error().kind() != ErrorKind::Interrupted {
                 return;
             }
+        }
+    }
+
+    // On macOS waitid(WEXITED) also returns when the child stops, and WNOWAIT reports the stop again at once.
+    #[cfg(target_os = "macos")]
+    pub fn exit_waiter(child: &Child) -> impl FnOnce() + Send + 'static {
+        let pid = child.id();
+        move || {
+            while !exited(pid) {
+                thread::sleep(RETRY);
+            }
+        }
+    }
+
+    // Registering for a child that already exited fails with ESRCH, also before it is reaped.
+    // Any other failure says nothing about the child, so the caller tries again.
+    #[cfg(target_os = "macos")]
+    fn exited(pid: u32) -> bool {
+        // SAFETY: kqueue takes no arguments.
+        let raw = unsafe { libc::kqueue() };
+        if raw < 0 {
+            return false;
+        }
+        // SAFETY: raw is a descriptor kqueue just returned and nothing else owns.
+        let queue = unsafe { OwnedFd::from_raw_fd(raw) };
+        // SAFETY: kevent is plain data.
+        let mut change: libc::kevent = unsafe { std::mem::zeroed() };
+        change.ident = pid as libc::uintptr_t;
+        change.filter = libc::EVFILT_PROC;
+        change.flags = libc::EV_ADD | libc::EV_ONESHOT;
+        change.fflags = libc::NOTE_EXIT;
+        // SAFETY: kevent is plain data that kevent fills in.
+        let mut event: libc::kevent = unsafe { std::mem::zeroed() };
+        loop {
+            // SAFETY: change and event outlive the call, and a null timeout blocks until an event.
+            let got = unsafe {
+                libc::kevent(
+                    queue.as_raw_fd(),
+                    &change,
+                    1,
+                    &mut event,
+                    1,
+                    std::ptr::null(),
+                )
+            };
+            if got < 0 && io::Error::last_os_error().kind() == ErrorKind::Interrupted {
+                continue;
+            }
+            return got == 1
+                && if event.flags & libc::EV_ERROR != 0 {
+                    event.data == libc::ESRCH as libc::intptr_t
+                } else {
+                    event.fflags & libc::NOTE_EXIT != 0
+                };
         }
     }
 

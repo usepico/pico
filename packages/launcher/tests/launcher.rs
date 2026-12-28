@@ -746,6 +746,65 @@ fn a_stop_that_arrives_with_the_daemon_s_exit_wins() {
     }
 }
 
+fn stop_and_continue(pid: u32) {
+    for signal in [libc::SIGSTOP, libc::SIGCONT] {
+        // SAFETY: the pid is a fake daemon this test started.
+        assert_eq!(unsafe { libc::kill(pid as libc::pid_t, signal) }, 0);
+        sleep(Duration::from_millis(300));
+    }
+}
+
+#[test]
+fn a_daemon_that_was_stopped_and_continued_still_stops_on_sigterm() {
+    let sandbox = Sandbox::new("stop-continue");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let mut launcher = sandbox.launch(&[]);
+    wait_for("the ready line", WAIT, || {
+        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready"))
+    });
+    let pid = sandbox.log()[0].pid.unwrap();
+
+    stop_and_continue(pid);
+    launcher.signal(libc::SIGTERM);
+
+    assert_eq!(launcher.exit_code(), 0);
+    assert!(
+        sandbox
+            .events("v1")
+            .contains(&format!("sigterm pid={pid}\n"))
+    );
+}
+
+#[test]
+fn a_daemon_that_was_stopped_and_continued_is_restarted_after_it_is_killed() {
+    let sandbox = Sandbox::new("kill-continue");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let launcher = sandbox.launch(&[]);
+    wait_for("the ready line", WAIT, || {
+        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready"))
+    });
+    let pid = sandbox.log()[0].pid.unwrap();
+
+    stop_and_continue(pid);
+    // SAFETY: the pid is the fake daemon this test started.
+    unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+
+    let log = sandbox.wait_log("a second spawn", |log| Sandbox::spawns(log).len() == 2);
+    assert_eq!(log[1].ended.as_deref(), Some("signal=9"));
+}
+
+#[test]
+fn a_daemon_that_exits_at_once_is_noticed_on_every_launch() {
+    let sandbox = Sandbox::new("exit-at-once");
+    sandbox.install("v1", &["exit=3"]);
+    sandbox.set_current("v1");
+    let _launcher = sandbox.launch(&[]);
+
+    sandbox.wait_log("100 spawns", |log| Sandbox::spawns(log).len() >= 100);
+}
+
 #[test]
 fn a_second_launcher_on_the_home_is_refused_and_the_first_keeps_running() {
     let sandbox = Sandbox::new("second");

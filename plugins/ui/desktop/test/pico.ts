@@ -9,7 +9,15 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { tempDir } from "@usepico/kernel/testing";
 import { seedSettings } from "@usepico/settings/testing";
-import { authFile, called, fakeAnthropic, type Reply, said, serve } from "@usepico/pi/testing";
+import {
+  authFile,
+  called,
+  fakeAnthropic,
+  overloaded,
+  type Reply,
+  said,
+  serve,
+} from "@usepico/pi/testing";
 import { connectWith } from "@usepico/server/protocol";
 import { EndpointJson, readFile, writeFile } from "@usepico/ui-page/testing";
 import { exists } from "./daemon.ts";
@@ -72,6 +80,16 @@ const sayPrefix = "say: ";
 // The message the fake answers with text, word for word.
 export const saying = (text: string) => `${sayPrefix}${text}`;
 
+const failPrefix = "fail: ";
+
+// The message the fake answers with an overloaded error, so that the run ends Failed.
+export const failing = (text: string) => `${failPrefix}${text}`;
+
+const holdPrefix = "hold: ";
+
+// The message the fake never answers, so that the run stays open.
+export const holding = (text: string) => `${holdPrefix}${text}`;
+
 const readPrefix = "read: ";
 
 const askPrefix = "ask: ";
@@ -97,6 +115,9 @@ const scripted = (body: unknown, at: number): Reply => {
     return [called(`toolu_${at + 1}`, "read", { path: text.slice(readPrefix.length) })];
   if (text.startsWith(askPrefix))
     return [called(`toolu_${at + 1}`, "ask", JSON.parse(text.slice(askPrefix.length)))];
+  if (text.startsWith(failPrefix)) return overloaded;
+  // fakeAnthropic leaves a request without a reply open until it is aborted.
+  if (text.startsWith(holdPrefix)) return undefined as never;
   if (text.startsWith(sayPrefix)) return [said(text.slice(sayPrefix.length))];
   return [said(text === "" ? toolDone : replyTo(text))];
 };

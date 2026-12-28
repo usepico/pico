@@ -6,7 +6,7 @@ import { checkUserPlugins } from "@usepico/daemon/user-plugins";
 import { pluginsOffText } from "@usepico/daemon/plugins-off-text";
 import { release, versionOf } from "../release.ts";
 import { ExitWith } from "../lifecycle/target.ts";
-import { exitsOnInterrupt } from "./interrupted.ts";
+import { exitsOnInterrupt } from "../interrupted.ts";
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 

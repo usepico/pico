@@ -1,7 +1,7 @@
-import { existsSync } from "node:fs";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import { seedSettings } from "@usepico/settings/testing";
 import { authFile, called, fakeAnthropic, said, serve } from "@usepico/pi/testing";
 import { built, homeWith, leftRunning, pico, processesOf } from "../../test/lifecycle-process.ts";
@@ -28,10 +28,14 @@ const model = (body: unknown, at: number) => {
   return bash === undefined ? [said("ok")] : [called(`toolu_${at + 1}`, "bash", { command: bash })];
 };
 
-const within = <A>(seconds: number, check: () => A | undefined) =>
+const within = <A, E = never, R = never>(
+  seconds: number,
+  check: () => A | undefined | Effect.Effect<A | undefined, E, R>,
+) =>
   Effect.gen(function* () {
     for (let waited = 0; waited < seconds * 5; waited++) {
-      const value = check();
+      const checked = check();
+      const value = Effect.isEffect(checked) ? yield* checked : checked;
       if (value !== undefined) return value;
       yield* Effect.sleep("200 millis");
     }
@@ -72,7 +76,7 @@ describe("pico restart in a release, called from a tool of a session", () => {
               yield* client.call("pico/loop/send", { session: id, id: message, text });
             }),
           );
-        const restart = `Bun.spawnSync([${JSON.stringify(`${binaries.pico}`)}, "--home", ${JSON.stringify(home)}, "restart"]).stdout.toString()`;
+        const restart = `Bun.spawnSync(["${binaries.pico}", "--home", "${home}", "restart"]).stdout.toString()`;
         const from: Record<string, string> = {
           repl: `repl: ${restart}`,
           bash: `run: ${binaries.pico} --home ${home} restart`,
@@ -119,7 +123,10 @@ describe("pico restart in a release, called from a tool of a session", () => {
       const daemon = home.status().launcher?.daemon;
       return daemon?.ready === true && daemon.pid !== old ? daemon.pid : undefined;
     });
-    const stopping = within(30, () => (existsSync(`${home.root}/stopping`) ? true : undefined));
+    const fs = yield* FileSystem.FileSystem;
+    const stopping = within(30, () =>
+      Effect.map(fs.exists(`${home.root}/stopping`), (there) => (there ? true : undefined)),
+    );
     return { ...home, replaced, stopping };
   });
 
@@ -142,7 +149,7 @@ describe("pico restart in a release, called from a tool of a session", () => {
           true,
         );
         expect((yield* run(["status"])).code).toBe(0);
-      }).pipe(Effect.scoped),
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
     180_000,
   );
 
@@ -164,7 +171,7 @@ describe("pico restart in a release, called from a tool of a session", () => {
         expect(yield* within(20, () => (helpersOf(home).length === 0 ? true : undefined))).toBe(
           true,
         );
-      }).pipe(Effect.scoped),
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
     180_000,
   );
 

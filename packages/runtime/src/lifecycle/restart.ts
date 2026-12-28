@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import { exitsOnInterrupt } from "../plugins/interrupted.ts";
+import { exitsOnInterrupt } from "../interrupted.ts";
 import { start } from "./start.ts";
 import { stop } from "./stop.ts";
 import { ExitCode, ExitWith, failWith, type Target } from "./target.ts";

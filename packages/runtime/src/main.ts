@@ -25,7 +25,7 @@ import { handedOverFlag, stopThenStart } from "./lifecycle/restart.ts";
 import { ExitWith, targetOf } from "./lifecycle/target.ts";
 import { check } from "./plugins/check.ts";
 import { install } from "./plugins/install.ts";
-import { interruptedExit, wasInterrupted } from "./plugins/interrupted.ts";
+import { interruptedExit, wasInterrupted } from "./interrupted.ts";
 import { release, versionOf } from "./release.ts";
 import { update } from "./update/update.ts";
 
@@ -75,16 +75,15 @@ const commands = <A, C, E, R>(
       Command.make("version", {}, () => run.version).pipe(
         Command.withDescription("Print the version of this build"),
       ),
-      Command.make("restart", { handedOver }, ({ handedOver }) =>
-        Home.use((home) => (handedOver ? run.handedOver(home) : run.lifecycle("restart", home))),
-      ).pipe(Command.withDescription(lifecycle.restart.description)),
-      ...lifecycleCommands
-        .filter((command) => command !== "restart")
-        .map((command) =>
-          Command.make(command, {}, () => Home.use((home) => run.lifecycle(command, home))).pipe(
-            Command.withDescription(lifecycle[command].description),
+      ...lifecycleCommands.map((command) =>
+        Command.make(command, command === "restart" ? { handedOver } : {}, (flags) =>
+          Home.use((home) =>
+            "handedOver" in flags && flags.handedOver
+              ? run.handedOver(home)
+              : run.lifecycle(command, home),
           ),
-        ),
+        ).pipe(Command.withDescription(lifecycle[command].description)),
+      ),
       Command.make("update", { checkout }, ({ checkout }) =>
         Home.use((home) => run.update(home, checkout)),
       ).pipe(

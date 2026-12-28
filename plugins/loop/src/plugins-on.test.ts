@@ -188,7 +188,11 @@ describe("a plugin the plugins hook takes out for a session", () => {
             sent: ["Be brief."],
             rendered: ["Be brief."],
             printed: expect.not.objectContaining({ images: expect.anything() }),
-            called: { call: "call_1", failed: true, text: "no plugin ran the tool print" },
+            called: expect.objectContaining({
+              call: "call_1",
+              failed: true,
+              text: "no plugin ran the tool print",
+            }),
             said: expect.not.objectContaining({ images: expect.anything() }),
           },
           {
@@ -196,7 +200,7 @@ describe("a plugin the plugins hook takes out for a session", () => {
             sent: ["You can print.", "Be brief."],
             rendered: ["You can print.", "Be brief."],
             printed: expect.objectContaining({ images: [shot(S2)] }),
-            called: { call: "call_1", failed: false, text: "printed" },
+            called: expect.objectContaining({ call: "call_1", failed: false, text: "printed" }),
             said: expect.objectContaining({ images: [shot(S2)] }),
           },
         ]);
@@ -223,7 +227,11 @@ describe("a plugin the plugins hook takes out for a session", () => {
         );
         expect(entries.slice(0, 2)).toStrictEqual([
           expect.objectContaining({ images: [shot(S1)] }),
-          { call: "call_1", failed: true, text: "no plugin ran the tool print" },
+          expect.objectContaining({
+            call: "call_1",
+            failed: true,
+            text: "no plugin ran the tool print",
+          }),
         ]);
         expect(next.system).toStrictEqual(["Be brief."]);
       }).pipe(Effect.scoped),

@@ -78,7 +78,7 @@ describe("send", () => {
           {
             kind: "model-result",
             key: null,
-            data: { ...text("先看一下电源"), seen: runStart?.seq },
+            data: { ...text("先看一下电源"), seen: runStart?.seq, startedAt: 0 },
           },
           { kind: "run-end", key: null, data: { _tag: "Done" } },
         ]);

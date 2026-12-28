@@ -7,7 +7,7 @@ import { newEntry, type RunEnd } from "../entry.ts";
 interface Held {
   readonly session: SessionId;
   readonly start: Seq;
-  readonly reply: Reply & { readonly seen: Seq };
+  readonly reply: Reply & { readonly seen: Seq; readonly startedAt: number };
 }
 
 // The replies whose run waits for the reply hook. Whoever ends such a run writes its reply in the

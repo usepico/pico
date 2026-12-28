@@ -122,7 +122,7 @@ describe("the reply hook", () => {
         const said = [{ type: "text", text: shotText }] as const;
         expect(values).toStrictEqual([{ session: S1, cwd: "/tmp/w", content: said, images: [] }]);
         expect(resultsIn(seen.entries)).toStrictEqual([
-          { ...text(shotText), seen: seen.entries[2]?.seq, images: [shot] },
+          { ...text(shotText), seen: seen.entries[2]?.seq, startedAt: 0, images: [shot] },
         ]);
         expect(seen.next.input.messages).toStrictEqual([
           user("打印机打印不了"),
@@ -160,8 +160,8 @@ describe("the reply hook", () => {
         );
         expect(ran).toStrictEqual(["no image", "fail"]);
         expect(resultsIn(entries).slice(1)).toStrictEqual([
-          { ...text("no image"), seen: entries[3]?.seq },
-          { ...text("fail"), seen: entries[7]?.seq },
+          { ...text("no image"), seen: entries[3]?.seq, startedAt: 0 },
+          { ...text("fail"), seen: entries[7]?.seq, startedAt: 0 },
         ]);
         expect(entries.at(-1)?.data).toStrictEqual({ _tag: "Done" });
       }).pipe(Effect.scoped),
@@ -182,7 +182,11 @@ describe("the reply hook", () => {
             return yield* until(S1, runEnds(1));
           }),
         );
-        expect(resultsIn(entries)[0]).toStrictEqual({ ...output, seen: entries[2]?.seq });
+        expect(resultsIn(entries)[0]).toStrictEqual({
+          ...output,
+          seen: entries[2]?.seq,
+          startedAt: 0,
+        });
         expect(kinds(entries).slice(3)).toStrictEqual([
           "model-result",
           "tool-result",
@@ -222,7 +226,11 @@ describe("the reply hook", () => {
           "model-result",
           "run-end",
         ]);
-        expect(resultsIn(seen.entries)[0]).toStrictEqual({ ...output, seen: seen.entries[2]?.seq });
+        expect(resultsIn(seen.entries)[0]).toStrictEqual({
+          ...output,
+          seen: seen.entries[2]?.seq,
+          startedAt: 0,
+        });
         expect(seen.next.input.messages.slice(1)).toMatchObject([
           assistant(content(shotText)),
           { role: "result", call: "call_1" },
@@ -242,6 +250,7 @@ describe("the reply hook", () => {
           models,
           Effect.gen(function* () {
             yield* heldReply(models, held, replyWith(content(shotText)));
+            yield* TestClock.adjust(700);
             const interrupted = yield* Actions.call(interrupt, { session: S1 });
             const stopped = yield* Queue.take(held.events);
             const again = yield* Actions.call(interrupt, { session: S1 });
@@ -268,10 +277,11 @@ describe("the reply hook", () => {
           {
             kind: "model-result",
             key: null,
-            data: { ...replyWith(content(shotText)), seen: seen.entries[2]?.seq },
+            data: { ...replyWith(content(shotText)), seen: seen.entries[2]?.seq, startedAt: 0 },
           },
           { kind: "run-end", key: null, data: { _tag: "Interrupted" } },
         ]);
+        expect(seen.entries[3]?.at).toBe(700);
         expect(seen.interrupted).toStrictEqual({ _tag: "Interrupted", seq: seen.entries[4]?.seq });
         expect(seen.again).toStrictEqual({ _tag: "Idle" });
         expect(called).toStrictEqual([]);
@@ -315,7 +325,7 @@ describe("the reply hook", () => {
           "archive",
         ]);
         expect(resultsIn(seen.entries)).toStrictEqual([
-          { ...text(shotText), seen: seen.entries[2]?.seq },
+          { ...text(shotText), seen: seen.entries[2]?.seq, startedAt: 0 },
         ]);
         expect(seen.archived).toStrictEqual({ _tag: "Archived", seq: seen.entries[5]?.seq });
         expect(seen.deleted).toStrictEqual({ _tag: "Deleted" });
@@ -347,7 +357,7 @@ describe("the reply hook", () => {
           "run-start",
         ]);
         expect(resultsIn(seen.entries)).toStrictEqual([
-          { ...text(shotText), seen: seen.entries[2]?.seq, images: [shot] },
+          { ...text(shotText), seen: seen.entries[2]?.seq, startedAt: 0, images: [shot] },
         ]);
         expect(seen.messages.at(-1)).toStrictEqual(user("还有墨盒"));
       }).pipe(Effect.scoped),

@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
+import { withoutStartedAt } from "@usepico/loop/testing";
 import { fable } from "@usepico/models/testing";
 import { ToolsApi } from "@usepico/tools/api";
 import { TranscriptApi } from "@usepico/transcript/api";
@@ -110,7 +111,7 @@ describe("pico/history's tools", () => {
             where: { _tag: "In", field: "kind", values: ["tool-result"] },
           });
           const shownAt = "2026-12-18T09:14:05.000+08:00";
-          expect(entries.map(({ data }) => data)).toEqual([
+          expect(entries.map(({ data }) => withoutStartedAt(data))).toEqual([
             {
               call: "call-1",
               failed: false,

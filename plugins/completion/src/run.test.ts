@@ -47,7 +47,10 @@ describe("pico/completion/run", () => {
             messages: [user("may I run lpstat?")],
             cacheKey: "guard-1",
           };
+          yield* TestClock.adjust(1000);
           const calling = yield* Effect.forkChild(run(request));
+          yield* settle;
+          yield* TestClock.adjust(500);
           const sent = yield* kit.answer(replyWith([call("toolu_1")]));
           expect(sent).toStrictEqual(request);
           expect(yield* Fiber.join(calling)).toStrictEqual({
@@ -60,7 +63,11 @@ describe("pico/completion/run", () => {
           expect(kit.ran).toStrictEqual([]);
           const after = yield* readAll();
           expect(after.slice(before.length)).toMatchObject([
-            { kind: "completion", data: { purpose: "guard", model: fable, usage } },
+            {
+              kind: "completion",
+              at: 1500,
+              data: { purpose: "guard", model: fable, usage, startedAt: 1000 },
+            },
           ]);
           expect(completions(after).every(Schema.is(CompletionEntry))).toBe(true);
           expect(kit.seen).toHaveLength(1);
@@ -86,12 +93,20 @@ describe("pico/completion/run", () => {
       withKernel((kit) =>
         Effect.gen(function* () {
           yield* create();
+          yield* TestClock.adjust(1000);
           const calling = yield* Effect.forkChild(run({ model: fable, messages: [user("hi")] }));
+          yield* settle;
+          yield* TestClock.adjust(500);
           yield* kit.answer(rejected("no credit"));
           expect(yield* Fiber.join(calling)).toStrictEqual(rejected("no credit"));
           const entries = completions(yield* readAll());
           expect(entries).toStrictEqual([
-            { purpose: "guard", model: fable, error: { _tag: "Rejected", message: "no credit" } },
+            {
+              purpose: "guard",
+              model: fable,
+              error: { _tag: "Rejected", message: "no credit" },
+              startedAt: 1000,
+            },
           ]);
           expect(entries.every(Schema.is(CompletionEntry))).toBe(true);
         }),

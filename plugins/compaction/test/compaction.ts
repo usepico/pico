@@ -17,7 +17,7 @@ import {
 } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
-import { readAll as readSession, runEnds, until } from "@usepico/loop/testing";
+import { readAll as readSession, runEnds, until, withoutStartedAt } from "@usepico/loop/testing";
 import {
   ModelsApi,
   type Reply,
@@ -91,7 +91,7 @@ export const compactions = (entries: ReadonlyArray<Entry>) =>
   entries.filter(({ kind }) => kind === "compaction");
 
 export const completions = (entries: ReadonlyArray<Entry>) =>
-  entries.filter(({ kind }) => kind === "completion").map(({ data }) => data);
+  entries.filter(({ kind }) => kind === "completion").map(({ data }) => withoutStartedAt(data));
 
 // Waits, without polling, until the session has count run-end entries.
 export const untilRunEnds = (count: number, session: SessionId = S1) =>

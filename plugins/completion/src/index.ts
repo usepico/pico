@@ -1,3 +1,4 @@
+import * as Clock from "effect/Clock";
 import type * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -83,12 +84,13 @@ export const completion = Plugin.define(CompletionApi, {
             Effect.gen(function* () {
               const found = yield* Actions.call(TranscriptApi.actions.session, { session });
               if (found === null) return noSession;
+              const startedAt = yield* Clock.currentTimeMillis;
               const answer = yield* Actions.call(ModelsApi.actions.reply, request);
               const written = yield* record(
                 session,
                 answer._tag === "Reply"
-                  ? { purpose, model: answer.model, usage: answer.usage }
-                  : { purpose, model: answer.model, error: answer.error },
+                  ? { purpose, model: answer.model, usage: answer.usage, startedAt }
+                  : { purpose, model: answer.model, error: answer.error, startedAt },
               );
               if (written._tag === "NoSession") return noSession;
               if (written._tag !== "Written")

@@ -5,10 +5,19 @@ import * as Mount from "effect/ui/Mount";
 import type { ModelRef } from "@usepico/models/api";
 import { effortLabel, type ListedModel, sameModel } from "../ready-models.ts";
 import { icon } from "./icons.ts";
-import { byProvider, levelOf, namesakes } from "./choices.ts";
+import {
+  byProvider,
+  isNone,
+  levelOf,
+  None,
+  namesakes,
+  type Row,
+  type Target,
+  targetOf,
+} from "./choices.ts";
 import styles from "./model-picker.module.css";
 import { PlaceAndDismiss, ShowActive } from "./mounts.ts";
-import { idOf, type List, Message, type OpenPicker } from "./open-picker.ts";
+import { type List, type MenuMessage, type OpenPicker } from "./open-picker.ts";
 
 export const Search = Html.ref("Search", "input");
 
@@ -32,6 +41,9 @@ const emptyText = (list: List, query: string) => {
   });
 };
 
+const levelable = (row: Row | undefined) =>
+  row !== undefined && !isNone(row) && row.efforts.length > 0;
+
 const hintOf = (asked: ListedModel | undefined, current: ModelRef | null) => {
   if (asked === undefined) return "↑↓ model · ←→ effort · ↵ select";
   return current?.effort === undefined
@@ -39,24 +51,72 @@ const hintOf = (asked: ListedModel | undefined, current: ModelRef | null) => {
     : `${asked.name} has no ${effortLabel(current.effort)} effort. Pick one to switch.`;
 };
 
-export const popup = (
-  h: Html.H<typeof Message.Type>,
-  chip: string,
-  { open, current, models, options, active }: OpenPicker,
+export interface Place {
+  readonly anchor: string;
+  readonly side: "top" | "bottom";
+  readonly label: { readonly "aria-label": string } | { readonly "aria-labelledby": string };
+}
+
+type Menu = typeof MenuMessage;
+
+export interface Says<Msg> {
+  readonly Dismissed: (...given: Parameters<Menu["Dismissed"]>) => Msg;
+  readonly Searched: (...given: Parameters<Menu["Searched"]>) => Msg;
+  readonly Moved: (...given: Parameters<Menu["Moved"]>) => Msg;
+  readonly Leveled: (...given: Parameters<Menu["Leveled"]>) => Msg;
+  readonly Pointed: (...given: Parameters<Menu["Pointed"]>) => Msg;
+  readonly Chosen: (...given: Parameters<Menu["Chosen"]>) => Msg;
+  readonly Picked: (...given: Parameters<Menu["Picked"]>) => Msg;
+}
+
+export const popup = <Msg>(
+  h: Html.H<Msg>,
+  say: Says<Msg>,
+  place: Place,
+  { open, current, models, options, none, active }: OpenPicker,
   list: List,
 ) => {
   const listId = h.id("list");
-  const optionId = (each: ListedModel) => h.id("option", options.indexOf(each));
+  const optionId = (each: Row) => h.id("option", options.indexOf(each));
   const ambiguous = namesakes(models);
+  const found = options.filter((each): each is ListedModel => !isNone(each));
+  const row = (each: ListedModel) =>
+    option(h, say, {
+      id: optionId(each),
+      key: each.model,
+      name: each.name,
+      efforts: each.efforts,
+      idShown: ambiguous.has(each) ? each.model : undefined,
+      target: targetOf(each),
+      level: levelOf(each, open.levels, current),
+      active: each === active,
+      chosen: current !== null && sameModel(each, current),
+    });
+  const noneRow =
+    none !== null &&
+    options.includes(None) &&
+    option(h, say, {
+      id: optionId(None),
+      key: "none",
+      name: none,
+      efforts: [],
+      idShown: undefined,
+      target: None,
+      level: undefined,
+      active: active === None,
+      chosen: current === null,
+    });
   const { asking } = open;
-  const asked = asking === null ? undefined : options.find((each) => sameModel(each, asking));
+  const asked = asking === null ? undefined : found.find((each) => sameModel(each, asking));
   return h.div
     .key("popup")
     .class(styles.popup)
     .popover("manual", true)
-    .attrs({ role: "dialog", "aria-label": "Model" })
+    .attrs({ role: "dialog", ...place.label })
     .onMount(
-      PlaceAndDismiss({ chip }).pipe(Mount.map(({ reason }) => Message.Dismissed({ reason }))),
+      PlaceAndDismiss({ anchor: place.anchor, side: place.side }).pipe(
+        Mount.map(({ reason }) => say.Dismissed({ reason })),
+      ),
     )
     .children(
       h.div.class(styles.find).children(
@@ -75,18 +135,18 @@ export const popup = (
             spellcheck: "false",
           })
           .value(open.query)
-          .on("input", ({ value }) => Message.Searched({ query: value }))
+          .on("input", ({ value }) => say.Searched({ query: value }))
           .on(
             "keydown",
             ({ key, composing, shift, alt, meta, ctrl }) => {
               if (composing) return undefined;
-              if (key === "ArrowDown") return Message.Moved({ by: 1 });
-              if (key === "ArrowUp") return Message.Moved({ by: -1 });
+              if (key === "ArrowDown") return say.Moved({ by: 1 });
+              if (key === "ArrowUp") return say.Moved({ by: -1 });
               // An Enter left to the browser would submit the form around the picker.
-              if (key === "Enter") return Message.Chosen({ model: active ? idOf(active) : null });
-              if (shift || alt || meta || ctrl || !active?.efforts.length) return undefined;
-              if (key === "ArrowRight") return Message.Leveled({ by: 1 });
-              if (key === "ArrowLeft") return Message.Leveled({ by: -1 });
+              if (key === "Enter") return say.Chosen({ model: active ? targetOf(active) : null });
+              if (shift || alt || meta || ctrl || !levelable(active)) return undefined;
+              if (key === "ArrowRight") return say.Leveled({ by: 1 });
+              if (key === "ArrowLeft") return say.Leveled({ by: -1 });
               return undefined;
             },
             { preventDefault: true },
@@ -99,24 +159,15 @@ export const popup = (
         // A press on a row would take the focus from the search field.
         .on("mousedown", () => undefined, { preventDefault: "always" })
         .children(
-          options.length === 0 && h.p.class(styles.group).children(emptyText(list, open.query)),
-          ...byProvider(options).map(([provider, group]) =>
+          noneRow,
+          found.length === 0 &&
+            (options.length === 0 || models.length === 0) &&
+            h.p.class(styles.group).children(emptyText(list, open.query)),
+          ...byProvider(found).map(([provider, group]) =>
             h.div
-              .key(provider)
+              .key(`provider:${provider}`)
               .attrs({ role: "group", "aria-label": provider })
-              .children(
-                h.p.class(styles.group).children(provider),
-                ...group.map((each) =>
-                  option(h, {
-                    id: optionId(each),
-                    listed: each,
-                    ambiguous: ambiguous.has(each),
-                    level: levelOf(each, open.levels, current),
-                    active: each === active,
-                    chosen: current !== null && sameModel(each, current),
-                  }),
-                ),
-              ),
+              .children(h.p.class(styles.group).children(provider), ...group.map(row)),
           ),
         ),
       h.p
@@ -126,29 +177,35 @@ export const popup = (
     );
 };
 
-const option = (
-  h: Html.H<typeof Message.Type>,
+const option = <Msg>(
+  h: Html.H<Msg>,
+  say: Says<Msg>,
   {
     id,
-    listed,
-    ambiguous,
+    key,
+    name,
+    efforts,
+    idShown,
+    target,
     level,
     active,
     chosen,
   }: {
     readonly id: string;
-    readonly listed: ListedModel;
-    readonly ambiguous: boolean;
+    readonly key: string;
+    readonly name: string;
+    readonly efforts: ReadonlyArray<string>;
+    readonly idShown: string | undefined;
+    readonly target: Target;
     readonly level: string | undefined;
     readonly active: boolean;
     readonly chosen: boolean;
   },
 ) => {
-  const { name, model, efforts } = listed;
-  const title = ambiguous ? `${name} ${model}` : name;
+  const title = idShown === undefined ? name : `${name} ${idShown}`;
   const effortText = level === undefined ? "no effort chosen" : `${effortLabel(level)} effort`;
   return h.div
-    .key(model)
+    .key(key)
     .class(styles.option, active && styles.active, chosen && styles.chosen)
     .attrs({
       id,
@@ -157,12 +214,13 @@ const option = (
       "aria-selected": `${chosen}`,
       "data-active": active ? "" : undefined,
     })
-    .on("pointermove", () => (active ? undefined : Message.Pointed({ model: idOf(listed) })))
-    .on("click", Message.Chosen({ model: idOf(listed) }))
+    .on("pointermove", () => (active ? undefined : say.Pointed({ model: target })))
+    .on("click", say.Chosen({ model: target }))
     .children(
       h.span.class(styles.name).children(name),
-      ambiguous && h.span.class(styles.id).children(h.bdi(model)),
+      idShown !== undefined && h.span.class(styles.id).children(h.bdi(idShown)),
       active &&
+        target !== None &&
         efforts.length > 0 &&
         h.span.class(styles.efforts).children(
           ...efforts.map((effort) =>
@@ -175,7 +233,7 @@ const option = (
                 "aria-label": `Effort ${effortLabel(effort)}`,
                 "aria-pressed": `${effort === level}`,
               })
-              .on("click", Message.Picked({ model: { ...idOf(listed), effort } }))
+              .on("click", say.Picked({ model: { ...target, effort } }))
               .children(shortLabels.get(effort) ?? effortLabel(effort)),
           ),
         ),

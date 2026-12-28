@@ -139,3 +139,10 @@ file = 'plugins/session-tools/src/model-text.ts'
 find = '    "model is for when the user asks for another model for the child; leave it out otherwise and the child gets yours.",'
 replace = ''
 catcher = { test = 'plugins/session-tools/src/schema.test.ts', title = "tells the model the parameters it can give, with title required and model left out unless the user asks" }
+
+[[mutant]]
+id = "session-tools: the spawn model is a named type that providers get as a reference"
+file = 'plugins/session-tools/src/api.ts'
+find = '          Schema.Struct(ModelRef.fields).annotate({ description: spawnText.model }),'
+replace = '          ModelRef.annotate({ description: spawnText.model }),'
+catcher = { test = 'plugins/session-tools/src/schema.test.ts', title = "tells the model the parameters it can give, with title required and model left out unless the user asks" }

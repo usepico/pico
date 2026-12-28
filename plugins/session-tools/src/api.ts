@@ -34,7 +34,9 @@ export const SessionToolsApi = Plugin.api("pico/session-tools", {
         cwd: Schema.String,
         title: Schema.String.annotate({ description: spawnText.title }),
         profile: Schema.optionalKey(Schema.String),
-        model: Schema.optionalKey(ModelRef.annotate({ description: spawnText.model })),
+        model: Schema.optionalKey(
+          Schema.Struct(ModelRef.fields).annotate({ description: spawnText.model }),
+        ),
         session: SessionId.annotate({ description: spawnText.session }),
       }),
       output: Schema.Union([Spawned, CwdNotFound, ProfilesOff, ProfileNotFound]),

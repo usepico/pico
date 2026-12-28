@@ -9,13 +9,13 @@ import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import type { ModelRef } from "@usepico/models/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { ModelPicker, ModelPickerEvent } from "../api.ts";
-import { effortLabel, modelLabel, ReadyModels, readyModels, sameModel } from "../ready-models.ts";
-import { levelAfter, levelOf, matching } from "./choices.ts";
+import { effortLabel, modelLabel, ReadyModels, readyModels } from "../ready-models.ts";
 import { Reread, Switch } from "./commands.ts";
 import { CurrentModel, currentModel } from "./current-model.ts";
 import { icon } from "./icons.ts";
 import styles from "./model-picker.module.css";
-import { idOf, Message, Open, openPicker } from "./open-picker.ts";
+import { chosen, freshMenu, leveled, listed, moved, pointed, searched } from "./menu.ts";
+import { Message, Open, openPicker } from "./open-picker.ts";
 import { popup, Search } from "./popup.ts";
 
 const Chip = Html.ref("Chip", "button");
@@ -51,7 +51,7 @@ export const ModelPickerView = Html.component({
     update: {
       Toggled: ($) =>
         $.model.open === null
-          ? $.set({ open: { query: "", active: null, levels: [], asking: null, moves: 0 } })
+          ? $.set({ open: freshMenu })
               .run(
                 HtmlCommand.focus(Search, () => Component.noop, { preventScroll: true }),
                 Reread.make(),
@@ -62,59 +62,28 @@ export const ModelPickerView = Html.component({
         reason === "escape-key" ? $.set({ open: null }).run(focusChip()) : $.set({ open: null }),
       Listed: ($) => {
         const picker = openPicker($);
-        if (picker?.active === undefined) return $.model;
-        const { open, active } = picker;
-        return $.set({ open: { ...open, active: idOf(active), moves: open.moves + 1 } });
+        return picker === undefined ? $.model : $.set({ open: listed(picker) });
       },
       Searched: ($, { query }) => {
         const picker = openPicker($);
-        if (picker === undefined) return $.model;
-        const { open, models } = picker;
-        const [first] = matching(models, query);
-        return $.set({
-          open: {
-            ...open,
-            query,
-            active: first === undefined ? null : idOf(first),
-            asking: null,
-            moves: open.moves + 1,
-          },
-        });
+        return picker === undefined ? $.model : $.set({ open: searched(picker, query) });
       },
       Moved: ($, { by }) => {
         const picker = openPicker($);
-        if (picker?.active === undefined) return $.model;
-        const { open, options, active } = picker;
-        const next = options.at((options.indexOf(active) + by) % options.length) ?? active;
-        return $.set({
-          open: { ...open, active: idOf(next), asking: null, moves: open.moves + 1 },
-        });
+        return picker === undefined ? $.model : $.set({ open: moved(picker, by) });
       },
       Leveled: ($, { by }) => {
         const picker = openPicker($);
-        if (picker?.active === undefined) return $.model;
-        const { open, current, active } = picker;
-        const effort = levelAfter(active, levelOf(active, open.levels, current), by);
-        if (effort === undefined) return $.model;
-        return $.set({
-          open: { ...open, levels: [...open.levels, { ...idOf(active), effort }] },
-        });
+        return picker === undefined ? $.model : $.set({ open: leveled(picker, by) });
       },
       Pointed: ($, { model }) =>
-        $.model.open === null ? $.model : $.set({ open: { ...$.model.open, active: model } }),
+        $.model.open === null ? $.model : $.set({ open: pointed($.model.open, model) }),
       Chosen: ($, { model }) => {
         const picker = openPicker($);
-        const chosen = picker?.options.find((each) => model !== null && sameModel(each, model));
-        if (picker === undefined || chosen === undefined) return $.model;
-        const { open, current } = picker;
-        const id = idOf(chosen);
-        const effort = levelOf(chosen, open.levels, current);
-        if (chosen.efforts.length > 0 && effort === undefined)
-          return $.set({ open: { ...open, active: id, asking: id } });
-        return $.set({ open: null }).run(
-          switchTo($.props.session, { ...id, ...(effort !== undefined && { effort }) }),
-          focusChip(),
-        );
+        const next = picker === undefined ? undefined : chosen(picker, model);
+        if (next === undefined) return $.model;
+        if ("open" in next) return $.set({ open: next.open });
+        return $.set({ open: null }).run(switchTo($.props.session, next.pick), focusChip());
       },
       Picked: ($, { model }) =>
         $.set({ open: null }).run(switchTo($.props.session, model), focusChip()),
@@ -151,7 +120,14 @@ export const ModelPickerView = Html.component({
               ),
             icon(h, "chevron-down"),
           ),
-        picker !== undefined && popup(h, chipId, picker, h.queries.models),
+        picker !== undefined &&
+          popup(
+            h,
+            Message,
+            { anchor: chipId, side: "top", label: { "aria-label": "Model" } },
+            picker,
+            h.queries.models,
+          ),
       );
     },
   })

@@ -2,7 +2,7 @@
 
 Lists the models of the providers plugins register, checks a model against them, and sends each request to it through its provider's action.
 
-Owns: the hook `pico/models/providers`, and the terms provider, model ref, effort, message, reply and usage.
+Owns: the hook `pico/models/providers`, and the terms provider, model ref, effort, message, reply and usage. A model ref is the named type `pico/models/ModelRef` in JSON Schema.
 
 Rules for other plugins:
 

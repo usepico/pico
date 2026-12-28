@@ -546,6 +546,7 @@
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/models": "workspace:*",
+        "@usepico/settings-ui": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
@@ -1127,6 +1128,7 @@
       "name": "@acme/settings-notes",
       "dependencies": {
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/models": "workspace:*",
         "@usepico/settings": "workspace:*",
         "effect": "catalog:",
       },

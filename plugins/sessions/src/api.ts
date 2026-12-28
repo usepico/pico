@@ -35,7 +35,9 @@ export const SessionsApi = Plugin.api("pico/sessions", {
         cwd: Schema.String,
         session: SessionId.annotate({ description: spawnText.session }),
         id: Schema.optionalKey(SessionId.annotate({ description: spawnText.id })),
-        model: Schema.optionalKey(ModelRef.annotate({ description: spawnText.model })),
+        model: Schema.optionalKey(
+          Schema.Struct(ModelRef.fields).annotate({ description: spawnText.model }),
+        ),
       }),
       output: Schema.Union([Spawned, CwdNotFound, Exists, Deleted]),
     }),

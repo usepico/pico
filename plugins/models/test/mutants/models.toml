@@ -147,3 +147,10 @@ file = 'plugins/models/src/model.ts'
 find = ' A count the provider did not report is 0.'
 replace = ''
 catcher = { test = 'plugins/models/src/api.test.ts', title = "says in its JSON Schema how its 4 numbers count a request's tokens" }
+
+[[mutant]]
+id = 'models: a ModelRef has no name in a JSON Schema'
+file = 'plugins/models/src/model.ts'
+find = '}).annotate({ identifier: "pico/models/ModelRef" });'
+replace = '});'
+catcher = { test = 'plugins/models/src/api.test.ts', title = 'is a named type in a JSON Schema, so that a nullable one is a $ref beside null' }

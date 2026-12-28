@@ -4,7 +4,7 @@ export const ModelRef = Schema.Struct({
   provider: Schema.String,
   model: Schema.String,
   effort: Schema.optionalKey(Schema.String),
-});
+}).annotate({ identifier: "pico/models/ModelRef" });
 export type ModelRef = typeof ModelRef.Type;
 
 export const Usage = Schema.Struct({

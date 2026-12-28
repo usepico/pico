@@ -312,7 +312,8 @@ textarea.input {
 }
 
 .wide > .input,
-.wide > .below {
+.wide > .below,
+.wide > [role="group"] {
   margin-top: 6px;
   width: 100%;
 }

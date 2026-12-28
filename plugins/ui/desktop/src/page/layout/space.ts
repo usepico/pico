@@ -19,13 +19,22 @@ import { hidSidebar, showedSidebar, sidebarComponent, sidebarContent } from "./s
 // panels. A tab's dockview panel id is the tab's id and its params are the tab.
 export interface Space {
   readonly id: string;
-  readonly title: string;
+  title: string;
   readonly element: HTMLElement;
   readonly api: DockviewApi;
   // The ids of its Panels, most recently focused first.
   recent: ReadonlyArray<string>;
   // Whether the user hid its sidebar, which can be out of view for another reason too.
   sidebarHidden: boolean;
+}
+
+// A tab that left its Panel for good, with the place it had.
+export interface Gone {
+  readonly id: string;
+  readonly tab: Tab;
+  readonly title: string;
+  readonly panel: string;
+  readonly index: number;
 }
 
 export const firstFree = (titles: ReadonlyArray<string>) => {
@@ -71,7 +80,7 @@ export const panelsOf = (space: Space) => {
 // each Panel has a + button that calls menu and, while the Space has more than one Panel, a button
 // that closes it; the sidebar has a button with its Feature's name that calls sidebarMenu. changed
 // runs after every change dockview makes, a change of focused Panel among them, and removed after a
-// tab leaves.
+// tab leaves, with where it was when a Panel held it. A tab dragged to another Panel is not removed.
 export const makeSpace = ({
   id,
   title,
@@ -94,7 +103,7 @@ export const makeSpace = ({
   readonly sidebarMenu: (space: Space, anchor: HTMLElement) => void;
   readonly marked: (tab: string) => boolean;
   readonly changed: () => void;
-  readonly removed: () => void;
+  readonly removed: (gone: Gone | undefined) => void;
   readonly saved?:
     | { readonly dock: SerializedDockview; readonly recent: ReadonlyArray<string> }
     | undefined;
@@ -172,8 +181,27 @@ export const makeSpace = ({
   space.api.onDidRemoveGroup((group) => {
     space.recent = space.recent.filter((each) => each !== group.id);
   });
-  space.api.onDidRemovePanel(removed);
-  space.api.onDidLayoutChange(changed);
+  const places = new Map<string, { readonly panel: string; readonly index: number }>();
+  const noted = () => {
+    places.clear();
+    for (const group of groupsOf(space))
+      group.panels.forEach((each, index) => places.set(each.id, { panel: group.id, index }));
+  };
+  space.api.onDidAddPanel(noted);
+  space.api.onDidRemovePanel((panel) => {
+    const place = places.get(panel.id);
+    const tab = Option.getOrUndefined(tabOf(panel));
+    noted();
+    removed(
+      place === undefined || tab === undefined
+        ? undefined
+        : { id: panel.id, tab, title: panel.title ?? "", ...place },
+    );
+  });
+  space.api.onDidLayoutChange(() => {
+    noted();
+    changed();
+  });
   // dockview reports no layout change when the sidebar's edge is dragged.
   space.api.onDidAddGroup((group) => {
     if (!isPanel(group)) group.api.onDidDimensionsChange(changed);

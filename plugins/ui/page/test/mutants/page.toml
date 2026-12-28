@@ -2312,3 +2312,10 @@ file = 'plugins/ui/page/src/titles.ts'
 find = 'if (tabs.has(id)) mark(id, null);'
 replace = ''
 catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "starts as none on a tab id that shows another Feature or other props, and stays none until the new stream speaks" }
+
+[[mutant]]
+id = 'page menu: a disabled entry runs and closes the menu'
+file = 'plugins/ui/page/src/menu.ts'
+find = 'if (row.disabled === true) return;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "keeps a disabled entry in the menu, which neither runs nor closes the menu" }

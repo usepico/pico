@@ -5,22 +5,27 @@ import * as Option from "effect/Option";
 import type * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import type { ShownTabs } from "@usepico/ui/client";
+import type { ShownTab, ShownTabs } from "@usepico/ui/client";
 import { element } from "@usepico/ui-page/element";
 import { type OpenRequest, Plugins, tellTabs } from "@usepico/ui-page/front-end";
 import { makeMenu, offersOf } from "@usepico/ui-page/menu";
 import { makeTabRoots } from "@usepico/ui-page/roots";
-import { identityOf, type Tab } from "@usepico/ui-page/tab";
+import type { Tab } from "@usepico/ui-page/tab";
 import { makeTabTitles } from "@usepico/ui-page/titles";
 import { LayoutStore, type Saved } from "../service/layout-store.ts";
-import { focusOpened } from "./focus.ts";
 import { followDrafts } from "./follow.ts";
 import { makeMarks } from "./marks.ts";
-import { decide, shownIn } from "./open.ts";
+import { makeOpening } from "./opening.ts";
+import { makeContextMenus } from "./menus.ts";
+import { makeNotice } from "./closed/notice.ts";
+import { makeRenaming } from "./rename.ts";
+import { makeReopen } from "./closed/reopen.ts";
+import { shownIn } from "./open.ts";
+import { listenForPointers } from "./pointer.ts";
 import { savedDock } from "./sidebar.ts";
 import { makeSidebarControls } from "./sidebar-controls.ts";
-import { firstFree, makeSpace, panelsOf, type Space, tabComponent, tabOf } from "./space.ts";
-import { showStrip } from "./strip.ts";
+import { firstFree, makeSpace, panelsOf, type Space, tabComponent } from "./space.ts";
+import { settleChip, showStrip, type StripActions } from "./strip.ts";
 
 // The window's Spaces, a strip to switch, add, close and drop tabs on them, with status at its end,
 // the controls of their sidebars, and the Layout.open requests of plugin components carried out in
@@ -69,14 +74,16 @@ export const showLayout = (
     const tabsOf = (each: ReadonlyArray<Space>) =>
       each.flatMap((space) => shownIn(panelsOf(space) ?? []));
 
+    const tabsHeard = (extra: ReadonlyArray<ShownTab> = []): ShownTabs => ({
+      near: [...tabsOf(spaces.filter(({ id }) => id === current)), ...extra],
+      others: tabsOf(spaces.filter(({ id }) => id !== current)),
+    });
+
     // dockview tells of a change once the task that made it ends, so a tab that moves is always in a Space.
     const save = () => {
       marks.paintAll();
       if (loading) return;
-      tellTabs(shown, {
-        near: tabsOf(spaces.filter(({ id }) => id === current)),
-        others: tabsOf(spaces.filter(({ id }) => id !== current)),
-      });
+      tellTabs(shown, tabsHeard());
       const [first, ...rest] = spaces.map((space) => ({
         id: space.id,
         title: space.title,
@@ -95,19 +102,37 @@ export const showLayout = (
     });
     bar.append(sidebars.button, strip, status);
 
-    // A tab's content leaves with the last Space that holds it; a tab moved between Spaces is held
-    // again by the time this runs.
-    const dropClosedTabs = () =>
-      run(
-        Effect.andThen(
-          Effect.yieldNow,
-          Effect.suspend(() => {
-            const live = (id: string) => spaceOfTab(id) !== undefined;
-            titles.keepOnly(live);
-            return roots.keepOnly(live);
-          }),
-        ),
-      );
+    const renaming = makeRenaming({
+      spaces: () => spaces,
+      strip,
+      redraw: () => showSpaces(),
+      settle: (space) => settleChip(strip, space, space.id === current, stripActions()),
+      changed: save,
+    });
+    const reopening = yield* makeReopen({
+      spaces: () => spaces,
+      current: currentSpace,
+      addSpace: (title, saved, at) => addSpace(title, saved, at),
+      addTab: (space, tab, position, moved) => addTab(space, tab, position, moved),
+      showTitles: (space) => showTitles(space),
+      showTitle: (id, tab, title) => titles.show(id, tab, title),
+      switchTo: (space) => switchTo(space),
+      run,
+      notice: yield* makeNotice(container),
+    });
+
+    const { moveTab, open, dropClosedTabs } = makeOpening({
+      spaces: () => spaces,
+      spaceOfTab,
+      roots,
+      titles,
+      run,
+      save,
+      addTab: (space, tab, position, moved) => addTab(space, tab, position, moved),
+      newSpace: () => newSpace(),
+      switchTo: (space) => switchTo(space),
+      quietly: (f) => reopening.quietly(f),
+    });
 
     const addSpace = (
       title: string,
@@ -116,9 +141,11 @@ export const showLayout = (
         readonly dock: SerializedDockview;
         readonly recent: ReadonlyArray<string>;
       },
+      at = spaces.length,
     ) => {
+      const id = saved?.id ?? newId("space");
       const space = makeSpace({
-        id: saved?.id ?? newId("space"),
+        id,
         title,
         parent: docks,
         roots,
@@ -136,9 +163,12 @@ export const showLayout = (
         sidebarMenu: sidebars.showMenu,
         marked: marks.has,
         changed: save,
-        removed: dropClosedTabs,
+        removed: (gone) => {
+          dropClosedTabs();
+          reopening.tabGone(id, gone);
+        },
       });
-      spaces.push(space);
+      spaces.splice(at, 0, space);
       return space;
     };
 
@@ -162,6 +192,23 @@ export const showLayout = (
       return panel;
     };
 
+    const showTitles = (space: Space) => {
+      for (const { id, feature, props } of (panelsOf(space) ?? []).flatMap(({ tabs }) => tabs))
+        titles.show(id, { feature, props }, space.api.getPanel(id)?.title);
+    };
+
+    const stripActions = (): StripActions => ({
+      switchTo: (id) => switchTo(spaces.find((space) => space.id === id)),
+      close: closeSpace,
+      add: () => {
+        const space = newSpace();
+        space.api.addGroup();
+        switchTo(space);
+      },
+      rename: renaming.start,
+      drop: moveTab,
+    });
+
     const showSpaces = () => {
       for (const space of spaces) {
         const shown = space.id === current;
@@ -169,16 +216,7 @@ export const showLayout = (
         space.element.hidden = !shown;
         if (shown) space.api.layout(space.element.clientWidth, space.element.clientHeight, true);
       }
-      showStrip(strip, spaces, current, {
-        switchTo: (id) => switchTo(spaces.find((space) => space.id === id)),
-        close: closeSpace,
-        add: () => {
-          const space = newSpace();
-          space.api.addGroup();
-          switchTo(space);
-        },
-        drop: moveTab,
-      });
+      showStrip(strip, spaces, current, stripActions(), renaming.field());
       sidebars.refresh();
     };
 
@@ -191,79 +229,18 @@ export const showLayout = (
 
     const closeSpace = (id: string) => {
       const at = spaces.findIndex((space) => space.id === id);
-      const closed = spaces[at];
-      if (closed === undefined || spaces.length < 2) return;
-      spaces = spaces.filter((space) => space !== closed);
+      const gone = spaces[at];
+      if (gone === undefined || spaces.length < 2) return;
+      renaming.cancel(id);
+      reopening.spaceGone(gone, at);
+      spaces = spaces.filter((space) => space !== gone);
       if (current === id) current = (spaces[Math.max(0, at - 1)] ?? spaces[0])?.id ?? "";
-      closed.api.dispose();
-      closed.element.remove();
+      reopening.quietly(() => gone.api.dispose());
+      gone.element.remove();
       dropClosedTabs();
       showSpaces();
       save();
     };
-
-    const moveTab = (id: string, to: { readonly space: string } | "new") => {
-      const source = spaceOfTab(id);
-      const panel = source?.api.getPanel(id);
-      const tab = panel === undefined ? undefined : Option.getOrUndefined(tabOf(panel));
-      if (
-        source === undefined ||
-        panel === undefined ||
-        tab === undefined ||
-        (to !== "new" && to.space === source.id)
-      )
-        return;
-      const target = to === "new" ? newSpace() : spaces.find((space) => space.id === to.space);
-      if (target === undefined) return;
-      source.api.removePanel(panel);
-      const into = panelsOf(target)?.[0].id;
-      addTab(target, tab, into === undefined ? undefined : { referenceGroup: into }, panel);
-      switchTo(target);
-    };
-
-    const open = (space: Space, request: OpenRequest, into?: string) =>
-      Effect.gen(function* () {
-        const tab: Tab = { feature: request.feature, props: request.props };
-        const panels = panelsOf(space);
-        if (panels === undefined) return;
-        const decision = decide(panels, {
-          feature: tab.feature,
-          identity: identityOf(tab),
-          where: request.where,
-          caller: request.caller,
-          into,
-        });
-        switch (decision._tag) {
-          case "Focus":
-            space.api.getPanel(decision.tab)?.api.setActive();
-            return decision.tab;
-          case "Add":
-            return addTab(space, tab, { referenceGroup: decision.panel }).id;
-          case "SplitRight":
-            return addTab(space, tab, { referenceGroup: decision.panel, direction: "right" }).id;
-          case "Replace": {
-            const panel = space.api.getPanel(decision.tab);
-            if (panel === undefined) return;
-            panel.api.updateParameters(tab);
-            titles.show(panel.id, tab);
-            panel.api.setActive();
-            yield* roots.show(panel.id, tab);
-            save();
-            return panel.id;
-          }
-          case "NewSpace": {
-            const added = newSpace();
-            const { id } = addTab(added, tab);
-            switchTo(added);
-            return id;
-          }
-        }
-      }).pipe(
-        Effect.map((id) => {
-          if (id !== undefined) run(focusOpened(roots.elementOf(id)));
-        }),
-        Effect.catchCause((cause) => Effect.logWarning(`could not open ${request.feature}`, cause)),
-      );
 
     const restore = (saved: Saved) =>
       Effect.try(() => {
@@ -275,14 +252,15 @@ export const showLayout = (
         );
         for (const { title, ...dock } of saved.spaces) {
           const space = addSpace(title, dock);
-          for (const { id, feature, props } of (panelsOf(space) ?? []).flatMap(({ tabs }) => tabs))
-            titles.show(id, { feature, props }, space.api.getPanel(id)?.title);
+          showTitles(space);
         }
         current = saved.current;
       });
 
     const fresh = () => {
-      for (const space of spaces) space.api.dispose();
+      reopening.quietly(() => {
+        for (const space of spaces) space.api.dispose();
+      });
       spaces = [];
       docks.replaceChildren();
       const space = addSpace("Space 1");
@@ -314,7 +292,23 @@ export const showLayout = (
         }),
       ),
     );
-    yield* Effect.forkScoped(followDrafts({ spaces: () => spaces, titles, roots, save }));
+    yield* Effect.forkScoped(
+      followDrafts({ spaces: () => spaces, titles, roots, save, closed: reopening }),
+    );
+
+    const menus = makeContextMenus({
+      menu,
+      spaces: () => spaces,
+      spaceOfTab,
+      reopening,
+      renaming,
+      moveTab,
+      closeSpace,
+    });
+    yield* listenForPointers({
+      close: ({ kind, id }) => (kind === "tab" ? menus.closeTab(id) : closeSpace(id)),
+      menu: ({ kind, id }, at) => (kind === "tab" ? menus.tab(id, at) : menus.space(id, at)),
+    });
     // Each list reaches the tabs ahead of the openers. Behind them, a tab would show for a moment what is left
     // of the last list, and then be built again.
     const shownLists = Stream.tap(pluginLists, (plugins) =>

@@ -293,8 +293,13 @@ export const ConversationView = Html.component({
             .children(`The workspaces could not be loaded: ${noList}`),
         page._tag === "New" &&
           WorkspaceChoice(h, {
-            key: `workspace-${ask?.id ?? 0}`,
-            props: { session, workspace: page.workspace, creating, asking: ask?.state === "open" },
+            key: "workspace",
+            props: {
+              session,
+              workspace: page.workspace,
+              creating,
+              ask: ask?.state === "open" ? ask.id : null,
+            },
             onEmit: {
               AskedForNew: () => ConversationMessage.AskedForNewWorkspace(),
               Dismissed: () => ConversationMessage.Dismissed(),

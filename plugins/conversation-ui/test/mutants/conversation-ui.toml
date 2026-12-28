@@ -997,19 +997,15 @@ catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 
 [[mutant]]
 id = 'conversation-ui: the menu opens again on the way to the form'
 file = 'plugins/conversation-ui/src/ui/new-page.ts'
-find = '''
-      $.model.menu === "asking" ||
-      $.props.creating ||'''
-replace = '      $.props.creating ||'
+find = '$.model.menu === "asking" || $.props.creating ? $.model : $.set({ menu: "open" })'
+replace = '$.props.creating ? $.model : $.set({ menu: "open" })'
 catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'opens only once its menu is gone, unless Escape comes first, and the menu does not open again on the way to it or while it is there' }
 
 [[mutant]]
 id = 'conversation-ui: the menu opens over the form'
 file = 'plugins/conversation-ui/src/ui/new-page.ts'
-find = '''
-      $.model.menu === "asking" ||
-      $.props.creating ||'''
-replace = '      $.model.menu === "asking" ||'
+find = '$.model.menu === "asking" || $.props.creating ? $.model : $.set({ menu: "open" })'
+replace = '$.model.menu === "asking" ? $.model : $.set({ menu: "open" })'
 catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'opens only once its menu is gone, unless Escape comes first, and the menu does not open again on the way to it or while it is there' }
 
 [[mutant]]
@@ -1478,8 +1474,8 @@ catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'rep
 [[mutant]]
 id = "conversation-ui: the menu opens over the form that New workspace… asked for"
 file = 'plugins/conversation-ui/src/ui/new-page.ts'
-find = 'const asked = h.props.asking && !h.props.creating && menu === "closed";'
-replace = 'const asked = h.props.asking && menu === "closed";'
+find = 'const asked = waiting(h.props, { picked }) && !h.props.creating && menu === "closed";'
+replace = 'const asked = waiting(h.props, { picked }) && menu === "closed";'
 catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the form from the menu's New workspace…, sends to the workspace it makes, and sends nothing when that form is cancelled, also for a workspace picked by hand after that" }
 
 [[mutant]]

@@ -88,6 +88,11 @@ const ChoiceEvent = UiSchema.TaggedEnum({ AskedForNew: {}, Dismissed: {}, Chose:
 
 const newItem = "new";
 
+const waiting = (
+  { ask }: { readonly ask: number | null },
+  { picked }: { readonly picked: number | null },
+) => ask !== null && picked !== ask;
+
 const escaped = ({ key }: Html.KeyPayload) =>
   key === "Escape" ? ChoiceMessage.PressedEscape() : undefined;
 
@@ -98,26 +103,27 @@ export const WorkspaceChoice = Html.component({
     session: SessionId,
     workspace: Schema.NullOr(WorkspaceId),
     creating: Schema.Boolean,
-    asking: Schema.Boolean,
+    ask: Schema.NullOr(Schema.Int),
   }),
   // menu "asking": New workspace… was picked and the menu is on its way out; the form opens once it is gone.
-  // menu "choosing": a workspace was picked and is being written to the draft.
-  model: Schema.Struct({ menu: Schema.Literals(["closed", "open", "asking", "choosing"]) }),
+  // picked: the ask a workspace was picked for, which is written to the draft before the page answers it.
+  model: Schema.Struct({
+    menu: Schema.Literals(["closed", "open", "asking"]),
+    picked: Schema.NullOr(Schema.Int),
+  }),
   message: ChoiceMessage,
   events: ChoiceEvent,
   queries,
 }).make({
-  init: () => ({ menu: "closed" }),
+  init: () => ({ menu: "closed", picked: null }),
   update: {
     RequestedOpen: ($) =>
-      $.model.menu === "asking" ||
-      $.props.creating ||
-      ($.model.menu === "choosing" && $.props.asking)
-        ? $.model
-        : $.set({ menu: "open" }),
+      $.model.menu === "asking" || $.props.creating ? $.model : $.set({ menu: "open" }),
     RequestedClose: ($) => {
-      if ($.model.menu === "asking" || $.model.menu === "choosing") return $.model;
-      return $.props.asking ? $.emit(ChoiceEvent.Dismissed()) : $.set({ menu: "closed" });
+      if ($.model.menu === "asking") return $.model;
+      return waiting($.props, $.model)
+        ? $.emit(ChoiceEvent.Dismissed())
+        : $.set({ menu: "closed" });
     },
     PressedEscape: ($) => ($.model.menu === "asking" ? $.set({ menu: "closed" }) : $.model),
     Closed: ($) =>
@@ -132,16 +138,16 @@ export const WorkspaceChoice = Html.component({
       );
       return chosen === undefined
         ? $.model
-        : $.set({ menu: "choosing" }).run(
+        : $.set({ picked: $.props.ask }).run(
             Choose.make({ session: $.props.session, workspace: chosen.id }).pipe(
               Command.map(() => ChoiceMessage.Chose()),
             ),
           );
     },
   },
-  view: (h, { menu }) => {
+  view: (h, { menu, picked }) => {
     const { workspaces } = h.queries;
-    const asked = h.props.asking && !h.props.creating && menu === "closed";
+    const asked = waiting(h.props, { picked }) && !h.props.creating && menu === "closed";
     // Whether the draft's workspace is open is not known yet.
     if (AsyncResult.isInitial(workspaces)) return h.div.class(styles.choice);
     const list = AsyncResult.getOrElse(workspaces, () => []);

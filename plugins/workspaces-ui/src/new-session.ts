@@ -48,7 +48,6 @@ export const newSession = Effect.gen(function* () {
   return (tabs: ReadonlyArray<ShownTab>) =>
     Effect.gen(function* () {
       const answered = yield* Members.changes({}).pipe(
-        Stream.filter((result) => !AsyncResult.isInitial(result)),
         Stream.runHead,
         Effect.provideContext(members),
       );

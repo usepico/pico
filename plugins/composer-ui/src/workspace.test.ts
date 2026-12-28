@@ -84,6 +84,18 @@ describe("a draft without a workspace", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("sends nothing on chosen while the draft still has no workspace", () =>
+    Effect.gen(function* () {
+      const pico = yield* picoWith([withoutWorkspace("hello")]);
+      const { field, ask, answer } = yield* pico.window.show(s);
+      pressEnter(field, {});
+      yield* idle;
+      answer({ ask: ask(), outcome: "chosen" });
+      yield* idle;
+      expect([pico.calls, field.value]).toStrictEqual([[], "hello"]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("takes an answer only for the ask it waits for", () =>
     Effect.gen(function* () {
       const pico = yield* picoWith([withoutWorkspace("hello")]);

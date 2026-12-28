@@ -1148,7 +1148,7 @@ id = "composer-ui: a draft without a workspace sends without one"
 file = 'plugins/composer-ui/src/ui/draft.ts'
 find = 'needsWorkspace(draft) ||'
 replace = ''
-catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "sends nothing when the page withdraws, even when the draft got a workspace from elsewhere meanwhile, nor for one chosen by hand after that" }
+catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "sends nothing on chosen while the draft still has no workspace" }
 
 [[mutant]]
 id = "composer-ui: a send asks for a workspace with no model chosen"

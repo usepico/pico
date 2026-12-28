@@ -88,7 +88,10 @@ const firstPage = (
         `[id="${found?.getAttribute("for")}"]`,
       ) as HTMLInputElement;
     };
-    const form = () => shown.element.querySelector('[role="dialog"]');
+    const form = () =>
+      [...shown.element.querySelectorAll('[role="dialog"]')].find(
+        (dialog) => dialog.querySelector("form") !== null,
+      ) ?? null;
     const menu = () => shown.element.querySelector('[role="menu"][data-open]');
     let menuShown = false;
     const watcher = new dom.MutationObserver(() => {
@@ -342,6 +345,7 @@ describe("the first send from a page without a workspace", () => {
         expect([page.form(), page.menu()]).toStrictEqual([null, null]);
         yield* SubscriptionRef.set(page.known, true);
         yield* settled(() => page.form() !== null);
+        expect(page.form()).not.toBeNull();
         expect(page.calls).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );

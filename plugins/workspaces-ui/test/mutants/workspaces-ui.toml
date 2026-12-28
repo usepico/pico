@@ -966,13 +966,6 @@ replace = 'Stream.concat(Stream.make([]), Stream.never)'
 catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "is one entry of the + menu, and goes by the conversation of that Panel and the newest lists, in no workspace while none is open" }
 
 [[mutant]]
-id = "workspaces-ui: a new session does not wait for the first list of workspaces"
-file = 'plugins/workspaces-ui/src/new-session.ts'
-find = 'Stream.filter((result) => !AsyncResult.isInitial(result)),'
-replace = ''
-catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "waits for the first list of workspaces and for nothing else, so that a home that has some never gets a draft without one, whatever the titles do" }
-
-[[mutant]]
 id = "workspaces-ui: a new session drops the last list of workspaces when the next one fails"
 file = 'plugins/workspaces-ui/src/new-session.ts'
 find = 'Option.flatMap(answered, AsyncResult.value),'

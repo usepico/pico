@@ -26,6 +26,7 @@ import {
   burst,
   chooseFolder,
   fill,
+  focusNow,
   folderDialogs,
   formIn,
   headingsSeen,
@@ -60,7 +61,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         expect(yield* workspacesOf(home.home)).toStrictEqual([]);
 
         yield* promise(() => window.page.keyboard.press("Enter"));
-        yield* settled(typedFocus(window), (label) => label === "Folder (optional)");
+        yield* settled(typedFocus(window), (label) => label === "Name");
         const demo = `${home.dir}/demo`;
         yield* chooseFolder(window, { folder: demo });
         yield* settled(typedIn(window), ([folder]) => folder === demo);
@@ -87,6 +88,94 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* send(window);
         yield* hasSessions(home.home, ["demo | claude-opus-5-5 | hello +0"]);
         expect(yield* workspacesOf(home.home)).toStrictEqual([["demo", demo]]);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "asks for the name first and then the folder, by eye and by Tab, and names the workspace after the folder until the user has typed a name",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith();
+        yield* startDaemon(home);
+        const window = yield* launch(home.home, yield* tempDir);
+        yield* showSidebarTree(window);
+        yield* openForm(window, "tree");
+        const { page } = window;
+        const { form, name, folder } = formIn(window);
+        const key = (...keys: ReadonlyArray<string>) =>
+          Effect.forEach(keys, (each) => promise(() => page.keyboard.press(each)));
+        yield* settled(typedFocus(window), (label) => label === "Name");
+        const reached = Effect.gen(function* () {
+          const seen = [yield* focusNow(window)];
+          for (let nth = 0; nth < 4; nth += 1) {
+            yield* key("Tab");
+            seen.push(yield* focusNow(window));
+          }
+          return seen;
+        });
+        expect(yield* reached).toStrictEqual([
+          "Name",
+          "Folder (optional)",
+          "Choose folder…",
+          "Cancel",
+          "Create",
+        ]);
+        const above = yield* promise(async () => [
+          (await name.boundingBox())?.y,
+          (await folder.boundingBox())?.y,
+        ]);
+        expect(above[0]).toBeLessThan(above[1] ?? 0);
+
+        yield* chooseFolder(window, { folder: "/Users/me/app" });
+        yield* settled(
+          typedIn(window),
+          ([path, text]) => path === "/Users/me/app" && text === "app",
+        );
+        expect(yield* typedIn(window)).toStrictEqual(["/Users/me/app", "app"]);
+
+        yield* fill(window, { name: "harbor" });
+        yield* chooseFolder(window, { folder: "/Users/me/site" });
+        yield* settled(
+          typedIn(window),
+          ([path, text]) => path === "/Users/me/site" && text === "harbor",
+        );
+        expect(yield* typedIn(window)).toStrictEqual(["/Users/me/site", "harbor"]);
+
+        yield* fill(window, { name: "" });
+        yield* settled(typedIn(window), ([, text]) => text === "");
+        yield* promise(() => page.waitForTimeout(300));
+        expect(yield* typedIn(window)).toStrictEqual(["/Users/me/site", ""]);
+        yield* chooseFolder(window, { folder: "/Users/me/app" });
+        yield* settled(
+          typedIn(window),
+          ([path, text]) => path === "/Users/me/app" && text === "app",
+        );
+        expect(yield* typedIn(window)).toStrictEqual(["/Users/me/app", "app"]);
+
+        yield* promise(async () => {
+          await name.fill("");
+          await folder.fill("app");
+          await name.fill("");
+        });
+        yield* promise(() => formIn(window).create.click());
+        yield* settled(alertsIn(window), (alerts) => alerts.length === 2);
+        expect(yield* alertsIn(window)).toStrictEqual([
+          "Enter a name.",
+          "Enter the full path, such as /Users/me/app.",
+        ]);
+        yield* settled(focusNow(window), (now) => now === "Name");
+        yield* fill(window, { name: "harbor" });
+        yield* promise(() => formIn(window).create.click());
+        yield* settled(focusNow(window), (now) => now === "Folder (optional)");
+        yield* settled(alertsIn(window), (alerts) => alerts.length === 1);
+        expect(yield* alertsIn(window)).toStrictEqual([
+          "Enter the full path, such as /Users/me/app.",
+        ]);
+        yield* fill(window, { folder: "" });
+        yield* key("Enter");
+        yield* promise(() => form.waitFor({ state: "hidden" }));
+        expect(yield* workspacesOf(home.home)).toStrictEqual([["harbor"]]);
       }).pipe(Effect.scoped),
     180_000,
   );
@@ -127,7 +216,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* focused("Workspace: demo");
 
         yield* press("Enter", "End", "Enter");
-        yield* settled(typedFocus(window), (label) => label === "Folder (optional)");
+        yield* settled(typedFocus(window), (label) => label === "Name");
+        yield* press("Tab");
         yield* promise(() => window.page.keyboard.type("/a/given-up"));
         yield* press("Escape");
         yield* focused("Workspace: demo");
@@ -136,10 +226,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
 
         const headings = yield* headingsSeen(window);
         yield* press("Enter", "End", "Enter");
-        yield* settled(typedFocus(window), (label) => label === "Folder (optional)");
-        yield* promise(() => window.page.keyboard.type(`${home.dir}/shop`));
-        yield* press("Tab", "Tab");
+        yield* settled(typedFocus(window), (label) => label === "Name");
         yield* promise(() => window.page.keyboard.type("Shop"));
+        yield* press("Tab");
+        yield* promise(() => window.page.keyboard.type(`${home.dir}/shop`));
         yield* press("Enter");
         yield* focused("Message");
         yield* showsDraft(window, ["keep me", "Claude Opus 5.5 · Low", "Shop", 1]);
@@ -178,8 +268,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         }
         for (const key of ["Enter", "Space", "Down", "k"]) {
           yield* burst(window, ["Enter", "End", "Enter", key]);
-          yield* settled(where, ([open, name]) => open && name === "Folder (optional)");
-          expect(yield* where).toStrictEqual([true, "Folder (optional)"]);
+          yield* settled(where, ([open, name]) => open && name === "Name");
+          expect(yield* where).toStrictEqual([true, "Name"]);
           expect(yield* promise(() => window.page.getByRole("menu").count())).toBe(0);
           yield* burst(window, ["Escape"]);
           yield* settled(where, ([open, name]) => !open && name === "Workspace: demo");
@@ -205,10 +295,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* promise(() => create.click());
         yield* settled(alertsIn(window), (alerts) => alerts.length === 2);
         expect(yield* alertsIn(window)).toStrictEqual([
-          "Enter the full path, such as /Users/me/app.",
           "Enter a name.",
+          "Enter the full path, such as /Users/me/app.",
         ]);
-        yield* settled(typedFocus(window), (label) => label === "Folder (optional)");
+        yield* settled(typedFocus(window), (label) => label === "Name");
         yield* fill(window, { folder: " /a/shop " });
         yield* promise(() => create.click());
         yield* settled(typedFocus(window), (label) => label === "Name");

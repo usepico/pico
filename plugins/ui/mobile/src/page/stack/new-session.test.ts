@@ -256,7 +256,10 @@ it.effect(
       entry()?.click();
       yield* settled(() => button("Create") !== undefined);
       expect(button("Choose folder…")).toBeUndefined();
-      const folder = document.querySelector<HTMLInputElement>('[role="dialog"] input');
+      const label = [...document.querySelectorAll("label")].find(
+        ({ textContent }) => textContent === "Folder (optional)",
+      );
+      const folder = document.querySelector<HTMLInputElement>(`[id="${label?.htmlFor}"]`);
       if (folder === null) return yield* Effect.die("no field for the folder");
       folder.value = "/Users/sam/shop";
       folder.dispatchEvent(new Event("input", { bubbles: true }));

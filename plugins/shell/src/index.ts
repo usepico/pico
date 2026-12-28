@@ -91,7 +91,7 @@ export const shell = Plugin.define(ShellApi, {
         halted,
       } = keeper(commands);
 
-      const { joined, inSession } = sessionStates();
+      const { joined, inSession, launching } = sessionStates();
       const watching = new Map<SessionId, Set<Fiber.Fiber<void>>>();
 
       const inBackground = <R>(watched: Effect.Effect<void, never, R>) =>
@@ -153,12 +153,13 @@ export const shell = Plugin.define(ShellApi, {
           joined(value.session, (state) =>
             Effect.gen(function* () {
               state.deleted = true;
+              yield* launching.withPermit(Effect.void);
               const ids = yield* commands.ids(value.session);
               yield* halted(value.session, ids, cancelled);
               yield* Fiber.interruptAll([...(watching.get(value.session) ?? [])]);
               yield* Effect.forEach(ids, forget, { discard: true });
               yield* commands.removeSession(value.session);
-            }).pipe((effect) => state.launching.withPermit(effect)),
+            }),
           ).pipe(Effect.provide(BunFileSystem.layer), Effect.as(value)),
         { stage: "extend", timeout: deleteWait },
       );
@@ -210,7 +211,7 @@ export const shell = Plugin.define(ShellApi, {
                     });
                     const { dir, spawned } = yield* state === undefined
                       ? launch
-                      : restore(state.launching.withPermit(Effect.uninterruptible(launch)));
+                      : launching.withPermit(launch);
                     const running: Command = { id, dir, meta, pid: spawned.pid };
                     const phase = yield* Ref.make<Phase>(foreground);
                     return yield* restore(

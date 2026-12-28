@@ -3,19 +3,18 @@ import * as Semaphore from "effect/Semaphore";
 import type { SessionId } from "@usepico/transcript/api";
 
 export interface Session {
-  readonly launching: Semaphore.Semaphore;
   users: number;
   deleted: boolean;
 }
 
 export const sessionStates = () => {
+  const launching = Semaphore.makeUnsafe(1);
   const sessions = new Map<SessionId, Session>();
 
   const joined = <A, E, R>(session: SessionId, use: (state: Session) => Effect.Effect<A, E, R>) =>
     Effect.acquireUseRelease(
       Effect.sync(() => {
         const state = sessions.get(session) ?? {
-          launching: Semaphore.makeUnsafe(1),
           users: 0,
           deleted: false,
         };
@@ -36,5 +35,5 @@ export const sessionStates = () => {
     use: (state: Session | undefined) => Effect.Effect<A, E, R>,
   ) => (session === undefined ? use(undefined) : joined(session, use));
 
-  return { joined, inSession };
+  return { joined, inSession, launching };
 };

@@ -545,11 +545,18 @@ replace = 'yield* Effect.void;'
 catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops a command whose exit file is written and whose wrapper is still there, and whose live marker recovery removed" }
 
 [[mutant]]
-id = 'shell: a delete stops the commands of every session'
+id = 'shell: a delete stops a process that only names the id of a command'
 file = 'plugins/shell/src/platform.ts'
-find = 'if (ids.has(found as Id)) groups.set(found as Id, Number(group));'
-replace = 'groups.set(found as Id, Number(group));'
-catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops its unfinished command and the command's child, and removes its output directory and live markers, and leaves another session's output and running command alone" }
+find = 'args?.includes(`pico-shell ${dir} `) === true'
+replace = 'args?.includes(id) === true'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "leaves a process that only names a command's output alone" }
+
+[[mutant]]
+id = 'shell: an interrupt that arrives while a command launches takes effect after the launch'
+file = 'plugins/shell/src/index.ts'
+find = ': state.launching.withPermit(launch);'
+replace = ': restore(state.launching.withPermit(Effect.uninterruptible(launch)));'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = "stops a command whose run is interrupted while it launches" }
 
 [[mutant]]
 id = 'shell: a delete finds no command in the directory of its session'
@@ -572,13 +579,6 @@ find = '''if (state?.deleted === true)
                         return'''
 replace = '''if (false)
                         return'''
-catcher = { test = 'plugins/shell/src/delete.test.ts', title = "while a delete waits on a stuck command, another session's and a sessionless command run, and a command in the deleted session is refused and leaves no directory" }
-
-[[mutant]]
-id = 'shell: a delete of one session holds up commands of every session'
-file = 'plugins/shell/src/sessions.ts'
-find = 'launching: Semaphore.makeUnsafe(1),'
-replace = 'launching: (globalThis.__shared ??= Semaphore.makeUnsafe(1)),'
 catcher = { test = 'plugins/shell/src/delete.test.ts', title = "while a delete waits on a stuck command, another session's and a sessionless command run, and a command in the deleted session is refused and leaves no directory" }
 
 [[mutant]]

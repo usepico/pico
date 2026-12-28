@@ -518,4 +518,70 @@ describe("a delete after a restart", () => {
       expect(seen).toStrictEqual({ deleted: { _tag: "Deleted" }, left: 0, directory: false });
     }).pipe(Effect.scoped),
   );
+
+  it.live("leaves a process that only names a command's output alone", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const cwd = yield* tempDir;
+      yield* killedAtEnd(dir);
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        dir,
+        models,
+        Effect.gen(function* () {
+          yield* create(S1, cwd);
+          yield* Actions.call(run, { command: "echo old", cwd, session: S1 });
+          const ours = yield* running(cwd, S1);
+          const both = yield* commandsOf(dir, S1, 2);
+          const watchers = yield* Effect.forEach(both, ({ path }) =>
+            Effect.acquireRelease(
+              Effect.sync(() =>
+                Bun.spawn(["tail", "-f", `${path}/out`], {
+                  detached: true,
+                  stdio: ["ignore", "ignore", "ignore"],
+                }),
+              ),
+              (watcher) => Effect.sync(() => watcher.kill("SIGKILL")),
+            ),
+          );
+          yield* Actions.call(archive, { session: S1, archived: true });
+          const deleted = yield* Actions.call(remove, { session: S1 });
+          yield* Fiber.interrupt(ours);
+          return {
+            deleted,
+            watchers: watchers.map((watcher) => watcher.exitCode === null && watcher.signalCode === null),
+          };
+        }),
+      );
+      expect(seen).toStrictEqual({ deleted: { _tag: "Deleted" }, watchers: [true, true] });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("stops a command whose run is interrupted while it launches", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const cwd = yield* tempDir;
+      yield* killedAtEnd(dir);
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        dir,
+        models,
+        Effect.gen(function* () {
+          yield* create(S1, cwd);
+          const delays = [0, 1, 2, 3, 4, 6, 8, 12];
+          for (const delay of delays) {
+            const call = yield* running(cwd, S1);
+            yield* Effect.sleep(`${delay} millis`);
+            yield* Fiber.interrupt(call);
+          }
+          yield* Effect.sleep("1 second");
+          const left = yield* Effect.forEach(yield* commandDirs(dir), ({ pgid }) =>
+            groupPids(pgid),
+          );
+          return left.flat().length;
+        }),
+      );
+      expect(seen).toBe(0);
+    }).pipe(Effect.scoped),
+  );
 });

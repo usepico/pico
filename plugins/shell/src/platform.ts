@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import { ActionFailed } from "@usepico/kernel-api";
 import { unixLaunch } from "./unix.ts";
 import { treeKill, windowsLaunch, windowsShell } from "./windows.ts";
 
@@ -88,26 +89,28 @@ export const reap = (pgid: number, id: string) =>
         if (ours) process.kill(-pgid, "SIGKILL");
       }).pipe(Effect.ignore);
 
-const idPattern = /[0-9A-HJKMNP-TV-Z]{26}/gu;
-
-// One snapshot for any number of ids: the group that carries each id in a process's arguments.
-export const carriers = <Id extends string>(ids: ReadonlySet<Id>) =>
-  windows
-    ? Effect.succeed(new Map<Id, number>())
-    : Effect.promise(async () => {
-        const ps = Bun.spawn(["ps", "-A", "-ww", "-o", "pgid=,args="], {
-          stdio: ["ignore", "pipe", "ignore"],
-        });
-        const lines = (await new Response(ps.stdout).text()).split("\n");
-        await ps.exited;
-        const groups = new Map<Id, number>();
-        for (const line of lines) {
-          const [, group, args] = /^\s*(\d+)\s+(.*)$/u.exec(line) ?? [];
-          for (const found of args?.match(idPattern) ?? [])
-            if (ids.has(found as Id)) groups.set(found as Id, Number(group));
-        }
-        return groups;
-      }).pipe(Effect.orElseSucceed(() => new Map<Id, number>()));
+// One snapshot for any number of commands: the group of every process whose arguments start the
+// wrapper of one. unixLaunch gives the wrapper, and the subshell that times it out, the arguments
+// "pico-shell <dir> <timeout>"; a process that only names the id, such as `tail -f <dir>/out`, never
+// has the directory followed by a space after "pico-shell".
+export const carriers = <Id extends string>(dirs: ReadonlyMap<Id, string>) =>
+  Effect.tryPromise({
+    try: async () => {
+      const ps = Bun.spawn(["ps", "-A", "-ww", "-o", "pgid=,args="], {
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+      const text = await new Response(ps.stdout).text();
+      if ((await ps.exited) !== 0) throw new Error("ps failed");
+      const groups = new Map<Id, number>();
+      for (const line of text.split("\n")) {
+        const [, group, args] = /^\s*(\d+)\s+(.*)$/u.exec(line) ?? [];
+        for (const [id, dir] of dirs)
+          if (args?.includes(`pico-shell ${dir} `) === true) groups.set(id, Number(group));
+      }
+      return groups;
+    },
+    catch: () => ActionFailed.failed("pico/shell could not list the processes of the machine"),
+  });
 
 export const signalStop = (pid: number) =>
   Effect.try(() => {

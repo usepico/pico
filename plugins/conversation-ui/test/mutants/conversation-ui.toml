@@ -1277,3 +1277,144 @@ find = '''for (const element of [section, ...section.querySelectorAll("*")])
 replace = '''watch.observe(section);
             watch.observe(form);'''
 catcher = { test = 'plugins/ui/desktop/src/new-session-slide.large.test.ts', harness = 'vitest-large', title = "starts from where the field stood when a long workspace name wrapped the heading" }
+
+[[mutant]]
+id = 'conversation-ui: a report goes while the user does not see the conversation'
+file = 'plugins/conversation-ui/src/seen/look.ts'
+find = '({ seen, column, newest, row, sent }: Look): Seq | null =>'
+replace = '({ column, newest, row, sent }: Look, seen = true): Seq | null =>'
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'reports the newest entry, one no row draws too, once the window is in front and the end of the conversation is in view' }
+
+[[mutant]]
+id = 'conversation-ui: a report goes for a mark that looking does not clear'
+file = 'plugins/conversation-ui/src/seen/look.ts'
+find = '(row.mark === "failed" || row.mark === "unread") &&'
+replace = 'true &&'
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'reports nothing for a session that needs the user or runs, or has no mark' }
+
+[[mutant]]
+id = 'conversation-ui: a report goes for a position already at the newest entry'
+file = 'plugins/conversation-ui/src/seen/look.ts'
+find = 'newest > row.readThrough &&'
+replace = 'true &&'
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'reports nothing while the window is hidden, and when the position is already at the newest entry' }
+
+[[mutant]]
+id = 'conversation-ui: an entry is reported again while its report stands'
+file = 'plugins/conversation-ui/src/seen/look.ts'
+find = '(sent === null || newest > sent)'
+replace = 'true'
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'reports a failed session too, and once for what it holds however often the user looks' }
+
+[[mutant]]
+id = 'conversation-ui: a report that found pico away is never sent again'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'if (answered || $.model.sent !== through) return $.model;'
+replace = 'if (true) return $.model;'
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'sends a report that found pico away when the list comes anew at the next connection, if the user still sees the conversation' }
+
+[[mutant]]
+id = 'conversation-ui: a hidden window counts as seen'
+file = 'plugins/conversation-ui/src/seen/ui.ts'
+find = 'document.visibilityState === "visible" &&'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'reports nothing while the window is hidden, and when the position is already at the newest entry' }
+
+[[mutant]]
+id = 'conversation-ui: a window behind another counts as seen'
+file = 'plugins/conversation-ui/src/seen/ui.ts'
+find = 'document.hasFocus() &&'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'reports the newest entry, one no row draws too, once the window is in front and the end of the conversation is in view' }
+
+[[mutant]]
+id = 'conversation-ui: a conversation that a page, tab or Space hides counts as seen'
+file = 'plugins/conversation-ui/src/seen/ui.ts'
+find = 'column.checkVisibility({ visibilityProperty: true }) &&'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'waits while a page, a tab or a Space hides the conversation' }
+
+[[mutant]]
+id = 'conversation-ui: a conversation scrolled up counts as seen'
+file = 'plugins/conversation-ui/src/seen/ui.ts'
+find = 'endIsShown(column, scroller),'
+replace = 'true,'
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'waits until the conversation is scrolled to its end' }
+
+[[mutant]]
+id = 'conversation-ui: the conversation is not looked at again when the window comes to the front'
+file = 'plugins/conversation-ui/src/seen/ui.ts'
+find = 'window.addEventListener("focus", look);'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'reports the newest entry, one no row draws too, once the window is in front and the end of the conversation is in view' }
+
+[[mutant]]
+id = 'conversation-ui: the conversation is not looked at again when the window goes behind another'
+file = 'plugins/conversation-ui/src/seen/ui.ts'
+find = 'window.addEventListener("blur", look);'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'reports the newest entry, one no row draws too, once the window is in front and the end of the conversation is in view' }
+
+[[mutant]]
+id = 'conversation-ui: the conversation is not looked at again when the window is hidden or shown'
+file = 'plugins/conversation-ui/src/seen/ui.ts'
+find = 'document.addEventListener("visibilitychange", look);'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'reports nothing while the window is hidden, and when the position is already at the newest entry' }
+
+[[mutant]]
+id = 'conversation-ui: the conversation is not looked at again after a scroll'
+file = 'plugins/conversation-ui/src/seen/ui.ts'
+find = 'scroller.addEventListener("scroll", look, { passive: true });'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'waits until the conversation is scrolled to its end' }
+
+[[mutant]]
+id = 'conversation-ui: the conversation is not looked at again when a page or tab above it changes'
+file = 'plugins/conversation-ui/src/seen/ui.ts'
+find = 'each = each.parentElement)'
+replace = 'each = null)'
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'waits while a page, a tab or a Space hides the conversation' }
+
+[[mutant]]
+id = 'conversation-ui: a list that comes again is not looked at'
+file = 'plugins/conversation-ui/src/seen/ui.ts'
+find = 'Stream.map(([rows, n]) => ({ n, rows })),'
+replace = 'Stream.map(([rows]) => ({ n: 0, rows })),'
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'sends a report that found pico away when the same list comes again' }
+
+[[mutant]]
+id = 'conversation-ui: the conversation does not report what the user has seen'
+file = 'plugins/conversation-ui/src/ui.ts'
+find = 'Layer.provide(seen),'
+replace = 'Layer.provide(Layer.empty as typeof seen),'
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'reports the newest entry, one no row draws too, once the window is in front and the end of the conversation is in view' }
+
+[[mutant]]
+id = 'conversation-ui: a report that failed is never sent again, though a list came after it went'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'if ($.model.listed <= $.model.sentAfter) return $.evolve({ sent: null });'
+replace = 'if (true) return $.evolve({ sent: null });'
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'sends again a report whose failure arrives after the list of the next connection' }
+
+[[mutant]]
+id = 'conversation-ui: a conversation whose rows are not drawn counts as seen'
+file = 'plugins/conversation-ui/src/seen/look.ts'
+find = '''  column &&
+  newest !== null &&'''
+replace = '''  newest !== null &&'''
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'reports nothing while the rows are not drawn, however the user last looked' }
+
+[[mutant]]
+id = 'conversation-ui: a list that failed is not asked for again at the next connection'
+file = 'plugins/conversation-ui/src/seen/ui.ts'
+find = '.pipe(Stream.switchMap(() => ask))'
+replace = '.pipe(Stream.take(0))'
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'reports again at the next connection once pico/unread is on, after it was off' }
+
+[[mutant]]
+id = 'conversation-ui: the list of marks skips the first list of sessions after a failure'
+file = 'plugins/conversation-ui/src/seen/ui.ts'
+find = '.pipe(Stream.switchMap(() => ask))'
+replace = '.pipe(Stream.drop(1), Stream.switchMap(() => ask))'
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'reports once pico/unread is on, when pico restarts before the first list of sessions of the failed connection comes' }

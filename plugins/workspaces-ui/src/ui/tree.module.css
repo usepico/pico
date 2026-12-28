@@ -106,6 +106,7 @@
 }
 
 .session {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -186,6 +187,67 @@
   flex: none;
   color: var(--muted-foreground);
   font-size: 12px;
+}
+
+.word {
+  flex: none;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.session:is([data-mark="needs you"], [data-mark="failed"], [data-mark="unread"]) .name {
+  color: var(--foreground);
+  font-weight: 550;
+}
+
+.lead {
+  position: absolute;
+  inset-block: 0;
+  left: 9px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+}
+
+.unread {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+.failed {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--destructive);
+  transform: rotate(45deg);
+}
+
+.running {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 1.8px solid color-mix(in oklab, var(--muted-foreground) 32%, transparent);
+  border-top-color: var(--muted-foreground);
+  border-radius: 50%;
+  animation: turn 1s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .discard {
@@ -295,6 +357,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .running {
+    animation: none;
+  }
+
   .new,
   .session,
   .discard {

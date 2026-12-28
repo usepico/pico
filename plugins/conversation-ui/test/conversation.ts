@@ -41,6 +41,13 @@ export type DetailsInput = {
   readonly seqs: ReadonlyArray<number>;
 };
 
+export type UnreadRow = {
+  readonly session: SessionId;
+  readonly mark: "needs you" | "running" | "failed" | "unread";
+  readonly readThrough: number;
+};
+type UnreadInput = { readonly session: SessionId; readonly through: number };
+
 type ModelList = typeof ModelsApi.actions.list;
 
 // Above the seqs of s1Stored.
@@ -197,19 +204,66 @@ export const daemonDouble = Effect.gen(function* () {
         "_tag" in answer ? Effect.fail(answer) : Effect.succeed(answer),
       );
     });
+  const unread = yield* SubscriptionRef.make<ReadonlyArray<UnreadRow> | DaemonFailed>([]);
+  const sessions = yield* SubscriptionRef.make(0);
+  const reading = yield* Latch.make(true);
+  const firstList = yield* Latch.make(true);
+  const reads: Array<UnreadInput> = [];
+  let readFailure: DaemonFailed | null = null;
+  const subscribed: Array<string> = [];
   const daemon = Daemon.of({
-    call: ((action: { readonly name: string }, input: never) =>
-      action.name === "pico/models/list"
-        ? list(input)
-        : (call as typeof Daemon.Service.call)(action as never, input)) as never,
-    subscribe: ((action: { readonly name: string }) =>
-      Stream.die(`the double answers no ${action.name}`)) as never,
+    call: ((action: { readonly name: string }, input: never) => {
+      if (action.name === "pico/models/list") return list(input);
+      if (action.name === "pico/unread/read")
+        return Effect.suspend(() => {
+          const asked = input as UnreadInput;
+          const failure = readFailure;
+          return reading.whenOpen(
+            Effect.suspend(() => {
+              if (failure !== null) return Effect.fail(failure);
+              reads.push(asked);
+              return Effect.succeed({ _tag: "Read", through: asked.through });
+            }),
+          );
+        });
+      return (call as typeof Daemon.Service.call)(action as never, input);
+    }) as never,
+    subscribe: ((action: { readonly name: string }) => {
+      subscribed.push(action.name);
+      return action.name === "pico/unread/list"
+        ? SubscriptionRef.changes(unread).pipe(
+            Stream.flatMap((rows) =>
+              Array.isArray(rows) ? Stream.succeed(rows) : Stream.fail(rows),
+            ),
+          )
+        : action.name === "pico/transcript/sessions"
+          ? Stream.unwrap(
+              firstList.whenOpen(
+                Effect.succeed(SubscriptionRef.changes(sessions).pipe(Stream.map(() => []))),
+              ),
+            )
+          : Stream.die(`the double answers no ${action.name}`);
+    }) as never,
   });
   return {
     daemon,
     entries,
     ...sends,
     asked,
+    // The rows pico/unread/list streams, or what its subscription fails with.
+    unread: (rows: ReadonlyArray<UnreadRow> | DaemonFailed) => SubscriptionRef.set(unread, rows),
+    // What pico/unread/read was called with and answered, in order.
+    reads,
+    // pico/unread/read answers once the latch is open.
+    reading,
+    // pico/transcript/sessions sends its first list once the latch is open.
+    firstList,
+    // A new connection: pico/transcript/sessions lists anew, as it does at each connection.
+    connect: SubscriptionRef.update(sessions, (n) => n + 1),
+    // What pico/unread/read fails with, or null while it answers.
+    failReads: (failure: DaemonFailed | null) => Effect.sync(() => void (readFailure = failure)),
+    // The name of each action the conversation subscribed to.
+    subscribed,
     // Commits the entries, which the device then holds as the outline sends them.
     commit: (committed: ReadonlyArray<Entry>) =>
       Effect.andThen(
@@ -373,4 +427,71 @@ export const clickText = (element: DomElement, text: string) => {
 export const argumentsOf = (element: DomElement) =>
   [...element.querySelectorAll('button[data-kind="tool"]')].map(
     (button) => button.querySelector("b + span")?.textContent ?? "",
+  );
+
+// What the browser tells the conversation about the user's view, which happy-dom has no layout for: whether the
+// window is in front, whether the content is scrolled to its end, and whether a page or tab hides it.
+export const view = (element: DomElement) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const state = { front: true, atEnd: true, hidden: false, visible: true };
+      const proto = dom.HTMLElement.prototype as unknown as Record<string, unknown>;
+      const before = {
+        rect: proto["getBoundingClientRect"],
+        visible: proto["checkVisibility"],
+        focus: Object.getOwnPropertyDescriptor(dom.document, "hasFocus"),
+      };
+      // The scroller ends at 100; its column, which the elements are redrawn under, ends there at the end.
+      proto["getBoundingClientRect"] = function (this: DomElement) {
+        const scroller = this.getAttribute("aria-label") === "Conversation";
+        return { bottom: scroller || state.atEnd ? 100 : 500 } as DOMRect;
+      };
+      proto["checkVisibility"] = () => !state.hidden;
+      Object.defineProperty(dom.document, "hasFocus", {
+        value: () => state.front,
+        configurable: true,
+      });
+      Object.defineProperty(dom.document, "visibilityState", {
+        get: () => (state.visible ? "visible" : "hidden"),
+        configurable: true,
+      });
+      return { state, before };
+    }),
+    ({ before }) =>
+      Effect.sync(() => {
+        const proto = dom.HTMLElement.prototype as unknown as Record<string, unknown>;
+        proto["getBoundingClientRect"] = before.rect;
+        proto["checkVisibility"] = before.visible;
+        Reflect.deleteProperty(dom.document, "hasFocus");
+        Reflect.deleteProperty(dom.document, "visibilityState");
+      }),
+  ).pipe(
+    Effect.map(({ state }) => ({
+      // The window comes to the front, or goes behind another.
+      front: (front: boolean) =>
+        Effect.sync(() => {
+          state.front = front;
+          dom.dispatchEvent(new dom.Event(front ? "focus" : "blur"));
+        }).pipe(Effect.andThen(idle)),
+      // The window is hidden, as when it is minimized, or shown again.
+      show: (visible: boolean) =>
+        Effect.sync(() => {
+          state.visible = visible;
+          dom.document.dispatchEvent(new dom.Event("visibilitychange"));
+        }).pipe(Effect.andThen(idle)),
+      // The user scrolls to the end, or away from it.
+      scrollTo: (end: boolean) =>
+        Effect.sync(() => {
+          state.atEnd = end;
+          element
+            .querySelector('[aria-label="Conversation"]')
+            ?.dispatchEvent(new dom.Event("scroll"));
+        }).pipe(Effect.andThen(idle)),
+      // A page covers the conversation, or a tab shows it again: only an attribute of an ancestor changes.
+      hide: (hidden: boolean) =>
+        Effect.sync(() => {
+          state.hidden = hidden;
+          element.setAttribute("class", hidden ? "covered" : "");
+        }).pipe(Effect.andThen(idle)),
+    })),
   );

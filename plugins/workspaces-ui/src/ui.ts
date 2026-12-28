@@ -3,27 +3,32 @@ import * as Layer from "effect/Layer";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Stream from "effect/Stream";
 import type * as Query from "effect/ui/Query";
+import { LoopApi } from "@usepico/loop/api";
 import { SessionsApi } from "@usepico/sessions/api";
 import { TitlesApi } from "@usepico/titles/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { UnreadApi } from "@usepico/unread/api";
 import { Daemon, type DaemonFailed, UiPlugin } from "@usepico/ui/client";
 import { type Workspace, WorkspacesApi } from "@usepico/workspaces/api";
 import { SessionTree, WorkspacesUi } from "./api.ts";
 import { conversationOf, discardLeft, hasWorkspace, newSession } from "./new-session.ts";
-import type { SessionLists } from "./tree.ts";
+import { type SessionLists, statesAsMarks } from "./tree.ts";
 import { draftRows, Lists } from "./ui/draft-rows.ts";
 import { commands, current, discarded } from "./ui/commands.ts";
+import { type Marked, Marks } from "./ui/marks.ts";
 import { Tree } from "./ui/tree.ts";
 
 const failedText = (failed: DaemonFailed) =>
   failed._tag === "Failed" ? failed.message : failed.reason;
+
+const isMissing = (failed: DaemonFailed) => failed._tag === "Failed" && failed.invalid === true;
 
 const orWhenMissing =
   <B, E extends DaemonFailed>(fallback: () => Stream.Stream<B, DaemonFailed>) =>
   <A>(stream: Stream.Stream<A, E>): Stream.Stream<A | B, DaemonFailed> =>
     stream.pipe(
       Stream.catch((failed: DaemonFailed) =>
-        failed._tag === "Failed" && failed.invalid === true ? fallback() : Stream.fail(failed),
+        isMissing(failed) ? fallback() : Stream.fail(failed),
       ),
     );
 
@@ -80,6 +85,31 @@ const lists = Lists.toLayer(
   }),
 );
 
+// pico/unread gives the marks. Without it the tree marks only the sessions that wait for the user or run,
+// from pico/loop/states, which it does not read while pico/unread is on, as it sends every session at each
+// change. Any other failure leaves the tree without marks. A subscription ends at its first failure, so after
+// one the list of sessions, which comes anew at each connection, asks again.
+const marks = Marks.toLayer(
+  Daemon.useSync((daemon) => () => {
+    const marked = daemon
+      .subscribe(UnreadApi.actions.list, {})
+      .pipe(Stream.map((rows) => rows.map(({ session, mark }) => ({ session, mark }))));
+    const ask = marked.pipe(
+      Stream.catch((failed) =>
+        isMissing(failed)
+          ? daemon.subscribe(LoopApi.actions.states, {}).pipe(Stream.map(statesAsMarks))
+          : Stream.concat(Stream.succeed<Marked>([]), Stream.never),
+      ),
+    );
+    const asked = marked.pipe(
+      Stream.catch(() =>
+        daemon.subscribe(TranscriptApi.actions.sessions, {}).pipe(Stream.switchMap(() => ask)),
+      ),
+    );
+    return asked.pipe(Stream.mapError(failedText));
+  }),
+);
+
 // An open menu draws its entries anew for each list of them, and a press that is under way is lost, so
 // only the first workspace and the last bring another list.
 const openers = Stream.unwrap(
@@ -108,6 +138,7 @@ export default UiPlugin.define(WorkspacesUi, {
   features: SessionTree.toLayer(Tree).pipe(
     Layer.provide([
       Layer.provideMerge(Layer.merge(draftRows, commands), lists),
+      marks,
       discarded,
       current,
     ]),

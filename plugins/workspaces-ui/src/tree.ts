@@ -1,6 +1,8 @@
 import * as Schema from "effect/Schema";
 import { TitlesApi } from "@usepico/titles/api";
+import type { LoopApi } from "@usepico/loop/api";
 import { SessionId } from "@usepico/transcript/api";
+import type { Mark } from "@usepico/unread/api";
 import { type Draft, type DraftTitle, draftTitle, isBlank, isSending } from "@usepico/ui/client";
 import { Workspace, WorkspaceId } from "@usepico/workspaces/api";
 
@@ -178,3 +180,11 @@ export const treeOf = (
         },
       ];
 };
+
+export const statesAsMarks = (
+  states: typeof LoopApi.actions.states.output.Type,
+): ReadonlyArray<{ readonly session: SessionId; readonly mark: Mark }> =>
+  states.flatMap(({ session, needsUser, running }) => {
+    const mark: Mark | null = needsUser ? "needs you" : running ? "running" : null;
+    return mark === null ? [] : [{ session, mark }];
+  });

@@ -315,12 +315,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* promise(() => keyboard.type("the second", { delay: 10 }));
         yield* pico.release;
         yield* promise(() => keyboard.type(" keeps every letter", { delay: 30 }));
-        yield* settled(rowsOf(window), ([demo]) => demo?.[2] === "first");
+        yield* settled(rowsOf(window), ([demo]) => demo?.[2] === "first Unread");
         expect((yield* shownDraft(window))[0]).toBe("the second keeps every letter");
         expect((yield* rowsOf(window))[0]).toStrictEqual([
           "demo",
           "the second keeps every letter Draft",
-          "first",
+          "first Unread",
         ]);
 
         yield* pico.hold("pico/loop/create");

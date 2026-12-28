@@ -87,6 +87,12 @@ const firstPage = (
     };
     const form = () => shown.element.querySelector('[role="dialog"]');
     const menu = () => shown.element.querySelector('[role="menu"][data-open]');
+    let menuShown = false;
+    const watcher = new dom.MutationObserver(() => {
+      menuShown ||= menu() !== null;
+    });
+    watcher.observe(shown.element as never, { subtree: true, childList: true, attributes: true });
+    yield* Effect.addFinalizer(() => Effect.sync(() => watcher.disconnect()));
     return {
       ...shown,
       ...double,
@@ -99,6 +105,7 @@ const firstPage = (
       field,
       form,
       menu,
+      menuEverShown: () => menuShown,
       heading: () => shown.element.querySelector("h2")?.textContent,
       type: (text: string) => typeInto(field, text),
       send: () => pressEnter(field, {}),
@@ -138,7 +145,7 @@ describe("the first send from a page without a workspace", () => {
         page.send();
         page.send();
         yield* settled(() => page.form() !== null);
-        expect([page.menu(), page.calls]).toStrictEqual([null, []]);
+        expect([page.menuEverShown(), page.calls]).toStrictEqual([false, []]);
         expect(page.field.value).toBe("Read the README");
         expect((yield* page.drafts.of(s1)).messages).toStrictEqual([]);
         page.name("harbor");
@@ -243,7 +250,7 @@ describe("the first send from a page without a workspace", () => {
   );
 
   it.effect(
-    "opens the form from the menu's New workspace…, and sends to the workspace it makes",
+    "opens the form from the menu's New workspace…, sends to the workspace it makes, and sends nothing when that form is cancelled, also for a workspace picked by hand after that",
     () =>
       Effect.gen(function* () {
         const page = yield* firstPage([relay]);
@@ -253,6 +260,25 @@ describe("the first send from a page without a workspace", () => {
         press(page.element, '[role="menuitem"]');
         yield* settled(() => page.form() !== null);
         expect(page.menu()).toBeNull();
+        cancel(page.form());
+        yield* settled(() => page.form() === null);
+        yield* settled(() => false);
+        expect([page.menu(), page.calls]).toStrictEqual([null, []]);
+        press(page.element, '[aria-haspopup="menu"]');
+        yield* settled(() => page.menu() !== null);
+        press(page.element, `[role="menuitemradio"][data-menu-item="${relay.id}"]`);
+        yield* settled(() => page.heading() === "What should we do in relay?");
+        yield* settled(() => false);
+        expect(page.calls).toStrictEqual([]);
+
+        yield* page.drafts.update(s1, (draft) => ({
+          ...draft,
+          start: draft.start === null ? null : { ...draft.start, workspace: null },
+        }));
+        page.send();
+        yield* settled(() => page.menu() !== null);
+        press(page.element, '[role="menuitem"]');
+        yield* settled(() => page.form() !== null);
         page.name("harbor");
         page.create();
         yield* settled(() => page.sentMessages().length > 0);

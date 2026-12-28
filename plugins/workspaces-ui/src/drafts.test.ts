@@ -127,7 +127,7 @@ describe("a draft in the session tree", () => {
         const element = yield* show(daemon.layer);
         const note = () => element.querySelector("nav > div > p")?.textContent;
         yield* settled(() => note() === "No sessions yet");
-        expect(treeOf(element)).toStrictEqual([]);
+        expect([note(), treeOf(element)]).toStrictEqual(["No sessions yet", []]);
         const { drafts, set } = daemon;
         yield* drafts.begin(s2, null);
         yield* drafts.begin(s3, null);

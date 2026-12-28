@@ -108,12 +108,10 @@ export const ComposerView = Html.component({
     }
     if (message._tag === "HeldEnter") return $.model;
     if (message._tag === "AskSeen") return $.evolve({ asked: "asking" });
-    if (message._tag === "Resumed") {
-      const resumed = $.evolve({ asked: "no" });
-      return $.reads.draft.start?.workspace == null
-        ? resumed
-        : resumed.run(ChangeDraft.make({ session: $.props.session, change: Change.Submitted() }));
-    }
+    if (message._tag === "Resumed")
+      return $.evolve({ asked: "no" }).run(
+        ChangeDraft.make({ session: $.props.session, change: Change.Submitted() }),
+      );
     if (message._tag === "Submitted" && asksForWorkspace($.reads.draft))
       return $.evolve({ asked: $.model.asked === "no" ? "waiting" : $.model.asked }).emit(
         ComposerEvent.NeedsWorkspace(),

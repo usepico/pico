@@ -57,13 +57,12 @@ const ChoiceMessage = UiSchema.TaggedEnum({
   RequestedOpen: {},
   RequestedClose: {},
   Picked: { value: Schema.String },
-  Chose: {},
   PressedEscape: {},
   Closed: {},
   AskedForm: {},
 });
 
-const ChoiceEvent = UiSchema.TaggedEnum({ AskedForNew: {}, Chose: {}, Dismissed: {} });
+const ChoiceEvent = UiSchema.TaggedEnum({ AskedForNew: {}, Dismissed: {} });
 
 const newItem = "new";
 
@@ -88,42 +87,35 @@ export const WorkspaceChoice = Html.component({
     asking: Schema.Boolean,
   }),
   // menu "asking" is that New workspace… was picked and the menu is on its way out. The form opens once the
-  // menu is gone, as the menu keeps the focus and Escape from it until then. choosing is that a pick has
-  // not reached the draft yet.
-  model: Schema.Struct({
-    menu: Schema.Literals(["closed", "open", "asking"]),
-    choosing: Schema.Boolean,
-  }),
+  // menu is gone, as the menu keeps the focus and Escape from it until then.
+  model: Schema.Struct({ menu: Schema.Literals(["closed", "open", "asking"]) }),
   message: ChoiceMessage,
   events: ChoiceEvent,
   queries,
 }).make({
-  init: () => ({ menu: "closed", choosing: false }),
+  init: () => ({ menu: "closed" }),
   update: {
     RequestedOpen: ($) =>
-      $.model.menu === "asking" || $.props.creating ? $.model : $.evolve({ menu: "open" }),
+      $.model.menu === "asking" || $.props.creating ? $.model : $.set({ menu: "open" }),
     RequestedClose: ($) => {
-      if ($.model.menu === "asking" || $.model.choosing) return $.model;
-      return $.props.asking ? $.emit(ChoiceEvent.Dismissed()) : $.evolve({ menu: "closed" });
+      if ($.model.menu === "asking") return $.model;
+      return $.props.asking ? $.emit(ChoiceEvent.Dismissed()) : $.set({ menu: "closed" });
     },
-    PressedEscape: ($) => ($.model.menu === "asking" ? $.evolve({ menu: "closed" }) : $.model),
+    PressedEscape: ($) => ($.model.menu === "asking" ? $.set({ menu: "closed" }) : $.model),
     Closed: ($) =>
       $.model.menu === "asking"
-        ? $.evolve({ menu: "closed" }).emit(ChoiceEvent.AskedForNew())
+        ? $.set({ menu: "closed" }).emit(ChoiceEvent.AskedForNew())
         : $.model,
     AskedForm: ($) => $.emit(ChoiceEvent.AskedForNew()),
-    Chose: ($) => $.evolve({ menu: "closed", choosing: false }).emit(ChoiceEvent.Chose()),
     Picked: ($, { value }) => {
-      if (value === newItem) return $.evolve({ menu: "asking" });
+      if (value === newItem) return $.set({ menu: "asking" });
       const chosen = AsyncResult.getOrElse($.queries.workspaces, () => []).find(
         ({ id }) => id === value,
       );
       return chosen === undefined
         ? $.model
-        : $.evolve({ choosing: true }).run(
-            Choose.make({ session: $.props.session, workspace: chosen.id }).pipe(
-              Command.map(() => ChoiceMessage.Chose()),
-            ),
+        : $.run(
+            Choose.make({ session: $.props.session, workspace: chosen.id }).pipe(Command.asNoop),
           );
     },
   },

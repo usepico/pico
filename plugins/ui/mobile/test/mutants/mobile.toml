@@ -1112,3 +1112,10 @@ file = 'plugins/ui/mobile/src/shell.ts'
 find = '.pico-bar-dot { display: none; }'
 replace = '.pico-bar-dot { display: block; }'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "shows a dot after the title of a page its plugin marks, none on the list or on another page, and the mark of the page below after back" }
+
+[[mutant]]
+id = "phone page: the dot of the bar has no border, so nothing is painted"
+file = 'plugins/ui/mobile/src/shell.ts'
+find = 'border: 4px solid; border-radius: 50%; }'
+replace = 'border-radius: 50%; }'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "shows a dot after the title of a page its plugin marks, none on the list or on another page, and the mark of the page below after back" }

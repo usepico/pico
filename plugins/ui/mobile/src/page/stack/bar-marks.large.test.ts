@@ -1,7 +1,19 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Browser, type Page, webkit } from "playwright";
 import { fileURLToPath } from "node:url";
+import { inflateSync } from "node:zlib";
 import { styles } from "../../shell.ts";
+
+const pixel = (png: Buffer) => {
+  const parts: Buffer[] = [];
+  for (let at = 8; at < png.length;) {
+    const size = png.readUInt32BE(at);
+    if (png.toString("latin1", at + 4, at + 8) === "IDAT")
+      parts.push(png.subarray(at + 8, at + 8 + size));
+    at += 12 + size;
+  }
+  return [...inflateSync(Buffer.concat(parts)).subarray(1, 4)];
+};
 
 let browser: Browser;
 let page: Page;
@@ -63,6 +75,20 @@ describe("the phone's bar at 390 px", () => {
     expect(after.barHeight).toBe(before.barHeight);
     expect(after.dotWidth).toBe(8);
     expect(after.dotLeft).toBeGreaterThan(after.nameLeft + after.nameWidth);
+
+    const text = await page.evaluate(() => {
+      const name = document.querySelector(".pico-bar-name");
+      return name === null ? "" : getComputedStyle(name).color;
+    });
+    const at = await page.evaluate(() => {
+      const box = document.querySelector(".pico-bar-dot")?.getBoundingClientRect();
+      return {
+        x: Math.floor((box?.left ?? 0) + (box?.width ?? 0) / 2),
+        y: Math.floor((box?.top ?? 0) + (box?.height ?? 0) / 2),
+      };
+    });
+    const [r, g, b] = pixel(await page.screenshot({ clip: { ...at, width: 1, height: 1 } }));
+    expect(`rgb(${r}, ${g}, ${b})`).toBe(text);
 
     await show("A page with a name far too long to fit in the bar of a phone", true);
     const long = await measure();

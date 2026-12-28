@@ -471,6 +471,7 @@ describe("a swipe from the left edge", () => {
         yield* settled(() => phone.dot() !== undefined);
         expect([phone.title(), phone.dot()]).toStrictEqual(["list", "Unsaved changes"]);
         expect(phone.dotDisplay()).toBe("block");
+        expect(phone.dotBorder()).toBe("4px");
         yield* phone.open(item("1"));
         expect([phone.title(), phone.dot()]).toStrictEqual(["item", undefined]);
         phone.button("Back")?.click();

@@ -125,6 +125,10 @@ export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scop
       const found = bar.querySelector(".pico-bar-dot");
       return found === null ? undefined : getComputedStyle(found).display;
     };
+    const dotBorder = () => {
+      const found = bar.querySelector(".pico-bar-dot");
+      return found === null ? undefined : getComputedStyle(found).borderTopWidth;
+    };
     const endSlides = () => {
       for (const slide of slides.splice(0)) slide.end();
     };
@@ -138,6 +142,7 @@ export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scop
       title,
       dot,
       dotDisplay,
+      dotBorder,
       endSlides,
       tabs,
       told,

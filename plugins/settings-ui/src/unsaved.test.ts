@@ -27,11 +27,10 @@ const models = plugin("pico/models");
 const fold = plugin("pico/fold");
 const plugins = [models, fold];
 
-const mount = (pico: ReturnType<typeof picoDouble>, tab?: "plugins") =>
+const mount = (pico: ReturnType<typeof picoDouble>, tab: "settings" | "plugins" = "settings") =>
   Effect.gen(function* () {
-    const page = yield* open(pico.layer);
+    const page = yield* open(pico.layer, tab);
     yield* wait("1 second");
-    if (tab !== undefined) yield* page.click(page.field(`tab:${tab}`));
     return page;
   });
 
@@ -64,7 +63,7 @@ describe("changes that are not saved yet", () => {
       input.dispatchEvent(
         new (globalThis as never as { Event: typeof Event }).Event("input", { bubbles: true }),
       );
-      expect(globalThis.sessionStorage.getItem("pico/settings-ui/unsaved")).toContain("30");
+      expect(globalThis.sessionStorage.getItem("pico/settings-ui/settings")).toContain("30");
       yield* settled();
       expect(value(second, retention.key)).toBe("30");
       yield* second.type(second.field(address.key), "wss://x");
@@ -141,6 +140,7 @@ describe("changes that are not saved yet", () => {
       const sent = pending({ _tag: "Switched" } as const);
       pico.state.switchAnswer = sent.run;
       const page = yield* mount(pico, "plugins");
+      const settingsTab = yield* mount(pico);
       yield* page.toggle(switchOf(page, "pico/fold"));
       yield* page.click(page.field("bar:main"));
       yield* page.click(page.field("bar:review"));
@@ -153,14 +153,14 @@ describe("changes that are not saved yet", () => {
 
       const saving = pending({ _tag: "Saved" } as const);
       pico.state.saveAnswer = saving.run;
-      yield* page.click(page.field("tab:settings"));
-      yield* page.type(page.field(retention.key), "30");
-      yield* page.click(page.field("bar:main"));
-      yield* page.click(page.one('button[aria-label^="Undo"]'));
-      expect(value(page, retention.key)).toBe("90");
+      yield* settingsTab.type(settingsTab.field(retention.key), "30");
+      yield* settingsTab.click(settingsTab.field("bar:main"));
+      yield* settingsTab.click(settingsTab.one('button[aria-label^="Undo"]'));
+      expect(value(settingsTab, retention.key)).toBe("90");
       saving.held.release();
       yield* settled();
-      expect(value(page, retention.key)).toBe("90");
+      expect(value(settingsTab, retention.key)).toBe("90");
+      expect(settingsTab.bar()).toBe("1 unsaved change");
       expect(page.bar()).toBe("1 unsaved change");
     }).pipe(Effect.scoped),
   );
@@ -284,7 +284,6 @@ describe("a restart of pico", () => {
       Effect.gen(function* () {
         leaveUnsaved({
           drafts: { [retention.key]: { t: "text", text: "7" } },
-          chosen: {},
           restart: "gone",
         });
         const page = yield* open(picoDouble([retention], plugins).layer);
@@ -356,7 +355,7 @@ describe("a restart of pico", () => {
       const pico = picoDouble([], [waitingFold, models]);
       const page = yield* mount(pico, "plugins");
       const kept = () =>
-        JSON.parse(globalThis.sessionStorage.getItem("pico/settings-ui/unsaved") ?? "{}").restart;
+        JSON.parse(globalThis.sessionStorage.getItem("pico/settings-ui/restart") ?? "{}").restart;
       yield* page.click(page.field("bar:main"));
       expect(kept()).toBe("asked");
       pico.state.connected = false;
@@ -369,7 +368,7 @@ describe("a restart of pico", () => {
     "does not say pico is back after a reload right after Restart, while the old pico still waits, and does once it was seen gone",
     () =>
       Effect.gen(function* () {
-        leaveUnsaved({ drafts: {}, chosen: {}, restart: "asked" });
+        leaveUnsaved({ restart: "asked" });
         const pico = picoDouble([], [waitingFold, models]);
         const page = yield* open(pico.layer);
         yield* wait("3 seconds");

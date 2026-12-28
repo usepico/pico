@@ -1,5 +1,6 @@
+import { undo } from "./bar-view.ts";
 import { icon } from "./icons.ts";
-import { type H, Message } from "./state.ts";
+import { type H, PluginsMessage, type PluginsModel } from "./state.ts";
 import {
   isChosenOn,
   offAtStartBelow,
@@ -11,9 +12,8 @@ import {
 } from "./model/plugins.ts";
 import { matches } from "./model/search.ts";
 import { findBox, nothingFound } from "./settings-view.ts";
-import type { Shown } from "./shown.ts";
+import type { PluginsShown } from "./shown.ts";
 import styles from "./settings.module.css";
-import type { Model } from "./state.ts";
 
 const names = (rows: ReadonlyArray<Switch>) => rows.map(titleOf);
 
@@ -45,9 +45,13 @@ const sections = [
   ["needed", "Needed by this page"],
 ] as const;
 
-export const pluginsPane = (h: H, model: Model, shown: Shown) => {
+export const pluginsPane = (
+  h: H<typeof PluginsMessage.Type>,
+  model: PluginsModel,
+  shown: PluginsShown,
+) => {
   const { plugins } = model;
-  const find = model.finds.plugins;
+  const find = model.find;
   const all = shown.switches;
   const statuses = plugins._tag === "Listed" ? plugins.statuses : [];
   const running = runningOf(all, model.chosen);
@@ -119,49 +123,80 @@ export const pluginsPane = (h: H, model: Model, shown: Shown) => {
               })
               .checked(chosen)
               .on("change", ({ checked }) =>
-                Message.Flipped({ package: one.package, on: checked }),
+                PluginsMessage.Flipped({ package: one.package, on: checked }),
               ),
       );
   };
-  return h.div
-    .class(styles.pane)
-    .attrs({
-      role: "tabpanel",
-      id: `${model.id}:pane:plugins`,
-      "aria-labelledby": `${model.id}:tab:plugins`,
-    })
-    .children(
-      findBox(h, "plugins", find, "Find a plugin"),
-      plugins._tag === "Loading" && h.p.class(styles.muted).children("Loading the plugins…"),
-      plugins._tag === "Failed" &&
-        h.p.class(styles.alert).attr("role", "alert").children(plugins.text),
-      plugins._tag === "Unreadable" &&
-        h.p
-          .class(styles.alert)
-          .attr("role", "alert")
+  return h.div.class(styles.pane).children(
+    findBox(h, PluginsMessage, find, "Find a plugin"),
+    plugins._tag === "Loading" && h.p.class(styles.muted).children("Loading the plugins…"),
+    plugins._tag === "Failed" &&
+      h.p.class(styles.alert).attr("role", "alert").children(plugins.text),
+    plugins._tag === "Unreadable" &&
+      h.p
+        .class(styles.alert)
+        .attr("role", "alert")
+        .children(
+          `pico cannot read pico.toml, so the plugins cannot be changed here. ${plugins.message}`,
+        ),
+    plugins._tag === "Listed" &&
+      all.length > 0 &&
+      listed.length === 0 &&
+      nothingFound(h, PluginsMessage, "plugin", find),
+    sections.map(([id, title]) => {
+      const inSection = listed.filter((one) => sectionOf(one, shown.locked) === id);
+      return (
+        inSection.length > 0 &&
+        h.section
+          .key(id)
+          .class(styles.section, styles.plugs)
+          .attr("aria-labelledby", `${model.id}:section:${id}`)
           .children(
-            `pico cannot read pico.toml, so the plugins cannot be changed here. ${plugins.message}`,
+            h.h2.class(styles.sectionTitle).attr("id", `${model.id}:section:${id}`).children(title),
+            h.div.children(inSection.map(row)),
+          )
+      );
+    }),
+  );
+};
+
+export const pluginChanges = (
+  h: H<typeof PluginsMessage.Type>,
+  model: PluginsModel,
+  shown: PluginsShown,
+) => {
+  const byPackage = new Map(shown.switches.map((one) => [one.package, one]));
+  const changed = shown.changedSwitches.flatMap((pkg) => {
+    const one = byPackage.get(pkg);
+    return one === undefined ? [] : [one];
+  });
+  const word = (on: boolean) => (on ? "on" : "off");
+  return [
+    ...changed.map((one) =>
+      h.li
+        .key(one.package)
+        .children(
+          h.span.children(titleOf(one)),
+          h.span.children(
+            h.s.children(word(one.enabled)),
+            " → ",
+            word(isChosenOn(one, model.chosen)),
           ),
-      plugins._tag === "Listed" &&
-        all.length > 0 &&
-        listed.length === 0 &&
-        nothingFound(h, "plugins", "plugin", find),
-      sections.map(([id, title]) => {
-        const inSection = listed.filter((one) => sectionOf(one, shown.locked) === id);
-        return (
-          inSection.length > 0 &&
-          h.section
-            .key(id)
-            .class(styles.section, styles.plugs)
-            .attr("aria-labelledby", `${model.id}:section:${id}`)
-            .children(
-              h.h2
-                .class(styles.sectionTitle)
-                .attr("id", `${model.id}:section:${id}`)
-                .children(title),
-              h.div.children(inSection.map(row)),
-            )
-        );
-      }),
-    );
+          undo(h, titleOf(one), PluginsMessage.UndonePlugin({ package: one.package })),
+        ),
+    ),
+    ...[
+      ["Also off", shown.turned.off],
+      ["Also on", shown.turned.on],
+    ].flatMap(([label, list]) =>
+      typeof label === "string" && Array.isArray(list) && list.length > 0
+        ? [
+            h.li
+              .key(label)
+              .class(styles.also)
+              .children(h.span.children(label), h.span.children(list.map(titleOf).join(", "))),
+          ]
+        : [],
+    ),
+  ];
 };

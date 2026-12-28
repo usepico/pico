@@ -4,25 +4,25 @@ import type { Rows } from "../state.ts";
 import { type Draft, equal, fits, isChanged, itemAt, type Problem, read } from "../model/draft.ts";
 import { matches } from "../model/search.ts";
 import { sectionsOf, searchTextOf } from "../model/rows.ts";
-import type { Shown } from "../shown.ts";
-import { RowsState, type Model } from "../state.ts";
-import { calm, settled } from "./outcome.ts";
+import type { SettingsShown as Shown } from "../shown.ts";
+import { RowsState, type SettingsModel } from "../state.ts";
+import { calm, refused as refusedOutcome, saved as savedOutcome, saving } from "./outcome.ts";
 import { without } from "../model/keyed.ts";
 import { many } from "../model/bar.ts";
 
 type Problems = Readonly<Record<string, ReadonlyArray<Problem>>>;
 
 export const edited = (
-  model: Model,
+  model: SettingsModel,
   key: string,
   draft: Draft,
   problems: ReadonlyArray<Problem>,
-): Model => ({
+): SettingsModel => ({
   ...model,
   drafts: { ...model.drafts, [key]: draft },
   problems:
     problems.length === 0 ? without(model.problems, key) : { ...model.problems, [key]: problems },
-  outcome: calm(model.outcome, "settings"),
+  outcome: calm(model.outcome),
 });
 
 // The rows pico lists, and the drafts that are kept for them: a draft of a row that is not listed stays, as
@@ -30,10 +30,10 @@ export const edited = (
 // read as the value the row had when that value changed since is dropped, and one of a key the save in
 // flight sends stays until that save is answered.
 export const listed = (
-  model: Model,
+  model: SettingsModel,
   rows: typeof Rows.Type,
   supplied: Readonly<Record<string, string>>,
-): Model => {
+): SettingsModel => {
   const fresh = entriesOf(rows, supplied);
   const before = model.rows._tag === "Listed" ? model.rows.rows : [];
   const drafts = Object.fromEntries(
@@ -54,7 +54,7 @@ export const listed = (
 
 // The field of the first row with a problem, in the order the rows are on the page, and the model with a
 // search cleared that hides that row.
-const withFocusOnProblem = (next: Model, shown: Shown, problems: Problems) => {
+const withFocusOnProblem = (next: SettingsModel, shown: Shown, problems: Problems) => {
   const order = sectionsOf(shown.entries.map((entry) => entry.row)).flatMap(
     (section) => section.rows,
   );
@@ -65,9 +65,9 @@ const withFocusOnProblem = (next: Model, shown: Shown, problems: Problems) => {
     problem.item === null
       ? row.key
       : `${row.key}#${problem.item}${problem.field === "name" ? ":name" : ""}`;
-  const hidden = !matches(next.finds.settings, searchTextOf(row));
+  const hidden = !matches(next.find, searchTextOf(row));
   return {
-    model: hidden ? { ...next, finds: { ...next.finds, settings: "" } } : next,
+    model: hidden ? { ...next, find: "" } : next,
     field,
   };
 };
@@ -76,7 +76,7 @@ const fixText = (count: number) =>
   `Nothing was saved. ${many(count, "setting needs", "settings need")} a fix.`;
 
 // What the changed rows send: pico's own refusal comes later, so this finds only what no control can read.
-export const send = (model: Model, shown: Shown) => {
+export const send = (model: SettingsModel, shown: Shown) => {
   const problems: Record<string, ReadonlyArray<Problem>> = {};
   const set: Record<string, Schema.Json> = {};
   const reset: Array<string> = [];
@@ -101,7 +101,7 @@ export const send = (model: Model, shown: Shown) => {
           ...model,
           problems,
           review: false,
-          outcome: settled(model.outcome, "settings", { _tag: "Refused", message: fixText(count) }),
+          outcome: refusedOutcome(fixText(count)),
         },
         shown,
         problems,
@@ -114,7 +114,7 @@ export const send = (model: Model, shown: Shown) => {
         problems: {},
         sent,
         review: false,
-        outcome: settled(model.outcome, "settings", { _tag: "Saving" }),
+        outcome: saving,
       },
       set,
       reset,
@@ -123,7 +123,11 @@ export const send = (model: Model, shown: Shown) => {
 };
 
 // What pico saved: the rows show it at once, and a draft that still holds what was sent is no change.
-export const saved = (model: Model, rows: typeof Rows.Type | null, shown: Shown): Model => {
+export const saved = (
+  model: SettingsModel,
+  rows: typeof Rows.Type | null,
+  shown: Shown,
+): SettingsModel => {
   const patched =
     rows ??
     (model.rows._tag === "Listed"
@@ -146,7 +150,7 @@ export const saved = (model: Model, rows: typeof Rows.Type | null, shown: Shown)
     drafts,
     problems: {},
     sent: {},
-    outcome: settled(model.outcome, "settings", { _tag: "Saved" }),
+    outcome: savedOutcome,
   };
 };
 
@@ -158,7 +162,7 @@ interface Refusal {
 
 // Pico's problems, each at the row and the item its path names. A problem for a value the user changed since
 // the save went out is dropped, and one for a key with no row is said in the bar.
-export const refused = (model: Model, refusals: ReadonlyArray<Refusal>, shown: Shown) => {
+export const refused = (model: SettingsModel, refusals: ReadonlyArray<Refusal>, shown: Shown) => {
   const problems: Record<string, ReadonlyArray<Problem>> = {};
   const general: Array<string> = [];
   for (const key of new Set(refusals.map((each) => each.key))) {
@@ -191,11 +195,8 @@ export const refused = (model: Model, refusals: ReadonlyArray<Refusal>, shown: S
       ...model,
       problems,
       sent: {},
-      outcome: settled(
-        model.outcome,
-        "settings",
+      outcome:
         count === 0 && general.length === 0 ? { _tag: "None" } : { _tag: "Refused", message: text },
-      ),
     },
     shown,
     problems,

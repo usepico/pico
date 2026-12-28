@@ -1,13 +1,9 @@
-import type { Page } from "../state.ts";
 import type { Outcome } from "../model/bar.ts";
-import type { Model } from "../state.ts";
+
+export const none: Outcome = { _tag: "None" };
+export const saving: Outcome = { _tag: "Saving" };
+export const saved: Outcome = { _tag: "Saved" };
+export const refused = (message: string): Outcome => ({ _tag: "Refused", message });
 
 // A page whose save is in flight stays so; for any other the last save is over once a change is made.
-export const calm = (outcomes: Model["outcome"], page: Page): Model["outcome"] =>
-  outcomes[page]._tag === "Saving" ? outcomes : { ...outcomes, [page]: { _tag: "None" } };
-
-export const settled = (
-  outcomes: Model["outcome"],
-  page: Page,
-  outcome: Outcome,
-): Model["outcome"] => ({ ...outcomes, [page]: outcome });
+export const calm = (outcome: Outcome): Outcome => (outcome._tag === "Saving" ? outcome : none);

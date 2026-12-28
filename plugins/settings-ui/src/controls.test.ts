@@ -69,7 +69,6 @@ describe("a control a plugin supplies for a named type", () => {
       Effect.gen(function* () {
         const pico = picoDouble(colors, [], [supplier("acme/notes-color-ui", "acme/notes/Color")]);
         const page = yield* open(pico.layer);
-        yield* page.click(page.field("tab:settings"));
         expect(
           page.all("[data-color]").map((each) => each.getAttribute("data-color")),
         ).toStrictEqual(['"#00f"', "null", '"#000"']);

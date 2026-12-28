@@ -44,7 +44,7 @@ const entryOf = ($: Stepping, key: string) =>
   shownNow($).entries.find(({ row }) => row.key === key);
 
 const initial = (): Model => ({
-  ...initialBase("settings"),
+  ...initialBase(),
   drafts: settingsRecord.load().drafts,
   problems: {},
   sent: {},
@@ -55,10 +55,7 @@ const viewOver = (link: Daemon["Service"]) => {
 
   // Sets the next model, and keeps the drafts and how many of them count as changes where the window's other
   // tabs and the tab's title read them.
-  const put = <S>(
-    $: Stepping & { readonly set: (model: Model) => S },
-    next: Model,
-  ): S =>
+  const put = <S>($: Stepping & { readonly set: (model: Model) => S }, next: Model): S =>
     commit(
       $,
       next,

@@ -272,7 +272,7 @@ catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "sen
 [[mutant]]
 id = "settings-ui: a search that hides the first bad row stays"
 file = 'plugins/settings-ui/src/ui/transition/settings.ts'
-find = 'model: hidden ? { ...next, finds: { ...next.finds, settings: "" } } : next,'
+find = 'model: hidden ? { ...next, find: "" } : next,'
 replace = 'model: next,'
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "shows pico's refusal at the row and at the item its path names, drops one for a value typed since, and clears a search that hides the first bad field" }
 
@@ -293,13 +293,13 @@ catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "kee
 [[mutant]]
 id = "settings-ui: the drafts of the window are not kept"
 file = 'plugins/settings-ui/src/ui/model/stored.ts'
-find = 'else store.setItem(storageKey, encode(stored));'
+find = 'else store.setItem(key, text);'
 replace = ''
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "keeps unsaved changes in the window's session storage across a reopened page, also those of a row pico does not list until it lists it again" }
 
 [[mutant]]
 id = "settings-ui: Control+S does not save"
-file = 'plugins/settings-ui/src/ui/page.ts'
+file = 'plugins/settings-ui/src/ui/root-view.ts'
 find = '(press.meta || press.ctrl) &&'
 replace = 'false &&'
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "saves with Control+S" }
@@ -314,13 +314,27 @@ catcher = { test = 'plugins/settings-ui/src/controls.test.ts', title = "skips a 
 [[mutant]]
 id = "settings-ui: the Settings tab is not offered"
 file = 'plugins/settings-ui/src/ui.ts'
-find = 'tabs: [Settings],'
-replace = 'tabs: [],'
-catcher = { test = 'plugins/settings-ui/src/ui.test.ts', title = "offers the Settings tab in the + menu, with no sidebar and no page that needs props" }
+find = 'tabs: [Settings, Plugins],'
+replace = 'tabs: [Plugins],'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "are two Features the + menu offers by the names Settings and Plugins, in that order, and no sidebar" }
+
+[[mutant]]
+id = "settings-ui: the Plugins tab is not offered"
+file = 'plugins/settings-ui/src/ui.ts'
+find = 'tabs: [Settings, Plugins],'
+replace = 'tabs: [Settings],'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "are two Features the + menu offers by the names Settings and Plugins, in that order, and no sidebar" }
+
+[[mutant]]
+id = "settings-ui: the + menu shows the title of the Settings tab"
+file = 'plugins/settings-ui/src/ui.ts'
+find = 'menu: "Settings",'
+replace = 'menu: "● Settings",'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "are two Features the + menu offers by the names Settings and Plugins, in that order, and no sidebar" }
 
 [[mutant]]
 id = "settings-ui: Review does not name what else goes off"
-file = 'plugins/settings-ui/src/ui/bar-view.ts'
+file = 'plugins/settings-ui/src/ui/plugins-view.ts'
 find = '["Also off", shown.turned.off],'
 replace = '["Also off", []],'
 catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "turns off what needs a plugin with it: names them on the rows, counts them in the bar and in Review, and brings them back with Undo" }
@@ -337,7 +351,7 @@ id = "settings-ui: a refused save is read as saved"
 file = 'plugins/settings-ui/src/ui/data.ts'
 find = '''
 if (answer._tag === "Refused")
-          return Message.RefusedSettings({ problems: answer.problems });'''
+          return SettingsMessage.RefusedSettings({ problems: answer.problems });'''
 replace = ''
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "shows pico's refusal at the row and at the item its path names, drops one for a value typed since, and clears a search that hides the first bad field" }
 
@@ -403,34 +417,27 @@ catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "list
 [[mutant]]
 id = "settings-ui: a restart kept in the window is forgotten"
 file = 'plugins/settings-ui/src/ui/state.ts'
-find = 'restart: stored.restart === "none" ? "none" : "restarting",'
+find = 'restart: restart === "none" ? "none" : "restarting",'
 replace = 'restart: "none",'
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "says that pico is back after a reload during a restart, once pico answers" }
 
 [[mutant]]
-id = "settings-ui: the left arrow does not change the page"
-file = 'plugins/settings-ui/src/ui/tabs-view.ts'
-find = 'press.key === "ArrowRight" || press.key === "ArrowLeft"'
-replace = 'press.key === "ArrowRight"'
-catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "moves between the two pages with the arrow keys, and focuses the tab it moves to" }
-
-[[mutant]]
 id = "settings-ui: a save in flight is forgotten when the user types"
 file = 'plugins/settings-ui/src/ui/transition/outcome.ts'
-find = 'outcomes[page]._tag === "Saving" ? outcomes :'
-replace = 'false ? outcomes :'
+find = 'outcome._tag === "Saving" ? outcome : none'
+replace = 'false ? outcome : none'
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "keeps what is typed while a save is out as a new change, and shows what pico saved" }
 
 [[mutant]]
 id = "settings-ui: a change is not kept by the update that made it"
 file = 'plugins/settings-ui/src/ui/commit.ts'
-find = 'if (JSON.stringify(unsavedOf(next)) !== JSON.stringify(unsavedOf(model))) keep(unsavedOf(next));'
-replace = 'if (false) keep(unsavedOf(next));'
+find = 'if (JSON.stringify(after) !== JSON.stringify(stored(model))) keep(after);'
+replace = 'if (false) keep(after);'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "are one state for every Settings tab of the window, kept at once by the edit" }
 
 [[mutant]]
 id = "settings-ui: a Settings tab does not hear of the changes of another"
-file = 'plugins/settings-ui/src/ui/page.ts'
+file = 'plugins/settings-ui/src/ui/settings-page.ts'
 find = 'Subscription.make("kept", kept),'
 replace = ''
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "are one state for every Settings tab of the window, kept at once by the edit" }
@@ -451,7 +458,7 @@ catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "are one s
 
 [[mutant]]
 id = "settings-ui: the page root cannot take the focus"
-file = 'plugins/settings-ui/src/ui/page.ts'
+file = 'plugins/settings-ui/src/ui/root-view.ts'
 find = '"data-settings-ui": model.id, tabindex: "-1"'
 replace = '"data-settings-ui": model.id'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "are one state for every Settings tab of the window, kept at once by the edit" }
@@ -473,18 +480,18 @@ catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "of a row 
 [[mutant]]
 id = "settings-ui: a flip back to what pico.toml has drops the choice while its save is out"
 file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
-find = 'on === one.enabled && !Object.hasOwn(model.sentPlugins, pkg)'
-replace = 'on === (Object.hasOwn(model.sentPlugins, pkg) ? model.sentPlugins[pkg] === true : one.enabled)'
+find = 'on === one.enabled && !Object.hasOwn(model.sent, pkg)'
+replace = 'on === (Object.hasOwn(model.sent, pkg) ? model.sent[pkg] === true : one.enabled)'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "keep a plugin turned off again while its save is out, when pico refuses it" }
 
 [[mutant]]
 id = "settings-ui: a flip ends the save in flight"
 file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
-find = '''outcome: calm(model.outcome, "plugins") };
+find = '''outcome: calm(model.outcome) };
 };
 
 // Undo'''
-replace = '''outcome: settled(model.outcome, "plugins", { _tag: "None" }) };
+replace = '''outcome: { _tag: "None" } };
 };
 
 // Undo'''
@@ -499,7 +506,7 @@ catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "keep Undo
 
 [[mutant]]
 id = "settings-ui: Undo of a setting drops its change while the save is out"
-file = 'plugins/settings-ui/src/ui/page.ts'
+file = 'plugins/settings-ui/src/ui/settings-page.ts'
 find = 'entry !== undefined && Object.hasOwn($.model.sent, key)'
 replace = 'false'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "keep Undo of a plugin and of a setting pressed while the save is out" }
@@ -507,7 +514,7 @@ catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "keep Undo
 [[mutant]]
 id = "settings-ui: a poll drops the change of a plugin whose save is out"
 file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
-find = 'Object.hasOwn(model.sentPlugins, pkg) ||'
+find = 'Object.hasOwn(model.sent, pkg) ||'
 replace = ''
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "keep Undo of a plugin and of a setting pressed while the save is out" }
 
@@ -523,7 +530,7 @@ catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "survive p
 [[mutant]]
 id = "settings-ui: Discard is offered while the save is out"
 file = 'plugins/settings-ui/src/ui/bar-view.ts'
-find = 'model.outcome[model.page]._tag !== "Saving" &&'
+find = 'model.outcome._tag !== "Saving" &&'
 replace = 'true &&'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "is not offered while the save of the page is out" }
 
@@ -543,21 +550,21 @@ catcher = { test = 'plugins/settings-ui/src/bar.test.ts', title = "says it is re
 
 [[mutant]]
 id = "settings-ui: a restart that was never seen is said to be back"
-file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
+file = 'plugins/settings-ui/src/ui/transition/shared.ts'
 find = '  if (waited >= giveUpUnseen)'
 replace = '  if (false)'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "does not say pico is back when it never went away and still has the changes waiting, and ends" }
 
 [[mutant]]
 id = "settings-ui: a restart waits for pico for ever"
-file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
+file = 'plugins/settings-ui/src/ui/transition/shared.ts'
 find = 'if (waited >= giveUpGone)'
 replace = 'if (false)'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "stops saying it restarts when pico does not come back, and says it is not connected" }
 
 [[mutant]]
 id = "settings-ui: a restart that applied its changes is not back"
-file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
+file = 'plugins/settings-ui/src/ui/transition/shared.ts'
 find = 'model.sawDown || (known && pendingRestarts(model) === 0)'
 replace = 'model.sawDown'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "is back once what waited for it is applied, also when no poll saw pico gone" }
@@ -671,7 +678,7 @@ catcher = { test = 'plugins/settings-ui/src/controls.test.ts', title = "draws th
 
 [[mutant]]
 id = "settings-ui: an unreadable pico.toml counts as nothing waiting"
-file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
+file = 'plugins/settings-ui/src/ui/transition/shared.ts'
 find = 'model.sawDown || (known && pendingRestarts(model) === 0)'
 replace = 'model.sawDown || pendingRestarts(model) === 0'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "does not say pico is back while pico.toml cannot be read to tell what still waits" }
@@ -679,13 +686,13 @@ catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "does not 
 [[mutant]]
 id = "settings-ui: a reload right after Restart has seen pico go"
 file = 'plugins/settings-ui/src/ui/state.ts'
-find = 'sawDown: stored.restart === "gone",'
-replace = 'sawDown: stored.restart !== "none",'
+find = 'sawDown: restart === "gone",'
+replace = 'sawDown: restart !== "none",'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "does not say pico is back after a reload right after Restart, while the old pico still waits, and does once it was seen gone" }
 
 [[mutant]]
 id = "settings-ui: a pico seen gone is not kept for a reload"
-file = 'plugins/settings-ui/src/ui/commit.ts'
+file = 'plugins/settings-ui/src/ui/transition/shared.ts'
 find = 'model.sawDown ? "gone" : "asked"'
 replace = '"asked"'
 catcher = { test = 'plugins/settings-ui/src/unsaved.test.ts', title = "keeps for a reload that the restart was asked for, and that pico was seen gone" }
@@ -742,3 +749,108 @@ file = 'plugins/settings-ui/src/ui/data.ts'
 find = 'found.closest("[data-setting]")?.scrollIntoView({ block: "nearest" });'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/settings-ui-touch.large.test.ts', harness = 'vitest-large', title = "takes a touch on every control of both pages at its middle, 21 px above and 21 px below it, and shows the whole old value of a row, at 390 px with a 0 px scrollbar" }
+
+[[mutant]]
+id = "settings-ui: a tab with unsaved changes is not marked"
+file = 'plugins/settings-ui/src/ui/title.ts'
+find = 'marked ? `● ${name}` : name'
+replace = 'name'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "keep the changes made in both without waiting between, count their own, and mark their own title" }
+
+[[mutant]]
+id = "settings-ui: the tab of Plugins is marked by the changes of Settings"
+file = 'plugins/settings-ui/src/ui/title.ts'
+find = 'plugins: () => pluginsRecord.load().count'
+replace = 'plugins: () => settingsRecord.load().count'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "clear the mark of a tab by Save, and leave the other tab's change and mark alone" }
+
+[[mutant]]
+id = "settings-ui: a tab is not marked before pico has answered after a reload"
+file = 'plugins/settings-ui/src/ui/shown.ts'
+find = 'listed._tag === "Loading" || model.link !== "up"'
+replace = 'false'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "stay marked, and count what the window holds, while pico is not connected" }
+
+[[mutant]]
+id = "settings-ui: a page counts the changes it holds while pico answered that it cannot list"
+file = 'plugins/settings-ui/src/ui/shown.ts'
+find = 'listed._tag === "Loading" || model.link !== "up"'
+replace = 'true'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "say that Plugins cannot read pico.toml, count no change there while it cannot, and let Settings save" }
+
+[[mutant]]
+id = "settings-ui: a typed back draft is counted as a change"
+file = 'plugins/settings-ui/src/ui/shown.ts'
+find = '? measured'
+replace = '? held'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "clear the mark by Discard, by Undo, and by a value typed back to the saved one, each in its own tab" }
+
+[[mutant]]
+id = "settings-ui: the count of the Settings tab is not kept for its title"
+file = 'plugins/settings-ui/src/ui/settings-page.ts'
+find = 'count: settingsShownOf(model, suppliedOf($.queries.controls)).changes,'
+replace = 'count: 0,'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "keep the changes made in both without waiting between, count their own, and mark their own title" }
+
+[[mutant]]
+id = "settings-ui: the Plugins tab writes the record of the Settings tab"
+file = 'plugins/settings-ui/src/ui/plugins-page.ts'
+find = 'pluginsRecord.keep,'
+replace = '({ count }) => settingsRecord.keep({ drafts: {}, count }),'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "keep the changes made in both without waiting between, count their own, and mark their own title" }
+
+[[mutant]]
+id = "settings-ui: Discard in Settings focuses the search"
+file = 'plugins/settings-ui/src/ui/settings-page.ts'
+find = '}).run(focus($.model, null)),'
+replace = '}).run(focus($.model, "find")),'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "clear the mark by Discard, by Undo, and by a value typed back to the saved one, each in its own tab" }
+
+[[mutant]]
+id = "settings-ui: Discard in Plugins focuses nothing"
+file = 'plugins/settings-ui/src/ui/data.ts'
+find = '? page'
+replace = '? undefined'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "clear the mark by Discard, by Undo, and by a value typed back to the saved one, each in its own tab" }
+
+[[mutant]]
+id = "settings-ui: a tab does not take up a restart another tab began"
+file = 'plugins/settings-ui/src/ui/transition/shared.ts'
+find = 'const began = restart !== "none" && model.restart === "none";'
+replace = 'const began = false;'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "is offered in both tabs once a plugin is saved off, and one restart applies both, keeping the unsaved change of the tab that did not press it, until both say that pico is back" }
+
+[[mutant]]
+id = "settings-ui: a tab opened during a restart does not show it"
+file = 'plugins/settings-ui/src/ui/state.ts'
+find = 'restart: restart === "none" ? "none" : "restarting",'
+replace = 'restart: "none",'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "is shown by a tab opened while it goes on" }
+
+[[mutant]]
+id = "settings-ui: the Plugins tab hears nothing of the changes of another tab"
+file = 'plugins/settings-ui/src/ui/plugins-page.ts'
+find = 'Subscription.make("kept", kept),'
+replace = ''
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "is offered in both tabs once a plugin is saved off, and one restart applies both, keeping the unsaved change of the tab that did not press it, until both say that pico is back" }
+
+[[mutant]]
+id = "settings-ui: the search of a page has a name no tab can find it by"
+file = 'plugins/settings-ui/src/ui/settings-view.ts'
+find = '"data-field": "find",'
+replace = '"data-field": "search",'
+catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "searches by every word of the owner, title, description or key, never the value, and keeps a hidden row's change counted" }
+
+[[mutant]]
+id = "settings-ui: the add button of a list removes an item"
+file = 'plugins/settings-ui/src/ui/fields.ts'
+find = '.on("click", Message.Added({ key }))'
+replace = '.on("click", Message.Reset({ key }))'
+catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "draws a row for each setting by its owner, sends nothing before Save, lists three changes, and saves them in one call with the bar saying one change waits for a restart" }
+
+[[mutant]]
+id = "settings-ui: the api does not list the Plugins Feature"
+file = 'plugins/settings-ui/src/api.ts'
+find = 'features: [Settings, Plugins],'
+replace = 'features: [Settings],'
+catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "are two Features the + menu offers by the names Settings and Plugins, in that order, and no sidebar" }

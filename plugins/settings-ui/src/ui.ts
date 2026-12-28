@@ -1,9 +1,15 @@
+import * as Layer from "effect/Layer";
 import { UiPlugin } from "@usepico/ui/client";
-import { Settings, SettingsUi } from "./api.ts";
-import { page } from "./ui/page.ts";
+import { Plugins, Settings, SettingsUi } from "./api.ts";
+import { tabTitle } from "./ui/title.ts";
+import { pluginsPage } from "./ui/plugins-page.ts";
+import { settingsPage } from "./ui/settings-page.ts";
 
 export default UiPlugin.define(SettingsUi, {
-  features: page,
-  tabs: [Settings],
-  titles: [UiPlugin.title(Settings, "Settings")],
+  features: Layer.mergeAll(settingsPage, pluginsPage),
+  tabs: [Settings, Plugins],
+  titles: [
+    UiPlugin.title(Settings, { menu: "Settings", tab: () => tabTitle("settings", "Settings") }),
+    UiPlugin.title(Plugins, { menu: "Plugins", tab: () => tabTitle("plugins", "Plugins") }),
+  ],
 });

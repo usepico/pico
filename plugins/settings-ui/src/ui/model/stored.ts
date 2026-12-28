@@ -2,26 +2,24 @@ import * as Schema from "effect/Schema";
 import { Draft } from "./draft.ts";
 
 // What a window keeps in its sessionStorage, which a reload and a closed tab leave and a closed window
-// takes: the changes not saved yet on both pages, and how far a restart of pico has come: asked for, or
-// asked for and seen gone. Every Settings tab of the window reads and writes this one record.
-export const Stored = Schema.Struct({
+// takes. Each page has a record of its own, so that a tab writes only what it owns: the changes not saved yet
+// with how many the page counts, which the tab's title shows. A third record holds how far a restart of pico
+// has come, which both pages share.
+const Settings = Schema.Struct({
   drafts: Schema.Record(Schema.String, Draft),
-  chosen: Schema.Record(Schema.String, Schema.Boolean),
-  restart: Schema.Literals(["none", "asked", "gone"]),
+  count: Schema.Int,
 });
-export type Stored = typeof Stored.Type;
 
-export type Unsaved = Pick<Stored, "drafts" | "chosen">;
+const Plugins = Schema.Struct({
+  chosen: Schema.Record(Schema.String, Schema.Boolean),
+  count: Schema.Int,
+});
 
-const empty: Stored = { drafts: {}, chosen: {}, restart: "none" };
+export const Restarted = Schema.Literals(["none", "asked", "gone"]);
+export type Restarted = typeof Restarted.Type;
 
-const storageKey = "pico/settings-ui/unsaved";
-
-// Dispatched on the window each time the record changes, so that every Settings tab reads it again.
+// Dispatched on the window each time a record changes, so that every tab reads its records again.
 export const changedEvent = "pico/settings-ui/unsaved-changed";
-
-const decode = Schema.decodeUnknownOption(Schema.fromJsonString(Stored));
-const encode = Schema.encodeSync(Schema.fromJsonString(Stored));
 
 // The window's session storage, null where the browser gives none.
 const storage = () => {
@@ -32,32 +30,51 @@ const storage = () => {
   }
 };
 
-export const load = (): Stored => {
-  const raw = storage()?.getItem(storageKey) ?? null;
-  const stored = raw === null ? undefined : decode(raw);
-  return stored?._tag === "Some" ? stored.value : empty;
+// A record under a key, which holds `empty` while nothing is kept.
+const record = <S extends Schema.Codec<unknown, unknown>>(
+  key: string,
+  schema: S,
+  empty: S["Type"],
+) => {
+  const decode = Schema.decodeUnknownOption(Schema.fromJsonString(schema));
+  const encode = Schema.encodeSync(
+    Schema.fromJsonString(schema) as Schema.Codec<S["Type"], string>,
+  );
+  const nothing = encode(empty);
+  return {
+    load: (): S["Type"] => {
+      const raw = storage()?.getItem(key) ?? null;
+      const stored = raw === null ? undefined : decode(raw);
+      return stored?._tag === "Some" ? stored.value : empty;
+    },
+    // Writes the record at once, and nothing when it is already as it is, so that a tab told of a change does
+    // not tell the others again.
+    keep: (value: S["Type"]): void => {
+      const store = storage();
+      if (store === null) return;
+      const text = encode(value);
+      try {
+        if (store.getItem(key) === (text === nothing ? null : text)) return;
+        if (text === nothing) store.removeItem(key);
+        else store.setItem(key, text);
+        globalThis.dispatchEvent(new Event(changedEvent));
+      } catch {
+        // A full or refused storage only loses the memory of the changes.
+      }
+    },
+  };
 };
 
-// Writes the record at once, and nothing when there is none to keep. A record that is already there as it
-// is leaves no trace, so that a tab told of a change does not tell the others again.
-const write = (stored: Stored): void => {
-  const store = storage();
-  if (store === null) return;
-  const isEmpty =
-    Object.keys(stored.drafts).length === 0 &&
-    Object.keys(stored.chosen).length === 0 &&
-    stored.restart === "none";
-  try {
-    const before = store.getItem(storageKey);
-    if (isEmpty) store.removeItem(storageKey);
-    else store.setItem(storageKey, encode(stored));
-    if (before !== (isEmpty ? null : encode(stored)))
-      globalThis.dispatchEvent(new Event(changedEvent));
-  } catch {
-    // A full or refused storage only loses the memory of the changes.
-  }
-};
-
-export const keep = (unsaved: Unsaved): void => write({ ...load(), ...unsaved });
-
-export const keepRestart = (restart: Stored["restart"]): void => write({ ...load(), restart });
+export const settingsRecord = record("pico/settings-ui/settings", Settings, {
+  drafts: {},
+  count: 0,
+});
+export const pluginsRecord = record("pico/settings-ui/plugins", Plugins, {
+  chosen: {},
+  count: 0,
+});
+export const restartRecord = record(
+  "pico/settings-ui/restart",
+  Schema.Struct({ restart: Restarted }),
+  { restart: "none" },
+);

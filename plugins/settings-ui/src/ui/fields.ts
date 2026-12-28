@@ -3,7 +3,9 @@ import type { Entry } from "./derive.ts";
 import { icon } from "./icons.ts";
 import type { Scalar } from "./model/control.ts";
 import type { Draft, Problem, ScalarDraft } from "./model/draft.ts";
-import { type H, Message } from "./state.ts";
+import { type H as Hook, SettingsMessage as Message } from "./state.ts";
+
+type H = Hook<typeof Message.Type>;
 import styles from "./settings.module.css";
 
 export interface Ids {

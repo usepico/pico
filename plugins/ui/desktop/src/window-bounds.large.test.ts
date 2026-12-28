@@ -1,4 +1,3 @@
-import { readFile, writeFile } from "node:fs/promises";
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { tempDir } from "@usepico/kernel/testing";
@@ -33,15 +32,18 @@ const setBounds = ({ app }: Window, bounds: Bounds) =>
 const stateFile = (userData: string) => `${userData}/Local State`;
 
 const readState = async (userData: string): Promise<Record<string, unknown>> =>
-  JSON.parse(await readFile(stateFile(userData), "utf8"));
+  JSON.parse(await Bun.file(stateFile(userData)).text());
 
 // Rewrites fields of the saved window in the Local State the app wrote, and keeps the rest.
 const editSaved = async (userData: string, change: Record<string, unknown>) => {
   const state = await readState(userData);
   const states = state["windowStates"] as Record<string, Record<string, unknown>>;
-  await writeFile(
+  await Bun.write(
     stateFile(userData),
-    JSON.stringify({ ...state, windowStates: { ...states, main: { ...states["main"], ...change } } }),
+    JSON.stringify({
+      ...state,
+      windowStates: { ...states, main: { ...states["main"], ...change } },
+    }),
   );
 };
 
@@ -178,7 +180,7 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
             yield* promise(() => editSaved(userData, damage));
             expect(sizeOf((yield* reopened(home, userData)).bounds)).toStrictEqual(sizeOf(first));
           }
-          yield* promise(() => writeFile(stateFile(userData), "{ not json"));
+          yield* promise(() => Bun.write(stateFile(userData), "{ not json"));
           expect(sizeOf((yield* reopened(home, userData)).bounds)).toStrictEqual(sizeOf(first));
         }),
       120_000,

@@ -249,6 +249,7 @@ describe("the reply hook", () => {
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
+            yield* TestClock.adjust(5000);
             yield* heldReply(models, held, replyWith(content(shotText)));
             yield* TestClock.adjust(700);
             const interrupted = yield* Actions.call(interrupt, { session: S1 });
@@ -277,11 +278,11 @@ describe("the reply hook", () => {
           {
             kind: "model-result",
             key: null,
-            data: { ...replyWith(content(shotText)), seen: seen.entries[2]?.seq, startedAt: 0 },
+            data: { ...replyWith(content(shotText)), seen: seen.entries[2]?.seq, startedAt: 5000 },
           },
           { kind: "run-end", key: null, data: { _tag: "Interrupted" } },
         ]);
-        expect(seen.entries[3]?.at).toBe(700);
+        expect(seen.entries[3]?.at).toBe(5700);
         expect(seen.interrupted).toStrictEqual({ _tag: "Interrupted", seq: seen.entries[4]?.seq });
         expect(seen.again).toStrictEqual({ _tag: "Idle" });
         expect(called).toStrictEqual([]);

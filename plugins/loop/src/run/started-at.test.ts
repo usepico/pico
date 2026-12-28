@@ -75,7 +75,9 @@ describe("startedAt of a model-result and a tool-result", () => {
           Effect.gen(function* () {
             yield* TestClock.adjust(1000);
             yield* started;
-            yield* answer(models, transient(2000));
+            const failing = yield* nextRequest(models);
+            yield* TestClock.adjust(500);
+            yield* reply(failing, transient(2000));
             yield* untilSleeping(2000);
             yield* TestClock.adjust(2000);
             yield* answer(models, text("先看一下电源"));
@@ -84,8 +86,8 @@ describe("startedAt of a model-result and a tool-result", () => {
         );
         const [failed, retried] = named(entries, "model-result");
         expect(failed?.data).toMatchObject({ _tag: "Error", startedAt: 1000 });
-        expect(failed?.at).toBe(1000);
-        expect(retried?.data.startedAt).toBe(3000);
+        expect(failed?.at).toBe(1500);
+        expect(retried?.data.startedAt).toBe(3500);
       }).pipe(Effect.scoped),
   );
 

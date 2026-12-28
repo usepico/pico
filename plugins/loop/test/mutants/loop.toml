@@ -2493,6 +2493,19 @@ replace = '''
 catcher = { test = 'plugins/loop/src/run/started-at.test.ts', title = 'a retried request starts after the retry wait, and the failed one has its own startedAt' }
 
 [[mutant]]
+id = 'loop: a request starts after its reply came back'
+file = 'plugins/loop/src/run/run.ts'
+find = '''
+      const startedAt = yield* Clock.currentTimeMillis;
+      const answer = yield* Effect.result(Actions.call(ModelsApi.actions.reply, request));
+'''
+replace = '''
+      const answer = yield* Effect.result(Actions.call(ModelsApi.actions.reply, request));
+      const startedAt = yield* Clock.currentTimeMillis;
+'''
+catcher = { test = 'plugins/loop/src/run/started-at.test.ts', title = 'a retried request starts after the retry wait, and the failed one has its own startedAt' }
+
+[[mutant]]
 id = 'loop: a request starts before its request hooks'
 file = 'plugins/loop/src/run/run.ts'
 find = '''

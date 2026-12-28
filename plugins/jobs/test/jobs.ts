@@ -32,7 +32,6 @@ export { answer, calls, nextRequest, reply, scriptedModels, user } from "@usepic
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
-export const S9 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T9");
 const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
 export const J1 = JobId.make("01KDVDP000000000000000000A");

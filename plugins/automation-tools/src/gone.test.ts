@@ -10,7 +10,7 @@ import {
   executions,
   hold,
   idIn,
-  livePico,
+  pico,
   release,
   S1,
   settled,
@@ -40,13 +40,13 @@ const deleteSession = Effect.andThen(
 );
 
 describe("an automation for a session that is gone", () => {
-  it.live(
+  it.effect(
     "is not started for a session that does not exist: the call fails, no start is kept and no job is recorded",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         yield* hold(dir);
-        const seen = yield* livePico(
+        const seen = yield* pico(
           dir,
           Effect.gen(function* () {
             const failure = yield* Effect.match(
@@ -71,13 +71,13 @@ describe("an automation for a session that is gone", () => {
   );
 
   for (const restart of [false, true])
-    it.live(
+    it.effect(
       `keeps no start and no job after its session is deleted while it runs${restart ? " and pico restarts before it ends" : ""}`,
       () =>
         Effect.gen(function* () {
           const dir = yield* tempDir;
           yield* hold(dir);
-          const deleted = yield* livePico(
+          const deleted = yield* pico(
             dir,
             Effect.gen(function* () {
               yield* create();
@@ -92,7 +92,7 @@ describe("an automation for a session that is gone", () => {
           );
           if (restart) {
             yield* release(dir);
-            yield* livePico(dir, settled(dir));
+            yield* pico(dir, settled(dir));
           }
           expect(deleted.answer).toStrictEqual({ _tag: "Deleted" });
           expect(deleted.jobs).toStrictEqual([]);
@@ -101,6 +101,5 @@ describe("an automation for a session that is gone", () => {
             yield* rows(dir, "automation-tools/automation-tools.db", "SELECT id FROM starts"),
           ).toStrictEqual([]);
         }).pipe(Effect.scoped),
-      60_000,
     );
 });

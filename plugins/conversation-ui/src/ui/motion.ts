@@ -46,9 +46,6 @@ export const SlideOnSend = Mount.make(
     }).pipe(Effect.scoped),
 );
 
-const scrollerOf = (button: HTMLElement) =>
-  button.closest<HTMLElement>('[aria-label="Conversation"]');
-
 // The conversation keeps its bottom edge, so a detail that opens below a step button pushes the
 // button up and out of view. After a press on the button, with the pointer or Enter or Space, this
 // scrolls the view back by whatever moves the button, until another pointer press, a key, a wheel

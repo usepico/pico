@@ -323,14 +323,14 @@ catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "opens 
 [[mutant]]
 id = 'models-ui: two models of one provider with the same name look alike'
 file = 'plugins/models-ui/src/ui/popup.ts'
-find = 'ambiguous && h.span.class(styles.id)'
+find = 'idShown !== undefined && h.span.class(styles.id)'
 replace = 'false && h.span.class(styles.id)'
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "tells two models of one provider with the same name apart by their ids, also while a search leaves only one of them, and shows no id elsewhere" }
 
 [[mutant]]
 id = 'models-ui: two models of one provider with the same name sound alike'
 file = 'plugins/models-ui/src/ui/popup.ts'
-find = 'ambiguous ? `${name} ${model}` : name'
+find = 'idShown === undefined ? name : `${name} ${idShown}`'
 replace = 'name'
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "tells two models of one provider with the same name apart by their ids, also while a search leaves only one of them, and shows no id elsewhere" }
 
@@ -414,8 +414,8 @@ catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'finds 
 [[mutant]]
 id = 'models-ui: a pick switches to the effort the row had'
 file = 'plugins/models-ui/src/ui/popup.ts'
-find = 'say.Picked({ model: { ...idOf(listed), effort } })'
-replace = 'say.Chosen({ model: idOf(listed) })'
+find = 'say.Picked({ model: { ...target, effort } })'
+replace = 'say.Chosen({ model: target })'
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "switches only the effort on a click on another one in the session's own row" }
 
 [[mutant]]
@@ -721,9 +721,9 @@ catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "switch
 
 [[mutant]]
 id = "models-ui: the select sits against the hint of its row on the Settings page"
-file = 'plugins/models-ui/src/ui/model-picker.module.css'
-find = '  margin-top: 6px;'
-replace = '  margin-top: 0;'
+file = 'plugins/settings-ui/src/ui/settings.module.css'
+find = '.wide > [role="group"] {'
+replace = '.wide > [role="none"] {'
 catcher = { test = 'plugins/ui/desktop/src/model-menu-style.large.test.ts', harness = 'vitest-large', title = "has the same computed style of each of its elements in the chat and on the Settings page, at 900 and 390 px" }
 
 [[mutant]]

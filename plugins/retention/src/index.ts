@@ -41,7 +41,7 @@ const scratchCron = {
 
 const scratchDays = {
   key: "pico/retention/scratchDays",
-  title: "Days to keep scratch directories of archived sessions",
+  title: "Days to keep scratch directories",
   description: `The scratch directory of a session that has been archived for this many days is deleted by the cleanup that the cron starts. The session and its messages stay. A cleanup started by hand uses the days it is given. ${switchNote}`,
   schema: Days,
   default: 3,
@@ -116,7 +116,7 @@ export const retention = Plugin.define(RetentionApi, {
           ),
         {
           description:
-            "Deletes the executions of every automation that ended more than days days ago, with their steps and logs, and answers { deleted }, how many it deleted. Start it only when the user asks for it. It runs by itself only when the user has switched its crons on. An execution stays while it runs and while an execution it called, or that called it, runs or ended less than days days ago. A run that a crash cut counts only what its rerun deleted. Once an execution of this automation is deleted, the same idempotency key runs it again.",
+            "Deletes the executions of every automation that ended longer ago than the days in the payload, with their steps and logs, and answers { deleted }, how many it deleted. Start it only when the user asks for it. It runs by itself only when the user has switched its crons on. An execution stays while it runs and while an execution it called, or that called it, runs or ended more recently than that. A run that a crash cut counts only what its rerun deleted. Once an execution of this automation is deleted, the same idempotency key runs it again.",
           cronsOn: false,
           crons: () =>
             Effect.gen(function* () {
@@ -144,7 +144,7 @@ export const retention = Plugin.define(RetentionApi, {
           ),
         {
           description:
-            "Deletes the scratch directories of the sessions that have been archived for days days or more, and answers { deleted }, how many it deleted. The sessions and their messages stay, and so does a session that was unarchived. Start it only when the user asks for it. It runs by itself only when the user has switched its crons on. A directory it could not delete is logged and tried again by the hourly cleanup of pico/scratch. A run that a crash cut counts only what its rerun deleted. Once an execution of this automation is deleted, the same idempotency key runs it again.",
+            "Deletes the scratch directories of the sessions that have been archived for at least the days in the payload, and answers { deleted }, how many it deleted. The sessions and their messages stay, and so does a session that was unarchived. Start it only when the user asks for it. It runs by itself only when the user has switched its crons on. A directory it could not delete is logged and tried again by the hourly cleanup of pico/scratch. A run that a crash cut counts only what its rerun deleted. Once an execution of this automation is deleted, the same idempotency key runs it again.",
           cronsOn: false,
           crons: () =>
             Effect.gen(function* () {

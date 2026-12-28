@@ -10,6 +10,10 @@ export class Settings extends Feature.Service<Settings>()("pico/settings-ui/sett
   props: Schema.Struct({}),
 }) {}
 
+export class Plugins extends Feature.Service<Plugins>()("pico/settings-ui/plugins", {
+  props: Schema.Struct({}),
+}) {}
+
 const outsideOwnControls = ({
   plugin,
   input,
@@ -68,6 +72,6 @@ export const Control = <const N extends string>(name: N): ReturnType<typeof cont
 };
 
 export const SettingsUi = UiPlugin.api("pico/settings-ui", {
-  features: [Settings],
+  features: [Settings, Plugins],
   hooks: { controls: Controls },
 });

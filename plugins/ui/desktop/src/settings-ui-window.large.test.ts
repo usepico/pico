@@ -4,7 +4,15 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, envWith, openApp, quit } from "../test/electron.ts";
 import { writeFile } from "@usepico/ui-page/testing";
-import { newSpace, openFromMenu, panels, tabIn, promise, settled } from "../test/layout-window.ts";
+import {
+  newSpace,
+  openFromMenu,
+  panels,
+  shownIn,
+  tabIn,
+  promise,
+  settled,
+} from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
 
 const notesOnly = `
@@ -29,7 +37,7 @@ const launchedOn = (home: Effect.Success<ReturnType<typeof picoHomeWith>>) =>
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
   timeout: "3 minutes",
-})("the Settings tab of the desktop window, in more cases", (it) => {
+})("the Settings and Plugins tabs of the desktop window, in more cases", (it) => {
   it.effect(
     "keeps an edit made at once before a reload, draws a named type with no plugin for it as JSON, shares unsaved changes between two Settings tabs, and saves with Cmd+S from an empty spot of the tab only while it is the active one",
     () =>
@@ -48,7 +56,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const retention = field("pico/automation/retentionDays");
         yield* promise(() => retention.fill("45"));
         yield* promise(() => page.reload());
-        yield* promise(() => page.locator('[data-field="tab:settings"]').first().waitFor());
+        yield* promise(() => roots.first().waitFor());
         expect(yield* promise(() => retention.inputValue())).toBe("45");
 
         yield* newSpace(window);
@@ -86,7 +94,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.mouse.click(600, 400));
         yield* promise(() => page.keyboard.press("Meta+S"));
         yield* promise(() => page.waitForTimeout(1500));
-        yield* promise(() => tabIn(window, 0, "Settings").click());
+        yield* promise(() => tabIn(window, 0, "● Settings").click());
         yield* promise(() =>
           mine.locator("[data-bar] [role=status]").getByText("1 unsaved change").waitFor(),
         );
@@ -99,41 +107,57 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { home, window, daemon } = yield* launched(notesOnly);
-        const { page } = window;
         yield* openFromMenu(window, 0, "Settings");
-        const field = (name: string) => page.locator(`[data-field="${name}"]`).first();
-        const say = page.locator("[data-bar] [role=status]");
+        const shown = (selector: string) =>
+          Effect.map(shownIn(window, 0), (tab) => tab.locator(selector));
+        const field = (name: string) => shown(`[data-field="${name}"]`);
+        const say = shown("[data-bar] [role=status]");
+        const activate = (title: string) =>
+          Effect.andThen(
+            promise(() => tabIn(window, 0, title).click()),
+            settled(panels(window), (all) => (all[0] ?? []).includes(`${title} *`)),
+          );
+        const sees = (text: string | RegExp, timeout = 30_000) =>
+          Effect.flatMap(say, (status) =>
+            promise(() => status.getByText(text, { exact: false }).waitFor({ timeout })),
+          );
 
-        yield* promise(() => field("pico/automation/retentionDays").fill("77"));
-        yield* promise(() => page.locator('[data-field="tab:plugins"]').first().click());
-        yield* promise(() => field("plugin:@usepico/mermaid-ui").uncheck());
-        yield* promise(() => field("bar:main").click());
-        yield* promise(() => say.getByText("1 change applies after a restart.").waitFor());
-        yield* promise(() => page.locator('[data-field="tab:settings"]').first().click());
-        yield* promise(() => page.locator('[data-field="tab:plugins"]').first().click());
-        yield* promise(() => say.getByText("1 change applies after a restart.").waitFor());
-        yield* promise(() => field("bar:main").click());
-        yield* promise(() => say.getByText("Restarting.").waitFor());
+        yield* Effect.flatMap(field("pico/automation/retentionDays"), (each) =>
+          promise(() => each.fill("77")),
+        );
+        yield* openFromMenu(window, 0, "Plugins");
+        yield* Effect.flatMap(field("plugin:@usepico/mermaid-ui"), (each) =>
+          promise(() => each.uncheck()),
+        );
+        yield* Effect.flatMap(field("bar:main"), (each) => promise(() => each.click()));
+        yield* sees("1 change applies after a restart.");
+        yield* activate("● Settings");
+        yield* sees("1 unsaved change");
+        yield* activate("Plugins");
+        yield* Effect.flatMap(field("bar:main"), (each) => promise(() => each.click()));
+        yield* sees("Restarting.");
+        yield* activate("● Settings");
+        yield* sees("Restarting. 1 unsaved change stays here.");
         yield* daemon.stop;
         yield* startDaemon({ home: home.home, release: home.release, env: home.env });
-        yield* promise(() =>
-          page.getByText("pico is back. 1 unsaved change.").waitFor({ timeout: 20_000 }),
-        );
+        yield* sees("pico is back. 1 unsaved change.", 20_000);
         expect(
-          yield* promise(() =>
-            page.locator("[data-bar] button").evaluateAll((all) => all.map((b) => b.textContent)),
+          yield* Effect.flatMap(shown("[data-bar] button"), (buttons) =>
+            promise(() => buttons.evaluateAll((all) => all.map((b) => b.textContent))),
           ),
         ).toStrictEqual(["Review", "Discard", "Save"]);
-        yield* promise(() => page.getByText("1 unsaved change", { exact: true }).waitFor());
-        expect(yield* promise(() => field("pico/automation/retentionDays").inputValue())).toBe(
-          "77",
-        );
+        yield* sees("1 unsaved change");
+        expect(
+          yield* Effect.flatMap(field("pico/automation/retentionDays"), (each) =>
+            promise(() => each.inputValue()),
+          ),
+        ).toBe("77");
       }).pipe(Effect.scoped),
     180_000,
   );
 
   it.effect(
-    "shows the Color another plugin draws as JSON once that plugin is off, saves it there, and has the same value in the plugin's control when it is on again, while a Settings page turned off leaves no Settings entry",
+    "shows the Color another plugin draws as JSON once that plugin is off, saves it there, and has the same value in the plugin's control when it is on again, while a plugin turned off leaves no Settings and no Plugins entry",
     () =>
       Effect.gen(function* () {
         const toml = `${notesOnly}
@@ -202,11 +226,12 @@ enabled = false
             .getByRole("button", { name: "Open a tab" })
             .click(),
         );
-        expect(
-          yield* promise(() =>
-            fourth.window.page.getByRole("menuitem", { name: "Settings", exact: true }).count(),
-          ),
-        ).toBe(0);
+        for (const name of ["Settings", "Plugins"])
+          expect(
+            yield* promise(() =>
+              fourth.window.page.getByRole("menuitem", { name, exact: true }).count(),
+            ),
+          ).toBe(0);
       }).pipe(Effect.scoped),
     240_000,
   );

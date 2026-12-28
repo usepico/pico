@@ -1,51 +1,42 @@
 import { Focus } from "./data.ts";
-import { keep, keepRestart, type Stored, type Unsaved } from "./model/stored.ts";
-import type { Model } from "./state.ts";
+import { restartRecord } from "./model/stored.ts";
+import type { Base } from "./state.ts";
+import { restartAfter, restartOf } from "./transition/restart.ts";
 
-const unsavedOf = (model: Model): Unsaved => ({
-  drafts: model.drafts,
-  chosen: model.chosen,
-});
+export const focus = (model: Base, field: string | null) => Focus.make({ root: model.id, field });
 
-const restartOf = (model: Model): Stored["restart"] =>
-  model.restart !== "restarting" ? "none" : model.sawDown ? "gone" : "asked";
+// What a page keeps in its record: the changes it holds, and how many of them its bar counts.
+export interface Keeping<M, H> {
+  readonly held: (model: M) => H;
+  readonly count: (model: M) => number;
+  // Writes the count, with `held` over what the record holds, or over nothing when it is null.
+  readonly keep: (held: H | null, count: number) => void;
+}
 
-// The model after another Settings tab of the window changed the record: the changes it has, and a restart it
-// began or saw pico leave. The model itself when the record says what it already knows.
-export const keptBy = (model: Model, stored: Stored): Model => {
-  const began = stored.restart !== "none" && model.restart === "none";
-  const seenGone = model.restart === "restarting" && stored.restart === "gone" && !model.sawDown;
-  if (
-    !began &&
-    !seenGone &&
-    JSON.stringify(unsavedOf(model)) ===
-      JSON.stringify({ drafts: stored.drafts, chosen: stored.chosen })
-  )
-    return model;
-  return {
-    ...model,
-    drafts: stored.drafts,
-    chosen: stored.chosen,
-    problems: Object.fromEntries(
-      Object.entries(model.problems).filter(([key]) => Object.hasOwn(stored.drafts, key)),
-    ),
-    restart: began ? "restarting" : model.restart,
-    sawDown: began ? stored.restart === "gone" : seenGone || model.sawDown,
-    waited: began ? 0 : model.waited,
-  };
-};
-
-export const focus = (model: Model, field: string) => Focus.make({ root: model.id, field });
-
-// Sets the next model, and keeps what it changes in what is unsaved or in the restart at once, in the update
-// that made the change, so that a reload right after an edit finds it, and so that every Settings tab of the
-// window shows the same changes.
-export const put = <S>(
-  $: { readonly model: Model; readonly set: (model: Model) => S },
-  next: Model,
+// Sets the next model, and keeps what it changes in the page's record or in the restart at once, in the update
+// that made the change, so that a reload right after an edit finds it, and so that every tab of the window
+// shows the same changes. The count follows the bar after every update that moves it, also when only the rows,
+// the controls or the link moved it. Held changes are written only when this update changed them, so that an update that
+// ran before this tab heard of another tab's changes does not write the old ones back.
+export const commit = <M extends Base, S, H>(
+  $: { readonly model: M; readonly set: (model: M) => S },
+  next: M,
+  keeping: Keeping<M, H>,
 ): S => {
   const { model } = $;
-  if (JSON.stringify(unsavedOf(next)) !== JSON.stringify(unsavedOf(model))) keep(unsavedOf(next));
-  if (restartOf(next) !== restartOf(model)) keepRestart(restartOf(next));
-  return $.set(next);
+  const held = keeping.held(next);
+  const changed = JSON.stringify(held) !== JSON.stringify(keeping.held(model));
+  const count = keeping.count(next);
+  if (changed || count !== model.counted) keeping.keep(changed ? held : null, count);
+  const restart = restartAfter(model, next);
+  if (restart !== restartOf(model)) restartRecord.keep({ restart });
+  return $.set({ ...next, counted: count });
 };
+
+// Sets the model a tab takes over from what another tab kept. It writes nothing, so that the tabs do not answer
+// each other's writes.
+export const take = <M extends Base, S>(
+  $: { readonly set: (model: M) => S },
+  next: M,
+  keeping: Pick<Keeping<M, unknown>, "count">,
+): S => $.set({ ...next, counted: keeping.count(next) });

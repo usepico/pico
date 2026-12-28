@@ -1,15 +1,17 @@
 import { type Entry, draftFor, isChangedEntry } from "./derive.ts";
 import { controlView, idsOf } from "./fields.ts";
 import { icon } from "./icons.ts";
-import { type H, Message } from "./state.ts";
+import { type Asks, type H, SettingsMessage, type SettingsModel } from "./state.ts";
+import { undo } from "./bar-view.ts";
 import { equal, read } from "./model/draft.ts";
 import { sectionsOf, showValue, searchTextOf } from "./model/rows.ts";
 import { matches } from "./model/search.ts";
-import type { Shown } from "./shown.ts";
+import type { SettingsShown } from "./shown.ts";
 import styles from "./settings.module.css";
-import type { Model } from "./state.ts";
 
-export const findBox = (h: H, page: "settings" | "plugins", text: string, label: string) =>
+type Mine = H<typeof SettingsMessage.Type>;
+
+export const findBox = <Msg>(h: H<Msg>, ask: Asks<Msg>, text: string, label: string) =>
   h.div.class(styles.find).children(
     icon(h, "search"),
     h.input
@@ -20,13 +22,13 @@ export const findBox = (h: H, page: "settings" | "plugins", text: string, label:
         placeholder: label,
         autocomplete: "off",
         spellcheck: "false",
-        "data-field": `find:${page}`,
+        "data-field": "find",
       })
       .value(text)
-      .on("input", ({ value }) => Message.Found({ page, text: value })),
+      .on("input", ({ value }) => ask.Found({ text: value })),
   );
 
-export const nothingFound = (h: H, page: "settings" | "plugins", thing: string, text: string) =>
+export const nothingFound = <Msg>(h: H<Msg>, ask: Asks<Msg>, thing: string, text: string) =>
   h.p
     .class(styles.empty)
     .children(
@@ -34,11 +36,11 @@ export const nothingFound = (h: H, page: "settings" | "plugins", thing: string, 
       h.button
         .class(styles.text)
         .attr("type", "button")
-        .on("click", Message.ClearedFind({ page }))
+        .on("click", ask.ClearedFind())
         .children("Clear search"),
     );
 
-const row = (h: H, model: Model, entry: Entry) => {
+const row = (h: Mine, model: SettingsModel, entry: Entry) => {
   const { row: setting, control } = entry;
   const { key, title } = setting;
   const ids = idsOf(model.id, key);
@@ -72,7 +74,7 @@ const row = (h: H, model: Model, entry: Entry) => {
                   "aria-label": `Undo ${title}, was ${was}`,
                   title: `Undo, was ${was}`,
                 })
-                .on("click", Message.Undone({ key }))
+                .on("click", SettingsMessage.Undone({ key }))
                 .children(icon(h, "undo"), h.s.children(was))
             : differsFromDefault &&
                 h.button
@@ -81,7 +83,7 @@ const row = (h: H, model: Model, entry: Entry) => {
                     type: "button",
                     "aria-label": `Reset ${title} to ${showValue(control, setting.default)}`,
                   })
-                  .on("click", Message.Reset({ key }))
+                  .on("click", SettingsMessage.Reset({ key }))
                   .children("Reset"),
         ),
         h.div
@@ -103,47 +105,58 @@ const row = (h: H, model: Model, entry: Entry) => {
     );
 };
 
-export const settingsPane = (h: H, model: Model, shown: Shown) => {
-  const find = model.finds.settings;
+export const settingsPane = (h: Mine, model: SettingsModel, shown: SettingsShown) => {
+  const find = model.find;
   const rows = model.rows;
   const visible = shown.entries.filter(({ row: setting }) => matches(find, searchTextOf(setting)));
   const sections = sectionsOf(visible.map((entry) => entry.row));
   const byKey = new Map(shown.entries.map((entry) => [entry.row.key, entry]));
-  return h.div
-    .class(styles.pane)
-    .attrs({
-      role: "tabpanel",
-      id: `${model.id}:pane:settings`,
-      "aria-labelledby": `${model.id}:tab:settings`,
-    })
-    .children(
-      findBox(h, "settings", find, "Find a setting"),
-      rows._tag === "Loading" && h.p.class(styles.muted).children("Loading the settings…"),
-      rows._tag === "Failed" && h.p.class(styles.alert).attr("role", "alert").children(rows.text),
-      rows._tag === "Listed" &&
-        shown.entries.length === 0 &&
-        h.p.class(styles.muted).children("No plugin has a setting."),
-      rows._tag === "Listed" &&
-        shown.entries.length > 0 &&
-        visible.length === 0 &&
-        nothingFound(h, "settings", "setting", find),
-      sections.map(({ owner, rows: inSection }) =>
-        h.section
-          .key(owner)
-          .class(styles.section)
-          .attr("aria-labelledby", `${model.id}:section:${owner}`)
-          .children(
-            h.h2
-              .class(styles.sectionTitle)
-              .attr("id", `${model.id}:section:${owner}`)
-              .children(owner),
-            h.div.children(
-              inSection.map((each) => {
-                const entry = byKey.get(each.key);
-                return entry === undefined ? false : row(h, model, entry);
-              }),
-            ),
+  return h.div.class(styles.pane).children(
+    findBox(h, SettingsMessage, find, "Find a setting"),
+    rows._tag === "Loading" && h.p.class(styles.muted).children("Loading the settings…"),
+    rows._tag === "Failed" && h.p.class(styles.alert).attr("role", "alert").children(rows.text),
+    rows._tag === "Listed" &&
+      shown.entries.length === 0 &&
+      h.p.class(styles.muted).children("No plugin has a setting."),
+    rows._tag === "Listed" &&
+      shown.entries.length > 0 &&
+      visible.length === 0 &&
+      nothingFound(h, SettingsMessage, "setting", find),
+    sections.map(({ owner, rows: inSection }) =>
+      h.section
+        .key(owner)
+        .class(styles.section)
+        .attr("aria-labelledby", `${model.id}:section:${owner}`)
+        .children(
+          h.h2
+            .class(styles.sectionTitle)
+            .attr("id", `${model.id}:section:${owner}`)
+            .children(owner),
+          h.div.children(
+            inSection.map((each) => {
+              const entry = byKey.get(each.key);
+              return entry === undefined ? false : row(h, model, entry);
+            }),
           ),
-      ),
-    );
+        ),
+    ),
+  );
 };
+
+export const settingChanges = (h: Mine, model: SettingsModel, shown: SettingsShown) =>
+  shown.changed.map(({ row, control }) => {
+    const draft = model.drafts[row.key];
+    const got = draft === undefined ? undefined : read(control, draft);
+    const name = `${row.owner}: ${row.title}`;
+    return h.li
+      .key(row.key)
+      .children(
+        h.span.children(name),
+        h.span.children(
+          h.s.children(showValue(control, row.value)),
+          " → ",
+          got?.ok === true ? showValue(control, got.value) : "not valid yet",
+        ),
+        undo(h, name, SettingsMessage.Undone({ key: row.key })),
+      );
+  });

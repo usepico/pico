@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { open, picoDouble, setting, settled, wait } from "../test/settings-ui.ts";
+import { leaveUnsaved, open, picoDouble, setting, settled, wait } from "../test/settings-ui.ts";
 
 const retention = setting(
   "pico/automation",
@@ -86,7 +86,7 @@ describe("the Settings page", () => {
         yield* page.click(page.field("bar:main"));
         expect(pico.state.saves).toStrictEqual([{ set: {}, reset: [retention.key] }]);
         expect(page.barState()).toBe("Saved");
-        expect(globalThis.sessionStorage.getItem("pico/settings-ui/unsaved")).toBeNull();
+        expect(globalThis.sessionStorage.getItem("pico/settings-ui/settings")).toBeNull();
         yield* page.type(page.field(retention.key), "5");
         yield* page.click(page.one('button[aria-label^="Undo"]'));
         expect(page.barState()).not.toBe("Unsaved");
@@ -121,7 +121,7 @@ describe("the Settings page", () => {
         yield* page.click(page.field(`${groups.key}#add`));
         yield* page.type(page.field(`${groups.key}#0:name`), "ci");
         yield* page.type(page.field(`${groups.key}#0`), "0");
-        yield* page.type(page.field("find:settings"), "tools");
+        yield* page.type(page.field("find"), "tools");
         expect(page.text()).not.toContain("Address");
         pico.state.saveAnswer = () =>
           Effect.succeed({
@@ -135,7 +135,7 @@ describe("the Settings page", () => {
         expect(pico.state.saves).toHaveLength(1);
         expect(page.bar()).toBe("Nothing was saved. 2 settings need a fix.");
         expect(page.text()).toContain("Use a wss:// address.");
-        expect(page.field("find:settings")).toHaveProperty("value", "");
+        expect(page.field("find")).toHaveProperty("value", "");
         expect(page.field(`${groups.key}#0`)?.getAttribute("aria-invalid")).toBe("true");
         expect(page.field(`${groups.key}#0:name`)?.getAttribute("aria-invalid")).toBe("false");
         expect(page.field(address.key)?.getAttribute("aria-invalid")).toBe("true");
@@ -224,10 +224,10 @@ describe("the Settings page", () => {
         const pico = picoDouble(all);
         const page = yield* mount(pico);
         yield* page.type(page.field(address.key), "wss://zzz");
-        yield* page.type(page.field("find:settings"), "keep days");
+        yield* page.type(page.field("find"), "keep days");
         expect(page.texts("h2")).toStrictEqual(["pico/automation"]);
         expect(page.bar()).toBe("1 unsaved change");
-        yield* page.type(page.field("find:settings"), "zzz");
+        yield* page.type(page.field("find"), "zzz");
         expect(page.text()).toContain("No setting matches “zzz”.");
         yield* page.click(page.byText("button", "Clear search"));
         expect(page.texts("h2")).toHaveLength(3);
@@ -239,19 +239,6 @@ describe("the Settings page", () => {
       const page = yield* mount(picoDouble(all));
       yield* page.type(page.field(retention.key), "30");
       expect(page.texts('button[aria-label^="Undo"] s')).toStrictEqual(["90"]);
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("keeps the changes of each page when switching, and marks the tab", () =>
-    Effect.gen(function* () {
-      const pico = picoDouble(all, []);
-      const page = yield* mount(pico);
-      yield* page.type(page.field(retention.key), "1");
-      expect(page.field("tab:settings")?.querySelector("[role=img]")).not.toBeNull();
-      yield* page.click(page.field("tab:plugins"));
-      expect(page.barState()).toBe("Clean");
-      yield* page.click(page.field("tab:settings"));
-      expect((page.field(retention.key) as HTMLInputElement).value).toBe("1");
     }).pipe(Effect.scoped),
   );
 
@@ -269,7 +256,7 @@ describe("the Settings page", () => {
         expect(again.bar()).toBe("2 unsaved changes");
         const unlisted = yield* mount(picoDouble([retention]));
         expect(unlisted.bar()).toBe("1 unsaved change");
-        expect(globalThis.sessionStorage.getItem("pico/settings-ui/unsaved")).toContain(
+        expect(globalThis.sessionStorage.getItem("pico/settings-ui/settings")).toContain(
           "wss://kept",
         );
         const listedAgain = yield* mount(picoDouble(all));
@@ -332,26 +319,11 @@ describe("the Settings page", () => {
 
   it.effect("says that pico is back after a reload during a restart, once pico answers", () =>
     Effect.gen(function* () {
-      globalThis.sessionStorage.setItem(
-        "pico/settings-ui/unsaved",
-        '{"drafts":{},"chosen":{},"restart":"gone"}',
-      );
+      leaveUnsaved({ restart: "gone" });
       const page = yield* open(picoDouble(all).layer);
       expect(page.bar()).toBe("pico is back.");
-      expect(globalThis.sessionStorage.getItem("pico/settings-ui/unsaved")).toBeNull();
+      yield* wait("2 seconds");
+      expect(globalThis.sessionStorage.getItem("pico/settings-ui/restart")).toBeNull();
     }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "moves between the two pages with the arrow keys, and focuses the tab it moves to",
-    () =>
-      Effect.gen(function* () {
-        const page = yield* mount(picoDouble(all));
-        yield* page.press(page.field("tab:settings"), { key: "ArrowRight" });
-        expect(page.field("tab:plugins")?.getAttribute("aria-selected")).toBe("true");
-        yield* page.press(page.field("tab:plugins"), { key: "ArrowLeft" });
-        expect(page.field("tab:settings")?.getAttribute("aria-selected")).toBe("true");
-        expect(globalThis.document.activeElement).toBe(page.field("tab:settings"));
-      }).pipe(Effect.scoped),
   );
 });

@@ -11,7 +11,7 @@ import { DaemonApi } from "@usepico/daemon/api";
 import { SettingsApi } from "@usepico/settings/api";
 import type { Daemon, DaemonFailed } from "@usepico/ui/client";
 import { changedEvent } from "./model/stored.ts";
-import { Message, type Page } from "./state.ts";
+import { PluginsMessage, SettingsMessage, SharedMessage } from "./state.ts";
 
 type Link = Context.Service.Shape<typeof Daemon>;
 
@@ -26,7 +26,7 @@ const polled = (link: Link) =>
     const started = yield* Effect.result(link.call(daemonActions.plugins, {}));
     if (Result.isFailure(started)) {
       const offline = started.failure._tag === "Offline";
-      return Message.Polled({
+      return SharedMessage.Polled({
         connected: !offline,
         statuses: null,
         switches: null,
@@ -34,7 +34,7 @@ const polled = (link: Link) =>
       });
     }
     const switches = yield* Effect.result(link.call(daemonActions.switches, {}));
-    return Message.Polled({
+    return SharedMessage.Polled({
       connected: Result.isSuccess(switches) || switches.failure._tag !== "Offline",
       statuses: started.success.plugins,
       switches: Result.isSuccess(switches) ? switches.success : null,
@@ -52,13 +52,13 @@ export const poll = (link: Link) =>
 
 const listed = (link: Link) =>
   link.call(settings.list, {}).pipe(
-    Effect.map((rows) => Message.Listed({ rows })),
-    Effect.catch((failed) => Effect.succeed(Message.ListFailed({ text: textOf(failed) }))),
+    Effect.map((rows) => SharedMessage.Listed({ rows })),
+    Effect.catch((failed) => Effect.succeed(SharedMessage.ListFailed({ text: textOf(failed) }))),
   );
 
 // Asks for the rows until pico answers, a second apart. A call that fails says so, and the next watch item
 // cancels the wait.
-const untilListed = (link: Link): Stream.Stream<typeof Message.Type> =>
+const untilListed = (link: Link): Stream.Stream<typeof SharedMessage.Type> =>
   Stream.unwrap(
     Effect.map(listed(link), (message) =>
       message._tag === "Listed"
@@ -82,20 +82,19 @@ export const rows = (link: Link) =>
     Stream.repeat(Schedule.spaced("1 second")),
   );
 
-// What another Settings tab of this window did to the unsaved changes.
+// What another tab of this window did to the unsaved changes or the restart.
 export const kept = Stream.fromEventListener(globalThis, changedEvent).pipe(
-  Stream.map(() => Message.Kept()),
+  Stream.map(() => SharedMessage.Kept()),
 );
 
 export const Wait = Command.make(
   "pico/settings-ui/Wait",
   { args: { what: Schema.Literals(["saved", "back"]) } },
-  ({ what }) => Effect.sleep("1600 millis").pipe(Effect.as(Message.NoticeEnded({ what }))),
+  ({ what }) => Effect.sleep("1600 millis").pipe(Effect.as(SharedMessage.NoticeEnded({ what }))),
 );
 
-const failedSave = (page: Page, failed: DaemonFailed) =>
-  Message.SaveFailed({
-    page,
+const failedSave = (failed: DaemonFailed) =>
+  SharedMessage.SaveFailed({
     unanswered: failed.mayHaveRun === true,
     text: failed._tag === "Offline" ? "pico is not connected." : failed.message,
   });
@@ -110,10 +109,10 @@ export const commandsOver = (link: Link) => ({
       Effect.gen(function* () {
         const answer = yield* link.call(settings.save, { set, reset });
         if (answer._tag === "Refused")
-          return Message.RefusedSettings({ problems: answer.problems });
+          return SettingsMessage.RefusedSettings({ problems: answer.problems });
         const rows = yield* Effect.option(link.call(settings.list, {}));
-        return Message.SavedSettings({ rows: Option.getOrNull(rows) });
-      }).pipe(Effect.catch((failed) => Effect.succeed(failedSave("settings", failed)))),
+        return SettingsMessage.SavedSettings({ rows: Option.getOrNull(rows) });
+      }).pipe(Effect.catch((failed) => Effect.succeed(failedSave(failed)))),
   ),
   SavePlugins: Command.make(
     "pico/settings-ui/SavePlugins",
@@ -121,10 +120,11 @@ export const commandsOver = (link: Link) => ({
     ({ changes }) =>
       Effect.gen(function* () {
         const answer = yield* link.call(daemonActions.switch, changes);
-        if (answer._tag === "Refused") return Message.RefusedSwitch({ message: answer.message });
+        if (answer._tag === "Refused")
+          return PluginsMessage.RefusedSwitch({ message: answer.message });
         const switches = yield* Effect.option(link.call(daemonActions.switches, {}));
-        return Message.SwitchedPlugins({ switches: Option.getOrNull(switches) });
-      }).pipe(Effect.catch((failed) => Effect.succeed(failedSave("plugins", failed)))),
+        return PluginsMessage.SwitchedPlugins({ switches: Option.getOrNull(switches) });
+      }).pipe(Effect.catch((failed) => Effect.succeed(failedSave(failed)))),
   ),
   Restart: Command.make("pico/settings-ui/Restart", { args: {} }, () =>
     link.call(daemonActions.restart, {}).pipe(
@@ -133,7 +133,7 @@ export const commandsOver = (link: Link) => ({
         Effect.succeed(
           failed.mayHaveRun === true
             ? Component.noop
-            : Message.RestartFailed({
+            : SharedMessage.RestartFailed({
                 text: failed._tag === "Offline" ? "pico is not connected." : failed.message,
               }),
         ),
@@ -145,20 +145,23 @@ export const commandsOver = (link: Link) => ({
 const focusable = "input, select, textarea, button, [tabindex]";
 
 // The element of this page that carries data-field with this name, or what is focusable inside it, with its row
-// scrolled clear of the search above and the bar below. Looks for a moment, because the update that asks for
-// the focus may still be drawing the field.
+// scrolled clear of the search above and the bar below, or the page itself for no name. Looks for a moment,
+// because the update that asks for the focus may still be drawing the field.
 export const Focus = Command.make(
   "pico/settings-ui/Focus",
-  { args: { root: Schema.String, field: Schema.String } },
+  { args: { root: Schema.String, field: Schema.NullOr(Schema.String) } },
   ({ root, field }) =>
     Effect.gen(function* () {
       for (let tries = 0; tries < 20; tries += 1) {
         const page = [...document.querySelectorAll("[data-settings-ui]")].find(
           (each) => each.getAttribute("data-settings-ui") === root,
         );
-        const found = [...(page?.querySelectorAll("[data-field]") ?? [])].find(
-          (each) => each.getAttribute("data-field") === field,
-        );
+        const found =
+          field === null
+            ? page
+            : [...(page?.querySelectorAll("[data-field]") ?? [])].find(
+                (each) => each.getAttribute("data-field") === field,
+              );
         if (found !== undefined) {
           const target = found.matches(focusable)
             ? found

@@ -18,9 +18,8 @@ const all = [transcript, models, loop, aside, fold, ui, settings, server, self, 
 
 const mount = (pico: ReturnType<typeof picoDouble>) =>
   Effect.gen(function* () {
-    const page = yield* open(pico.layer);
+    const page = yield* open(pico.layer, "plugins");
     yield* wait("1 second");
-    yield* page.click(page.field("tab:plugins"));
     return page;
   });
 
@@ -115,10 +114,10 @@ describe("the Plugins page", () => {
     Effect.gen(function* () {
       const page = yield* mount(picoDouble([], all));
       yield* page.toggle(switchOf(page, "pico/fold"));
-      expect(globalThis.sessionStorage.getItem("pico/settings-ui/unsaved")).toContain(fold.package);
+      expect(globalThis.sessionStorage.getItem("pico/settings-ui/plugins")).toContain(fold.package);
       yield* page.toggle(switchOf(page, "pico/fold"));
       expect(page.barState()).toBe("Clean");
-      expect(globalThis.sessionStorage.getItem("pico/settings-ui/unsaved")).toBeNull();
+      expect(globalThis.sessionStorage.getItem("pico/settings-ui/plugins")).toBeNull();
     }).pipe(Effect.scoped),
   );
 
@@ -231,9 +230,9 @@ describe("the Plugins page", () => {
   it.effect("searches by every word of the name, description or package", () =>
     Effect.gen(function* () {
       const page = yield* mount(picoDouble([], all));
-      yield* page.type(page.field("find:plugins"), "does pico/fold");
+      yield* page.type(page.field("find"), "does pico/fold");
       expect(page.all("h3").map((each) => each.textContent)).toStrictEqual(["pico/fold"]);
-      yield* page.type(page.field("find:plugins"), "nothing here");
+      yield* page.type(page.field("find"), "nothing here");
       expect(page.text()).toContain("No plugin matches “nothing here”.");
     }).pipe(Effect.scoped),
   );

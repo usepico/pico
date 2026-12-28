@@ -21,7 +21,7 @@ enabled = true
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
   timeout: "3 minutes",
-})("the Settings tab of the desktop window", (it) => {
+})("the Settings and Plugins tabs of the desktop window", (it) => {
   it.effect(
     "saves several settings in one press, refuses a wrong one at its row, draws a named type with the control another plugin supplies, switches a plugin in pico.toml, and keeps what is unsaved over a reload",
     () =>
@@ -47,7 +47,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => field("bar:main").click());
         yield* promise(() => page.getByText("Saved.").waitFor());
         yield* promise(() => page.reload());
-        yield* promise(() => page.locator('[data-field="tab:settings"]').first().waitFor());
+        yield* promise(() => page.locator("[data-settings-ui]").first().waitFor());
         expect(yield* promise(() => retention.inputValue())).toBe("30");
         expect(yield* promise(() => field("acme/settings-notes/sort").inputValue())).toBe(
           '"oldest"',
@@ -64,13 +64,19 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => retention.getAttribute("aria-invalid"))).toBe("true");
         yield* promise(() => retention.fill("45"));
         yield* promise(() => page.reload());
-        yield* promise(() => page.locator('[data-field="tab:settings"]').first().waitFor());
+        yield* promise(() => page.locator("[data-settings-ui]").first().waitFor());
         expect(yield* promise(() => retention.inputValue())).toBe("45");
-        yield* promise(() => page.locator('[data-field="tab:plugins"]').first().click());
+        yield* openFromMenu(window, 0, "Plugins");
+        const shown = page.locator("[data-settings-ui]:visible");
         yield* promise(() => page.getByText("Off: its setup failed").waitFor());
         yield* promise(() => field("plugin:@usepico/fold").uncheck());
-        yield* promise(() => field("bar:main").click());
-        yield* promise(() => say.getByText("1 change applies after a restart.").waitFor());
+        yield* promise(() => shown.locator('[data-field="bar:main"]').click());
+        yield* promise(() =>
+          shown
+            .locator("[data-bar] [role=status]")
+            .getByText("1 change applies after a restart.")
+            .waitFor(),
+        );
         expect(yield* readFile(`${home.home}/user/pico.toml`)).toContain(
           '[plugins."@usepico/fold"]\nenabled = false',
         );

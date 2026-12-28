@@ -185,8 +185,17 @@ catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'ty
 [[mutant]]
 id = "ui client: a title is made of any props"
 file = 'plugins/ui/src/title.ts'
-find = 'of: string | ((props: Props) => Titles),'
-replace = 'of: string | ((props: any) => Titles),'
+find = 'type Named<Props> = string | ((props: Props) => Titles);'
+replace = 'type Named<Props> = string | ((props: any) => Titles);'
 catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
   '  // @ts-expect-error a title made of a prop the Feature does not take',
+] }
+
+[[mutant]]
+id = "ui client: a title with a menu name is made of any props"
+file = 'plugins/ui/src/title.ts'
+find = 'readonly tab: (props: Props) => Titles }'
+replace = 'readonly tab: (props: any) => Titles }'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error a title stream with a menu name, made of a prop the Feature does not take',
 ] }

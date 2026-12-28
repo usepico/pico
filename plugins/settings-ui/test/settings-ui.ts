@@ -1,4 +1,4 @@
-// Shows pico/settings-ui's Settings Feature from its ./ui module in a happy-dom element, over a Daemon double
+// Shows pico/settings-ui's Settings or Plugins Feature from its ./ui module in a happy-dom element, over a Daemon double
 // that stands for a pico with settings and plugins the test declares, saves it answers as the test says, and
 // a connection it cuts.
 import * as Context from "effect/Context";
@@ -13,7 +13,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Query from "effect/ui/Query";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
-import { Settings } from "@usepico/settings-ui/api";
+import { Plugins, Settings } from "@usepico/settings-ui/api";
 import settingsUi from "@usepico/settings-ui/ui";
 import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
 import { memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
@@ -118,7 +118,12 @@ export const picoDouble = (
       { _tag: "Switched" } | { _tag: "Refused"; message: string },
       DaemonFailed
     > => Effect.succeed({ _tag: "Switched" }),
-    listAnswer: undefined as undefined | (() => Effect.Effect<never, DaemonFailed>),
+    // What restart answers: the default has pico go.
+    restartAnswer: (): Effect.Effect<{ _tag: "Restarting" }, DaemonFailed> =>
+      Effect.succeed({ _tag: "Restarting" }),
+    listAnswer: undefined as
+      | undefined
+      | (() => Effect.Effect<ReadonlyArray<Setting>, DaemonFailed>),
   };
   const watchers = new Set<Queue.Queue<Schema.Json>>();
   const values = () => Object.fromEntries(state.settings.map((each) => [each.key, each.value]));
@@ -162,7 +167,7 @@ export const picoDouble = (
               );
             case "pico/daemon/restart":
               state.restarts += 1;
-              return Effect.succeed({ _tag: "Restarting" });
+              return state.restartAnswer();
             case "pico/settings/list":
               return state.listAnswer === undefined
                 ? Effect.succeed(state.settings)
@@ -270,8 +275,9 @@ export const wait = (duration: Duration.Input) =>
     settled(() => false, 5),
   );
 
-export const open = (built: Layer.Layer<never>) =>
+export const open = (built: Layer.Layer<never>, tab: "settings" | "plugins" = "settings") =>
   Effect.gen(function* () {
+    const Shown = tab === "settings" ? Settings : Plugins;
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
@@ -285,7 +291,7 @@ export const open = (built: Layer.Layer<never>) =>
       init: () => ({}),
       update: ($) => $.model,
       view: (h) =>
-        (Settings.render as (h: unknown, options: unknown) => never)(h, {
+        (Shown.render as (h: unknown, options: unknown) => never)(h, {
           key: "feature",
           props: {},
           fallback: () => h.p("Loading the Feature"),
@@ -346,6 +352,46 @@ export const open = (built: Layer.Layer<never>) =>
 
 export type Page = Effect.Success<ReturnType<typeof open>>;
 
-// What an earlier page of the window left in its session storage.
-export const leaveUnsaved = (stored: object) =>
-  globalThis.sessionStorage.setItem("pico/settings-ui/unsaved", JSON.stringify(stored));
+// What the window shows on the tab of a Feature, each title the plugin's title stream gave, the last the
+// current one, from the first instant the tab is followed.
+export const followTitle = (tab: "settings" | "plugins") =>
+  Effect.gen(function* () {
+    const key = (tab === "settings" ? Settings : Plugins).key;
+    const title = settingsUi.titles.find((each) => each.key === key);
+    if (title === undefined || typeof title.of !== "function")
+      return yield* Effect.die(`no title stream for ${key}`);
+    const seen: Array<string> = [];
+    yield* Stream.runForEach(title.of({}) as Stream.Stream<string>, (each) =>
+      Effect.sync(() => void seen.push(each)),
+    ).pipe(Effect.forkScoped);
+    yield* Effect.yieldNow;
+    return { seen, now: () => seen.at(-1) };
+  });
+
+// How many changes a page's record says it counts, which the tab's title shows.
+export const countKept = (tab: "settings" | "plugins") =>
+  (
+    JSON.parse(globalThis.sessionStorage.getItem(`pico/settings-ui/${tab}`) ?? "null") as {
+      count: number;
+    } | null
+  )?.count;
+
+// What an earlier page of the window left in its session storage: the drafts of the Settings tab, the choices
+// of the Plugins tab and how far a restart had come.
+export const leaveUnsaved = ({
+  drafts = {},
+  chosen = {},
+  restart = "none",
+}: {
+  readonly drafts?: object;
+  readonly chosen?: Record<string, boolean>;
+  readonly restart?: "none" | "asked" | "gone" | "failed";
+}) => {
+  const keep = (key: string, value: object) =>
+    globalThis.sessionStorage.setItem(`pico/settings-ui/${key}`, JSON.stringify(value));
+  if (Object.keys(drafts).length > 0)
+    keep("settings", { drafts, count: Object.keys(drafts).length });
+  if (Object.keys(chosen).length > 0)
+    keep("plugins", { chosen, count: Object.keys(chosen).length });
+  if (restart !== "none") keep("restart", { restart });
+};

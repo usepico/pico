@@ -15,7 +15,7 @@ enabled = true
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
   timeout: "3 minutes",
-})("the Settings tab of the desktop window on a phone's width", (it) => {
+})("the Settings and Plugins tabs of the desktop window on a phone's width", (it) => {
   for (const { width, scrollbar } of [
     { width: 390, scrollbar: 0 },
     { width: 375, scrollbar: 15 },
@@ -52,7 +52,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() =>
             cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 }),
           );
-          const field = (name: string) => page.locator(`[data-field="${name}"]`).first();
+          const field = (name: string) =>
+            page.locator(`[data-settings-ui]:visible [data-field="${name}"]`).first();
           const retention = field("pico/automation/retentionDays");
           yield* promise(() => retention.waitFor());
 
@@ -127,9 +128,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             inside: true,
           });
           yield* swept("settings, one change, one row to reset");
-          yield* promise(() => field("find:settings").fill("days"));
+          yield* promise(() => field("find").fill("days"));
           yield* swept("settings, searched");
-          yield* promise(() => field("find:settings").fill(""));
+          yield* promise(() => field("find").fill(""));
           yield* promise(() => field("bar:review").click());
           yield* swept("settings, review open");
           yield* promise(() => field("bar:review").click());
@@ -166,11 +167,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           expect(clear.label).toBeGreaterThanOrEqual(clear.find ?? Infinity);
           expect(clear.field).toBeLessThanOrEqual(clear.bar ?? 0);
           yield* promise(() => retention.fill("69"));
-          yield* promise(() => field("find:settings").fill("zzzz"));
+          yield* promise(() => field("find").fill("zzzz"));
           yield* swept("settings, nothing found");
-          yield* promise(() => field("find:settings").fill(""));
+          yield* promise(() => field("find").fill(""));
 
-          yield* promise(() => field("tab:plugins").click());
+          yield* openFromMenu(window, 0, "Plugins");
+          yield* promise(() => field("plugin:@usepico/mermaid-ui").waitFor());
           yield* promise(() => field("plugin:@usepico/mermaid-ui").uncheck());
           yield* swept("plugins, one switched off");
           yield* promise(() => field("bar:main").click());

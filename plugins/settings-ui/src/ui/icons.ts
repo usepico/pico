@@ -15,7 +15,7 @@ const shapes = {
 
 export type IconName = keyof typeof shapes;
 
-export const icon = (h: H, name: IconName) =>
+export const icon = <Msg>(h: H<Msg>, name: IconName) =>
   h.svg
     .class(styles.icon)
     .attrs({

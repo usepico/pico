@@ -197,6 +197,36 @@ describe("the title of a tab", () => {
   );
 
   it.effect(
+    "names the Feature in the menus by its menu name whatever its stream says, and is that name on a tab whose stream gives nothing or fails",
+    () =>
+      Effect.gen(function* () {
+        const { shown, show, list } = yield* tabs;
+        const named = (tab: () => Stream.Stream<string, string>) =>
+          plugin("acme/board", [UiPlugin.title(Board, { menu: "Boards", tab })]);
+        const marked = named(() => Stream.make("● Boards"));
+        expect(nameOf([marked], "acme/board/board")).toBe("Boards");
+        expect(nameOf([named(() => Stream.never)], "acme/board/board")).toBe("Boards");
+        expect(
+          nameOf(
+            [plugin("acme/board", [UiPlugin.title(Board, { menu: " ", tab: () => Stream.never })])],
+            "acme/board/board",
+          ),
+        ).toBe("acme/board/board");
+        yield* list(marked);
+        yield* show("tab-1", board);
+        expect(shown["tab-1"]).toStrictEqual(["● Boards"]);
+        for (const [tab, silent] of [
+          ["tab-2", Stream.empty],
+          ["tab-3", Stream.fail("no")],
+        ] as const) {
+          yield* list(named(() => silent));
+          yield* show(tab, board);
+          expect(shown[tab]).toStrictEqual(["Boards"]);
+        }
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "says Loading… once its plugin took a while to load or to give one, unless the tab has one from the last window",
     () =>
       Effect.gen(function* () {
@@ -233,13 +263,15 @@ describe("the title of a tab", () => {
             default: UiPlugin.define(UiPlugin.api("acme/todo", { features: [List] }), {
               features: Layer.empty as unknown as Layer.Layer<List>,
               titles: [
-                UiPlugin.title(List, () =>
-                  Stream.unwrap(
-                    Drafts.useSync((drafts) =>
-                      Stream.map(drafts.all, (all) => `${all.length} drafts`),
+                UiPlugin.title(List, {
+                  menu: "Todos",
+                  tab: () =>
+                    Stream.unwrap(
+                      Drafts.useSync((drafts) =>
+                        Stream.map(drafts.all, (all) => `${all.length} drafts`),
+                      ),
                     ),
-                  ),
-                ),
+                }),
               ],
             }),
           },
@@ -248,9 +280,11 @@ describe("the title of a tab", () => {
         source.set([{ plugin: "acme/todo", text: textA }]);
         const { until } = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
         const { shown, show, list } = yield* tabs;
-        yield* list(...(yield* until(loaded("acme/todo", sha256Of(textA)))));
+        const loadedPlugins = yield* until(loaded("acme/todo", sha256Of(textA)));
+        yield* list(...loadedPlugins);
         yield* show("tab-1", { feature: "acme/todo/list", props: {} });
         expect(shown).toStrictEqual({ "tab-1": ["0 drafts"] });
+        expect(nameOf(loadedPlugins, "acme/todo/list")).toBe("Todos");
       }).pipe(Effect.scoped),
     30_000,
   );

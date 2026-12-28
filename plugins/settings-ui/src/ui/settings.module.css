@@ -7,7 +7,7 @@
   height: 100%;
   min-height: 0;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto;
   container-type: inline-size;
   font-size: 14px;
   line-height: 1.5;
@@ -50,41 +50,6 @@
 
 .root [hidden] {
   display: none !important;
-}
-
-.tabs {
-  display: flex;
-  gap: 4px;
-  padding: 0 14px 6px;
-}
-
-.tab {
-  position: relative;
-  min-height: 36px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--radius);
-  background: none;
-  color: var(--muted-foreground);
-  transition:
-    color 0.15s var(--ease),
-    background-color 0.15s var(--ease);
-}
-
-.tab[aria-selected="true"] {
-  color: var(--foreground);
-  font-weight: 600;
-  background: var(--wash);
-}
-
-.dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-inline-start: 7px;
-  border-radius: 50%;
-  background: var(--primary);
-  vertical-align: 2px;
 }
 
 .pane {
@@ -639,7 +604,6 @@ textarea.input {
 }
 
 @media (hover: hover) {
-  .tab:hover,
   .iconButton:hover,
   .text:hover,
   .old:hover {
@@ -657,7 +621,6 @@ textarea.input {
 }
 
 @media (pointer: coarse) {
-  .tab,
   .input,
   .iconButton,
   .text,

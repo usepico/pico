@@ -1992,11 +1992,29 @@ replace = 'plugin._tag === "Loaded" ? [plugin] : [],'
 catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'comes from the plugin that owns the Feature alone, and a string names the Feature in the menus too' }
 
 [[mutant]]
-id = "ui page: a string does not name its Feature in the menus"
+id = "ui page: a title does not name its Feature in the menus"
 file = 'plugins/ui/page/src/titles.ts'
-find = 'return typeof title === "string" ? orElse(title, feature) : feature;'
-replace = 'return feature;'
+find = 'orElse(titleOf(ownerOf(plugins, feature), feature)?.menu ?? "", feature);'
+replace = 'feature;'
 catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'comes from the plugin that owns the Feature alone, and a string names the Feature in the menus too' }
+
+[[mutant]]
+id = "ui page: a tab whose title stream gives nothing is called by the Feature's name, not its menu name"
+file = 'plugins/ui/page/src/titles.ts'
+find = 'const name = orElse(title?.menu ?? "", nameless(feature));'
+replace = 'const name = nameless(feature);'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "names the Feature in the menus by its menu name whatever its stream says, and is that name on a tab whose stream gives nothing or fails" }
+
+[[mutant]]
+id = "ui page: the menu names of the titles of a loaded plugin are dropped"
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = '''
+                      menu,
+'''
+replace = '''
+                      menu: null,
+'''
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "of a loaded plugin reads the window's services" }
 
 [[mutant]]
 id = "ui page: a tab waits for its title without a word"

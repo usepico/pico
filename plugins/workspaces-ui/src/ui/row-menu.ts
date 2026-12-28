@@ -1,4 +1,3 @@
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Html from "effect/ui/html/Html";
 import type * as ContextMenu from "effect/ui/kit/ContextMenu";
@@ -13,18 +12,6 @@ export const Target = Schema.Union([
   Schema.TaggedStruct("Workspace", { id: WorkspaceId }),
 ]);
 export type Target = typeof Target.Type;
-
-// The id of the element that opens the menu for the target, which the menu reports back.
-export const triggerOf = (target: Target) => `${target._tag}:${target.id}`;
-
-const decodeTarget = Schema.decodeUnknownOption(Target);
-
-export const targetOf = (trigger: string | null): Target | null => {
-  const at = (trigger ?? "").indexOf(":");
-  return trigger === null || at < 0
-    ? null
-    : Option.getOrNull(decodeTarget({ _tag: trigger.slice(0, at), id: trigger.slice(at + 1) }));
-};
 
 export const Choice = Schema.Literals(["open", "copy", "archive", "rename", "folder"]);
 export type Choice = typeof Choice.Type;

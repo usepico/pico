@@ -12,23 +12,41 @@ export const Undo = Schema.Union([
 export type Undo = typeof Undo.Type;
 
 // What the row below the tree says, until the next click in the tree. A failed one that has an undo offers it
-// again.
+// again, and so does one that says an archive may have gone through.
 export const Notice = Schema.Struct({
   text: Schema.String,
   undo: Schema.NullOr(Undo),
   failed: Schema.Boolean,
+  label: Schema.Literals(["Undo", "Try again"]),
 });
 export type Notice = typeof Notice.Type;
 
 export const UndoButton = Html.ref("Undo", "button");
 
-export const said = (text: string): Notice => ({ text, undo: null, failed: false });
+export const said = (text: string): Notice => ({
+  text,
+  undo: null,
+  failed: false,
+  label: "Undo",
+});
 export const failure = (text: string, undo: Undo | null = null): Notice => ({
   text,
   undo,
   failed: true,
+  label: "Try again",
 });
-export const undoable = (text: string, undo: Undo): Notice => ({ text, undo, failed: false });
+export const undoable = (text: string, undo: Undo): Notice => ({
+  text,
+  undo,
+  failed: false,
+  label: "Undo",
+});
+export const maybeDone = (text: string, undo: Undo): Notice => ({
+  text,
+  undo,
+  failed: true,
+  label: "Undo",
+});
 
 export const noticeView = <Msg>(
   h: Html.H<Msg>,
@@ -49,5 +67,5 @@ export const noticeView = <Msg>(
           .class(styles.undoButton)
           .attr("type", "button")
           .on("click", onUndo(notice.undo))
-          .children(notice.failed ? "Try again" : "Undo"),
+          .children(notice.label),
     );

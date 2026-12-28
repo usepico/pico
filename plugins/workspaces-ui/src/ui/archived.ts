@@ -11,6 +11,7 @@ const Ids = Schema.Array(SessionId);
 export class Archived extends Query.StreamService<Archived>()("pico/workspaces-ui/Archived", {
   success: Ids,
   error: Schema.String,
+  persist: true,
 }) {}
 
 // The query sends the tree a list only when its ids change, so a run's start or end draws nothing.

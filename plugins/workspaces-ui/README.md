@@ -6,4 +6,4 @@ Owns: the Features `pico/workspaces-ui/tree` and `pico/workspaces-ui/edit-worksp
 
 Rules for other plugins:
 
-- The tree leaves out the sessions that `pico/loop/states` says are archived, and lists every session while `pico/loop` is off. It reads that stream only for the ids of the archived sessions, so that a run's start or end draws nothing, and also for the marks Needs you and Running while `pico/unread` is off, when it draws no Failed or Unread.
+- The tree leaves out the sessions that `pico/loop/states` says are archived, and lists every session while `pico/loop` is off. It keeps the archived ids for the next start and draws no session until it has them, so an archived session never shows meanwhile. It reads that stream for those ids only, so that a run's start or end draws nothing, and also for the marks Needs you and Running while `pico/unread` is off, when it draws no Failed or Unread.

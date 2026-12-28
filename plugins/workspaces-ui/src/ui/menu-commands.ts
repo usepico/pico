@@ -10,8 +10,23 @@ import { SessionId } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed } from "@usepico/ui/client";
 import { WorkspaceId, WorkspacesApi } from "@usepico/workspaces/api";
 
-export const reasonOf = (failed: DaemonFailed) =>
+const reasonOf = (failed: DaemonFailed) =>
   failed._tag === "Offline" ? "pico is not reachable" : failed.message;
+
+// An action that no plugin that is on defines.
+export const isMissing = (failed: DaemonFailed) =>
+  failed._tag === "Failed" && failed.invalid === true;
+
+// mayHaveRun is on the failure of a call that pico may have done before the connection dropped.
+export const Failure = Schema.Struct({ why: Schema.String, mayHaveRun: Schema.Boolean });
+export type Failure = typeof Failure.Type;
+
+const failureOf = (failed: DaemonFailed): Failure => ({
+  why: reasonOf(failed),
+  mayHaveRun: failed.mayHaveRun === true,
+});
+
+const refused = (why: string): Failure => ({ why, mayHaveRun: false });
 
 export class IsRunning extends Command.Service<IsRunning>()("pico/workspaces-ui/IsRunning", {
   args: { session: SessionId },
@@ -22,7 +37,7 @@ export class IsRunning extends Command.Service<IsRunning>()("pico/workspaces-ui/
 export class SetArchived extends Command.Service<SetArchived>()("pico/workspaces-ui/SetArchived", {
   args: { session: SessionId, archived: Schema.Boolean },
   success: Schema.Void,
-  error: Schema.String,
+  error: Failure,
 }) {}
 
 export class SetWorkspaceArchived extends Command.Service<SetWorkspaceArchived>()(
@@ -30,7 +45,22 @@ export class SetWorkspaceArchived extends Command.Service<SetWorkspaceArchived>(
   {
     args: { workspace: WorkspaceId, archived: Schema.Boolean },
     success: Schema.Void,
-    error: Schema.String,
+    error: Failure,
+  },
+) {}
+
+export class SaveWorkspace extends Command.Service<SaveWorkspace>()(
+  "pico/workspaces-ui/SaveWorkspace",
+  {
+    args: {
+      workspace: WorkspaceId,
+      patch: Schema.Struct({
+        name: Schema.optionalKey(Schema.String),
+        projects: Schema.optionalKey(Schema.Array(Schema.String)),
+      }),
+    },
+    success: Schema.Void,
+    error: Failure,
   },
 ) {}
 
@@ -69,32 +99,56 @@ const isRunningBelow = (
   return states.some((row) => row.running && below.has(row.session));
 };
 
+export const saveWorkspace = SaveWorkspace.toLayer(
+  Daemon.useSync(
+    (daemon) =>
+      ({ workspace, patch }) =>
+        daemon.call(WorkspacesApi.actions.patch, { id: workspace, ...patch }).pipe(
+          Effect.mapError((failed) => ({
+            ...failureOf(failed),
+            why:
+              failed._tag === "Offline"
+                ? "pico is not reachable. Try again once it is running."
+                : failed.message,
+          })),
+          Effect.flatMap((answer) =>
+            answer._tag === "WorkspaceNotFound"
+              ? Effect.fail(refused("the workspace no longer exists."))
+              : Effect.void,
+          ),
+        ),
+  ),
+);
+
 export const menuCommands = Layer.mergeAll(
-  // A subscription to a stopped pico waits for the connection instead of failing, so the first list is not
-  // waited for longer than this.
+  // A subscription to a stopped pico waits for the connection instead of failing, so a first list is not
+  // waited for longer than this. The children come first and the states last, so that the check is as late as
+  // it can be.
   IsRunning.toLayer(
     Daemon.useSync((daemon) => ({ session }) => {
       const first = <A>(stream: Stream.Stream<A, DaemonFailed>, none: A) =>
         Stream.runHead(stream).pipe(
           Effect.map(Option.getOrElse(() => none)),
-          Effect.timeout("3 seconds"),
+          Effect.timeoutOrElse({
+            duration: "3 seconds",
+            orElse: () =>
+              Effect.fail<DaemonFailed>({ _tag: "Failed", message: "pico did not answer" }),
+          }),
         );
       return Effect.gen(function* () {
-        const states = yield* first(daemon.subscribe(LoopApi.actions.states, {}), []);
         const pairs = yield* first(
           daemon
             .subscribe(SessionsApi.actions.children, {})
-            .pipe(Stream.catch(() => Stream.succeed<Pairs>([]))),
-          [] as Pairs,
+            .pipe(
+              Stream.catch((failed) =>
+                isMissing(failed) ? Stream.succeed<Pairs>([]) : Stream.fail(failed),
+              ),
+            ),
+          [],
         );
+        const states = yield* first(daemon.subscribe(LoopApi.actions.states, {}), []);
         return isRunningBelow(states, pairs, session);
-      }).pipe(
-        Effect.mapError((failed) =>
-          "_tag" in failed && failed._tag === "TimeoutError"
-            ? "pico did not answer"
-            : reasonOf(failed as DaemonFailed),
-        ),
-      );
+      }).pipe(Effect.mapError(reasonOf));
     }),
   ),
   SetArchived.toLayer(
@@ -102,10 +156,10 @@ export const menuCommands = Layer.mergeAll(
       (daemon) =>
         ({ session, archived }) =>
           daemon.call(LoopApi.actions.archive, { session, archived }).pipe(
-            Effect.mapError(reasonOf),
+            Effect.mapError(failureOf),
             Effect.flatMap((answer) =>
               answer._tag === "NoSession"
-                ? Effect.fail("the session no longer exists")
+                ? Effect.fail(refused("the session no longer exists"))
                 : Effect.void,
             ),
           ),
@@ -116,10 +170,10 @@ export const menuCommands = Layer.mergeAll(
       (daemon) =>
         ({ workspace, archived }) =>
           daemon.call(WorkspacesApi.actions.patch, { id: workspace, archived }).pipe(
-            Effect.mapError(reasonOf),
+            Effect.mapError(failureOf),
             Effect.flatMap((answer) =>
               answer._tag === "WorkspaceNotFound"
-                ? Effect.fail("the workspace no longer exists")
+                ? Effect.fail(refused("the workspace no longer exists"))
                 : Effect.void,
             ),
           ),

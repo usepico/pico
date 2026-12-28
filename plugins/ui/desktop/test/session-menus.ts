@@ -18,15 +18,13 @@ export const statesOf = (home: string) =>
     const endpoint = yield* Effect.flatMap(
       readFile(`${home}/data/@usepico/server/server.json`),
       Schema.decodeUnknownEffect(EndpointJson),
-    ).pipe(Effect.orDie);
-    const client = yield* Effect.orDie(connectWith(transport, endpoint));
-    const stream = yield* Effect.orDie(client.subscribe("pico/loop/states", {}));
-    const first = yield* Effect.orDie(Stream.runHead(stream));
-    const rows = yield* Schema.decodeUnknownEffect(State)(
-      first._tag === "Some" ? first.value : [],
-    ).pipe(Effect.orDie);
+    );
+    const client = yield* connectWith(transport, endpoint);
+    const stream = yield* client.subscribe("pico/loop/states", {});
+    const first = yield* Stream.runHead(stream);
+    const rows = yield* Schema.decodeUnknownEffect(State)(first._tag === "Some" ? first.value : []);
     return Object.fromEntries(rows.map((row) => [row.session, row]));
-  }).pipe(Effect.scoped);
+  }).pipe(Effect.scoped, Effect.orDie);
 
 export const treeOf = ({ page }: Window) => page.getByRole("navigation", { name: "Sessions" });
 

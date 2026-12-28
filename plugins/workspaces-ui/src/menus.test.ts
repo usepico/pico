@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import * as QueryPersistence from "effect/ui/QueryPersistence";
 import type { Element as DomElement, Window } from "happy-dom";
 import type { FolderDialog } from "@usepico/ui/client";
 import {
+  Both,
   click,
   daemonDouble,
   daemonDoubleWith,
@@ -15,20 +19,25 @@ import {
   show,
   titled,
   treeOf,
-  workspace,
 } from "../test/tree.ts";
+import {
+  alert,
+  demo,
+  dropped,
+  type Double,
+  offline,
+  rowOf,
+  s0,
+  s1,
+  status,
+} from "../test/menus.ts";
 
 const dom = globalThis as unknown as Window;
 
-const s0 = sessionId(0);
-const s1 = sessionId(1);
 const s2 = sessionId(2);
 const s3 = sessionId(3);
-const demo = workspace(1, "demo");
 const idle = { running: false, needsUser: false };
 const archived = (session: string) => ({ _tag: "Archived", session, seq: 1 });
-
-type Double = Effect.Success<typeof daemonDouble>;
 
 // pico/loop/archive as pico answers it: the session's state says archived from then on.
 const archiving = (
@@ -62,11 +71,6 @@ const withSessions = (dialog: FolderDialog | null = null) =>
     return { daemon, element, states };
   });
 
-const status = (element: DomElement) => element.querySelector('[role="status"]')?.textContent;
-const alert = (element: DomElement) =>
-  element.querySelector('nav > div > [role="alert"]')?.textContent;
-const rowOf = (n: number) => `[id="Session:${sessionId(n)}"]`;
-
 const beside = (session: string) => ({
   feature: "pico/conversation-ui/conversation",
   props: { session },
@@ -84,8 +88,6 @@ const clipboardOf = (write: (text: string) => Promise<void>) =>
     () => Effect.sync(() => Reflect.deleteProperty(navigator, "clipboard")),
   );
 
-const offline = { _tag: "Offline", reason: "not connected to pico/server yet" } as const;
-
 const rows = (element: DomElement) =>
   [...element.querySelectorAll("nav li > div > button")].map((row) => row.textContent);
 
@@ -98,10 +100,53 @@ describe("the menu of a session row", () => {
         expect(rightClick(element, rowOf(0))).toBe("taken");
         yield* settled(() => menuLabels(element).length > 0);
         expect(menuLabels(element)).toStrictEqual(["Open to the side", "Copy ID", "Archive"]);
+        expect(
+          [...element.querySelectorAll('[role="menuitem"]')].map(
+            (item) => item.querySelectorAll('svg[aria-hidden="true"] path').length > 0,
+          ),
+        ).toStrictEqual([true, true, true]);
         pick(element, "Open to the side");
         yield* settled(() => daemon.opened.length > 0);
         expect(daemon.opened).toStrictEqual([beside(s0)]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("ignores the click that some browsers send once a long press has opened the menu", () =>
+    Effect.gen(function* () {
+      const { daemon, element } = yield* withSessions();
+      rightClick(element, rowOf(0));
+      yield* settled(() => menuLabels(element).length > 0);
+      click(element, `${rowOf(0)} > button`);
+      yield* settled(() => daemon.opened.length > 0, 20);
+      expect(daemon.opened).toStrictEqual([]);
+      expect(isOpen(element)).toBe(true);
+      pick(element, "Open to the side");
+      yield* settled(() => daemon.opened.length > 0);
+      expect(daemon.opened).toStrictEqual([beside(s0)]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps the ids of its rows apart from those of another tree in the page", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDoubleWith(null);
+      yield* daemon.set.workspaces([demo]);
+      yield* daemon.set.members(demo.id, [s0, s1]);
+      yield* daemon.set.titles([titled(s0), titled(s1)]);
+      const element = yield* show(daemon.layer, null, Both);
+      yield* settled(() => element.querySelectorAll("li").length === 4);
+      const ids = [...element.querySelectorAll("[id]")]
+        .map((each) => each.id)
+        .filter((id) => id.includes("-Session-"));
+      expect(ids).toHaveLength(4);
+      expect(new Set(ids).size).toBe(4);
+      const [sidebar, tab] = [...element.querySelectorAll("nav")];
+      rightClick(tab as DomElement, rowOf(1));
+      yield* settled(() => menuLabels(tab as DomElement).length > 0);
+      expect(menuLabels(sidebar as DomElement)).toStrictEqual([]);
+      pick(tab as DomElement, "Open to the side");
+      yield* settled(() => daemon.opened.length > 0);
+      expect(daemon.opened).toStrictEqual([beside(s1)]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("copies the id of the session and says so, or says why it could not", () =>
@@ -251,6 +296,69 @@ describe("the menu of a session row", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "archives nothing and says why when pico does not tell whether a child runs, and asks no question about a pico without children",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, element } = yield* withSessions();
+        const archive = () =>
+          Effect.gen(function* () {
+            rightClick(element, rowOf(0));
+            yield* settled(() => menuLabels(element).length > 0);
+            pick(element, "Archive");
+          });
+        yield* daemon.set.childrenFailure({ _tag: "Failed", message: "the children are gone" });
+        yield* archive();
+        yield* settled(() => alert(element) !== undefined);
+        expect(alert(element)).toBe("Could not archive Title 0: the children are gone");
+        expect(daemon.called.filter(({ name }) => name === "pico/loop/archive")).toStrictEqual([]);
+        expect(rows(element)).toStrictEqual(["Title 0", "Title 1"]);
+
+        yield* daemon.set.childrenFailure({
+          _tag: "Failed",
+          message: "no such action",
+          invalid: true,
+        });
+        yield* archive();
+        yield* settled(() => rows(element).length === 1);
+        expect(status(element)).toBe("Archived Title 0");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "offers Undo when the connection drops after pico archived a session or a workspace, and Try again when that Undo gets no answer",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, element, states } = yield* withSessions();
+        daemon.answer("pico/loop/archive", (input) =>
+          Effect.gen(function* () {
+            for (const row of states)
+              if (row.session === input["session"])
+                Object.assign(row, { archived: input["archived"] === true });
+            yield* daemon.set.states(states as never);
+            return yield* Effect.fail(dropped);
+          }),
+        );
+        rightClick(element, rowOf(0));
+        yield* settled(() => menuLabels(element).length > 0);
+        pick(element, "Archive");
+        yield* settled(() => rows(element).length === 1);
+        expect(alert(element)).toBe(
+          "pico did not answer, so Title 0 may still have been archived.",
+        );
+        expect(element.querySelector("nav > div > button")?.textContent).toBe("Undo");
+
+        click(element, "nav > div > button");
+        yield* settled(() => rows(element).length === 2);
+        expect(daemon.called.at(-1)).toStrictEqual({
+          name: "pico/loop/archive",
+          input: { session: s0, archived: false },
+        });
+        expect(alert(element)).toBe("pico did not answer, so Title 0 may be back already.");
+        expect(element.querySelector("nav > div > button")?.textContent).toBe("Try again");
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("takes the notice away at the next click in the tree", () =>
     Effect.gen(function* () {
       const { daemon, element } = yield* withSessions();
@@ -307,6 +415,61 @@ describe("the menu of a session row", () => {
   );
 });
 
+describe("the sessions that pico/loop says are archived", () => {
+  const archivedOne = Effect.gen(function* () {
+    const daemon = yield* daemonDouble;
+    yield* daemon.set.workspaces([demo]);
+    yield* daemon.set.members(demo.id, [s0, s1]);
+    yield* daemon.set.titles([titled(s0), titled(s1)]);
+    yield* daemon.set.states([
+      { session: s0, ...idle, archived: true },
+      { session: s1, ...idle },
+    ]);
+    return daemon;
+  });
+
+  it.effect("are not drawn while pico/loop has not told them apart yet", () =>
+    Effect.gen(function* () {
+      const daemon = yield* archivedOne;
+      yield* daemon.set.holdStates(true);
+      const element = yield* show(daemon.layer);
+      yield* settled(() => rows(element).length > 0, 50);
+      expect(rows(element)).toStrictEqual([]);
+      expect(element.querySelector("nav")?.textContent).toBe("Loading…");
+      yield* daemon.set.holdStates(false);
+      yield* settled(() => rows(element).length > 0);
+      expect(rows(element)).toStrictEqual(["Title 1"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "stay out of the tree at the next start while pico has not answered, as the device kept them",
+    () =>
+      Effect.gen(function* () {
+        yield* Effect.gen(function* () {
+          const first = yield* archivedOne;
+          const before = yield* show(first.layer);
+          yield* settled(() => rows(before).length > 0);
+          expect(rows(before)).toStrictEqual(["Title 1"]);
+        }).pipe(Effect.scoped);
+
+        const second = yield* archivedOne;
+        yield* second.set.quiet(true);
+        const after = yield* show(second.layer);
+        yield* settled(() => rows(after).length > 0);
+        expect(rows(after)).toStrictEqual(["Title 1"]);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.provide(
+            QueryPersistence.layerKvs({ prefix: "device", maxAge: "1 day" }),
+            KeyValueStore.layerMemory,
+          ),
+        ),
+      ),
+  );
+});
+
 describe("the menu of a draft row", () => {
   it.effect("offers only Open to the side, and the button that discards it stays", () =>
     Effect.gen(function* () {
@@ -314,7 +477,7 @@ describe("the menu of a draft row", () => {
       yield* daemon.drafts.begin(s3, demo.id);
       yield* daemon.drafts.update(s3, (draft) => ({ ...draft, text: "hello" }));
       yield* settled(() => rows(element).length === 3);
-      expect(rightClick(element, `[id="Draft:${s3}"]`)).toBe("taken");
+      expect(rightClick(element, `[id$="-Draft-${s3}"]`)).toBe("taken");
       yield* settled(() => menuLabels(element).length > 0);
       expect(menuLabels(element)).toStrictEqual(["Open to the side"]);
       expect(element.querySelector('button[aria-label^="Discard draft"]')).not.toBeNull();
@@ -352,220 +515,6 @@ describe("a menu", () => {
           yield* settled(() => dom.document.activeElement === element.querySelector(row));
           expect(dom.document.activeElement).toBe(element.querySelector(row));
         }
-      }).pipe(Effect.scoped),
-  );
-});
-
-const emptied = { ...workspace(2, "empty"), projects: [] as ReadonlyArray<string> };
-
-const withWorkspaces = (dialog: FolderDialog | null = null) =>
-  Effect.gen(function* () {
-    const daemon = yield* daemonDoubleWith(dialog);
-    let all: ReadonlyArray<typeof demo> = [demo, emptied];
-    yield* daemon.set.workspaces(all);
-    yield* daemon.set.members(demo.id, [s0, s1]);
-    yield* daemon.set.titles([titled(s0), titled(s1)]);
-    daemon.answer("pico/workspaces/patch", (input) =>
-      Effect.gen(function* () {
-        const at = all.findIndex(({ id }) => id === input["id"]);
-        if (at < 0) return { _tag: "WorkspaceNotFound" };
-        all = all.map((each, nth) => (nth === at ? ({ ...each, ...input } as typeof demo) : each));
-        yield* daemon.set.workspaces(all);
-        return { _tag: "Patched" };
-      }),
-    );
-    const element = yield* show(daemon.layer);
-    yield* settled(() => treeOf(element).length === 2);
-    return { daemon, element };
-  });
-
-const headings = (element: DomElement) => treeOf(element).map(([name]) => name);
-const patches = (daemon: Double) =>
-  daemon.called.filter(({ name }) => name === "pico/workspaces/patch").map(({ input }) => input);
-const dialogOf = (element: DomElement) => element.querySelector('[role="dialog"]');
-const problems = (element: DomElement) =>
-  [...(dialogOf(element)?.querySelectorAll('[role="alert"]') ?? [])].map(
-    (each) => each.textContent,
-  );
-const fields = (element: DomElement) =>
-  [...(dialogOf(element)?.querySelectorAll("input") ?? [])] as unknown as Array<HTMLInputElement>;
-const type = (element: DomElement, at: number, text: string) => {
-  const input = fields(element)[at];
-  if (input === undefined) throw new Error(`no field ${at}`);
-  input.value = text;
-  input.dispatchEvent(new dom.InputEvent("input", { bubbles: true }) as never);
-};
-const save = (element: DomElement) =>
-  dialogOf(element)
-    ?.querySelector("form")
-    ?.dispatchEvent(new dom.Event("submit", { bubbles: true, cancelable: true }));
-const workspaceMenu = (element: DomElement, who: { readonly id: string }) =>
-  Effect.gen(function* () {
-    rightClick(element, `[id="Workspace:${who.id}"]`);
-    yield* settled(() => menuLabels(element).length > 0);
-  });
-
-describe("the menu of a workspace heading", () => {
-  it.effect("offers Rename, Change folder… and Archive", () =>
-    Effect.gen(function* () {
-      const { element } = yield* withWorkspaces();
-      expect(rightClick(element, `[id="Workspace:${demo.id}"]`)).toBe("taken");
-      yield* settled(() => menuLabels(element).length > 0);
-      expect(menuLabels(element)).toStrictEqual(["Rename", "Change folder…", "Archive"]);
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("renames the workspace in the tree, and refuses an empty name in the form", () =>
-    Effect.gen(function* () {
-      const { daemon, element } = yield* withWorkspaces();
-      yield* workspaceMenu(element, demo);
-      pick(element, "Rename");
-      yield* settled(() => dialogOf(element) !== null);
-      expect(dialogOf(element)?.querySelector("h2")?.textContent).toBe("Rename workspace");
-      expect(fields(element).map((field) => field.value)).toStrictEqual(["demo"]);
-
-      type(element, 0, "  ");
-      save(element);
-      yield* settled(() => problems(element).length > 0);
-      expect(problems(element)).toStrictEqual(["Enter a name."]);
-      expect(patches(daemon)).toStrictEqual([]);
-
-      type(element, 0, "relay");
-      save(element);
-      yield* settled(() => headings(element)[0] === "relay");
-      expect(patches(daemon)).toStrictEqual([{ id: demo.id, name: "relay" }]);
-      yield* settled(() => dialogOf(element) === null);
-      expect(headings(element)).toStrictEqual(["relay", "empty"]);
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "changes the folder to a full path, refuses a path that is not, gives a workspace without a folder one, and takes a folder out when its field is emptied",
-    () =>
-      Effect.gen(function* () {
-        const { daemon, element } = yield* withWorkspaces();
-        yield* workspaceMenu(element, demo);
-        pick(element, "Change folder…");
-        yield* settled(() => dialogOf(element) !== null);
-        expect(dialogOf(element)?.querySelector("h2")?.textContent).toBe("Change folder");
-        expect(fields(element).map((field) => field.value)).toStrictEqual(["/tmp/demo"]);
-        type(element, 0, "relay");
-        save(element);
-        yield* settled(() => problems(element).length > 0);
-        expect(problems(element)).toStrictEqual(["Enter the full path, such as /Users/me/app."]);
-        expect(patches(daemon)).toStrictEqual([]);
-        type(element, 0, "/Users/me/relay");
-        save(element);
-        yield* settled(() => patches(daemon).length > 0);
-        expect(patches(daemon)).toStrictEqual([{ id: demo.id, projects: ["/Users/me/relay"] }]);
-        yield* settled(() => dialogOf(element) === null);
-
-        yield* workspaceMenu(element, emptied);
-        pick(element, "Change folder…");
-        yield* settled(() => dialogOf(element) !== null);
-        expect(fields(element).map((field) => field.value)).toStrictEqual([""]);
-        type(element, 0, "/Users/me/shop");
-        save(element);
-        yield* settled(() => patches(daemon).length === 2);
-        expect(patches(daemon)[1]).toStrictEqual({ id: emptied.id, projects: ["/Users/me/shop"] });
-        yield* settled(() => dialogOf(element) === null);
-
-        yield* workspaceMenu(element, demo);
-        pick(element, "Change folder…");
-        yield* settled(() => dialogOf(element) !== null);
-        type(element, 0, "");
-        save(element);
-        yield* settled(() => patches(daemon).length === 3);
-        expect(patches(daemon)[2]).toStrictEqual({ id: demo.id, projects: [] });
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "has one field and one Choose folder… for each folder, and fills a field from the system's dialog",
-    () =>
-      Effect.gen(function* () {
-        const chosen = ["/Users/me/chosen"];
-        const { daemon, element } = yield* withWorkspaces({
-          choose: Effect.sync(() => chosen.shift() ?? null),
-        });
-        const two = { ...demo, projects: ["/Users/me/a", "/Users/me/b"] };
-        yield* daemon.set.workspaces([two, emptied]);
-        yield* settled(() => headings(element)[0] === "demo");
-        yield* workspaceMenu(element, demo);
-        pick(element, "Change folder…");
-        yield* settled(() => dialogOf(element) !== null);
-        expect(fields(element).map((field) => field.value)).toStrictEqual([
-          "/Users/me/a",
-          "/Users/me/b",
-        ]);
-        const choose = () =>
-          [...(dialogOf(element)?.querySelectorAll("button") ?? [])].filter(
-            (button) => button.textContent === "Choose folder…",
-          );
-        expect(choose()).toHaveLength(2);
-        (choose()[1] as unknown as { click: () => void }).click();
-        yield* settled(() => fields(element)[1]?.value === "/Users/me/chosen");
-        type(element, 0, "");
-        save(element);
-        yield* settled(() => patches(daemon).length > 0);
-        expect(patches(daemon)).toStrictEqual([{ id: demo.id, projects: ["/Users/me/chosen"] }]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect("keeps the form open and says why when pico does not take the change", () =>
-    Effect.gen(function* () {
-      const { daemon, element } = yield* withWorkspaces();
-      daemon.answer("pico/workspaces/patch", () => Effect.fail(offline));
-      yield* workspaceMenu(element, demo);
-      pick(element, "Rename");
-      yield* settled(() => dialogOf(element) !== null);
-      type(element, 0, "relay");
-      save(element);
-      yield* settled(() => problems(element).length > 0);
-      expect(problems(element)).toStrictEqual([
-        "demo could not be changed: pico is not reachable. Try again once it is running.",
-      ]);
-      expect(headings(element)).toStrictEqual(["demo", "empty"]);
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "archives the workspace without asking, which takes its group out of the tree, and Undo brings the group and its sessions back",
-    () =>
-      Effect.gen(function* () {
-        const { daemon, element } = yield* withWorkspaces();
-        yield* workspaceMenu(element, demo);
-        pick(element, "Archive");
-        yield* settled(() => headings(element).length === 1);
-        expect(headings(element)).toStrictEqual(["empty"]);
-        expect(patches(daemon)).toStrictEqual([{ id: demo.id, archived: true }]);
-        expect(status(element)).toBe("Archived demo");
-        expect(element.querySelector('[role="alertdialog"]')).toBeNull();
-
-        click(element, "nav > div > button");
-        yield* settled(() => headings(element).length === 2);
-        expect(treeOf(element)).toStrictEqual([["demo", "Title 0", "Title 1"], ["empty"]]);
-        expect(patches(daemon)[1]).toStrictEqual({ id: demo.id, archived: false });
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "leaves the tree as it was and says so when the archive fails, or the workspace is gone",
-    () =>
-      Effect.gen(function* () {
-        const { daemon, element } = yield* withWorkspaces();
-        daemon.answer("pico/workspaces/patch", () => Effect.fail(offline));
-        yield* workspaceMenu(element, demo);
-        pick(element, "Archive");
-        yield* settled(() => alert(element) !== undefined);
-        expect(alert(element)).toBe("Could not archive demo: pico is not reachable");
-        expect(headings(element)).toStrictEqual(["demo", "empty"]);
-
-        daemon.answer("pico/workspaces/patch", () => Effect.succeed({ _tag: "WorkspaceNotFound" }));
-        yield* workspaceMenu(element, demo);
-        pick(element, "Archive");
-        yield* settled(() => alert(element)?.includes("no longer exists") === true);
-        expect(alert(element)).toBe("Could not archive demo: the workspace no longer exists");
       }).pipe(Effect.scoped),
   );
 });

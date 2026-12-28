@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as UiSchema from "effect/ui/UiSchema";
 import * as Mount from "effect/ui/Mount";
 import type * as Html from "effect/ui/html/Html";
 import { SessionId } from "@usepico/transcript/api";
@@ -8,8 +9,8 @@ import { isMod } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import type { DraftNode, SessionGroup, SessionNode } from "../tree.ts";
 import { icon } from "./icons.ts";
-import type { Target } from "./row-menu.ts";
-import { type Where, TreeMessage } from "./tree-message.ts";
+import { Choice, Target } from "./row-menu.ts";
+import { Notice, Undo } from "./notice.ts";
 import styles from "./tree.module.css";
 
 const TakeFocus = Mount.make(
@@ -17,6 +18,30 @@ const TakeFocus = Mount.make(
   {},
   (row: { readonly focus: () => void }) => Effect.sync(() => row.focus()),
 );
+
+export const Where = Schema.Literals(["reuse", "beside"]);
+
+export const TreeMessage = UiSchema.TaggedEnum({
+  ClickedSession: { session: SessionId, where: Where },
+  ClickedNew: { where: Where },
+  ClickedNewWorkspace: { where: Where },
+  ClosedNewWorkspace: {},
+  CreatedWorkspace: { workspace: WorkspaceId, where: Where },
+  Began: { session: Schema.NullOr(SessionId), where: Where },
+  ClickedDiscard: { session: SessionId },
+  DiscardedDraft: { session: SessionId, restorable: Schema.Boolean },
+  ClickedUndo: { undo: Undo },
+  TookFocus: {},
+  DiscardedChanged: { sessions: Schema.Array(SessionId) },
+  OpenedMenu: { target: Schema.NullOr(Target) },
+  ClosedMenu: {},
+  PickedChoice: { choice: Choice },
+  Checked: { session: SessionId, title: Schema.String, running: Schema.Boolean },
+  CancelledArchive: {},
+  ConfirmedArchive: {},
+  Noticed: { notice: Notice },
+  ClosedEdit: {},
+});
 
 type H = Html.H<typeof TreeMessage.Type>;
 

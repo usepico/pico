@@ -2,60 +2,41 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Feature from "effect/ui/Feature";
 import * as Command from "effect/ui/Command";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import * as Component from "effect/ui/Component";
 import * as Dialog from "effect/ui/kit/Dialog";
-import { Daemon, FolderDialog } from "@usepico/ui/client";
-import { WorkspaceId, WorkspacesApi } from "@usepico/workspaces/api";
-import { EditWorkspace, EditWorkspaceEvent } from "../api.ts";
+import { FolderDialog } from "@usepico/ui/client";
+import { Workspace, WorkspacesApi } from "@usepico/workspaces/api";
 import styles from "./dialog.module.css";
-import { reasonOf } from "./menu-commands.ts";
+import { SaveWorkspace, saveWorkspace } from "./menu-commands.ts";
+
+// The form closes with Closed once it is gone, whether it saved or the user gave up.
+const EditWorkspaceEvent = UiSchema.TaggedEnum({ Closed: {} });
+
+export class EditWorkspace extends Feature.Service<EditWorkspace>()(
+  "pico/workspaces-ui/edit-workspace",
+  {
+    props: Schema.Struct({ workspace: Workspace, mode: Schema.Literals(["name", "folders"]) }),
+    events: EditWorkspaceEvent,
+  },
+) {}
 
 const { fields } = WorkspacesApi.actions.create.input;
 const decodeName = Schema.decodeUnknownOption(fields.name);
 const decodeProjects = Schema.decodeUnknownOption(fields.projects);
 
-class Save extends Command.Service<Save>()("pico/workspaces-ui/Save", {
-  args: {
-    workspace: WorkspaceId,
-    patch: Schema.Struct({
-      name: Schema.optionalKey(Schema.String),
-      projects: Schema.optionalKey(Schema.Array(Schema.String)),
-    }),
-  },
-  success: Schema.Void,
-  error: Schema.String,
-}) {}
-
-const save = Save.toLayer(
-  Daemon.useSync(
-    (daemon) =>
-      ({ workspace, patch }) =>
-        daemon.call(WorkspacesApi.actions.patch, { id: workspace, ...patch }).pipe(
-          Effect.mapError((failed) =>
-            failed._tag === "Offline"
-              ? "pico is not reachable. Try again once it is running."
-              : reasonOf(failed),
-          ),
-          Effect.flatMap((answer) =>
-            answer._tag === "WorkspaceNotFound"
-              ? Effect.fail("the workspace no longer exists.")
-              : Effect.void,
-          ),
-        ),
-  ),
-);
-
 const Attempt = UiSchema.TaggedEnum({
   Idle: {},
   Saving: {},
-  NotSaved: { why: Schema.String },
+  NotSaved: { why: Schema.String, mayHaveRun: Schema.Boolean },
 });
 
-// chosen is the folder as the system's dialog gave it, whose spaces at either end are its own.
+// chosen is the folder as the workspace has it or the system's dialog gave it, whose spaces at either end are
+// its own.
 const Field = Schema.Struct({ folder: Schema.String, chosen: Schema.NullOr(Schema.String) });
 type Field = typeof Field.Type;
 
@@ -80,7 +61,7 @@ const Message = UiSchema.TaggedEnum({
   Submitted: {},
   HeldEnter: {},
   Saved: {},
-  FailedSave: { why: Schema.String },
+  FailedSave: { why: Schema.String, mayHaveRun: Schema.Boolean },
   RequestedClose: {},
   Gone: {},
 });
@@ -124,7 +105,7 @@ const viewOver = (dialog: FolderDialog | null) => {
       folders:
         $.props.workspace.projects.length === 0
           ? [{ folder: "", chosen: null }]
-          : $.props.workspace.projects.map((folder) => ({ folder, chosen: null })),
+          : $.props.workspace.projects.map((folder) => ({ folder, chosen: folder })),
       tried: false,
       choosing: false,
       dialogProblem: null,
@@ -173,17 +154,18 @@ const viewOver = (dialog: FolderDialog | null) => {
             ? { name: Option.getOrThrow(name) }
             : { projects: Option.getOrThrow(projects) };
         return $.evolve({ dialogProblem: null, attempt: Attempt.Saving() }).run(
-          Save.make({ workspace: workspace.id, patch }).pipe(
+          SaveWorkspace.make({ workspace: workspace.id, patch }).pipe(
             Command.match({
               onSuccess: () => Message.Saved(),
-              onFailure: (why) => Message.FailedSave({ why }),
+              onFailure: ({ why, mayHaveRun }) => Message.FailedSave({ why, mayHaveRun }),
             }),
           ),
         );
       },
       HeldEnter: ($) => $.model,
       Saved: ($) => $.evolve({ ending: true }),
-      FailedSave: ($, { why }) => $.evolve({ attempt: Attempt.NotSaved({ why }) }),
+      FailedSave: ($, { why, mayHaveRun }) =>
+        $.evolve({ attempt: Attempt.NotSaved({ why, mayHaveRun }) }),
       RequestedClose: ($) => (isBusy($.model) ? $.model : $.evolve({ ending: true })),
       Gone: ($) => ($.model.ending ? $.emit(EditWorkspaceEvent.Closed()) : $.model),
     },
@@ -288,7 +270,9 @@ const viewOver = (dialog: FolderDialog | null) => {
                       problem(
                         h.id("problem"),
                         attempt._tag === "NotSaved" &&
-                          `${workspace.name} could not be changed: ${attempt.why}`,
+                          (attempt.mayHaveRun
+                            ? `pico did not answer, so ${workspace.name} may still have been changed.`
+                            : `${workspace.name} could not be changed: ${attempt.why}`),
                       ),
                       h.div.class(styles.actions).children(
                         parts.close(button(busy)).children("Cancel"),
@@ -309,6 +293,6 @@ const viewOver = (dialog: FolderDialog | null) => {
 
 export const editWorkspace = Layer.unwrap(
   Effect.map(FolderDialog, (dialog) =>
-    EditWorkspace.toLayer(viewOver(dialog)).pipe(Layer.provide(save)),
+    EditWorkspace.toLayer(viewOver(dialog)).pipe(Layer.provide(saveWorkspace)),
   ),
 );

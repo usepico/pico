@@ -5,6 +5,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
 import { panels, pickSidebar, promise, sessionRow, settled } from "../test/layout-window.ts";
+import { newPage } from "../test/new-session.ts";
 import { FirstParty, holding, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 import {
   copiedIn,
@@ -144,6 +145,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { home, script, harbor, bare, workspaces, window } = yield* start;
         const { page } = window;
         const heading = (name: string) => treeOf(window).getByRole("heading", { name });
+        const chat = newPage(window).section;
+        yield* promise(() => treeOf(window).locator(":scope > button").click());
+        yield* promise(() => chat.getByRole("button", { name: "Workspace: harbor" }).waitFor());
         yield* promise(() => heading("harbor").click({ button: "right" }));
         expect(yield* menuItems(window)).toStrictEqual(["Rename", "Change folder…", "Archive"]);
         yield* pick(window, "Rename");
@@ -156,6 +160,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => dialog.getByRole("button", { name: "Save" }).click());
         yield* promise(() => dialog.waitFor({ state: "detached" }));
         yield* promise(() => heading("relay").waitFor());
+        yield* promise(() => chat.getByRole("button", { name: "Workspace: relay" }).waitFor());
         expect((yield* workspaces).find(({ id }) => id === harbor)?.name).toBe("relay");
 
         yield* promise(() => heading("relay").click({ button: "right" }));
@@ -195,7 +200,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* noticeOf(window)).toContain("Archived relay");
         yield* promise(() => treeOf(window).getByRole("button", { name: "Undo" }).click());
         yield* promise(() => heading("relay").waitFor());
-        expect(yield* rowsOf(window)).toStrictEqual([s1, s2]);
+        expect((yield* rowsOf(window)).filter((id) => id === s1 || id === s2)).toStrictEqual([
+          s1,
+          s2,
+        ]);
         const states = yield* statesOf(home.home);
         expect([states[s1]?.archived, states[s2]?.archived]).toStrictEqual([false, false]);
       }).pipe(Effect.scoped),

@@ -2,7 +2,6 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
-import * as Component from "effect/ui/Component";
 import * as Html from "effect/ui/html/Html";
 import * as ContextMenu from "effect/ui/kit/ContextMenu";
 import { SessionId } from "@usepico/transcript/api";
@@ -10,21 +9,21 @@ import type { Mark } from "@usepico/unread/api";
 import { Layout } from "@usepico/ui/client";
 import { Conversation, NewWorkspace } from "@usepico/conversation-ui/api";
 import { Workspace } from "@usepico/workspaces/api";
-import { EditWorkspace, SessionTree } from "../api.ts";
+import { SessionTree } from "../api.ts";
 import { hasWorkspace } from "../new-session.ts";
-import { treeOf } from "../tree.ts";
+import { type SessionLists, treeOf } from "../tree.ts";
 import { Archived, withoutArchived } from "./archived.ts";
 import { BeginIn, Current, Discard, Discarded, New, Restore } from "./commands.ts";
 import { confirmArchive } from "./confirm-archive.ts";
+import { EditWorkspace } from "./edit-workspace.ts";
 import { DraftRows, Lists } from "./draft-rows.ts";
 import { type Marked, Marks } from "./marks.ts";
-import { archiveSession, archiveWorkspace, copyId, focusUndo, noticed } from "./menu-actions.ts";
-import { IsRunning, SetArchived, SetWorkspaceArchived } from "./menu-commands.ts";
+import { archiveSession, archiveWorkspace, copyId, focusUndo, unarchive } from "./menu-actions.ts";
+import { IsRunning } from "./menu-commands.ts";
 import { icon } from "./icons.ts";
-import { groupSection, opener } from "./rows.ts";
-import { TreeMessage, Where } from "./tree-message.ts";
+import { groupSection, opener, TreeMessage, Where } from "./rows.ts";
 import { failure, Notice, noticeView, undoable } from "./notice.ts";
-import { choiceOf, itemsOf, menuOf, Target, targetOf, triggerOf } from "./row-menu.ts";
+import { choiceOf, itemsOf, menuOf, Target } from "./row-menu.ts";
 import styles from "./tree.module.css";
 
 const noDrafts: Parameters<typeof treeOf>[1] = { rows: [], titles: [] };
@@ -84,10 +83,14 @@ export const Tree = Html.component({
     confirming: null,
   }),
   update: {
+    // The kit's long press does not stop the click that some browsers send once the finger lifts, and the menu is
+    // already open then.
     ClickedSession: ($, { session, where }) =>
-      $.evolve({ notice: null, restored: null }).run(
-        Layout.open(Conversation, { session }, { where }),
-      ),
+      $.model.menu.open
+        ? $.model
+        : $.evolve({ notice: null, restored: null }).run(
+            Layout.open(Conversation, { session }, { where }),
+          ),
     ClickedNew: ($, { where }) =>
       $.evolve({ notice: null, restored: null }).run(
         New.make().pipe(Command.map((session) => TreeMessage.Began({ session, where }))),
@@ -116,28 +119,12 @@ export const Tree = Html.component({
             restored: null,
           }).run(focusUndo)
         : $.model,
-    ClickedUndo: ($, { undo }) => {
-      const again = (label: string) => (why: string) =>
-        noticed(failure(`Could not undo archiving ${label}: ${why}`, undo));
-      switch (undo._tag) {
-        case "Draft":
-          return $.evolve({ notice: null, restored: undo.session }).run(
+    ClickedUndo: ($, { undo }) =>
+      undo._tag === "Draft"
+        ? $.evolve({ notice: null, restored: undo.session }).run(
             Restore.make({ session: undo.session }).pipe(Command.asNoop),
-          );
-        case "Session":
-          return $.evolve({ notice: null }).run(
-            SetArchived.make({ session: undo.session, archived: false }).pipe(
-              Command.match({ onSuccess: () => Component.noop, onFailure: again(undo.label) }),
-            ),
-          );
-        case "Workspace":
-          return $.evolve({ notice: null }).run(
-            SetWorkspaceArchived.make({ workspace: undo.workspace, archived: false }).pipe(
-              Command.match({ onSuccess: () => Component.noop, onFailure: again(undo.label) }),
-            ),
-          );
-      }
-    },
+          )
+        : $.evolve({ notice: null }).run(unarchive(undo)),
     TookFocus: ($) => $.evolve({ restored: null }),
     DiscardedChanged: ($, { sessions }) => {
       const { notice } = $.model;
@@ -203,11 +190,18 @@ export const Tree = Html.component({
     const archived = AsyncResult.getOrElse(h.queries.archived, () => noArchived);
     const current = AsyncResult.getOrElse(h.queries.current, () => null);
     const marks = marksOf(AsyncResult.getOrElse(h.queries.marks, () => noMarks));
+    // Sessions that pico/loop has not yet told apart from the archived ones are not drawn.
+    const lists =
+      AsyncResult.isInitial(h.queries.archived) && AsyncResult.isSuccess(h.queries.lists)
+        ? AsyncResult.initial<SessionLists, string>()
+        : h.queries.lists;
+    // The row of each target, by the id its element has in this tree, as a tree in a tab has the same targets.
+    const triggers = new Map<string, Target>();
     return h.nav
       .class(styles.tree)
       .attr("aria-label", "Sessions")
       .children(
-        ...AsyncResult.match(h.queries.lists, {
+        ...AsyncResult.match(lists, {
           onInitial: () => [h.p.class(styles.note).children("Loading…")],
           onFailure: () => [
             h.p
@@ -235,7 +229,7 @@ export const Tree = Html.component({
               props: { open: menu.open, items: itemsOf(menu.target) },
               onEmit: {
                 RequestedOpen: ({ triggerId }) =>
-                  TreeMessage.OpenedMenu({ target: targetOf(triggerId) }),
+                  TreeMessage.OpenedMenu({ target: triggers.get(triggerId ?? "") ?? null }),
                 RequestedClose: () => TreeMessage.ClosedMenu(),
                 Picked: ({ value }) =>
                   Option.match(choiceOf(value), {
@@ -252,8 +246,10 @@ export const Tree = Html.component({
                       h,
                       (target, opens) => {
                         // A row has its button to take the focus, and only a heading needs one of its own.
+                        const id = h.id(target._tag, target.id);
+                        triggers.set(id, target);
                         const row = h.div
-                          .attr("id", triggerOf(target))
+                          .attr("id", id)
                           .attr("tabindex", target._tag === "Workspace" ? "0" : "-1");
                         return parts.trigger(
                           opens === undefined

@@ -16,15 +16,13 @@ import { type SessionLists, statesAsMarks } from "./tree.ts";
 import { archivedIds } from "./ui/archived.ts";
 import { draftRows, Lists } from "./ui/draft-rows.ts";
 import { editWorkspace } from "./ui/edit-workspace.ts";
-import { menuCommands } from "./ui/menu-commands.ts";
+import { isMissing, menuCommands } from "./ui/menu-commands.ts";
 import { commands, current, discarded } from "./ui/commands.ts";
 import { type Marked, Marks } from "./ui/marks.ts";
 import { Tree } from "./ui/tree.ts";
 
 const failedText = (failed: DaemonFailed) =>
   failed._tag === "Failed" ? failed.message : failed.reason;
-
-const isMissing = (failed: DaemonFailed) => failed._tag === "Failed" && failed.invalid === true;
 
 const orWhenMissing =
   <B, E extends DaemonFailed>(fallback: () => Stream.Stream<B, DaemonFailed>) =>

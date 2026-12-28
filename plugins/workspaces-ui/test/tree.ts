@@ -73,12 +73,30 @@ const Root = Html.component({
     SessionTree.render(h, { key: "tree", props: {}, fallback: () => h.p("Loading the Feature") }),
 });
 
+// Two trees in one page, as in a sidebar and a tab.
+export const Both = Html.component({
+  name: "Both",
+  props: Schema.Struct({}),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) =>
+    h.div.children(
+      SessionTree.render(h, { key: "sidebar", props: {}, fallback: () => h.p("") }),
+      SessionTree.render(h, { key: "tab", props: {}, fallback: () => h.p("") }),
+    ),
+});
+
 export const daemonDoubleWith = (dialog: FolderDialog | null) =>
   Effect.gen(function* () {
     const open = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
     const archived = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
     const members = new Map<string, SubscriptionRef.SubscriptionRef<ReadonlyArray<SessionId>>>();
     const children = yield* SubscriptionRef.make<ReadonlyArray<Pair>>([]);
+    let childrenFailure: DaemonFailed | null = null;
+    let quiet = false;
     const titles = yield* SubscriptionRef.make<ReadonlyArray<Listed>>([]);
     const titlesFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
     const sessions = yield* SubscriptionRef.make<ReadonlyArray<SessionId>>([]);
@@ -127,7 +145,9 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
         case "pico/workspaces/sessions":
           return SubscriptionRef.changes(membersOf(String(input["workspace"])));
         case "pico/sessions/children":
-          return SubscriptionRef.changes(children);
+          return childrenFailure === null
+            ? SubscriptionRef.changes(children)
+            : Stream.fail(childrenFailure);
         case "pico/titles/list":
           return SubscriptionRef.changes(titlesFailure).pipe(
             Stream.switchMap((failure) =>
@@ -178,7 +198,7 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
         subscribe: ((action: { readonly name: string }, input: Record<string, unknown>) =>
           Stream.suspend(() => {
             subscribed.push(action.name);
-            return changes(action.name, input);
+            return quiet ? Stream.never : changes(action.name, input);
           })) as never,
       }),
     );
@@ -209,6 +229,12 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
         members: (id: string, ids: ReadonlyArray<SessionId>) =>
           SubscriptionRef.set(membersOf(id), ids),
         children: (pairs: ReadonlyArray<Pair>) => SubscriptionRef.set(children, pairs),
+        // What each new subscription to pico/sessions/children fails with, or null while it does not. One that is
+        // under way is not touched.
+        childrenFailure: (failure: DaemonFailed | null) =>
+          Effect.sync(() => void (childrenFailure = failure)),
+        // Whether every subscription made from now on stays silent, as to a pico that is not reachable.
+        quiet: (on: boolean) => Effect.sync(() => void (quiet = on)),
         titles: (list: ReadonlyArray<Listed>) => SubscriptionRef.set(titles, list),
         // What the subscription to pico/titles/list fails with, or null while it does not.
         titlesFailure: (failure: DaemonFailed | null) =>
@@ -283,7 +309,11 @@ export const formMaking = (workspace: Workspace) =>
   );
 
 // Shows the tree in a new element of the document.
-export const show = (built: Layer.Layer<never>, form: Layer.Layer<NewWorkspace> | null = null) =>
+export const show = (
+  built: Layer.Layer<never>,
+  form: Layer.Layer<NewWorkspace> | null = null,
+  root: typeof Root | typeof Both = Root,
+) =>
   Effect.gen(function* () {
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
@@ -291,7 +321,7 @@ export const show = (built: Layer.Layer<never>, form: Layer.Layer<NewWorkspace> 
     const context = (yield* Layer.build(
       form === null ? built : Layer.merge(built, form),
     )) as Context.Context<SessionTree>;
-    yield* BrowserHost.mountEffect(Root, {}, element as never, { head: false }).pipe(
+    yield* BrowserHost.mountEffect(root, {}, element as never, { head: false }).pipe(
       Effect.provideContext(context),
     );
     return element;

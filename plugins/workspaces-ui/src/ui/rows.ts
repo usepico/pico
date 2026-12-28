@@ -19,7 +19,7 @@ const TakeFocus = Mount.make(
   (row: { readonly focus: () => void }) => Effect.sync(() => row.focus()),
 );
 
-export const Where = Schema.Literals(["reuse", "beside"]);
+const Where = Schema.Literals(["reuse", "beside"]);
 
 export const TreeMessage = UiSchema.TaggedEnum({
   ClickedSession: { session: SessionId, where: Where },

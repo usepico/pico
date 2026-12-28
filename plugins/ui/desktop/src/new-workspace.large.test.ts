@@ -18,6 +18,7 @@ import {
   rowsOf,
   send,
   showsDraft,
+  sessionsOf,
   showSidebarTree,
   twoWorkspaces,
 } from "../test/new-session.ts";
@@ -42,7 +43,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
   timeout: "3 minutes",
 })("a new workspace in the desktop window", (it) => {
   it.effect(
-    "takes a home without one from the tree to its first message, named after the folder of the system's dialog until the user names it",
+    "takes a home without a workspace from its first send to its first message, asks for the workspace then, keeps what was typed when the user gives up, and names the workspace after the folder of the system's dialog until the user names it",
     () =>
       Effect.gen(function* () {
         const home = yield* picoHomeWith();
@@ -50,17 +51,27 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const window = yield* launch(home.home, yield* tempDir);
         yield* showSidebarTree(window);
         const tree = window.page.getByRole("navigation", { name: "Sessions" });
-        yield* promise(() => tree.getByRole("button", { name: "New workspace" }).waitFor());
+        yield* promise(() => tree.getByRole("button", { name: "New session" }).waitFor());
         expect(yield* promise(() => tree.getByRole("button").allInnerTexts())).toStrictEqual([
-          "New workspace",
+          "New session",
         ]);
-        yield* openForm(window, "tree");
+        yield* promise(() => tree.getByText("No sessions yet").waitFor());
+        yield* pressNew(window);
+        yield* promise(() =>
+          newPage(window).section.getByRole("heading", { name: "What should we do?" }).waitFor(),
+        );
+        yield* chooseModel(window, "opus-5-5");
+        yield* promise(() => newPage(window).field.fill("Read the README"));
+        yield* send(window);
+        yield* settled(typedFocus(window), (label) => label === "Name");
         yield* fill(window, { folder: "/typed/before" });
         yield* promise(() => window.page.keyboard.press("Escape"));
-        yield* settled(focusedName(window), (name) => name === "New workspace");
+        yield* promise(() => formIn(window).form.waitFor({ state: "hidden" }));
         expect(yield* workspacesOf(home.home)).toStrictEqual([]);
+        expect(yield* sessionsOf(home.home)).toStrictEqual([]);
+        expect(yield* promise(() => newPage(window).field.inputValue())).toBe("Read the README");
 
-        yield* promise(() => window.page.keyboard.press("Enter"));
+        yield* send(window);
         yield* settled(typedFocus(window), (label) => label === "Name");
         const demo = `${home.dir}/demo`;
         yield* chooseFolder(window, { folder: demo });
@@ -76,18 +87,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         ]);
         expect(yield* typedIn(window)).toStrictEqual([demo, "demo"]);
         yield* promise(() => formIn(window).create.click());
-        yield* promise(() =>
-          newPage(window)
-            .section.getByRole("heading", { name: "What should we do in demo?" })
-            .waitFor(),
-        );
-        yield* settled(focusedName(window), (name) => name === "Message");
-        yield* settled(rowsOf(window), (rows) => Equal.equals(rows, [["demo"]]));
-        yield* chooseModel(window, "opus-5-5");
-        yield* promise(() => newPage(window).field.fill("hello"));
-        yield* send(window);
-        yield* hasSessions(home.home, ["demo | claude-opus-5-5 | hello +0"]);
+        yield* hasSessions(home.home, ["demo | claude-opus-5-5 | Read the README +0"]);
         expect(yield* workspacesOf(home.home)).toStrictEqual([["demo", demo]]);
+        yield* settled(rowsOf(window), (rows) => Equal.equals(rows, [["demo", "Read the README"]]));
       }).pipe(Effect.scoped),
     180_000,
   );
@@ -289,7 +291,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const window = yield* launch(home.home, yield* tempDir);
         const between = yield* betweenPico(window);
         yield* showSidebarTree(window);
-        yield* openForm(window, "tree");
+        yield* pressNew(window);
+        yield* openForm(window);
         const { create, cancel, form } = formIn(window);
         yield* fill(window, { folder: "shop", name: "  " });
         yield* promise(() => create.click());
@@ -352,7 +355,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const daemon = yield* startDaemon(home);
         const window = yield* launch(home.home, yield* tempDir);
         yield* showSidebarTree(window);
-        yield* openForm(window, "tree");
+        yield* pressNew(window);
+        yield* openForm(window);
         yield* chooseFolder(window, { folder: "/a/demo" });
         yield* settled(typedIn(window), ([, name]) => name === "demo");
         yield* fill(window, { name: "My site" });
@@ -384,7 +388,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const window = yield* launch(proxy.home, yield* tempDir);
         yield* showSidebarTree(window);
         yield* pressNew(window);
-        yield* openForm(window, "menu");
+        yield* openForm(window);
         yield* fill(window, { folder: "/a/shop" });
         yield* proxy.holdAnswers;
         yield* promise(() => formIn(window).create.click());
@@ -420,7 +424,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const enterDown = promise(() => keyboard.down("Enter"));
         let made = (yield* workspacesOf(home.home)).length;
         for (const focused of [name, create]) {
-          yield* openForm(window, "menu");
+          yield* openForm(window);
           yield* fill(window, { folder: "/a/shop" });
           yield* between.cutAfter("pico/workspaces/create");
           yield* promise(() => focused.focus());

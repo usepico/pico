@@ -18,7 +18,6 @@ import {
   showsPanels,
   spaces,
   tabIn,
-  texts,
 } from "../test/layout-window.ts";
 import {
   chooseModel,
@@ -36,6 +35,7 @@ import {
   treeShown,
   twoWorkspaces,
 } from "../test/new-session.ts";
+import { workspacesOf } from "../test/new-workspace.ts";
 import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
@@ -221,7 +221,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
   );
 
   it.effect(
-    "is not offered while there is no workspace, where the tree offers a new one",
+    "is offered while there is no workspace, in the tree and in the + menu, and opens a page that asks for the workspace at its first send",
     () =>
       Effect.gen(function* () {
         const home = yield* picoHomeWith();
@@ -231,13 +231,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         window.page.on("pageerror", (error) => errors.push(error.message));
         yield* showSidebarTree(window);
         const tree = window.page.getByRole("navigation", { name: "Sessions" });
-        yield* promise(() => tree.getByRole("button", { name: "New workspace" }).waitFor());
+        yield* promise(() => tree.getByRole("button", { name: "New session" }).waitFor());
         expect(yield* promise(() => tree.getByRole("button").count())).toBe(1);
+        yield* pressNew(window);
+        yield* promise(() =>
+          newPage(window).section.getByRole("heading", { name: "What should we do?" }).waitFor(),
+        );
+        expect(yield* promise(() => newPage(window).workspace.innerText())).toBe(
+          "Choose a workspace",
+        );
+        expect(yield* workspacesOf(home.home)).toStrictEqual([]);
         yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
-        yield* promise(() => window.page.getByRole("menuitem").first().waitFor());
-        expect(
-          yield* texts(window.page.getByRole("menuitem", { name: "New session" })),
-        ).toStrictEqual([]);
+        yield* promise(() =>
+          window.page.getByRole("menuitem", { name: "New session" }).first().waitFor(),
+        );
         expect(errors).toStrictEqual([]);
       }).pipe(Effect.scoped),
     180_000,

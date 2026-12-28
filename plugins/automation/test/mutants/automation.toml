@@ -658,7 +658,7 @@ id = 'automation: an expression that does not parse is used'
 file = 'plugins/automation/src/crons.ts'
 find = 'if (!comes(expression))'
 replace = 'if (false)'
-catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "that answers an expression that does not parse or never comes due keeps its automation listed and startable, and is logged with the expression" }
+catcher = { test = 'plugins/automation/src/crons-answer.test.ts', title = "that answers the expression nonsense keeps its automation listed and startable, and is logged with the expression" }
 
 [[mutant]]
 id = 'automation: a failed crons function reads as none'

@@ -1240,3 +1240,24 @@ find = '''  ["read", "file-text"],
 replace = '''  ["read", "pencil-line"],
   ["edit", "file-text"],'''
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'draws thinking and each tool with an icon of its own kind, wrench for a tool it does not know, and every icon hidden from assistive technology' }
+
+[[mutant]]
+id = 'conversation-ui: the field jumps to the bottom at the first send'
+file = 'plugins/conversation-ui/src/ui/motion.ts'
+find = '''page === "new" && next === "starting" ? stood - topIn(section, form) : 0'''
+replace = '''0'''
+catcher = { test = 'plugins/ui/desktop/src/new-session-slide.large.test.ts', harness = 'vitest-large', title = "slides the message field down from where it stood, never above it, and keeps its element and focus" }
+
+[[mutant]]
+id = 'conversation-ui: the field slides under reduced motion'
+file = 'plugins/conversation-ui/src/ui/motion.ts'
+find = '''if (Math.abs(slide) < 1 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;'''
+replace = '''if (Math.abs(slide) < 1) return;'''
+catcher = { test = 'plugins/ui/desktop/src/new-session-slide.large.test.ts', harness = 'vitest-large', title = "goes straight to the bottom under reduced motion" }
+
+[[mutant]]
+id = 'conversation-ui: a step button leaves the view when its detail opens'
+file = 'plugins/conversation-ui/src/ui/motion.ts'
+find = '''if (Math.abs(moved) >= 0.5) scroller.scrollTop += moved;'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/look-details.large.test.ts', harness = 'vitest-large', title = "keeps the button of a step where it was, and in view, when the keyboard opens its detail below it" }

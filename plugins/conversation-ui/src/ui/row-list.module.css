@@ -16,6 +16,11 @@
   margin-top: 17px;
 }
 
+/* The prototype's bubble keeps an empty 16 px line under it for the time, which a reply starts after. */
+.row[data-type="pico/conversation-ui/user"] + .row[data-type="pico/conversation-ui/assistant"] {
+  margin-top: 31px;
+}
+
 .row[data-type="pico/conversation-ui/user"]:not(:first-child),
 .row[data-type="pico/conversation-ui/model-switch"],
 .row[data-type="pico/conversation-ui/model-switch"] + .row {

@@ -81,15 +81,15 @@ const isActiveShown = ({ page }: Window) =>
     }),
   );
 
-// The picker's left edge and width, and how far its lower edge is below the top of the message box.
+// The picker's left edge from the chip's, its width, and the gap between its lower edge and the chip.
 const placeOf = (window: Window) =>
   Effect.gen(function* () {
     const popup = yield* restingBoxOf(window);
-    const box = yield* boxOf(window.page.locator("form", { has: chipOf(window) }));
+    const chip = yield* boxOf(chipOf(window));
     return {
-      left: popup.x - box.x,
+      left: popup.x - chip.x,
       width: popup.width,
-      over: Math.round(popup.y + popup.height - box.y),
+      gap: Math.round(chip.y - (popup.y + popup.height)),
     };
   });
 
@@ -103,13 +103,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   timeout: "3 minutes",
 })("the model picker in the desktop window", (it) => {
   it.effect(
-    "stands on the message box and shows the active row, takes an image pasted while it is open, and the next message goes with that image to the model picked there",
+    "stands above the model chip and shows the active row, takes an image pasted while it is open, and the next message goes with that image to the model picked there",
     () =>
       Effect.gen(function* () {
         const { home, window } = yield* opened;
         yield* chipSays(window, "Claude Fable 5");
         yield* openPicker(window);
-        expect(yield* placeOf(window)).toStrictEqual({ left: 0, width: 372, over: 4 });
+        expect(yield* placeOf(window)).toStrictEqual({ left: 0, width: 372, gap: 8 });
         const list = window.page.getByRole("listbox", { name: "Models" });
         const [whole = 0, shown = 0] = yield* promise(() =>
           list.evaluate(({ scrollHeight, clientHeight }) => [scrollHeight, clientHeight]),
@@ -172,9 +172,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (width) => width === 360,
         );
         yield* openPicker(window);
-        const { x, width } = yield* restingBoxOf(window);
+        const { x, y, width, height } = yield* restingBoxOf(window);
+        const chip = yield* boxOf(chipOf(window));
         expect(width).toBe(344);
-        expect([x >= 0, x + width <= 360]).toStrictEqual([true, true]);
+        expect([x >= 0, x + width <= 360, y + height <= chip.y]).toStrictEqual([true, true, true]);
         expect(
           yield* promise(() => window.page.evaluate(() => document.documentElement.scrollWidth)),
         ).toBe(360);

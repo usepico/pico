@@ -1,0 +1,107 @@
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { tempDir } from "@usepico/kernel/testing";
+import { BuiltApp } from "../test/electron.ts";
+import { launch, promise } from "../test/layout-window.ts";
+import {
+  chooseModel,
+  newPage,
+  pressNew,
+  showSidebarTree,
+  twoWorkspaces,
+  typeMessage,
+} from "../test/new-session.ts";
+import { FirstParty, replyTo } from "../test/pico.ts";
+
+// The top of the message field on each animation frame for a second after the first send, with
+// whether it is still the element and the focus it was.
+const sendAndWatch = (window: Parameters<typeof newPage>[0], reduced: boolean) =>
+  promise(async () => {
+    const { page } = window;
+    await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+    const { field } = newPage(window);
+    await field.evaluate((element) => {
+      (element as HTMLElement & { marked?: boolean }).marked = true;
+    });
+    await page.waitForTimeout(500);
+    const watching = page.evaluate(
+      () =>
+        new Promise<ReadonlyArray<number>>((resolve) => {
+          const tops: Array<number> = [];
+          const start = performance.now();
+          const frame = () => {
+            const form = document.querySelector("textarea")?.closest("form");
+            tops.push(form?.getBoundingClientRect().top ?? -1);
+            if (performance.now() - start < 1000) requestAnimationFrame(frame);
+            else resolve(tops);
+          };
+          requestAnimationFrame(frame);
+        }),
+    );
+    await field.press("Enter");
+    const tops = await watching;
+    const kept = await page.evaluate(() => {
+      const field = document.querySelector("textarea") as
+        | (HTMLTextAreaElement & { marked?: boolean })
+        | null;
+      return { marked: field?.marked === true, focused: document.activeElement === field };
+    });
+    return { tops, ...kept };
+  });
+
+const sendFromNewPage = (reduced: boolean) =>
+  Effect.gen(function* () {
+    const { home } = yield* twoWorkspaces;
+    const window = yield* launch(home.home, yield* tempDir);
+    yield* showSidebarTree(window);
+    yield* pressNew(window);
+    yield* chooseModel(window, "fable");
+    yield* typeMessage(window, "hello");
+    const watched = yield* sendAndWatch(window, reduced);
+    yield* promise(() => window.page.getByText(replyTo("hello")).waitFor());
+    return watched;
+  }).pipe(Effect.scoped);
+
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
+  excludeTestServices: true,
+  timeout: "3 minutes",
+})("the first message of a new session, sent from the middle of the Panel", (it) => {
+  it.effect(
+    "slides the message field down from where it stood, never above it, and keeps its element and focus",
+    () =>
+      Effect.gen(function* () {
+        const { tops, marked, focused } = yield* sendFromNewPage(false);
+        const start = tops[0] ?? 0;
+        const end = tops.at(-1) ?? 0;
+        expect(end - start).toBeGreaterThan(50);
+        expect(Math.min(...tops)).toBeGreaterThanOrEqual(start - 1);
+        const falling = tops.every(
+          (top, index) => index === 0 || top >= (tops[index - 1] ?? 0) - 1,
+        );
+        expect(falling).toBe(true);
+        expect(
+          tops.filter((top) => top > start + 1 && top < end - 1).length,
+        ).toBeGreaterThanOrEqual(5);
+        expect([marked, focused]).toStrictEqual([true, true]);
+      }),
+    180_000,
+  );
+
+  it.effect(
+    "goes straight to the bottom under reduced motion",
+    () =>
+      Effect.gen(function* () {
+        const { tops, marked, focused } = yield* sendFromNewPage(true);
+        const start = tops[0] ?? 0;
+        const end = tops.at(-1) ?? 0;
+        expect(end - start).toBeGreaterThan(50);
+        expect(Math.min(...tops)).toBeGreaterThanOrEqual(start - 1);
+        expect(tops.filter((top) => top > start + 1 && top < end - 1).length).toBeLessThanOrEqual(
+          1,
+        );
+        expect([marked, focused]).toStrictEqual([true, true]);
+      }),
+    180_000,
+  );
+});

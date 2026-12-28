@@ -14,7 +14,6 @@
   height: calc(100% + var(--pad-top) + var(--pad-bottom));
   margin: calc(-1 * var(--pad-top)) calc(-1 * var(--pad-right)) calc(-1 * var(--pad-bottom))
     calc(-1 * var(--pad-left));
-  padding-top: 4px;
 }
 
 .icon {

@@ -196,6 +196,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "New session",
           "Automations",
           "Phones",
+          "Settings",
           tree,
         ]);
         yield* promise(() => window.page.getByRole("menuitem", { name: tree }).click());

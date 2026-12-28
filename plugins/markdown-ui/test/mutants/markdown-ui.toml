@@ -322,3 +322,11 @@ file = 'plugins/markdown-ui/src/memo.ts'
 find = 'const key = keyOf(...args);'
 replace = 'const key = String(args[0]);'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'parses a text again when it comes with other images' }
+
+[[mutant]]
+id = 'markdown-ui: an empty bullet item has no height'
+file = 'plugins/markdown-ui/src/ui/markdown.module.css'
+find = '''  position: relative;
+  min-height: 1lh;'''
+replace = '''  position: relative;'''
+catcher = { test = 'plugins/ui/desktop/src/look-details.large.test.ts', harness = 'vitest-large', title = "gives a bullet item that has no text yet the height of one line" }

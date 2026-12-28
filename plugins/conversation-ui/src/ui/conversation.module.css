@@ -13,7 +13,6 @@
   height: calc(100% + var(--pad-top) + var(--pad-bottom));
   margin: calc(-1 * var(--pad-top)) calc(-1 * var(--pad-right)) calc(-1 * var(--pad-bottom))
     calc(-1 * var(--pad-left));
-  transition: padding-bottom 0.32s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .scroller {
@@ -24,7 +23,6 @@
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
-  transition: flex-grow 0.32s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 /* The turns: at most 720 px of text between the 24 px gutters, the first at the top. */
@@ -82,12 +80,10 @@
 
 /* A new session's page is its heading and message field in the middle of the Panel, and the page
    itself scrolls when they do not fit. The two spacers center it without leaving its top out of
-   reach, which a centered overflow would. It has no transition of its own, so the move to the
-   bottom runs only when the page changes to another. */
+   reach, which a centered overflow would. */
 .conversation[data-page="new"] {
   overflow-y: auto;
   padding-bottom: 9vh;
-  transition: none;
 }
 
 .conversation[data-page="new"]::before,
@@ -100,7 +96,6 @@
   flex: none;
   min-height: auto;
   overflow: visible;
-  transition: none;
 }
 
 @media (pointer: coarse) {
@@ -135,8 +130,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .conversation,
-  .scroller,
   .undo {
     transition: none;
   }

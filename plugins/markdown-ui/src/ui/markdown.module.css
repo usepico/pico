@@ -59,6 +59,7 @@ ol.list {
 
 ul.list > li {
   position: relative;
+  min-height: 1lh;
 }
 
 ul.list > li::before {
@@ -203,6 +204,7 @@ ul.list > .task::before {
   background: var(--muted);
   color: var(--foreground);
   font: 12.5px/1.7 var(--font-mono);
+  line-height: calc(1.7em + 1px);
   white-space: pre;
   overflow-x: auto;
   scrollbar-width: thin;

@@ -19,8 +19,8 @@ interface List {
 
 const byId = (id: string) => `[id=${JSON.stringify(id)}]`;
 
-// Stands on the top edge of the form the chip is in, and asks to close on Escape, on a press outside
-// and when focus leaves.
+// Stands 8 px above the chip, level with its left edge, and asks to close on Escape, on a press
+// outside and when focus leaves.
 export const PlaceAndDismiss = Mount.makeStream(
   "pico/models-ui/PlaceAndDismiss",
   { args: { chip: Schema.String } },
@@ -36,11 +36,11 @@ export const PlaceAndDismiss = Mount.makeStream(
           Positioning.trackArgs(
             {
               align: "start",
-              sideOffset: -4,
+              sideOffset: 8,
               positionMethod: "fixed",
               collisionAvoidance: { side: "shift", align: "shift", fallbackAxisSide: "none" },
             },
-            { side: "top", anchorSelector: `form:has(${byId(chip)})` },
+            { side: "top", anchorSelector: byId(chip) },
           ),
           Stream.never,
         ),

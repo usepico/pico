@@ -5,6 +5,7 @@ import {
   assistantMessage,
   type CallPart,
   callsOf,
+  ModelRef,
   type Reply,
   type ReplyPart,
   textOf,
@@ -86,5 +87,17 @@ describe("Usage", () => {
     expect(description).toMatch(/the three add up to the tokens the request sent/u);
     expect(description).toMatch(/output is the whole output, thinking included/u);
     expect(description).toMatch(/A count the provider did not report is 0/u);
+  });
+});
+
+describe("ModelRef", () => {
+  it("is a named type in a JSON Schema, so that a nullable one is a $ref beside null", () => {
+    const { schema, definitions } = Schema.toJsonSchemaDocument(Schema.NullOr(ModelRef));
+    expect(schema).toStrictEqual({
+      anyOf: [{ $ref: "#/$defs/pico~1models~1ModelRef" }, { type: "null" }],
+    });
+    expect(definitions["pico/models/ModelRef"]).toMatchObject({
+      required: ["provider", "model"],
+    });
   });
 });

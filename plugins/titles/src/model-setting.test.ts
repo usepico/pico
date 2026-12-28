@@ -47,3 +47,22 @@ it.effect(
       );
     }).pipe(Effect.scoped),
 );
+
+it.effect(
+  "lists its schema with the model as the named type pico/models/ModelRef beside null, as the Settings page matches it",
+  () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      yield* asTitles(
+        models,
+        Effect.gen(function* () {
+          const rows = yield* Actions.call(SettingsApi.actions.list, {});
+          const row = rows.find(({ key }) => key === "pico/titles/model");
+          expect(row?.schema).toMatchObject({
+            anyOf: [{ $ref: "#/$defs/pico~1models~1ModelRef" }, { type: "null" }],
+            $defs: { "pico/models/ModelRef": { type: "object", required: ["provider", "model"] } },
+          });
+        }),
+      );
+    }).pipe(Effect.scoped),
+);

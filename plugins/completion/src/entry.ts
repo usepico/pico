@@ -8,13 +8,13 @@ export const CompletionEntry = Schema.Union([
     purpose: Schema.String,
     model: ModelRef,
     usage: Usage,
-    startedAt: Schema.Number,
+    startedAt: Schema.optionalKey(Schema.Int),
   }),
   Schema.Struct({
     purpose: Schema.String,
     model: ModelRef,
     error: ModelError,
-    startedAt: Schema.Number,
+    startedAt: Schema.optionalKey(Schema.Int),
   }),
 ]);
 export type CompletionEntry = typeof CompletionEntry.Type;

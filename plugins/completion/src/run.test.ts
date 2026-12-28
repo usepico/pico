@@ -326,4 +326,11 @@ describe("runRefusingTools", () => {
       }),
     ),
   );
+  it("reads a completion entry written without startedAt, a reply or an error", () => {
+    const old = [
+      { purpose: "guard", model: fable, usage },
+      { purpose: "guard", model: fable, error: { _tag: "Rejected", message: "no credit" } },
+    ];
+    expect(old.map((entry) => Schema.is(CompletionEntry)(entry))).toStrictEqual([true, true]);
+  });
 });

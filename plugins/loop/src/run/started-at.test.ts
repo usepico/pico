@@ -11,12 +11,12 @@ import {
   asUi,
   fable,
   I1,
+  I2,
   nextRequest,
   reply,
   replyWith,
   runEnds,
   S1,
-  S2,
   scriptedModels,
   started,
   text,
@@ -35,9 +35,10 @@ const printCall = {
 
 const asJson = Schema.decodeUnknownSync(Schema.Json);
 const Stamped = Schema.Struct({
-  at: Schema.Number,
+  at: Schema.Int,
   data: Schema.Record(Schema.String, Schema.Unknown),
 });
+const jsonText = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const decodeStamped = Schema.decodeUnknownSync(Stamped);
 
 const named = (entries: ReadonlyArray<{ readonly kind: string }>, kind: string) =>
@@ -170,53 +171,66 @@ describe("startedAt of a model-result and a tool-result", () => {
 });
 
 describe("a session whose entries lack startedAt", () => {
-  it.effect("renders the same request as one whose entries have it", () =>
+  const sentAfterOldRun = (startedAt: { readonly startedAt?: number }) =>
     Effect.gen(function* () {
       const models = yield* scriptedModels;
-      const rendered = yield* asUi(
+      return yield* asUi(
         models,
         Effect.gen(function* () {
-          const results = [];
-          for (const [session, startedAt] of [
-            [S1, { startedAt: 7 }],
-            [S2, {}],
-          ] as const) {
-            yield* Actions.call(LoopApi.actions.create, {
-              id: session,
-              cwd: "/tmp/w",
-              model: fable,
-            });
-            const opened = yield* Actions.call(TranscriptApi.actions.write, {
-              session,
-              entries: [
-                { kind: "input", key: I1, data: { from: "test/ui", text: "打印机打印不了" } },
-                { kind: "run-start", data: {} },
-              ],
-            });
-            if (opened._tag !== "Written") return expect.fail(`wrote ${opened._tag}`);
-            const start = opened.seqs[1];
-            yield* Actions.call(TranscriptApi.actions.write, {
-              session,
-              entries: [
-                {
-                  kind: "model-result",
-                  data: asJson({ ...replyWith([printCall]), seen: start, ...startedAt }),
-                },
-                {
-                  kind: "tool-result",
-                  data: { call: "call_1", failed: false, text: "printed", ...startedAt },
-                },
-                { kind: "run-end", data: { _tag: "Done" } },
-              ],
-            });
-            results.push(yield* Actions.call(LoopApi.actions.render, { session }));
-          }
-          return results;
+          yield* Actions.call(LoopApi.actions.create, {
+            id: S1,
+            cwd: "/tmp/w",
+            model: fable,
+          });
+          const opened = yield* Actions.call(TranscriptApi.actions.write, {
+            session: S1,
+            entries: [
+              { kind: "input", key: I1, data: { from: "test/ui", text: "打印机打印不了" } },
+              { kind: "run-start", data: {} },
+            ],
+          });
+          if (opened._tag !== "Written") return expect.fail(`wrote ${opened._tag}`);
+          const start = opened.seqs[1];
+          yield* Actions.call(TranscriptApi.actions.write, {
+            session: S1,
+            entries: [
+              {
+                kind: "model-result",
+                data: asJson({ ...replyWith([printCall]), seen: start, ...startedAt }),
+              },
+              {
+                kind: "tool-result",
+                data: { call: "call_1", failed: false, text: "printed", ...startedAt },
+              },
+              { kind: "run-end", data: { _tag: "Done" } },
+            ],
+          });
+          yield* Actions.call(LoopApi.actions.send, {
+            session: S1,
+            id: I2,
+            text: "还是不行",
+          });
+          const request = yield* answer(models, text("再试一次"));
+          const entries = yield* until(S1, runEnds(2));
+          return { request: request.input, entries };
         }),
       );
-      const [withStart, without] = rendered.map((one) => ("messages" in one ? one.messages : []));
-      expect(without).toHaveLength(3);
-      expect(withStart).toStrictEqual(without);
-    }).pipe(Effect.scoped),
+    });
+
+  it.effect(
+    "opens and runs, and sends the model the same whole request as one whose entries have it",
+    () =>
+      Effect.gen(function* () {
+        const withStart = yield* sentAfterOldRun({ startedAt: 7 });
+        const without = yield* sentAfterOldRun({});
+        const keyed = (run: typeof withStart) =>
+          [named(run.entries, "model-result")[0], named(run.entries, "tool-result")[0]].map(
+            (entry) => entry !== undefined && "startedAt" in entry.data,
+          );
+        expect(keyed(withStart)).toStrictEqual([true, true]);
+        expect(keyed(without)).toStrictEqual([false, false]);
+        expect(jsonText(without.request)).toBe(jsonText(withStart.request));
+        expect(without.request.messages).toHaveLength(4);
+      }).pipe(Effect.scoped),
   );
 });

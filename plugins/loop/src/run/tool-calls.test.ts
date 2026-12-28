@@ -99,7 +99,7 @@ describe("a tool result with images", () => {
           more: onToolCall((value) =>
             Effect.succeed({
               ...value,
-              result: { failed: false, text: "PNG image, 40x30", startedAt: 0, images: [shot] },
+              result: { failed: false, text: "PNG image, 40x30", images: [shot] },
             }),
           ),
         },

@@ -180,3 +180,29 @@ replace = '''
               const startedAt = yield* Clock.currentTimeMillis;
 '''
 catcher = { test = 'plugins/completion/src/run.test.ts', title = "sends the provider exactly model, system, tools, messages and cacheKey as given, answers its reply with the tool call in it, runs no tool, and writes one completion entry with the purpose, the model and the reply's usage" }
+
+[[mutant]]
+id = 'completion: a reply entry without startedAt cannot be read'
+file = 'plugins/completion/src/entry.ts'
+find = '''
+    usage: Usage,
+    startedAt: Schema.optionalKey(Schema.Int),
+'''
+replace = '''
+    usage: Usage,
+    startedAt: Schema.Int,
+'''
+catcher = { test = 'plugins/completion/src/run.test.ts', title = 'reads a completion entry written without startedAt, a reply or an error' }
+
+[[mutant]]
+id = 'completion: an error entry without startedAt cannot be read'
+file = 'plugins/completion/src/entry.ts'
+find = '''
+    error: ModelError,
+    startedAt: Schema.optionalKey(Schema.Int),
+'''
+replace = '''
+    error: ModelError,
+    startedAt: Schema.Int,
+'''
+catcher = { test = 'plugins/completion/src/run.test.ts', title = 'reads a completion entry written without startedAt, a reply or an error' }

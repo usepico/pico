@@ -2506,7 +2506,7 @@ replace = '''
 catcher = { test = 'plugins/loop/src/run/started-at.test.ts', title = 'a request starts after the request hooks ran' }
 
 [[mutant]]
-id = 'loop: a model-result has no startedAt'
+id = 'loop: the model-result of a failed request has no startedAt'
 file = 'plugins/loop/src/run/run.ts'
 find = 'else yield* write(() => [newEntry.modelResult({ ...result, seen, startedAt })]);'
 replace = 'else yield* write(() => [newEntry.modelResult({ ...result, seen })]);'
@@ -2536,9 +2536,35 @@ catcher = { test = 'plugins/loop/src/run/resume.test.ts', title = 'asks resume-t
 [[mutant]]
 id = 'loop: a tool call starts after its tool-call hook'
 file = 'plugins/loop/src/run/run.ts'
-find = 'const startedAt = how === "run" ? yield* Clock.currentTimeMillis : undefined;'
-replace = 'const startedAt = how === "run" ? 0 : undefined;'
+find = '''
+      const startedAt = how === "run" ? yield* Clock.currentTimeMillis : undefined;
+      const { result } = yield* Hooks.run(
+        LoopApi.hooks[how === "run" ? "tool-call" : "resume-tool-call"],
+        { session, cwd, plugins, call: { id, name, input }, result: null },
+        { plugins },
+      );
+'''
+replace = '''
+      const { result } = yield* Hooks.run(
+        LoopApi.hooks[how === "run" ? "tool-call" : "resume-tool-call"],
+        { session, cwd, plugins, call: { id, name, input }, result: null },
+        { plugins },
+      );
+      const startedAt = how === "run" ? yield* Clock.currentTimeMillis : undefined;
+'''
 catcher = { test = 'plugins/loop/src/run/started-at.test.ts', title = 'a tool-result has the time its tool call started, also for a tool that fails' }
+
+[[mutant]]
+id = 'loop: the model-result of a reply has no startedAt'
+file = 'plugins/loop/src/run/run.ts'
+find = '''
+            seen,
+            startedAt,
+            ...(images.length'''
+replace = '''
+            seen,
+            ...(images.length'''
+catcher = { test = 'plugins/loop/src/run/started-at.test.ts', title = 'a model-result has the time its request started, before the 500 ms it took' }
 
 [[mutant]]
 id = 'loop: a lost call gets a startedAt'
@@ -2550,6 +2576,6 @@ catcher = { test = 'plugins/loop/src/run/resume.test.ts', title = 'writes its ow
 [[mutant]]
 id = 'loop: a session whose entries lack startedAt cannot be read'
 file = 'plugins/loop/src/entry.ts'
-find = 'const StartedAt = Schema.optionalKey(Schema.Number);'
-replace = 'const StartedAt = Schema.Number;'
-catcher = { test = 'plugins/loop/src/run/started-at.test.ts', title = 'renders the same request as one whose entries have it' }
+find = 'const StartedAt = Schema.optionalKey(Schema.Int);'
+replace = 'const StartedAt = Schema.Int;'
+catcher = { test = 'plugins/loop/src/run/started-at.test.ts', title = 'opens and runs, and sends the model the same whole request as one whose entries have it' }

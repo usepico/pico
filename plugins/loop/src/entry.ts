@@ -25,7 +25,7 @@ export const ReplyImage = Schema.Struct({
 });
 export type ReplyImage = typeof ReplyImage.Type;
 
-const StartedAt = Schema.optionalKey(Schema.Number);
+const StartedAt = Schema.optionalKey(Schema.Int);
 
 export const ModelResult = Schema.Union([
   Schema.Struct({

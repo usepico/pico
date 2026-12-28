@@ -3,7 +3,6 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { messageField, sessionId, settled, typeInto } from "@usepico/composer-ui/testing";
 import { daemonDouble, openWindow, show } from "../test/composer.ts";
-import { memoryDrafts } from "@usepico/ui/testing";
 import type { Element as DomElement, Window } from "happy-dom";
 
 const s1 = sessionId(1);

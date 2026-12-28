@@ -1,3 +1,4 @@
+import { mkdirSync } from "node:fs";
 // Runs pico/models and pico/pi on a real kernel in a process of its own, asks it for a Claude, a Codex and
 // another Claude reply from the HTTP double at PICO_TEST_MODEL_URL, and prints the answers and the
 // environment before and after. Imports nothing that loads pi-ai, so pico/pi is the first to load it.
@@ -10,6 +11,7 @@ import * as Schema from "effect/Schema";
 import * as Kernel from "@usepico/kernel";
 import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@usepico/kernel-api";
 import { images } from "@usepico/images";
+import { transcript } from "@usepico/transcript";
 import { models } from "@usepico/models";
 import { ModelsApi } from "@usepico/models/api";
 import { settings } from "@usepico/settings";
@@ -43,12 +45,17 @@ const main = Effect.gen(function* () {
       return Bun.fetch(`${url}${target.pathname}${target.search}`, { ...init, proxy: undefined });
     },
   });
+  mkdirSync(`${data}/transcript`, { recursive: true });
   yield* seedSettings(`${data}/settings`, {
     "pico/pi/authFile": Bun.env.PICO_TEST_AUTH_FILE ?? "",
   });
   yield* Layer.build(
     Kernel.layer({
       plugins: [
+        {
+          definition: transcript,
+          paths: { data: `${data}/transcript`, user: `${data}/user`, homedir: `${data}/home` },
+        },
         {
           definition: images,
           paths: { data: `${data}/images`, user: `${data}/user`, homedir: `${data}/home` },

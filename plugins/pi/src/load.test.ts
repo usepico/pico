@@ -1,3 +1,4 @@
+import { mkdirSync } from "node:fs";
 import { describe, expect, it } from "@effect/vitest";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Context from "effect/Context";
@@ -14,6 +15,7 @@ import * as Kernel from "@usepico/kernel";
 import { untilSleeping } from "@usepico/kernel/testing";
 import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@usepico/kernel-api";
 import { images } from "@usepico/images";
+import { transcript } from "@usepico/transcript";
 import { models } from "@usepico/models";
 import { type ModelRef, ModelsApi } from "@usepico/models/api";
 import { settings } from "@usepico/settings";
@@ -45,6 +47,7 @@ const boot = (beforeLoad: Effect.Effect<void>, scope: Scope.Scope) =>
     const fake = yield* fakeModel;
     const dir = yield* tempDir;
     const file = yield* authFile(dir, { openai: "sk-test-0123456789" });
+    mkdirSync(`${dir}/transcript`, { recursive: true });
     yield* seedSettings(`${dir}/settings`, { "pico/pi/authFile": file });
     const caller = yield* Deferred.make<Context.Context<Caller>>();
     const later = Plugin.define(LaterApi, {
@@ -64,6 +67,7 @@ const boot = (beforeLoad: Effect.Effect<void>, scope: Scope.Scope) =>
     yield* Layer.buildWithScope(
       Kernel.layer({
         plugins: [
+          { definition: transcript, paths: pathsIn(dir, "transcript") },
           { definition: images, paths: pathsIn(dir, "images") },
           { definition: models, paths: pathsIn(dir, "models") },
           { definition: settings, paths: pathsIn(dir, "settings") },
@@ -130,11 +134,13 @@ describe("pico/pi's pi-ai load", () => {
               stage: "init",
             }),
         });
+        mkdirSync(`${dir}/transcript`, { recursive: true });
         yield* seedSettings(`${dir}/settings`, { "pico/pi/authFile": file });
         fake.answer([reply([{ type: "text", text: "先看一下电源" }])]);
         yield* Layer.buildWithScope(
           Kernel.layer({
             plugins: [
+              { definition: transcript, paths: pathsIn(dir, "transcript") },
               { definition: images, paths: pathsIn(dir, "images") },
               { definition: models, paths: pathsIn(dir, "models") },
               { definition: settings, paths: pathsIn(dir, "settings") },

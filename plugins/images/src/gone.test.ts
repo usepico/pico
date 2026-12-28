@@ -22,21 +22,23 @@ import {
 const noSession = (session: string) => `no session has the id ${session}`;
 
 describe("an image for a session that is gone", () => {
-  it.effect("is refused for a deleted session and for one that never existed, keeping nothing", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const png = yield* drawn(plain(40, 30));
-      const failures = yield* withImages(
-        dir,
-        Effect.gen(function* () {
-          yield* createArchived(S1);
-          yield* remove(S1);
-          return [yield* failureOf(add(S1, png)), yield* failureOf(add(NEVER, png))];
-        }),
-      );
-      expect(failures).toStrictEqual([noSession(S1), noSession(NEVER)]);
-      expect(yield* kept(dir)).toStrictEqual([]);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "is refused for a deleted session and for one that never existed, keeping nothing",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const png = yield* drawn(plain(40, 30));
+        const failures = yield* withImages(
+          dir,
+          Effect.gen(function* () {
+            yield* createArchived(S1);
+            yield* remove(S1);
+            return [yield* failureOf(add(S1, png)), yield* failureOf(add(NEVER, png))];
+          }),
+        );
+        expect(failures).toStrictEqual([noSession(S1), noSession(NEVER)]);
+        expect(yield* kept(dir)).toStrictEqual([]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect(

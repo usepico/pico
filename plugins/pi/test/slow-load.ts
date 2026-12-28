@@ -1,3 +1,4 @@
+import { mkdirSync } from "node:fs";
 // Boots pico/models and pico/pi beside test/later, which requires pico/pi and so sets up after it. The
 // pi-ai load first holds the thread for 1.2 seconds, the way pi-ai's import does on a cold
 // checkout. Prints each plugin's status, whether the load had started when the boot ended, whether
@@ -12,6 +13,7 @@ import * as Schema from "effect/Schema";
 import * as Kernel from "@usepico/kernel";
 import { Plugin } from "@usepico/kernel-api";
 import { images } from "@usepico/images";
+import { transcript } from "@usepico/transcript";
 import { models } from "@usepico/models";
 import { piPlugin } from "@usepico/pi";
 import { settings } from "@usepico/settings";
@@ -29,6 +31,7 @@ const later = Plugin.define(LaterApi, {
 });
 
 const main = Effect.gen(function* () {
+  mkdirSync(`${data}/transcript`, { recursive: true });
   yield* seedSettings(`${data}/settings`, {});
   const loading = yield* Deferred.make<void>();
   const blocked = yield* Deferred.make<void>();
@@ -42,6 +45,10 @@ const main = Effect.gen(function* () {
   const context = yield* Layer.build(
     Kernel.layer({
       plugins: [
+        {
+          definition: transcript,
+          paths: { data: `${data}/transcript`, user: `${data}/user`, homedir: `${data}/home` },
+        },
         {
           definition: images,
           paths: { data: `${data}/images`, user: `${data}/user`, homedir: `${data}/home` },

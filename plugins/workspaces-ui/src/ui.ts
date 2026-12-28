@@ -79,11 +79,7 @@ const lists = Lists.toLayer(
       ),
     );
     return Stream.zipLatestAll(workspaces, children, titles).pipe(
-      Stream.map(([workspaces, children, titles]) => ({
-        workspaces,
-        children,
-        titles,
-      })),
+      Stream.map(([workspaces, children, titles]) => ({ workspaces, children, titles })),
       Stream.mapError(failedText),
     );
   }),
@@ -95,24 +91,22 @@ const lists = Lists.toLayer(
 // one the list of sessions, which comes anew at each connection, asks again.
 const marks = Marks.toLayer(
   Daemon.useSync((daemon) => () => {
-    const asked = (): Stream.Stream<Marked, DaemonFailed> =>
-      daemon.subscribe(UnreadApi.actions.list, {}).pipe(
-        Stream.map((rows) => rows.map(({ session, mark }) => ({ session, mark }))),
-        Stream.catch((failed) =>
-          (isMissing(failed)
-            ? daemon.subscribe(LoopApi.actions.states, {}).pipe(Stream.map(statesAsMarks))
-            : Stream.concat(Stream.succeed<Marked>([]), Stream.never)
-          ).pipe(
-            Stream.interruptWhen(
-              daemon
-                .subscribe(TranscriptApi.actions.sessions, {})
-                .pipe(Stream.drop(1), Stream.runHead),
-            ),
-            Stream.concat(Stream.suspend(asked)),
-          ),
-        ),
-      );
-    return asked().pipe(Stream.mapError(failedText));
+    const marked = daemon
+      .subscribe(UnreadApi.actions.list, {})
+      .pipe(Stream.map((rows) => rows.map(({ session, mark }) => ({ session, mark }))));
+    const ask = marked.pipe(
+      Stream.catch((failed) =>
+        isMissing(failed)
+          ? daemon.subscribe(LoopApi.actions.states, {}).pipe(Stream.map(statesAsMarks))
+          : Stream.concat(Stream.succeed<Marked>([]), Stream.never),
+      ),
+    );
+    const asked = marked.pipe(
+      Stream.catch(() =>
+        daemon.subscribe(TranscriptApi.actions.sessions, {}).pipe(Stream.switchMap(() => ask)),
+      ),
+    );
+    return asked.pipe(Stream.mapError(failedText));
   }),
 );
 

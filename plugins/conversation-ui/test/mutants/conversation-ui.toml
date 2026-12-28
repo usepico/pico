@@ -1408,13 +1408,13 @@ catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'rep
 [[mutant]]
 id = 'conversation-ui: a list that failed is not asked for again at the next connection'
 file = 'plugins/conversation-ui/src/seen/ui.ts'
-find = 'Stream.concat(Stream.suspend(asked)),'
-replace = 'Stream.concat(Stream.never),'
+find = '.pipe(Stream.switchMap(() => ask))'
+replace = '.pipe(Stream.take(0))'
 catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'reports again at the next connection once pico/unread is on, after it was off' }
 
 [[mutant]]
-id = 'conversation-ui: a conversation under a modal dialog counts as seen'
+id = 'conversation-ui: the list of marks skips the first list of sessions after a failure'
 file = 'plugins/conversation-ui/src/seen/ui.ts'
-find = '!modalOver(column) &&'
-replace = ''
-catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'waits while a modal dialog covers the window' }
+find = '.pipe(Stream.switchMap(() => ask))'
+replace = '.pipe(Stream.drop(1), Stream.switchMap(() => ask))'
+catcher = { test = 'plugins/conversation-ui/src/seen/seen.test.ts', title = 'reports once pico/unread is on, when pico restarts before the first list of sessions of the failed connection comes' }

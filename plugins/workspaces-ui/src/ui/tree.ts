@@ -227,8 +227,11 @@ export const Tree = Html.component({
     DiscardedChanged: ($, { sessions }) =>
       $.model.undo === null || sessions.includes($.model.undo) ? $.model : $.evolve({ undo: null }),
   },
-  view: (h, { undo, restored, creating }) =>
-    h.nav
+  view: (h, { undo, restored, creating }) => {
+    const drafts = AsyncResult.getOrElse(h.queries.drafts, () => noDrafts);
+    const current = AsyncResult.getOrElse(h.queries.current, () => null);
+    const marks = marksOf(AsyncResult.getOrElse(h.queries.marks, () => noMarks));
+    return h.nav
       .class(styles.tree)
       .attr("aria-label", "Sessions")
       .children(
@@ -259,14 +262,9 @@ export const Tree = Html.component({
               .key("groups")
               .class(styles.groups)
               .children(
-                ...(() => {
-                  const drafts = AsyncResult.getOrElse(h.queries.drafts, () => noDrafts);
-                  const current = AsyncResult.getOrElse(h.queries.current, () => null);
-                  const marks = marksOf(AsyncResult.getOrElse(h.queries.marks, () => noMarks));
-                  return treeOf(value, drafts).map((group) =>
-                    groupSection(h, group, restored, current, marks),
-                  );
-                })(),
+                ...treeOf(value, drafts).map((group) =>
+                  groupSection(h, group, restored, current, marks),
+                ),
               ),
           ],
         }),
@@ -298,5 +296,6 @@ export const Tree = Html.component({
                 .on("click", TreeMessage.ClickedUndo({ session: undo }))
                 .children("Undo"),
           ),
-      ),
+      );
+  },
 });

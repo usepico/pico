@@ -82,6 +82,7 @@ export const daemonDouble = Effect.gen(function* () {
   const unread = yield* SubscriptionRef.make<ReadonlyArray<Marked>>([]);
   const unreadFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
   const states = yield* SubscriptionRef.make<ReadonlyArray<State>>([]);
+  const sessionsHeld = yield* SubscriptionRef.make(false);
   const subscribed: Array<string> = [];
   const opened: Array<Opened> = [];
   const shown = yield* SubscriptionRef.make<ShownTabs>({ near: [], others: [] });
@@ -134,7 +135,8 @@ export const daemonDouble = Effect.gen(function* () {
           Stream.map((rows) => rows.map((row) => ({ ...row, archived: false, end: null }))),
         );
       case "pico/transcript/sessions":
-        return SubscriptionRef.changes(sessions).pipe(
+        return SubscriptionRef.changes(sessionsHeld).pipe(
+          Stream.switchMap((held) => (held ? Stream.never : SubscriptionRef.changes(sessions))),
           Stream.map((ids) => ids.map((id) => ({ id, cwd: "/work" }))),
         );
       default:
@@ -185,6 +187,8 @@ export const daemonDouble = Effect.gen(function* () {
       sessions: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(sessions, ids),
       // A new connection to a daemon whose titles are now present or missing: pico/transcript/sessions lists
       // anew, as it does at each connection.
+      // Whether pico/transcript/sessions holds its first list back, as a connection that is not up yet does.
+      holdSessions: (held: boolean) => SubscriptionRef.set(sessionsHeld, held),
       reconnect: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(sessions, ids),
       tabs: (near: ReadonlyArray<ShownTab>, others: ReadonlyArray<ShownTab> = []) =>
         SubscriptionRef.set(shown, { near, others }),

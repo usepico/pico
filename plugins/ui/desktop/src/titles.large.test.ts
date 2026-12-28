@@ -116,6 +116,9 @@ layer(FirstParty.layer, { excludeTestServices: true, timeout: "5 minutes" })(
   },
 );
 
+// The row's text ends with its mark while the run goes on.
+const titleOf = (row: string | null | undefined) => row?.replace(/ Running$/u, "");
+
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
   excludeTestServices: true,
   timeout: "5 minutes",
@@ -140,7 +143,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const window = yield* launch(home, userData);
         yield* showSidebarTree(window);
         yield* treeShown(window);
-        yield* settled(rowsOf(window), ([demo]) => demo?.[1] === "Why does login time out?");
+        yield* settled(
+          rowsOf(window),
+          ([demo]) => titleOf(demo?.[1]) === "Why does login time out?",
+        );
         yield* promise(() =>
           window.page
             .getByRole("navigation", { name: "Sessions" })
@@ -155,7 +161,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         if (shots !== undefined)
           yield* promise(() => window.page.screenshot({ path: `${shots}/before.png` }));
         open();
-        yield* settled(rowsOf(window), ([demo]) => demo?.[1] === "Login timeouts");
+        yield* settled(rowsOf(window), ([demo]) => titleOf(demo?.[1]) === "Login timeouts");
         yield* settled(tabTexts(window), (tabs) =>
           tabs.some((tab) => tab.includes("Login timeouts")),
         );
@@ -171,7 +177,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         );
         if (shots !== undefined)
           yield* promise(() => offline.page.screenshot({ path: `${shots}/offline.png` }));
-        yield* settled(rowsOf(offline), ([demo]) => demo?.[1] === "Login timeouts");
+        yield* settled(rowsOf(offline), ([demo]) => titleOf(demo?.[1]) === "Login timeouts");
         yield* quit(offline);
       }),
     120_000,

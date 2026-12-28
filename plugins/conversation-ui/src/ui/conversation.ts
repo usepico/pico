@@ -158,7 +158,6 @@ export const ConversationView = Html.component({
           Command.map(() => ConversationMessage.Ready()),
         ),
       ),
-    // The tab is there, so this only gives the focus to its message field, as opening the draft does.
     Saw: ($, { seen }) => {
       const { patch, through } = lookedAt(lookOf($), { seen });
       return through === null
@@ -189,6 +188,7 @@ export const ConversationView = Html.component({
         ? $.evolve(again.patch)
         : $.evolve(again.patch).run(readOf($.props.session, again.through));
     },
+    // The tab is there, so this only gives the focus to its message field, as opening the draft does.
     Ready: ($) =>
       $.run(Layout.open(Conversation, { session: $.props.session }, { where: "replace" })),
   },

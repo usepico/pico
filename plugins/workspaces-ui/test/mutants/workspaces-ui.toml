@@ -576,8 +576,8 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws each
 [[mutant]]
 id = 'workspaces-ui: the tree reads pico/loop/states while pico/unread is on'
 file = 'plugins/workspaces-ui/src/ui.ts'
-find = 'daemon.subscribe(UnreadApi.actions.list, {}).pipe('
-replace = 'Stream.merge(daemon.subscribe(LoopApi.actions.states, {}).pipe(Stream.drain), daemon.subscribe(UnreadApi.actions.list, {})).pipe('
+find = '.subscribe(UnreadApi.actions.list, {})'
+replace = '.subscribe(UnreadApi.actions.list, {}).pipe(Stream.merge(daemon.subscribe(LoopApi.actions.states, {}).pipe(Stream.drain)))'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'does not read pico/loop/states while pico/unread is on, and subscribes to nothing again for a change of marks' }
 
 [[mutant]]
@@ -604,6 +604,13 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws each
 [[mutant]]
 id = 'workspaces-ui: the marks are not asked for again at the next connection after a failure'
 file = 'plugins/workspaces-ui/src/ui.ts'
-find = 'Stream.concat(Stream.suspend(asked)),'
-replace = 'Stream.concat(Stream.never),'
+find = '.pipe(Stream.switchMap(() => ask))'
+replace = '.pipe(Stream.take(0))'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'returns to pico/unread/list at the next connection once the plugin is on again, and reads no more states' }
+
+[[mutant]]
+id = 'workspaces-ui: the marks skip the first list of sessions after a failure'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '.pipe(Stream.switchMap(() => ask))'
+replace = '.pipe(Stream.drop(1), Stream.switchMap(() => ask))'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'falls back and returns when pico restarts before the first list of sessions of the failed connection comes' }

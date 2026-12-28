@@ -207,6 +207,7 @@ export const daemonDouble = Effect.gen(function* () {
   const unread = yield* SubscriptionRef.make<ReadonlyArray<UnreadRow> | DaemonFailed>([]);
   const sessions = yield* SubscriptionRef.make(0);
   const reading = yield* Latch.make(true);
+  const firstList = yield* Latch.make(true);
   const reads: Array<UnreadInput> = [];
   let readFailure: DaemonFailed | null = null;
   const subscribed: Array<string> = [];
@@ -236,7 +237,11 @@ export const daemonDouble = Effect.gen(function* () {
             ),
           )
         : action.name === "pico/transcript/sessions"
-          ? SubscriptionRef.changes(sessions).pipe(Stream.map(() => []))
+          ? Stream.unwrap(
+              firstList.whenOpen(
+                Effect.succeed(SubscriptionRef.changes(sessions).pipe(Stream.map(() => []))),
+              ),
+            )
           : Stream.die(`the double answers no ${action.name}`);
     }) as never,
   });
@@ -251,6 +256,8 @@ export const daemonDouble = Effect.gen(function* () {
     reads,
     // pico/unread/read answers once the latch is open.
     reading,
+    // pico/transcript/sessions sends its first list once the latch is open.
+    firstList,
     // A new connection: pico/transcript/sessions lists anew, as it does at each connection.
     connect: SubscriptionRef.update(sessions, (n) => n + 1),
     // What pico/unread/read fails with, or null while it answers.
@@ -427,22 +434,13 @@ export const argumentsOf = (element: DomElement) =>
 export const view = (element: DomElement) =>
   Effect.acquireRelease(
     Effect.sync(() => {
-      const state = { front: true, atEnd: true, hidden: false, visible: true, modal: false };
-      const dialog = dom.document.createElement("dialog");
-      dom.document.body.append(dialog);
+      const state = { front: true, atEnd: true, hidden: false, visible: true };
       const proto = dom.HTMLElement.prototype as unknown as Record<string, unknown>;
       const before = {
         rect: proto["getBoundingClientRect"],
         visible: proto["checkVisibility"],
         focus: Object.getOwnPropertyDescriptor(dom.document, "hasFocus"),
-        query: dom.document.querySelectorAll.bind(dom.document),
       };
-      // happy-dom matches no :modal, so the dialog answers for it while state.modal is set.
-      dom.document.querySelectorAll = ((selector: string) => {
-        return selector === "dialog:modal"
-          ? ((state.modal ? [dialog] : []) as unknown as NodeListOf<Element>)
-          : before.query(selector);
-      }) as typeof dom.document.querySelectorAll;
       // The scroller ends at 100; its column, which the elements are redrawn under, ends there at the end.
       proto["getBoundingClientRect"] = function (this: DomElement) {
         const scroller = this.getAttribute("aria-label") === "Conversation";
@@ -457,12 +455,10 @@ export const view = (element: DomElement) =>
         get: () => (state.visible ? "visible" : "hidden"),
         configurable: true,
       });
-      return { state, before, dialog };
+      return { state, before };
     }),
-    ({ before, dialog }) =>
+    ({ before }) =>
       Effect.sync(() => {
-        dialog.remove();
-        dom.document.querySelectorAll = before.query as typeof dom.document.querySelectorAll;
         const proto = dom.HTMLElement.prototype as unknown as Record<string, unknown>;
         proto["getBoundingClientRect"] = before.rect;
         proto["checkVisibility"] = before.visible;
@@ -470,14 +466,7 @@ export const view = (element: DomElement) =>
         Reflect.deleteProperty(dom.document, "visibilityState");
       }),
   ).pipe(
-    Effect.map(({ state, dialog }) => ({
-      // A modal dialog opens over the whole window, or closes.
-      modal: (open: boolean) =>
-        Effect.sync(() => {
-          state.modal = open;
-          if (open) dialog.setAttribute("open", "");
-          else dialog.removeAttribute("open");
-        }).pipe(Effect.andThen(idle)),
+    Effect.map(({ state }) => ({
       // The window comes to the front, or goes behind another.
       front: (front: boolean) =>
         Effect.sync(() => {

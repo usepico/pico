@@ -401,15 +401,16 @@ describe("the marks of the session tree", () => {
       yield* daemon.set.unread([
         { session: s6, mark: "unread", readThrough: read },
         { session: s7, mark: "failed", readThrough: read },
+        { session: s4, mark: "unread", readThrough: read },
       ]);
       const element = yield* show(daemon.layer);
-      yield* settled(() => marksOf(element).length > 0);
+      yield* settled(() => marksOf(element)[3]?.mark === "unread");
       yield* settled(() => false, 20);
       expect(marksOf(element).map(({ mark }) => mark)).toStrictEqual([
         null,
         null,
         null,
-        null,
+        "unread",
         null,
       ]);
     }).pipe(Effect.scoped),
@@ -422,9 +423,11 @@ describe("the marks of the session tree", () => {
         const daemon = yield* marked;
         const element = yield* show(daemon.layer);
         yield* settled(() => marksOf(element)[3]?.mark === "unread");
+        expect(marksOf(element)[3]?.mark).toBe("unread");
         const before = [...daemon.subscribed];
         yield* daemon.set.unread([{ session: s5, mark: "unread", readThrough: read }]);
         yield* settled(() => marksOf(element)[4]?.mark === "unread");
+        expect(marksOf(element)[4]?.mark).toBe("unread");
         expect(daemon.subscribed).toStrictEqual(before);
         expect(before).not.toContain("pico/loop/states");
       }).pipe(Effect.scoped),
@@ -435,9 +438,11 @@ describe("the marks of the session tree", () => {
       const daemon = yield* marked;
       const element = yield* show(daemon.layer);
       yield* settled(() => marksOf(element)[3]?.mark === "unread");
+      expect(marksOf(element)[3]?.mark).toBe("unread");
       const rows = [...element.querySelectorAll("li > button:first-child")];
       yield* daemon.set.unread([{ session: s5, mark: "unread", readThrough: read }]);
       yield* settled(() => marksOf(element)[4]?.mark === "unread");
+      expect(marksOf(element)[4]?.mark).toBe("unread");
       const after = [...element.querySelectorAll("li > button:first-child")];
       expect(after.filter((row, at) => row !== rows[at])).toStrictEqual([]);
     }).pipe(Effect.scoped),
@@ -471,30 +476,6 @@ describe("the marks of the session tree", () => {
         }).pipe(Effect.scoped),
     );
 
-    it.effect(
-      "still lists the sessions, with no alert, when the marks fail for another reason",
-      () =>
-        Effect.gen(function* () {
-          const daemon = yield* marked;
-          yield* daemon.set.unreadFailure({
-            _tag: "Failed",
-            message: "interrupted",
-            mayHaveRun: true,
-          });
-          const element = yield* show(daemon.layer);
-          yield* settled(() => marksOf(element).length > 0);
-          expect(element.querySelector('[role="alert"]')).toBeNull();
-          expect(marksOf(element).map(({ mark }) => mark)).toStrictEqual([
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-          ]);
-        }).pipe(Effect.scoped),
-    );
-
     const marksBack = [{ session: s5, mark: "unread", readThrough: read }] as const;
 
     it.effect(
@@ -506,16 +487,19 @@ describe("the marks of the session tree", () => {
           yield* daemon.set.states([{ session: s1, running: true, needsUser: false }]);
           const element = yield* show(daemon.layer);
           yield* settled(() => marksOf(element)[0]?.mark === "running");
+          expect(marksOf(element)[0]?.mark).toBe("running");
           yield* daemon.set.unreadFailure(null);
           yield* daemon.set.unread(marksBack);
           yield* daemon.set.reconnect([s1, s2]);
           yield* settled(() => marksOf(element)[4]?.mark === "unread");
+          expect(marksOf(element)[4]?.mark).toBe("unread");
           expect(marksOf(element)[0]?.mark).toBeNull();
           const before = daemon.subscribed.length;
           yield* daemon.set.states([{ session: s1, running: false, needsUser: true }]);
           yield* settled(() => false, 20);
           expect(daemon.subscribed.length).toBe(before);
           expect(marksOf(element)[0]?.mark).toBeNull();
+          expect(marksOf(element)[4]?.mark).toBe("unread");
         }).pipe(Effect.scoped),
     );
 
@@ -541,22 +525,42 @@ describe("the marks of the session tree", () => {
       }).pipe(Effect.scoped),
     );
 
-    it.effect("asks again at the next connection after a failure that is not invalid", () =>
-      Effect.gen(function* () {
-        const daemon = yield* marked;
-        yield* daemon.set.unreadFailure({
-          _tag: "Failed",
-          message: "interrupted",
-          mayHaveRun: true,
-        });
-        const element = yield* show(daemon.layer);
-        yield* settled(() => marksOf(element).length > 0);
-        expect(marksOf(element)[3]?.mark).toBeNull();
-        yield* daemon.set.unreadFailure(null);
-        yield* daemon.set.reconnect([s1]);
-        yield* settled(() => marksOf(element)[3]?.mark === "unread");
-        expect(marksOf(element)[3]?.mark).toBe("unread");
-      }).pipe(Effect.scoped),
+    it.effect(
+      "falls back and returns when pico restarts before the first list of sessions of the failed connection comes",
+      () =>
+        Effect.gen(function* () {
+          const daemon = yield* marked;
+          yield* daemon.set.holdSessions(true);
+          yield* daemon.set.unreadFailure(off);
+          const element = yield* show(daemon.layer);
+          yield* settled(() => marksOf(element).length > 0);
+          yield* daemon.set.unreadFailure(null);
+          yield* daemon.set.unread(marksBack);
+          yield* daemon.set.holdSessions(false);
+          yield* settled(() => marksOf(element)[4]?.mark === "unread");
+          expect(marksOf(element)[4]?.mark).toBe("unread");
+        }).pipe(Effect.scoped),
+    );
+
+    it.effect(
+      "still lists the sessions with no alert after a failure that is not invalid, and asks again at the next connection",
+      () =>
+        Effect.gen(function* () {
+          const daemon = yield* marked;
+          yield* daemon.set.unreadFailure({
+            _tag: "Failed",
+            message: "interrupted",
+            mayHaveRun: true,
+          });
+          const element = yield* show(daemon.layer);
+          yield* settled(() => marksOf(element).length > 0);
+          expect(element.querySelector('[role="alert"]')).toBeNull();
+          expect(marksOf(element)[3]?.mark).toBeNull();
+          yield* daemon.set.unreadFailure(null);
+          yield* daemon.set.reconnect([s1]);
+          yield* settled(() => marksOf(element)[3]?.mark === "unread");
+          expect(marksOf(element)[3]?.mark).toBe("unread");
+        }).pipe(Effect.scoped),
     );
   });
 });

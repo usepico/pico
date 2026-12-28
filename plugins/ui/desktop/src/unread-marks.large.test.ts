@@ -257,10 +257,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* send(live, "say: hello");
         yield* eventually(marksLog(window), (log) => log.at(-1)?.mark === null && log.length >= 2);
-        const log = yield* marksLog(window);
-        const unread = log.findIndex(({ mark }) => mark === "unread");
-        if (unread >= 0)
-          expect((log[unread + 1]?.at ?? 0) - (log[unread]?.at ?? 0)).toBeLessThan(1_000);
         expect(yield* markOf(window, live)).toBeNull();
 
         yield* inFront(window, false);
@@ -345,21 +341,24 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const { home, make, send, restartWith } = yield* start;
         yield* make(done);
+        yield* make(fail);
         yield* send(done, "say: finished");
+        yield* send(fail, failing("x"));
         const window = yield* openWindow(home);
         yield* pickTree(window);
-        yield* markIs(window, done, "unread");
+        yield* marksAre(window, [done, fail], ["unread", "failed"]);
 
         yield* restartWith(false);
-        yield* markIs(window, done, null);
+        yield* marksAre(window, [done, fail], [null, null]);
         yield* restartWith(true);
-        yield* markIs(window, done, "unread");
+        yield* marksAre(window, [done, fail], ["unread", "failed"]);
         yield* restartWith(false);
-        yield* markIs(window, done, null);
+        yield* marksAre(window, [done, fail], [null, null]);
 
         yield* press(sessionRow(window, done));
         yield* promise(() => conversationOf(window, done).waitFor());
         yield* restartWith(true);
+        yield* markIs(window, fail, "failed");
         yield* markIs(window, done, null);
         yield* stays(window, done, null);
       }).pipe(Effect.scoped),

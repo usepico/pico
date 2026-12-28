@@ -82,6 +82,20 @@ export const rows = (link: Link) =>
     Stream.repeat(Schedule.spaced("1 second")),
   );
 
+const listedSecrets = (link: Link) =>
+  link.call(settings.secrets, {}).pipe(
+    Effect.map((rows) => SettingsMessage.SecretsListed({ rows })),
+    Effect.catch((failed) =>
+      Effect.succeed(SettingsMessage.SecretsListFailed({ text: textOf(failed) })),
+    ),
+  );
+
+// The secrets, asked for one after another and 5 seconds apart, so that a keychain that is slow to answer
+// holds one list at a time. They are apart from the settings, so that a keychain that does not answer does
+// not hold them back.
+export const secretRows = (link: Link) =>
+  Stream.fromEffect(listedSecrets(link)).pipe(Stream.repeat(Schedule.spaced("5 seconds")));
+
 // What another tab of this window did to the unsaved changes or the restart.
 export const kept = Stream.fromEventListener(globalThis, changedEvent).pipe(
   Stream.map(() => SharedMessage.Kept()),
@@ -113,6 +127,30 @@ export const commandsOver = (link: Link) => ({
         const rows = yield* Effect.option(link.call(settings.list, {}));
         return SettingsMessage.SavedSettings({ rows: Option.getOrNull(rows) });
       }).pipe(Effect.catch((failed) => Effect.succeed(failedSave(failed)))),
+  ),
+  SaveSecret: Command.make(
+    "pico/settings-ui/SaveSecret",
+    { args: { key: Schema.String, value: Schema.NullOr(Schema.String), version: Schema.Int } },
+    ({ key, value, version }) =>
+      Effect.gen(function* () {
+        yield* link.call(settings["save-secret"], { key, value });
+        const rows = yield* Effect.option(link.call(settings.secrets, {}));
+        return SettingsMessage.SavedSecret({ key, version, rows: Option.getOrNull(rows) });
+      }).pipe(
+        Effect.catch((failed) =>
+          Effect.succeed(
+            SettingsMessage.FailedSecret({
+              key,
+              text:
+                failed._tag === "Offline"
+                  ? "pico is not connected."
+                  : failed.mayHaveRun === true
+                    ? "pico did not answer, so the change may still have been saved."
+                    : failed.message,
+            }),
+          ),
+        ),
+      ),
   ),
   SavePlugins: Command.make(
     "pico/settings-ui/SavePlugins",

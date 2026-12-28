@@ -1,0 +1,184 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { open, picoDouble, secret, setting, settled, wait } from "../test/settings-ui.ts";
+
+const token = secret("me/linear", "token", "Linear API key");
+const days = setting("me/linear", "days", "Days", Schema.Int, 90);
+const typed = "lin_test_4711";
+
+const mount = (pico: ReturnType<typeof picoDouble>) =>
+  Effect.gen(function* () {
+    const page = yield* open(pico.layer);
+    yield* wait("1 second");
+    return page;
+  });
+
+const withToken = (rest: Parameters<typeof secret>[3] = {}) => {
+  const pico = picoDouble([days]);
+  pico.state.secrets = [secret("me/linear", "token", "Linear API key", rest)];
+  return pico;
+};
+
+describe("a secret on the Settings page", () => {
+  beforeEach(() => {
+    globalThis.sessionStorage.clear();
+    globalThis.localStorage.clear();
+  });
+
+  it.effect(
+    "goes from not set to editing to set, and applies at once without counting as a change",
+    () =>
+      Effect.gen(function* () {
+        const pico = withToken();
+        const page = yield* mount(pico);
+        const row = () => page.one(`[data-setting="${token.key}"]`);
+        expect(row()?.textContent).toContain("Not set");
+        expect(page.field(`secret:${token.key}:remove`)).toBeUndefined();
+        yield* page.click(page.field(`secret:${token.key}:open`));
+        const input = page.field(`secret:${token.key}`) as HTMLInputElement;
+        expect(input.getAttribute("type")).toBe("password");
+        expect(input.getAttribute("autocomplete")).toBe("new-password");
+        expect(page.field(`secret:${token.key}:save`)?.hasAttribute("disabled")).toBe(true);
+        yield* page.type(input, typed);
+        expect(page.field(`secret:${token.key}:save`)?.hasAttribute("disabled")).toBe(false);
+        yield* page.type(page.field(days.key), "30");
+        expect(page.bar()).toContain("1 unsaved change");
+        yield* page.click(page.field("bar:review"));
+        expect(page.texts('[aria-label="Unsaved changes"] li')).toHaveLength(1);
+        expect(pico.state.secretSaves).toStrictEqual([]);
+        yield* page.click(page.field(`secret:${token.key}:save`));
+        expect(pico.state.secretSaves).toStrictEqual([{ key: token.key, value: typed }]);
+        expect(row()?.textContent).toContain("Set");
+        expect(row()?.textContent).not.toContain("Not set");
+        expect(page.field(`secret:${token.key}`)).toBeUndefined();
+        expect(page.field(`secret:${token.key}:open`)?.textContent).toBe("Replace");
+        expect(pico.state.saves).toStrictEqual([]);
+        expect(page.bar()).toContain("1 unsaved change");
+        for (const store of [globalThis.sessionStorage, globalThis.localStorage])
+          for (let at = 0; at < store.length; at++)
+            expect(store.getItem(store.key(at) ?? "")).not.toContain(typed);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is replaced and removed from its own buttons, with the new text the only thing sent",
+    () =>
+      Effect.gen(function* () {
+        const pico = withToken({ isSet: true });
+        const page = yield* mount(pico);
+        expect(page.field(`secret:${token.key}:open`)?.textContent).toBe("Replace");
+        yield* page.click(page.field(`secret:${token.key}:open`));
+        yield* page.type(page.field(`secret:${token.key}`), "lin_test_4712");
+        yield* page.click(page.field(`secret:${token.key}:save`));
+        yield* page.click(page.field(`secret:${token.key}:remove`));
+        expect(pico.state.secretSaves).toStrictEqual([
+          { key: token.key, value: "lin_test_4712" },
+          { key: token.key, value: null },
+        ]);
+        expect(page.one(`[data-setting="${token.key}"]`)?.textContent).toContain("Not set");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "saves on Enter, cancels on Escape, and shows an empty field when opened again or after a reload",
+    () =>
+      Effect.gen(function* () {
+        const pico = withToken();
+        const page = yield* mount(pico);
+        yield* page.click(page.field(`secret:${token.key}:open`));
+        yield* page.type(page.field(`secret:${token.key}`), typed);
+        yield* page.press(page.field(`secret:${token.key}`), { key: "Escape" });
+        expect(page.field(`secret:${token.key}`)).toBeUndefined();
+        expect(pico.state.secretSaves).toStrictEqual([]);
+        yield* page.click(page.field(`secret:${token.key}:open`));
+        expect((page.field(`secret:${token.key}`) as HTMLInputElement).value).toBe("");
+        yield* page.type(page.field(`secret:${token.key}`), typed);
+        const reloaded = yield* mount(pico);
+        expect(reloaded.field(`secret:${token.key}`)).toBeUndefined();
+        yield* page.press(page.field(`secret:${token.key}`), { key: "Enter" });
+        expect(pico.state.secretSaves).toStrictEqual([{ key: token.key, value: typed }]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps the earlier state, the reason and the typed text when a save fails", () =>
+    Effect.gen(function* () {
+      const pico = withToken();
+      pico.state.secretSaveAnswer = () =>
+        Effect.fail({ _tag: "Failed", message: "the keychain refused the change: locked" });
+      const page = yield* mount(pico);
+      yield* page.click(page.field(`secret:${token.key}:open`));
+      yield* page.type(page.field(`secret:${token.key}`), typed);
+      yield* page.click(page.field(`secret:${token.key}:save`));
+      const row = page.one(`[data-setting="${token.key}"]`);
+      expect(row?.textContent).toContain("the keychain refused the change: locked");
+      expect((page.field(`secret:${token.key}`) as HTMLInputElement).value).toBe(typed);
+      pico.state.secretSaveAnswer = () => Effect.succeed({});
+      yield* page.click(page.field(`secret:${token.key}:save`));
+      expect(page.one(`[data-setting="${token.key}"]`)?.textContent).toContain("Set");
+      expect(pico.state.secretSaves).toHaveLength(2);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps text typed while a save is in flight, and writes nothing back after a cancel",
+    () =>
+      Effect.gen(function* () {
+        const pico = withToken();
+        const answer = yield* Deferred.make<void>();
+        pico.state.secretSaveAnswer = () => Effect.as(Deferred.await(answer), {});
+        const page = yield* mount(pico);
+        yield* page.click(page.field(`secret:${token.key}:open`));
+        yield* page.type(page.field(`secret:${token.key}`), typed);
+        yield* page.click(page.field(`secret:${token.key}:save`));
+        yield* page.type(page.field(`secret:${token.key}`), "lin_test_newer");
+        yield* Deferred.succeed(answer, undefined);
+        yield* settled();
+        expect((page.field(`secret:${token.key}`) as HTMLInputElement).value).toBe(
+          "lin_test_newer",
+        );
+        yield* page.click(page.field(`secret:${token.key}:cancel`));
+        expect(page.field(`secret:${token.key}`)).toBeUndefined();
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "shows an error on its row instead of not set, while the settings still show and save",
+    () =>
+      Effect.gen(function* () {
+        const pico = withToken({ isSet: null, error: "the keychain could not be read: locked" });
+        const page = yield* mount(pico);
+        const row = page.one(`[data-setting="${token.key}"]`);
+        expect(row?.textContent).toContain("the keychain could not be read: locked");
+        expect(row?.textContent).not.toContain("Not set");
+        yield* page.type(page.field(days.key), "30");
+        yield* page.click(page.field("bar:main"));
+        expect(pico.state.saves).toStrictEqual([{ set: { [days.key]: 30 }, reset: [] }]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps the settings when the secrets cannot be listed at all", () =>
+    Effect.gen(function* () {
+      const pico = withToken();
+      pico.state.secretsAnswer = () => Effect.fail({ _tag: "Failed", message: "no keychain" });
+      const page = yield* mount(pico);
+      expect(page.text()).toContain("The secrets could not be listed: no keychain");
+      expect(page.field(days.key)).toBeDefined();
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("is found by a search, and a plugin that has only secrets has its own section", () =>
+    Effect.gen(function* () {
+      const pico = picoDouble([days]);
+      pico.state.secrets = [secret("me/other", "key", "Other key")];
+      const page = yield* mount(pico);
+      expect(page.texts("h2")).toStrictEqual(["me/linear", "me/other"]);
+      yield* page.type(page.field("find"), "other key");
+      expect(page.texts("h2")).toStrictEqual(["me/other"]);
+      yield* page.type(page.field("find"), "nothing like it");
+      expect(page.text()).toContain("No setting matches");
+    }).pipe(Effect.scoped),
+  );
+});

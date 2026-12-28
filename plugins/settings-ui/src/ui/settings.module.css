@@ -734,3 +734,49 @@ textarea.input {
     animation: none !important;
   }
 }
+
+/* Secrets: a row with its own buttons, apart from the drafts and the bar. */
+.secretSide {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: end;
+}
+
+.secretState {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.secretState[data-secret-state="set"] {
+  color: var(--foreground);
+}
+
+.secretField {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.secretField > .input {
+  flex: 1;
+  width: auto;
+  min-width: 150px;
+}
+
+.secretSave {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.secretSave:disabled {
+  opacity: 0.45;
+}

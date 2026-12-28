@@ -4,7 +4,8 @@ import { icon } from "./icons.ts";
 import { type Asks, type H, SettingsMessage, type SettingsModel } from "./state.ts";
 import { undo } from "./bar-view.ts";
 import { equal, read } from "./model/draft.ts";
-import { sectionsOf, showValue, searchTextOf } from "./model/rows.ts";
+import { showValue, searchTextOf } from "./model/rows.ts";
+import { type SecretRow, secretSearchText } from "./model/secrets.ts";
 import { matches } from "./model/search.ts";
 import type { SettingsShown } from "./shown.ts";
 import styles from "./settings.module.css";
@@ -105,24 +106,143 @@ const row = (h: Mine, model: SettingsModel, entry: Entry) => {
     );
 };
 
+const secretRow = (h: Mine, model: SettingsModel, row: SecretRow) => {
+  const { key, title } = row;
+  const edit = model.secretEdits[key];
+  const ids = idsOf(model.id, key);
+  const typing = edit?.typing === true;
+  const busy = edit?.busy === true;
+  const message = edit?.error ?? row.error;
+  const set = row.isSet === true;
+  const field = (name: string) => `secret:${key}${name}`;
+  return h.div
+    .key(key)
+    .attrs({ "data-setting": key, "data-secret": "" })
+    .class(styles.set, typing && styles.wide)
+    .children(
+      h.div.children(
+        h.div
+          .class(styles.name)
+          .children(h.span.class(styles.label).attr("id", ids.label).children(title)),
+        h.div
+          .class(styles.note, message !== null && styles.over)
+          .children(
+            h.p.class(styles.hint).attr("id", ids.hint).children(row.description),
+            message !== null &&
+              h.p.class(styles.err).attrs({ id: ids.error, role: "alert" }).children(message),
+          ),
+      ),
+      typing
+        ? h.div.class(styles.secretField).children(
+            h.input
+              .class(styles.input)
+              .attrs({
+                id: ids.control,
+                type: "password",
+                autocomplete: "new-password",
+                autocapitalize: "off",
+                autocorrect: "off",
+                spellcheck: "false",
+                "aria-labelledby": ids.label,
+                "aria-describedby": message === null ? ids.hint : `${ids.hint} ${ids.error}`,
+                "aria-invalid": edit?.error == null ? "false" : "true",
+                "data-field": field(""),
+                "data-lpignore": "true",
+                "data-1p-ignore": "",
+                "data-bwignore": "true",
+                "data-form-type": "other",
+              })
+              .value(edit?.text ?? "")
+              .on("input", ({ value }) => SettingsMessage.TypedSecret({ key, text: value }))
+              .on("keydown", ({ key: pressed, composing }) =>
+                composing
+                  ? undefined
+                  : pressed === "Enter"
+                    ? SettingsMessage.PressedSaveSecret({ key })
+                    : pressed === "Escape"
+                      ? SettingsMessage.CancelledSecret({ key })
+                      : undefined,
+              ),
+            h.button
+              .class(styles.text)
+              .attrs({
+                type: "button",
+                "aria-label": `Cancel ${title}`,
+                "data-field": field(":cancel"),
+              })
+              .on("click", SettingsMessage.CancelledSecret({ key }))
+              .children("Cancel"),
+            h.button
+              .class(styles.secretSave)
+              .attrs({
+                type: "button",
+                "aria-label": `Save ${title}`,
+                "data-field": field(":save"),
+                disabled: busy || edit?.text === "" ? "" : undefined,
+              })
+              .on("click", SettingsMessage.PressedSaveSecret({ key }))
+              .children("Save"),
+          )
+        : h.div.class(styles.secretSide).children(
+            h.span
+              .class(styles.secretState)
+              .attr("data-secret-state", row.isSet === null ? "unknown" : set ? "set" : "not-set")
+              .children(row.isSet === null ? "Unknown" : set ? "Set" : "Not set"),
+            h.button
+              .class(styles.text)
+              .attrs({
+                type: "button",
+                "aria-label": `${set ? "Replace" : "Set"} ${title}`,
+                "data-field": field(":open"),
+                disabled: busy ? "" : undefined,
+              })
+              .on("click", SettingsMessage.OpenedSecret({ key }))
+              .children(set ? "Replace" : "Set"),
+            set &&
+              h.button
+                .class(styles.text)
+                .attrs({
+                  type: "button",
+                  "aria-label": `Remove ${title}`,
+                  "data-field": field(":remove"),
+                  disabled: busy ? "" : undefined,
+                })
+                .on("click", SettingsMessage.PressedRemoveSecret({ key }))
+                .children("Remove"),
+          ),
+    );
+};
+
 export const settingsPane = (h: Mine, model: SettingsModel, shown: SettingsShown) => {
   const find = model.find;
   const rows = model.rows;
+  const secrets = model.secrets;
+  const secretRows = secrets._tag === "Listed" ? secrets.rows : [];
   const visible = shown.entries.filter(({ row: setting }) => matches(find, searchTextOf(setting)));
-  const sections = sectionsOf(visible.map((entry) => entry.row));
+  const visibleSecrets = secretRows.filter((secret) => matches(find, secretSearchText(secret)));
+  const owners = [
+    ...new Set([...visible.map((entry) => entry.row.owner), ...visibleSecrets.map((s) => s.owner)]),
+  ].toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const byKey = new Map(shown.entries.map((entry) => [entry.row.key, entry]));
+  const anything = shown.entries.length + secretRows.length > 0;
   return h.div.class(styles.pane).children(
     findBox(h, SettingsMessage, find, "Find a setting"),
     rows._tag === "Loading" && h.p.class(styles.muted).children("Loading the settings…"),
     rows._tag === "Failed" && h.p.class(styles.alert).attr("role", "alert").children(rows.text),
+    secrets._tag === "Failed" &&
+      h.p
+        .class(styles.alert)
+        .attr("role", "alert")
+        .children(`The secrets could not be listed: ${secrets.text}`),
     rows._tag === "Listed" &&
-      shown.entries.length === 0 &&
+      secrets._tag !== "Loading" &&
+      !anything &&
       h.p.class(styles.muted).children("No plugin has a setting."),
     rows._tag === "Listed" &&
-      shown.entries.length > 0 &&
-      visible.length === 0 &&
+      anything &&
+      visible.length + visibleSecrets.length === 0 &&
       nothingFound(h, SettingsMessage, "setting", find),
-    sections.map(({ owner, rows: inSection }) =>
+    owners.map((owner) =>
       h.section
         .key(owner)
         .class(styles.section)
@@ -133,10 +253,15 @@ export const settingsPane = (h: Mine, model: SettingsModel, shown: SettingsShown
             .attr("id", `${model.id}:section:${owner}`)
             .children(owner),
           h.div.children(
-            inSection.map((each) => {
-              const entry = byKey.get(each.key);
-              return entry === undefined ? false : row(h, model, entry);
-            }),
+            visible
+              .filter((entry) => entry.row.owner === owner)
+              .map((each) => {
+                const entry = byKey.get(each.row.key);
+                return entry === undefined ? false : row(h, model, entry);
+              }),
+            visibleSecrets
+              .filter((secret) => secret.owner === owner)
+              .map((secret) => secretRow(h, model, secret)),
           ),
         ),
     ),

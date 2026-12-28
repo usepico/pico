@@ -60,6 +60,30 @@ export const setting = (
   ...rest,
 });
 
+export interface Secret {
+  readonly owner: string;
+  readonly key: string;
+  readonly title: string;
+  readonly description: string;
+  readonly isSet: boolean | null;
+  readonly error: string | null;
+}
+
+export const secret = (
+  owner: string,
+  key: string,
+  title: string,
+  rest: Partial<Secret> = {},
+): Secret => ({
+  owner,
+  key: `${owner}/${key}`,
+  title,
+  description: `Lets ${owner} use ${title}.`,
+  isSet: false,
+  error: null,
+  ...rest,
+});
+
 export interface Plugin {
   readonly package: string;
   readonly name: string | null;
@@ -107,6 +131,13 @@ export const picoDouble = (
     restarts: 0,
     calls: new Map<string, number>(),
     unreadable: null as string | null,
+    secrets: [] as Array<Secret>,
+    secretSaves: new Array<{ key: string; value: string | null }>(),
+    // What save-secret answers: the default stores it.
+    secretSaveAnswer: (): Effect.Effect<unknown, DaemonFailed> => Effect.succeed({}),
+    secretsAnswer: undefined as
+      | undefined
+      | (() => Effect.Effect<ReadonlyArray<Secret>, DaemonFailed>),
     // How long the plugins' hook handlers take to be known to the page, so that the rows are listed first.
     controlsDelay: null as Duration.Input | null,
     // What save answers: the default saves what it is given.
@@ -172,6 +203,21 @@ export const picoDouble = (
               return state.listAnswer === undefined
                 ? Effect.succeed(state.settings)
                 : state.listAnswer();
+            case "pico/settings/secrets":
+              return state.secretsAnswer === undefined
+                ? Effect.succeed(state.secrets)
+                : state.secretsAnswer();
+            case "pico/settings/save-secret": {
+              const given = input as unknown as { key: string; value: string | null };
+              state.secretSaves.push(given);
+              return Effect.tap(state.secretSaveAnswer(), () =>
+                Effect.sync(() => {
+                  state.secrets = state.secrets.map((each) =>
+                    each.key === given.key ? { ...each, isSet: given.value !== null } : each,
+                  );
+                }),
+              );
+            }
             case "pico/settings/save": {
               const given = input as unknown as {
                 set: Record<string, Schema.Json>;

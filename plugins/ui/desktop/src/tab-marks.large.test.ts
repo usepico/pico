@@ -1,9 +1,8 @@
 import { expect, layer } from "@effect/vitest";
-import { inflateSync } from "node:zlib";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
-import { BuiltApp, envWith, openApp } from "../test/electron.ts";
+import { BuiltApp, envWith, openApp, pixelOf, shownOnLinux } from "../test/electron.ts";
 import {
   openFromMenu,
   panel,
@@ -14,17 +13,6 @@ import {
   tabIn,
 } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
-
-const pixel = (png: Buffer) => {
-  const parts: Buffer[] = [];
-  for (let at = 8; at < png.length;) {
-    const size = png.readUInt32BE(at);
-    if (png.toString("latin1", at + 4, at + 8) === "IDAT")
-      parts.push(png.subarray(at + 8, at + 8 + size));
-    at += 12 + size;
-  }
-  return [...inflateSync(Buffer.concat(parts)).subarray(1, 4)];
-};
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
@@ -282,6 +270,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           args: ["--home", home.home],
           env: envWith(yield* tempDir),
         });
+        yield* shownOnLinux(window);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openFromMenu(window, 0, "Settings");
@@ -303,9 +292,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           }),
         );
         const shot = yield* promise(() =>
-          page.screenshot({ clip: { x: at.x, y: at.y, width: 1, height: 1 } }),
+          page.screenshot({ clip: { x: at.x, y: at.y, width: 1, height: 1 }, scale: "css" }),
         );
-        const [r, g, b] = pixel(shot);
+        const [r, g, b] = pixelOf(shot);
         expect(`rgb(${r}, ${g}, ${b})`).toBe(text);
       }).pipe(Effect.scoped),
     180_000,

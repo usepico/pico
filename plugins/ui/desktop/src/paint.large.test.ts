@@ -1,23 +1,11 @@
 import { expect, layer } from "@effect/vitest";
-import { inflateSync } from "node:zlib";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { picoHome } from "@usepico/ui-page/testing";
-import { BuiltApp, shownOnLinux } from "../test/electron.ts";
+import { BuiltApp, pixelOf, shownOnLinux } from "../test/electron.ts";
 import { boxOf, launch, newSpace, panel, panels, promise, settled } from "../test/layout-window.ts";
 import { Fixtures, startPico } from "../test/plugins.ts";
-
-// A one-pixel PNG has one scanline, whose first pixel no filter changes, so the pixel is the three bytes after the filter byte.
-const pixelOf = (png: Buffer) => {
-  const parts: Array<Buffer> = [];
-  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
-    if (png.toString("latin1", at + 4, at + 8) === "IDAT") {
-      parts.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
-    }
-  }
-  return [...inflateSync(Buffer.concat(parts)).subarray(1, 4)];
-};
 
 layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
   excludeTestServices: true,

@@ -4,6 +4,7 @@
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import type * as Scope from "effect/Scope";
 import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
@@ -178,8 +179,16 @@ export const idle = settled(() => false).pipe(Effect.asVoid);
 
 const textOf = (element: DomElement | null) => element?.textContent ?? null;
 
-// A window that shows the session's picker, until the scope closes.
-export const show = (pico: Effect.Success<typeof picoDouble>, session = s1) =>
+// A window around what mount puts in the element: the layers every Feature of pico/models-ui needs, the
+// element in the document, and the helpers that read and drive the menu a trigger opens.
+export const frame = <Features, Props>(
+  pico: Effect.Success<typeof picoDouble>,
+  features: Layer.Layer<Features, never, never>,
+  mount: (
+    element: DomElement,
+    context: Context.Context<Features>,
+  ) => Effect.Effect<{ readonly setProps: (props: Props) => void }, never, Scope.Scope>,
+) =>
   Effect.gen(function* () {
     const services = Layer.mergeAll(
       Query.layer().pipe(
@@ -196,15 +205,11 @@ export const show = (pico: Effect.Success<typeof picoDouble>, session = s1) =>
       Layout.toLayer(() => Effect.void),
       Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
     );
-    const context = yield* Layer.build(
-      modelsUi.features.pipe(Layer.provide(services)) as Layer.Layer<ModelPicker>,
-    );
+    const context = yield* Layer.build(features.pipe(Layer.provide(services)));
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
-    const root = yield* BrowserHost.mountEffect(Root, { session }, element as never, {
-      head: false,
-    }).pipe(Effect.provideContext(context));
+    const root = yield* mount(element, context);
     const find = (selector: string) => {
       const found = element.querySelector<DomHtmlElement>(selector);
       if (found === null) throw new Error(`nothing matches ${selector}`);
@@ -221,23 +226,16 @@ export const show = (pico: Effect.Success<typeof picoDouble>, session = s1) =>
     };
     yield* idle;
     return {
+      root,
       element,
       find,
       row,
-      // The chip's visible text: the model's name, then its effort after a dot.
+      // The trigger's visible text: the model's name, then its effort after a dot.
       chip: () =>
         [...(chip()?.querySelector("span")?.childNodes ?? [])]
           .map((node) => node.textContent)
           .join(" · ") || null,
       isOpen: () => popup() !== null,
-      problem: () => textOf(element.querySelector('[role="alert"]')),
-      // Closes the picker's panel and opens the one of the given session, if any.
-      goTo: (next: SessionId | null) =>
-        Effect.andThen(
-          Effect.sync(() => root.setProps({ session: next })),
-          idle,
-        ),
-      submitted: () => find("form").getAttribute("data-submitted"),
       // Each line of the list, the active row marked with > and the session's model with *.
       lines: () =>
         [...element.querySelectorAll('[role="listbox"] p, [role="option"]')].map((line) =>
@@ -311,5 +309,29 @@ export const show = (pico: Effect.Success<typeof picoDouble>, session = s1) =>
         const { activeElement } = dom.document;
         return activeElement?.getAttribute("aria-label") ?? activeElement?.tagName;
       },
+    };
+  });
+
+// A window that shows the session's picker, until the scope closes.
+export const show = (pico: Effect.Success<typeof picoDouble>, session = s1) =>
+  Effect.gen(function* () {
+    const window = yield* frame(
+      pico,
+      modelsUi.features as Layer.Layer<ModelPicker, never, never>,
+      (element, context) =>
+        BrowserHost.mountEffect(Root, { session }, element as never, { head: false }).pipe(
+          Effect.provideContext(context),
+        ),
+    );
+    return {
+      ...window,
+      problem: () => textOf(window.element.querySelector('[role="alert"]')),
+      // Closes the picker's panel and opens the one of the given session, if any.
+      goTo: (next: SessionId | null) =>
+        Effect.andThen(
+          Effect.sync(() => window.root.setProps({ session: next })),
+          idle,
+        ),
+      submitted: () => window.find("form").getAttribute("data-submitted"),
     };
   });

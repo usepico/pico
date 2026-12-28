@@ -13,6 +13,7 @@
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
     "@usepico/models": "workspace:*",
+    "@usepico/settings-ui": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ui": "workspace:*",
     "effect": "catalog:"

@@ -19,15 +19,16 @@ interface List {
 
 const byId = (id: string) => `[id=${JSON.stringify(id)}]`;
 
-// Stands 8 px above the chip, level with its left edge, and asks to close on Escape, on a press
-// outside and when focus leaves.
+// Stands 8 px above the anchor, or below it where side is bottom, level with its left edge, and asks to
+// close on Escape, on a press outside and when focus leaves. Above, it keeps its side and shifts to stay
+// in the window; below, it flips above the anchor when there is more room there.
 export const PlaceAndDismiss = Mount.makeStream(
   "pico/models-ui/PlaceAndDismiss",
-  { args: { chip: Schema.String } },
-  (node: Parameters<typeof Dismissal.trackDismissal>[0], { chip }) =>
+  { args: { anchor: Schema.String, side: Schema.Literals(["top", "bottom"]) } },
+  (node: Parameters<typeof Dismissal.trackDismissal>[0], { anchor, side }) =>
     Stream.merge(
       Dismissal.trackDismissal(node, {
-        insideSelector: byId(chip),
+        insideSelector: byId(anchor),
         reasons: ["escape-key", "outside-press", "focus-out"],
       }),
       Stream.drain(
@@ -38,9 +39,13 @@ export const PlaceAndDismiss = Mount.makeStream(
               align: "start",
               sideOffset: 8,
               positionMethod: "fixed",
-              collisionAvoidance: { side: "shift", align: "shift", fallbackAxisSide: "none" },
+              collisionAvoidance: {
+                side: side === "top" ? "shift" : "flip",
+                align: "shift",
+                fallbackAxisSide: "none",
+              },
             },
-            { side: "top", anchorSelector: byId(chip) },
+            { side, anchorSelector: byId(anchor) },
           ),
           Stream.never,
         ),

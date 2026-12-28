@@ -1,6 +1,19 @@
 import type { ModelRef } from "@usepico/models/api";
 import { type ListedModel, type ModelId, sameModel } from "../ready-models.ts";
 
+// The empty choice of a menu whose value may be null stands in the list as a model with no provider and
+// no id, which no real model has, so that rows, search and the active row treat it as any other.
+export const noneId: ModelId = { provider: "", model: "" };
+
+export const noneRow = (name: string): ListedModel => ({
+  ...noneId,
+  name,
+  contextWindow: null,
+  efforts: [],
+});
+
+export const isNone = (id: ModelId) => sameModel(id, noneId);
+
 export const matching = (models: ReadonlyArray<ListedModel>, query: string) => {
   const words = query.toLowerCase().split(/\s+/u);
   return models.filter(({ name, model }) => {

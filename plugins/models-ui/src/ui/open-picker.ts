@@ -5,7 +5,7 @@ import * as Dismissal from "effect/ui/kit/Dismissal";
 import * as UiSchema from "effect/ui/UiSchema";
 import { ModelRef } from "@usepico/models/api";
 import { type ListedModel, ModelId, type ReadyModels } from "../ready-models.ts";
-import { matching, optionAt } from "./choices.ts";
+import { matching, noneId, noneRow, optionAt } from "./choices.ts";
 import type { CurrentModel } from "./current-model.ts";
 
 // levels holds the efforts set with the arrow keys and not picked yet; moves counts what brings the
@@ -17,11 +17,11 @@ export const Open = Schema.Struct({
   asking: Schema.NullOr(ModelId),
   moves: Schema.Int,
 });
-type Open = typeof Open.Type;
+export type Open = typeof Open.Type;
 
 const Direction = Schema.Literals([1, -1]);
 
-export const Message = UiSchema.TaggedEnum({
+const menuMessages = {
   Toggled: {},
   Dismissed: { reason: Dismissal.Reason },
   Listed: {},
@@ -31,6 +31,12 @@ export const Message = UiSchema.TaggedEnum({
   Pointed: { model: ModelId },
   Chosen: { model: Schema.NullOr(ModelId) },
   Picked: { model: ModelRef },
+};
+
+export const MenuMessage = UiSchema.TaggedEnum(menuMessages);
+
+export const Message = UiSchema.TaggedEnum({
+  ...menuMessages,
   Switched: {},
   FailedSwitch: { reason: Schema.String },
 });
@@ -42,10 +48,17 @@ export type List = AsyncResult.AsyncResult<
   (typeof ReadyModels.error)["Type"]
 >;
 
-const pickerOf = (open: Open, current: ModelRef | null, list: List) => {
+// none is the name of the empty choice, which comes first, or null where the menu has none. The active row
+// starts at the current model, or at the empty choice while the value is empty.
+export const pickerOf = (open: Open, current: ModelRef | null, list: List, none: string | null) => {
   const models = Option.getOrElse(AsyncResult.value(list), () => []);
-  const options = matching(models, open.query);
-  return { models, options, active: optionAt(options, open.active, current) };
+  const options = matching(none === null ? models : [noneRow(none), ...models], open.query);
+  return {
+    models,
+    options,
+    none,
+    active: optionAt(options, open.active, current ?? (none === null ? null : noneId)),
+  };
 };
 
 type CurrentResult = AsyncResult.AsyncResult<typeof CurrentModel.success.Type>;
@@ -58,7 +71,7 @@ export const openPicker = ($: {
   const current = Option.getOrNull(AsyncResult.value($.queries.current));
   return open === null || current === null
     ? undefined
-    : { open, current: current.model, ...pickerOf(open, current.model, $.queries.models) };
+    : { open, current: current.model, ...pickerOf(open, current.model, $.queries.models, null) };
 };
 
 export type OpenPicker = NonNullable<ReturnType<typeof openPicker>>;

@@ -338,3 +338,8 @@
     min-height: 44px;
   }
 }
+
+/* A page that rings every focused element would box the search field, whose focus the field's underline shows. */
+.popup .search:focus-visible {
+  outline: 0;
+}

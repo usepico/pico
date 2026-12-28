@@ -51,6 +51,13 @@ const pickWithKeys = (page: Page, search: string) =>
     yield* promise(() => page.keyboard.press("Enter"));
   });
 
+// Presses a row at its name, left of the effort buttons that the active row draws under the pointer: a press
+// in the middle can land on the first of them and pick that effort at once.
+const pressRow = (row: Locator) => promise(() => row.click({ position: { x: 24, y: 18 } }));
+
+const askedForEffort = (menu: Locator) =>
+  promise(() => menu.getByText("Pick an effort for").waitFor());
+
 const closedText = (page: Page, key = titleKey) =>
   promise(async () => (await trigger(page, key).innerText()).replace(/\s+/g, " ").trim());
 
@@ -400,14 +407,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const window = yield* openSettings(home);
         const { page } = window;
         yield* promise(() => trigger(page).click());
-        yield* promise(() =>
-          menuOf(page)
-            .getByRole("option", { name: /^Claude Opus 4.8/ })
-            .click(),
-        );
+        yield* pressRow(menuOf(page).getByRole("option", { name: /^Claude Opus 4.8/ }));
+        yield* askedForEffort(menuOf(page));
         yield* promise(() => page.keyboard.press("ArrowRight"));
         yield* promise(() => page.keyboard.press("Enter"));
         yield* promise(() => say(page).getByText("1 unsaved change").waitFor());
+        expect(yield* closedText(page)).toBe(opusClosed);
         yield* promise(() => trigger(page).click());
         yield* promise(() => menuOf(page).getByRole("option").first().waitFor());
         yield* daemon.stop;
@@ -419,6 +424,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(offline).toContain("Claude Opus 4.8");
         expect(offline).toContain("None");
         yield* promise(() => page.keyboard.press("Escape"));
+        expect(yield* closedText(page)).toBe(opusClosed);
         expect(yield* promise(() => say(page).innerText())).toContain("1 unsaved change");
       }).pipe(Effect.scoped),
     240_000,
@@ -436,22 +442,21 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const reviewer = "acme/settings-notes/reviewer";
         expect(yield* promise(() => trigger(page, reviewer).innerText())).toBe("None");
         yield* promise(() => trigger(page, reviewer).click());
-        yield* promise(() =>
-          menuOf(page, "Reviewer model")
-            .getByRole("option", { name: /^Claude Haiku 5.5/ })
-            .click(),
+        yield* pressRow(
+          menuOf(page, "Reviewer model").getByRole("option", { name: /^Claude Haiku 5.5/ }),
         );
+        yield* askedForEffort(menuOf(page, "Reviewer model"));
         yield* promise(() => page.keyboard.press("ArrowRight"));
         yield* promise(() => page.keyboard.press("Enter"));
         yield* promise(() => field(page, "acme/settings-notes/panel#add").click());
         const item = page.locator('[data-field^="acme/settings-notes/panel#"][role=group]').first();
         yield* promise(() => item.locator("button[aria-haspopup=dialog]").click());
-        yield* promise(() =>
+        yield* pressRow(
           page
             .getByRole("dialog")
-            .getByRole("option", { name: "Claude Sonnet 5, no effort chosen" })
-            .click(),
+            .getByRole("option", { name: "Claude Sonnet 5, no effort chosen" }),
         );
+        yield* askedForEffort(page.getByRole("dialog"));
         yield* promise(() => page.keyboard.press("ArrowRight"));
         yield* promise(() => page.keyboard.press("Enter"));
         yield* promise(() => field(page, "bar:main").click());

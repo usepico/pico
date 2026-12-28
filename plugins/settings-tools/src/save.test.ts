@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { calling, tuner, volume } from "../test/pico.ts";
+import { calling, dialToken, tuner, volume } from "../test/pico.ts";
 
 const nothing =
   "Nothing was saved: set and reset are both empty. Give a key and its value in set, or a key in reset.";
@@ -125,6 +125,21 @@ describe("settings_save", () => {
         },
       ]);
       expect(seen.volume).toBe(3);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("refuses a secret's key with the way to set it, and saves nothing with it", () =>
+    Effect.gen(function* () {
+      const seen = yield* calling([
+        ["settings_save", { set: { [dialToken.key]: "dial_test_4711", [volume.key]: 3 } }],
+      ]);
+      expect(seen.answers).toStrictEqual([
+        {
+          failed: true,
+          text: `settings_save (pico/settings-tools/save) failed: Nothing was saved. The problem is:\n- ${dialToken.key}: ${dialToken.key} is a secret, not a setting. The person sets it on the Settings page`,
+        },
+      ]);
+      expect(seen.volume).toBe(5);
     }).pipe(Effect.scoped),
   );
 });

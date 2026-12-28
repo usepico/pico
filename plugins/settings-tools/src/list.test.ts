@@ -1,6 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { calling, tuner, volume } from "../test/pico.ts";
+import { Actions } from "@usepico/kernel-api";
+import { SettingsApi } from "@usepico/settings/api";
+import { fakeKeychain } from "@usepico/settings/testing";
+import { calling, dialToken, tuner, volume } from "../test/pico.ts";
 
 const rows = (text: string) =>
   text
@@ -19,6 +22,7 @@ describe("settings_list", () => {
         "acme/dial/groups",
         "acme/dial/tuner",
         "pico/pi/authFile",
+        "acme/dial/token",
       ]);
     }).pipe(Effect.scoped),
   );
@@ -45,6 +49,12 @@ describe("settings_list", () => {
           "Whether the dial has a tuner. Read once at start.",
           "value: false (the default)",
           'accepts: {"type":"boolean"}',
+        ],
+        [
+          "acme/dial/token: Dial API key (a secret)",
+          "Lets the dial call its service.",
+          "It is not set.",
+          "Only the person sets it, on the Settings page. The value is not shown here.",
         ],
       ]);
     }).pipe(Effect.scoped),
@@ -77,5 +87,33 @@ describe("settings_list", () => {
           "The saved value applies when pico restarts.",
         ]);
       }).pipe(Effect.scoped),
+  );
+
+  const secret = (text: string) => text.split("\n\n").find((row) => row.startsWith(dialToken.key));
+
+  it.effect("says whether a secret is set and never shows its value", () =>
+    Effect.gen(function* () {
+      const typed = "dial_test_4711";
+      const seen = yield* calling([["settings_list", {}]], {
+        before: Actions.call(SettingsApi.actions["save-secret"], {
+          key: dialToken.key,
+          value: typed,
+        }),
+      });
+      expect(secret(seen.answers[0]?.text ?? "")?.split("\n")[2]).toBe("It is set.");
+      expect(seen.answers[0]?.text).not.toContain(typed);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("says why a secret cannot be read, and still lists the settings", () =>
+    Effect.gen(function* () {
+      const keychain = fakeKeychain();
+      keychain.failWith = "no secret service";
+      const seen = yield* calling([["settings_list", {}]], { keychain });
+      expect(secret(seen.answers[0]?.text ?? "")?.split("\n")[2]).toBe(
+        "Whether it is set could not be read: the keychain could not be read: no secret service",
+      );
+      expect(keys(seen.answers[0]?.text ?? "")).toContain("acme/dial/volume");
+    }).pipe(Effect.scoped),
   );
 });

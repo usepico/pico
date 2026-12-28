@@ -59,19 +59,20 @@ const lists = Lists.toLayer(
     const daemon = yield* Daemon;
     const shared = yield* Effect.context<Members>();
     return () => {
-      // The workspaces are the saved list of Members, which stays while pico is away and across a restart of
-      // the window, and fails only when there was none.
+      // The saved list of Members stays while pico is away and across a restart of the window. A failure of
+      // the workspaces fails the tree, though an earlier list is still held.
       const workspaces = Members.changes({}).pipe(
         Stream.provideContext(shared),
         Stream.flatMap((result) =>
-          Option.match(AsyncResult.value(result), {
-            onSome: (list) => Stream.succeed(list),
-            onNone: () =>
-              Option.match(AsyncResult.error(result), {
+          AsyncResult.isFailure(result)
+            ? Option.match(AsyncResult.error(result), {
                 onSome: (message) => Stream.fail(message),
                 onNone: () => Stream.empty,
+              })
+            : Option.match(AsyncResult.value(result), {
+                onSome: (list) => Stream.succeed(list),
+                onNone: () => Stream.empty,
               }),
-          }),
         ),
       );
       // pico/sessions forgets a child only when the child is deleted, so it stays a child.

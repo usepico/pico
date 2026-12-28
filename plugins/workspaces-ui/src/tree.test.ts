@@ -287,6 +287,30 @@ describe("the session tree while no plugin gives titles", () => {
   );
 
   it.effect(
+    "shows the tree as unloadable when the workspaces fail after a list, and goes on showing the list while pico is only away",
+    () =>
+      Effect.gen(function* () {
+        const { daemon } = yield* withoutTitles;
+        const element = yield* show(daemon.layer);
+        yield* settled(() => treeOf(element).length > 0);
+        yield* daemon.set.holdWorkspaces(true);
+        yield* settled(() => false, 50);
+        expect(element.querySelector('[role="alert"]')).toBeNull();
+        expect(treeOf(element)).toStrictEqual([["demo", "Session", "Session"]]);
+        yield* daemon.set.holdWorkspaces(false);
+        yield* daemon.set.workspacesFailure({
+          _tag: "Failed",
+          message: "interrupted",
+          mayHaveRun: true,
+        });
+        yield* settled(() => element.querySelector('[role="alert"]') !== null);
+        expect(element.querySelector('[role="alert"]')?.textContent).toBe(
+          "The sessions could not be loaded.",
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "returns to the titles at the next connection while the tree alone holds the query, and goes back to Session when they are missing again",
     () =>
       Effect.gen(function* () {

@@ -53,21 +53,18 @@ const inside = (bounds: Bounds, area: Bounds) =>
   bounds.x + bounds.width <= area.x + area.width &&
   bounds.y + bounds.height <= area.y + area.height;
 
-const KEYS = ["x", "y", "width", "height"] as const;
+const keys = ["x", "y", "width", "height"] as const;
 
 const near = (actual: Bounds, expected: Bounds) =>
-  KEYS.every((key) => Math.abs(actual[key] - expected[key]) <= 1);
+  keys.every((key) => Math.abs(actual[key] - expected[key]) <= 1);
 
-const within = (actual: Bounds, expected: Bounds) => {
-  for (const key of KEYS) expect(Math.abs(actual[key] - expected[key])).toBeLessThanOrEqual(1);
-};
+const within = (actual: Bounds, expected: Bounds) => expect(near(actual, expected)).toBe(true);
 
-// Electron saves 200 ms after a move or resize and does not flush that save when the window closes,
-// so a change made within 200 ms of the quit is lost; X11 also applies setBounds a moment late.
-const SAVE_DELAY_MS = 500;
+// On Linux, Electron loses a move or resize made within 200 ms before the close.
+const saveDelayMs = 500;
 
 const target: Bounds = { x: 80, y: 60, width: 1240, height: 700 };
-const first: Bounds = { x: 0, y: 0, width: 1024, height: 680 };
+const firstStart: Bounds = { x: 0, y: 0, width: 1024, height: 680 };
 
 const savedOn = (area: Bounds) => ({
   workAreaLeft: area.x,
@@ -84,7 +81,7 @@ const movedTo = (window: Window, bounds: Bounds) =>
   Effect.gen(function* () {
     yield* setBounds(window, bounds);
     const has = yield* settled(boundsOf(window), (now) => near(now, bounds));
-    yield* Effect.sleep(`${SAVE_DELAY_MS} millis`);
+    yield* Effect.sleep(`${saveDelayMs} millis`);
     return has;
   });
 
@@ -113,7 +110,7 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
       () =>
         Effect.gen(function* () {
           const { bounds } = yield* reopened(yield* tempDir, yield* tempDir);
-          expect(sizeOf(bounds)).toStrictEqual(sizeOf(first));
+          expect(sizeOf(bounds)).toStrictEqual(sizeOf(firstStart));
         }),
       120_000,
     );
@@ -135,7 +132,7 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
       () =>
         Effect.gen(function* () {
           const [home, userData] = [yield* tempDir, yield* tempDir];
-          let before = first;
+          let before = firstStart;
           yield* Effect.scoped(
             Effect.gen(function* () {
               const window = yield* launch(home, userData);
@@ -191,7 +188,7 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
           );
           const cut = (yield* reopened(home, userData)).bounds;
           expect(inside(cut, area)).toBe(true);
-          within({ ...cut, ...sizeOf(cut) }, { ...cut, ...sizeOf(area) });
+          within(cut, { ...cut, ...sizeOf(area) });
         }),
       120_000,
     );
@@ -213,10 +210,14 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
           ];
           for (const damage of damages) {
             yield* promise(() => editSaved(userData, damage));
-            expect(sizeOf((yield* reopened(home, userData)).bounds)).toStrictEqual(sizeOf(first));
+            expect(sizeOf((yield* reopened(home, userData)).bounds)).toStrictEqual(
+              sizeOf(firstStart),
+            );
           }
           yield* promise(() => Bun.write(stateFile(userData), "{ not json"));
-          expect(sizeOf((yield* reopened(home, userData)).bounds)).toStrictEqual(sizeOf(first));
+          expect(sizeOf((yield* reopened(home, userData)).bounds)).toStrictEqual(
+            sizeOf(firstStart),
+          );
         }),
       120_000,
     );

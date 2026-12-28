@@ -92,7 +92,9 @@ export const rowsOf = (window: Window) =>
       .evaluateAll((groups) =>
         groups.map((group) => [
           group.getAttribute("aria-label"),
-          ...[...group.querySelectorAll("li > button:first-child")].map((row) => row.textContent),
+          ...[...group.querySelectorAll("li > div > button:first-child")].map(
+            (row) => row.textContent,
+          ),
         ]),
       ),
   );

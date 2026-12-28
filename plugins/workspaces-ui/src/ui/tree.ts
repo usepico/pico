@@ -459,9 +459,9 @@ export const Tree = Html.component({
                       h,
                       (target, opens) => {
                         // A row has its button to take the focus, and only a heading needs one of its own.
-                          const row = h.div
-                            .attr("id", triggerOf(target))
-                            .attr("tabindex", target._tag === "Workspace" ? "0" : "-1");
+                        const row = h.div
+                          .attr("id", triggerOf(target))
+                          .attr("tabindex", target._tag === "Workspace" ? "0" : "-1");
                         return parts.trigger(
                           opens === undefined
                             ? row

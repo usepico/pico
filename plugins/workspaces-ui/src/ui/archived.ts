@@ -13,10 +13,8 @@ export class Archived extends Query.StreamService<Archived>()("pico/workspaces-u
   error: Schema.String,
 }) {}
 
-const isSame = (a: typeof Ids.Type, b: typeof Ids.Type) =>
-  a.length === b.length && a.every((id, nth) => id === b[nth]);
-
-// The archived sessions, sorted so that a run's start or end, which changes no id, sends the tree nothing.
+// The archived sessions, sorted so that a run's start or end, or another order of the same sessions, sends the
+// tree nothing.
 // A subscription ends at its first failure, such as pico/loop being off, so after one the list of sessions,
 // which comes anew at each connection, asks again; until pico/loop answers, no session counts as archived.
 export const archivedIds = Archived.toLayer(
@@ -28,7 +26,6 @@ export const archivedIds = Archived.toLayer(
           .map((row) => row.session)
           .toSorted(),
       ),
-      Stream.changesWith(isSame),
     );
     const none = Stream.concat(Stream.succeed<typeof Ids.Type>([]), Stream.never);
     const ask = ids.pipe(Stream.catch(() => none));

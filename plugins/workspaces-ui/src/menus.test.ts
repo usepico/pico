@@ -1,8 +1,12 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Stream from "effect/Stream";
 import type { Element as DomElement, Window } from "happy-dom";
 import type { FolderDialog } from "@usepico/ui/client";
+import { Archived, archivedIds } from "./ui/archived.ts";
 import {
   click,
   daemonDouble,
@@ -236,6 +240,36 @@ describe("the menu of a session row", () => {
   );
 
   it.effect(
+    "says that pico did not answer when it does not tell within 3 seconds whether the session runs",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, element } = yield* withSessions();
+        yield* daemon.set.holdStates(true);
+        rightClick(element, rowOf(0));
+        yield* settled(() => menuLabels(element).length > 0);
+        pick(element, "Archive");
+        yield* settled(() => alert(element) !== undefined);
+        expect(alert(element)).toBe("Could not archive Title 0: pico did not answer");
+        expect(daemon.called.filter(({ name }) => name === "pico/loop/archive")).toStrictEqual([]);
+        expect(rows(element)).toStrictEqual(["Title 0", "Title 1"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("takes the notice away at the next click in the tree", () =>
+    Effect.gen(function* () {
+      const { daemon, element } = yield* withSessions();
+      rightClick(element, rowOf(0));
+      yield* settled(() => menuLabels(element).length > 0);
+      pick(element, "Archive");
+      yield* settled(() => status(element) === "Archived Title 0");
+      click(element, `${rowOf(1)} > button`);
+      yield* settled(() => status(element) === "");
+      expect(status(element)).toBe("");
+      expect(daemon.opened).toHaveLength(1);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "archives without asking once the run has ended, though the row still says Running",
     () =>
       Effect.gen(function* () {
@@ -277,30 +311,36 @@ describe("the menu of a session row", () => {
   );
 
   it.effect(
-    "draws nothing again when a run starts or ends and no session is archived or restored",
+    "sends the tree the archived sessions once for each change of them, not for a run's start or end",
     () =>
       Effect.gen(function* () {
-        const { daemon, element } = yield* withSessions();
-        let changes = 0;
-        const observer = new dom.MutationObserver(() => (changes += 1));
-        observer.observe(element as never, {
-          subtree: true,
-          childList: true,
-          characterData: true,
-          attributes: true,
-        });
+        const daemon = yield* daemonDouble;
         yield* daemon.set.states([
-          { session: s0, running: true, needsUser: false },
-          { session: s1, ...idle },
+          { session: s0, ...idle, archived: true },
+          { session: s1, ...idle, archived: true },
+        ]);
+        const seen: Array<ReadonlyArray<string>> = [];
+        yield* Archived.changes({}).pipe(
+          Stream.runForEach((result) =>
+            Effect.sync(() => {
+              const ids = AsyncResult.getOrElse(result, () => null);
+              if (ids !== null) seen.push(ids);
+            }),
+          ),
+          Effect.provide(Layer.provideMerge(archivedIds, daemon.services)),
+          Effect.forkScoped,
+        );
+        yield* settled(() => seen.length > 0);
+        yield* daemon.set.states([
+          { session: s0, running: true, needsUser: false, archived: true },
+          { session: s1, ...idle, archived: true },
+        ]);
+        yield* daemon.set.states([
+          { session: s1, ...idle, archived: true },
+          { session: s0, ...idle, archived: true },
         ]);
         yield* settled(() => false, 50);
-        yield* daemon.set.states([
-          { session: s0, ...idle },
-          { session: s1, running: false, needsUser: true },
-        ]);
-        yield* settled(() => false, 50);
-        observer.disconnect();
-        expect(changes).toBe(0);
+        expect(seen).toStrictEqual([[s0, s1]]);
       }).pipe(Effect.scoped),
   );
 });

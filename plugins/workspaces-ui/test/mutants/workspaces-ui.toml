@@ -80,8 +80,8 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens besi
 [[mutant]]
 id = "workspaces-ui: Enter with the Mod key also clicks the row"
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = '{ preventDefault: true },'
-replace = ''
+find = 'options: { preventDefault: true } as const,'
+replace = 'options: {} as const,'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens beside, once, at Enter pressed on a session with the key that a click takes for it, and leaves any other key press to the browser" }
 
 [[mutant]]
@@ -130,11 +130,13 @@ catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vite
 id = 'workspaces-ui: a hovered session row is not on a tint of the text color'
 file = 'plugins/workspaces-ui/src/ui/tree.module.css'
 find = '''
-.session:hover {
+.session:hover,
+[data-popup-open] > .session {
   background: var(--hover);
 '''
 replace = '''
-.session:hover {
+.session:hover,
+[data-popup-open] > .session {
   background: var(--accent);
 '''
 catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the canvas, a Panel, the user's message and the session tree" }
@@ -210,11 +212,11 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one r
 id = "workspaces-ui: a discarded draft leaves the focus nowhere"
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
 find = '''
-.run(
-            HtmlCommand.focus(Undo, () => Component.noop),
-          )'''
+            restored: null,
+          }).run(focusUndo)'''
 replace = '''
-'''
+            restored: null,
+          })'''
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is discarded by its button, whose Undo below the tree brings it back, each with the focus on what the user needs next, until the next click in the tree or until the draft is back" }
 
 [[mutant]]
@@ -231,8 +233,8 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is disca
 [[mutant]]
 id = "workspaces-ui: Undo stays after its draft came back another way"
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = '$.model.undo === null || sessions.includes($.model.undo)'
-replace = '$.model.undo === null || sessions !== undefined'
+find = 'notice?.undo?._tag !== "Draft" || sessions.includes(notice.undo.session)'
+replace = 'notice?.undo?._tag !== "Draft" || sessions !== undefined'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is discarded by its button, whose Undo below the tree brings it back, each with the focus on what the user needs next, until the next click in the tree or until the draft is back" }
 
 [[mutant]]
@@ -614,3 +616,207 @@ file = 'plugins/workspaces-ui/src/ui.ts'
 find = '.pipe(Stream.switchMap(() => ask))'
 replace = '.pipe(Stream.drop(1), Stream.switchMap(() => ask))'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'falls back and returns when pico restarts before the first list of sessions of the failed connection comes' }
+
+[[mutant]]
+id = 'workspaces-ui: the menu opens a session in the place of the one in use, not beside'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '{ session }, { where: "beside" }'
+replace = '{ session }, { where: "reuse" }'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "offers Open to the side, Copy ID and Archive at a right click, and opens beside, as Command+click does" }
+
+[[mutant]]
+id = 'workspaces-ui: a session menu has no Copy ID'
+file = 'plugins/workspaces-ui/src/ui/row-menu.ts'
+find = 'label: "Copy ID"'
+replace = 'label: "Copy"'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "offers Open to the side, Copy ID and Archive at a right click, and opens beside, as Command+click does" }
+
+[[mutant]]
+id = 'workspaces-ui: a draft menu offers Archive too'
+file = 'plugins/workspaces-ui/src/ui/row-menu.ts'
+find = 'return [[open]];'
+replace = 'return [[open, archive]];'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "offers only Open to the side, and the button that discards it stays" }
+
+[[mutant]]
+id = 'workspaces-ui: a workspace menu has no Change folder'
+file = 'plugins/workspaces-ui/src/ui/row-menu.ts'
+find = 'label: "Change folder…"'
+replace = 'label: "Change folders…"'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "offers Rename, Change folder… and Archive" }
+
+[[mutant]]
+id = 'workspaces-ui: Copy ID copies something other than the id'
+file = 'plugins/workspaces-ui/src/ui/menu-commands.ts'
+find = 'writeText(session)'
+replace = 'writeText("")'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "copies the id of the session and says so, or says why it could not" }
+
+[[mutant]]
+id = 'workspaces-ui: a failed copy is not told'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'noticed(failure(`Could not copy the session ID: ${why}`))'
+replace = 'noticed(said("Copied the session ID"))'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "copies the id of the session and says so, or says why it could not" }
+
+[[mutant]]
+id = 'workspaces-ui: the tree leaves archived sessions in'
+file = 'plugins/workspaces-ui/src/ui/archived.ts'
+find = '!hidden.has(id)'
+replace = 'hidden.has(id)'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "never shows an archived session, and lists the sessions while pico/loop is off" }
+
+[[mutant]]
+id = 'workspaces-ui: the tree hides the sessions that are not archived'
+file = 'plugins/workspaces-ui/src/ui/archived.ts'
+find = '.filter((row) => row.archived)'
+replace = '.filter((row) => !row.archived)'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "never shows an archived session, and lists the sessions while pico/loop is off" }
+
+[[mutant]]
+id = 'workspaces-ui: the archived sessions are not sorted, so a reordered list is a change'
+file = 'plugins/workspaces-ui/src/ui/archived.ts'
+find = '.toSorted(),'
+replace = '.slice(),'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "sends the tree the archived sessions once for each change of them, not for a run's start or end" }
+
+[[mutant]]
+id = 'workspaces-ui: a child that runs does not count'
+file = 'plugins/workspaces-ui/src/ui/menu-commands.ts'
+find = 'row.running && below.has(row.session)'
+replace = 'row.running && row.session === session'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "asks before it archives a session that runs, or has a child that runs, judging by the states at the press, and Cancel leaves it where it is" }
+
+[[mutant]]
+id = 'workspaces-ui: the check of a running session waits for ever for a pico that is not reachable'
+file = 'plugins/workspaces-ui/src/ui/menu-commands.ts'
+find = 'Effect.timeout("3 seconds")'
+replace = 'Effect.timeout("1 hour")'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "says that pico did not answer when it does not tell within 3 seconds whether the session runs" }
+
+[[mutant]]
+id = 'workspaces-ui: a session that runs is archived without asking'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '$.evolve({ confirming: { session, title } })'
+replace = '$.run(archiveSession(session, title))'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "asks before it archives a session that runs, or has a child that runs, judging by the states at the press, and Cancel leaves it where it is" }
+
+[[mutant]]
+id = 'workspaces-ui: Cancel leaves the question open'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'CancelledArchive: ($) => $.evolve({ confirming: null }),'
+replace = 'CancelledArchive: ($) => $.model,'
+catcher = { test = 'plugins/ui/desktop/src/session-menus.large.test.ts', harness = 'vitest-large', title = "open a session beside, copy its id, archive it with Undo, and ask before archiving one that runs" }
+
+[[mutant]]
+id = 'workspaces-ui: Archive and stop does not archive'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = ': $.evolve({ confirming: null }).run(archiveSession(confirming.session, confirming.title));'
+replace = ': $.evolve({ confirming: null });'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "asks before it archives a session that runs, or has a child that runs, judging by the states at the press, and Cancel leaves it where it is" }
+
+[[mutant]]
+id = 'workspaces-ui: an idle session is asked about too'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'onSuccess: (running) => TreeMessage.Checked({ session, title, running }),'
+replace = 'onSuccess: () => TreeMessage.Checked({ session, title, running: true }),'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "archives an idle session at once, which leaves the tree with Archived and Undo below it, and Undo brings the row back to its place" }
+
+[[mutant]]
+id = 'workspaces-ui: Archived has no Undo to take focus'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'notice.undo === null ? $.evolve({ notice }) : $.evolve({ notice }).run(focusUndo),'
+replace = '$.evolve({ notice }),'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "archives an idle session at once, which leaves the tree with Archived and Undo below it, and Undo brings the row back to its place" }
+
+[[mutant]]
+id = 'workspaces-ui: Undo of a session archives it again'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'SetArchived.make({ session: undo.session, archived: false })'
+replace = 'SetArchived.make({ session: undo.session, archived: true })'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "archives an idle session at once, which leaves the tree with Archived and Undo below it, and Undo brings the row back to its place" }
+
+[[mutant]]
+id = 'workspaces-ui: Undo of a workspace archives it again'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'SetWorkspaceArchived.make({ workspace: undo.workspace, archived: false })'
+replace = 'SetWorkspaceArchived.make({ workspace: undo.workspace, archived: true })'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "archives the workspace without asking, which takes its group out of the tree, and Undo brings the group and its sessions back" }
+
+[[mutant]]
+id = 'workspaces-ui: a failed Undo leaves no way to try again'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'noticed(failure(`Could not undo archiving ${label}: ${why}`, undo))'
+replace = 'noticed(failure(`Could not undo archiving ${label}: ${why}`))'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "keeps a way to try an Undo again when it fails" }
+
+[[mutant]]
+id = 'workspaces-ui: a session that no longer exists counts as archived'
+file = 'plugins/workspaces-ui/src/ui/menu-commands.ts'
+find = 'answer._tag === "NoSession"'
+replace = 'answer._tag === "Archived"'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "leaves the tree as it was and says so when the archive fails, or the session is gone" }
+
+[[mutant]]
+id = 'workspaces-ui: a workspace that no longer exists counts as archived'
+file = 'plugins/workspaces-ui/src/ui/menu-commands.ts'
+find = 'answer._tag === "WorkspaceNotFound"'
+replace = 'answer._tag === "Patched"'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "leaves the tree as it was and says so when the archive fails, or the workspace is gone" }
+
+[[mutant]]
+id = 'workspaces-ui: the notice stays at a click in the tree'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '''
+ClickedSession: ($, { session, where }) =>
+      $.evolve({ notice: null, restored: null })'''
+replace = '''
+ClickedSession: ($, { session, where }) =>
+      $.evolve({ restored: null })'''
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "takes the notice away at the next click in the tree" }
+
+[[mutant]]
+id = 'workspaces-ui: a workspace is archived without a notice'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '''
+onSuccess: () =>
+        noticed(undoable(`Archived ${name}`'''
+replace = '''
+onSuccess: () =>
+        noticed(said(`Archived ${name}`'''
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "archives the workspace without asking, which takes its group out of the tree, and Undo brings the group and its sessions back" }
+
+[[mutant]]
+id = 'workspaces-ui: an empty name is saved'
+file = 'plugins/workspaces-ui/src/ui/edit-workspace.ts'
+find = 'mode === "name" && Option.isNone(name)'
+replace = 'false'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "renames the workspace in the tree, and refuses an empty name in the form" }
+
+[[mutant]]
+id = 'workspaces-ui: a folder that is not a full path is saved'
+file = 'plugins/workspaces-ui/src/ui/edit-workspace.ts'
+find = 'mode === "folders" && Option.isNone(projects)'
+replace = 'false'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "changes the folder to a full path, refuses a path that is not, gives a workspace without a folder one, and takes a folder out when its field is emptied" }
+
+[[mutant]]
+id = 'workspaces-ui: an emptied folder field is kept as a folder'
+file = 'plugins/workspaces-ui/src/ui/edit-workspace.ts'
+find = '.filter((text) => text !== "")'
+replace = '.filter(() => true)'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "changes the folder to a full path, refuses a path that is not, gives a workspace without a folder one, and takes a folder out when its field is emptied" }
+
+[[mutant]]
+id = 'workspaces-ui: the form closes though pico did not take the change'
+file = 'plugins/workspaces-ui/src/ui/edit-workspace.ts'
+find = 'onFailure: (why) => Message.FailedSave({ why })'
+replace = 'onFailure: () => Message.Saved()'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "keeps the form open and says why when pico does not take the change" }
+
+[[mutant]]
+id = 'workspaces-ui: the form shows Choose folder… once for all fields'
+file = 'plugins/workspaces-ui/src/ui/edit-workspace.ts'
+find = '.on("click", Message.PressedChoose({ at }))'
+replace = '.on("click", Message.PressedChoose({ at: 0 }))'
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "has one field and one Choose folder… for each folder, and fills a field from the system's dialog" }

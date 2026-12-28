@@ -86,6 +86,7 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
     const unreadFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
     const states = yield* SubscriptionRef.make<ReadonlyArray<State>>([]);
     const statesFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
+    const statesHeld = yield* SubscriptionRef.make(false);
     const answers = new Map<
       string,
       (input: Record<string, unknown>) => Effect.Effect<unknown, DaemonFailed>
@@ -140,7 +141,10 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
             ),
           );
         case "pico/loop/states":
-          return SubscriptionRef.changes(statesFailure).pipe(
+          return SubscriptionRef.changes(statesHeld).pipe(
+            Stream.switchMap((held) =>
+              held ? Stream.never : SubscriptionRef.changes(statesFailure),
+            ),
             Stream.switchMap((failure) =>
               failure === null
                 ? SubscriptionRef.changes(states).pipe(
@@ -227,6 +231,8 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
         states: (rows: ReadonlyArray<State>) => SubscriptionRef.set(states, rows),
         statesFailure: (failure: DaemonFailed | null) =>
           SubscriptionRef.set(statesFailure, failure),
+        // Whether pico/loop/states sends nothing to a new subscription, as one to a pico that is not reachable.
+        holdStates: (held: boolean) => SubscriptionRef.set(statesHeld, held),
       },
       // Answers each call of the action with what answer makes of its input; any other call is a defect.
       answer: (
@@ -235,6 +241,7 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
       ) => void answers.set(name, answer),
       // The calls the tree made, in order.
       called,
+      services,
       // The name of each action the tree subscribed to, in order.
       subscribed,
       opened,

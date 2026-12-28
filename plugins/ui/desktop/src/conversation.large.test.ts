@@ -85,7 +85,7 @@ const treeShown = ({ page }: Window) =>
       .evaluate((nav) =>
         [...nav.querySelectorAll(":scope > div > section")].map((group) => [
           group.querySelector("h2")?.textContent ?? "",
-          ...[...group.querySelectorAll(":scope > ul > li > button")].map(
+          ...[...group.querySelectorAll(":scope > ul > li > div > button")].map(
             (row) => row.getAttribute("title")?.split("\n").at(-1) ?? "",
           ),
         ]),

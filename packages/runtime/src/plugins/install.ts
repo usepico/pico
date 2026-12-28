@@ -6,7 +6,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { ExitCode } from "@usepico/daemon/exit-code";
 import { type DependencyFolder, dependencyFolders } from "@usepico/daemon/user-plugins";
 import { ExitWith } from "../lifecycle/target.ts";
-import { exitsOnInterrupt } from "./interrupted.ts";
+import { exitsOnInterrupt } from "../interrupted.ts";
 
 const installed = (home: string, { folder, dir }: DependencyFolder) =>
   Console.log(`${folder}:`).pipe(

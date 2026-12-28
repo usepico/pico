@@ -148,7 +148,7 @@ catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', har
 id = "runtime: the lifecycle commands are missing"
 file = 'packages/runtime/src/main.ts'
 find = '...lifecycleCommands.map((command) =>'
-replace = '...[].map((command: Lifecycle) =>'
+replace = '...lifecycleCommands.filter(() => false).map((command) =>'
 catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
 
 [[mutant]]
@@ -270,7 +270,7 @@ catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', har
 [[mutant]]
 id = "runtime: restart only starts"
 file = 'packages/runtime/src/lifecycle/commands.ts'
-find = 'run: (target: Target) => Effect.andThen(stop(target), start(target)),'
+find = 'run: restart,'
 replace = 'run: start,'
 catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
 
@@ -682,7 +682,42 @@ catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vite
 
 [[mutant]]
 id = 'runtime: a signal ends a plugins command with exit 0'
-file = 'packages/runtime/src/plugins/interrupted.ts'
+file = 'packages/runtime/src/interrupted.ts'
 find = 'interruptedExit = 130'
 replace = 'interruptedExit = 0'
 catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'exits 130 when a signal ends check or install, as the shell reports an interrupted command' }
+
+[[mutant]]
+id = "runtime: the helper of a restart stays in the caller's process group"
+file = 'packages/runtime/src/lifecycle/restart.ts'
+find = 'detached: true,'
+replace = 'detached: false,'
+catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harness = 'vitest-large', title = "a restart whose caller is killed with its whole process group and its output closed while the daemon stops still brings pico back" }
+
+[[mutant]]
+id = "runtime: the scope of an interrupted restart kills its helper"
+file = 'packages/runtime/src/lifecycle/restart.ts'
+find = 'yield* Effect.asVoid(handle.unref);'
+replace = ''
+catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harness = 'vitest-large', title = "Ctrl-C ends only the wait of pico restart with exit 130 and nothing more on its output, and pico comes back" }
+
+[[mutant]]
+id = "runtime: an interrupted restart does not exit 130"
+file = 'packages/runtime/src/lifecycle/restart.ts'
+find = '      exitsOnInterrupt,'
+replace = ''
+catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harness = 'vitest-large', title = "Ctrl-C ends only the wait of pico restart with exit 130 and nothing more on its output, and pico comes back" }
+
+[[mutant]]
+id = "runtime: restart exits 0 when its helper fails"
+file = 'packages/runtime/src/lifecycle/restart.ts'
+find = 'if (code !== 0) return yield* new ExitWith({ code });'
+replace = ''
+catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harness = 'vitest-large', title = "restart with an invalid pico.toml shows what start shows and exits with its code, and leaves no helper" }
+
+[[mutant]]
+id = "runtime: the helper flag of restart shows in its help"
+file = 'packages/runtime/src/main.ts'
+find = 'Param.withHidden(Flag.Boolean(handedOverFlag).pipe(Flag.withDefault(false)))'
+replace = 'Flag.Boolean(handedOverFlag).pipe(Flag.withDefault(false))'
+catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'prints the help, which lists --help and --home as its only flags, and exits 0 on --help, before or after a subcommand, without --home' }

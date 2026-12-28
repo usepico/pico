@@ -13,17 +13,17 @@ import {
   source,
   tempDir,
   used,
-} from "../test/usage.ts";
+} from "../test/stats.ts";
 
-describe("pico/usage/report", () => {
+describe("pico/stats/report", () => {
   it.effect(
-    "reports by purpose every request made while pico/usage was off, with the exact counts, and the same again when asked again and after a restart",
+    "reports by purpose every request made while pico/stats was off, with the exact counts, and the same again when asked again and after a restart",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const models = yield* scriptedModels;
         yield* boot(
-          { dir, models, usage: false },
+          { dir, models, stats: false },
           Effect.gen(function* () {
             yield* create();
             yield* chatted(models, used(100, 10, 1000, 7), S1, 1);

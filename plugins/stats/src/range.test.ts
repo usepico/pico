@@ -2,14 +2,16 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import {
   boot,
+  create,
   failureOf,
   record,
   report,
+  S1,
   scriptedModels,
   source,
   tempDir,
   used,
-} from "../test/usage.ts";
+} from "../test/stats.ts";
 
 const at = (iso: string) => Date.parse(iso);
 
@@ -21,7 +23,7 @@ const days = (
   }>,
 ) => rows.map(({ day, requests, usage }) => [day, requests, usage.input]);
 
-describe("pico/usage/report", () => {
+describe("pico/stats/report", () => {
   it.effect(
     "puts 23:30 and 00:30 Vancouver time on two days in America/Vancouver and one in UTC, includes from, and leaves out a request exactly at to",
     () =>
@@ -73,7 +75,7 @@ describe("pico/usage/report", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const models = yield* scriptedModels;
-        const session = { session: "01KDVDNA006WS0A7AS7VS1T4TR" as never, cwd: "/work/one" };
+        const session = { session: S1, cwd: "/work/one" };
         const images = source("acme/images", [
           { ...record("1", 1_000, 1), ...session },
           record("2", 1_000, 2),
@@ -82,6 +84,7 @@ describe("pico/usage/report", () => {
         const answers = yield* boot(
           { dir, models, sources: [images.mount] },
           Effect.gen(function* () {
+            yield* create(S1, "/work/one");
             return {
               sessions: yield* report({ by: ["session", "cwd"] }),
               models: yield* report({ by: ["model"] }),

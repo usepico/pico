@@ -14,15 +14,13 @@ import {
   Plugin,
   type Uses,
 } from "@usepico/kernel-api";
-import { ModelRef, ModelsApi, Usage } from "@usepico/models/api";
+import { ModelsApi } from "@usepico/models/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { recordsFromEntries, UsageApi } from "@usepico/usage/api";
+import { type RequestRecord, recordsFromEntries, StatsApi } from "@usepico/stats/api";
 import { CompletionApi } from "./api.ts";
-import { type CompletionEntry, completionKind } from "./entry.ts";
+import { CompletionEntry, completionKind } from "./entry.ts";
 
-const decodeCounted = Schema.decodeUnknownOption(
-  Schema.Struct({ purpose: Schema.String, model: ModelRef, usage: Usage }),
-);
+const decodeCompletion = Schema.decodeUnknownOption(CompletionEntry);
 
 const noSession = { _tag: "NoSession" } as const;
 
@@ -62,21 +60,38 @@ export const completion = Plugin.define(CompletionApi, {
           return yield* Fiber.join(writing);
         });
       yield* Hooks.on(
-        UsageApi.hooks.sources,
-        (all) => Effect.succeed([...all, CompletionApi.actions.usage.name]),
-        {
-          stage: "extend",
-        },
+        StatsApi.hooks.sources,
+        (all) =>
+          Effect.succeed([
+            ...all,
+            { kind: "request", action: CompletionApi.actions.requests.name },
+          ]),
+        { stage: "extend" },
       );
       return {
-        usage: {
+        requests: {
           run: ({ after }) =>
             Effect.gen(function* () {
               yield* Fiber.awaitAll([...writes]);
-              return yield* recordsFromEntries(completionKind, after, (data) => {
-                const counted = decodeCounted(data);
-                return Option.isSome(counted) ? counted.value : undefined;
-              });
+              return yield* recordsFromEntries<RequestRecord>(
+                completionKind,
+                after,
+                ({ session, at, data }) =>
+                  Effect.succeed(
+                    Option.match(decodeCompletion(data), {
+                      onNone: () => undefined,
+                      onSome: (entry) => ({
+                        session,
+                        startedAt: entry.startedAt ?? null,
+                        at,
+                        purpose: entry.purpose,
+                        model: entry.model,
+                        usage: "usage" in entry ? entry.usage : null,
+                        error: "error" in entry ? entry.error._tag : null,
+                      }),
+                    }),
+                  ),
+              );
             }),
         },
         run: {

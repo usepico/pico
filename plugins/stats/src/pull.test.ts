@@ -4,8 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import { Action, Hooks, Plugin } from "@usepico/kernel-api";
-import { boot, record, report, scriptedModels, source, tempDir, used } from "../test/usage.ts";
-import { readUsage, UsageApi } from "../src/api.ts";
+import { boot, record, report, scriptedModels, source, tempDir, used } from "../test/stats.ts";
+import { readRequests, StatsApi } from "./api.ts";
 
 describe("reading the sources", () => {
   it.effect(
@@ -67,16 +67,17 @@ describe("reading the sources", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const models = yield* scriptedModels;
-        const Api = Plugin.api("acme/stuck", { actions: { usage: readUsage } });
+        const Api = Plugin.api("acme/stuck", { actions: { requests: readRequests } });
         const stuck = Plugin.define(Api, {
           setup: () =>
             Effect.gen(function* () {
               yield* Hooks.on(
-                UsageApi.hooks.sources,
-                (all) => Effect.succeed([...all, Api.actions.usage.name]),
+                StatsApi.hooks.sources,
+                (all) =>
+                  Effect.succeed([...all, { kind: "request", action: Api.actions.requests.name }]),
                 { stage: "extend" },
               );
-              return { usage: { run: () => Effect.succeed([record("1")]) } };
+              return { requests: { run: () => Effect.succeed([record("1")]) } };
             }),
         });
         const answered = yield* boot(
@@ -88,13 +89,13 @@ describe("reading the sources", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("names a source whose read answers something that is not usage records", () =>
+  it.effect("names a source whose read answers something that is not request records", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;
       const models = yield* scriptedModels;
       const Api = Plugin.api("acme/odd", {
         actions: {
-          usage: Action.define({
+          requests: Action.define({
             description: "x",
             input: Schema.Struct({ after: Schema.NullOr(Schema.String) }),
             output: Schema.Array(Schema.Struct({ id: Schema.Finite })),
@@ -105,17 +106,18 @@ describe("reading the sources", () => {
         setup: () =>
           Effect.gen(function* () {
             yield* Hooks.on(
-              UsageApi.hooks.sources,
-              (all) => Effect.succeed([...all, Api.actions.usage.name]),
+              StatsApi.hooks.sources,
+              (all) =>
+                Effect.succeed([...all, { kind: "request", action: Api.actions.requests.name }]),
               { stage: "extend" },
             );
-            return { usage: { run: () => Effect.succeed([{ id: 1 }]) } };
+            return { requests: { run: () => Effect.succeed([{ id: 1 }]) } };
           }),
       });
       const answered = yield* boot({ dir, models, sources: [["acme-odd", odd]] }, report({}));
       expect(answered).toStrictEqual({
         rows: [],
-        failed: [{ source: "acme/odd", message: expect.stringContaining("not usage records") }],
+        failed: [{ source: "acme/odd", message: expect.stringContaining("not request records") }],
       });
     }).pipe(Effect.scoped),
   );

@@ -29,6 +29,10 @@ export const sessions = (sql: SqlClient.SqlClient, changed: Effect.Effect<void>)
       ),
     readWithGone: <A, E, R>(id: SessionId, read: Effect.Effect<A, E, R>) =>
       sql.withTransaction(Effect.all([read, Effect.map(find(id), (found) => found === null)])),
+    deleted: sql<{
+      readonly id: SessionId;
+      readonly deletedAt: number;
+    }>`SELECT id, deleted_at AS deletedAt FROM deleted_sessions ORDER BY id`,
     list: sql<{
       readonly id: SessionId;
       readonly cwd: string;

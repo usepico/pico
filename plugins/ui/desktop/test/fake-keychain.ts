@@ -20,6 +20,8 @@ const ready = async () => {
   if (await present("DOWN")) throw new Error("no secret service");
 };
 
+export const keychainOver = (): Keychain => bunKeychain;
+
 export const bunKeychain: Keychain = {
   get: async (service, name) => {
     await ready();

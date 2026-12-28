@@ -1,4 +1,3 @@
-import { makeFolder } from "../test/folder.ts";
 import { describe, expect, it } from "@effect/vitest";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Context from "effect/Context";
@@ -21,6 +20,7 @@ import { type ModelRef, ModelsApi } from "@usepico/models/api";
 import { settings } from "@usepico/settings";
 import { seedSettings } from "@usepico/settings/testing";
 import { piPlugin } from "@usepico/pi";
+import { makeFolder } from "../test/folder.ts";
 import { fakeModel, redirectTo, reply } from "../test/fake-model.ts";
 import { authFile, type ReplyInput, tempDir, user } from "../test/models.ts";
 

@@ -1,4 +1,3 @@
-import { makeFolder } from "../test/folder.ts";
 // Imports nothing that loads pi-ai, so pico/pi's setup is the first to load it.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
@@ -16,6 +15,7 @@ import { ModelsApi } from "@usepico/models/api";
 import { settings } from "@usepico/settings";
 import { seedSettings } from "@usepico/settings/testing";
 import { piPlugin } from "@usepico/pi";
+import { makeFolder } from "../test/folder.ts";
 import { treeOf } from "../test/tree.ts";
 
 const CallerApi = Plugin.api("test/caller", {});

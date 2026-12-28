@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import { Hooks } from "@usepico/kernel-api";
 import { drawn, plain } from "@usepico/images/testing";
 import { LoopApi } from "@usepico/loop/api";
@@ -7,19 +9,20 @@ import {
   add,
   createArchived,
   failureOf,
+  holdingLookup,
   kept,
   NEVER,
+  noSession,
   read,
   readFile,
   remove,
   S1,
   S2,
+  sha256,
   tempDir,
   withImages,
   writeBytes,
 } from "../test/images.ts";
-
-const noSession = (session: string) => `no session has the id ${session}`;
 
 describe("an image for a session that is gone", () => {
   it.effect(
@@ -73,6 +76,34 @@ describe("an image for a session that is gone", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "is refused by an add whose session lookup was answered before the delete finished, and no folder is left",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const png = yield* drawn(plain(40, 30));
+        const reached = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const holding = holdingLookup(reached, release);
+        const failure = yield* withImages(
+          dir,
+          Effect.gen(function* () {
+            yield* createArchived(S1);
+            yield* holding.arm;
+            const late = yield* Effect.forkChild(failureOf(add(S1, png)));
+            yield* Deferred.await(reached);
+            yield* remove(S1);
+            yield* Deferred.succeed(release, undefined);
+            return yield* Fiber.join(late);
+          }),
+          undefined,
+          holding.transcript,
+        );
+        expect(failure).toBe(noSession(S1));
+        expect(yield* kept(dir)).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("makes read-file fail with the same reason and write nothing", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;
@@ -101,11 +132,11 @@ describe("an image for a session that exists", () => {
         Effect.gen(function* () {
           yield* createArchived(S2);
           const { session, hash } = yield* add(S2, png);
-          return yield* read({ session, hash });
+          return { hash, ...(yield* read({ session, hash })) };
         }),
       );
       expect(seen.mime).toBe("image/png");
-      expect(seen.data.length).toBeGreaterThan(0);
+      expect(sha256(seen.data)).toBe(seen.hash);
     }).pipe(Effect.scoped),
   );
 });

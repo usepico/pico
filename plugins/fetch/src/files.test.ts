@@ -6,6 +6,7 @@ import type { Mounted } from "@usepico/kernel/testing";
 import { Action, Hooks, Plugin } from "@usepico/kernel-api";
 import {
   bytes,
+  create,
   failureOf,
   html,
   kept,
@@ -140,6 +141,7 @@ describe("read of a URL that is no web page", { timeout: 30_000 }, () => {
         const { result } = yield* withFetch(
           dir,
           Effect.gen(function* () {
+            yield* create(S1);
             const image = yield* read({ path: `${at}/shot.png`, session: S1 });
             return { image, texts: yield* Effect.forEach(urls, (url) => textOf(url)) };
           }),
@@ -174,6 +176,7 @@ describe("read of a URL that is no web page", { timeout: 30_000 }, () => {
         const { result } = yield* withFetch(
           yield* tempDir,
           Effect.gen(function* () {
+            yield* create(S1);
             const image = yield* read({ path: `${at}/shot.png`, session: S1 });
             return [image.text, yield* shownText(`${at}/utf-16`), yield* shownText(`${at}/colors`)];
           }),

@@ -11,6 +11,7 @@ import { ActionFailed } from "@usepico/kernel-api";
 import { called, resultsIn, said, toolSchemasIn } from "@usepico/pi/testing";
 import {
   askAndWait,
+  createS1,
   edit,
   failureOf,
   read,
@@ -94,6 +95,7 @@ describe("read with readers", () => {
         const { result } = yield* withFiles(
           dir,
           Effect.gen(function* () {
+            yield* createS1(dir);
             const converted = yield* readAny({ path: "demo://r.pdf", session: S1 });
             const image = yield* readAny({ path: "demo://pic", cwd: dir, session: S1 });
             const cut = yield* failureOf(readAny({ path: "demo://cut", session: S1 }));

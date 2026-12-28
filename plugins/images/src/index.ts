@@ -15,6 +15,8 @@ import { copyReplyImages } from "./reply-images.ts";
 const hashOf = (data: Uint8Array) =>
   ImageHash.make(new Bun.CryptoHasher("sha256").update(data).digest("hex"));
 
+const gone = (session: SessionId) => ActionFailed.failed(`no session has the id ${session}`);
+
 const decodeArchive = Schema.decodeUnknownEffect(Archive);
 
 // The archive entry is read before the session: a delete that finishes between the two reads leaves
@@ -75,18 +77,13 @@ export const images = Plugin.define(ImagesApi, {
           const adding = { session };
           adds.add(adding);
           return Effect.gen(function* () {
-            if (!(yield* lives(session)))
-              return yield* ActionFailed.failed(`no session has the id ${session}`);
+            if (!(yield* lives(session))) return yield* gone(session);
             const { image, source } = yield* fitted(data);
             const { mime, width, height } = image;
             const ref = { session, hash: hashOf(image.data), mime, width, height };
             yield* writes.withPermit(
               Effect.uninterruptible(
-                Effect.suspend(() =>
-                  adds.has(adding)
-                    ? store(ref, image.data)
-                    : ActionFailed.failed("the image was not stored: its session was deleted"),
-                ),
+                Effect.suspend(() => (adds.has(adding) ? store(ref, image.data) : gone(session))),
               ),
             );
             return width === source.width && height === source.height ? ref : { ...ref, source };

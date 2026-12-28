@@ -485,3 +485,18 @@ file = 'plugins/images/src/index.ts'
 find = '(yield* Effect.orDie(decodeArchive(mark.data))).deleting === true'
 replace = 'false'
 catcher = { test = 'plugins/images/src/gone.test.ts', title = 'is refused by an add that starts while the delete runs its handlers, before and after the one of pico/images, and no folder is left' }
+
+[[mutant]]
+id = 'images: an add checks its session before it is registered'
+file = 'plugins/images/src/index.ts'
+find = '''
+          adds.add(adding);
+          return Effect.gen(function* () {
+            if (!(yield* lives(session))) return yield* gone(session);
+'''
+replace = '''
+          return Effect.gen(function* () {
+            if (!(yield* lives(session))) return yield* gone(session);
+            adds.add(adding);
+'''
+catcher = { test = 'plugins/images/src/gone.test.ts', title = 'is refused by an add whose session lookup was answered before the delete finished, and no folder is left' }

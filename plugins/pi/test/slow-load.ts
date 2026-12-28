@@ -1,4 +1,3 @@
-import { makeFolder } from "./folder.ts";
 // Boots pico/models and pico/pi beside test/later, which requires pico/pi and so sets up after it. The
 // pi-ai load first holds the thread for 1.2 seconds, the way pi-ai's import does on a cold
 // checkout. Prints each plugin's status, whether the load had started when the boot ended, whether
@@ -19,6 +18,7 @@ import { piPlugin } from "@usepico/pi";
 import { settings } from "@usepico/settings";
 import { seedSettings } from "@usepico/settings/testing";
 import { PiApi } from "@usepico/pi/api";
+import { makeFolder } from "./folder.ts";
 
 const data = Bun.env.PICO_TEST_DATA_DIR ?? "";
 

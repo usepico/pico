@@ -8,6 +8,7 @@ import {
   createArchived,
   failureOf,
   kept,
+  noSession,
   read,
   remove,
   removeFile,
@@ -76,19 +77,20 @@ describe("the files of pico/images", () => {
         const dir = yield* tempDir;
         const large = yield* drawn(photo(1700, 600));
         const small = yield* drawn(plain(40, 30));
-        const { left, hash } = yield* withImages(
+        const { left, hash, refused } = yield* withImages(
           dir,
           Effect.gen(function* () {
             yield* createArchived(S1);
-            const late = yield* Effect.forkChild(Effect.exit(add(S1, large)));
+            const late = yield* Effect.forkChild(failureOf(add(S1, large)));
             yield* Effect.repeat(Effect.yieldNow, { times: 100 });
             yield* remove(S1);
-            yield* Fiber.join(late);
+            const refused = yield* Fiber.join(late);
             const left = yield* kept(dir);
             yield* createArchived(S3);
-            return { left, hash: (yield* add(S3, small)).hash };
+            return { left, refused, hash: (yield* add(S3, small)).hash };
           }),
         );
+        expect(refused).toBe(noSession(S1));
         expect(left).toStrictEqual([]);
         expect(yield* kept(dir)).toStrictEqual([S3, `${S3}/${hash}`]);
       }).pipe(Effect.scoped),

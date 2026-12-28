@@ -1,4 +1,3 @@
-import { makeFolder } from "./folder.ts";
 // Runs pico/models and pico/pi on a real kernel in a process of its own, asks it for a Claude, a Codex and
 // another Claude reply from the HTTP double at PICO_TEST_MODEL_URL, and prints the answers and the
 // environment before and after. Imports nothing that loads pi-ai, so pico/pi is the first to load it.
@@ -17,6 +16,7 @@ import { ModelsApi } from "@usepico/models/api";
 import { settings } from "@usepico/settings";
 import { seedSettings } from "@usepico/settings/testing";
 import { piPlugin } from "@usepico/pi";
+import { makeFolder } from "./folder.ts";
 
 const before = { ...Bun.env };
 const url = Bun.env.PICO_TEST_MODEL_URL ?? "";

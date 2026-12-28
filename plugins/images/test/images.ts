@@ -1,6 +1,7 @@
 // Runs pico/images on a real kernel with the real pico/transcript and pico/loop, whose models are
 // scripted, and a test plugin that calls their actions.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Formatter from "effect/Formatter";
@@ -23,6 +24,8 @@ export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
 export const S3 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TT");
 export const NEVER = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TV");
 
+export const noSession = (session: SessionId) => `no session has the id ${session}`;
+
 export const add = (session: SessionId, data: Uint8Array) =>
   Actions.call(ImagesApi.actions.add, { session, data });
 
@@ -35,6 +38,7 @@ export const withImages = <A>(
   dir: string,
   script: Script<A>,
   handlers?: NonNullable<KernelOptions["handlers"]>,
+  transcripts: typeof transcript = transcript,
 ) =>
   withReplies(
     dir,
@@ -46,6 +50,7 @@ export const withImages = <A>(
         script,
       ),
     handlers,
+    transcripts,
   );
 
 // withImages, with the models whose replies the script gives. The home folder is dir/home.
@@ -53,12 +58,13 @@ export const withReplies = <A>(
   dir: string,
   script: (models: ScriptedModels) => Script<A>,
   handlers?: KernelOptions["handlers"],
+  transcripts: typeof transcript = transcript,
 ) =>
   Effect.gen(function* () {
     const models = yield* scriptedModels;
     return yield* withKernel(
       [
-        ["transcript", transcript],
+        ["transcript", transcripts],
         ["models", models.definition],
         ["loop", loop],
         ["images", images],
@@ -135,3 +141,37 @@ export const replied = (models: ScriptedModels, cwd: string, said: string) =>
       readonly images?: ReadonlyArray<{ readonly path: string; readonly hash: string }>;
     };
   });
+
+// A pico/transcript whose next session lookup, once armed, answers and then waits until release
+// is done. The lookup is held after its answer is decided, so a delete can finish in between.
+export const holdingLookup = (
+  reached: Deferred.Deferred<void>,
+  release: Deferred.Deferred<void>,
+) => {
+  let armed = false;
+  return {
+    arm: Effect.sync(() => {
+      armed = true;
+    }),
+    transcript: {
+      ...transcript,
+      setup: () =>
+        Effect.map(transcript.setup(), (handlers) => ({
+          ...handlers,
+          session: {
+            run: (input, call) =>
+              Effect.tap(handlers.session.run(input, call), () =>
+                Effect.suspend(() => {
+                  if (!armed) return Effect.void;
+                  armed = false;
+                  return Effect.andThen(
+                    Deferred.succeed(reached, undefined),
+                    Deferred.await(release),
+                  );
+                }),
+              ),
+          },
+        })),
+    } satisfies typeof transcript,
+  };
+};

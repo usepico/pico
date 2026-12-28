@@ -159,8 +159,8 @@ catcher = { test = 'plugins/automation/src/feed/follow.test.ts', title = 'lists 
 [[mutant]]
 id = 'automation feed: a deleted execution does not wake follow'
 file = 'plugins/automation/src/retention/store.ts'
-find = 'removed === undefined ? Effect.void : wake(wakeKeys.deleted({ id, ...removed })),'
-replace = 'Effect.void,'
+find = 'Effect.as(wake(wakeKeys.deleted({ id, ...removed })), true)'
+replace = 'Effect.as(Effect.void, true)'
 catcher = { test = 'plugins/automation/src/feed/follow.test.ts', title = 'is null without failing for an id that no execution has, shows it once one starts, and is null again once it is deleted' }
 
 [[mutant]]

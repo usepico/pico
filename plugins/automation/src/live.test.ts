@@ -50,43 +50,20 @@ describe("the settings while pico runs", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("retentionDays: refuses a number of days that is not a whole number above 0", () =>
+  it.effect("pico/automation/retentionDays: is no setting any more, and an old home that saved it starts", () =>
     Effect.gen(function* () {
-      const client = yield* picoWith();
-      for (const days of [0, -1, 1.5])
-        expect(yield* save(client, { "pico/automation/retentionDays": days })).toMatchObject({
-          output: {
-            _tag: "Refused",
-            problems: [{ key: "pico/automation/retentionDays", path: [] }],
-          },
-        });
+      const its = yield* world();
+      const client = yield* its.pico({ saved: { "pico/automation/retentionDays": 1 } });
+      yield* client.start(nth(1), "acme/ci/hurry", { days: 1 });
+      yield* client.ended(nth(1));
+      yield* its.moveTo(its.now() + 400 * 86_400_000);
+      yield* its.quiet;
+      yield* its.moveTo(its.now() + 2 * 86_400_000);
+      yield* its.quiet;
+      expect((yield* client.found(nth(1)))?.status).toBe("succeeded");
+      expect(yield* save(client, { "pico/automation/retentionDays": 1 })).toMatchObject({
+        output: { _tag: "Refused" },
+      });
     }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "retentionDays: deletes nothing when it is saved, and the next daily clean uses it",
-    () =>
-      Effect.gen(function* () {
-        const its = yield* world();
-        const client = yield* its.pico();
-        yield* its.quiet;
-        yield* client.start(nth(1), "acme/ci/hurry", { days: 1 });
-        yield* client.ended(nth(1));
-        const rows = Effect.map(its.query("SELECT id FROM executions"), (found) => found.length);
-        const days = (count: number) =>
-          Effect.forEach(Array.from({ length: count }), () =>
-            Effect.andThen(
-              Effect.suspend(() => its.moveTo(its.now() + 1441 * 60_000)),
-              Effect.repeat(its.quiet, { times: 5 }),
-            ),
-          );
-        yield* days(3);
-        const before = yield* rows;
-        yield* save(client, { "pico/automation/retentionDays": 1 });
-        yield* its.quiet;
-        const atOnce = yield* rows;
-        yield* days(2);
-        expect([before, atOnce, yield* rows]).toEqual([1, 1, 0]);
-      }).pipe(Effect.scoped),
   );
 });

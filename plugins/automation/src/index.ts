@@ -10,14 +10,14 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { Setting, SettingsApi } from "@usepico/settings/api";
-import { AutomationApi, defaultRetentionDays, logLimit } from "./api.ts";
+import { AutomationApi, logLimit } from "./api.ts";
 import { type CronsLoop, openCrons } from "./crons.ts";
 import { labelOf } from "./label/label.ts";
 import { type Engine, openEngine } from "./engine.ts";
 import type { Registration } from "./registration.ts";
 import { accepted } from "./accepted.ts";
 import { timeOf } from "./retention/id-time.ts";
-import { runRetention } from "./retention/retention.ts";
+import { prune } from "./retention/retention.ts";
 import { openStore } from "./store.ts";
 
 interface Running {
@@ -33,15 +33,6 @@ const groupsSetting = {
     'How many slots each group has, such as { "ci-tests": 2 }. A group that is left out has one. Raising a number lets waiting executions in at once, and lowering it takes no slot away from an execution that holds one.',
   schema: Schema.Record(Schema.String, Schema.Int.check(Schema.isGreaterThan(0))),
   default: {},
-} as const;
-
-const retentionDaysSetting = {
-  key: "pico/automation/retentionDays",
-  title: "Days to keep executions",
-  description:
-    "After how many days an execution that ended is deleted. Old executions are cleaned once a day, so a new value deletes nothing at once and counts at the next clean.",
-  schema: Schema.Int.check(Schema.isGreaterThan(0)),
-  default: defaultRetentionDays,
 } as const;
 
 const groupsOf = (groups: Readonly<Record<string, number>>): ReadonlyMap<string, number> =>
@@ -61,7 +52,6 @@ export const automation = Plugin.define(AutomationApi, {
   setup: () =>
     Effect.gen(function* () {
       yield* Setting.define(groupsSetting);
-      yield* Setting.define(retentionDaysSetting);
       const scope = yield* Scope.Scope;
       const { sql, store } = yield* openStore(yield* Paths.data);
       // None while no automation is registered: the engine then stays closed and polls nothing.
@@ -73,7 +63,6 @@ export const automation = Plugin.define(AutomationApi, {
         // The kept values are read where the workflows run, which may be another plugin's body that
         // has no right to call pico/settings.
         const groups = yield* Ref.make(groupsOf(yield* Setting.get(groupsSetting)));
-        const days = yield* Ref.make(yield* Setting.get(retentionDaysSetting));
         const engine = yield* openEngine(sql, store, registrations, Ref.get(groups));
         // The first item may be newer than the value read above, when a save landed between the two, so
         // every item that differs from the value held wakes the line.
@@ -84,12 +73,8 @@ export const automation = Plugin.define(AutomationApi, {
             ),
           ),
         ).pipe(Effect.forkIn(scope));
-        yield* Stream.runForEach(yield* Setting.changes(retentionDaysSetting), (changed) =>
-          Ref.set(days, changed),
-        ).pipe(Effect.forkIn(scope));
         const crons = yield* openCrons(store, engine, registrations);
         if (crons.timed) yield* Effect.forkIn(crons.run, scope, { startImmediately: true });
-        yield* Effect.forkIn(runRetention(store, engine, Ref.get(days)), scope);
         return { registrations, engine, crons };
       }).pipe(
         Effect.tapCause((cause) => Effect.logError("pico/automation could not start", cause)),
@@ -164,6 +149,14 @@ export const automation = Plugin.define(AutomationApi, {
                 store.insert(execution),
               );
               return { _tag: isNew ? "Started" : "Duplicate" } as const;
+            }),
+        },
+        prune: {
+          run: ({ olderThanDays }) =>
+            Effect.gen(function* () {
+              const pico = yield* Deferred.await(running);
+              const deleted = pico === undefined ? 0 : yield* prune(store, pico.engine, olderThanDays);
+              return { deleted };
             }),
         },
         get: { run: ({ execution }) => store.get(execution) },

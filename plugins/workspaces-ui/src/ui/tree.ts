@@ -27,7 +27,7 @@ import {
 } from "./menu-actions.ts";
 import { IsRunning } from "./menu-commands.ts";
 import { icon } from "./icons.ts";
-import { groupSection, opener, TreeMessage, Where } from "./rows.ts";
+import { groupSection, opener, TreeMessage } from "./rows.ts";
 import { failure, Notice, noticeView, TreeRoot, undoable } from "./notice.ts";
 import { choiceOf, itemsOf, menuOf, Target } from "./row-menu.ts";
 import styles from "./tree.module.css";

@@ -1,0 +1,59 @@
+select = ['packages/host/**', '!packages/host/test/mutants/**']
+
+[[mutant]]
+id = 'host: an own plugin has no description'
+file = 'packages/host/src/own-plugins.ts'
+find = 'description: describedAs(description),'
+replace = 'description: undefined,'
+catcher = { test = 'packages/host/src/switching/switches.test.ts', title = "give each plugin the description of its package.json, also one that pico.toml turned off, and none for a blank or a text that is not a string" }
+
+[[mutant]]
+id = 'host: a blank description counts'
+file = 'packages/host/src/own-plugins.ts'
+find = 'description.trim() !== "" ? description.trim()'
+replace = 'true ? description.trim()'
+catcher = { test = 'packages/host/src/switching/switches.test.ts', title = "give each plugin the description of its package.json, also one that pico.toml turned off, and none for a blank or a text that is not a string" }
+
+[[mutant]]
+id = 'host: a user plugin has no description'
+file = 'packages/host/src/user-plugins/user-folders.ts'
+find = 'description: describedAs(description),'
+replace = 'description: undefined,'
+catcher = { test = 'packages/host/src/switching/switches.test.ts', title = "give each plugin the description of its package.json, also one that pico.toml turned off, and none for a blank or a text that is not a string" }
+
+[[mutant]]
+id = 'host: the descriptions are not collected'
+file = 'packages/host/src/layer.ts'
+find = 'else descriptions.set(pkg, description);'
+replace = 'else descriptions.delete(pkg);'
+catcher = { test = 'packages/host/src/switching/switches.test.ts', title = "give each plugin the description of its package.json, also one that pico.toml turned off, and none for a blank or a text that is not a string" }
+
+[[mutant]]
+id = 'host: a switch row has no description'
+file = 'packages/host/src/report.ts'
+find = 'description: descriptions.get(one.package),'
+replace = 'description: undefined,'
+catcher = { test = 'packages/host/src/switching/switches.test.ts', title = "give each plugin the description of its package.json, also one that pico.toml turned off, and none for a blank or a text that is not a string" }
+
+[[mutant]]
+id = 'host: a built-in plugin has no description'
+file = 'packages/host/src/layer.ts'
+find = '''
+        ...options.plugins,
+        ...ownInRelease,
+'''
+replace = '''
+        ...ownInRelease,
+'''
+catcher = { test = 'packages/host/src/switching/switches.test.ts', title = "give each plugin the description of its package.json, also one that pico.toml turned off, and none for a blank or a text that is not a string" }
+
+[[mutant]]
+id = 'host: a user folder with the package name of a plugin of pico takes its description'
+file = 'packages/host/src/layer.ts'
+find = '''...(folders ?? []),
+        ...options.plugins,
+        ...ownInRelease,'''
+replace = '''...options.plugins,
+        ...ownInRelease,
+        ...(folders ?? []),'''
+catcher = { test = 'packages/host/src/switching/switches.test.ts', title = "keep the description of pico's own plugin when a user folder has its package name" }

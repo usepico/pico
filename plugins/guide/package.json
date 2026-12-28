@@ -1,6 +1,7 @@
 {
   "name": "@usepico/guide",
   "private": true,
+  "description": "Teaches the model how pico works, so it can help you change it.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

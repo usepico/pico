@@ -24,6 +24,8 @@ export interface StartedSwitch {
   readonly requires: ReadonlyArray<string> | undefined;
   readonly defaultEnabled: boolean;
   readonly enabledAtStart: boolean;
+  // The description in its package.json, when it has one.
+  readonly description: string | undefined;
 }
 
 export class Report extends Context.Service<
@@ -45,6 +47,7 @@ const nameOfOwn = (pkg: string) =>
   pkg.startsWith("@usepico/") ? `pico/${pkg.slice("@usepico/".length)}` : undefined;
 
 export const reportLayer = ({
+  descriptions,
   own,
   page,
   plan,
@@ -57,6 +60,8 @@ export const reportLayer = ({
   readonly started: ReadonlyMap<HostPlugin, Kernel.Enabled>;
   // The packages of pico's own plugins.
   readonly own: ReadonlySet<string>;
+  // The description in each package's package.json, by package.
+  readonly descriptions: ReadonlyMap<string, string>;
 }) =>
   Layer.effect(
     Report,
@@ -120,7 +125,7 @@ export const reportLayer = ({
       }));
       // One entry per package, the loaded plugin when two share it. The default of one that did not
       // load is unknown, and counts as on.
-      const known = new Map<string, Omit<StartedSwitch, "enabledAtStart">>();
+      const known = new Map<string, Omit<StartedSwitch, "enabledAtStart" | "description">>();
       for (const { package: pkg } of plan.unloaded)
         known.set(pkg, {
           package: pkg,
@@ -141,6 +146,7 @@ export const reportLayer = ({
         switches: Arr.sort(
           [...known.values()].map((one) => ({
             ...one,
+            description: descriptions.get(one.package),
             enabledAtStart: isChosenOn(toml.plugins.get(one.package) ?? {}, one.defaultEnabled),
           })),
           byPackage,

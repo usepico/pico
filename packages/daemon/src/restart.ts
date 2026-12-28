@@ -42,6 +42,7 @@ export const daemonPlugin = (
                 plugins: rows.map((row) => ({
                   ...row,
                   name: row.name ?? null,
+                  description: row.description ?? null,
                   requires: row.requires ?? null,
                 })),
               })),

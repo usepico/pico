@@ -1,6 +1,7 @@
 {
   "name": "@usepico/pi",
   "private": true,
+  "description": "Connects the model providers of pi, with the logins you already have.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

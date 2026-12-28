@@ -1,6 +1,7 @@
 {
   "name": "@usepico/models",
   "private": true,
+  "description": "Sends requests to the model providers other plugins add.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

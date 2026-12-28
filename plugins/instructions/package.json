@@ -1,6 +1,7 @@
 {
   "name": "@usepico/instructions",
   "private": true,
+  "description": "Adds your AGENTS.md files to every request.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

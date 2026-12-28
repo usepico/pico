@@ -1,6 +1,7 @@
 {
   "name": "@usepico/history",
   "private": true,
+  "description": "Searches what you and the model wrote in every session.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

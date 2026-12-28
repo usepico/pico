@@ -8,10 +8,15 @@ const decodeManifest = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
     Schema.Struct({
       name: Schema.String,
+      description: Schema.optionalKey(Schema.Unknown),
       exports: Schema.Struct({ ".": Schema.String, "./ui": Schema.optionalKey(Schema.String) }),
     }),
   ),
 );
+
+// The one sentence a package.json gives for a person, or undefined when it gives none.
+export const describedAs = (description: unknown): string | undefined =>
+  typeof description === "string" && description.trim() !== "" ? description.trim() : undefined;
 
 // Each package in the release's plugins/, with its entry modules. git leaves the ignored node_modules
 // of a plugin a checkout no longer has, a directory with no package.json. Finder writes a .DS_Store
@@ -29,12 +34,13 @@ const ownPackages = (release: string) =>
     );
     return yield* Effect.forEach(packages, (dir) =>
       Effect.gen(function* () {
-        const { exports, name } = yield* decodeManifest(
+        const { description, exports, name } = yield* decodeManifest(
           yield* fs.readFileString(`${dir}/package.json`),
         );
         const ui = exports["./ui"];
         return {
           package: name,
+          description: describedAs(description),
           dir,
           main: `${dir}/${exports["."]}`,
           ui: ui === undefined ? undefined : `${dir}/${ui}`,
@@ -45,6 +51,7 @@ const ownPackages = (release: string) =>
 
 export interface OwnPlugin {
   readonly package: string;
+  readonly description: string | undefined;
   readonly dir: string;
   readonly main: string;
   readonly ui: string | undefined;

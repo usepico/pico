@@ -1,6 +1,7 @@
 {
   "name": "@usepico/ui",
   "private": true,
+  "description": "Runs the pages of the plugins in the window and on the phone.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

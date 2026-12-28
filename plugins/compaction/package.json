@@ -1,6 +1,7 @@
 {
   "name": "@usepico/compaction",
   "private": true,
+  "description": "Summarizes a long session so later requests stay within the model's limit.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

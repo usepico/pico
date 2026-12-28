@@ -1,6 +1,7 @@
 {
   "name": "@usepico/aside",
   "private": true,
+  "description": "Answers side questions about a session in a thread beside it.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

@@ -1,6 +1,7 @@
 {
   "name": "@usepico/relay",
   "private": true,
+  "description": "Lets a paired phone reach this pico through a relay that cannot read the traffic.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

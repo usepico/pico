@@ -1,6 +1,7 @@
 {
   "name": "@usepico/loop",
   "private": true,
+  "description": "Runs a session: asks the model and runs the tools it calls.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

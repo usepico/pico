@@ -18,6 +18,7 @@ const SwitchRow = Schema.Struct({
   requires: Schema.NullOr(Schema.Array(Schema.String)),
   enabled: Schema.Boolean,
   enabledAtStart: Schema.Boolean,
+  description: Schema.NullOr(Schema.String),
 });
 export type SwitchRow = typeof SwitchRow.Type;
 
@@ -46,7 +47,7 @@ export const DaemonApi = Plugin.api("pico/daemon", {
     }),
     switches: Action.define({
       description:
-        "Answers, for each package plugins lists, whether user/pico.toml chooses it on now (enabled) and whether it chose it on when this start read it (enabledAtStart); a plugin waits for a restart when the two differ. Both are what pico.toml chooses, not whether the plugin runs, so a plugin that is off for a problem, because one it requires is off, or in a restricted start does not wait while pico.toml says what it said at the start. Without an enabled key the plugin's own default decides, and the default of a plugin whose code did not load counts as on; a bad value of enabled is not on. requires lists the plugin names, such as pico/models, that the plugin requires, or is null when its code did not load; name is null only for a user plugin that did not load. Reads pico.toml at each call, and answers Unreadable with the reason, and no rows, when it does not parse. A call waits until every plugin has started, so a plugin's setup must not call this.",
+        "Answers, for each package plugins lists, whether user/pico.toml chooses it on now (enabled) and whether it chose it on when this start read it (enabledAtStart); a plugin waits for a restart when the two differ. Both are what pico.toml chooses, not whether the plugin runs, so a plugin that is off for a problem, because one it requires is off, or in a restricted start does not wait while pico.toml says what it said at the start. Without an enabled key the plugin's own default decides, and the default of a plugin whose code did not load counts as on; a bad value of enabled is not on. description is what the package.json of the plugin says in one sentence for a person, or null when it says nothing, also for a plugin that is off or did not load. requires lists the plugin names, such as pico/models, that the plugin requires, or is null when its code did not load; name is null only for a user plugin that did not load. Reads pico.toml at each call, and answers Unreadable with the reason, and no rows, when it does not parse. A call waits until every plugin has started, so a plugin's setup must not call this.",
       output: Schema.Union([Switches, Unreadable]),
       timeout: startTimeout,
     }),

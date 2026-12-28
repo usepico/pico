@@ -1,6 +1,7 @@
 {
   "name": "@usepico/conversation-ui",
   "private": true,
+  "description": "Shows a session: your messages, the replies and the work between them.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

@@ -1,6 +1,7 @@
 {
   "name": "@usepico/settings",
   "private": true,
+  "description": "Keeps the values of the settings that plugins declare.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

@@ -1,6 +1,7 @@
 {
   "name": "@usepico/automation-ui",
   "private": true,
+  "description": "Shows the automations and what each execution did, and starts and stops executions.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

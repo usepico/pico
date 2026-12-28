@@ -1,6 +1,7 @@
 {
   "name": "@usepico/markdown-ui",
   "private": true,
+  "description": "Shows replies as formatted text, with headings, lists, tables and code.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

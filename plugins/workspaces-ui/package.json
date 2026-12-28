@@ -1,6 +1,7 @@
 {
   "name": "@usepico/workspaces-ui",
   "private": true,
+  "description": "Lists your workspaces and their sessions.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

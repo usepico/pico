@@ -1,6 +1,7 @@
 {
   "name": "@usepico/completion",
   "private": true,
+  "description": "Sends each request to the model and records what it used.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

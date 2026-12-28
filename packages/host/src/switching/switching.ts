@@ -12,19 +12,15 @@ import { userDir } from "../home.ts";
 import { picoTomlOf, readPicoToml } from "../pico-toml.ts";
 import { setEnabled } from "./edit.ts";
 import { isChosenOn } from "../plan.ts";
-import type { Report } from "../report.ts";
+import type { Report, StartedSwitch } from "../report.ts";
 
 export class SwitchRefused extends Schema.TaggedError<
   SwitchRefused,
   { readonly brand: unique symbol }
 >()("SwitchRefused", { message: Schema.String }) {}
 
-export interface SwitchRow {
-  readonly package: string;
-  readonly name: string | undefined;
-  readonly requires: ReadonlyArray<string> | undefined;
+export interface SwitchRow extends Omit<StartedSwitch, "defaultEnabled"> {
   readonly enabled: boolean;
-  readonly enabledAtStart: boolean;
 }
 
 export interface Switching {

@@ -146,6 +146,14 @@ export const layer = (options: {
       );
       const on = [...options.plugins, ...own.loaded];
       const others = withoutOwnNames(yield* loadPlugins(checked.user, 1), on);
+      const descriptions = new Map<string, string>();
+      for (const { package: pkg, description } of [
+        ...(folders ?? []),
+        ...options.plugins,
+        ...ownInRelease,
+      ])
+        if (description === undefined) descriptions.delete(pkg);
+        else descriptions.set(pkg, description);
       const plan = planOf(toml, [...on, ...others.loaded], [...own.unloaded, ...others.unloaded]);
       const started = new Map<HostPlugin, Kernel.Enabled>();
       for (const { plugin, decision } of plan.plugins)
@@ -171,7 +179,7 @@ export const layer = (options: {
         { discard: true },
       );
       return Layer.provideMerge(
-        reportLayer({ page: checked.page, plan, started, own: ownPackages, toml }),
+        reportLayer({ page: checked.page, plan, started, own: ownPackages, toml, descriptions }),
         Kernel.layer({
           plugins: [...started.values()],
           onBootStep: (step) =>

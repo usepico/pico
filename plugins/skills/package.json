@@ -1,6 +1,7 @@
 {
   "name": "@usepico/skills",
   "private": true,
+  "description": "Tells the model which skills it can use.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

@@ -13,5 +13,9 @@ export const builtins = (
   started: Effect.Effect<Started>,
   switching: Effect.Effect<Host.Switching>,
 ): ReadonlyArray<Host.HostPlugin> => [
-  { package: daemonPackage, definition: daemonPlugin(home, restart, started, switching) },
+  {
+    package: daemonPackage,
+    description: "Restarts pico and turns plugins on and off in pico.toml.",
+    definition: daemonPlugin(home, restart, started, switching),
+  },
 ];

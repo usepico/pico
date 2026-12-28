@@ -10,8 +10,8 @@ catcher = { test = 'packages/host/src/plan.test.ts', title = 'lets enabled = tru
 [[mutant]]
 id = 'host: enabled = false is ignored'
 file = 'packages/host/src/plan.ts'
-find = 'return onOff.success.enabled === false ? chosen("disabled in pico.toml") : undefined;'
-replace = 'return undefined;'
+find = 'table.enabled === false ? chosen("disabled in pico.toml") : undefined;'
+replace = 'undefined;'
 catcher = { test = 'packages/host/src/plan.test.ts', title = 'lets enabled = true start a plugin that is off by default, and enabled = false stop one that is on' }
 
 [[mutant]]
@@ -20,13 +20,6 @@ file = 'packages/host/src/plan.ts'
 find = 'table.enabled === undefined && !defaultEnabled ?'
 replace = 'table.enabled === undefined && false ?'
 catcher = { test = 'packages/host/src/plan.test.ts', title = 'starts each plugin enabled by default when pico.toml is empty' }
-
-[[mutant]]
-id = 'host: enabled may be any value'
-file = 'packages/host/src/plan.ts'
-find = 'Schema.Struct({ enabled: Schema.optionalKey(Schema.Boolean) })'
-replace = 'Schema.Struct({ enabled: Schema.optionalKey(Schema.Unknown) })'
-catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin whose table has a key besides enabled, naming each, or an enabled that is not a boolean' }
 
 [[mutant]]
 id = 'host: no warning for a table that matches no plugin'
@@ -62,28 +55,28 @@ catcher = { test = 'packages/host/src/boot.test.ts', title = 'dies when two plug
 
 [[mutant]]
 id = 'host: a missing pico.toml fails the boot'
-file = 'packages/host/src/pico-toml.ts'
+file = 'packages/host/src/pico-toml/pico-toml.ts'
 find = '(error) => error.reason._tag === "NotFound",'
 replace = '() => false,'
 catcher = { test = 'packages/host/src/boot.test.ts', title = "boots every plugin from a home with no pico.toml, keeps each one's data under data/<package>, and writes no pico.toml" }
 
 [[mutant]]
 id = 'host: an unreadable pico.toml fails with its platform error'
-file = 'packages/host/src/pico-toml.ts'
+file = 'packages/host/src/pico-toml/pico-toml.ts'
 find = 'Effect.mapError((error) => new BadConfig({ file, message: error.message })),'
 replace = ''
 catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'fails with BadConfig when pico.toml cannot be read' }
 
 [[mutant]]
 id = 'host: plugins may be any value'
-file = 'packages/host/src/pico-toml.ts'
+file = 'packages/host/src/pico-toml/pico-toml.ts'
 find = 'if (!isTable(plugins))'
 replace = 'if (false)'
 catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'fails with BadConfig on plugins that is not a table, before any setup or data dir' }
 
 [[mutant]]
 id = "host: a plugin's entry may be any value"
-file = 'packages/host/src/pico-toml.ts'
+file = 'packages/host/src/pico-toml/pico-toml.ts'
 find = 'if (!isTable(table))'
 replace = 'if (false)'
 catcher = { test = 'packages/host/src/pico-toml.test.ts', title = "fails with BadConfig on a plugin's entry that is not a table, before any setup or data dir" }
@@ -111,7 +104,7 @@ catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a p
 
 [[mutant]]
 id = 'host: BadConfig has another tag'
-file = 'packages/host/src/bad-config.ts'
+file = 'packages/host/src/pico-toml/bad-config.ts'
 find = '"BadConfig",'
 replace = '"ConfigError",'
 catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'fails with BadConfig when pico.toml cannot be read' }
@@ -345,10 +338,10 @@ catcher = { test = 'packages/host/src/check.test.ts', title = 'names the plugins
 id = 'host: a check keeps the files of a killed check when no plugin is left to check'
 file = 'packages/host/src/check.ts'
 find = '''    yield* removeLeftovers(home);
-    const folders = (yield* userFolders(home)) ?? [];
+    const folders = config.folders ?? [];
     if (folders.length === 0) return { typed: 0, paged: 0, off: [] } satisfies PluginsChecked;
 '''
-replace = '''    const folders = (yield* userFolders(home)) ?? [];
+replace = '''    const folders = config.folders ?? [];
     if (folders.length === 0) return { typed: 0, paged: 0, off: [] } satisfies PluginsChecked;
     yield* removeLeftovers(home);
 '''
@@ -566,12 +559,8 @@ catcher = { test = 'packages/host/src/switching/switches.test.ts', title = "tell
 [[mutant]]
 id = 'host: a bad enabled counts as on'
 file = 'packages/host/src/plan.ts'
-find = '''
-  if (Result.isFailure(onOff)) return problem(`bad table: ${messageOf(onOff.failure)}`);
-'''
-replace = '''
-  if (Result.isFailure(onOff)) return undefined;
-'''
+find = 'table.enabled === undefined ? defaultEnabled : table.enabled === true'
+replace = 'table.enabled === undefined ? defaultEnabled : table.enabled !== false'
 catcher = { test = 'packages/host/src/switching/switches.test.ts', title = "count a plugin that is off by default as off until pico.toml enables it, and a bad enabled as off" }
 
 [[mutant]]
@@ -627,35 +616,119 @@ catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "ref
 
 [[mutant]]
 id = 'host: a pico.toml whose plugins are not tables is edited anyway'
-file = 'packages/host/src/pico-toml.ts'
+file = 'packages/host/src/pico-toml/pico-toml.ts'
 find = 'if (!isTable(table))'
 replace = 'if (false)'
 catcher = { test = 'packages/host/src/switching/switching.test.ts', title = "refuses each pico.toml here with its reason, and leaves the file as it was" }
 
 [[mutant]]
-id = 'host: a key besides enabled is accepted in a plugin table'
-file = 'packages/host/src/plan.ts'
-find = 'if (unknown.length > 0)'
-replace = 'if (false)'
-catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a plugin whose table has a key besides enabled, naming it, and starts one whose table has enabled alone' }
+id = 'host: a bad enabled on an installed plugin is accepted'
+file = 'packages/host/src/pico-toml/pico-toml.ts'
+find = 'typeof table.enabled !== "boolean"'
+replace = 'false'
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'fails with BadConfig naming the file, the plugin and enabled when an installed plugin has enabled = "true", 1 or "false", before any setup' }
 
 [[mutant]]
-id = 'host: a plugin table names only the first key besides enabled'
-file = 'packages/host/src/plan.ts'
-find = '${unknown.join(", ")}'
-replace = '${unknown[0]}'
-catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin whose table has a key besides enabled, naming each, or an enabled that is not a boolean' }
+id = 'host: a bad enabled of a plugin that is not installed refuses the start'
+file = 'packages/host/src/pico-toml/pico-toml.ts'
+find = '.filter(([name, table]) => installed.has(name) && table.enabled !== undefined)'
+replace = '.filter(([, table]) => table.enabled !== undefined)'
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'starts when a plugin that is not installed has a bad enabled, with the warning that its table matches no plugin' }
 
 [[mutant]]
-id = 'host: a leftover key turns off a plugin that enabled = false already stopped'
-file = 'packages/host/src/plan.ts'
-find = 'if (switched !== undefined) return switched;'
-replace = 'if (switched?.problem) return switched;'
-catcher = { test = 'packages/host/src/plan.test.ts', title = "reads enabled = false as the user's choice even when the table holds another key" }
+id = 'host: a bad enabled names only the first plugin'
+file = 'packages/host/src/pico-toml/pico-toml.ts'
+find = 'messages.join("; ")'
+replace = 'messages[0]'
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = "fails with BadConfig for a bad enabled of a plugin in the release's plugins/ and of one in user/plugins/, naming each" }
 
 [[mutant]]
-id = 'host: a stray key makes pico.toml choose the plugin off'
+id = 'host: the installed plugins leave out those in user/plugins/'
+file = 'packages/host/src/config.ts'
+find = '...(folders ?? []).map(({ package: pkg }) => pkg),'
+replace = ''
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = "fails with BadConfig for a bad enabled of a plugin in the release's plugins/ and of one in user/plugins/, naming each" }
+
+[[mutant]]
+id = 'host: the installed plugins leave out those in the release'
+file = 'packages/host/src/config.ts'
+find = '...own.map(({ package: pkg }) => pkg),'
+replace = ''
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = "fails with BadConfig for a bad enabled of a plugin in the release's plugins/ and of one in user/plugins/, naming each" }
+
+[[mutant]]
+id = 'host: the installed plugins leave out the builtin ones'
+file = 'packages/host/src/config.ts'
+find = '...builtin,'
+replace = ''
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'fails with BadConfig naming the file, the plugin and enabled when an installed plugin has enabled = "true", 1 or "false", before any setup' }
+
+[[mutant]]
+id = 'host: a plugins check accepts a bad enabled'
+file = 'packages/host/src/check.ts'
+find = 'const config = yield* readConfig({ home, release, builtin: options.builtin });'
+replace = 'const config = yield* readConfig({ home, release, builtin: [] });'
+catcher = { test = 'packages/host/src/check.test.ts', title = 'fails with the BadConfig a start fails with when an installed plugin has a bad enabled, and ignores one that is not installed' }
+
+[[mutant]]
+id = 'host: a stray key gets no warning'
 file = 'packages/host/src/plan.ts'
-find = '(enabledOff(table) ?? offByDefault(table, defaultEnabled)) === undefined'
-replace = '(switchedOff(table) ?? offByDefault(table, defaultEnabled)) === undefined'
-catcher = { test = 'packages/host/src/switching/switching.test.ts', title = 'answers what pico.toml chooses for a table that also holds a stray key' }
+find = 'const stray = Object.keys(table).filter((key) => key !== "enabled");'
+replace = 'const stray: Array<string> = [];'
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'warns once for each installed plugin whose table has keys besides enabled, naming each key' }
+
+[[mutant]]
+id = 'host: a stray key warning names only the first key'
+file = 'packages/host/src/plan.ts'
+find = '${stray.join(", ")}'
+replace = '${stray[0]}'
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'warns once for each installed plugin whose table has keys besides enabled, naming each key' }
+
+[[mutant]]
+id = 'host: a table that matches no plugin gets a stray key warning too'
+file = 'packages/host/src/plan.ts'
+find = '.filter(([name]) => packages.has(name))'
+replace = '.filter(() => true)'
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'warns once for each installed plugin whose table has keys besides enabled, naming each key' }
+
+[[mutant]]
+id = 'host: a stray key turns the plugin off'
+file = 'packages/host/src/plan.ts'
+find = 'const unchosen = switchedOff(table) ?? offByDefault(table, definition.defaultEnabled);'
+replace = 'const unchosen = switchedOff(table) ?? (Object.keys(table).some((key) => key !== "enabled") ? chosen("stray") : undefined) ?? offByDefault(table, definition.defaultEnabled);'
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'starts an installed plugin whose table has a key besides enabled, with a warning that names the plugin and the key, and honours enabled = false beside it' }
+
+[[mutant]]
+id = 'host: a start goes on when pico/profiles fails its setup'
+file = 'packages/host/src/must-start.ts'
+find = 'if (state._tag === "Failed") return [refusal(`its setup failed: ${state.message}`)];'
+replace = ''
+catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused, naming pico/profiles and why, when its setup fails, does not finish, or its module does not load' }
+
+[[mutant]]
+id = 'host: a start goes on when the setup of pico/profiles does not finish'
+file = 'packages/host/src/must-start.ts'
+find = 'if (state._tag === "Running") return [refusal("its setup did not finish in time")];'
+replace = ''
+catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused, naming pico/profiles and why, when its setup fails, does not finish, or its module does not load' }
+
+[[mutant]]
+id = 'host: a start goes on when the module of pico/profiles does not load'
+file = 'packages/host/src/must-start.ts'
+find = 'if (unloaded?.problem === true) return [refusal(unloaded.reason)];'
+replace = ''
+catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused, naming pico/profiles and why, when its setup fails, does not finish, or its module does not load' }
+
+[[mutant]]
+id = 'host: a start is refused when pico.toml turns pico/profiles off'
+file = 'packages/host/src/must-start.ts'
+find = 'if (starts !== true) return [];'
+replace = ''
+catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is not refused when pico.toml turns pico/profiles off, though it would fail' }
+
+[[mutant]]
+id = 'host: a start is refused when a plugin that pico/profiles requires is off'
+file = 'packages/host/src/must-start.ts'
+find = 'Ref.makeUnsafe<Setup>({ _tag: "NotRun" })'
+replace = 'Ref.makeUnsafe<Setup>({ _tag: "Running" })'
+catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is not refused when a plugin that pico/profiles requires is off, though it would fail' }

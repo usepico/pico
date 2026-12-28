@@ -81,6 +81,36 @@ describe("pico-runtime daemon stops", () => {
   );
 
   it.live(
+    "on pico/daemon/restart with a pico.toml that a start fails on: answers Refused with the file and the problem, keeps running and answering, and restarts once the file is fixed",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        const file = `${home}/user/pico.toml`;
+        const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
+        yield* daemon.ready;
+        yield* writeFile(file, '[plugins."@usepico/profiles"]\nenabled = "true"\n');
+        expect(yield* called(home, "pico/daemon/restart")).toStrictEqual({
+          _tag: "Success",
+          output: {
+            _tag: "Refused",
+            message: `${file}: [plugins."@usepico/profiles"]: enabled: invalid type: "true", expected a boolean. pico keeps running.`,
+          },
+        });
+        yield* writeFile(file, "[plugins\n");
+        expect(yield* called(home, "pico/daemon/restart")).toMatchObject({
+          output: { _tag: "Refused", message: expect.stringContaining(`${file}: `) },
+        });
+        expect(daemon.exitCode()).toBeNull();
+        expect(yield* called(home, "pico/transcript/list")).toStrictEqual(listed);
+        yield* writeFile(file, "");
+        expect(yield* called(home, "pico/daemon/restart")).toStrictEqual(restarting);
+        expect(yield* daemon.exited).toBe(3);
+      }),
+    60_000,
+  );
+
+  it.live(
     "when the stdin of the launcher that PICO_LAUNCHER_PID names as its parent ends: shuts down as on SIGTERM and exits 0",
     () =>
       Effect.gen(function* () {

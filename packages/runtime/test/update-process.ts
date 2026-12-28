@@ -16,6 +16,8 @@ export interface FakeBuild {
   readonly daemon?: "crashes";
   readonly check?: "fails";
   readonly hang?: string;
+  // Packages the release's plugins/ holds, named @acme/<name>.
+  readonly plugins?: ReadonlyArray<string>;
 }
 
 // The build script imports a package that only `bun install` puts in node_modules, by its path, since
@@ -33,6 +35,14 @@ if (build.fail !== undefined) {
   process.exit(1);
 }
 mkdirSync(values.out);
+mkdirSync(\`\${values.out}/plugins\`);
+for (const name of build.plugins ?? []) {
+  mkdirSync(\`\${values.out}/plugins/\${name}\`);
+  writeFileSync(
+    \`\${values.out}/plugins/\${name}/package.json\`,
+    JSON.stringify({ name: \`@acme/\${name}\`, exports: { ".": "./index.ts" } }),
+  );
+}
 const runtime = \`\${values.out}/pico-runtime\`;
 if (build.hang !== undefined) {
   writeFileSync(runtime, "#!/bin/sh\\n");

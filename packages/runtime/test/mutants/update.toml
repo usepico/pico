@@ -272,3 +272,13 @@ file = 'scripts/release/version.ts'
 find = '`${sha}-dirty-${changes}`'
 replace = '`${sha}-dirty`'
 catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "pico update --checkout > two different uncommitted edits of one commit build under two names, and pico runs each in turn" }
+
+[[mutant]]
+id = 'update: an update stages a build that a start would fail on with pico.toml'
+file = 'packages/runtime/src/update/update.ts'
+find = '''
+    if (status.launcher !== null)
+      yield* refuseBadConfig(target, { verb: "updated", staged: release });
+'''
+replace = ''
+catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'with a pico.toml that the new version cannot start on, is refused before it stages anything: exit 78 with the file and the problem, pico keeps its daemon and version, and the update goes through once the file is fixed' }

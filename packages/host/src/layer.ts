@@ -7,18 +7,18 @@ import * as Result from "effect/Result";
 import * as Kernel from "@usepico/kernel";
 import type { StartProblem } from "@usepico/kernel-api";
 import { buildPage, type PageFailed } from "@usepico/page-build";
-import type { BadConfig } from "./bad-config.ts";
+import type { BadConfig } from "./pico-toml/bad-config.ts";
+import { readConfig } from "./config.ts";
 import { dataDir, userDir } from "./home.ts";
 import type { HostPlugin } from "./host-plugin.ts";
 import { type LoadedPlugins, loadPlugins } from "./load-plugins.ts";
+import type { StartGuard } from "./must-start.ts";
 import { ownPlugins } from "./own-plugins.ts";
 import { isPackageName } from "./package-name.ts";
-import { readPicoToml } from "./pico-toml.ts";
 import { planOf, problem } from "./plan.ts";
 import { imported } from "./plugin-module.ts";
 import { type Report, reportLayer } from "./report.ts";
 import { openFaults } from "./user-plugins/faults.ts";
-import { userFolders } from "./user-plugins/user-folders.ts";
 import {
   checkedPlugins,
   pagePlugins,
@@ -56,6 +56,8 @@ export const layer = (options: {
   // The pid of the pico-launcher that started this daemon, when one did.
   readonly launcher: string | undefined;
   readonly plugins: ReadonlyArray<HostPlugin>;
+  // Made before the plugins, so that a builtin plugin can report its problems in start-check.
+  readonly guard: StartGuard;
   // Why the plugins in the home's user/plugins/ are off, when none of them is to load.
   readonly userPluginsOff?: string;
   readonly refuseStart?: (problems: ReadonlyArray<StartProblem>) => Effect.Effect<void>;
@@ -68,17 +70,21 @@ export const layer = (options: {
     Effect.gen(function* () {
       if (!options.home.startsWith("/"))
         return yield* Effect.die(`home "${options.home}" is not an absolute path`);
-      const toml = yield* readPicoToml(`${userDir(options.home)}/pico.toml`);
-      const ownInRelease = yield* ownPlugins(options.release, toml);
+      const { home, release, version } = options;
+      const config = yield* readConfig({
+        home,
+        release,
+        builtin: options.plugins.map((plugin) => plugin.package),
+      });
+      const { toml, folders } = config;
+      const ownInRelease = ownPlugins(config.own, toml);
       const packages = [...options.plugins, ...ownInRelease].map((plugin) => plugin.package);
       const invalid = packages.find((name) => !isPackageName(name));
       if (invalid !== undefined)
         return yield* Effect.die(`"${invalid}" is not a valid npm package name`);
       const twice = packages.find((name, index) => packages.indexOf(name) !== index);
       if (twice !== undefined) return yield* Effect.die(`two plugins have the package ${twice}`);
-      const { home, release, version } = options;
       const ownPackages = new Set(packages);
-      const folders = yield* userFolders(home);
       if (folders !== undefined) yield* writeEditorTsconfig(home, release);
       const faults = yield* openFaults({
         home,
@@ -144,7 +150,7 @@ export const layer = (options: {
         },
         { concurrency: "unbounded" },
       );
-      const on = [...options.plugins, ...own.loaded];
+      const on = [...options.plugins, ...own.loaded.map(options.guard.watch)];
       const others = withoutOwnNames(yield* loadPlugins(checked.user, 1), on);
       const descriptions = new Map<string, string>();
       for (const { package: pkg, description } of [
@@ -155,6 +161,7 @@ export const layer = (options: {
         if (description === undefined) descriptions.delete(pkg);
         else descriptions.set(pkg, description);
       const plan = planOf(toml, [...on, ...others.loaded], [...own.unloaded, ...others.unloaded]);
+      yield* options.guard.planned(plan);
       const started = new Map<HostPlugin, Kernel.Enabled>();
       for (const { plugin, decision } of plan.plugins)
         if (decision._tag === "Start")

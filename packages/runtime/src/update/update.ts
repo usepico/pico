@@ -2,6 +2,7 @@ import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { refuseBadConfig } from "../lifecycle/config.ts";
 import { lifecycle } from "../lifecycle/commands.ts";
 import { type LauncherStatus, launcherStatus } from "../lifecycle/launcher.ts";
 import { logOf } from "../lifecycle/start.ts";
@@ -41,6 +42,8 @@ const installed = (target: Target, built: Built) =>
     const already = alreadyAt(version, status);
     if (already !== undefined) return yield* Console.log(already);
     const old = status.running ?? status.current ?? "none";
+    if (status.launcher !== null)
+      yield* refuseBadConfig(target, { verb: "updated", staged: release });
     yield* staged(target, release);
     if (status.launcher === null)
       return yield* Console.log(

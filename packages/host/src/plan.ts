@@ -1,9 +1,5 @@
-import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
-import * as SchemaParser from "effect/SchemaParser";
 import type { HostPlugin } from "./host-plugin.ts";
-import { messageOf } from "./issue-message.ts";
-import type { PicoToml, Table } from "./pico-toml.ts";
+import type { PicoToml, Table } from "./pico-toml/pico-toml.ts";
 
 // Why a plugin is off, and whether that is a problem rather than what pico.toml or the plugin chose.
 export interface Off {
@@ -23,43 +19,35 @@ export interface Plan {
   readonly warnings: ReadonlyArray<string>;
 }
 
-const Switch = Schema.Struct({ enabled: Schema.optionalKey(Schema.Boolean) });
-
 export const problem = (reason: string): Off => ({ reason, problem: true });
 
 const chosen = (reason: string): Off => ({ reason, problem: false });
 
-// What a table's enabled alone chooses. A bad enabled is not on.
-const enabledOff = (table: Table): Off | undefined => {
-  const onOff = SchemaParser.decodeResult(Switch)(table);
-  if (Result.isFailure(onOff)) return problem(`bad table: ${messageOf(onOff.failure)}`);
-  return onOff.success.enabled === false ? chosen("disabled in pico.toml") : undefined;
-};
-
-// What decides before the host imports a plugin from disk: the choice, then a stray key as a problem.
-export const switchedOff = (table: Table): Off | undefined => {
-  const switched = enabledOff(table);
-  if (switched !== undefined) return switched;
-  const unknown = Object.keys(table).filter((key) => key !== "enabled");
-  if (unknown.length > 0)
-    return problem(
-      `unknown ${unknown.length === 1 ? "key" : "keys"} ${unknown.join(", ")}: a plugin's table takes only enabled`,
-    );
-  return undefined;
-};
+// What a table's enabled alone chooses. Only the settings page reaches a table with a bad enabled, and
+// there it counts as not on.
+export const switchedOff = (table: Table): Off | undefined =>
+  table.enabled === false ? chosen("disabled in pico.toml") : undefined;
 
 const offByDefault = (table: Table, defaultEnabled: boolean): Off | undefined =>
   table.enabled === undefined && !defaultEnabled ? chosen("off by default") : undefined;
 
-// What pico.toml chooses, whether or not a stray key stops the plugin from starting.
 export const isChosenOn = (table: Table, defaultEnabled: boolean): boolean =>
-  (enabledOff(table) ?? offByDefault(table, defaultEnabled)) === undefined;
+  table.enabled === undefined ? defaultEnabled : table.enabled === true;
 
 const off = (why: Off): Decision => ({ _tag: "Off", ...why });
 
 const decide = ({ definition }: HostPlugin, table: Table): Decision => {
   const unchosen = switchedOff(table) ?? offByDefault(table, definition.defaultEnabled);
   return unchosen === undefined ? { _tag: "Start" } : off(unchosen);
+};
+
+const strayKeys = (name: string, table: Table): ReadonlyArray<string> => {
+  const stray = Object.keys(table).filter((key) => key !== "enabled");
+  return stray.length === 0
+    ? []
+    : [
+        `[plugins."${name}"] unknown ${stray.length === 1 ? "key" : "keys"} ${stray.join(", ")}: a plugin's table takes only enabled`,
+      ];
 };
 
 export const planOf = (
@@ -78,6 +66,9 @@ export const planOf = (
       ...[...toml.plugins.keys()]
         .filter((name) => !packages.has(name))
         .map((name) => `[plugins."${name}"] matches no plugin`),
+      ...[...toml.plugins]
+        .filter(([name]) => packages.has(name))
+        .flatMap(([name, table]) => strayKeys(name, table)),
       ...toml.unknownKeys.map((key) => `pico.toml: unknown key ${key}`),
     ],
   };

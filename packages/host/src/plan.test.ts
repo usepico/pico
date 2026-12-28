@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { Plugin } from "@usepico/kernel-api";
 import type { HostPlugin } from "@usepico/host";
 import { planOf } from "@usepico/host/plan";
-import { chosenOff, off } from "../test/host.ts";
+import { chosenOff } from "../test/host.ts";
 
 const plain = Plugin.define(Plugin.api("test/plain", {}), { setup: () => Effect.void });
 const shy = Plugin.define(Plugin.api("test/shy", {}), {
@@ -57,18 +57,31 @@ describe("planOf", () => {
     });
   });
 
-  it("turns off a plugin whose table has a key besides enabled, naming each, or an enabled that is not a boolean", () => {
+  it("starts a plugin whose table has a key besides enabled, and keeps what enabled chooses", () => {
+    expect(
+      planFor({
+        "@test/plain": { url: "wss://x" },
+        "@test/plain-too": { enabled: false, url: "wss://x" },
+        "@test/shy": { enabled: true, loud: true },
+      }).decisions,
+    ).toStrictEqual({
+      "@test/plain": start,
+      "@test/plain-too": chosenOff("disabled in pico.toml"),
+      "@test/shy": start,
+    });
+  });
+
+  it("warns once for each installed plugin whose table has keys besides enabled, naming each key", () => {
     expect(
       planFor({
         "@test/plain": { url: "wss://x" },
         "@test/plain-too": { enabled: true, loud: true, quiet: false },
-        "@test/shy": { enabled: "yes" },
-      }).decisions,
-    ).toStrictEqual({
-      "@test/plain": off("unknown key url: a plugin's table takes only enabled"),
-      "@test/plain-too": off("unknown keys loud, quiet: a plugin's table takes only enabled"),
-      "@test/shy": off("bad table: enabled: Expected boolean"),
-    });
+        "@test/shy": { enabled: false },
+      }).warnings,
+    ).toStrictEqual([
+      '[plugins."@test/plain"] unknown key url: a plugin\'s table takes only enabled',
+      '[plugins."@test/plain-too"] unknown keys loud, quiet: a plugin\'s table takes only enabled',
+    ]);
   });
 
   it("reads enabled = false as the user's choice even when the table holds another key", () => {

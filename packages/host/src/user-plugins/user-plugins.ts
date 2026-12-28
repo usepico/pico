@@ -3,7 +3,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Result from "effect/Result";
 import type { PagePlugin } from "@usepico/page-build";
 import type { OwnPlugin } from "../own-plugins.ts";
-import type { PicoToml } from "../pico-toml.ts";
+import type { PicoToml } from "../pico-toml/pico-toml.ts";
 import { type Off, problem, switchedOff } from "../plan.ts";
 import { typeProblems } from "./type-check.ts";
 import { type UserFolder, type UserPlugin, userPluginsDir } from "./user-folders.ts";

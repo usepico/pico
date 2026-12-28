@@ -195,7 +195,7 @@ describe("a user's plugins in user/plugins/", () => {
           off("f", "-", "its module failed to load: boom at load"),
           off("g", "me/g", "its setup failed: no luck"),
           off("h", "-", "loading its module took longer than 10s"),
-          off("i", "-", "unknown key colour: a plugin's table takes only enabled"),
+          row("@me/i", "me/i", "on"),
           row("@me/when", "me/when", "on"),
         ]);
         expect(asked).toEqual([]);

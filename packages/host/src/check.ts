@@ -2,11 +2,10 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Result from "effect/Result";
 import { checkedPage } from "@usepico/page-build";
-import { userDir } from "./home.ts";
+import { readConfig } from "./config.ts";
 import { ownPlugins } from "./own-plugins.ts";
-import { readPicoToml } from "./pico-toml.ts";
 import { checkedPlugins, pagePlugins, withPageFailures } from "./user-plugins/user-plugins.ts";
-import { isNotFound, userFolders } from "./user-plugins/user-folders.ts";
+import { isNotFound } from "./user-plugins/user-folders.ts";
 
 export interface PluginsChecked {
   readonly typed: number;
@@ -56,14 +55,15 @@ export const checkUserPlugins = (options: {
 }) =>
   Effect.gen(function* () {
     const { home, release, version } = options;
-    const toml = yield* readPicoToml(`${userDir(home)}/pico.toml`);
-    const ownInRelease = yield* ownPlugins(release, toml);
+    const config = yield* readConfig({ home, release, builtin: options.builtin });
+    const { toml } = config;
+    const ownInRelease = ownPlugins(config.own, toml);
     const ownPackages = new Set([
       ...options.builtin,
       ...ownInRelease.map(({ package: pkg }) => pkg),
     ]);
     yield* removeLeftovers(home);
-    const folders = (yield* userFolders(home)) ?? [];
+    const folders = config.folders ?? [];
     if (folders.length === 0) return { typed: 0, paged: 0, off: [] } satisfies PluginsChecked;
     const dir = yield* runDir(home);
     const user = yield* checkedPlugins({

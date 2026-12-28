@@ -29,8 +29,8 @@ export const DaemonApi = Plugin.api("pico/daemon", {
   actions: {
     restart: Action.define({
       description:
-        "Restart the pico daemon: answer Restarting, then shut every plugin down, which ends every open call, subscription and client connection, and exit with code 3, so pico-launcher starts the home's current version again; a daemon pico-launcher did not start stays stopped. However often it is called, the daemon restarts once; a call made while it shuts down may end interrupted instead of answering.",
-      output: Restarting,
+        "Restart the pico daemon. Reads user/pico.toml first, as a start of this release would, and answers Refused with the file and the problem when the start would fail on it, such as a syntax error or an enabled that is not a boolean on an installed plugin; the daemon then keeps running and nothing changes, so show the message to the user. Otherwise answer Restarting, then shut every plugin down, which ends every open call, subscription and client connection, and exit with code 3, so pico-launcher starts the home's current version again; a daemon pico-launcher did not start stays stopped. However often it is called, the daemon restarts once; a call made while it shuts down may end interrupted instead of answering.",
+      output: Schema.Union([Restarting, Refused]),
     }),
     plugins: Action.define({
       description:

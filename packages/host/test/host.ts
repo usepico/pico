@@ -167,6 +167,7 @@ export const booted = (
     readonly launcher?: string | undefined;
     readonly onRelease?: ((release: string) => void) | undefined;
     readonly userPluginsOff?: string;
+    readonly guard?: Host.StartGuard;
     readonly refuseStart?: NonNullable<Parameters<typeof Host.layer>[0]["refuseStart"]>;
   } = {},
 ) =>
@@ -181,6 +182,7 @@ export const booted = (
             version: "test",
             launcher: options.launcher,
             plugins,
+            guard: options.guard ?? Host.makeStartGuard(),
             ...(options.userPluginsOff === undefined
               ? {}
               : { userPluginsOff: options.userPluginsOff }),

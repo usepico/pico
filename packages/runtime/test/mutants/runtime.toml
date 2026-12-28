@@ -634,8 +634,8 @@ catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vite
 [[mutant]]
 id = "runtime: check lets a plugin take the package of pico's own plugin that the daemon brings"
 file = 'packages/daemon/src/user-plugins.ts'
-find = 'builtin: builtinPackages'
-replace = 'builtin: []'
+find = 'Host.checkUserPlugins({ ...options, builtin: builtinPackages })'
+replace = 'Host.checkUserPlugins({ ...options, builtin: [] })'
 catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'lists the plugins that a start would turn off, with exit 1, runs no plugin, and leaves nothing in the home but an empty cache/check' }
 
 [[mutant]]
@@ -721,3 +721,31 @@ file = 'packages/runtime/src/main.ts'
 find = 'Param.withHidden(Flag.Boolean(handedOverFlag).pipe(Flag.withDefault(false)))'
 replace = 'Flag.Boolean(handedOverFlag).pipe(Flag.withDefault(false))'
 catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'prints the help, which lists --help and --home as its only flags, and exits 0 on --help, before or after a subcommand, without --home' }
+
+[[mutant]]
+id = 'runtime: restart stops pico although a start would fail on pico.toml'
+file = 'packages/runtime/src/lifecycle/restart.ts'
+find = 'yield* refuseBadConfig(target, { verb: "restarted" });'
+replace = ''
+catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harness = 'vitest-large', title = 'restart with a pico.toml that a start fails on is refused before anything stops: exit 78 with the file and the problem, pico keeps its daemon and answers, and a restart after the fix brings a new daemon' }
+
+[[mutant]]
+id = 'runtime: a refusal says pico keeps running when it is stopped'
+file = 'packages/runtime/src/lifecycle/config.ts'
+find = 'status.launcher === null'
+replace = 'false'
+catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harness = 'vitest-large', title = 'restart of a stopped pico with a pico.toml that a start fails on exits 78 with the file and the problem, and starts nothing' }
+
+[[mutant]]
+id = 'runtime: a refused restart exits 1 instead of the code of a start'
+file = 'packages/runtime/src/lifecycle/config.ts'
+find = 'DaemonExit.badConfig,'
+replace = '1,'
+catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harness = 'vitest-large', title = 'restart with a pico.toml that a start fails on is refused before anything stops: exit 78 with the file and the problem, pico keeps its daemon and answers, and a restart after the fix brings a new daemon' }
+
+[[mutant]]
+id = 'runtime: restart checks the plugins of the running release when another version is staged'
+file = 'packages/runtime/src/lifecycle/config.ts'
+find = 'staged === undefined || staged === status.current'
+replace = 'true'
+catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harness = 'vitest-large', title = 'restart during a trial checks the plugins of the staged version, so a bad enabled of a plugin only that version has is refused' }

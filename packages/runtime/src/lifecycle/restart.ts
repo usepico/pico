@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { exitsOnInterrupt } from "../interrupted.ts";
+import { refuseBadConfig } from "./config.ts";
 import { start } from "./start.ts";
 import { stop } from "./stop.ts";
 import { ExitCode, ExitWith, failWith, type Target } from "./target.ts";
@@ -37,6 +38,7 @@ const helperCommand = (target: Target) =>
 export const restart = (target: Target) =>
   Effect.scoped(
     Effect.gen(function* () {
+      yield* refuseBadConfig(target, { verb: "restarted" });
       const handle = yield* ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
         spawner.spawn(helperCommand(target)),
       );

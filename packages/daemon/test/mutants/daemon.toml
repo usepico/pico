@@ -104,11 +104,11 @@ replace = '${reason(failure)}'
 catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
-id = "daemon: a plugin its table turns off stops the daemon's boot"
+id = "daemon: a plugin table with a key besides enabled stops the daemon's boot"
 file = 'packages/host/src/plan.ts'
-find = 'if (unknown.length > 0)'
-replace = 'if (unknown.length > 0) throw new Error("unknown key"); if (false)'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'runs with a plugin whose pico.toml table has a key besides enabled turned off, and the report names the key, while a table with enabled alone works' }
+find = 'const stray = Object.keys(table).filter((key) => key !== "enabled");'
+replace = 'const stray = Object.keys(table).filter((key) => key !== "enabled"); if (stray.length > 0) throw new Error("unknown key");'
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'runs with a plugin whose pico.toml table has a key besides enabled, which follows its default, and the report warns about each key, while a table with enabled alone works' }
 
 [[mutant]]
 id = 'daemon: server.json is created in place, so a stale one stops the next pico/server'
@@ -229,7 +229,7 @@ find = '''
   {
     package: daemonPackage,
     description: "Restarts pico and turns plugins on and off in pico.toml.",
-    definition: daemonPlugin(home, restart, started, switching),
+    definition: daemonPlugin(home, restart, started, switching, guard, checkConfig),
   },
 '''
 replace = ''
@@ -474,9 +474,9 @@ catcher = { test = 'plugins/ui/mobile/src/page/service/daemon-pages.test.ts', ti
 id = 'daemon: a refused switch fails the call'
 file = 'packages/daemon/src/restart.ts'
 find = '''
-              Effect.catchTag("SwitchRefused", ({ message }) =>
-                Effect.succeed({ _tag: "Refused", message } as const),
-              ),
+                Effect.catchTag("SwitchRefused", ({ message }) =>
+                  Effect.succeed({ _tag: "Refused", message } as const),
+                ),
 '''
 replace = ''
 catcher = { test = 'packages/runtime/src/switch.large.test.ts', harness = 'vitest-large', title = "refuses a package no plugin has, an enabled written as a dotted key and a pico.toml that does not parse, each with its reason and pico.toml as it was" }
@@ -485,9 +485,9 @@ catcher = { test = 'packages/runtime/src/switch.large.test.ts', harness = 'vites
 id = 'daemon: an unreadable pico.toml fails switches'
 file = 'packages/daemon/src/restart.ts'
 find = '''
-              Effect.catchTag("BadConfig", ({ message }) =>
-                Effect.succeed({ _tag: "Unreadable", message } as const),
-              ),
+                Effect.catchTag("BadConfig", ({ message }) =>
+                  Effect.succeed({ _tag: "Unreadable", message } as const),
+                ),
 '''
 replace = ''
 catcher = { test = 'packages/runtime/src/switch.large.test.ts', harness = 'vitest-large', title = "refuses a package no plugin has, an enabled written as a dotted key and a pico.toml that does not parse, each with its reason and pico.toml as it was" }
@@ -551,3 +551,24 @@ find = """          plugins: builtins(
 replace = """          plugins: builtins(
             "/nowhere","""
 catcher = { test = 'packages/runtime/src/release.large.test.ts', harness = 'vitest-large', title = "gives the phone app the front end of each of its own UI plugins, as one file of the page it fetches from the daemon" }
+
+[[mutant]]
+id = 'daemon: the restart action restarts although a start would fail on pico.toml'
+file = 'packages/daemon/src/restart.ts'
+find = 'checkConfig.pipe('
+replace = 'Effect.void.pipe('
+catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-large', title = 'on pico/daemon/restart with a pico.toml that a start fails on: answers Refused with the file and the problem, keeps running and answering, and restarts once the file is fixed' }
+
+[[mutant]]
+id = 'daemon: a refused restart gives no reason'
+file = 'packages/daemon/src/restart.ts'
+find = 'message: `${file}: ${message}. pico keeps running.`,'
+replace = 'message: "refused",'
+catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-large', title = 'on pico/daemon/restart with a pico.toml that a start fails on: answers Refused with the file and the problem, keeps running and answering, and restarts once the file is fixed' }
+
+[[mutant]]
+id = 'daemon: a start goes on without pico/profiles'
+file = 'packages/daemon/src/restart.ts'
+find = 'Effect.map(guard.problems, (found) => ({ problems: [...problems, ...found] })),'
+replace = 'Effect.succeed({ problems }),'
+catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = 'vitest-large', title = 'does not run when pico/profiles is on but its setup fails, also with a user plugin installed: pico start exits 79 and names pico/profiles and the reason, the launcher gives up after one restricted start and no daemon is left' }

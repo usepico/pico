@@ -8,3 +8,6 @@ export const checkUserPlugins = (options: {
   readonly release: string;
   readonly version: string;
 }) => Host.checkUserPlugins({ ...options, builtin: builtinPackages });
+
+export const checkConfig = (options: { readonly home: string; readonly release: string }) =>
+  Host.checkConfig({ ...options, builtin: builtinPackages });

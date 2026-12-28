@@ -84,6 +84,59 @@ describe("pico update --checkout", () => {
   );
 
   it.live(
+    "with a pico.toml that the new version cannot start on, is refused before it stages anything: exit 78 with the file and the problem, pico keeps its daemon and version, and the update goes through once the file is fixed",
+    () =>
+      Effect.gen(function* () {
+        const { home, run, status, checkout, update } = yield* updating(built);
+        const file = `${home}/user/pico.toml`;
+        yield* willBuild(checkout, { version: "v1" });
+        expect((yield* run(["start"])).code).toBe(0);
+        const before = status();
+        yield* writeFile(file, '[plugins."@usepico/daemon"]\nenabled = "yes"\n');
+
+        const refused = yield* update;
+        expect(refused.code).toBe(78);
+        expect(refused.stderr).toContain(
+          `pico: ${file}: [plugins."@usepico/daemon"]: enabled: invalid type: "yes", expected a boolean\n`,
+        );
+        expect(refused.stderr).toContain("pico: pico was not updated and keeps running\n");
+        expect(refused.stdout).not.toContain("staged v1");
+        expect(status()).toEqual(before);
+        expect(yield* entries(`${home}/versions`)).toEqual(["dev"]);
+        expect(yield* entries(`${home}/cache/build`)).toEqual([]);
+
+        yield* writeFile(file, "");
+        const updated = yield* update;
+        expect(updated.code, updated.stderr).toBe(0);
+        expect(status().running).toBe("v1");
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.live(
+    "restart during a trial checks the plugins of the staged version, so a bad enabled of a plugin only that version has is refused",
+    () =>
+      Effect.gen(function* () {
+        const { home, run, status, checkout, update } = yield* updating(built);
+        yield* willBuild(checkout, { version: "v1", plugins: ["fresh"] });
+        expect((yield* run(["start"])).code).toBe(0);
+        expect((yield* update).code).toBe(0);
+        const trial = status();
+        expect(trial).toMatchObject({ current: "dev", running: "v1" });
+        const file = `${home}/user/pico.toml`;
+
+        yield* writeFile(file, '[plugins."@acme/fresh"]\nenabled = "true"\n');
+        const refused = yield* run(["restart"]);
+        expect(refused.code).toBe(78);
+        expect(refused.stderr).toContain(
+          `pico: ${file}: [plugins."@acme/fresh"]: enabled: invalid type: "true", expected a boolean\n`,
+        );
+        expect(status()).toEqual(trial);
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.live(
     "when pico is not running, says it is already at the current version, else stages the build and starts nothing, says which staged version runs next when the build is the current one, and the next start runs the staged one; a relative --checkout is the working directory's",
     () =>
       Effect.gen(function* () {

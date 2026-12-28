@@ -70,7 +70,7 @@ describe("switching plugins in pico.toml", () => {
       const rowOf = (rows: ReadonlyArray<{ readonly package: string }>) =>
         rows.find((row) => row.package === P);
       const report = yield* reportOf(home, plugins);
-      expect(statuses(report)[P]).toMatchObject({ _tag: "Off", problem: true });
+      expect(statuses(report)[P]).toStrictEqual(on);
       expect(rowOf(report.switches)).toMatchObject({ enabledAtStart: true });
       const switching = yield* switchingFor(home);
       expect(rowOf([...(yield* switching.switches)])).toMatchObject({ enabled: true });

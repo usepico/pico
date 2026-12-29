@@ -78,8 +78,8 @@ describe("a start without pico/profiles", () => {
   it.effect("is refused for the setup time limit when its setup never ends", () =>
     Effect.gen(function* () {
       const fiber = yield* Effect.forkChild(start("plugin-profiles-hangs"));
-      yield* untilSleeping(10_000);
       yield* untilSleeping(3_600_000);
+      yield* untilSleeping(10_000);
       yield* TestClock.adjust("10 seconds");
       const { started, refused } = yield* Fiber.join(fiber);
       expect({ started, refused }).toStrictEqual({
@@ -141,8 +141,8 @@ describe("a start without pico/profiles", () => {
         const fiber = yield* Effect.forkChild(
           start("plugin-profiles-late", "", { slow: fixture("plugin-slow") }),
         );
-        yield* untilSleeping(10_000);
         yield* untilSleeping(12_000);
+        yield* untilSleeping(10_000);
         yield* TestClock.adjust("10 seconds");
         yield* untilSleeping(2000);
         yield* untilSleeping(5000);

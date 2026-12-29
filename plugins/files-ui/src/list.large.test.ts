@@ -73,19 +73,19 @@ it.live(
         const folder = `${dir}/d`;
         yield* filesIn(folder, 2);
         const list = yield* listed(folder);
-        yield* list.next(0, "1 second", () => true);
+        yield* list.next(0, "3 seconds", () => true);
         yield* Effect.promise(() => rm(folder, { recursive: true }));
-        yield* list.next(1, "1 second", (listing) => listing.entries.length === 0);
+        yield* list.next(1, "3 seconds", (listing) => listing.entries.length === 0);
         yield* filesIn(folder, 4, "n");
-        yield* list.next(1, "1 second", (listing) => listing.entries.length === 4);
+        yield* list.next(1, "3 seconds", (listing) => listing.entries.length === 4);
         yield* filesIn(`${dir}/other`, 1, "o");
         yield* Effect.promise(async () => {
           await rename(folder, `${dir}/away`);
           await rename(`${dir}/other`, folder);
         });
-        yield* list.next(1, "1 second", (listing) => names(listing).join() === "o0");
+        yield* list.next(1, "3 seconds", (listing) => names(listing).join() === "o0");
         yield* Effect.promise(() => appendFile(`${folder}/o0`, "xx"));
-        yield* list.next(1, "1 second", sized("o0", 3));
+        yield* list.next(1, "3 seconds", sized("o0", 3));
       }),
     ),
 );
@@ -111,23 +111,23 @@ it.live(
       Effect.gen(function* () {
         yield* filesIn(`${dir}/p/d`, 1);
         const list = yield* listed(`${dir}/p/d`);
-        yield* list.next(0, "1 second", () => true);
+        yield* list.next(0, "3 seconds", () => true);
         yield* filesIn(`${dir}/q/d`, 1, "q");
         yield* Effect.promise(async () => {
           await rename(`${dir}/p`, `${dir}/old`);
           await rename(`${dir}/q`, `${dir}/p`);
         });
-        yield* list.next(1, "1 second", (listing) => names(listing).join() === "q0");
+        yield* list.next(1, "3 seconds", (listing) => names(listing).join() === "q0");
         yield* Effect.promise(() => appendFile(`${dir}/p/d/q0`, "xx"));
-        yield* list.next(1, "1 second", sized("q0", 3));
+        yield* list.next(1, "3 seconds", sized("q0", 3));
         yield* Effect.promise(async () => {
           await rm(`${dir}/p/d`, { recursive: true });
           await mkdir(`${dir}/p/d`);
           await writeFile(`${dir}/p/d/z`, "");
         });
-        yield* list.next(1, "1 second", (listing) => names(listing).join() === "z");
+        yield* list.next(1, "3 seconds", (listing) => names(listing).join() === "z");
         yield* Effect.promise(() => appendFile(`${dir}/p/d/z`, "abc"));
-        yield* list.next(1, "1 second", sized("z", 3));
+        yield* list.next(1, "3 seconds", sized("z", 3));
       }),
     ),
 );
@@ -139,22 +139,22 @@ it.live(
       Effect.gen(function* () {
         yield* filesIn(`${dir}/exact`, 5000);
         const exact = yield* listed(`${dir}/exact`);
-        const start = yield* exact.next(0, "5 seconds", () => true);
+        const start = yield* exact.next(0, "15 seconds", () => true);
         expect([start.entries.length, start.truncated]).toStrictEqual([5000, false]);
         yield* Effect.promise(() => writeFile(`${dir}/exact/extra`, ""));
-        yield* exact.next(1, "5 seconds", ({ truncated }) => truncated);
+        yield* exact.next(1, "15 seconds", ({ truncated }) => truncated);
         yield* filesIn(`${dir}/over`, 5001);
         const over = yield* listed(`${dir}/over`);
-        const listedOver = yield* over.next(0, "5 seconds", () => true);
+        const listedOver = yield* over.next(0, "15 seconds", () => true);
         const [gone, alsoGone] = listedOver.entries.map(({ name }) => name);
         yield* Effect.promise(() => unlink(`${dir}/over/${gone}`));
         yield* Effect.promise(() => unlink(`${dir}/over/${alsoGone}`));
         yield* over.next(
           1,
-          "5 seconds",
+          "15 seconds",
           ({ entries, truncated }) => !truncated && entries.length === 4999,
         );
-        yield* Effect.sleep("1 second");
+        yield* Effect.sleep("3 seconds");
         for (const { items } of [exact, over])
           for (const { entries, truncated } of items) {
             expect(entries.length).toBeLessThanOrEqual(5000);

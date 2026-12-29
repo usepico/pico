@@ -90,7 +90,8 @@ describe("the folder view", () => {
 
   it.effect("moves between rows with the arrow keys and goes up with Backspace", () =>
     Effect.gen(function* () {
-      const { element, opened } = yield* withFolder;
+      const ctx = yield* withFolder;
+      const { element, opened } = ctx;
       const first = element.querySelector("ul[aria-label=Entries] button");
       expect(element.querySelectorAll('ul[aria-label=Entries] button[tabindex="0"]').length).toBe(
         1,
@@ -101,7 +102,23 @@ describe("the folder view", () => {
           dom.document.activeElement ===
           element.querySelectorAll("ul[aria-label=Entries] button")[1],
       );
-      press(first, "Backspace");
+      const stops = () => [
+        ...element.querySelectorAll('ul[aria-label=Entries] button[tabindex="0"]'),
+      ];
+      yield* settled(() => stops().length === 1);
+      expect(stops()[0]).toBe(element.querySelectorAll("ul[aria-label=Entries] button")[1]);
+      const before = rows(element).join();
+      sortBy(element, /^Sort by size$/u);
+      yield* settled(() => rows(element).join() !== before);
+      yield* settled(() => stops().length === 1);
+      expect(stops().length).toBe(1);
+      const { world } = ctx;
+      yield* world.entries("/w", []);
+      yield* settled(() => rows(element).length === 0);
+      yield* world.entries("/w", [entry("c.txt", 1, "file", 1), entry("d.txt", 2, "file", 2)]);
+      yield* settled(() => rows(element).length === 2);
+      yield* settled(() => stops().length === 1);
+      press(element.querySelector("ul[aria-label=Entries] button"), "Backspace");
       yield* settled(() => opened.length === 1);
       expect(opened[0]).toMatchObject({ props: { path: "/" }, where: "replace" });
     }),

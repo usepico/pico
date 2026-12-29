@@ -116,11 +116,11 @@ const DirectoryList = Html.component({
               .class(styles.rows)
               .attr("aria-label", "Entries")
               .children(
-                shown.map(({ name, kind, size, mtime }, at) =>
+                shown.map(({ name, kind, size, mtime }) =>
                   h.li.key(name).children(
                     h.button
                       .class(styles.cols, styles.row, name.startsWith(".") && styles.dot)
-                      .attrs({ type: "button", tabindex: at === 0 ? "0" : "-1" })
+                      .attr("type", "button")
                       .on("click", (click) => {
                         const where = placeFor(click, "replace");
                         return where === undefined

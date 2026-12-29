@@ -85,8 +85,21 @@ describe("FilePage", () => {
         expect(items.map((each) => each.textContent).at(-1)).toMatch(/^\/Users\/ann/u);
         press(element.querySelector("ul[aria-label='Folders above']"), "Escape");
         yield* settled(() => element.querySelector("ul[aria-label='Folders above']") === null);
+        const menuOpen = () => element.querySelector("ul[aria-label='Folders above']") !== null;
         click(more);
-        yield* settled(() => element.querySelector("ul[aria-label='Folders above']") !== null);
+        yield* settled(menuOpen);
+        press(more, "Escape");
+        yield* settled(() => !menuOpen());
+        click(more);
+        yield* settled(menuOpen);
+        dom.document.body.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true }));
+        yield* settled(() => !menuOpen());
+        click(more);
+        yield* settled(menuOpen);
+        dom.document.body.dispatchEvent(new dom.window.Event("focusin", { bubbles: true }));
+        yield* settled(() => !menuOpen());
+        click(more);
+        yield* settled(menuOpen);
         const last = [...element.querySelectorAll("ul[aria-label='Folders above'] button")].at(-1);
         click(last);
         yield* settled(() => opened.length === 1);
@@ -187,6 +200,20 @@ describe("FilePage", () => {
         yield* world.state("/w/a/b.txt", found("/w/a/b.txt", 4));
         yield* settled(() => lines(element)[1] === "back");
       }),
+  );
+
+  it.effect("offers the folder above the home folder for a missing path that leaves it", () =>
+    Effect.gen(function* () {
+      const world = yield* disk;
+      yield* world.state("~/../x", { _tag: "Missing" });
+      yield* world.state("~/..", folder("/Users"));
+      yield* world.entries("~/..", []);
+      const { element, opened } = yield* show({ path: "~/../x" }, world);
+      yield* settled(() => element.textContent?.includes("Open ..") === true);
+      click(element.querySelector("button[class*=action]"));
+      yield* settled(() => opened.length === 1);
+      expect(opened[0]).toMatchObject({ props: { path: "~/.." }, where: "replace" });
+    }),
   );
 
   it.effect("says why a path cannot be read and that no plugin shows a binary file", () =>

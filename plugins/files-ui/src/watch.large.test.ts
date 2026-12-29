@@ -152,3 +152,49 @@ it.live("turns a dangling link to a file when the folder it points into appears"
     }),
   ),
 );
+
+it.live("follows a chain of links when a middle link is pointed at another file", () =>
+  withFilesUi(({ dir }) =>
+    Effect.gen(function* () {
+      yield* Effect.promise(async () => {
+        for (const folder of ["l", "m", "x", "y"]) await mkdir(`${dir}/${folder}`);
+        await writeFile(`${dir}/x/a`, "12");
+        await writeFile(`${dir}/y/b`, "1234");
+        await symlink(`${dir}/x/a`, `${dir}/m/middle`);
+        await symlink(`${dir}/m/middle`, `${dir}/l/link`);
+      });
+      const link = yield* watched(`${dir}/l/link`);
+      yield* link.next(0, "1 second", found(2));
+      yield* Effect.promise(async () => {
+        await symlink(`${dir}/y/b`, `${dir}/m/tmp`);
+        await rename(`${dir}/m/tmp`, `${dir}/m/middle`);
+      });
+      yield* link.next(1, "1 second", found(4));
+      yield* Effect.promise(() => appendFile(`${dir}/y/b`, "5"));
+      yield* link.next(2, "1 second", found(5));
+    }),
+  ),
+);
+
+it.live("follows a file reached through a link to a folder when that folder is replaced", () =>
+  withFilesUi(({ dir }) =>
+    Effect.gen(function* () {
+      yield* Effect.promise(async () => {
+        await mkdir(`${dir}/real/d`, { recursive: true });
+        await writeFile(`${dir}/real/d/f`, "one");
+        await symlink(`${dir}/real/d`, `${dir}/via`);
+      });
+      const file = yield* watched(`${dir}/via/f`);
+      yield* file.next(0, "1 second", found(3));
+      yield* Effect.promise(async () => {
+        await mkdir(`${dir}/other`);
+        await writeFile(`${dir}/other/f`, "seven77");
+        await rename(`${dir}/real/d`, `${dir}/old`);
+        await rename(`${dir}/other`, `${dir}/real/d`);
+      });
+      yield* file.next(1, "1 second", found(7));
+      yield* Effect.promise(() => appendFile(`${dir}/real/d/f`, "8"));
+      yield* file.next(2, "1 second", found(8));
+    }),
+  ),
+);

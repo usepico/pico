@@ -14,13 +14,14 @@ import { crumbsOf, basename, byOrder, fitCrumbs, labelsOf } from "./names.ts";
 import { Offline } from "./queries.ts";
 import { Nearest, Opened, pageQueries, Seen } from "./page-queries.ts";
 import { placeFor } from "./place.ts";
-import { CrumbRoom, WatchShown } from "./shown.ts";
+import { CrumbRoom, WatchMenu, WatchShown } from "./shown.ts";
 import styles from "./files.module.css";
 
 const Message = UiSchema.TaggedEnum({
   Shown: { shown: Schema.Boolean },
   Roomed: { room: Schema.Int },
   Menu: { open: Schema.Boolean },
+  Left: {},
   Picked: { path: Schema.String, type: Schema.String, focus: Schema.Boolean },
   Opened: { path: Schema.String, where: Schema.Literals(["replace", "beside"]) },
   Saw: { seen: Schema.Union([Seen, Offline]) },
@@ -84,6 +85,7 @@ export const PageView = Html.component({
         open
           ? $.evolve({ menu: () => true })
           : $.evolve({ menu: () => false }).run(HtmlCommand.focus(More, () => Component.noop)),
+      Left: ($) => $.evolve({ menu: () => false }),
       Picked: ($, { path, type, focus }) => {
         const next = $.evolve({ chosen: () => ({ path, type }) });
         return focus ? next.run(HtmlCommand.focus(Choice.at(type), () => Component.noop)) : next;
@@ -210,8 +212,12 @@ export const PageView = Html.component({
                           h.ul
                             .class(styles.menu)
                             .attr("aria-label", "Folders above")
-                            .on("keydown", (press) =>
-                              press.key === "Escape" ? Message.Menu({ open: false }) : undefined,
+                            .onMount(
+                              WatchMenu().pipe(
+                                Mount.map((how) =>
+                                  how === "escape" ? Message.Menu({ open: false }) : Message.Left(),
+                                ),
+                              ),
                             )
                             .children(
                               hidden.map(({ path: to }) =>

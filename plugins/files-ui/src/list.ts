@@ -1,17 +1,18 @@
 // oxlint-disable import/no-nodejs-modules -- a folder is watched with fs.watch, which reports a missing file name and an error that effect's FileSystem hides.
 // @effect-diagnostics nodeBuiltinImport:off
 import { type Stats } from "node:fs";
-import { lstat, readdir, stat } from "node:fs/promises";
+import { lstat, stat } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import { ActionFailed } from "@usepico/kernel-api";
 import { reasonOf } from "./disk.ts";
-import { loop, pulse } from "./follow.ts";
+import { loop, pulse } from "./following/follow.ts";
+import { system } from "./following/system.ts";
 import { relativeReason, resolvePath } from "./paths.ts";
 import { type Entry, type Listing, listLimit } from "./schemas.ts";
-import { targetsFor, watches } from "./targets.ts";
+import { targetsFor, watches } from "./following/targets.ts";
 
 const rescanFrom = 256;
 const statChunk = 128;
@@ -33,7 +34,7 @@ const statEntry = async (folder: string, name: string): Promise<Entry | undefine
 };
 
 const readFolder = async (folder: string) => {
-  const names = await readdir(folder);
+  const names = await system.readdir(folder);
   const taken = names.slice(0, listLimit);
   const entries = new Map<string, Entry>();
   for (let at = 0; at < taken.length; at += statChunk)
@@ -59,7 +60,6 @@ class Folder {
   #entries = new Map<string, Entry>();
   #truncated = false;
   #present: boolean | undefined;
-  #ino: number | undefined;
 
   readonly path: string;
   readonly #given: string;
@@ -95,19 +95,33 @@ class Folder {
       this.#present = false;
       this.#entries = new Map();
       this.#truncated = false;
-      this.#ino = undefined;
       if (was !== false) this.#emit();
       return;
     }
     let changed = this.#present !== true;
-    if (
-      full ||
-      polled ||
-      batch.size >= rescanFrom ||
-      stats.ino !== this.#ino ||
-      (batch.size > 0 && this.#truncated) ||
-      (this.#entries.size >= listLimit && [...batch].some((name) => !this.#entries.has(name)))
-    ) {
+    const names = [...batch];
+    const rescan = full || polled || this.#present !== true || names.length >= rescanFrom;
+    const seen = rescan ? [] : await this.#statAll(names);
+    const patchable =
+      !rescan &&
+      !seen.some((entry, at) => {
+        const held = this.#entries.has(names[at] ?? "");
+        return entry === undefined
+          ? held && this.#truncated
+          : !held && (this.#truncated || this.#entries.size >= listLimit);
+      });
+    if (patchable)
+      seen.forEach((entry, at) => {
+        const name = names[at] ?? "";
+        const held = this.#entries.get(name);
+        if (entry === undefined) {
+          if (held === undefined) return;
+          this.#entries.delete(name);
+        } else if (same(held, entry)) return;
+        else this.#entries.set(name, entry);
+        changed = true;
+      });
+    else {
       const read = await readFolder(this.path).catch((error: unknown) => {
         if (strict) throw ActionFailed.failed(`cannot list ${this.#given}: ${reasonOf(error)}`);
         return undefined;
@@ -117,20 +131,13 @@ class Folder {
       for (const [name, entry] of read.entries) changed ||= !same(this.#entries.get(name), entry);
       this.#entries = read.entries;
       this.#truncated = read.truncated;
-    } else
-      for (const name of batch) {
-        const entry = await statEntry(this.path, name);
-        const held = this.#entries.get(name);
-        if (entry === undefined) {
-          if (held === undefined) continue;
-          this.#entries.delete(name);
-        } else if (!same(held, entry)) this.#entries.set(name, entry);
-        else continue;
-        changed = true;
-      }
+    }
     this.#present = true;
-    this.#ino = stats.ino;
     if (changed) this.#emit();
+  }
+
+  #statAll(names: ReadonlyArray<string>) {
+    return Promise.all(names.map((name) => statEntry(this.path, name)));
   }
 }
 

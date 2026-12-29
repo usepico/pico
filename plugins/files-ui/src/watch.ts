@@ -3,10 +3,10 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import type { ActionFailed } from "@usepico/kernel-api";
 import { describe, type Known, sameState } from "./disk.ts";
-import { loop, pulse } from "./follow.ts";
+import { loop, pulse } from "./following/follow.ts";
 import { relativeReason, resolvePath } from "./paths.ts";
 import type { FileState } from "./schemas.ts";
-import { targetsFor, watches } from "./targets.ts";
+import { targetsFor, watches } from "./following/targets.ts";
 
 export const watchPath = (home: string, given: string) =>
   Stream.callback<FileState, ActionFailed>((out) =>

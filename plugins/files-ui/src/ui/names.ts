@@ -23,8 +23,10 @@ export const crumbsOf = (path: string): ReadonlyArray<Crumb> => {
   const parts: Array<string> = [];
   for (const part of (home ? path.slice(1) : path).split("/")) {
     if (part === "" || part === ".") continue;
-    if (part === "..") parts.pop();
-    else parts.push(part);
+    if (part !== "..") parts.push(part);
+    else if (home && parts.at(-1) !== undefined && parts.at(-1) !== "..") parts.pop();
+    else if (home) parts.push(part);
+    else parts.pop();
   }
   const root = home ? "~" : "";
   return [

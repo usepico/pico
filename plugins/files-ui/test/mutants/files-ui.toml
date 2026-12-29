@@ -64,15 +64,15 @@ replace = 'true'
 catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "describes a file again every 5 seconds while the system cannot watch its folder" }
 
 [[mutant]]
-id = 'files-ui: a watch does not follow the target of a link'
-file = 'plugins/files-ui/src/targets.ts'
-find = 'if (real !== undefined && real !== path) add(wanted, dirname(real), basename(real));'
-replace = ''
-catcher = { test = 'plugins/files-ui/src/watch.large.test.ts', harness = 'vitest-large', title = "follows a link when the file it points to changes" }
+id = 'files-ui: a watch does not follow a folder reached through a link'
+file = 'plugins/files-ui/src/following/targets.ts'
+find = 'await around(wanted, real);'
+replace = 'void real;'
+catcher = { test = 'plugins/files-ui/src/watch.large.test.ts', harness = 'vitest-large', title = "follows a file reached through a link to a folder when that folder is replaced" }
 
 [[mutant]]
 id = 'files-ui: a listing does not watch its folder'
-file = 'plugins/files-ui/src/targets.ts'
+file = 'plugins/files-ui/src/following/targets.ts'
 find = 'if (listing && (await isDirectory(path))) add(wanted, path, "all");'
 replace = ''
 catcher = { test = 'plugins/files-ui/src/list.large.test.ts', harness = 'vitest-large', title = "lists a folder again when an entry is added, grows although the folder's own mtime stays, or is removed" }
@@ -241,11 +241,8 @@ catcher = { test = 'plugins/files-ui/src/list.large.test.ts', harness = 'vitest-
 [[mutant]]
 id = 'files-ui: a folder that is deleted keeps its entries'
 file = 'plugins/files-ui/src/list.ts'
-find = '''
-this.#entries = new Map();
-      this.#truncated = false;
-      this.#ino = undefined;'''
-replace = 'this.#ino = undefined;'
+find = 'this.#entries = new Map();'
+replace = 'void 0;'
 catcher = { test = 'plugins/files-ui/src/list.large.test.ts', harness = 'vitest-large', title = "goes on listing when its folder is deleted, empty, and when it is created again or replaced by another" }
 
 [[mutant]]
@@ -257,7 +254,7 @@ catcher = { test = 'plugins/files-ui/src/list.large.test.ts', harness = 'vitest-
 
 [[mutant]]
 id = 'files-ui: a burst is not told in batches'
-file = 'plugins/files-ui/src/follow.ts'
+file = 'plugins/files-ui/src/following/follow.ts'
 find = '"250 millis"'
 replace = '"0 millis"'
 catcher = { test = 'plugins/files-ui/src/burst.large.test.ts', harness = 'vitest-large', title = "ends a burst of 1000 files created and edited in an open folder on the list the disk holds, in at most 4 updates a second when the writes take 10 seconds" }
@@ -578,46 +575,18 @@ replace = '`${entries.length} items`'
 catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "lists folders first and then files by name with numbers in order, hides what starts with a dot until asked, and counts the items" }
 
 [[mutant]]
-id = 'files-ui: a watcher stays on the folder it was opened on after another takes its place'
-file = 'plugins/files-ui/src/targets.ts'
-find = 'if (held !== undefined && held.identity === identity) {'
-replace = 'if (held !== undefined) {'
-catcher = { test = 'plugins/files-ui/src/list.large.test.ts', harness = 'vitest-large', title = "goes on listing when its folder is deleted, empty, and when it is created again or replaced by another" }
-
-[[mutant]]
-id = 'files-ui: a dangling link is not followed to the folder it points into'
-file = 'plugins/files-ui/src/targets.ts'
-find = 'if (link !== undefined) await around(wanted, resolve(dirname(path), link));'
-replace = ''
-catcher = { test = 'plugins/files-ui/src/watch.large.test.ts', harness = 'vitest-large', title = "turns a dangling link to a file when the folder it points into appears" }
-
-[[mutant]]
 id = 'files-ui: a watch that cannot start is not polled'
-file = 'plugins/files-ui/src/targets.ts'
-find = 'every = false;'
-replace = 'every = true;'
+file = 'plugins/files-ui/src/following/targets.ts'
+find = 'generation: acquire(dir, listener) });'
+replace = 'generation: (() => { try { return acquire(dir, listener); } catch { return 0; } })() });'
 catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "describes a file again every 5 seconds while the system cannot watch its folder" }
 
 [[mutant]]
 id = 'files-ui: a poll stops after the first'
-file = 'plugins/files-ui/src/follow.ts'
+file = 'plugins/files-ui/src/following/follow.ts'
 find = 'held = yield* evaluate(!woke);'
 replace = 'held = (yield* evaluate(!woke), true);'
 catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "describes a file again every 5 seconds while the system cannot watch its folder" }
-
-[[mutant]]
-id = 'files-ui: a folder with 5000 entries takes a new one in'
-file = 'plugins/files-ui/src/list.ts'
-find = '(this.#entries.size >= listLimit && [...batch].some((name) => !this.#entries.has(name)))'
-replace = 'false'
-catcher = { test = 'plugins/files-ui/src/list.large.test.ts', harness = 'vitest-large', title = "never emits more than 5000 entries, and says truncated for exactly the folders that hold more" }
-
-[[mutant]]
-id = 'files-ui: a folder with more than it lists is edited by name'
-file = 'plugins/files-ui/src/list.ts'
-find = '(batch.size > 0 && this.#truncated) ||'
-replace = ''
-catcher = { test = 'plugins/files-ui/src/list.large.test.ts', harness = 'vitest-large', title = "never emits more than 5000 entries, and says truncated for exactly the folders that hold more" }
 
 [[mutant]]
 id = 'files-ui: a file that changes only its ctime has the same version'
@@ -681,3 +650,108 @@ file = 'plugins/files-ui/src/ui/shown.ts'
 find = 'element.checkVisibility({ visibilityProperty: true })'
 replace = 'true'
 catcher = { test = 'plugins/ui/desktop/src/files-ui.large.test.ts', harness = 'vitest-large', title = "show a text file at its lines, move through a folder in one tab and open a file in a new one, offer a plugin's viewer that follows the disk and goes back to the built-in one, and stop following in a hidden tab" }
+
+[[mutant]]
+id = 'files-ui: a folder named in an event of the folder above it is not opened again'
+file = 'plugins/files-ui/src/following/targets.ts'
+find = 'this.#replaced.add(held);'
+replace = 'void held;'
+catcher = { test = 'plugins/files-ui/src/replaced.large.test.ts', harness = 'vitest-large', title = "follows a folder removed and made again within one batch, on a disk that may give the new folder the old inode number" }
+
+[[mutant]]
+id = 'files-ui: a folder marked as replaced is not opened again'
+file = 'plugins/files-ui/src/following/targets.ts'
+find = 'of reopen(due)) {'
+replace = 'of new Map<string, number | undefined>()) {'
+catcher = { test = 'plugins/files-ui/src/replaced.large.test.ts', harness = 'vitest-large', title = "follows a folder removed and made again within one batch, on a disk that may give the new folder the old inode number" }
+
+[[mutant]]
+id = 'files-ui: a watcher is opened after its stream has ended'
+file = 'plugins/files-ui/src/following/targets.ts'
+find = 'if (this.#closed) return every;'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/following/follow.large.test.ts', harness = 'vitest-large', title = "opens no watcher once its stream has ended, even when it ended during the first look" }
+
+[[mutant]]
+id = 'files-ui: a link in a chain is not watched'
+file = 'plugins/files-ui/src/following/targets.ts'
+find = 'await around(wanted, hop);'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/watch.large.test.ts', harness = 'vitest-large', title = "follows a chain of links when a middle link is pointed at another file" }
+
+[[mutant]]
+id = 'files-ui: a folder of 5000 takes a new entry without a new look'
+file = 'plugins/files-ui/src/list.ts'
+find = '!held && (this.#truncated || this.#entries.size >= listLimit)'
+replace = '!held && this.#truncated'
+catcher = { test = 'plugins/files-ui/src/list.large.test.ts', harness = 'vitest-large', title = "never emits more than 5000 entries, and says truncated for exactly the folders that hold more" }
+
+[[mutant]]
+id = 'files-ui: a held entry that is gone from a folder with more than it lists is not looked for again'
+file = 'plugins/files-ui/src/list.ts'
+find = '? held && this.#truncated'
+replace = '? false'
+catcher = { test = 'plugins/files-ui/src/list.large.test.ts', harness = 'vitest-large', title = "never emits more than 5000 entries, and says truncated for exactly the folders that hold more" }
+
+[[mutant]]
+id = 'files-ui: an edit of an entry the list holds reads the whole folder'
+file = 'plugins/files-ui/src/list.ts'
+find = '!rescan &&'
+replace = 'false &&'
+catcher = { test = 'plugins/files-ui/src/following/follow.large.test.ts', harness = 'vitest-large', title = "stats only the entry an event names when the list already holds it" }
+
+[[mutant]]
+id = 'files-ui: a list is not read again while it cannot be watched'
+file = 'plugins/files-ui/src/list.ts'
+find = 'full || polled || this.#present'
+replace = 'full || this.#present'
+catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "lists a folder again every 5 seconds while the system cannot watch it" }
+
+[[mutant]]
+id = 'files-ui: Escape does not close the menu of far folders'
+file = 'plugins/files-ui/src/ui/shown.ts'
+find = 'if (event.key === "Escape")'
+replace = 'if (false)'
+catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "collapses the far folders of a long path behind a button that lists them, keeps the nearest and the last name, and opens the one picked" }
+
+[[mutant]]
+id = 'files-ui: a press elsewhere does not close the menu of far folders'
+file = 'plugins/files-ui/src/ui/shown.ts'
+find = 'document.addEventListener("pointerdown", leave, true);'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "collapses the far folders of a long path behind a button that lists them, keeps the nearest and the last name, and opens the one picked" }
+
+[[mutant]]
+id = 'files-ui: focus leaving does not close the menu of far folders'
+file = 'plugins/files-ui/src/ui/shown.ts'
+find = 'document.addEventListener("focusin", leave);'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "collapses the far folders of a long path behind a button that lists them, keeps the nearest and the last name, and opens the one picked" }
+
+[[mutant]]
+id = 'files-ui: the row in focus is not the one Tab returns to'
+file = 'plugins/files-ui/src/ui/rows.ts'
+find = 'button.tabIndex = button === focus.target ? 0 : -1;'
+replace = 'button.tabIndex = button === buttons[0] ? 0 : -1;'
+catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "moves between rows with the arrow keys and goes up with Backspace" }
+
+[[mutant]]
+id = 'files-ui: rows drawn again have no stop for Tab'
+file = 'plugins/files-ui/src/ui/rows.ts'
+find = 'const watching = new MutationObserver(() => settle(element));'
+replace = 'const watching = new MutationObserver(() => undefined);'
+catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "moves between rows with the arrow keys and goes up with Backspace" }
+
+[[mutant]]
+id = 'files-ui: no row is the stop for Tab at first'
+file = 'plugins/files-ui/src/ui/rows.ts'
+find = 'settle(element);'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "moves between rows with the arrow keys and goes up with Backspace" }
+
+[[mutant]]
+id = 'files-ui: a path leaving the home folder is cut at the home folder'
+file = 'plugins/files-ui/src/ui/names.ts'
+find = 'else if (home) parts.push(part);'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "offers the folder above the home folder for a missing path that leaves it" }

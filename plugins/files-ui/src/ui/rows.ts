@@ -20,12 +20,36 @@ const moveFocus = (press: KeyboardEvent) => {
   to?.querySelector("button")?.focus();
 };
 
+const buttonsOf = (list: HTMLElement) => [
+  ...list.querySelectorAll<HTMLElement>("ul > li > button"),
+];
+
+const settle = (list: HTMLElement) => {
+  const buttons = buttonsOf(list);
+  const [stop] = buttons.filter((button) => button.tabIndex === 0);
+  for (const button of buttons) button.tabIndex = button === (stop ?? buttons[0]) ? 0 : -1;
+};
+
+const rove = (list: HTMLElement, focus: FocusEvent) => {
+  if (!(focus.target instanceof HTMLElement) || !focus.target.matches("ul > li > button")) return;
+  for (const button of buttonsOf(list)) button.tabIndex = button === focus.target ? 0 : -1;
+};
+
 export const MoveRows = Mount.makeStream("pico/files-ui/MoveRows", {}, (element: HTMLElement) =>
   Stream.callback<never>(() =>
     Effect.acquireRelease(
       Effect.sync(() => {
+        const roving = (focus: FocusEvent) => rove(element, focus);
+        const watching = new MutationObserver(() => settle(element));
         element.addEventListener("keydown", moveFocus);
-        return () => element.removeEventListener("keydown", moveFocus);
+        element.addEventListener("focusin", roving);
+        watching.observe(element, { childList: true, subtree: true });
+        settle(element);
+        return () => {
+          watching.disconnect();
+          element.removeEventListener("keydown", moveFocus);
+          element.removeEventListener("focusin", roving);
+        };
       }),
       (stop) => Effect.sync(stop),
     ),

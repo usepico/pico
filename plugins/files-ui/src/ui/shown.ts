@@ -60,3 +60,29 @@ export const CrumbRoom = Mount.makeStream("pico/files-ui/CrumbRoom", {}, (elemen
     ),
   ).pipe(Stream.changes),
 );
+
+export const WatchMenu = Mount.makeStream("pico/files-ui/WatchMenu", {}, (element: HTMLElement) =>
+  Stream.callback<"escape" | "away">((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const inside = (target: EventTarget | null) =>
+          target instanceof Node && (element.closest("nav")?.contains(target) ?? false);
+        const press = (event: KeyboardEvent) => {
+          if (event.key === "Escape") Queue.offerUnsafe(queue, "escape");
+        };
+        const leave = (event: Event) => {
+          if (!inside(event.target)) Queue.offerUnsafe(queue, "away");
+        };
+        document.addEventListener("keydown", press);
+        document.addEventListener("pointerdown", leave, true);
+        document.addEventListener("focusin", leave);
+        return () => {
+          document.removeEventListener("keydown", press);
+          document.removeEventListener("pointerdown", leave, true);
+          document.removeEventListener("focusin", leave);
+        };
+      }),
+      (stop) => Effect.sync(stop),
+    ),
+  ),
+);

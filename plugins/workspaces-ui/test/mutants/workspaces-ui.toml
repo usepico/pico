@@ -1225,7 +1225,7 @@ id = "workspaces-ui: a window that holds a list says pico is not connected"
 file = 'plugins/workspaces-ui/src/ui/palette.ts'
 find = 'Option.isSome(AsyncResult.value(held))'
 replace = 'false'
-catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers from the lists it holds while pico is away, with no such line" }
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers from the lists it holds while pico is away, with no such line and no call" }
 
 [[mutant]]
 id = "workspaces-ui: a late offline answer fails a search that has answered"

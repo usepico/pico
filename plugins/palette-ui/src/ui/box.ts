@@ -171,6 +171,7 @@ export const BoxView = Html.component({
                 inline: true,
                 autoHighlight: "always",
                 highlightItemOnHover: model.hovering,
+                keepHighlight: true,
               },
               onEmit: {
                 RequestedOpen: () => undefined,

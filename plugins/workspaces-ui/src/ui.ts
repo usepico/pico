@@ -177,7 +177,7 @@ const chat = UiPlugin.preset({
   }).pipe(Effect.provide(members)),
 });
 
-const searchable = const searchable = Layer.mergeAll(draftRows, used, archivedIds).pipe(
+const searchable = Layer.mergeAll(draftRows, used, archivedIds).pipe(
   Layer.provideMerge(Layer.provideMerge(lists, members)),
 );
 

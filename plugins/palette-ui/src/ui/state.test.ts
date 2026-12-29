@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Source } from "../api.ts";
-import { groupsOf, valueOf } from "./groups.ts";
-import * as State from "./state.ts";
+import type { Source } from "@usepico/palette-ui/api";
+import { groupsOf, State, valueOf } from "@usepico/palette-ui/view";
 
 const sources = ["a", "b", "c"].map((type) => ({ type, title: type }) as unknown as Source);
 const ids = ["r0", "r1", "r2", "r3", "r4"];
@@ -62,6 +61,7 @@ describe("the selection of the palette box", () => {
           "answered",
           "keyboard",
           "pointer",
+          "leave",
           "blur",
           "focus",
           "pick",
@@ -92,6 +92,8 @@ describe("the selection of the palette box", () => {
             selected = pick(items());
             core = State.highlighted(core, selected, "pointer");
           }
+        } else if (event === "leave" && !blurred) {
+          // the list keeps the highlight when the pointer leaves a row, so the box hears nothing
         } else if (event === "blur" && !blurred) {
           blurred = true;
           core = State.highlighted(core, null, "none");

@@ -2,9 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { Holding, dropOlder } from "./holding.ts";
-import { Run, runs } from "./run.ts";
-import { heldKey } from "./search.ts";
+import { Holding, Run, dropOlder, heldKey, runs } from "@usepico/palette-ui/view";
 
 const held = (type: string, seq: number, id: string) =>
   [

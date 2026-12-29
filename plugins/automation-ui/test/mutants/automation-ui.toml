@@ -827,6 +827,7 @@ find = '''      sidebar: Automations,
 replace = '      panels'
 catcher = { test = 'plugins/ui/desktop/src/first-open.large.test.ts', harness = 'vitest-large', title = "starts from the preset a user plugin's first-open handler names, and from the blank page when it names none or an id nobody offers" }
 
+[[mutant]]
 id = "automation-ui palette: an empty query asks pico"
 file = 'plugins/automation-ui/src/ui/palette.ts'
 find = 'query.trim() === ""'

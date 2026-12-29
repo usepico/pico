@@ -1,7 +1,7 @@
 import type { Answered } from "./message.ts";
 import { type Drawn, pickedOf } from "./groups.ts";
 
-export type Chosen = { readonly type: string; readonly id: string } | null;
+type Chosen = { readonly type: string; readonly id: string } | null;
 
 export interface Core extends Drawn {
   readonly chosen: Chosen;

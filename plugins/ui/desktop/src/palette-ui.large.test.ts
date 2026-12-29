@@ -58,8 +58,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               rows.filter((row) => row.selected).map(({ text }) => text),
             ),
           );
-        const first = (yield* rowsOf(window))[0]?.rows[0]?.text;
-        expect(yield* selected()).toStrictEqual([first]);
+        const shown = yield* rowsOf(window);
+        const first = shown[0]?.rows[0]?.text;
+        expect(
+          shown.flatMap(({ rows }) => rows.filter((row) => row.selected).map(({ text }) => text)),
+        ).toStrictEqual([first]);
         const rows = page.getByRole("option");
         const last = rows.nth(2);
         const bounds = yield* promise(() => last.boundingBox());
@@ -74,6 +77,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           }),
         );
         yield* settled(selected(), ([now]) => now !== first);
+        const moved = (yield* selected())[0];
+        yield* promise(() =>
+          page.mouse.move(bounds.x + bounds.width / 2, bounds.y - 200, { steps: 6 }),
+        );
+        yield* Effect.sleep("400 millis");
+        expect(yield* selected()).toStrictEqual([moved]);
       }).pipe(Effect.scoped),
     240_000,
   );

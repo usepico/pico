@@ -395,3 +395,10 @@ file = 'plugins/palette-ui/src/ui/run.ts'
 find = 'held.clear();'
 replace = ''
 catcher = { test = 'plugins/palette-ui/src/ui/holding.test.ts', title = "keeps nothing once a choice, or none, has been run" }
+
+[[mutant]]
+id = "palette-ui: the list unselects the row a pointer leaves"
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = 'keepHighlight: true,'
+replace = ''
+catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "keeps the selection when a pointer leaves a row that an answer moved away" }

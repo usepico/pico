@@ -86,6 +86,25 @@ describe("a group that answers again", () => {
     }),
   );
 
+  it.effect("keeps the selection when a pointer leaves a row that an answer moved away", () =>
+    Effect.gen(function* () {
+      const { element, run } = yield* show({ plugins: [again(["c", "a", "b"])] });
+      yield* run("pico/palette-ui/open");
+      yield* settle;
+      const rows = Array.from(element.querySelectorAll("[role=option]"));
+      rows[0]?.dispatchEvent(
+        new dom.PointerEvent("pointermove", { pointerType: "mouse", bubbles: true }),
+      );
+      yield* settle;
+      rows[1]?.dispatchEvent(new dom.PointerEvent("pointerenter", { pointerType: "mouse" }));
+      yield* settle;
+      expect(selectedIn(element)).toStrictEqual(["Row b"]);
+      rows[1]?.dispatchEvent(new dom.PointerEvent("pointerleave", { pointerType: "mouse" }));
+      yield* settle;
+      expect(selectedIn(element)).toStrictEqual(["Row b"]);
+    }),
+  );
+
   it.effect("changes no row id when a source fails the same way each second", () =>
     Effect.gen(function* () {
       const bad = sourceOf("acme/bad", "bad", "Bad", {

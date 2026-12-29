@@ -178,7 +178,7 @@ describe("the Sessions source of the search box", () => {
     }),
   );
 
-  it.effect("answers from the lists it holds while pico is away, with no such line", () =>
+  it.effect("answers from the lists it holds while pico is away, with no such line and no call", () =>
     Effect.gen(function* () {
       const double = yield* daemonDouble;
       const { set } = double;
@@ -204,6 +204,7 @@ describe("the Sessions source of the search box", () => {
       yield* settled(() => false, 60);
       expect(sent).toStrictEqual([["Title 1"]]);
       expect(ended).toBe(false);
+      expect(double.called.filter(({ name }) => name === "pico/workspaces/list")).toStrictEqual([]);
     }),
   );
 

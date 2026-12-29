@@ -73,9 +73,54 @@ catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "answers the
 [[mutant]]
 id = 'markdown-ui: the parse cache grows without bound'
 file = 'plugins/markdown-ui/src/memo.ts'
-find = '    if (known.size > kept) known.delete(known.keys().next().value as string);'
+find = 'known.size <= limits.entries && '
 replace = ''
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "answers the blocks it parsed before for a text among the last 500 it parsed, and parses a text again once 500 others came after it" }
+
+[[mutant]]
+id = 'markdown-ui: the parse cache has no limit on the size of what it keeps'
+file = 'plugins/markdown-ui/src/memo.ts'
+find = ' && characters <= limits.characters'
+replace = ''
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'keeps the newest text however long, and drops an older one once the texts kept pass 2 million characters' }
+
+[[mutant]]
+id = 'markdown-ui: the parse cache drops the newest text when it alone is over the size limit'
+file = 'plugins/markdown-ui/src/memo.ts'
+find = 'known.size <= 1 || '
+replace = ''
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'keeps the newest text when it alone is over 2 million characters, until another text comes' }
+
+[[mutant]]
+id = 'markdown-ui: a dropped text still counts toward the size limit'
+file = 'plugins/markdown-ui/src/memo.ts'
+find = '      characters -= oldest.length;'
+replace = ''
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'stops counting a text toward the 2 million characters once it is dropped' }
+
+[[mutant]]
+id = 'markdown-ui: reading a kept text again adds its length to the size limit'
+file = 'plugins/markdown-ui/src/memo.ts'
+find = '''      known.set(key, value);
+      return value;'''
+replace = '''      known.set(key, value);
+      characters += key.length;
+      return value;'''
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'counts a text once toward the 2 million characters however often it is read' }
+
+[[mutant]]
+id = 'markdown-ui: the highlight cache keeps ten times more code than it should'
+file = 'plugins/markdown-ui/src/ui/code.ts'
+find = 'characters: 1_000_000'
+replace = 'characters: 10_000_000'
+catcher = { test = 'plugins/markdown-ui/src/highlight-cache.test.ts', title = "highlights a fence again once the fences shown after it pass 1 million characters" }
+
+[[mutant]]
+id = 'markdown-ui: the parse cache keeps ten times more text than it should'
+file = 'plugins/markdown-ui/src/parse.ts'
+find = 'characters: 2_000_000'
+replace = 'characters: 20_000_000'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "keeps the newest text however long, and drops an older one once the texts kept pass 2 million characters" }
 
 [[mutant]]
 id = "markdown-ui: a handler may add a block of another plugin's type"
@@ -253,8 +298,8 @@ catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'puts each i
 [[mutant]]
 id = 'markdown-ui: a text parsed without images keeps showing none'
 file = 'plugins/markdown-ui/src/parse.ts'
-find = '(...args) => JSON.stringify(args)'
-replace = '(text) => text'
+find = '  JSON.stringify(args),'
+replace = '  String(args[0]),'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'parses a text again when it comes with other images' }
 
 [[mutant]]

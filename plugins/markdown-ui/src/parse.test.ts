@@ -243,6 +243,41 @@ describe("parsed", () => {
     expect(again).toStrictEqual(first);
   });
 
+  it("keeps the newest text however long, and drops an older one once the texts kept pass 2 million characters", () => {
+    const long = (mark: string) => `${mark}\n\n${"word ".repeat(300_000)}`;
+    const first = parsed(long("first"));
+    expect(parsed(long("first"))).toBe(first);
+    parsed(long("second"));
+    expect(parsed(long("first"))).not.toBe(first);
+  });
+
+  it("keeps the newest text when it alone is over 2 million characters, until another text comes", () => {
+    const huge = (mark: string) => `${mark}\n\n${"word ".repeat(450_000)}`;
+    const first = parsed(huge("first"));
+    expect(parsed(huge("first"))).toBe(first);
+    parsed(huge("second"));
+    expect(parsed(huge("first"))).not.toBe(first);
+  });
+
+  it("counts a text once toward the 2 million characters however often it is read", () => {
+    const long = (mark: string) => `${mark}\n\n${"word ".repeat(120_000)}`;
+    const first = parsed(long("first"));
+    for (let n = 0; n < 4; n++) parsed(long("first"));
+    const second = parsed(long("second"));
+    expect(parsed(long("first"))).toBe(first);
+    expect(parsed(long("second"))).toBe(second);
+  });
+
+  it("stops counting a text toward the 2 million characters once it is dropped", () => {
+    const long = (mark: string) => `${mark}\n\n${"word ".repeat(180_000)}`;
+    parsed(long("first"));
+    parsed(long("second"));
+    const third = parsed(long("third"));
+    const second = parsed(long("second"));
+    expect(parsed(long("third"))).toBe(third);
+    expect(parsed(long("second"))).toBe(second);
+  });
+
   it("parses a text again when it comes with other images", () => {
     const said = "![shot](/a.png)";
     const link = parse(said);

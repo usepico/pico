@@ -1,0 +1,293 @@
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import type { Locator } from "playwright";
+import { tempDir } from "@usepico/kernel/testing";
+import { makeDirectory } from "@usepico/ui-page/testing";
+import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
+import {
+  openFromTree,
+  panels,
+  promise,
+  requestsSent,
+  resize,
+  settled,
+  statusOf,
+} from "../test/layout-window.ts";
+import { newPage, pressNew, send, showSidebarTree } from "../test/new-session.ts";
+import { FirstParty, filling, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
+
+const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
+const haiku = { provider: "anthropic", model: "claude-haiku-4-5" };
+const opus = { provider: "anthropic", model: "claude-opus-5" };
+
+const withHome = Effect.gen(function* () {
+  const home = yield* picoHomeWith();
+  const daemon = yield* startDaemon(home);
+  const script = yield* scriptOn(home.home);
+  const project = `${home.dir}/harbor`;
+  yield* makeDirectory(project);
+  const { id: workspace } = (yield* script("pico/workspaces/create", {
+    name: "harbor",
+    projects: [project],
+  })) as { readonly id: string };
+  return { home, daemon, script, project, workspace };
+});
+
+const opened = (home: string) =>
+  Effect.gen(function* () {
+    const window = yield* openApp(yield* BuiltApp, {
+      userData: yield* tempDir,
+      args: ["--home", home],
+      env: envWith(yield* tempDir),
+    });
+    yield* settled(panels(window), (shown) => shown.length === 1);
+    return window;
+  });
+
+const meterOf = ({ page }: Window) => page.getByRole("button", { name: /^Context window usage/u });
+const named = ({ page }: Window, name: string) =>
+  page.getByRole("button", { name: `Context window usage: ${name}`, exact: true });
+
+const colorOf = (button: Locator) => button.evaluate((each) => getComputedStyle(each).color);
+
+const rowOf = ({ page }: Window) => page.locator("form > div").last();
+
+// The left edge of each of the row's visible items, in order, and the row's own width.
+const rowItems = (window: Window) =>
+  promise(() =>
+    rowOf(window).evaluate((row) => ({
+      edges: [...row.children].flatMap((child) => {
+        const box = child.getBoundingClientRect();
+        return box.width === 0 ? [] : [Math.round(box.left)];
+      }),
+      gaps: [...row.children]
+        .filter((child) => child.getBoundingClientRect().width > 0)
+        .map((child) => Math.round(child.getBoundingClientRect().width)),
+      overflow: row.scrollWidth - row.clientWidth,
+    })),
+  );
+
+const sentId = (n: number) => `01KDVDNAZ9GMVY4WD7SY5WV10${n}`;
+
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
+  excludeTestServices: true,
+  timeout: "4 minutes",
+})("the context window meter in the desktop window", (it) => {
+  it.effect(
+    "shows the share of the window the newest reply filled, warns above the line pico compacts at, shows a dash after a compaction, follows a switch of the model and a rewind, and keeps its number while pico is away",
+    () =>
+      Effect.gen(function* () {
+        const { home, daemon, script, project, workspace } = yield* withHome;
+        yield* script("pico/loop/create", { id: s1, cwd: project, model: haiku });
+        yield* script("pico/workspaces/open", { workspace, session: s1 });
+        const window = yield* opened(home.home);
+        yield* openFromTree(window, s1);
+        const { page } = window;
+        yield* promise(() => page.emulateMedia({ colorScheme: "light" }));
+        const sending = (n: number, text: string) =>
+          script("pico/loop/send", { session: s1, id: sentId(n), text }) as Effect.Effect<{
+            readonly seq: number;
+          }>;
+        const tip = page.getByRole("tooltip");
+
+        yield* promise(() => page.getByRole("textbox", { name: "Message" }).waitFor());
+        expect(yield* promise(() => meterOf(window).count())).toBe(0);
+        const bare = yield* rowItems(window);
+
+        const first = yield* sending(1, filling({ input: 4_000, cacheRead: 60_000 }));
+        yield* promise(() => named(window, "32%").waitFor({ timeout: 20_000 }));
+        const quiet = yield* promise(() => colorOf(meterOf(window)));
+        const row = yield* rowItems(window);
+        expect(row.edges.length).toBe(bare.edges.length + 1);
+        expect(row.overflow).toBeLessThanOrEqual(0);
+        const [attach, model, meter, sendAt] = row.edges;
+        expect(attach).toBeLessThan(model ?? 0);
+        expect(model).toBeLessThan(meter ?? 0);
+        expect(meter).toBeLessThan(sendAt ?? 0);
+        yield* promise(() => meterOf(window).hover());
+        yield* promise(() => tip.waitFor());
+        expect(yield* promise(() => tip.innerText())).toBe("64k / 200k tokens · as of last reply");
+
+        yield* script("pico/loop/set-model", { session: s1, model: opus });
+        yield* promise(() => named(window, "6%").waitFor());
+        yield* script("pico/loop/set-model", { session: s1, model: haiku });
+        yield* promise(() => named(window, "32%").waitFor());
+
+        yield* sending(2, filling({ input: 150_000 }));
+        yield* promise(() => named(window, "75%").waitFor({ timeout: 20_000 }));
+        expect(yield* promise(() => colorOf(meterOf(window)))).toBe(quiet);
+
+        yield* daemon.stop;
+        yield* settled(statusOf(window), (status) => status === "Disconnected");
+        expect(yield* promise(() => meterOf(window).textContent())).toBe("75%");
+        yield* startDaemon(home);
+        const back = yield* scriptOn(home.home);
+        yield* back("pico/loop/send", {
+          session: s1,
+          id: sentId(3),
+          text: filling({ input: 156_000 }),
+        });
+        yield* promise(() => named(window, "78%").waitFor({ timeout: 30_000 }));
+        const warning = yield* promise(() => colorOf(meterOf(window)));
+        expect(warning).toBe("rgb(184, 110, 0)");
+        expect(warning).not.toBe(quiet);
+        yield* promise(() => meterOf(window).hover());
+        yield* promise(() => tip.waitFor());
+        expect(yield* promise(() => tip.innerText())).toBe(
+          "156k / 200k tokens · as of last reply\n\nCompacts automatically above 75%",
+        );
+        yield* promise(() => page.emulateMedia({ colorScheme: "dark" }));
+        yield* settled(
+          promise(() => colorOf(meterOf(window))),
+          (color) => color === "rgb(240, 176, 74)",
+        );
+        yield* promise(() => page.emulateMedia({ colorScheme: "light" }));
+
+        const summaries = () =>
+          home.requests.filter(({ body }) => JSON.stringify(body).includes("Write a summary"));
+        expect(summaries()).toHaveLength(0);
+        yield* back("pico/compaction/compact", { session: s1 });
+        const dash = named(window, "not measured since the last compaction");
+        yield* promise(() => dash.waitFor({ timeout: 20_000 }));
+        expect(yield* promise(() => dash.textContent())).toBe("–");
+        expect(yield* promise(() => dash.locator("circle").count())).toBe(1);
+        expect(yield* promise(() => colorOf(dash))).toBe(quiet);
+        yield* promise(() => dash.hover());
+        yield* promise(() => tip.waitFor());
+        expect(yield* promise(() => tip.innerText())).toBe(
+          "Compacted. Updates after the next reply.",
+        );
+
+        const fourth = (yield* back("pico/loop/send", {
+          session: s1,
+          id: sentId(4),
+          text: filling({ input: 20_000 }),
+        })) as { readonly seq: number };
+        yield* promise(() => named(window, "10%").waitFor({ timeout: 20_000 }));
+        yield* back("pico/rewind/to", { session: s1, input: fourth.seq });
+        yield* promise(() => dash.waitFor({ timeout: 20_000 }));
+        yield* back("pico/rewind/to", { session: s1, input: first.seq });
+        yield* promise(() => meterOf(window).waitFor({ state: "detached", timeout: 20_000 }));
+        expect(yield* rowItems(window)).toStrictEqual(bare);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "opens its tooltip on keyboard focus and closes it on Escape, which does nothing else, while a click or Enter on the meter changes nothing and sends nothing",
+    () =>
+      Effect.gen(function* () {
+        const { home, script, project, workspace } = yield* withHome;
+        yield* script("pico/loop/create", { id: s1, cwd: project, model: haiku });
+        yield* script("pico/workspaces/open", { workspace, session: s1 });
+        yield* script("pico/loop/send", {
+          session: s1,
+          id: sentId(1),
+          text: filling({ input: 4_000, cacheRead: 60_000 }),
+        });
+        const window = yield* opened(home.home);
+        const sent = yield* requestsSent(window);
+        yield* openFromTree(window, s1);
+        const { page } = window;
+        const field = page.getByRole("textbox", { name: "Message" });
+        const tip = page.getByRole("tooltip");
+        yield* promise(() => meterOf(window).waitFor({ timeout: 20_000 }));
+        const layout = yield* panels(window);
+
+        yield* promise(() => field.fill("keep this"));
+        for (let tabs = 0; tabs < 8; tabs += 1) {
+          yield* promise(() => page.keyboard.press("Tab"));
+          if (
+            yield* promise(() =>
+              meterOf(window).evaluate((each) => each === document.activeElement),
+            )
+          )
+            break;
+        }
+        yield* promise(() => tip.waitFor({ timeout: 2_000 }));
+        expect(yield* promise(() => tip.innerText())).toBe("64k / 200k tokens · as of last reply");
+        expect(
+          yield* promise(() => meterOf(window).getAttribute("aria-describedby")),
+        ).not.toBeNull();
+
+        yield* promise(() => page.keyboard.press("Enter"));
+        yield* promise(() => page.waitForTimeout(300));
+        expect(yield* promise(() => tip.isVisible())).toBe(true);
+        yield* promise(() => meterOf(window).click());
+        yield* promise(() => page.waitForTimeout(300));
+        expect(yield* promise(() => tip.isVisible())).toBe(true);
+
+        yield* promise(() => page.keyboard.press("Escape"));
+        yield* promise(() => tip.waitFor({ state: "hidden" }));
+        expect(yield* promise(() => field.inputValue())).toBe("keep this");
+        expect(yield* panels(window)).toStrictEqual(layout);
+        expect(yield* promise(() => page.getByRole("dialog").count())).toBe(0);
+        expect(yield* promise(() => meterOf(window).textContent())).toBe("32%");
+        expect(sent.filter((each) => each.endsWith("pico/loop/send"))).toStrictEqual([]);
+        const user = page.locator('[aria-label="Conversation"]').getByText("keep this");
+        expect(yield* promise(() => user.count())).toBe(0);
+
+        const picker = page.getByRole("button", { name: /^Model: / });
+        yield* promise(() => picker.click());
+        const menu = page.getByRole("dialog", { name: "Model" });
+        yield* promise(() => menu.waitFor());
+        yield* promise(() => page.keyboard.press("Escape"));
+        yield* promise(() => menu.waitFor({ state: "detached" }));
+        expect(
+          yield* promise(() => picker.evaluate((each) => each === document.activeElement)),
+        ).toBe(true);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "shows no meter and leaves no gap in a new chat, shows it at the first reply without a reload, and keeps the row within a panel 320 px wide",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* withHome;
+        const window = yield* opened(home.home);
+        const { page } = window;
+        yield* showSidebarTree(window);
+        yield* pressNew(window);
+        const draft = newPage(window);
+        yield* promise(() => draft.model.click());
+        yield* promise(() =>
+          page.getByRole("combobox", { name: "Search models" }).fill("opus-5-5"),
+        );
+        for (let n = 0; n < 6; n += 1) yield* promise(() => page.keyboard.press("ArrowRight"));
+        yield* promise(() => page.keyboard.press("Enter"));
+        yield* promise(() =>
+          page.getByRole("dialog", { name: "Model" }).waitFor({ state: "detached" }),
+        );
+        expect(yield* promise(() => meterOf(window).count())).toBe(0);
+        yield* promise(() => draft.field.fill(filling({ input: 20_000 })));
+        yield* send(window);
+        yield* promise(() => named(window, "2%").waitFor({ timeout: 30_000 }));
+
+        yield* resize(window, 380, 700);
+        yield* settled(
+          promise(() => page.evaluate(() => innerWidth)),
+          (width) => width <= 380,
+        );
+        const fits = yield* promise(() =>
+          page.evaluate(() => {
+            const row = [...document.querySelectorAll("form > div")].at(-1);
+            const button = document.querySelector(
+              "form button[type=submit], form button[data-stop]",
+            );
+            if (row === undefined || button === null) return null;
+            const box = row.getBoundingClientRect();
+            const send = button.getBoundingClientRect();
+            return {
+              overflow: row.scrollWidth - row.clientWidth,
+              sendInside: send.left >= box.left && send.right <= box.right,
+              sendWide: send.width,
+            };
+          }),
+        );
+        expect(fits).toMatchObject({ overflow: 0, sendInside: true, sendWide: 32 });
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+});

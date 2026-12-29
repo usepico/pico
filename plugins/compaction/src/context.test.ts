@@ -8,7 +8,7 @@ import { CompactionApi, type ContextUsage } from "@usepico/compaction/api";
 import { LoopApi } from "@usepico/loop/api";
 import { ModelRef, type Usage } from "@usepico/models/api";
 import { RewindApi } from "@usepico/rewind/api";
-import { type Entry, Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import {
   calling,
   compact,
@@ -17,11 +17,9 @@ import {
   failure,
   isSummaryRequest,
   type Kit,
-  readAll,
   S1,
   settle,
   text,
-  untilCompactions,
   untilRunEnds,
   withKernel,
 } from "../test/compaction.ts";

@@ -65,7 +65,11 @@ export const MeterView = Html.component({
             .children(
               tooltip
                 .popup(h.div.class(styles.popup))
-                .children(...words.tip.map((line) => h.p.children(line))),
+                .children(
+                  ...words.tip.map((line, at) =>
+                    h.p.class(styles.line, at > 0 && styles.note).children(line),
+                  ),
+                ),
             ),
         ),
     });

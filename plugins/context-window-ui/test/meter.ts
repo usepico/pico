@@ -11,9 +11,9 @@ import * as Html from "effect/ui/html/Html";
 import type { ContextUsage } from "@usepico/compaction/api";
 import { settled } from "@usepico/composer-ui/testing";
 import { SessionId } from "@usepico/transcript/api";
-import { Daemon, type DaemonFailed } from "@usepico/ui/client";
-import { UiPlugin } from "@usepico/ui/client";
-import type { Element as DomElement, Window } from "happy-dom";
+import { Daemon, type DaemonFailed, Entries, Layout, UiPlugin } from "@usepico/ui/client";
+import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
+import type { Window } from "happy-dom";
 import contextWindowUi from "@usepico/context-window-ui/ui";
 import { Meter } from "@usepico/context-window-ui/api";
 
@@ -95,10 +95,29 @@ export const daemonDouble = Effect.gen(function* () {
 
 export const show = (double: Effect.Success<typeof daemonDouble>, session: SessionId) =>
   Effect.gen(function* () {
-    const services = Layer.succeed(Daemon, double.daemon);
-    const context = yield* Layer.build(
-      (contextWindowUi as UiPlugin.Defined).features.pipe(Layer.provide(services)),
+    const services = Layer.mergeAll(
+      Layer.succeed(Daemon, double.daemon),
+      Layer.succeed(Entries, {
+        of: () => Stream.die("the meter reads no entries"),
+        latest: () => Stream.die("the meter reads no entry"),
+        load: () => Stream.die("the meter loads no entry"),
+      }),
+      memoryDrafts(),
+      memoryTabs(),
+      Layout.toLayer(() => Effect.void),
+      Layer.effect(
+        UiPlugin.Loaded,
+        Effect.map(
+          SubscriptionRef.make<UiPlugin.Contributions>({
+            handlers: [],
+            commands: [],
+            sidebars: [],
+          }),
+          (loaded) => ({ changes: SubscriptionRef.changes(loaded) }),
+        ),
+      ),
     );
+    const context = yield* Layer.build(contextWindowUi.features.pipe(Layer.provide(services)));
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
@@ -114,5 +133,4 @@ export const show = (double: Effect.Success<typeof daemonDouble>, session: Sessi
     };
   });
 
-export const mounted = (element: DomElement) => element.querySelector("[data-after]") !== null;
 export { settled };

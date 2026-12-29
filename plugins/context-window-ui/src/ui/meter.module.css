@@ -73,10 +73,10 @@
     0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent);
 }
 
-.popup p {
+.line {
   margin: 0;
 }
 
-.popup p + p {
+.note {
   color: var(--muted-foreground);
 }

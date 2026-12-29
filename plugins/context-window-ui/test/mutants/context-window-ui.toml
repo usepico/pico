@@ -159,3 +159,17 @@ file = 'plugins/context-window-ui/src/api.ts'
 find = 'export const meterType = "pico/context-window-ui/meter";'
 replace = 'export const meterType = "pico/context-window-ui/gauge";'
 catcher = { test = 'plugins/context-window-ui/src/plugin.test.ts', title = "lists the meter after the controls other plugins listed" }
+
+[[mutant]]
+id = "context-window-ui: a press on the meter closes its tooltip"
+file = 'plugins/context-window-ui/src/ui/meter.ts'
+find = 'closeOnClick: false,'
+replace = 'closeOnClick: true,'
+catcher = { test = 'plugins/ui/desktop/src/context-window-ui.large.test.ts', harness = 'vitest-large', title = "opens its tooltip on keyboard focus and closes it on Escape, which does nothing else, while a click or Enter on the meter changes nothing and sends nothing" }
+
+[[mutant]]
+id = "context-window-ui: the tooltip is no description of the meter"
+file = 'plugins/context-window-ui/src/ui/meter.ts'
+find = 'describesTrigger: true'
+replace = 'describesTrigger: false'
+catcher = { test = 'plugins/ui/desktop/src/context-window-ui.large.test.ts', harness = 'vitest-large', title = "opens its tooltip on keyboard focus and closes it on Escape, which does nothing else, while a click or Enter on the meter changes nothing and sends nothing" }

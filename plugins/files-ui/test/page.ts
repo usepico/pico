@@ -1,0 +1,222 @@
+// Shows pico/files-ui's FilePage in a happy-dom element over a Daemon double that holds a small disk: the state
+// and the entries of each path a test sets, which the double streams and changes, and the bytes of each file,
+// which its read calls answer, at once or when the test lets them.
+import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as TestClock from "effect/testing/TestClock";
+import * as BrowserHost from "effect/ui/html/BrowserHost";
+import * as Html from "effect/ui/html/Html";
+import * as Schema from "effect/Schema";
+import { FilePage, FileView, FileViewer, FilesUi, type FileState, type Line, type Listing } from "@usepico/files-ui/api";
+import { filesUi } from "@usepico/files-ui/testing";
+import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
+import { memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
+import type { Element as DomElementType, HTMLElement as HTMLElementType, Window } from "happy-dom";
+
+const dom = globalThis as unknown as Window;
+
+let roots = 0;
+
+const Root = Html.component({
+  name: "Root",
+  props: FilePage.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) =>
+    FilePage.render(h, {
+      key: "page",
+      props: h.props,
+      fallback: () => h.p("Loading the Feature"),
+    }),
+});
+
+export interface Held {
+  readonly input: { readonly path: string; readonly offset?: number; readonly length: number };
+  readonly answer: (bytes: Uint8Array | DaemonFailed) => Effect.Effect<void>;
+}
+
+export const found = (path: string, size: number, mtime = 1): FileState => ({
+  _tag: "Found",
+  file: { kind: "file", path, size, mtime, content: "text" },
+});
+
+export const folder = (path: string): FileState => ({
+  _tag: "Found",
+  file: { kind: "directory", path },
+});
+
+export const entry = (name: string, size = 0, kind: "file" | "directory" = "file", mtime = 1) => ({
+  name,
+  kind,
+  size,
+  mtime,
+});
+
+export const disk = Effect.gen(function* () {
+  const states = new Map<string, SubscriptionRef.SubscriptionRef<FileState | null>>();
+  const listings = new Map<string, SubscriptionRef.SubscriptionRef<Listing | null>>();
+  const bytes = new Map<string, Uint8Array>();
+  const reads: Array<unknown> = [];
+  const held: Array<Held> = [];
+  const open = { watching: 0, listing: 0 };
+  let holding = false;
+  const refOf = <A>(all: Map<string, SubscriptionRef.SubscriptionRef<A | null>>, path: string) =>
+    Effect.gen(function* () {
+      const known = all.get(path);
+      if (known !== undefined) return known;
+      const made = yield* SubscriptionRef.make<A | null>(null);
+      all.set(path, made);
+      return made;
+    });
+  const following = <A>(
+    all: Map<string, SubscriptionRef.SubscriptionRef<A | null>>,
+    path: string,
+    counter: "watching" | "listing",
+  ) =>
+    Stream.unwrap(
+      Effect.map(refOf(all, path), (ref) =>
+        SubscriptionRef.changes(ref).pipe(
+          Stream.filter((value): value is A => value !== null),
+          Stream.tap(() => Effect.void),
+          Stream.onStart(Effect.sync(() => void (open[counter] += 1))),
+          Stream.ensuring(Effect.sync(() => void (open[counter] -= 1))),
+        ),
+      ),
+    );
+  const daemon = Daemon.of({
+    call: ((_action: unknown, input: Held["input"]) =>
+      Effect.gen(function* () {
+        reads.push(input);
+        if (!holding) {
+          const data = bytes.get(input.path) ?? new Uint8Array();
+          return { data: data.slice(input.offset ?? 0, (input.offset ?? 0) + input.length) };
+        }
+        const gate = yield* Deferred.make<Uint8Array | DaemonFailed>();
+        held.push({ input, answer: (answer) => Deferred.succeed(gate, answer).pipe(Effect.asVoid) });
+        const answer = yield* Deferred.await(gate);
+        return answer instanceof Uint8Array ? { data: answer } : yield* Effect.fail(answer);
+      })) as never,
+    subscribe: ((action: { readonly name: string }, { path }: { readonly path: string }) =>
+      action.name.endsWith("/watch")
+        ? following(states, path, "watching")
+        : following(listings, path, "listing")) as never,
+  });
+  return {
+    daemon,
+    reads,
+    held,
+    open,
+    hold: (on: boolean) => {
+      holding = on;
+    },
+    file: (path: string, text: string | Uint8Array) =>
+      Effect.sync(() => void bytes.set(path, typeof text === "string" ? new TextEncoder().encode(text) : text)),
+    state: (path: string, state: FileState) =>
+      Effect.flatMap(refOf(states, path), (ref) => SubscriptionRef.set(ref, state)),
+    entries: (path: string, entries: Listing["entries"], truncated = false) =>
+      Effect.flatMap(refOf(listings, path), (ref) => SubscriptionRef.set(ref, { entries, truncated })),
+  };
+});
+
+export type Disk = Effect.Success<typeof disk>;
+
+// Shows FilePage with pico/files-ui and the given other UI plugins loaded. Answers the element, the tabs the
+// page asked Layout to open, and a function that gives the page other props.
+export const show = (
+  props: { readonly path: string; readonly line?: Line },
+  world: Disk,
+  others: ReadonlyArray<UiPlugin.Defined> = [],
+) =>
+  Effect.gen(function* () {
+    const all = [filesUi, ...others];
+    const opened: Array<unknown> = [];
+    const loaded = yield* SubscriptionRef.make<UiPlugin.Contributions>({
+      handlers: all.flatMap(({ api, hooks }) =>
+        hooks.map((handler) => ({ ...handler, plugin: api.name })),
+      ),
+      commands: [],
+      sidebars: [],
+    });
+    const services = Layer.mergeAll(
+      Layer.succeed(Daemon, world.daemon),
+      Layer.succeed(UiPlugin.Loaded, { changes: SubscriptionRef.changes(loaded) }),
+      noEntries,
+      memoryDrafts(),
+      memoryTabs(),
+      Layout.toLayer((open) => Effect.sync(() => void opened.push(open))),
+    );
+    const contexts = yield* Effect.forEach(all, (plugin) =>
+      Layer.build(plugin.features.pipe(Layer.provide(services))),
+    );
+    const context = contexts.reduceRight<Context.Context<FilePage>>(
+      (merged, each) => Context.merge(merged, each),
+      Context.empty() as Context.Context<FilePage>,
+    );
+    const element = dom.document.createElement("div");
+    dom.document.body.append(element);
+    yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
+    const root = yield* BrowserHost.mountEffect(Root, props, element as never, { head: false, key: `root${(roots += 1)}` }).pipe(
+      Effect.provideContext(context),
+    );
+    return {
+      element,
+      opened,
+      change: (next: { readonly path: string; readonly line?: Line }) => root.setProps(next),
+    };
+  });
+
+export const settled = (check: () => boolean) =>
+  Effect.andThen(Effect.yieldNow, TestClock.adjust("5 millis")).pipe(
+    Effect.repeat({ until: check, times: 1_000 }),
+  );
+
+const keyOf = (type: string) => type.slice(type.lastIndexOf("/") + 1);
+
+// A UI plugin as another author writes it against the public API only: each key is a viewer of the type
+// <plugin>/<key>, offered for the files when holds, which a one-line view of FileViewer.text draws.
+export const viewers = (
+  plugin: string,
+  keys: ReadonlyArray<{ readonly key: string; readonly order?: number }>,
+  holds: (file: import("@usepico/files-ui/api").FileDescription) => boolean = () => true,
+) => {
+  const types = keys.map(({ key }) => `${plugin}/${key}`);
+  const api = UiPlugin.api(plugin, { features: types.map((type) => FileView(type)) as never });
+  return UiPlugin.define(api, {
+    features: types
+      .map((type) =>
+        FileView(type).toLayer(FileViewer.text((h, { text }) => h.p(`${keyOf(type)}: ${text}`))),
+      )
+      .reduce((merged, each) => Layer.merge(merged, each)) as never,
+    hooks: keys.map(({ key, order }) =>
+      FilesUi.offer(`${plugin}/${key}`, holds, order === undefined ? undefined : { order }),
+    ),
+  });
+};
+
+export const labels = (element: DomElementType) =>
+  [...element.querySelectorAll('[role="radio"]')].map((each) => each.textContent);
+
+export const checked = (element: DomElementType) =>
+  element.querySelector('[role="radio"][aria-checked="true"]')?.textContent;
+
+export type { Element as DomElement } from "happy-dom";
+
+// The first element the selector matches, which a test then clicks or gives a key.
+export const pick = (element: DomElementType, selector: string): HTMLElementType => {
+  const found = element.querySelector(selector);
+  if (found === null) throw new Error(`nothing matches ${selector}`);
+  return found as HTMLElementType;
+};
+
+export const press = (element: DomElementType | null, key: string) =>
+  element?.dispatchEvent(new dom.KeyboardEvent("keydown", { key, bubbles: true }));
+
+export const click = (element: DomElementType | null | undefined) =>
+  (element as HTMLElementType | null | undefined)?.click();

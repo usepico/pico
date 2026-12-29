@@ -1,0 +1,126 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as TestClock from "effect/testing/TestClock";
+import type { Element as DomElement, HTMLElement } from "happy-dom";
+import { click, disk, found, folder, settled, show } from "../test/page.ts";
+
+const lines = (element: DomElement) =>
+  [...element.querySelectorAll("pre")].map((each) => each.textContent);
+
+describe("FilePage", () => {
+  it.effect("shows the path as buttons that go up and the text of a file beside line numbers", () =>
+    Effect.gen(function* () {
+      const world = yield* disk;
+      yield* world.file("/w/a.txt", "one\ntwo\n");
+      yield* world.state("/w/a.txt", found("/w/a.txt", 8));
+      const { element, opened } = yield* show({ path: "/w/a.txt" }, world);
+      yield* settled(() => element.querySelector("pre") !== null);
+      expect([...element.querySelectorAll("nav button")].map((b) => b.textContent)).toStrictEqual(["/", "w"]);
+      expect(element.querySelector("h2")?.textContent).toBe("a.txt");
+      expect(lines(element)).toStrictEqual(["1\n2", "one\ntwo\n"]);
+      click(element.querySelectorAll("nav button")[1]);
+      yield* settled(() => opened.length === 1);
+      expect(opened).toStrictEqual([{ feature: "pico/files-ui/file-page", props: { path: "/w" }, where: "replace" }]);
+    }),
+  );
+
+  it.effect("marks the lines it was opened at, and scrolls to them", () =>
+    Effect.gen(function* () {
+      const world = yield* disk;
+      yield* world.file("/w/a.txt", "1\n2\n3\n4\n5\n");
+      yield* world.state("/w/a.txt", found("/w/a.txt", 10));
+      const { element } = yield* show({ path: "/w/a.txt", line: { from: 2, to: 4 } }, world);
+      yield* settled(() => element.querySelector("[data-lines]") !== null);
+      const mark = element.querySelector("[data-lines]") as HTMLElement;
+      expect([mark.dataset.lines, mark.style.top, mark.style.height]).toStrictEqual(["2-4", "22px", "60px"]);
+    }),
+  );
+
+  it.effect("reads the text again when the file changes, keeps the old text meanwhile, and shows the answer of the last read when two finish out of order", () =>
+    Effect.gen(function* () {
+      const world = yield* disk;
+      yield* world.file("/w/a.txt", "old");
+      yield* world.state("/w/a.txt", found("/w/a.txt", 3, 1));
+      const { element } = yield* show({ path: "/w/a.txt" }, world);
+      yield* settled(() => lines(element)[1] === "old");
+      world.hold(true);
+      yield* world.state("/w/a.txt", found("/w/a.txt", 5, 2));
+      yield* settled(() => world.held.length === 1);
+      expect(lines(element)[1]).toBe("old");
+      yield* world.state("/w/a.txt", found("/w/a.txt", 5, 3));
+      yield* settled(() => world.held.length === 2);
+      const encoded = new TextEncoder();
+      yield* world.held[1]!.answer(encoded.encode("newer"));
+      yield* settled(() => lines(element)[1] === "newer");
+      yield* world.held[0]!.answer(encoded.encode("stale"));
+      yield* TestClock.adjust("10 millis");
+      expect(lines(element)[1]).toBe("newer");
+    }),
+  );
+
+  it.effect("says a file is missing with a way to the nearest folder, and shows it again once it exists", () =>
+    Effect.gen(function* () {
+      const world = yield* disk;
+      yield* world.state("/w/a/b.txt", { _tag: "Missing" });
+      yield* world.state("/w/a", { _tag: "Missing" });
+      yield* world.state("/w", folder("/w"));
+      yield* world.entries("/w", []);
+      const { element, opened } = yield* show({ path: "/w/a/b.txt" }, world);
+      yield* settled(() => element.textContent?.includes("Open w") === true);
+      expect(element.textContent).toContain("/w/a/b.txt does not exist");
+      click(element.querySelector("button[class*=action]"));
+      yield* settled(() => opened.length === 1);
+      expect(opened[0]).toMatchObject({ props: { path: "/w" }, where: "replace" });
+      yield* world.file("/w/a/b.txt", "back");
+      yield* world.state("/w/a/b.txt", found("/w/a/b.txt", 4));
+      yield* settled(() => lines(element)[1] === "back");
+    }),
+  );
+
+  it.effect("says why a path cannot be read and that no plugin shows a binary file", () =>
+    Effect.gen(function* () {
+      const world = yield* disk;
+      yield* world.state("/w/x", { _tag: "Unreadable", reason: "permission denied" });
+      const { element } = yield* show({ path: "/w/x" }, world);
+      yield* settled(() => element.textContent?.includes("permission denied") === true);
+      expect(element.textContent).toContain("/w/x cannot be read: permission denied.");
+      yield* world.state("/w/b.bin", {
+        _tag: "Found",
+        file: { kind: "file", path: "/w/b.bin", size: 4, mtime: 1, content: "binary" },
+      });
+      const binary = yield* show({ path: "/w/b.bin" }, world);
+      yield* settled(() => binary.element.textContent?.includes("No plugin shows this file") === true);
+    }),
+  );
+
+  it.effect("shows the first 1 MiB of a larger file and says so", () =>
+    Effect.gen(function* () {
+      const world = yield* disk;
+      const big = "x".repeat(1024 * 1024 + 10);
+      yield* world.file("/w/big.txt", big);
+      yield* world.state("/w/big.txt", found("/w/big.txt", big.length));
+      const { element } = yield* show({ path: "/w/big.txt" }, world);
+      yield* settled(() => lines(element).length === 2);
+      expect(world.reads).toStrictEqual([{ path: "/w/big.txt", length: 1024 * 1024 }]);
+      expect(element.querySelector('[role="status"]')?.textContent).toBe("Showing the first 1 MiB of 1 MiB.");
+    }),
+  );
+
+  it.effect("says pico is away and asks again each second, and says why a read failed", () =>
+    Effect.gen(function* () {
+      const world = yield* disk;
+      yield* world.file("/w/a.txt", "hi");
+      yield* world.state("/w/a.txt", found("/w/a.txt", 2));
+      world.hold(true);
+      const { element } = yield* show({ path: "/w/a.txt" }, world);
+      yield* settled(() => world.held.length === 1);
+      yield* world.held[0]!.answer({ _tag: "Offline", reason: "not connected" });
+      yield* settled(() => element.textContent?.includes("Available when connected to pico") === true);
+      yield* TestClock.adjust("1 second");
+      yield* settled(() => world.held.length === 2);
+      yield* world.held[1]!.answer({ _tag: "Failed", message: "cannot read /w/a.txt: permission denied" });
+      yield* settled(() => element.textContent?.includes("The file could not be read: cannot read /w/a.txt: permission denied") === true);
+    }),
+  );
+});

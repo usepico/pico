@@ -212,7 +212,7 @@ export const ComposerView = Html.component({
                     "aria-label": "Message",
                     "data-message-field": "",
                     "aria-describedby": noModel,
-                    "data-autofocus": draft.start === null ? undefined : "",
+                    "data-autofocus": "",
                     placeholder: "Message pico",
                     rows: "1",
                   })

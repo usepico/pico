@@ -334,6 +334,32 @@ describe("the focus after Layout.open", () => {
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
+  it.effect(
+    "goes to the field of a tab a key asked for, from a field the person types in, where a tab that no key asked for leaves it",
+    () =>
+      Effect.gen(function* () {
+        yield* Effect.addFinalizer(() => Effect.sync(() => activation(false)));
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { requests, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        yield* Queue.offer(lists, plugins);
+        yield* Queue.offer(requests, { ...ada, where: "reuse", caller: null });
+        yield* settled(() => document.body.textContent?.includes("Hello Ada") === true);
+        yield* looked;
+
+        activation(false);
+        elsewhere("textarea");
+        yield* Queue.offer(requests, { ...ada, where: "tab", caller: null, byKey: true });
+        yield* looked;
+        expect(focused()).toBe("Greeting");
+
+        activation(true);
+        elsewhere("textarea");
+        yield* Queue.offer(requests, { ...ada, where: "tab", caller: null });
+        yield* looked;
+        expect(focused()).not.toBe("Greeting");
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
   it.effect("goes to that field also when a slow computer takes five seconds to show it", () =>
     Effect.gen(function* () {
       yield* Effect.addFinalizer(() => Effect.sync(() => activation(false)));

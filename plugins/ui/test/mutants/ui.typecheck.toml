@@ -2,6 +2,7 @@ select = [
   'plugins/ui/src/ui-plugin.ts',
   'plugins/ui/src/hook.ts',
   'plugins/ui/src/tabs/layout.ts',
+  'plugins/ui/src/command/command.ts',
   'plugins/ui/src/tabs/tabs.ts',
   'plugins/ui/src/daemon.ts',
   'plugins/ui/src/folder-dialog.ts',
@@ -253,4 +254,13 @@ find = 'readonly sidebar: ShownTab | null;'
 replace = 'readonly sidebar?: ShownTab | null;'
 catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
   '// @ts-expect-error shown tabs without the sidebar',
+] }
+
+[[mutant]]
+id = "ui client: a command's tab cannot say that a key asked for it"
+file = 'plugins/ui/src/command/command.ts'
+find = '  readonly byKey?: true;'
+replace = ''
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '  byKey: true,',
 ] }

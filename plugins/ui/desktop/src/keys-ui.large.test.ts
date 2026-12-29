@@ -115,6 +115,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               "Reopen closedCtrl+Shift+T",
               "Toggle sidebarCtrl+B",
               "Keyboard shortcutsCtrl+/",
+              "Focus message fieldCtrl+L",
             ],
             ["Automations sidebar showing now", "Start automationCtrl+N"],
             ["Sessions sidebar", "New sessionCtrl+N"],
@@ -326,6 +327,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const groups = yield* groupsIn(window);
         expect(groups.flat().join("\n")).toContain("New session");
         expect(groups.flat().join("\n")).toMatch(/New session(⇧⌘N|Ctrl\+Shift\+N)/u);
+        expect(groups.flat().join("\n")).toMatch(/Focus message field(⌘L|Ctrl\+L)/u);
         expect(groups.flat().join("\n")).not.toContain("me/gone");
         expect(groups.flat().join("\n")).not.toContain("Start automation");
         expect(groups.map(([heading]) => heading)).toStrictEqual([

@@ -1,8 +1,10 @@
 import * as Layer from "effect/Layer";
+import { KeysUi } from "@usepico/keys-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
 import { Conversation, ConversationUi, RowList } from "./api.ts";
 import { foldRows } from "./rows.ts";
 import { ConversationView, restore, rows } from "./ui/conversation.ts";
+import { focusMessage } from "./ui/focus-message.ts";
 import { HeldEntries } from "./ui/held-entries.ts";
 import { choose } from "./ui/new-page/new-page.ts";
 import { newWorkspace } from "./ui/new-workspace.ts";
@@ -25,6 +27,13 @@ export default UiPlugin.define(ConversationUi, {
     Layer.provideMerge(Layer.provideMerge(rows, HeldEntries.layer)),
     Layer.merge(newWorkspace.pipe(Layer.provide(workspaces))),
   ),
+  commands: [focusMessage],
   titles: [UiPlugin.title(Conversation, conversationTitle)],
-  hooks: [ConversationUi.hooks.rows.on("init", foldRows)],
+  hooks: [
+    ConversationUi.hooks.rows.on("init", foldRows),
+    KeysUi.hooks.bindings.on("extend", (all) => [
+      ...all,
+      { key: "Mod+L", command: focusMessage.id },
+    ]),
+  ],
 });

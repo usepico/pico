@@ -706,7 +706,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title 
 [[mutant]]
 id = "desktop focus: an opened tab does not get it"
 file = 'plugins/ui/desktop/src/page/layout/opening.ts'
-find = 'if (id !== undefined) run(focusOpened(roots.elementOf(id)));'
+find = 'if (id !== undefined) focusTab(id, request.byKey === true);'
 replace = 'void id;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to the field with data-autofocus of the tab the person opened, and stays where it is while the person types elsewhere, when the person did nothing, and once the person moved it" }
 
@@ -1861,3 +1861,17 @@ file = 'plugins/ui/desktop/src/main/main.ts'
 find = 'install: (template) => Menu.setApplicationMenu(Menu.buildFromTemplate(template)),'
 replace = 'install: () => {},'
 catcher = { test = 'plugins/ui/desktop/src/layout-keys.large.test.ts', harness = 'vitest-large', title = "leave Command+W out of the menu, which is otherwise Electron's own, and close the window from its Shift+Command+W item once, also with a dialog open and the page that waits" }
+
+[[mutant]]
+id = "desktop focus: a tab a key asked for is focused as one a click opened"
+file = 'plugins/ui/desktop/src/page/layout/opening.ts'
+find = 'run(byKey ? focusShown(content, title) : focusOpened(content));'
+replace = 'run(focusOpened(content));'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to the field of a tab a key asked for, from a field the person types in, where a tab that no key asked for leaves it" }
+
+[[mutant]]
+id = "desktop focus: a tab no key asked for is focused as one a key showed"
+file = 'plugins/ui/desktop/src/page/layout/opening.ts'
+find = 'run(byKey ? focusShown(content, title) : focusOpened(content));'
+replace = 'run(focusShown(content, title));'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to the field of a tab a key asked for, from a field the person types in, where a tab that no key asked for leaves it" }

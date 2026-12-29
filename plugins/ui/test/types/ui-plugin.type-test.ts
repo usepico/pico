@@ -94,6 +94,21 @@ export const commanded = UiPlugin.define(TodoUi, {
   bar: [Search],
 });
 
+export const byKey: UiPlugin.Opened = {
+  feature: "acme/todo/list",
+  props: {},
+  where: "tab",
+  byKey: true,
+};
+
+export const notByKey: UiPlugin.Opened = {
+  feature: "acme/todo/list",
+  props: {},
+  where: "tab",
+  // @ts-expect-error byKey is true or absent
+  byKey: false,
+};
+
 export const noFeatures = UiPlugin.define(UiPlugin.api("acme/notes", {}), {
   hooks: [TodoUi.hooks.items.on("extend", (items) => [...items, "note"])],
 });

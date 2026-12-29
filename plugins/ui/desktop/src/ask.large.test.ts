@@ -4,7 +4,8 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
-import { openFromTree, panels, promise, settled } from "../test/layout-window.ts";
+import { keysButton, mod, press } from "../test/keys-home.ts";
+import { openFromMenu, openFromTree, panels, promise, settled } from "../test/layout-window.ts";
 import { asking, FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -116,6 +117,36 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             "3. What should happen on a timeout?",
             "→ refuse on timeout",
           ].join("\n"),
+        );
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "gives Mod+L a place that takes keys while a question has taken the message field's place, and the next shortcut works",
+    () =>
+      Effect.gen(function* () {
+        const { window } = yield* start(asking(three));
+        const { page } = window;
+        const card = page.locator("[data-ask-card]");
+        yield* promise(() => card.waitFor({ timeout: 20_000 }));
+        yield* promise(() => keysButton(window).waitFor());
+        yield* openFromMenu(window, 0, "Settings");
+        yield* press(window, mod("l"));
+        yield* promise(() => page.waitForTimeout(500));
+        const where = yield* promise(() =>
+          page.evaluate(() => {
+            const active = document.activeElement;
+            return {
+              inCard: active?.closest("[data-ask-card]") != null,
+              onTitle: active?.classList.contains("dv-tab") === true,
+            };
+          }),
+        );
+        expect(where).toStrictEqual({ inCard: false, onTitle: true });
+        yield* press(window, mod("w"));
+        yield* settled(panels(window), (shown) =>
+          shown.flat().every((title) => !title.startsWith("ask:")),
         );
       }).pipe(Effect.scoped),
     180_000,

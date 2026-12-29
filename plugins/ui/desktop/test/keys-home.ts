@@ -2,7 +2,7 @@
 // shortcuts in the desktop window.
 import * as Effect from "effect/Effect";
 import type { Window } from "./electron.ts";
-import { launch, promise } from "./layout-window.ts";
+import { launch, panel as panelIn, panels, promise } from "./layout-window.ts";
 import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
 import { type Files, panel, written } from "./user-plugins.ts";
 
@@ -128,3 +128,31 @@ export const leftToBrowser = ({ page }: Window, key: string) =>
       return !event.defaultPrevented;
     }, key),
   );
+
+export const plus = (window: Window, n = 0) =>
+  panelIn(window, n).getByRole("button", { name: "Open a tab" });
+
+export const openTab = (window: Window, entry: string) =>
+  promise(async () => {
+    await plus(window).click();
+    await window.page.getByRole("menuitem", { name: entry, exact: true }).click();
+  });
+
+// What has the focus, by its tag and label.
+export const focused = ({ page }: Window) =>
+  promise(() =>
+    page.evaluate(() => {
+      const active = document.activeElement;
+      return active === null
+        ? null
+        : `${active.tagName.toLowerCase()} ${active.getAttribute("aria-label") ?? ""}`.trim();
+    }),
+  );
+
+export const show = (window: Window) =>
+  Effect.map(panels(window), (shown) => shown.map((tabs) => tabs.join(", ")).join(" | "));
+
+export const message = ({ page }: Window) => page.getByRole("textbox", { name: "Message" });
+
+export const tabHeader = (window: Window, title: string) =>
+  panelIn(window, 0).getByRole("tab", { name: title, exact: true });

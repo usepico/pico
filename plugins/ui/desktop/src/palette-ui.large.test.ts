@@ -79,7 +79,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(selected(), ([now]) => now !== first);
         const moved = (yield* selected())[0];
         yield* promise(() =>
-          page.mouse.move(bounds.x + bounds.width / 2, bounds.y - 200, { steps: 6 }),
+          page.mouse.move(bounds.x + bounds.width + 150, bounds.y + bounds.height / 2, {
+            steps: 6,
+          }),
         );
         yield* Effect.sleep("400 millis");
         expect(yield* selected()).toStrictEqual([moved]);

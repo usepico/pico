@@ -76,6 +76,20 @@ export const homeWithAutomations = (
 
 export const press = ({ page }: Window, key: string) => promise(() => page.keyboard.press(key));
 
+// Presses a key that is meant to close the window: Playwright rejects the press when the window closes
+// before it has the answer to the key's release. Any other failure still fails.
+export const pressToClose = ({ page }: Window, key: string) =>
+  promise(() =>
+    page.keyboard
+      .press(key)
+      .catch((error: unknown) =>
+        error instanceof Error &&
+        error.message.includes("Target page, context or browser has been closed")
+          ? undefined
+          : Promise.reject(error),
+      ),
+  );
+
 export const mod = (key: string) => `ControlOrMeta+${key}`;
 
 export const keysList = ({ page }: Window) =>

@@ -121,4 +121,42 @@ describe("reading the sources", () => {
       });
     }).pipe(Effect.scoped),
   );
+
+  it.effect("names a source whose request holds both usage and an error", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const models = yield* scriptedModels;
+      const Api = Plugin.api("acme/both", {
+        actions: {
+          requests: Action.define({
+            description: "x",
+            input: Schema.Struct({ after: Schema.NullOr(Schema.String) }),
+            output: Schema.Array(Schema.Json),
+          }),
+        },
+      });
+      const both = Plugin.define(Api, {
+        setup: () =>
+          Effect.gen(function* () {
+            yield* Hooks.on(
+              StatsApi.hooks.sources,
+              (all) =>
+                Effect.succeed([...all, { kind: "request", action: Api.actions.requests.name }]),
+              { stage: "extend" },
+            );
+            return {
+              requests: {
+                run: ({ after }: { after: string | null }) =>
+                  Effect.succeed(after === null ? [{ ...record("1"), error: "Transient" }] : []),
+              },
+            };
+          }),
+      });
+      const answered = yield* boot({ dir, models, sources: [["acme-both", both]] }, report({}));
+      expect(answered).toStrictEqual({
+        rows: [],
+        failed: [{ source: "acme/both", message: expect.stringContaining("not request records") }],
+      });
+    }).pipe(Effect.scoped),
+  );
 });

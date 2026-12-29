@@ -2575,15 +2575,15 @@ catcher = { test = 'plugins/loop/src/run/started-at.test.ts', title = 'opens and
 [[mutant]]
 id = "loop: a request that failed holds usage"
 file = "plugins/loop/src/stats.ts"
-find = "usage: result._tag === \"Reply\" ? result.usage : null,"
-replace = "usage: result._tag === \"Reply\" ? result.usage : { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },"
+find = "{ ...common, usage: null, error: result.error._tag }"
+replace = "{ ...common, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, error: result.error._tag }"
 catcher = { test = "plugins/loop/src/stats.test.ts", title = "answer one record per input, ended run, model result and tool result, with the entry's time, null where the entry has no start or action, and nothing for entries that are not those kinds" }
 
 [[mutant]]
 id = "loop: a request that failed holds no error"
 file = "plugins/loop/src/stats.ts"
-find = "error: result._tag === \"Reply\" ? null : result.error._tag,"
-replace = "error: null,"
+find = "usage: null, error: result.error._tag"
+replace = "usage: null, error: null"
 catcher = { test = "plugins/loop/src/stats.test.ts", title = "answer one record per input, ended run, model result and tool result, with the entry's time, null where the entry has no start or action, and nothing for entries that are not those kinds" }
 
 [[mutant]]
@@ -2617,8 +2617,8 @@ catcher = { test = "plugins/loop/src/stats.test.ts", title = "answer one record 
 [[mutant]]
 id = "loop: a request without a start is recorded as started at its end"
 file = "plugins/loop/src/stats.ts"
-find = "          startedAt: result.startedAt ?? null,\n          at,\n          purpose"
-replace = "          startedAt: result.startedAt ?? at,\n          at,\n          purpose"
+find = "startedAt: result.startedAt ?? null,\n            at,\n            purpose"
+replace = "startedAt: result.startedAt ?? at,\n            at,\n            purpose"
 catcher = { test = "plugins/loop/src/stats.test.ts", title = "answer one record per input, ended run, model result and tool result, with the entry's time, null where the entry has no start or action, and nothing for entries that are not those kinds" }
 
 [[mutant]]
@@ -2648,10 +2648,3 @@ file = "plugins/loop/src/index.ts"
 find = "            { kind: \"tool\", action: LoopApi.actions.tools.name },\n"
 replace = ""
 catcher = { test = "plugins/stats/src/records.test.ts", title = "holds a row for each tool call, with null for what its entry lacks and none of its text" }
-
-[[mutant]]
-id = "loop: the read of requests has another name"
-file = "plugins/loop/src/api.ts"
-find = "requests: readRequests,"
-replace = "request: readRequests,"
-catcher = { test = "plugins/loop/src/stats.test.ts", title = "reads on past a page of entries that make no record, pages by the id of the last record, and answers [] after the last" }

@@ -63,6 +63,10 @@ describe("the read actions of pico/loop for pico/stats", () => {
             yield* TestClock.setTime(6_000);
             yield* write(S1, "run-end", { _tag: "Failed", error: "SECRET" });
             yield* write(S1, "input", { from: "pico/sessions", text: "n", notice: true }, 1, "n");
+            yield* TestClock.setTime(7_000);
+            yield* write(S1, "run-start", {});
+            yield* TestClock.setTime(8_000);
+            yield* write(S1, "run-end", { _tag: "Done" });
             const read = {
               inputs: yield* Actions.call(LoopApi.actions.inputs, { after: null }),
               runs: yield* Actions.call(LoopApi.actions.runs, { after: null }),
@@ -86,7 +90,10 @@ describe("the read actions of pico/loop for pico/stats", () => {
             endedAt,
             end,
           })),
-        ).toStrictEqual([{ session: S1, startedAt: 2_000, endedAt: 6_000, end: "Failed" }]);
+        ).toStrictEqual([
+          { session: S1, startedAt: 2_000, endedAt: 6_000, end: "Failed" },
+          { session: S1, startedAt: 7_000, endedAt: 8_000, end: "Done" },
+        ]);
         expect(
           requests.map(({ startedAt, at, purpose, model, usage, error }) => ({
             startedAt,

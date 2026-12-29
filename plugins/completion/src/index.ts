@@ -80,15 +80,18 @@ export const completion = Plugin.define(CompletionApi, {
                   Effect.succeed(
                     Option.match(decodeCompletion(data), {
                       onNone: () => undefined,
-                      onSome: (entry) => ({
-                        session,
-                        startedAt: entry.startedAt ?? null,
-                        at,
-                        purpose: entry.purpose,
-                        model: entry.model,
-                        usage: "usage" in entry ? entry.usage : null,
-                        error: "error" in entry ? entry.error._tag : null,
-                      }),
+                      onSome: (entry) => {
+                        const common = {
+                          session,
+                          startedAt: entry.startedAt ?? null,
+                          at,
+                          purpose: entry.purpose,
+                          model: entry.model,
+                        };
+                        return "usage" in entry
+                          ? { ...common, usage: entry.usage, error: null }
+                          : { ...common, usage: null, error: entry.error._tag };
+                      },
                     }),
                   ),
               );

@@ -3,7 +3,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { ActionFailed, Actions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
+import { ActionFailed, Actions, Decision, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { SessionsApi } from "@usepico/sessions/api";
 import { TranscriptApi } from "@usepico/transcript/api";
@@ -343,5 +343,70 @@ describe("complete since", () => {
       yield* boot({ dir, models, sources: [["acme-audit", audit(true)]] }, report());
       expect(since(dir)).toStrictEqual({ ...allNull, tool: D });
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "has a row of null for every kind in a start that read nothing, and is the time of a delete made with pico/completion off in the next start, before any read",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        yield* boot({ dir, models }, create());
+        expect(since(dir)).toStrictEqual(allNull);
+        yield* boot(
+          { dir, models, completion: false },
+          Effect.gen(function* () {
+            yield* deleteAt(D);
+            yield* eventually(dir, "SELECT session FROM deletions", 1);
+          }),
+        );
+        expect(since(dir)).toStrictEqual({ ...allNull, request: D });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "stores a delete without a report after a read of the deleted sessions failed, which starts the listener again a second later",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const state = { armed: false, blocked: 0 };
+        const arming = Hooks.on(
+          LoopApi.hooks.deleted,
+          (value) => {
+            state.armed = true;
+            return Effect.succeed(value);
+          },
+          { stage: "final" },
+        );
+        const blocking = Hooks.on(
+          KernelApi.hooks["action-call"],
+          (value) => {
+            if (
+              state.armed &&
+              value.call.action === TranscriptApi.actions["deleted-sessions"].name
+            ) {
+              state.armed = false;
+              state.blocked += 1;
+              return Effect.succeed({ call: value.call, decision: Decision.block("no") });
+            }
+            return Effect.succeed(value);
+          },
+          { stage: "final" },
+        );
+        yield* boot(
+          { dir, models, handlers: Effect.andThen(arming, blocking) },
+          Effect.gen(function* () {
+            yield* chat(models);
+            yield* deleteAt(D);
+            for (let tries = 0; state.blocked === 0 && tries < 100_000; tries += 1)
+              yield* Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)));
+            expect(state.blocked).toBe(1);
+            yield* TestClock.adjust("1 second");
+            yield* eventually(dir, "SELECT session FROM deletions", 1);
+          }),
+        );
+        expect(since(dir)).toStrictEqual(allNull);
+      }).pipe(Effect.scoped),
   );
 });

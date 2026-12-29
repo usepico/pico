@@ -12,7 +12,7 @@ const decodeRunEnd = Schema.decodeUnknownOption(RunEnd);
 const decodeModelResult = Schema.decodeUnknownOption(ModelResult);
 const decodeToolResult = Schema.decodeUnknownOption(ToolResult);
 
-type Draft<A extends { readonly id: string }> = Omit<A, "id">;
+type Draft<A extends { readonly id: string }> = A extends unknown ? Omit<A, "id"> : never;
 
 export const inputsOf = (after: string | null) =>
   recordsFromEntries<InputRecord>("input", after, ({ session, at, data }) =>
@@ -44,7 +44,7 @@ const startOf = (session: RunRecord["session"], end: Seq) =>
 export const runsOf = (after: string | null) =>
   recordsFromEntries<RunRecord>("run-end", after, ({ seq, session, at, data }) =>
     Option.match(decodeRunEnd(data), {
-      onNone: () => Effect.succeed(undefined),
+      onNone: () => Effect.undefined,
       onSome: ({ _tag }) =>
         Effect.map(startOf(session, seq), (startedAt): Draft<RunRecord> => ({
           session,
@@ -60,15 +60,18 @@ export const requestsOf = (after: string | null) =>
     Effect.succeed(
       Option.match(decodeModelResult(data), {
         onNone: () => undefined,
-        onSome: (result): Draft<RequestRecord> => ({
-          session,
-          startedAt: result.startedAt ?? null,
-          at,
-          purpose: "chat",
-          model: result.model,
-          usage: result._tag === "Reply" ? result.usage : null,
-          error: result._tag === "Reply" ? null : result.error._tag,
-        }),
+        onSome: (result): Draft<RequestRecord> => {
+          const common = {
+            session,
+            startedAt: result.startedAt ?? null,
+            at,
+            purpose: "chat",
+            model: result.model,
+          };
+          return result._tag === "Reply"
+            ? { ...common, usage: result.usage, error: null }
+            : { ...common, usage: null, error: result.error._tag };
+        },
       }),
     ),
   );

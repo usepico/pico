@@ -2,6 +2,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -79,7 +80,7 @@ const parentsNow = Effect.scoped(
         Option.map((pairs) => new Map(pairs.map(({ child, parent }) => [child, parent]))),
       ),
     ),
-    Effect.catchTag("ActionFailed", () => Effect.succeed(Option.none())),
+    Effect.catchTag("ActionFailed", () => Effect.succeedNone),
   ),
 );
 
@@ -117,22 +118,27 @@ export const stats = Plugin.define(StatsApi, {
         for (const { id } of deleted) watches.delete(id);
       });
 
+      const listSources = Effect.gen(function* () {
+        const listed = yield* Hooks.run(StatsApi.hooks.sources, [], { plugins: "all" });
+        const sources = [
+          ...new Map(listed.map((item) => [`${item.kind} ${item.action}`, item])).values(),
+        ];
+        const pairs = [
+          ...new Map(
+            [
+              ...sources.map(({ kind, action }): Pair => ({ source: sourceOf(action), kind })),
+              transcriptPair,
+            ].map((pair) => [`${pair.source} ${pair.kind}`, pair]),
+          ).values(),
+        ];
+        yield* Effect.orDie(store.known(pairs));
+        return { sources, pairs };
+      });
+
       const pull = reading
         .withPermit(
           Effect.gen(function* () {
-            const listed = yield* Hooks.run(StatsApi.hooks.sources, [], { plugins: "all" });
-            const sources = [
-              ...new Map(listed.map((item) => [`${item.kind} ${item.action}`, item])).values(),
-            ];
-            const pairs = [
-              ...new Map(
-                [
-                  ...sources.map(({ kind, action }): Pair => ({ source: sourceOf(action), kind })),
-                  transcriptPair,
-                ].map((pair) => [`${pair.source} ${pair.kind}`, pair]),
-              ).values(),
-            ];
-            yield* Effect.orDie(store.known(pairs));
+            const { sources, pairs } = yield* listSources;
             const unread: Array<Unread> = [];
             for (const { kind, action } of sources) {
               const failed = yield* pullFrom(store, kind, action);
@@ -199,13 +205,27 @@ export const stats = Plugin.define(StatsApi, {
         Effect.flatMap(Actions.subscribe(TranscriptApi.actions.sessions, {}), (sessions) =>
           Stream.runForEach(sessions, () => syncDeletions),
         ),
-      ).pipe(Effect.ignore);
+      ).pipe(
+        Effect.tapError((error) =>
+          Effect.logWarning(
+            "pico/stats stopped watching for deleted sessions; it starts again in a second",
+            error,
+          ),
+        ),
+        Effect.retry(Schedule.spaced(Duration.seconds(1))),
+      );
       yield* Hooks.on(
         KernelApi.hooks.started,
         () =>
-          Effect.flatMap(Effect.context<ListenServices>(), (services) =>
-            Effect.asVoid(Effect.forkIn(Effect.provideContext(listen, services), scope)),
-          ),
+          Effect.gen(function* () {
+            yield* listSources.pipe(
+              Effect.catchTag("HookFailed", (failed) =>
+                Effect.logWarning("pico/stats could not list its sources at start", failed.message),
+              ),
+            );
+            const services = yield* Effect.context<ListenServices>();
+            yield* Effect.forkIn(Effect.provideContext(listen, services), scope);
+          }),
         { stage: "extend" },
       );
 

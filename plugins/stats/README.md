@@ -2,7 +2,7 @@
 
 Keeps records of what happened in pico, for the sessions that exist and the ones deleted since: sessions with their parent, inputs, runs, model requests and tool calls. It sums the requests with `report`.
 
-Owns: the terms source and record, the hook `pico/stats/sources`, the read contracts `readInputs`, `readRuns`, `readRequests` and `readTools` that a source builds its read actions from, and the database `stats.db` with one table per kind and the view `complete_since`, which holds for each kind the time since the database has every record, null when no deletion was missed.
+Owns: the terms source and record, the hook `pico/stats/sources`, the read contracts `readInputs`, `readRuns`, `readRequests` and `readTools` that a source builds its read actions from, and the database `stats.db` with one table per kind and the view `complete_since`, which holds for each kind the time since the database has every record, null when no deletion was missed. A source counts from when `pico/stats` first saw it, so a plugin that was always off is not in it, and the view is as of the last look of `pico/stats`, which follows a delete by moments.
 
 Rules for other plugins:
 

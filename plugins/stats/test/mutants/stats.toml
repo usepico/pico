@@ -244,3 +244,24 @@ file = "plugins/stats/src/migrations/0001-stats.ts"
 find = "WHERE w.session = d.session AND w.source = s.source AND w.kind = s.kind"
 replace = "WHERE w.session = d.session AND w.source = s.source"
 catcher = { test = "plugins/stats/src/completeness.test.ts", title = "is the time of a delete made before a source listed a kind, for that kind alone" }
+
+[[mutant]]
+id = "stats: pico does not note the sources when it starts"
+file = "plugins/stats/src/index.ts"
+find = "            yield* listSources.pipe("
+replace = "            yield* Effect.void.pipe("
+catcher = { test = "plugins/stats/src/completeness.test.ts", title = "has a row of null for every kind in a start that read nothing, and is the time of a delete made with pico/completion off in the next start, before any read" }
+
+[[mutant]]
+id = "stats: the listener of deleted sessions is not started again after a failure"
+file = "plugins/stats/src/index.ts"
+find = "Effect.retry(Schedule.spaced(Duration.seconds(1))),"
+replace = "Effect.ignore,"
+catcher = { test = "plugins/stats/src/completeness.test.ts", title = "stores a delete without a report after a read of the deleted sessions failed, which starts the listener again a second later" }
+
+[[mutant]]
+id = "stats: a request may hold usage and an error"
+file = "plugins/stats/src/api.ts"
+find = "Schema.Struct({ ...requestFields, usage: Usage, error: Schema.Null }),"
+replace = "Schema.Struct({ ...requestFields, usage: Usage, error: Schema.NullOr(Schema.NonEmptyString) }),"
+catcher = { test = "plugins/stats/src/pull.test.ts", title = "names a source whose request holds both usage and an error" }

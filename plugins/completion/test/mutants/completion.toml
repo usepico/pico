@@ -196,15 +196,15 @@ catcher = { test = "plugins/completion/src/stats.test.ts", title = "answers a re
 [[mutant]]
 id = "completion: a request that failed holds no error"
 file = "plugins/completion/src/index.ts"
-find = "error: \"error\" in entry ? entry.error._tag : null,"
-replace = "error: null,"
+find = "usage: null, error: entry.error._tag"
+replace = "usage: null, error: null"
 catcher = { test = "plugins/completion/src/stats.test.ts", title = "answers a record for each request, replied or failed, with its purpose, model, usage or error tag and the session, and [] after the last" }
 
 [[mutant]]
 id = "completion: a request that failed holds usage"
 file = "plugins/completion/src/index.ts"
-find = "usage: \"usage\" in entry ? entry.usage : null,"
-replace = "usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },"
+find = "{ ...common, usage: null, error: entry.error._tag }"
+replace = "{ ...common, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, error: entry.error._tag }"
 catcher = { test = "plugins/completion/src/stats.test.ts", title = "answers a record for each request, replied or failed, with its purpose, model, usage or error tag and the session, and [] after the last" }
 
 [[mutant]]

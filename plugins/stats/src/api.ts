@@ -44,7 +44,7 @@ export const RunRecord = Schema.Struct({
 });
 export type RunRecord = typeof RunRecord.Type;
 
-export const RequestRecord = Schema.Struct({
+const requestFields = {
   id: Id,
   session: Schema.optionalKey(SessionId),
   startedAt: StartedAt,
@@ -53,11 +53,18 @@ export const RequestRecord = Schema.Struct({
     description: "What the request was for, such as chat or aside",
   }),
   model: ModelRef,
-  usage: Schema.NullOr(Usage),
-  error: Schema.NullOr(Schema.NonEmptyString).annotate({
-    description: "The tag of the error the provider answered, null for a request that got a reply",
+};
+
+export const RequestRecord = Schema.Union([
+  Schema.Struct({ ...requestFields, usage: Usage, error: Schema.Null }),
+  Schema.Struct({
+    ...requestFields,
+    usage: Schema.Null,
+    error: Schema.NonEmptyString.annotate({
+      description: "The tag of the error the provider answered",
+    }),
   }),
-});
+]);
 export type RequestRecord = typeof RequestRecord.Type;
 
 export const ToolRecord = Schema.Struct({
@@ -130,7 +137,7 @@ export const StatsApi = Plugin.api("pico/stats", {
   hooks: {
     sources: Hook.define({
       description:
-        "Runs each time pico/stats reads, to collect the read actions of the plugins that know of records. The value starts as []. An extend handler returns the list it received with one item added for each kind its plugin records: the kind and its plugin's read action, an action built from readInputs, readRuns, readRequests or readTools. A plugin that is off adds nothing, so what it recorded is read when it is on again, except for a session deleted meanwhile: only the plugin can read its entries, and the delete does not wait for it. A handler fails only when it cannot tell whether its plugin has a source, and then the report or the delete that ran the hook fails.",
+        "Runs when pico starts, to note which plugins are sources, and each time pico/stats reads, to collect the read actions of the plugins that know of records. The value starts as []. An extend handler returns the list it received with one item added for each kind its plugin records: the kind and its plugin's read action, an action built from readInputs, readRuns, readRequests or readTools. A plugin that is off adds nothing, so what it recorded is read when it is on again, except for a session deleted meanwhile: only the plugin can read its entries, and the delete does not wait for it. A handler fails only when it cannot tell whether its plugin has a source, and then the report or the delete that ran the hook fails; at start the failure is logged and pico goes on.",
       value: Schema.Array(Schema.Struct({ kind: Kind, action: ActionName })),
       onFailure: "fail",
     }),

@@ -449,7 +449,7 @@ replace = '''
       compactionKind,
       () => false,
 '''
-catcher = { test = 'plugins/compaction/src/context.test.ts', title = "takes the number the request's trigger takes for a rewind that hides the compaction" }
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "shows a rewind that hides the compaction as the rule of the trigger says" }
 
 [[mutant]]
 id = "compaction: the context stream names a line while pico/compaction is off"

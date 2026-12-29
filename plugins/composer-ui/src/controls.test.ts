@@ -80,14 +80,12 @@ describe("controls", () => {
         });
         const { element } = yield* show(daemon, s1, undefined, [unprovided, control("acme/one")]);
         yield* settled(() => shown(element).length === 1);
-        const empty = [...(row(element)?.children ?? [])].filter(
-          (child) =>
-            child.getAttribute("data-control") === null &&
-            child.textContent === "" &&
-            child.tagName === "SPAN",
+        const bare = [...(row(element)?.children ?? [])].filter(
+          (child) => child.getAttribute("data-control") === null && child.tagName === "SPAN",
         );
         expect(shown(element)).toStrictEqual([`acme/one ${s1}`]);
-        expect(empty.every((child) => child.childElementCount === 0)).toBe(true);
+        expect(bare.length).toBeGreaterThanOrEqual(1);
+        expect(bare.map((child) => child.innerHTML)).toStrictEqual(bare.map(() => ""));
       }).pipe(Effect.scoped),
   );
 

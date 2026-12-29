@@ -40,7 +40,7 @@ export const makeRecent = ({
     rows.setAttribute("aria-label", "Recent tabs");
     card.append(heading, rows);
     overlay.append(card);
-    const status = element("p", "pico-visually-hidden");
+    const status = element("div", "pico-visually-hidden");
     status.setAttribute("role", "status");
     container.append(overlay, status);
 

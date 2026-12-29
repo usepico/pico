@@ -18,6 +18,7 @@ import {
   pressToClose,
   show,
   tabHeader,
+  writtenHere,
 } from "../test/keys-home.ts";
 import {
   launch,
@@ -411,12 +412,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             "Reopen closedCtrl+Shift+T",
             "Toggle sidebarCtrl+B",
             "Keyboard shortcutsCtrl+/",
+            "Next recent tabCtrl+Tab",
+            "Previous recent tabCtrl+Shift+Tab",
             "Focus message fieldCtrl+L",
-          ].map((row) =>
-            process.platform === "darwin"
-              ? row.replace(/Ctrl\+Shift\+(.)/u, "⇧⌘$1").replace("Ctrl+", "⌘")
-              : row,
-          ),
+          ].map((row) => writtenHere(row)),
         );
         yield* press(window, "Escape");
 

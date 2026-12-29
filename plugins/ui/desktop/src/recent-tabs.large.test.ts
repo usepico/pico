@@ -48,7 +48,7 @@ const look = ({ page }: Window) =>
   );
 
 const announced = ({ page }: Window) =>
-  promise(() => page.locator("p.pico-visually-hidden[role=status]").textContent());
+  promise(() => page.locator("div.pico-visually-hidden[role=status]").textContent());
 
 const hold = ({ page }: Window, key: string) => promise(() => page.keyboard.down(key));
 const release = ({ page }: Window, key: string) => promise(() => page.keyboard.up(key));

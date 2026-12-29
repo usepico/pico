@@ -66,7 +66,7 @@ const listed = (container: HTMLElement) => {
 };
 
 const announced = (container: HTMLElement) =>
-  container.querySelector('p[role="status"].pico-visually-hidden')?.textContent;
+  container.querySelector('div.pico-visually-hidden[role="status"]')?.textContent;
 
 const withTabs = (window: Window, ...names: ReadonlyArray<string>) =>
   Effect.gen(function* () {

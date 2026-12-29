@@ -117,11 +117,15 @@ describe("the meter", () => {
         const { trigger, switchTo } = yield* show(daemon, s1);
         yield* daemon.send(s1, reading(64_000));
         yield* settled(() => trigger()?.textContent === "32%");
+        expect(trigger()?.textContent).toBe("32%");
+        expect(daemon.subscribed).toStrictEqual([s1]);
         switchTo(s2);
         yield* settled(() => daemon.subscribed.includes(s2));
         expect(trigger()).toBeNull();
         yield* daemon.send(s2, reading(100_000));
         yield* settled(() => trigger()?.textContent === "50%");
+        expect(trigger()?.textContent).toBe("50%");
+        expect(daemon.subscribed).toStrictEqual([s1, s2]);
       }).pipe(Effect.scoped),
   );
 

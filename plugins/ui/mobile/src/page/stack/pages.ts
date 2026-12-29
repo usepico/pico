@@ -101,9 +101,12 @@ export const showStack = (
     };
 
     const tell = () => {
+      const near = stack.toReversed().map(({ tab }) => tab);
       tellTabs(shown, {
-        near: stack.toReversed().map(({ tab }) => tab),
+        near,
+        panel: near,
         others: leaving === undefined ? [] : [leaving.tab],
+        sidebar: null,
       });
     };
 

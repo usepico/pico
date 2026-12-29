@@ -1,6 +1,7 @@
 import * as Context from "effect/Context";
 import type * as Stream from "effect/Stream";
 import type { Stage } from "@usepico/kernel-api";
+import type { Ready } from "./command/command.ts";
 
 export interface Placed {
   readonly plugin: string;
@@ -11,6 +12,9 @@ export interface Placed {
 
 export interface Contributions {
   readonly handlers: ReadonlyArray<Placed>;
+  readonly commands: ReadonlyArray<Ready>;
+  // The Features the window's sidebars can show, each with its title.
+  readonly sidebars: ReadonlyArray<{ readonly feature: string; readonly title: string }>;
 }
 
 export class Loaded extends Context.Service<

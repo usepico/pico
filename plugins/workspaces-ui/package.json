@@ -11,6 +11,7 @@
   "dependencies": {
     "@usepico/conversation-ui": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
+    "@usepico/keys-ui": "workspace:*",
     "@usepico/loop": "workspace:*",
     "@usepico/sessions": "workspace:*",
     "@usepico/titles": "workspace:*",

@@ -1,0 +1,121 @@
+.bar {
+  display: flex;
+  align-items: center;
+}
+
+.button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius) - 1px);
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  transition:
+    background-color 0.16s,
+    color 0.16s;
+}
+
+.button:hover {
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  color: var(--foreground);
+}
+
+.icon {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  z-index: 18;
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: calc(var(--radius) + 4px);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
+    0 12px 36px -8px color-mix(in oklab, var(--foreground) 26%, transparent);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  transition: opacity 0.2s;
+}
+
+.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sheet {
+  width: min(560px, calc(100vw - 24px));
+  padding: 18px;
+  border: 0;
+  border-radius: calc(var(--radius) + 6px);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
+    0 24px 60px -12px color-mix(in oklab, var(--foreground) 35%, transparent);
+}
+
+.sheet::backdrop {
+  background: color-mix(in oklab, var(--foreground) 30%, transparent);
+}
+
+.heading {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  gap: 16px 28px;
+  margin-top: 14px;
+}
+
+.group h3 {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.now {
+  color: var(--primary);
+  font-weight: 550;
+}
+
+.group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 32px;
+}
+
+.row kbd {
+  padding: 5px 7px;
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font: 500 11.5px/1 var(--font-sans);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}

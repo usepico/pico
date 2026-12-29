@@ -314,6 +314,8 @@ export const picoDouble = (
                 handlers: others.flatMap(({ api, hooks }) =>
                   hooks.map((handler) => ({ ...handler, plugin: api.name })),
                 ),
+                commands: [],
+                sidebars: [],
               }),
               (loaded) => ({
                 changes: SubscriptionRef.changes(loaded).pipe(

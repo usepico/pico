@@ -1027,3 +1027,38 @@ file = 'plugins/workspaces-ui/src/ui.ts'
 find = 'AsyncResult.isFailure(result)'
 replace = 'false'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "shows the tree as unloadable when the workspaces fail after a list, and goes on showing the list while pico is only away" }
+
+[[mutant]]
+id = "workspaces-ui: the command opens the session in no Panel in use"
+file = 'plugins/workspaces-ui/src/ui/new-session-command.ts'
+find = 'where: "tab"'
+replace = 'where: "space"'
+catcher = { test = 'plugins/workspaces-ui/src/new-session-command.test.ts', title = "opens a new draft in the workspace of the conversation in use, in the Panel in use, and a draft without a workspace while none is open" }
+
+[[mutant]]
+id = "workspaces-ui: the command forgets the conversation in use"
+file = 'plugins/workspaces-ui/src/ui/new-session-command.ts'
+find = 'yield* open(panel)'
+replace = 'yield* open([])'
+catcher = { test = 'plugins/workspaces-ui/src/new-session-command.test.ts', title = "opens a new draft in the workspace of the conversation in use, in the Panel in use, and a draft without a workspace while none is open" }
+
+[[mutant]]
+id = "workspaces-ui: Mod+N is bound in every sidebar"
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '{ key: "Mod+N", command: starting.id, sidebar: SessionTree[Feature.TypeId].name },'
+replace = '{ key: "Mod+N", command: starting.id },'
+catcher = { test = 'plugins/workspaces-ui/src/new-session-command.test.ts', title = "is named under its plugin and bound to Mod+N for the Sessions sidebar" }
+
+[[mutant]]
+id = "workspaces-ui: the command starts from the tabs of the whole Space"
+file = 'plugins/workspaces-ui/src/ui/new-session-command.ts'
+find = 'const { panel } ='
+replace = 'const { near: panel } ='
+catcher = { test = 'plugins/workspaces-ui/src/new-session-command.test.ts', title = "starts from the tabs of the Panel in use, so that an empty draft in another Panel is left alone" }
+
+[[mutant]]
+id = "workspaces-ui: nothing keeps the list of workspaces current for the command"
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = 'Stream.drain(Members.changes({}))'
+replace = 'Stream.empty'
+catcher = { test = 'plugins/workspaces-ui/src/new-session-command.test.ts', title = "starts in a workspace that was opened while the window was already open" }

@@ -1,0 +1,22 @@
+{
+  "name": "@usepico/keys-ui",
+  "private": true,
+  "description": "Binds keys to the commands that plugins offer in the window, and lists the shortcuts.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./keys": "./src/keys.ts",
+    "./ui": "./src/ui.ts",
+    "./view": "./src/view.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*",
+    "happy-dom": "catalog:"
+  }
+}

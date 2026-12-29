@@ -47,6 +47,8 @@ const plugin = (
   marks: marks as unknown as Loaded["marks"],
   hooks: [],
   stylesheet: "",
+  commands: [],
+  bar: [],
   hold: Effect.succeed(true),
   ...more,
 });

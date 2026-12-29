@@ -5,14 +5,16 @@ import * as Option from "effect/Option";
 import type * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import type { ShownTab, ShownTabs } from "@usepico/ui/client";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import type { ShownTabs } from "@usepico/ui/client";
 import { element } from "@usepico/ui-page/element";
-import { type OpenRequest, Plugins, tellTabs } from "@usepico/ui-page/front-end";
+import { type OpenRequest, Plugins, ShellCommands, tellTabs } from "@usepico/ui-page/front-end";
 import { makeMenu, offersOf } from "@usepico/ui-page/menu";
 import { makeTabRoots } from "@usepico/ui-page/roots";
 import type { Tab } from "@usepico/ui-page/tab";
 import { makeTabTitles } from "@usepico/ui-page/titles";
 import { LayoutStore, type Saved } from "../service/layout-store.ts";
+import { makeBarSlot } from "./bar.ts";
 import { followDrafts } from "./follow.ts";
 import { makeMarks } from "./marks.ts";
 import { makeOpening } from "./opening.ts";
@@ -26,6 +28,7 @@ import { savedDock } from "./sidebar.ts";
 import { makeSidebarControls } from "./sidebar-controls.ts";
 import { firstFree, makeSpace, panelsOf, type Space, tabComponent } from "./space.ts";
 import { settleChip, showStrip, type StripActions } from "./strip.ts";
+import { tabsOf } from "./told.ts";
 
 // The window's Spaces, a strip to switch, add, close and drop tabs on them, with status at its end,
 // the controls of their sidebars, and the Layout.open requests of plugin components carried out in
@@ -59,6 +62,7 @@ export const showLayout = (
     const docks = element("div", "pico-docks");
     container.replaceChildren(bar, docks);
     const menu = makeMenu(container);
+    const barSlot = makeBarSlot(roots, () => dropClosedTabs());
 
     const currentSpace = () => spaces.find((space) => space.id === current);
 
@@ -71,19 +75,11 @@ export const showLayout = (
       marks.set,
     );
 
-    const tabsOf = (each: ReadonlyArray<Space>) =>
-      each.flatMap((space) => shownIn(panelsOf(space) ?? []));
-
-    const tabsHeard = (extra: ReadonlyArray<ShownTab> = []): ShownTabs => ({
-      near: [...tabsOf(spaces.filter(({ id }) => id === current)), ...extra],
-      others: tabsOf(spaces.filter(({ id }) => id !== current)),
-    });
-
     // dockview tells of a change once the task that made it ends, so a tab that moves is always in a Space.
     const save = () => {
       marks.paintAll();
       if (loading) return;
-      tellTabs(shown, tabsHeard());
+      tellTabs(shown, tabsOf(spaces, current, sidebars.chosen()));
       const [first, ...rest] = spaces.map((space) => ({
         id: space.id,
         title: space.title,
@@ -93,14 +89,15 @@ export const showLayout = (
       if (first !== undefined) store.save({ current, spaces: [first, ...rest] });
     };
 
-    const sidebars = yield* makeSidebarControls({
+    const sidebars = makeSidebarControls({
       spaces: () => spaces,
       current: currentSpace,
       menu,
       newId: () => newId("tab"),
       changed: save,
     });
-    bar.append(sidebars.button, strip, status);
+    bar.append(sidebars.button, strip, status, barSlot.end);
+    yield* SubscriptionRef.set(yield* ShellCommands, sidebars.commands);
 
     const renaming = makeRenaming({
       spaces: () => spaces,
@@ -124,6 +121,7 @@ export const showLayout = (
     const { moveTab, open, dropClosedTabs } = makeOpening({
       spaces: () => spaces,
       spaceOfTab,
+      held: barSlot.has,
       roots,
       titles,
       run,
@@ -318,7 +316,7 @@ export const showLayout = (
           menu.update({ plugins, openers: [] });
           titles.showPlugins(plugins);
         }),
-        roots.showPlugins(plugins),
+        Effect.andThen(roots.showPlugins(plugins), barSlot.show(plugins)),
       ),
     );
     yield* Effect.forkScoped(

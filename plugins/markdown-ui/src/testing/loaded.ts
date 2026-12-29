@@ -12,6 +12,8 @@ export const loadedOf = (plugins: ReadonlyArray<UiPlugin.Defined>) =>
         handlers: plugins.flatMap(({ api, hooks }) =>
           hooks.map((handler) => ({ ...handler, plugin: api.name })),
         ),
+        commands: [],
+        sidebars: [],
       }),
       (loaded) => ({ changes: SubscriptionRef.changes(loaded) }),
     ),

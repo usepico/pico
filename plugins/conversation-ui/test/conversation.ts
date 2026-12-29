@@ -138,6 +138,8 @@ const contributionsOf = (plugins: ReadonlyArray<UiPlugin.Defined>): UiPlugin.Con
   handlers: plugins.flatMap(({ api, hooks }) =>
     hooks.map((handler) => ({ ...handler, plugin: api.name })),
   ),
+  commands: [],
+  sidebars: [],
 });
 
 export const daemonDouble = Effect.gen(function* () {

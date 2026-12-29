@@ -14,6 +14,9 @@ import {
   Connection,
   DaemonLive,
   LayoutLive,
+  OpenRequestsLive,
+  ShellCommands,
+  ShellCommandsLive,
   type Listed,
   notLoaded,
   type OpenRequest,
@@ -126,11 +129,13 @@ export const uiModule = (
   features: Layer.Layer<never, never, UiPlugin.Services | Query.Cache>,
   tabs: UiPlugin.Implementation<UiPlugin.Api>["tabs"] = [],
   openers: NonNullable<UiPlugin.Implementation<UiPlugin.Api>["openers"]> = Stream.empty,
+  commands: ReadonlyArray<UiPlugin.Command<`${string}/${string}`>> = [],
 ) => ({
   default: UiPlugin.define(UiPlugin.api(plugin, {}), {
     features: features as Layer.Layer<never, never, UiPlugin.Services>,
     tabs,
     openers,
+    commands,
   }),
 });
 
@@ -142,12 +147,14 @@ export const pluginsWith = (
   source: Layer.Layer<PluginSource>,
 ) =>
   Effect.gen(function* () {
+    const requests = yield* Queue.unbounded<OpenRequest>();
     const context = yield* Layer.build(
       Plugins.layer(`${serverDir}/`).pipe(
         Layer.provide(source),
         Layer.provide(DaemonLive),
         Layer.provide([noEntries, memoryDrafts(), memoryTabs()]),
-        Layer.provide(Layer.unwrap(Effect.map(Queue.unbounded<OpenRequest>(), LayoutLive))),
+        Layer.provide(Layer.merge(LayoutLive(requests), OpenRequestsLive(requests))),
+        Layer.provideMerge(ShellCommandsLive),
         Layer.provideMerge(Connection.layer(serverFileIn(serverDir))),
         Layer.provide(Layer.succeedContext(store)),
       ),
@@ -161,6 +168,10 @@ export const pluginsWith = (
       );
     return {
       plugins,
+      // What commands of the plugins asked the window to open.
+      requests,
+      // The commands the shell offers.
+      shell: Context.get(context, ShellCommands),
       // The first list of plugins the window publishes.
       first: plugins.pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
       // Waits for the first list of plugins that passes check.

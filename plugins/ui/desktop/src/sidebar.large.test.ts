@@ -92,8 +92,8 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
       Effect.gen(function* () {
         const userData = yield* tempDir;
         const { home, serverDir } = yield* picoHome;
-        const { ui, todo, swatchUi } = yield* Fixtures;
-        yield* startPico(home, serverDir, [ui, todo, swatchUi]);
+        const { ui, keysUi, todo, swatchUi } = yield* Fixtures;
+        yield* startPico(home, serverDir, [ui, keysUi, todo, swatchUi]);
         const relaunched = Effect.fn(function* (window: Window) {
           yield* quit(window);
           const again = yield* launch(home, userData);
@@ -143,8 +143,8 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
     () =>
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
-        const { ui, todo, swatchUi } = yield* Fixtures;
-        const server = yield* startPico(home, serverDir, [ui, todo, swatchUi]);
+        const { ui, keysUi, todo, swatchUi } = yield* Fixtures;
+        const server = yield* startPico(home, serverDir, [ui, keysUi, todo, swatchUi]);
         yield* (yield* agentAt(server)).add("buy milk");
         const window = yield* launch(home, yield* tempDir);
         yield* resize(window, 1000, 700);
@@ -165,13 +165,13 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* promise(() => name.click());
         yield* promise(() => menu.waitFor());
         yield* server.stop;
-        const without = yield* startPico(home, serverDir, [ui]);
+        const without = yield* startPico(home, serverDir, [ui, keysUi]);
         yield* gone(window);
         expect(yield* promise(() => menu.isVisible())).toBe(false);
         expect(yield* promise(() => sidebarToggle(window).isVisible())).toBe(false);
         yield* settled(boxOf(panel(window, 0)), ({ x, width }) => x === 8 && width === 984);
         yield* without.stop;
-        yield* startPico(home, serverDir, [ui, todo, swatchUi]);
+        yield* startPico(home, serverDir, [ui, keysUi, todo, swatchUi]);
         yield* settled(shown(window), (is) => is);
         yield* widthsAre(window, 310, 674);
         yield* promise(() => sidebar(window).getByLabel("Swatch A").waitFor());
@@ -182,6 +182,15 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* gone(window);
         expect(yield* promise(() => menu.isVisible())).toBe(false);
         expect(yield* onToggle(window)).toBe(true);
+
+        yield* promise(() => sidebarToggle(window).click());
+        yield* promise(() => name.waitFor());
+        yield* promise(() => name.click());
+        yield* promise(() => menu.waitFor());
+        yield* promise(() => sidebarToggle(window).focus());
+        yield* promise(() => window.page.keyboard.press("Enter"));
+        yield* gone(window);
+        expect(yield* promise(() => menu.isVisible())).toBe(false);
       }).pipe(Effect.scoped),
     120_000,
   );

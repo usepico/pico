@@ -373,9 +373,9 @@ catcher = { test = 'plugins/automation-ui/src/list.test.ts', title = "goes by th
 id = 'automation-ui: the tabs of other Spaces decide where an execution opens'
 file = 'plugins/automation-ui/src/ui/open.ts'
 find = '''Option.exists(shown, ({ near }) =>
-                near.some('''
+    near.some('''
 replace = '''Option.exists(shown, ({ others }) =>
-                others.some('''
+    others.some('''
 catcher = { test = 'plugins/automation-ui/src/list.test.ts', title = "goes by the tabs of its own Space, not those of the others" }
 
 [[mutant]]
@@ -730,3 +730,91 @@ file = 'plugins/automation-ui/src/ui/automation.module.css'
 find = 'inset: -12px -4px;'
 replace = 'inset: -8px -4px;'
 catcher = { test = 'plugins/ui/desktop/src/automation-ui-touch.large.test.ts', harness = 'vitest-large', title = "takes a touch on the switch of its crons at its middle, 21 px above and 21 px below it, at 390 px" }
+
+[[mutant]]
+id = "automation-ui: the command starts from a page only"
+file = 'plugins/automation-ui/src/ui/start.ts'
+find = ' || tab.feature === executionPage'
+replace = ''
+catcher = { test = 'plugins/automation-ui/src/start-command.test.ts', title = "opens the execution in the place of the one that is open, and takes an execution for its automation" }
+
+[[mutant]]
+id = "automation-ui: the command does not say what to open"
+file = 'plugins/automation-ui/src/ui/start.ts'
+find = '"Open an automation to start it."'
+replace = '""'
+catcher = { test = 'plugins/automation-ui/src/start-command.test.ts', title = "starts nothing and says what to open when the Space has no page of an automation or an execution" }
+
+[[mutant]]
+id = "automation-ui: the command opens no page when pico refuses the empty payload"
+file = 'plugins/automation-ui/src/ui/start.ts'
+find = '''      case "InvalidPayload":
+        return page;'''
+replace = '''      case "InvalidPayload":
+        return null;'''
+catcher = { test = 'plugins/automation-ui/src/start-command.test.ts', title = "opens the page of the automation of an execution in use when pico refuses the empty payload" }
+
+[[mutant]]
+id = "automation-ui: the command replaces the page in use with another of its automation"
+file = 'plugins/automation-ui/src/ui/start.ts'
+find = 'props: from.feature === automationPage ? from.props : { automation },'
+replace = 'props: { automation },'
+catcher = { test = 'plugins/automation-ui/src/start-command.test.ts', title = "opens the page in use itself when pico refuses the empty payload, so that a page opened by Start again is kept" }
+
+[[mutant]]
+id = "automation-ui: a start that got no answer asks again with a new id"
+file = 'plugins/automation-ui/src/ui/start.ts'
+find = 'const id = retries.get(automation) ?? (yield* newUlid);'
+replace = 'const id = yield* newUlid;'
+catcher = { test = 'plugins/automation-ui/src/start-command.test.ts', title = "asks again with the same id after a start that got no answer, and with a new one after an answer" }
+
+[[mutant]]
+id = "automation-ui: an answered start keeps its id for the next one"
+file = 'plugins/automation-ui/src/ui/start.ts'
+find = """    if (retries.get(automation) === id) retries.delete(automation);
+"""
+replace = ''
+catcher = { test = 'plugins/automation-ui/src/start-command.test.ts', title = "asks again with the same id after a start that got no answer, and with a new one after an answer" }
+
+[[mutant]]
+id = "automation-ui: the command opens its execution beside whatever is open"
+file = 'plugins/automation-ui/src/ui/start.ts'
+find = 'where: yield* placeAmongTabs,'
+replace = 'where: "beside",'
+catcher = { test = 'plugins/automation-ui/src/start-command.test.ts', title = "opens the execution in the place of the one that is open, and takes an execution for its automation" }
+
+[[mutant]]
+id = "automation-ui: the command opens its execution from no tab"
+file = 'plugins/automation-ui/src/ui/start.ts'
+find = '''where: yield* placeAmongTabs,
+          from,'''
+replace = 'where: yield* placeAmongTabs,'
+catcher = { test = 'plugins/automation-ui/src/start-command.test.ts', title = "starts the automation of the first of its page or an execution in the Space, and opens its execution where Start opens it, from that tab" }
+
+[[mutant]]
+id = "automation-ui: the command takes an execution for no automation"
+file = 'plugins/automation-ui/src/ui/start.ts'
+find = 'typeof named === "string"'
+replace = 'false'
+catcher = { test = 'plugins/automation-ui/src/start-command.test.ts', title = "starts an automation that declares no payload, and one whose payload is all optional, with an empty payload" }
+
+[[mutant]]
+id = "automation-ui: Mod+N is bound in every sidebar"
+file = 'plugins/automation-ui/src/ui.ts'
+find = '{ key: "Mod+N", command: startAutomation.id, sidebar: Automations[Feature.TypeId].name },'
+replace = '{ key: "Mod+N", command: startAutomation.id },'
+catcher = { test = 'plugins/automation-ui/src/start-command.test.ts', title = "is named under its plugin and bound to Mod+N for the Automations sidebar" }
+
+[[mutant]]
+id = "automation-ui: a start of another automation forgets the id of one that got no answer"
+file = 'plugins/automation-ui/src/ui/start.ts'
+find = 'retries.set(automation, id);'
+replace = 'retries.clear(); retries.set(automation, id);'
+catcher = { test = 'plugins/automation-ui/src/start-command.test.ts', title = "keeps the id of a start that got no answer for its own automation while another starts" }
+
+[[mutant]]
+id = "automation-ui: an answered start forgets the id of a later start that is still waiting"
+file = 'plugins/automation-ui/src/ui/start.ts'
+find = '    if (retries.get(automation) === id) retries.delete(automation);'
+replace = '    retries.delete(automation);'
+catcher = { test = 'plugins/automation-ui/src/start-command.test.ts', title = "keeps the id of a start that is still waiting when an earlier start of the same automation is answered" }

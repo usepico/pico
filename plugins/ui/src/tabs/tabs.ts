@@ -8,10 +8,14 @@ export interface ShownTab {
 }
 
 // near holds the tabs a Layout.open chooses from, those of the current Space in the desktop window. The
-// one reuse would replace comes before the others of its Feature.
+// one reuse would replace comes before the others of its Feature. panel holds the tabs of the Panel in use, the
+// first Panel of near, as a Panel's own + menu is given them. sidebar is what the current Space's
+// sidebar is set to show, also while it is hidden, and null while it has none.
 export interface ShownTabs {
   readonly near: ReadonlyArray<ShownTab>;
   readonly others: ReadonlyArray<ShownTab>;
+  readonly panel: ReadonlyArray<ShownTab>;
+  readonly sidebar: ShownTab | null;
 }
 
 // Every tab the window has, now and after each change. The first value comes once the tabs of the last

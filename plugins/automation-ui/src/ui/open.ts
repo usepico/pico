@@ -25,21 +25,24 @@ export class PlaceExecution extends Command.Service<PlaceExecution>()(
   { args: { where: Where }, success: Where },
 ) {}
 
+// reuse while the current Space has an execution to take the place of, else beside.
+export const placeAmongTabs = Effect.gen(function* () {
+  const tabs = yield* Tabs;
+  const shown = yield* Stream.runHead(tabs.all);
+  return Option.exists(shown, ({ near }) =>
+    near.some((tab) => tab.feature === ExecutionPage[Feature.TypeId].name),
+  )
+    ? ("reuse" as const)
+    : ("beside" as const);
+});
+
 const places = PlaceExecution.toLayer(
   Effect.gen(function* () {
     const tabs = yield* Tabs;
     return ({ where }) =>
       where === "beside"
         ? Effect.succeed(where)
-        : Stream.runHead(tabs.all).pipe(
-            Effect.map((shown) =>
-              Option.exists(shown, ({ near }) =>
-                near.some((tab) => tab.feature === ExecutionPage[Feature.TypeId].name),
-              )
-                ? ("reuse" as const)
-                : ("beside" as const),
-            ),
-          );
+        : placeAmongTabs.pipe(Effect.provideService(Tabs, tabs));
   }),
 );
 

@@ -34,6 +34,7 @@
     "@usepico/conversation-ui": "workspace:*",
     "@usepico/images": "workspace:*",
     "@usepico/kernel": "workspace:*",
+    "@usepico/keys-ui": "workspace:*",
     "@usepico/pi": "workspace:*",
     "@usepico/settings": "workspace:*",
     "electron": "catalog:",

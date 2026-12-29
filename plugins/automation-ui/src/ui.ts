@@ -3,8 +3,10 @@ import * as Stream from "effect/Stream";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Feature from "effect/ui/Feature";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { UiPlugin } from "@usepico/ui/client";
+import { KeysUi } from "@usepico/keys-ui/api";
 import { AutomationPage, Automations, AutomationUi, ExecutionPage } from "./api.ts";
 import { AutomationView } from "./ui/automation/automation.ts";
 import { Followed, queries } from "./ui/data.ts";
@@ -13,6 +15,7 @@ import { handover } from "./ui/handover.ts";
 import { AutomationList } from "./ui/list.ts";
 import { shortName } from "./ui/names.ts";
 import { commands } from "./ui/open.ts";
+import { startAutomation } from "./ui/start.ts";
 import { titleOf } from "./ui/runs.ts";
 
 export default UiPlugin.define(AutomationUi, {
@@ -21,6 +24,13 @@ export default UiPlugin.define(AutomationUi, {
     AutomationPage.toLayer(AutomationView),
     ExecutionPage.toLayer(ExecutionView),
   ).pipe(Layer.provide([commands, queries, handover])),
+  commands: [startAutomation],
+  hooks: [
+    KeysUi.hooks.bindings.on("extend", (all) => [
+      ...all,
+      { key: "Mod+N", command: startAutomation.id, sidebar: Automations[Feature.TypeId].name },
+    ]),
+  ],
   sidebars: [Automations],
   tabs: [Automations],
   titles: [

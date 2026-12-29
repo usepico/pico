@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import * as Socket from "effect/socket/Socket";
 import * as Stream from "effect/Stream";
 import { connectWith, type Transport, unopened } from "@usepico/server/protocol";
+import { keysUi } from "@usepico/keys-ui";
 import { ui } from "@usepico/ui";
 import { type Beside, startServer } from "@usepico/ui-page/testing";
 import { builtPage, type BuiltPage, daemonOf, putPage, rowsOf } from "./page.ts";
@@ -34,6 +35,7 @@ export class Fixtures extends Context.Service<
   {
     readonly page: BuiltPage;
     readonly ui: Beside;
+    readonly keysUi: Beside;
     readonly todo: Beside;
     readonly badUi: Beside;
     readonly fallbackUi: Beside;
@@ -46,9 +48,10 @@ export class Fixtures extends Context.Service<
       const folders = ["todo", "bad-ui", "fallback-ui", "swatch-a-ui"];
       const page = yield* builtPage({
         hooked: true,
-        plugins: Object.fromEntries(
-          folders.map((name) => [`@acme/${name}`, `${fixtures}/${name}`]),
-        ),
+        plugins: {
+          ...Object.fromEntries(folders.map((name) => [`@acme/${name}`, `${fixtures}/${name}`])),
+          "@usepico/keys-ui": `${import.meta.dirname}/../../../keys-ui`,
+        },
       });
       const loaded = (folder: string) =>
         Effect.promise(async () => {
@@ -60,6 +63,7 @@ export class Fixtures extends Context.Service<
       return {
         page,
         ui: { name: "@usepico/ui", definition: ui },
+        keysUi: { name: "@usepico/keys-ui", definition: keysUi },
         todo: yield* loaded("todo"),
         badUi: yield* loaded("bad-ui"),
         fallbackUi: yield* loaded("fallback-ui"),

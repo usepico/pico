@@ -42,6 +42,8 @@ export const todoOver = (requests: Queue.Enqueue<OpenRequest>) =>
       titles: [],
       marks: [],
       hooks: [],
+      commands: [],
+      bar: [],
       stylesheet: "",
       hold: Effect.succeed(true),
     }),

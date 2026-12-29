@@ -1,0 +1,364 @@
+select = ['plugins/keys-ui/**', '!plugins/keys-ui/test/mutants/**']
+
+[[mutant]]
+id = "keys-ui: a modifier may repeat"
+file = 'plugins/keys-ui/src/keys.ts'
+find = '''    if (chord[name]) return undefined;
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "is refused: Mod+Mod+N" }
+
+[[mutant]]
+id = "keys-ui: a modifier may be any name"
+file = 'plugins/keys-ui/src/keys.ts'
+find = '''    if (name !== "mod" && name !== "alt" && name !== "shift") return undefined;
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "is refused: Ctrl+N" }
+
+[[mutant]]
+id = "keys-ui: a key may have text between its modifiers and its character"
+file = 'plugins/keys-ui/src/keys.ts'
+find = '''  if (head !== "" && !head.endsWith("+")) return undefined;
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "is refused: Mod N" }
+
+[[mutant]]
+id = "keys-ui: Shift may go with a symbol"
+file = 'plugins/keys-ui/src/keys.ts'
+find = 'return chord.shift && !/^[a-z]$/u.test(chord.char) ? undefined : chord;'
+replace = 'return chord;'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "is refused: Mod+Shift+/" }
+
+[[mutant]]
+id = "keys-ui: a key may be left without its character"
+file = 'plugins/keys-ui/src/keys.ts'
+find = '''  if (char === undefined || !/^[\x21-\x7e]$/u.test(char)) return undefined;
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "is refused: Mod+ " }
+
+[[mutant]]
+id = "keys-ui: the order of modifiers makes another key"
+file = 'plugins/keys-ui/src/keys.ts'
+find = '[...modifiers.filter((name) => chord[name]), chord.char].join("+");'
+replace = '[...modifiers.filter((name) => chord[name]), chord.char].join("");'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "counts the same key as one however its modifiers are ordered and cased" }
+
+[[mutant]]
+id = "keys-ui: modifiers make no other key"
+file = 'plugins/keys-ui/src/keys.ts'
+find = '[...modifiers.filter((name) => chord[name]), chord.char].join("+");'
+replace = '[chord.char].join("+");'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "counts the same key as one however its modifiers are ordered and cased" }
+
+[[mutant]]
+id = "keys-ui: a Mac key is written without its Command sign"
+file = 'plugins/keys-ui/src/keys.ts'
+find = '${chord.mod ? "⌘" : ""}${char}'
+replace = '${char}'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "is written in the platform's notation" }
+
+[[mutant]]
+id = "keys-ui: another platform key is written without Ctrl"
+file = 'plugins/keys-ui/src/keys.ts'
+find = '[chord.mod && "Ctrl", chord.alt'
+replace = '[chord.alt'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "is written in the platform's notation" }
+
+[[mutant]]
+id = "keys-ui: Command and Control together make a Mod"
+file = 'plugins/keys-ui/src/keys.ts'
+find = 'modHeld && event.ctrlKey !== event.metaKey'
+replace = 'modHeld'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "needs the Mod of the platform alone, and Control on a Mac is no Mod" }
+
+[[mutant]]
+id = "keys-ui: Mod is held for a key without it"
+file = 'plugins/keys-ui/src/keys.ts'
+find = '    : !event.ctrlKey && !event.metaKey;'
+replace = '    : true;'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "needs the Mod of the platform alone, and Control on a Mac is no Mod" }
+
+[[mutant]]
+id = "keys-ui: Alt is not told apart"
+file = 'plugins/keys-ui/src/keys.ts'
+find = '''    event.altKey === chord.alt &&
+'''
+replace = '''    true &&
+'''
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "tells a letter from the same letter with Shift or Alt" }
+
+[[mutant]]
+id = "keys-ui: Shift is not told apart for a letter"
+file = 'plugins/keys-ui/src/keys.ts'
+find = '(!letter || event.shiftKey === chord.shift) &&'
+replace = 'true &&'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "tells a letter from the same letter with Shift or Alt" }
+
+[[mutant]]
+id = "keys-ui: a letter is read from the physical key"
+file = 'plugins/keys-ui/src/keys.ts'
+find = '''/^[a-z]$/iu.test(event.key)
+    ? event.key.toLowerCase()'''
+replace = '''false
+    ? event.key.toLowerCase()'''
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "goes by the character the key produced, and by its physical key when that is no Latin letter" }
+
+[[mutant]]
+id = "keys-ui: a letter that is no Latin one is not read from the physical key"
+file = 'plugins/keys-ui/src/keys.ts'
+find = '/^Key([A-Z])$/u.exec(event.code)?.[1]?.toLowerCase();'
+replace = 'undefined;'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "goes by the character the key produced, and by its physical key when that is no Latin letter" }
+
+[[mutant]]
+id = "keys-ui: a symbol is read from the physical key"
+file = 'plugins/keys-ui/src/keys.ts'
+find = '(letter ? letterOf(event) : event.key) === chord.char'
+replace = 'letterOf(event) === chord.char'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "takes a symbol that a layout types with Shift" }
+
+[[mutant]]
+id = "keys-ui: a malformed key is taken"
+file = 'plugins/keys-ui/src/api.ts'
+find = '''parseKey(key) === undefined
+      ? "a key'''
+replace = '''false
+      ? "a key'''
+catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "skips a handler that returns a malformed key" }
+
+[[mutant]]
+id = "keys-ui: a key bound for every sidebar leaves the same key free in each sidebar"
+file = 'plugins/keys-ui/src/api.ts'
+find = 'a.sidebar === undefined || b.sidebar === undefined || a.sidebar === b.sidebar;'
+replace = 'a.sidebar === b.sidebar;'
+catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "counts a key bound for every sidebar as taken in each sidebar, and in the other order too" }
+
+[[mutant]]
+id = "keys-ui: one key in two sidebars is a clash"
+file = 'plugins/keys-ui/src/api.ts'
+find = 'a.sidebar === undefined || b.sidebar === undefined || a.sidebar === b.sidebar;'
+replace = 'true;'
+catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "lets a plugin bind a key for one sidebar, the same key in two sidebars, and move a key at the final stage" }
+
+[[mutant]]
+id = "keys-ui: keys count the same only when written the same"
+file = 'plugins/keys-ui/src/api.ts'
+find = 'canonical(x) === canonical(y)'
+replace = 'a.key === b.key'
+catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "skips a handler that binds a taken key again, with a warning that names its plugin and the key, and keeps the rest" }
+
+[[mutant]]
+id = "keys-ui: a clash is not refused"
+file = 'plugins/keys-ui/src/api.ts'
+find = '''      check: ({ output }) => clashIn(output),
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "skips a handler that binds a taken key again, with a warning that names its plugin and the key, and keeps the rest" }
+
+[[mutant]]
+id = "keys-ui: the warning does not name the key"
+file = 'plugins/keys-ui/src/api.ts'
+find = '`binds ${binding.key} for'
+replace = '`binds a key for'
+catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "skips a handler that binds a taken key again, with a warning that names its plugin and the key, and keeps the rest" }
+
+[[mutant]]
+id = "keys-ui: Mod+B is not bound"
+file = 'plugins/keys-ui/src/api.ts'
+find = '''  { key: "Mod+B", command: "pico/ui/toggle-sidebar" },
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "starts with the keys that pico/keys-ui itself binds, which hold in every sidebar" }
+
+[[mutant]]
+id = "keys-ui: Mod+/ is not bound"
+file = 'plugins/keys-ui/src/api.ts'
+find = '''  { key: "Mod+/", command: "pico/keys-ui/show" },
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "starts with the keys that pico/keys-ui itself binds, which hold in every sidebar" }
+
+[[mutant]]
+id = "keys-ui: the keyboard button is not in the bar"
+file = 'plugins/keys-ui/src/ui.ts'
+find = '''  bar: [KeysBar],
+'''
+replace = '''  bar: [],
+'''
+catcher = { test = 'plugins/ui/desktop/src/keys-ui.large.test.ts', harness = 'vitest-large', title = "make Mod+N follow the sidebar, open a new session or start the automation of the page in use, say why when none is open, do the same with the sidebar hidden, and list themselves on Mod+/ and the button" }
+
+[[mutant]]
+id = "keys-ui: a composed character runs a command"
+file = 'plugins/keys-ui/src/view.ts'
+find = '  if (event.isComposing || event.keyCode === 229 || event.getModifierState("AltGraph"))'
+replace = '  if (event.getModifierState("AltGraph"))'
+catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "is none for a character typed with AltGr, a composed one, or any key while a modal dialog is open" }
+
+[[mutant]]
+id = "keys-ui: a character typed with AltGr runs a command"
+file = 'plugins/keys-ui/src/view.ts'
+find = 'event.isComposing || event.keyCode === 229 || event.getModifierState("AltGraph")'
+replace = 'event.isComposing || event.keyCode === 229'
+catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "is none for a character typed with AltGr, a composed one, or any key while a modal dialog is open" }
+
+[[mutant]]
+id = "keys-ui: a key runs a command while a modal dialog is open"
+file = 'plugins/keys-ui/src/view.ts'
+find = '''  if (modalOpen()) return undefined;
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "is none for a character typed with AltGr, a composed one, or any key while a modal dialog is open" }
+
+[[mutant]]
+id = "keys-ui: a key without Mod is taken in a text field"
+file = 'plugins/keys-ui/src/view.ts'
+find = '(!typing || chord.mod) &&'
+replace = 'true &&'
+catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "is none for a key typed in a text field unless it has Mod" }
+
+[[mutant]]
+id = "keys-ui: a binding for another sidebar holds"
+file = 'plugins/keys-ui/src/view.ts'
+find = '(binding.sidebar === undefined || binding.sidebar === chosen) &&'
+replace = 'true &&'
+catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "is the one bound for the chosen sidebar or for every sidebar" }
+
+[[mutant]]
+id = "keys-ui: a binding of a command that is not loaded is listed"
+file = 'plugins/keys-ui/src/view.ts'
+find = 'labels.has(binding.command) ?'
+replace = 'true ?'
+catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "has a group for the keys that hold everywhere, then one for each sidebar with keys of its own, and leaves out a key whose command is not loaded" }
+
+[[mutant]]
+id = "keys-ui: a sidebar without keys has a group"
+file = 'plugins/keys-ui/src/view.ts'
+find = '  ].filter((group) => group.rows.length > 0);'
+replace = '  ];'
+catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "has a group for the keys that hold everywhere, then one for each sidebar with keys of its own, and leaves out a key whose command is not loaded" }
+
+[[mutant]]
+id = "keys-ui: keys are written for another platform in the list"
+file = 'plugins/keys-ui/src/view.ts'
+find = 'key: shown(chord, mac),'
+replace = 'key: shown(chord, false),'
+catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "writes a key in the notation of a Mac as well" }
+
+[[mutant]]
+id = "keys-ui: a held key runs its command again"
+file = 'plugins/keys-ui/src/ui/bar.ts'
+find = 'if (!event.repeat)'
+replace = 'if (true)'
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "runs the command of a bound key once, however long the key is held, and takes every press of it" }
+
+[[mutant]]
+id = "keys-ui: a key an element took runs a command"
+file = 'plugins/keys-ui/src/ui/bar.ts'
+find = '''  if (event.defaultPrevented) return;
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "leaves a key an element has already taken to that element" }
+
+[[mutant]]
+id = "keys-ui: the show command does not open the list"
+file = 'plugins/keys-ui/src/ui/show.ts'
+find = '    for (const show of listening) show();'
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "opens the list when the show command runs, as Mod+/ does" }
+
+[[mutant]]
+id = "keys-ui: the show command is not offered"
+file = 'plugins/keys-ui/src/ui.ts'
+find = """  commands: [showKeys],
+"""
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "lists the keys by the sidebar they hold in, the chosen sidebar marked, and leaves out a key whose command is not loaded" }
+
+[[mutant]]
+id = "keys-ui: the line stays for thirty seconds"
+file = 'plugins/keys-ui/src/ui/bar.ts'
+find = 'const noticeFor = "3 seconds";'
+replace = 'const noticeFor = "30 seconds";'
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "tells the person why a command could not act, in a status line that goes after three seconds" }
+
+[[mutant]]
+id = "keys-ui: a second failure does not restart the line"
+file = 'plugins/keys-ui/src/ui/bar.ts'
+find = 'notice: () => text, notices: (n) => n + 1'
+replace = 'notice: () => text, notices: (n) => n'
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "restarts the three seconds of the status line at a second failure" }
+
+[[mutant]]
+id = "keys-ui: a command that died stops the keys"
+file = 'plugins/keys-ui/src/ui/bar.ts'
+find = '''          Effect.catchDefect(() => Effect.succeed(Message.Ran())),
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "goes on running keys after a command that died" }
+
+[[mutant]]
+id = "keys-ui: the list is never open"
+file = 'plugins/keys-ui/src/ui/bar.ts'
+find = '.modal(model.open)'
+replace = '.modal(false)'
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "opens the list from its button, runs no command while it is open, and closes it on Escape" }
+
+[[mutant]]
+id = "keys-ui: every sidebar is marked as showing now"
+file = 'plugins/keys-ui/src/ui/bar.ts'
+find = '''group.sidebar !== null &&
+                        group.sidebar === model.chosen &&'''
+replace = 'group.sidebar !== null &&'
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "lists the keys by the sidebar they hold in, the chosen sidebar marked, and leaves out a key whose command is not loaded" }
+
+[[mutant]]
+id = "keys-ui: the chosen sidebar is not read"
+file = 'plugins/keys-ui/src/ui/bar.ts'
+find = 'chosen: tabs.sidebar?.feature ?? null,'
+replace = 'chosen: null,'
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "lists the keys by the sidebar they hold in, the chosen sidebar marked, and leaves out a key whose command is not loaded" }
+
+[[mutant]]
+id = "keys-ui: the loaded commands are not read"
+file = 'plugins/keys-ui/src/ui/bar.ts'
+find = 'labels: new Map(commands.map(({ id, label }) => [id, label] as const)),'
+replace = 'labels: new Map(),'
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "runs the command of a bound key once, however long the key is held, and takes every press of it" }
+
+[[mutant]]
+id = "keys-ui: it stays on without pico/ui"
+file = 'plugins/keys-ui/src/index.ts'
+find = 'requires: [UiApi],'
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/requires.test.ts', title = "is on beside pico/ui, and off without it" }
+
+[[mutant]]
+id = "keys-ui: the hook starts without the bindings of pico/keys-ui"
+file = 'plugins/keys-ui/src/ui/bar.ts'
+find = 'resolve(Stream.succeed(baseBindings))'
+replace = 'resolve(Stream.succeed([]))'
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "opens the list when the show command runs, as Mod+/ does" }
+
+[[mutant]]
+id = "keys-ui: the rows of the list are told apart by their labels"
+file = 'plugins/keys-ui/src/ui/bar.ts'
+find = '.key(row.key)'
+replace = '.key(row.label)'
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "runs and lists each of two keys bound to one command, and keeps the bar when two commands share a label" }
+
+[[mutant]]
+id = "keys-ui: a key is matched to the sidebar of the last sync, not the one chosen at the press"
+file = 'plugins/keys-ui/src/ui/bar.ts'
+find = 'onSome: ({ sidebar }) => sidebar?.feature ?? null,'
+replace = 'onSome: () => chosen,'
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "takes the sidebar that is chosen at the press, also when the window has just chosen it and the bar has not yet caught up" }
+
+[[mutant]]
+id = "keys-ui: a menu stays open when a key runs a command"
+file = 'plugins/keys-ui/src/ui/bar.ts'
+find = 'if (open instanceof HTMLElement) open.hidePopover();'
+replace = 'void open;'
+catcher = { test = 'plugins/ui/desktop/src/keys-ui.large.test.ts', harness = 'vitest-large', title = "leave no menu open behind a shortcut, and take no plain key typed in the field that renames a Space" }

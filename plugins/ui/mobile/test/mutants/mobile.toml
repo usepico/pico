@@ -1119,3 +1119,10 @@ file = 'plugins/ui/mobile/src/shell.ts'
 find = 'border: 4px solid; border-radius: 50%; }'
 replace = 'border-radius: 50%; }'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "shows a dot after the title of a page its plugin marks, none on the list or on another page, and the mark of the page below after back" }
+
+[[mutant]]
+id = "phone stack: the phone tells plugins of a sidebar it has not"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'sidebar: null,'
+replace = 'sidebar: { feature: "none", props: {} },'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "tells the plugins of the pages as they are now, also when the user goes back while one is busy with an earlier value" }

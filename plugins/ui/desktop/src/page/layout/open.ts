@@ -44,6 +44,18 @@ export const shownIn = (
 ): ReadonlyArray<ShownTab> =>
   panels.flatMap(inOrder).map(({ feature, props }) => ({ feature, props }));
 
+// The tab a request starts from: its caller, or else the open tab a command named by its identity, which
+// then counts as the caller.
+export const callerOf = (
+  panels: readonly [PanelState, ...Array<PanelState>],
+  caller: string | null,
+  from: string | undefined,
+): string | null =>
+  caller ??
+  (from === undefined
+    ? null
+    : (panels.flatMap((panel) => panel.tabs).find((tab) => tab.identity === from)?.id ?? null));
+
 // Where Layout.open puts a tab in the current Space, whose Panels come most recently focused first.
 // into is the Panel whose + menu asked, if one did. reuse takes a tab of the same Feature, and
 // beside starts from that tab's Panel when its caller is in none.

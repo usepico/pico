@@ -274,7 +274,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const { window, footers } = yield* opened();
         yield* resize(window, 460, 700);
-        const [first] = [footers.nth(0)] as const;
+        const first = footers.nth(0);
         const overflow = () =>
           promise(() =>
             first.evaluate((footer) => {
@@ -301,6 +301,56 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           }),
         );
         expect(fits).toBe(true);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "keeps the full time inside a 460 px footer that holds an alert, without covering the alert",
+    () =>
+      Effect.gen(function* () {
+        const { window, footers } = yield* opened();
+        yield* resize(window, 460, 700);
+        const first = footers.nth(0);
+        yield* promise(() =>
+          window.page.evaluate(() => {
+            navigator.clipboard.writeText = () => Promise.reject(new Error("refused"));
+          }),
+        );
+        yield* promise(() => first.getByRole("button", { name: "Copy" }).click());
+        yield* settled(
+          promise(() => first.getByRole("alert").count()),
+          (count) => count === 1,
+        );
+        const time = first.locator("time");
+        yield* promise(() => time.hover());
+        yield* settled(tooltipOf(time), (shown) => shown === "block");
+        const placed = yield* promise(() =>
+          first.evaluate((footer) => {
+            const popup = footer.querySelector("time");
+            const alert = footer.querySelector('[role="alert"]');
+            if (popup === null || alert === null) return null;
+            const style = getComputedStyle(popup, "::after");
+            const box = footer.getBoundingClientRect();
+            const left = box.left + Number.parseFloat(style.left);
+            const top = box.top + Number.parseFloat(style.top || "0");
+            const a = alert.getBoundingClientRect();
+            return {
+              width: Number.parseFloat(style.width),
+              footerWidth: box.width,
+              popupTop: top,
+              left,
+              alertBottom: a.bottom,
+              wide: [footer.parentElement, document.scrollingElement].some(
+                (el) => el !== null && el.scrollWidth > el.clientWidth + 1,
+              ),
+            };
+          }),
+        );
+        expect(placed).not.toBeNull();
+        expect(placed?.wide).toBe(false);
+        expect(placed?.width).toBeLessThanOrEqual((placed?.footerWidth ?? 0) + 0.5);
+        expect(placed?.popupTop).toBeGreaterThanOrEqual(placed?.alertBottom ?? Infinity);
       }).pipe(Effect.scoped),
     180_000,
   );

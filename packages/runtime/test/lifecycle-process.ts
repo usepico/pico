@@ -1,3 +1,4 @@
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import * as Effect from "effect/Effect";
 import { finished, tempDir, writeFile } from "./runtime-process.ts";
 import { type Built, builtFrom } from "./rust-binaries.ts";
@@ -47,6 +48,15 @@ const installed = (root: string, binaries: Built, daemon: Daemon = "plain", buil
         `#!/bin/sh\nshift 4\n${wait}exec "${process.execPath}" "${main}" "$@"\n`,
       );
       Bun.spawnSync(["chmod", "+x", `${release}/pico-runtime`]);
+      // A release holds every plugin but pico/daemon, so a pico.toml table of one is a plugin that is installed.
+      for (const name of readdirSync(`${repo}/plugins`)) {
+        if (!existsSync(`${repo}/plugins/${name}/package.json`)) continue;
+        mkdirSync(`${release}/plugins/${name}`, { recursive: true });
+        copyFileSync(
+          `${repo}/plugins/${name}/package.json`,
+          `${release}/plugins/${name}/package.json`,
+        );
+      }
     } else {
       const copy = Bun.spawnSync(["cp", "-R", built, release]);
       if (copy.exitCode !== 0) throw new Error(`copy failed: ${copy.stderr.toString()}`);

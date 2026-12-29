@@ -110,7 +110,7 @@ pub fn spawn(f: impl FnOnce() + Send + 'static) -> std::thread::JoinHandle<()> {
         handle
     }
     #[cfg(not(unix))]
-    std::thread::spawn(f);
+    std::thread::spawn(f)
 }
 
 #[cfg(all(test, unix))]

@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
-import { FilesApi } from "@usepico/files/api";
+import { FilesToolsApi } from "@usepico/files-tools/api";
 import { ActionFailed, Actions, Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { Archive, LoopApi } from "@usepico/loop/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
@@ -90,7 +90,7 @@ export const images = Plugin.define(ImagesApi, {
           }).pipe(Effect.ensuring(Effect.sync(() => adds.delete(adding))));
         });
       yield* Hooks.on(
-        FilesApi.hooks.readers,
+        FilesToolsApi.hooks.readers,
         (readers) =>
           Effect.succeed([
             ...readers,

@@ -28,7 +28,7 @@ const treeOf = (dir: string) =>
 // The variables that steer where pi-natives keeps its addons; the child gets only its own.
 const steering = ["PI_NATIVES_DIR", "XDG_DATA_HOME"];
 
-describe("pico/files in a process of its own", () => {
+describe("pico/files-tools in a process of its own", () => {
   it.live(
     "reads a file with pi-natives deleting nothing under HOME, its XDG directory or the PI_NATIVES_DIR it inherits, as pico/pi sets while it loads pi, and leaves its environment as it was",
     () =>

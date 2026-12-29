@@ -21,7 +21,7 @@ import {
 
 const firstParty = [
   "pico/base",
-  "pico/files",
+  "pico/files-tools",
   "pico/fold",
   "pico/images",
   "pico/instructions",

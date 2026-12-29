@@ -28,9 +28,9 @@ it("passes packages named @usepico/<directory>, and leaves fixture packages deep
     messages({
       "package.json": '{ "name": "pico" }',
       "packages/kernel-api/package.json": '{ "name": "@usepico/kernel-api" }',
-      "plugins/files/package.json": '{ "name": "@usepico/files" }',
+      "plugins/files-tools/package.json": '{ "name": "@usepico/files-tools" }',
       "packages/host/test/fixtures/plugin-todo/package.json": '{ "name": "@acme/plugin-todo" }',
-      "README.md": "Install @usepico/files, or write @acme/plugin-todo.\n",
+      "README.md": "Install @usepico/files-tools, or write @acme/plugin-todo.\n",
     }),
   ).toEqual([]);
 });
@@ -39,12 +39,12 @@ it("fails a package under packages/ or plugins/ whose name is not @usepico/<dire
   expect(
     messages({
       "packages/kernel/package.json": '{ "name": "@usepico/core" }',
-      "plugins/files/package.json": '{ "name": "@usepico/plugin-files" }',
+      "plugins/files-tools/package.json": '{ "name": "@usepico/plugin-files" }',
       "plugins/loop/package.json": "{}",
     }),
   ).toEqual([
     `packages/kernel/package.json names the package @usepico/core, not @usepico/kernel: ${rule}`,
-    `plugins/files/package.json names the package @usepico/plugin-files, not @usepico/files: ${rule}`,
+    `plugins/files-tools/package.json names the package @usepico/plugin-files, not @usepico/files-tools: ${rule}`,
     `plugins/loop/package.json names the package nothing, not @usepico/loop: ${rule}`,
   ]);
 });

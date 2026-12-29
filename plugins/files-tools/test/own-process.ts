@@ -1,5 +1,5 @@
-// Runs pico/files on a real kernel in a process of its own, reads PICO_TEST_FILE through
-// pico/files/read, and prints the answer and the environment before and after.
+// Runs pico/files-tools on a real kernel in a process of its own, reads PICO_TEST_FILE through
+// pico/files-tools/read, and prints the answer and the environment before and after.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import type * as Context from "effect/Context";
 import * as Console from "effect/Console";
@@ -10,8 +10,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Kernel from "@usepico/kernel";
 import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@usepico/kernel-api";
-import { files } from "@usepico/files";
-import { FilesApi } from "@usepico/files/api";
+import { filesTools } from "@usepico/files-tools";
+import { FilesToolsApi } from "@usepico/files-tools/api";
 import { images } from "@usepico/images";
 import { loop } from "@usepico/loop";
 import { scriptedModels } from "@usepico/models/testing";
@@ -31,14 +31,14 @@ const pathsIn = (root: string, name: string) => ({
 const CallerApi = Plugin.api("test/caller", {});
 
 const main = Effect.gen(function* () {
-  const ready = yield* Deferred.make<Context.Context<Actions | Uses<typeof FilesApi.name>>>();
+  const ready = yield* Deferred.make<Context.Context<Actions | Uses<typeof FilesToolsApi.name>>>();
   const caller = Plugin.define(CallerApi, {
-    requires: [FilesApi, KernelApi],
+    requires: [FilesToolsApi, KernelApi],
     setup: () =>
       Hooks.on(
         KernelApi.hooks.started,
         () =>
-          Effect.flatMap(Effect.context<Actions | Uses<typeof FilesApi.name>>(), (context) =>
+          Effect.flatMap(Effect.context<Actions | Uses<typeof FilesToolsApi.name>>(), (context) =>
             Deferred.succeed(ready, context),
           ),
         { stage: "extend" },
@@ -56,13 +56,13 @@ const main = Effect.gen(function* () {
         { definition: loop, paths: pathsIn(data, "loop") },
         { definition: tools, paths: pathsIn(data, "tools") },
         { definition: images, paths: pathsIn(data, "images") },
-        { definition: files, paths: pathsIn(data, "files") },
+        { definition: filesTools, paths: pathsIn(data, "files-tools") },
         { definition: caller, paths: pathsIn(data, "caller") },
       ],
     }),
   );
   const context = yield* Deferred.await(ready);
-  const read = yield* Actions.call(FilesApi.actions.read, {
+  const read = yield* Actions.call(FilesToolsApi.actions.read, {
     path: Bun.env.PICO_TEST_FILE ?? "",
   }).pipe(Effect.provideContext(context));
   const printed = yield* Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))({

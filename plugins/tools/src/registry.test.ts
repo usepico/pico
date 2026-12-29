@@ -123,7 +123,7 @@ describe("the tools plugins register", () => {
         ]),
         group("more", [["read", "acme/notes/again"]]),
       ],
-      ["pico/files", group("files", [["read", "pico/files/read"]])],
+      ["pico/files-tools", group("files", [["read", "pico/files-tools/read"]])],
       [
         "zed/tools",
         group("zed", [
@@ -152,8 +152,8 @@ describe("the tools plugins register", () => {
         message: 'tool "note" is in both acme/notes and zed/tools',
       },
       {
-        plugins: ["pico/files", "acme/notes", "zed/tools"],
-        message: 'tool "read" is in pico/files, acme/notes and zed/tools',
+        plugins: ["pico/files-tools", "acme/notes", "zed/tools"],
+        message: 'tool "read" is in pico/files-tools, acme/notes and zed/tools',
       },
     ]);
   });

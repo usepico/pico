@@ -200,14 +200,14 @@ id = 'instructions: a ~/ cwd has no place'
 file = 'plugins/instructions/src/found.ts'
 find = 'cwd === "~" || cwd.startsWith("~/")'
 replace = 'false'
-catcher = { test = 'plugins/instructions/src/request.test.ts', title = "starts a cwd of `~/…` at the home pico/files starts it at" }
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "starts a cwd of `~/…` at the home pico/files-tools starts it at" }
 
 [[mutant]]
 id = 'instructions: ~ starts at the data dir instead of the homedir'
 file = 'plugins/instructions/src/index.ts'
 find = 'home: yield* Paths.homedir,'
 replace = 'home: yield* Paths.data,'
-catcher = { test = 'plugins/instructions/src/request.test.ts', title = "starts a cwd of `~/…` at the home pico/files starts it at" }
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "starts a cwd of `~/…` at the home pico/files-tools starts it at" }
 
 [[mutant]]
 id = 'instructions: the user file is not read'

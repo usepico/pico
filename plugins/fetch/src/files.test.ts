@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { FilesApi, ReaderAnswer, ReaderInput } from "@usepico/files/api";
+import { FilesToolsApi, ReaderAnswer, ReaderInput } from "@usepico/files-tools/api";
 import { drawn, plain } from "@usepico/images/testing";
 import type { Mounted } from "@usepico/kernel/testing";
 import { Action, Hooks, Plugin } from "@usepico/kernel-api";
@@ -35,7 +35,7 @@ const pdfReader = (copy: string): Mounted => [
     setup: () =>
       Effect.as(
         Hooks.on(
-          FilesApi.hooks.readers,
+          FilesToolsApi.hooks.readers,
           (readers) =>
             Effect.succeed([...readers, { reads: "PDF files", read: PdfApi.actions.read.name }]),
           { stage: "extend" },
@@ -249,7 +249,7 @@ describe("read of a URL that is no web page", { timeout: 30_000 }, () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("leaves every other path, a local .html file among them, to pico/files", () =>
+  it.effect("leaves every other path, a local .html file among them, to pico/files-tools", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;
       const cwd = `${dir}/w`;

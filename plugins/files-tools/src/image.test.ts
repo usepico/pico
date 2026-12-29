@@ -29,7 +29,7 @@ import {
   withFiles,
   writeBytes,
   writeText,
-} from "../test/files.ts";
+} from "../test/files-tools.ts";
 
 const red = [255, 0, 0, 255];
 const green = [0, 255, 0, 255];
@@ -75,7 +75,7 @@ describe("read on an image", () => {
             call: "call_1",
             failed: false,
             text: "PNG image, 800x600",
-            action: "pico/files/read",
+            action: "pico/files-tools/read",
             output: { path: `${cwd}/shot.png` },
             images: [{ session: S1, hash, mime: "image/png", width: 800, height: 600 }],
           },
@@ -236,7 +236,7 @@ describe("read on an image", () => {
         Object.entries(reasons).map(([call, reason]) => ({
           call,
           failed: true,
-          text: `read (pico/files/read) failed: ${call}.png cannot be read as an image: ${reason}.`,
+          text: `read (pico/files-tools/read) failed: ${call}.png cannot be read as an image: ${reason}.`,
         })),
       );
       expect(imagesIn(bodies[1])).toStrictEqual([]);

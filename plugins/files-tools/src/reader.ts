@@ -14,11 +14,11 @@ export type Reader = typeof Reader.Type;
 export const ReaderInput = Schema.Struct({
   path: Schema.String.annotate({
     description:
-      "The absolute path of a file or directory that exists; otherwise the text pico/files/read was given, or the last reader answered, such as a URL or a file that is missing",
+      "The absolute path of a file or directory that exists; otherwise the text pico/files-tools/read was given, or the last reader answered, such as a URL or a file that is missing",
   }),
   raw: Schema.Boolean.annotate({
     description:
-      "Answer the original of what path names, not a conversion. Never true for a file that exists, which pico/files then reads itself",
+      "Answer the original of what path names, not a conversion. Never true for a file that exists, which pico/files-tools then reads itself",
   }),
   session: Schema.optionalKey(Schema.String),
 });

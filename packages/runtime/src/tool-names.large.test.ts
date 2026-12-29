@@ -144,7 +144,7 @@ const waitFor = (what: string, read: () => boolean) =>
 
 describe("a daemon whose plugins register tools", () => {
   it.live(
-    "refuses a name two plugins register and starts again without user plugins, where read runs pico/files; a restart with the user's tool renamed has both tools; with pico/files off the user's read is the tool",
+    "refuses a name two plugins register and starts again without user plugins, where read runs pico/files-tools; a restart with the user's tool renamed has both tools; with pico/files-tools off the user's read is the tool",
     () =>
       Effect.gen(function* () {
         const { home, run } = yield* homeWith(built, "plain", shared());
@@ -159,7 +159,7 @@ describe("a daemon whose plugins register tools", () => {
         yield* written(home, { notes: noting(["read"]) });
         const started = yield* run(["start"], env);
         expect(started.code).toBe(0);
-        expect(started.stdout).toContain('tool "read" is in both pico/files and me/notes');
+        expect(started.stdout).toContain('tool "read" is in both pico/files-tools and me/notes');
         expect(events(yield* launchLog(home))).toEqual([
           "event=spawn",
           "event=exit code=79",
@@ -186,7 +186,10 @@ describe("a daemon whose plugins register tools", () => {
         );
 
         yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
-        yield* writeFile(`${home}/user/pico.toml`, '[plugins."@usepico/files"]\nenabled = false\n');
+        yield* writeFile(
+          `${home}/user/pico.toml`,
+          '[plugins."@usepico/files-tools"]\nenabled = false\n',
+        );
         yield* written(home, { notes: noting(["read"]) });
         expect((yield* run(["restart"], env)).stdout).not.toContain("is in both");
         expect(
@@ -218,7 +221,7 @@ describe("a daemon whose plugins register tools", () => {
         const problems = started.stdout.split("\n").filter((line) => line.includes('tool "'));
         expect(problems.map((line) => line.trim())).toEqual([
           '- tool "dup" is in me/dup more than once',
-          '- tool "read" is in both pico/files and me/notes',
+          '- tool "read" is in both pico/files-tools and me/notes',
           '- tool "shared" is in me/a, me/b and me/c',
           '- tool "tool_search" is in both pico/tools and me/search',
         ]);

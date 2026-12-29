@@ -11,7 +11,7 @@ import {
   withFiles,
   write,
   writeText,
-} from "../test/files.ts";
+} from "../test/files-tools.ts";
 
 const notRead = (name: string) =>
   `${name} already exists and this session has not read its current version. Show it with \`read\`, then write again, or change part of it with \`edit\`.`;

@@ -1,4 +1,4 @@
-// A plugin that registers readers with pico/files/readers, whose answers the test scripts.
+// A plugin that registers readers with pico/files-tools/readers, whose answers the test scripts.
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -12,9 +12,9 @@ import {
   Plugin,
   type Uses,
 } from "@usepico/kernel-api";
-import { FilesApi, type Reader, ReaderInput } from "@usepico/files/api";
+import { FilesToolsApi, type Reader, ReaderInput } from "@usepico/files-tools/api";
 import { ToolsApi } from "@usepico/tools/api";
-import { readAny, writeText } from "./files.ts";
+import { readAny, writeText } from "./files-tools.ts";
 
 export const timeout = Duration.seconds(3);
 
@@ -45,7 +45,7 @@ export interface TestReader {
   readonly reads: string;
   readonly answer: (
     input: ReaderInput,
-  ) => Effect.Effect<Schema.Json, ActionFailed, Actions | Uses<typeof FilesApi.name>>;
+  ) => Effect.Effect<Schema.Json, ActionFailed, Actions | Uses<typeof FilesToolsApi.name>>;
   readonly inputs: Array<ReaderInput>;
 }
 
@@ -69,11 +69,11 @@ export const withReaders = (...readers: ReadonlyArray<TestReader>): Mounted => {
   return [
     "acme-readers",
     Plugin.define(ReadersApi, {
-      requires: [FilesApi],
+      requires: [FilesToolsApi],
       setup: () =>
         Effect.gen(function* () {
           yield* Hooks.on(
-            FilesApi.hooks.readers,
+            FilesToolsApi.hooks.readers,
             (before) =>
               Effect.succeed([
                 ...before,
@@ -115,7 +115,7 @@ export const pdfReader = (dir: string, lines = 3000) => {
   return { ...pdf, copies };
 };
 
-export const textOf = (input: typeof FilesApi.actions.read.input.Type) =>
+export const textOf = (input: typeof FilesToolsApi.actions.read.input.Type) =>
   Effect.map(readAny(input), ({ text }) => text);
 
 export const rowsOf = (version: number, from: number, to: number) =>
@@ -135,13 +135,13 @@ export const onlyReaders = (readers: ReadonlyArray<Reader>): Mounted => [
   "acme-editor",
   Plugin.define(EditorApi, {
     setup: () =>
-      Hooks.on(FilesApi.hooks.readers, () => Effect.succeed(readers), { stage: "final" }),
+      Hooks.on(FilesToolsApi.hooks.readers, () => Effect.succeed(readers), { stage: "final" }),
   }),
 ];
 
 const DescriberApi = Plugin.api("acme/describer", {});
 
-// A plugin whose session-tools handler runs before pico/files' and gives every tool the description
+// A plugin whose session-tools handler runs before pico/files-tools' and gives every tool the description
 // "Custom <tool>.".
 export const describing: Mounted = [
   "acme-describer",

@@ -12,7 +12,7 @@ import {
   write,
   writeBytes,
   writeText,
-} from "../test/files.ts";
+} from "../test/files-tools.ts";
 
 const numbered = (count: number) =>
   Array.from({ length: count }, (_, at) => `line ${at + 1}\n`).join("");

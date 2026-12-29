@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { files } from "@usepico/files";
+import { filesTools } from "@usepico/files-tools";
 import { Hooks, Plugin } from "@usepico/kernel-api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { called, said, systemIn, toolNamesIn } from "@usepico/pi/testing";
@@ -137,14 +137,14 @@ describe("the tools the model of a session with a profile sees", () => {
   );
 
   it.effect(
-    "tells a session whose profile denies pico/files/read nothing of what its readers read",
+    "tells a session whose profile denies pico/files-tools/read nothing of what its readers read",
     () =>
       Effect.gen(function* () {
         const { bodies } = yield* withKernel(
           yield* tempDir,
           [[said("好")], [said("好")]],
-          [{ name: "worker", deny: ["pico/files/read"] }],
-          [files],
+          [{ name: "worker", deny: ["pico/files-tools/read"] }],
+          [filesTools],
           Effect.gen(function* () {
             yield* assign(S1, "worker");
             yield* turn(S1, 1);

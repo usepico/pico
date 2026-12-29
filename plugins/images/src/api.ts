@@ -47,7 +47,7 @@ export const ImagesApi = Plugin.api("pico/images", {
     }),
     "read-file": Action.define({
       description:
-        "Read an image file by its path, as the reader pico/images registers with pico/files/readers; pico/images/read reads an image pico/images/add already kept. Keeps the image for the session as add does, and answers its reference beside a line with the file's format and size. Answers null when path is not absolute or its file is not a PNG, JPEG, GIF or WebP. Fails, naming path, without a session and when add refuses the image, as it does for a session that does not exist.",
+        "Read an image file by its path, as the reader pico/images registers with pico/files-tools/readers; pico/images/read reads an image pico/images/add already kept. Keeps the image for the session as add does, and answers its reference beside a line with the file's format and size. Answers null when path is not absolute or its file is not a PNG, JPEG, GIF or WebP. Fails, naming path, without a session and when add refuses the image, as it does for a session that does not exist.",
       timeout: Duration.minutes(1),
       input: Schema.Struct({
         path: Schema.String,

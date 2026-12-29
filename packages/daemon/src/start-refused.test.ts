@@ -10,7 +10,7 @@ const home = Effect.flatMap(FileSystem.FileSystem, (fs) => fs.makeTempDirectoryS
 );
 
 const problem = (message: string) => ({
-  plugins: [PluginName.make("pico/files")],
+  plugins: [PluginName.make("pico/files-tools")],
   message,
 });
 

@@ -1,8 +1,8 @@
 import { editDescription, editGrammar } from "@oh-my-pi/pi-natives";
 import { describe, expect, it } from "vitest";
-import { FilesApi } from "@usepico/files/api";
+import { FilesToolsApi } from "@usepico/files-tools/api";
 
-// pico/files/edit takes one file per call, so the text pi writes for a multi-file edit tool is
+// pico/files-tools/edit takes one file per call, so the text pi writes for a multi-file edit tool is
 // changed to match.
 const replaced = (text: string, changes: ReadonlyArray<readonly [string, string]>) =>
   changes.reduce((result, [from, to]) => {
@@ -10,9 +10,9 @@ const replaced = (text: string, changes: ReadonlyArray<readonly [string, string]
     return result.replace(from, to);
   }, text);
 
-describe("pico/files/edit's text", () => {
+describe("pico/files-tools/edit's text", () => {
   it("is pi-natives' hashline edit description and grammar, changed for one file per call", () => {
-    const edit = FilesApi.actions.edit;
+    const edit = FilesToolsApi.actions.edit;
     expect(edit.description).toBe(
       replaced(editDescription("hashline"), [
         ["Each file: `[PATH#TAG]`, `TAG`", "One file per call: one `[PATH#TAG]` section, `TAG`"],

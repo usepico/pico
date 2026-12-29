@@ -21,9 +21,9 @@ pub const SELF_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 pub const STAGE_WAIT: Duration = SELF_CHECK_TIMEOUT.saturating_add(launch_json::LOCK_WAIT);
 const VERSION_BYTES: u64 = 4096;
 const POLL: Duration = Duration::from_millis(10);
-// On Windows a scanner or a provisioning service may hold the release's runtime open for a moment after it
-// ran: a CI runner's did for under 200 ms, and the rename then failed with "Access is denied".
-const IN_USE_WAIT: Duration = Duration::from_secs(3);
+// On Windows another process may hold the release's runtime open after the version check ran it. On CI
+// runners, `provjobd.exe` did, for 0.2 s to over 3.4 s, and the rename failed with "Access is denied".
+const IN_USE_WAIT: Duration = Duration::from_secs(30);
 const IN_USE_POLL: Duration = Duration::from_millis(50);
 const ACCESS_DENIED: i32 = 5;
 const SHARING_VIOLATION: i32 = 32;

@@ -12,7 +12,7 @@ export class CommandFailed extends Data.TaggedError("pico/ui/CommandFailed")<{
 export interface Opened extends ShownTab {
   readonly where: Where;
   readonly from?: ShownTab;
-  readonly byKey?: true;
+  readonly focus?: true;
 }
 
 export interface Command<Id extends string = string> {

@@ -6,6 +6,7 @@ import { BuiltApp } from "../test/electron.ts";
 import {
   focused,
   homeWithAutomations,
+  keysList,
   launchWithKeys,
   message,
   mod,
@@ -66,12 +67,41 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.keyboard.type(" world"));
         expect(yield* promise(() => message(window).inputValue())).toBe("hello world");
 
+        // From a button inside the tab, and from plain text of it, which the focus leaves for the page.
+        yield* promise(() => page.getByRole("button", { name: "Attach images" }).focus());
+        yield* press(window, mod("l"));
+        yield* wait;
+        yield* promise(() => page.keyboard.type("!"));
+        expect(yield* promise(() => message(window).inputValue())).toBe("hello world!");
+        yield* promise(() => page.evaluate(() => (document.activeElement as HTMLElement).blur()));
+        expect(yield* focused(window)).toBe("body");
+        yield* press(window, mod("l"));
+        yield* wait;
+        yield* promise(() => page.keyboard.type("?"));
+        expect(yield* promise(() => message(window).inputValue())).toBe("hello world!?");
+
         // From the field itself, neither the text nor the caret changes.
         yield* promise(() => page.keyboard.press("Home"));
         yield* press(window, mod("l"));
         yield* wait;
         yield* promise(() => page.keyboard.type(">"));
-        expect(yield* promise(() => message(window).inputValue())).toBe(">hello world");
+        expect(yield* promise(() => message(window).inputValue())).toBe(">hello world!?");
+
+        // A dialog holds the key: with the shortcut list open, the tab in use stays.
+        yield* promise(() => tabHeader(window, "Settings").click());
+        yield* wait;
+        const before = yield* show(window);
+        yield* press(window, mod("/"));
+        yield* promise(() => keysList(window).waitFor());
+        yield* press(window, mod("l"));
+        yield* wait;
+        expect(yield* show(window)).toBe(before);
+        expect(yield* promise(() => keysList(window).isVisible())).toBe(true);
+        yield* press(window, "Escape");
+        yield* settled(
+          promise(() => keysList(window).isVisible()),
+          (visible) => !visible,
+        );
 
         // A Space with no session tab shows a notice and stays the Space in use.
         yield* newSpace(window);
@@ -84,6 +114,52 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           false,
           true,
         ]);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "put what is typed after Mod+1 in the field of the session it shows and not in the one of the session it hides",
+    () =>
+      Effect.gen(function* () {
+        const { home, script, workspace } = yield* homeWithAutomations();
+        const ids = ["01KDVDNA006WS0A7AS7VS1T4S1", "01KDVDNA006WS0A7AS7VS1T4S2"] as const;
+        for (const id of ids) {
+          yield* script("pico/loop/create", {
+            id,
+            cwd: `${home.dir}/harbor`,
+            model: { provider: "anthropic", model: "claude-fable-5" },
+          });
+          yield* script("pico/workspaces/open", { workspace: workspace ?? "", session: id });
+        }
+        const window = yield* launchWithKeys(home.home, yield* tempDir);
+        const { page } = window;
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* openTab(window, "Sessions");
+        const row = (id: string) =>
+          page.getByRole("navigation", { name: "Sessions" }).locator(`button[title$="${id}"]`);
+        yield* promise(() => row(ids[0]).click());
+        yield* settled(panels(window), (shown) => shown.length === 2);
+        yield* promise(() => row(ids[1]).click({ modifiers: ["ControlOrMeta"] }));
+        yield* settled(panels(window), (shown) => shown[1]?.length === 2);
+        const fields = () =>
+          promise(() =>
+            page.evaluate(() =>
+              [
+                ...document.querySelectorAll<HTMLTextAreaElement>('textarea[aria-label="Message"]'),
+              ].map((field) => field.value),
+            ),
+          );
+        const wait = promise(() => page.waitForTimeout(600));
+
+        yield* press(window, mod("1"));
+        yield* wait;
+        yield* promise(() => page.keyboard.type("hello"));
+        expect(yield* fields()).toStrictEqual(["hello", ""]);
+        yield* press(window, mod("2"));
+        yield* wait;
+        yield* promise(() => page.keyboard.type("dock"));
+        expect(yield* fields()).toStrictEqual(["hello", "dock"]);
       }).pipe(Effect.scoped),
     240_000,
   );

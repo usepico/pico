@@ -257,10 +257,10 @@ catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'ty
 ] }
 
 [[mutant]]
-id = "ui client: a command's tab cannot say that a key asked for it"
+id = "ui client: a command's tab cannot ask for the focus"
 file = 'plugins/ui/src/command/command.ts'
-find = '  readonly byKey?: true;'
+find = '  readonly focus?: true;'
 replace = ''
 catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
-  '  byKey: true,',
+  '  focus: true,',
 ] }

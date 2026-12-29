@@ -706,7 +706,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title 
 [[mutant]]
 id = "desktop focus: an opened tab does not get it"
 file = 'plugins/ui/desktop/src/page/layout/opening.ts'
-find = 'if (id !== undefined) focusTab(id, request.byKey === true);'
+find = 'if (id !== undefined) focusTab(id, request.focus === true);'
 replace = 'void id;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to the field with data-autofocus of the tab the person opened, and stays where it is while the person types elsewhere, when the person did nothing, and once the person moved it" }
 
@@ -1800,7 +1800,10 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title 
 [[mutant]]
 id = 'desktop keys: the focus leaves a message field that a key names'
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = 'if (content.contains(document.activeElement)) return Effect.void;'
+find = '''
+    if (pull ? document.activeElement === fieldOf() : content.contains(document.activeElement))
+      return Effect.void;
+'''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus on the title of a tab whose content is still loading and then in its field, unless the person moved the focus or it is already inside" }
 
@@ -1863,15 +1866,29 @@ replace = 'install: () => {},'
 catcher = { test = 'plugins/ui/desktop/src/layout-keys.large.test.ts', harness = 'vitest-large', title = "leave Command+W out of the menu, which is otherwise Electron's own, and close the window from its Shift+Command+W item once, also with a dialog open and the page that waits" }
 
 [[mutant]]
-id = "desktop focus: a tab a key asked for is focused as one a click opened"
+id = "desktop focus: a tab opened with focus asked is focused as one a click opened"
 file = 'plugins/ui/desktop/src/page/layout/opening.ts'
-find = 'run(byKey ? focusShown(content, title) : focusOpened(content));'
+find = 'run(pull ? focusShown(content, title, true) : focusOpened(content));'
 replace = 'run(focusOpened(content));'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to the field of a tab a key asked for, from a field the person types in, where a tab that no key asked for leaves it" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to the field of a tab that asked for the focus, from a field the person types in or from elsewhere in the tab, where a tab that did not ask leaves it" }
 
 [[mutant]]
-id = "desktop focus: a tab no key asked for is focused as one a key showed"
+id = "desktop focus: a tab opened without focus asked is focused as one a key showed"
 file = 'plugins/ui/desktop/src/page/layout/opening.ts'
-find = 'run(byKey ? focusShown(content, title) : focusOpened(content));'
-replace = 'run(focusShown(content, title));'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to the field of a tab a key asked for, from a field the person types in, where a tab that no key asked for leaves it" }
+find = 'run(pull ? focusShown(content, title, true) : focusOpened(content));'
+replace = 'run(focusShown(content, title, true));'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to the field of a tab that asked for the focus, from a field the person types in or from elsewhere in the tab, where a tab that did not ask leaves it" }
+
+[[mutant]]
+id = "desktop focus: a focus asked for stays on a button in the tab"
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'if (pull ? document.activeElement === fieldOf() : content.contains(document.activeElement))'
+replace = 'if (content.contains(document.activeElement))'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to the field of a tab that asked for the focus, from a field the person types in or from elsewhere in the tab, where a tab that did not ask leaves it" }
+
+[[mutant]]
+id = "desktop focus: a focus asked for stays on a button in the tab, with the window open"
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'if (pull ? document.activeElement === fieldOf() : content.contains(document.activeElement))'
+replace = 'if (content.contains(document.activeElement))'
+catcher = { test = 'plugins/ui/desktop/src/layout-message-key.large.test.ts', harness = 'vitest-large', title = "put the focus in the message field with Mod+L from a tab of another kind or from the tab's title, keep what is typed in it, and change nothing in a Space with no session" }

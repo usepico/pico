@@ -12,7 +12,7 @@ export const CallerTab = Context.Reference<string | null>("pico/ui-page/CallerTa
 // A Layout.open call and the tab whose component made it, if one did.
 export type OpenRequest = Parameters<typeof Layout.make>[0] & {
   readonly caller: string | null;
-  readonly byKey?: true;
+  readonly focus?: true;
 };
 
 // Layout for plugin components: each Layout.open goes to requests, for the window's layout to carry

@@ -335,7 +335,7 @@ describe("the focus after Layout.open", () => {
   );
 
   it.effect(
-    "goes to the field of a tab a key asked for, from a field the person types in, where a tab that no key asked for leaves it",
+    "goes to the field of a tab that asked for the focus, from a field the person types in or from elsewhere in the tab, where a tab that did not ask leaves it",
     () =>
       Effect.gen(function* () {
         yield* Effect.addFinalizer(() => Effect.sync(() => activation(false)));
@@ -348,7 +348,7 @@ describe("the focus after Layout.open", () => {
 
         activation(false);
         elsewhere("textarea");
-        yield* Queue.offer(requests, { ...ada, where: "tab", caller: null, byKey: true });
+        yield* Queue.offer(requests, { ...ada, where: "tab", caller: null, focus: true });
         yield* looked;
         expect(focused()).toBe("Greeting");
 
@@ -357,6 +357,18 @@ describe("the focus after Layout.open", () => {
         yield* Queue.offer(requests, { ...ada, where: "tab", caller: null });
         yield* looked;
         expect(focused()).not.toBe("Greeting");
+
+        activation(false);
+        const field = document.querySelector<HTMLElement>('[aria-label="Greeting"]');
+        const inTab = document.createElement("button");
+        field?.parentElement?.append(inTab);
+        inTab.focus();
+        yield* Queue.offer(requests, { ...ada, where: "tab", caller: null });
+        yield* looked;
+        expect(document.activeElement).toBe(inTab);
+        yield* Queue.offer(requests, { ...ada, focus: true, where: "tab", caller: null });
+        yield* looked;
+        expect(focused()).toBe("Greeting");
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

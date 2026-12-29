@@ -62,12 +62,12 @@ export const makeOpening = ({
     switchTo(target);
   };
 
-  const focusTab = (id: string, byKey: boolean) => {
+  const focusTab = (id: string, pull: boolean) => {
     const content = roots.elementOf(id);
     const title = () =>
       spaceOfTab(id)?.element.querySelector<HTMLElement>(`.dv-tab[data-tab-panel-id="${id}"]`) ??
       null;
-    run(byKey ? focusShown(content, title) : focusOpened(content));
+    run(pull ? focusShown(content, title, true) : focusOpened(content));
   };
 
   const open = (space: Space, request: OpenRequest, into?: string) =>
@@ -109,7 +109,7 @@ export const makeOpening = ({
       }
     }).pipe(
       Effect.map((id) => {
-        if (id !== undefined) focusTab(id, request.byKey === true);
+        if (id !== undefined) focusTab(id, request.focus === true);
       }),
       Effect.catchCause((cause) => Effect.logWarning(`could not open ${request.feature}`, cause)),
     );

@@ -1591,17 +1591,17 @@ replace = 'near[0]'
 catcher = { test = 'plugins/conversation-ui/src/focus-message.test.ts', title = "shows the first session tab of the Space as a key does, whether or not a tab of another kind comes first" }
 
 [[mutant]]
-id = "conversation-ui: Mod+L shows a session tab without telling the window a key asked"
+id = "conversation-ui: Mod+L shows a session tab without asking for the focus"
 file = 'plugins/conversation-ui/src/ui/focus-message.ts'
-find = 'return { ...tab, where: "tab", byKey: true };'
+find = 'return { ...tab, where: "tab", focus: true };'
 replace = 'return { ...tab, where: "tab" };'
 catcher = { test = 'plugins/conversation-ui/src/focus-message.test.ts', title = "shows the first session tab of the Space as a key does, whether or not a tab of another kind comes first" }
 
 [[mutant]]
 id = "conversation-ui: Mod+L opens a copy of the session tab beside the one shown"
 file = 'plugins/conversation-ui/src/ui/focus-message.ts'
-find = 'return { ...tab, where: "tab", byKey: true };'
-replace = 'return { ...tab, where: "beside", byKey: true };'
+find = 'return { ...tab, where: "tab", focus: true };'
+replace = 'return { ...tab, where: "beside", focus: true };'
 catcher = { test = 'plugins/conversation-ui/src/focus-message.test.ts', title = "shows the first session tab of the Space as a key does, whether or not a tab of another kind comes first" }
 
 [[mutant]]

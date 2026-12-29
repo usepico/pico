@@ -2425,10 +2425,10 @@ replace = ''
 catcher = { test = 'plugins/ui/page/src/service/entries/unstarted.test.ts', title = "keeps a draft with a start that a blank discard and a new start brought back, while a reader waited for it, though pico has no such session" }
 
 [[mutant]]
-id = 'page layout: an open request cannot say that a key asked for it'
+id = 'page layout: an open request cannot ask for the focus'
 file = 'plugins/ui/page/src/service/layout.ts'
-find = '  readonly byKey?: true;'
+find = '  readonly focus?: true;'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', harness = 'typecheck', lines = [
-  '        yield* Queue.offer(requests, { ...ada, where: "tab", caller: null, byKey: true });',
+  '        yield* Queue.offer(requests, { ...ada, where: "tab", caller: null, focus: true });',
 ] }

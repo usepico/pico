@@ -16,6 +16,6 @@ export const focusMessage: UiPlugin.Command<"pico/conversation-ui/focus-message"
     const tab = near.find((each) => each.feature === conversation);
     if (tab === undefined)
       return yield* new UiPlugin.CommandFailed({ message: "Open a session to write in it." });
-    return { ...tab, where: "tab", byKey: true };
+    return { ...tab, where: "tab", focus: true };
   }),
 };

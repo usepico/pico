@@ -123,7 +123,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "gives Mod+L a place that takes keys while a question has taken the message field's place, and the next shortcut works",
+    "puts the focus where the person answers when a key or the sidebar shows the session, on the field of a question and on the heading of the review, and the next shortcut works",
     () =>
       Effect.gen(function* () {
         const { window } = yield* start(asking(three));
@@ -131,19 +131,37 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const card = page.locator("[data-ask-card]");
         yield* promise(() => card.waitFor({ timeout: 20_000 }));
         yield* promise(() => keysButton(window).waitFor());
+        const where = () =>
+          promise(() =>
+            page.evaluate(() => {
+              const active = document.activeElement;
+              return {
+                inCard: active?.closest("[data-ask-card]") != null,
+                what: active?.getAttribute("aria-label") ?? active?.textContent ?? null,
+              };
+            }),
+          );
+        const own = { inCard: true, what: "Your own answer" };
+
         yield* openFromMenu(window, 0, "Settings");
         yield* press(window, mod("l"));
-        yield* promise(() => page.waitForTimeout(500));
-        const where = yield* promise(() =>
-          page.evaluate(() => {
-            const active = document.activeElement;
-            return {
-              inCard: active?.closest("[data-ask-card]") != null,
-              onTitle: active?.classList.contains("dv-tab") === true,
-            };
-          }),
-        );
-        expect(where).toStrictEqual({ inCard: false, onTitle: true });
+        yield* settled(where(), (now) => now.what === own.what);
+        yield* promise(() => page.keyboard.type("hello"));
+        expect(
+          yield* promise(() => card.getByRole("textbox", { name: "Your own answer" }).inputValue()),
+        ).toBe("hello");
+
+        yield* openFromMenu(window, 0, "Settings");
+        yield* openFromTree(window, s1);
+        yield* settled(where(), (now) => now.what === own.what);
+
+        for (let n = 0; n < 3; n += 1)
+          yield* promise(() => card.getByRole("button", { name: "Next question" }).click());
+        yield* promise(() => card.getByRole("heading", { name: "Review your answers" }).waitFor());
+        yield* openFromMenu(window, 0, "Settings");
+        yield* press(window, mod("l"));
+        yield* settled(where(), (now) => now.what === "Review your answers");
+
         yield* press(window, mod("w"));
         yield* settled(panels(window), (shown) =>
           shown.flat().every((title) => !title.startsWith("ask:")),

@@ -26,17 +26,20 @@ export const focusOpened = (content: HTMLElement) =>
 // Puts the focus where a click on a tab a shortcut has just shown would: on the tab's title, which a click
 // focuses, at once so that keys work, and in the element with data-autofocus of its content once that
 // appears, so that typing works, unless the person moves the focus meanwhile. A focus already inside the
-// content stays. Repeats until the Panel shows the tab.
-export const focusShown = (content: HTMLElement, title: () => HTMLElement | null) =>
+// content stays, unless `pull` asks for the element with data-autofocus from anywhere in the tab, which
+// stays alone only when it has the focus already. Repeats until the Panel shows the tab.
+export const focusShown = (content: HTMLElement, title: () => HTMLElement | null, pull = false) =>
   Effect.suspend(() => {
-    if (content.contains(document.activeElement)) return Effect.void;
+    const fieldOf = () => content.querySelector<HTMLElement>("[data-autofocus]");
+    if (pull ? document.activeElement === fieldOf() : content.contains(document.activeElement))
+      return Effect.void;
     const before = document.activeElement;
     let ours: Element | null = null;
     return Effect.sync(() => {
       const active = document.activeElement;
       const mine = ours === null ? active === before || active === document.body : active === ours;
       if (!mine) return true;
-      const field = content.querySelector<HTMLElement>("[data-autofocus]");
+      const field = fieldOf();
       const target = field ?? title();
       target?.focus();
       if (document.activeElement === target) ours = target;

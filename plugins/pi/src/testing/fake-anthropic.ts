@@ -43,6 +43,7 @@ export interface Usage {
   readonly output: number;
   readonly cacheRead: number;
   readonly cacheWrite: number;
+  readonly cacheWriteHour?: number;
 }
 
 const usage0: Usage = { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 };
@@ -66,6 +67,14 @@ export const anthropicEvents = (blocks: ReadonlyArray<Block>, usage: Usage = usa
             output_tokens: 1,
             cache_read_input_tokens: usage.cacheRead,
             cache_creation_input_tokens: usage.cacheWrite,
+            ...(usage.cacheWriteHour === undefined
+              ? {}
+              : {
+                  cache_creation: {
+                    ephemeral_5m_input_tokens: usage.cacheWrite - usage.cacheWriteHour,
+                    ephemeral_1h_input_tokens: usage.cacheWriteHour,
+                  },
+                }),
           },
         },
       },

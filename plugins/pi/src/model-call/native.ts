@@ -176,6 +176,11 @@ export const assistantOf = (
     : { ...plain, content: edited(message.parts, signed.content) };
 };
 
+const costOf = (message: AssistantMessage): { readonly cost?: number } => {
+  const { total } = message.usage.cost;
+  return Number.isFinite(total) && total > 0 ? { cost: total } : {};
+};
+
 export const replyOf = (
   model: ModelRef,
   message: AssistantMessage,
@@ -190,6 +195,7 @@ export const replyOf = (
     output: message.usage.output,
     cacheRead: message.usage.cacheRead,
     cacheWrite: message.usage.cacheWrite,
+    ...costOf(message),
   },
   native: nativeOf(message),
 });

@@ -159,6 +159,16 @@ describe("a provider a plugin registers", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect.each([
+    ["the 4 counts only", { input: 3, output: 4, cacheRead: 5, cacheWrite: 6 }],
+    ["a cost", { input: 3, output: 4, cacheRead: 5, cacheWrite: 6, cost: 0.0125 }],
+  ] as const)("answers the usage it was given: %s", ([, usage]) =>
+    Effect.gen(function* () {
+      const plugin = acmePlugin([acme], { run: () => Effect.succeed({ ...answered, usage }) });
+      expect(yield* withModels([plugin], reply(ask(tiny)))).toStrictEqual({ ...answered, usage });
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "has as long as pico/models/reply to answer, though its action declares no timeout",
     () =>

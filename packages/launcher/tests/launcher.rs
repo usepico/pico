@@ -215,13 +215,13 @@ impl Sandbox {
         });
     }
 
-    // Files for 400 ms of this thread's CPU time, not of wall time, so that a loaded machine
+    // Files for one second of this thread's CPU time, not of wall time, so that a loaded machine
     // makes as many. Deleting them takes a fraction of that on any filesystem, many times as long
     // as a spawn.
     fn fill(&self, version: &str) {
         let packages = self.version_dir(version).join("packages");
         fs::create_dir(&packages).unwrap();
-        let until = thread_cpu_time() + Duration::from_millis(400);
+        let until = thread_cpu_time() + Duration::from_secs(1);
         for n in 0.. {
             if thread_cpu_time() >= until {
                 break;

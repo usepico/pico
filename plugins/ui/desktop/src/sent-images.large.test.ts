@@ -403,7 +403,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(statusOf(window), (status) => status === "Connected");
         yield* click(window.page.getByLabel("Unsent message"), "Retry");
         yield* requested(home.requests, 1);
-        // pico/pi's Anthropic adapter puts this text before images that come without one.
+        // pico/pi-providers's Anthropic adapter puts this text before images that come without one.
         const parts = ["(see attached image)", "40x40"];
         expect(yield* askedIn(home.requests, 0)).toStrictEqual(parts);
         expect((yield* sentMessage(window)).images).toHaveLength(1);

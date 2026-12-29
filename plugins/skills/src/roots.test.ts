@@ -6,7 +6,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { untilSleeping } from "@usepico/kernel/testing";
-import { systemIn } from "@usepico/pi/testing";
+import { systemIn } from "@usepico/pi-providers/testing";
 import { SkillsApi } from "./api.ts";
 import {
   makeDir,

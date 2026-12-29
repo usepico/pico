@@ -9,7 +9,7 @@
   },
   "devDependencies": {
     "@usepico/host": "workspace:*",
-    "@usepico/pi": "workspace:*",
+    "@usepico/pi-providers": "workspace:*",
     "@usepico/server": "workspace:*",
     "@usepico/settings": "workspace:*"
   }

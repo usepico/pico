@@ -8,7 +8,7 @@ import { InputId, LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
 import { models } from "@usepico/models";
 import { fable } from "@usepico/models/testing";
-import { anthropicPi, fakeAnthropic, said, systemIn } from "@usepico/pi/testing";
+import { anthropicPiProviders, fakeAnthropic, said, systemIn } from "@usepico/pi-providers/testing";
 import { skills } from "@usepico/skills";
 import { tools } from "@usepico/tools";
 import { transcript } from "@usepico/transcript";
@@ -23,13 +23,13 @@ describe("pico/guide", () => {
     Effect.gen(function* () {
       const dir = yield* tempDir;
       const fake = fakeAnthropic([[said("ok")]]);
-      const pi = yield* anthropicPi(fake, dir);
+      const piProviders = yield* anthropicPiProviders(fake, dir);
       yield* withKernel(
         [
           ["transcript", transcript],
           ["images", images],
           ["models", models],
-          ...pi.mounts,
+          ...piProviders.mounts,
           ["loop", loop],
           ["tools", tools],
           ["skills", skills],

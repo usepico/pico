@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
 import { Actions } from "@usepico/kernel-api";
-import { called, resultsIn, said, toolSchemasIn } from "@usepico/pi/testing";
+import { called, resultsIn, said, toolSchemasIn } from "@usepico/pi-providers/testing";
 import { create, html, S1, site, tempDir, withFetch } from "../test/fetch.ts";
 
 const input = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");

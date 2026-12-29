@@ -21,7 +21,7 @@ describe("settings_list", () => {
         "acme/dial/volume",
         "acme/dial/groups",
         "acme/dial/tuner",
-        "pico/pi/authFile",
+        "pico/pi-providers/authFile",
         "acme/dial/token",
       ]);
     }).pipe(Effect.scoped),

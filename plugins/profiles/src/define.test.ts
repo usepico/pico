@@ -5,7 +5,7 @@ import * as TestClock from "effect/testing/TestClock";
 import type { Script } from "@usepico/kernel/testing";
 import { Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { said, toolNamesIn } from "@usepico/pi/testing";
+import { said, toolNamesIn } from "@usepico/pi-providers/testing";
 import { ProfilesApi } from "@usepico/profiles/api";
 import { ToolsApi } from "@usepico/tools/api";
 import {

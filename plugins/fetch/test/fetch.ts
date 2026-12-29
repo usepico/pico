@@ -1,5 +1,5 @@
 // Runs pico/fetch on a real kernel with the real pico/files-tools, pico/images, pico/transcript,
-// pico/models, pico/pi, pico/loop and pico/tools, whose model requests a double of Anthropic's
+// pico/models, pico/pi-providers, pico/loop and pico/tools, whose model requests a double of Anthropic's
 // endpoint answers, and reads URLs of a server the test starts on this machine. HTML and JSON are
 // converted in real Bun processes.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
@@ -16,7 +16,7 @@ import { loop } from "@usepico/loop";
 import { LoopApi } from "@usepico/loop/api";
 import { models } from "@usepico/models";
 import { fable } from "@usepico/models/testing";
-import { anthropicPi, fakeAnthropic, type Reply } from "@usepico/pi/testing";
+import { anthropicPiProviders, fakeAnthropic, type Reply } from "@usepico/pi-providers/testing";
 import { tools } from "@usepico/tools";
 import { transcript } from "@usepico/transcript";
 import { SessionId } from "@usepico/transcript/api";
@@ -175,13 +175,13 @@ export const withFetch = <A>(
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
     const data = `${dir}/data`;
-    const pi = yield* anthropicPi(fake, data);
+    const piProviders = yield* anthropicPiProviders(fake, data);
     const result = yield* withKernel(
       [
         ["transcript", transcript],
         ["images", images],
         ["models", models],
-        ...pi.mounts,
+        ...piProviders.mounts,
         ["loop", loop],
         ["tools", tools],
         ["files-tools", filesTools],

@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
-import { authFile, called, fakeAnthropic, said, serve } from "@usepico/pi/testing";
+import { authFile, called, fakeAnthropic, said, serve } from "@usepico/pi-providers/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, quit, type Window } from "../test/electron.ts";
 import { launch, promise, settled } from "../test/layout-window.ts";
@@ -58,7 +58,7 @@ const homeOf = (held = false) =>
     const base = yield* serve(gate.fake);
     const auth = yield* authFile(`${dir}/agent.db`, "sk-ant-test-0123456789");
     yield* (yield* FileSystem.FileSystem).makeDirectory(`${home}/user`, { recursive: true });
-    yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
+    yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi-providers/authFile": auth });
     const env = { ANTHROPIC_BASE_URL: base, HOME: dir };
     const daemon = yield* startDaemon({ home, release, env });
     const script = yield* scriptOn(home);

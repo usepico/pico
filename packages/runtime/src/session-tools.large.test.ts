@@ -12,7 +12,7 @@ import {
   serve,
   systemIn,
   toolNamesIn,
-} from "@usepico/pi/testing";
+} from "@usepico/pi-providers/testing";
 import { seedSettings } from "@usepico/settings/testing";
 import { built, homeWith } from "../test/lifecycle-process.ts";
 import { sharedRelease } from "../test/release.ts";
@@ -238,7 +238,9 @@ describe("session_spawn on a release", () => {
         const { home, run } = yield* homeWith(built, "plain", shared());
         const plan: Plan = { tool: "session_spawn", input: {} };
         const { root, auth, provider, env } = yield* world(plan);
-        yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
+        yield* seedSettings(`${home}/data/@usepico/settings`, {
+          "pico/pi-providers/authFile": auth,
+        });
         yield* written(home, { profiling });
         expect((yield* run(["start"], env)).code).toBe(0);
         expect(((yield* created(home, PARENT, root)) as { _tag: string })._tag).toBe("Success");
@@ -376,7 +378,7 @@ const unrestricted = (toml: string, call: Record<string, unknown>) =>
     const { home, run } = yield* homeWith(built, "plain", shared());
     const plan: Plan = { tool: "session_spawn", input: {} };
     const { root, auth, provider, env } = yield* world(plan);
-    yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
+    yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi-providers/authFile": auth });
     yield* written(home, { profiling });
     yield* writeFile(`${home}/user/pico.toml`, toml);
     expect((yield* run(["start"], env)).code).toBe(0);
@@ -548,7 +550,9 @@ describe("a spawn from a restricted parent that pico stops with kill -9", () => 
           const { home, run } = yield* homeWith(built, "plain", shared());
           const plan: Plan = { tool: "session_spawn", input: {} };
           const { root, auth, provider, env } = yield* world(plan);
-          yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
+          yield* seedSettings(`${home}/data/@usepico/settings`, {
+            "pico/pi-providers/authFile": auth,
+          });
           yield* written(home, { profiling, killer: killer(home) });
           expect((yield* run(["start"], env)).code).toBe(0);
           expect(((yield* created(home, PARENT, root)) as { _tag: string })._tag).toBe("Success");

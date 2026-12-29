@@ -21,7 +21,7 @@
     "@usepico/jobs": "workspace:*",
     "@usepico/kernel": "workspace:*",
     "@usepico/models": "workspace:*",
-    "@usepico/pi": "workspace:*",
+    "@usepico/pi-providers": "workspace:*",
     "@usepico/profiles": "workspace:*",
     "@usepico/rewind": "workspace:*",
     "@usepico/scratch": "workspace:*",

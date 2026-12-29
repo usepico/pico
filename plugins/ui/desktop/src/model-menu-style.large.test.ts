@@ -181,7 +181,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               );
             }),
           );
-        const textField = settingsWindow.page.locator('input[data-field="pico/pi/authFile"]');
+        const textField = settingsWindow.page.locator(
+          'input[data-field="pico/pi-providers/authFile"]',
+        );
         yield* promise(() => textField.waitFor());
         expect(yield* gapBelowHint(textField)).toBeGreaterThan(0);
         expect(yield* gapBelowHint(field)).toBe(yield* gapBelowHint(textField));

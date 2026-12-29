@@ -1,12 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
-import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
-import * as TestClock from "effect/testing/TestClock";
 import {
   Action,
   ActionName,
@@ -17,9 +13,17 @@ import {
   PluginName,
 } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { called, resultsIn, said, systemIn, toolNamesIn, toolSchemasIn } from "@usepico/pi/testing";
+import {
+  called,
+  resultsIn,
+  said,
+  systemIn,
+  toolNamesIn,
+  toolSchemasIn,
+} from "@usepico/pi-providers/testing";
 import { type ToolDefinition, type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { ask, runEnds, S1, until, untilSleeping, warningsInto, withKernel } from "../test/tools.ts";
+import { finishing, passing, refusal } from "../test/clock.ts";
 
 const cwd = "/tmp/w";
 
@@ -88,14 +92,6 @@ const providing = (
 const visible = Actions.call(ToolsApi.actions.search, { session: S1, cwd, query: "runs" }).pipe(
   Effect.map((found) => found.map(({ name }) => name).toSorted()),
 );
-
-const passing = (ms: number) => Effect.andThen(untilSleeping(ms), TestClock.adjust(ms));
-
-const finishing = <A, E>(fiber: Fiber.Fiber<A, E>, ms: number) =>
-  Effect.raceFirst(Fiber.join(fiber), Effect.forever(passing(ms)));
-
-const refusal = (exit: Exit.Exit<unknown, unknown>) =>
-  Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined;
 
 const checking = Plugin.define(Plugin.api("acme/check", {}), {
   setup: () =>

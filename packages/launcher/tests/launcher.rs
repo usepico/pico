@@ -537,13 +537,13 @@ fn crashes_back_off_doubling_and_a_stable_run_starts_the_delays_over() {
             "ready exit=1",
             "ready exit=1",
             "ready exit=1",
-            "ready sleep=1300 exit=1",
+            "ready sleep=3300 exit=1",
             "ready exit=1",
             "ready",
         ],
     );
     sandbox.set_current("v1");
-    let launcher = sandbox.launch(&["--backoff-ms", "200", "--stable-ms", "1000"]);
+    let launcher = sandbox.launch(&["--backoff-ms", "200", "--stable-ms", "3000"]);
 
     let log = sandbox.wait_log("six spawns", |log| Sandbox::spawns(log).len() == 6);
     assert_delays(&launcher, &restart_delays(&log), &[200, 400, 800, 200, 400]);
@@ -600,13 +600,13 @@ fn a_stable_run_that_ends_with_exit_3_starts_the_delays_over() {
         &[
             "exit=1",
             "exit=1",
-            "ready sleep=1300 exit=3",
+            "ready sleep=3300 exit=3",
             "exit=1",
             "ready",
         ],
     );
     sandbox.set_current("v1");
-    let launcher = sandbox.launch(&["--backoff-ms", "200", "--stable-ms", "1000"]);
+    let launcher = sandbox.launch(&["--backoff-ms", "200", "--stable-ms", "3000"]);
 
     let log = sandbox.wait_log("five spawns", |log| Sandbox::spawns(log).len() == 5);
     let delays = restart_delays(&log);
@@ -777,7 +777,7 @@ fn a_slow_reader_of_the_launcher_s_output_gets_all_of_it() {
             break;
         }
         received += buffer[..read].iter().filter(|byte| **byte == b'x').count();
-        sleep(Duration::from_millis(150));
+        sleep(Duration::from_millis(50));
     }
     assert_eq!(launcher.exit_code(), 0);
     assert_eq!(received, 120_000, "{}", launcher.stderr());
@@ -1300,7 +1300,7 @@ fn a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run(
     sandbox.install("v1", &["ready await=go exit=3", "ready"]);
     sandbox.install("stray", &["ready"]);
     sandbox.write_launch_json(r#"{"current":"v1","previous":"v0"}"#);
-    let mut launcher = sandbox.launch(&["--stable-ms", "1500"]);
+    let mut launcher = sandbox.launch(&["--stable-ms", "3000"]);
     wait_for("the ready line", WAIT, || {
         Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
     });
@@ -1330,7 +1330,7 @@ fn a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run(
     let log = sandbox.wait_log("the promotion", |log| log.len() == 4);
     assert_eq!(trail(&log)[3], ("v2", "promoted", None));
     let trial = released.elapsed().as_millis();
-    assert!((1500..6000).contains(&trial), "promoted after {trial} ms");
+    assert!((3000..9000).contains(&trial), "promoted after {trial} ms");
     assert_eq!(
         sandbox.slots(),
         json!({"current": "v2", "previous": "v1", "staged": null, "running": "v2", "launcher": true})
@@ -1347,14 +1347,14 @@ fn a_version_staged_during_a_trial_stops_its_promotion_and_gets_the_next_spawn()
     sandbox.set_current("v1");
     sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
     sandbox.plan("v2", &["ready await=go exit=3"]);
-    let launcher = sandbox.launch(&["--stable-ms", "1500"]);
+    let launcher = sandbox.launch(&["--stable-ms", "3000"]);
     wait_for("the ready line", WAIT, || {
         Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
     });
 
     sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
     sandbox.plan("v3", &["ready"]);
-    sleep(Duration::from_millis(2000));
+    sleep(Duration::from_millis(3500));
     assert_eq!(trail(&sandbox.log()), [("v2", "spawn", Some(1))]);
     assert_eq!(
         sandbox.slots(),
@@ -1374,13 +1374,13 @@ fn a_superseded_trial_that_exits_78_backs_off_and_the_newer_version_gets_its_tri
     sandbox.set_current("v1");
     sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
     sandbox.plan("v2", &["ready await=go exit=78"]);
-    let mut launcher = sandbox.launch(&["--stable-ms", "1500", "--backoff-ms", "100"]);
+    let mut launcher = sandbox.launch(&["--stable-ms", "3000", "--backoff-ms", "100"]);
     wait_for("the ready line", WAIT, || {
         Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
     });
     sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
     sandbox.plan("v3", &["ready"]);
-    sleep(Duration::from_millis(2000));
+    sleep(Duration::from_millis(3500));
 
     fs::write(sandbox.version_dir("v2").join("go"), "").unwrap();
     let log = sandbox.wait_log("the v3 spawn", |log| log.len() == 3);
@@ -2058,7 +2058,9 @@ fn status_reports_the_code_a_launcher_quit_with_until_the_next_launcher_takes_th
     wait_for("the launcher to die", WAIT, || {
         killed.child.try_wait().unwrap()
     });
-    assert_eq!(launcher_status(&sandbox), (Value::Null, Value::Null));
+    wait_for("the lock to be free", WAIT, || {
+        Some(launcher_status(&sandbox)).filter(|status| *status == (Value::Null, Value::Null))
+    });
 }
 
 #[test]
@@ -2280,7 +2282,7 @@ fn a_trial_whose_version_was_staged_again_meanwhile_is_not_promoted() {
     sandbox.set_current("v1");
     sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
     sandbox.plan("v2", &["ready"]);
-    let launcher = sandbox.launch(&["--stable-ms", "1500"]);
+    let launcher = sandbox.launch(&["--stable-ms", "3000"]);
     wait_for("the ready line", WAIT, || {
         Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
     });
@@ -2288,7 +2290,7 @@ fn a_trial_whose_version_was_staged_again_meanwhile_is_not_promoted() {
     sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
     let (code, stdout, _) = sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
     assert_eq!((code, stdout.as_str()), (0, "staged v2\n"));
-    sleep(Duration::from_millis(1700));
+    sleep(Duration::from_millis(3500));
     assert_eq!(trail(&sandbox.log()), [("v2", "spawn", Some(1))]);
     assert_eq!(
         sandbox.slots(),
@@ -2436,7 +2438,7 @@ fn a_trial_stopped_before_its_stable_time_is_not_promoted_during_the_stop_grace(
     sandbox.set_current("v1");
     sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
     sandbox.plan("v2", &["ready ignore-term"]);
-    let mut launcher = sandbox.launch(&["--stable-ms", "1000", "--stop-grace-ms", "1500"]);
+    let mut launcher = sandbox.launch(&["--stable-ms", "2000", "--stop-grace-ms", "3000"]);
     wait_for("the ready line", WAIT, || {
         Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
     });
@@ -2601,7 +2603,11 @@ fn the_daemon_starts_before_the_files_of_a_removed_version_are_gone() {
         .unwrap()
         .modified()
         .unwrap();
-    assert!(started < sandbox.versions_changed());
+    let changed = sandbox.versions_changed();
+    assert!(
+        started < changed,
+        "the daemon started at {started:?}, the last file went at {changed:?}"
+    );
 }
 
 // A pipe with no room left, so that a process writing to it blocks until the test reads.

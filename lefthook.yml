@@ -1,0 +1,11 @@
+pre-push:
+  parallel: true
+  jobs:
+    - name: typecheck
+      run: bun run typecheck
+    - name: fmt:check
+      run: bun run fmt:check
+    - name: lint:layout
+      run: bun run lint:layout
+    - name: lint:deps
+      run: bun run lint:deps

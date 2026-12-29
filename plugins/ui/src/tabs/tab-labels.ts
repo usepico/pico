@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type * as Feature from "effect/ui/Feature";
 import type * as Query from "effect/ui/Query";
-import type { Services } from "./ui-plugin.ts";
+import type { Services } from "../ui-plugin.ts";
 
 type Titles = Stream.Stream<string, unknown, Services | Query.Cache>;
 

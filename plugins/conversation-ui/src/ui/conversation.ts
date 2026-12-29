@@ -9,12 +9,11 @@ import * as Query from "effect/ui/Query";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { Composer } from "@usepico/composer-ui/api";
-import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { Seq, SessionId } from "@usepico/transcript/api";
 import { Mark } from "@usepico/unread/api";
 import { Daemon, Drafts, EntriesFailed, Layout } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import { Conversation, ConversationUi, NewWorkspace, Row } from "../api.ts";
-import { withBase } from "./base.ts";
 import { seedRows } from "../rows.ts";
 import { type Look, lookedAt } from "../seen/look.ts";
 import styles from "./conversation.module.css";
@@ -22,7 +21,7 @@ import { HeldEntries } from "./held-entries.ts";
 import { Ask, answerOf, askOf, decided, endedAs } from "./new-page/ask.ts";
 import { Choose, NewHeading, WorkspaceChoice } from "./new-page/new-page.ts";
 import { Page, PageOf } from "./page.ts";
-import { Workspaces } from "./workspaces.ts";
+import { Workspaces, withCwd } from "./workspaces.ts";
 import { KeepInPlace, SlideOnSend } from "./motion.ts";
 import { Listed, Newest, Read, WatchSight } from "../seen/ui.ts";
 import { rowsOf } from "./row-list.ts";
@@ -42,19 +41,8 @@ export const rows = Rows.toLayer(
     const held = yield* HeldEntries;
     const daemon = yield* Daemon;
     const runRows = yield* ConversationUi.hooks.rows.runner;
-    const cwdOf = (session: SessionId) =>
-      daemon.subscribe(TranscriptApi.actions.sessions, {}).pipe(
-        Stream.map((listed) => listed.find(({ id }) => id === session)?.cwd ?? null),
-        Stream.catch(() => Stream.empty),
-        Stream.changes,
-        (cwds) => Stream.concat(Stream.make(null), cwds),
-      );
     return ({ session }: { readonly session: SessionId }) =>
-      Stream.zipLatestWith(
-        runRows(Stream.map(held.of(session), seedRows)),
-        cwdOf(session),
-        withBase,
-      );
+      withCwd(daemon, session, runRows(Stream.map(held.of(session), seedRows)));
   }),
 );
 

@@ -363,4 +363,32 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }).pipe(Effect.scoped),
     240_000,
   );
+  it.effect(
+    "open a path link on a tap in a window as wide as a phone",
+    () =>
+      Effect.gen(function* () {
+        const { home, send } = yield* demoHome();
+        const window = yield* launch(home.home);
+        yield* openReply(window, send);
+        yield* promise(() =>
+          window.app.evaluate(
+            ({ BrowserWindow }, wide) =>
+              BrowserWindow.getAllWindows()[0]?.setContentSize(wide, 800),
+            390,
+          ),
+        );
+        yield* promise(() => window.page.waitForFunction((wide) => innerWidth === wide, 390));
+        const cdp = yield* promise(() => window.page.context().newCDPSession(window.page));
+        yield* promise(() =>
+          cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 }),
+        );
+        const link = replyShowing(window).getByRole("link", { name: "app", exact: true });
+        yield* promise(() => link.waitFor({ timeout: 10_000 }));
+        yield* promise(() => link.tap());
+        const mark = window.page.locator("[data-lines]:visible");
+        yield* promise(() => mark.waitFor({ timeout: 5_000 }));
+        expect(yield* promise(() => mark.getAttribute("data-lines"))).toBe("12-12");
+      }).pipe(Effect.scoped),
+    180_000,
+  );
 });

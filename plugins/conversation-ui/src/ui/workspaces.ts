@@ -1,3 +1,4 @@
+import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
@@ -6,6 +7,9 @@ import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
 import * as Query from "effect/ui/Query";
 import { Daemon, type DaemonFailed } from "@usepico/ui/client";
+import { type Row } from "../api.ts";
+import { withBase } from "../rows.ts";
+import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { Workspace, WorkspaceId, WorkspacesApi } from "@usepico/workspaces/api";
 
 type List = ReadonlyArray<Workspace>;
@@ -81,3 +85,19 @@ export const workspaces = Layer.unwrap(
     );
   }),
 );
+
+// The session's working directory: null until pico lists the session, which a draft's session first is, and
+// again whenever the list no longer holds it.
+const cwdOf = (daemon: Context.Service.Shape<typeof Daemon>, session: SessionId) =>
+  daemon.subscribe(TranscriptApi.actions.sessions, {}).pipe(
+    Stream.map((listed) => listed.find(({ id }) => id === session)?.cwd ?? null),
+    Stream.catch(() => Stream.empty),
+    Stream.changes,
+    (cwds) => Stream.concat(Stream.make(null), cwds),
+  );
+
+export const withCwd = <E, R>(
+  daemon: Context.Service.Shape<typeof Daemon>,
+  session: SessionId,
+  rows: Stream.Stream<ReadonlyArray<Row>, E, R>,
+) => Stream.zipLatestWith(rows, cwdOf(daemon, session), withBase);

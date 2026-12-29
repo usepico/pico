@@ -319,7 +319,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
               }),
           );
         yield* viewport(window, 1024, 700);
-        yield* promise(() => window.page.locator(".pico-empty-title").first().click());
+        yield* promise(() =>
+          window.page.locator(".pico-space-dock:not([hidden]) .pico-empty-title").click(),
+        );
         yield* promise(() => window.page.keyboard.type("Notes"));
         yield* settled(side(), (share) => share >= 30 && share <= 33);
         yield* viewport(window, 2400, 900);

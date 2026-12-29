@@ -191,7 +191,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         for (let n = 0; n < 5; n++) {
           yield* press(window, mod("w"));
           yield* press(window, mod("Shift+t"));
-          yield* promise(() => window.page.waitForTimeout(700));
+          yield* settled(
+            panels(window),
+            (shown) => JSON.stringify(shown) === JSON.stringify([["Automations", "New session *"]]),
+          );
           expect(yield* panels(window)).toStrictEqual([["Automations", "New session *"]]);
         }
       }).pipe(Effect.scoped),

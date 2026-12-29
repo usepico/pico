@@ -103,7 +103,7 @@ const inField = (target: EventTarget | null) =>
     null ||
     (target instanceof HTMLElement && target.isContentEditable));
 
-const modalOpen = () => document.querySelector('dialog[open], [aria-modal="true"]');
+const modalsOpen = () => [...document.querySelectorAll('dialog[open], [aria-modal="true"]')];
 
 export const commandOf = (
   known: Known,
@@ -113,7 +113,7 @@ export const commandOf = (
 ): string | undefined => {
   if (event.isComposing || event.keyCode === 229 || event.getModifierState("AltGraph"))
     return undefined;
-  const modal = modalOpen();
+  const modals = modalsOpen();
   const typing = inField(event.target);
   const command = pressedOf(
     offered(known, system).filter(
@@ -123,5 +123,7 @@ export const commandOf = (
     ),
     event,
   )?.binding.command;
-  return modal === null || modal.getAttribute("data-command") === command ? command : undefined;
+  return modals.every((modal) => modal.getAttribute("data-command") === command)
+    ? command
+    : undefined;
 };

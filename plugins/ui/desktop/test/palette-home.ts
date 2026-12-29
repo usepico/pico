@@ -81,7 +81,28 @@ export const homeWithSessions = (plugins: Readonly<Record<string, Files>> = {}) 
 
 export const boxOf = ({ page }: Window) => page.getByRole("dialog", { name: "Search" });
 
-export const launchWithBox = launchWithKeys;
+// Launches the window and waits until Mod+K opens the box: the plugins load a moment after the bar, and a key
+// pressed before is left to the page.
+export const launchWithBox = (home: string, userData: string) =>
+  Effect.tap(launchWithKeys(home, userData), (window) =>
+    Effect.gen(function* () {
+      for (let tries = 0; tries < 60; tries++) {
+        yield* promise(() => window.page.keyboard.press("ControlOrMeta+k"));
+        const opened = yield* promise(() =>
+          boxOf(window)
+            .waitFor({ timeout: 500 })
+            .then(
+              () => true,
+              () => false,
+            ),
+        );
+        if (opened) {
+          yield* promise(() => window.page.keyboard.press("Escape"));
+          return yield* promise(() => boxOf(window).waitFor({ state: "hidden" }));
+        }
+      }
+    }),
+  );
 
 export const rowsOf = (window: Window) =>
   promise(() =>

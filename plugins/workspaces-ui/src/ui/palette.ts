@@ -8,7 +8,7 @@ import * as Query from "effect/ui/Query";
 import { LoopApi } from "@usepico/loop/api";
 import { matchItems, PaletteSource } from "@usepico/palette-ui/api";
 import { SessionId } from "@usepico/transcript/api";
-import { Daemon, Tabs } from "@usepico/ui/client";
+import { Daemon, Tabs, UiPlugin } from "@usepico/ui/client";
 import { sessionsType, workspacesType } from "../api.ts";
 import { conversationOf, currentOf, Members, newSession } from "../new-session.ts";
 import { recentCount, searchedCount, sessionRows } from "../palette.ts";
@@ -19,6 +19,8 @@ import { DraftRows, Lists } from "./draft-rows.ts";
 const Uses = Schema.Array(
   Schema.Struct({ session: SessionId, running: Schema.Boolean, end: Schema.NullOr(Schema.Int) }),
 );
+
+const usedWithin = "150 millis";
 
 class Used extends Query.StreamService<Used>()("pico/workspaces-ui/Used", {
   success: Uses,
@@ -34,15 +36,29 @@ export const used = Used.toLayer(
           states.map(({ session, running, end }) => ({ session, running, end: end?.seq ?? null })),
         ),
       );
-    return Stream.concat(
+    const answering = Stream.concat(
       Stream.catch(uses, () => Stream.succeed<typeof Uses.Type>([])),
       Stream.never,
+    );
+    return Stream.race(
+      answering,
+      Stream.concat(
+        Stream.fromEffect(Effect.as(Effect.sleep(usedWithin), [] as typeof Uses.Type)),
+        answering,
+      ),
     );
   }),
 );
 
-const valueOf = <A>(result: AsyncResult.AsyncResult<A, unknown>) =>
-  Option.match(AsyncResult.value(result), { onNone: () => Stream.empty, onSome: Stream.succeed });
+const valueOf = <A, E extends string>(result: AsyncResult.AsyncResult<A, E>) =>
+  Option.match(AsyncResult.value(result), {
+    onNone: () =>
+      Option.match(AsyncResult.error(result), {
+        onNone: () => Stream.empty,
+        onSome: (message) => Stream.fail(new UiPlugin.CommandFailed({ message })),
+      }),
+    onSome: Stream.succeed,
+  });
 
 const sessions = PaletteSource(sessionsType).toLayer({
   search: (query) =>
@@ -73,7 +89,9 @@ const sessions = PaletteSource(sessionsType).toLayer({
                   run: Effect.succeed({ ...conversationOf(id), where: "reveal" as const }),
                 }));
               return query.trim() === ""
-                ? items(rows.filter(({ id }) => id !== inUse).slice(0, recentCount))
+                ? items(
+                    rows.filter(({ id, draft }) => !draft && id !== inUse).slice(0, recentCount),
+                  )
                 : matchItems(query, items(rows)).slice(0, searchedCount);
             }),
           ),

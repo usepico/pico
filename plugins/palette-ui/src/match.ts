@@ -1,16 +1,24 @@
-// Folds per character, not per string, so that an index in the plain text maps back to one in the label.
+// Folds per character, so that each UTF-16 unit of the plain text maps back to the span of the label character
+// it came from; a combining mark belongs to the character before it.
 const plain = (s: string) => {
   let text = "";
   const from: Array<number> = [];
+  const to: Array<number> = [];
   let at = 0;
+  let last = 0;
   for (const char of s) {
     const folded = char.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase();
-    for (const _ of folded) from.push(at);
+    const end = at + char.length;
+    if (folded === "") for (let unit = last; unit < to.length; unit++) to[unit] = end;
+    else last = to.length;
+    for (let unit = 0; unit < folded.length; unit++) {
+      from.push(at);
+      to.push(end);
+    }
     text += folded;
-    at += char.length;
+    at = end;
   }
-  from.push(at);
-  return { text, from };
+  return { text, from, to };
 };
 
 const isWordStart = (text: string, at: number) =>
@@ -67,7 +75,7 @@ export const matchItems = <
           : [
               [
                 label.from[inLabel.at] ?? 0,
-                label.from[inLabel.at + word.length] ?? item.label.length,
+                label.to[inLabel.at + word.length - 1] ?? item.label.length,
               ] as const,
             ],
       ),

@@ -60,4 +60,26 @@ describe("matchItems", () => {
     expect(matchItems("st", [item("test start")])[0]?.marks).toStrictEqual([[5, 7]]);
     expect(matchItems("est", [item("test start")])[0]?.marks).toStrictEqual([[1, 4]]);
   });
+
+  it("marks whole characters of the label, whatever its code points and accents", () => {
+    const labels = ["😀ab", "cafe\u0301 au lait", "Straße 1", "İstanbul", "日本語テスト", "a😀😀b"];
+    const fold = (text: string) => text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase();
+    for (const label of labels) {
+      const chars = Array.from(label);
+      for (let start = 0; start < chars.length; start++)
+        for (let end = start + 1; end <= chars.length; end++) {
+          const query = fold(chars.slice(start, end).join("")).trim();
+          if (query === "" || /\s/u.test(query)) continue;
+          const [found] = matchItems(query, [{ label }]);
+          expect(found, `${query} in ${label}`).toBeDefined();
+          expect(found?.marks.length, `${query} in ${label}`).toBeGreaterThan(0);
+          for (const [from, to] of found?.marks ?? []) {
+            expect(from, `${query} in ${label}`).toBeLessThan(to);
+            expect(fold(label.slice(from, to)), `${query} in ${label}`).toContain(query);
+          }
+        }
+    }
+    expect(matchItems("b", [{ label: "😀ab" }])[0]?.marks).toStrictEqual([[3, 4]]);
+    expect(matchItems("e", [{ label: "cafe\u0301" }])[0]?.marks).toStrictEqual([[3, 5]]);
+  });
 });

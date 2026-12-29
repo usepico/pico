@@ -76,6 +76,27 @@ describe("the command a press runs", () => {
     expect(commandOf(bound, null, press({ key: "x", ctrlKey: true }))).toBeUndefined();
   });
 
+  it("takes a command's key only when every modal dialog that is open names that command, whichever is on top", () => {
+    const named = (command: string | null) => {
+      const dialog = document.createElement("dialog");
+      dialog.setAttribute("open", "");
+      if (command !== null) dialog.dataset["command"] = command;
+      document.body.append(dialog);
+    };
+    const go = () => commandOf(bound, null, press({ key: "g", ctrlKey: true }));
+    named("acme/a/go");
+    named(null);
+    expect(go()).toBeUndefined();
+    document.body.replaceChildren();
+    named(null);
+    named("acme/a/go");
+    expect(go()).toBeUndefined();
+    document.body.replaceChildren();
+    named("acme/a/go");
+    named("acme/a/go");
+    expect(go()).toBe("acme/a/go");
+  });
+
   it("is none for a key typed in a text field unless it has Mod", () => {
     const field = document.createElement("input");
     document.body.append(field);

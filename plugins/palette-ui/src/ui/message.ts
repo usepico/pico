@@ -12,8 +12,8 @@ const Opened = Schema.Struct({
 });
 
 export const Answered = Schema.Union([
-  Schema.Struct({ _tag: Schema.Literal("Rows"), rows: Schema.Array(Row) }),
-  Schema.Struct({ _tag: Schema.Literal("Failed"), text: Schema.String }),
+  Schema.TaggedStruct("Rows", { rows: Schema.Array(Row) }),
+  Schema.TaggedStruct("Failed", { text: Schema.String }),
 ]);
 
 export const Message = UiSchema.TaggedEnum({
@@ -22,8 +22,12 @@ export const Message = UiSchema.TaggedEnum({
   Cancelled: {},
   Closed: {},
   Typed: { query: Schema.String },
-  Answered: { query: Schema.String, type: Schema.String, answer: Answered },
+  Answered: {
+    query: Schema.String,
+    answers: Schema.Array(Schema.Struct({ type: Schema.String, answer: Answered })),
+  },
   Waited: {},
   Picked: { type: Schema.String, id: Schema.String },
+  NoticeEnded: {},
   Ran: { opened: Schema.NullOr(Opened), problem: Schema.NullOr(Schema.String) },
 });

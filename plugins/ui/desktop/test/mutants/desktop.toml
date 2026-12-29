@@ -1624,9 +1624,9 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 [[mutant]]
 id = "desktop open: a request does not start from the tab it names"
 file = 'plugins/ui/desktop/src/page/layout/open.ts'
-find = ': (panels.flatMap((panel) => panel.tabs).find((tab) => tab.identity === from)?.id ?? null));'
-replace = ': null);'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "takes the open tab a command names as the caller of its request, unless the request has a caller" }
+find = 'return from === undefined ? null : (open.find((tab) => tab.identity === from)?.id ?? null);'
+replace = 'return null;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "takes the open tab a command names as the caller of its request, unless the request has a caller that is an open tab" }
 
 [[mutant]]
 id = "desktop shell: the keyboard button ends short of the bar's end"
@@ -2643,3 +2643,10 @@ find = '''    case "reveal":
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "adds a tab to the most recently focused Panel, or to the Panel whose + menu asked" }
+
+[[mutant]]
+id = "desktop layout: a caller that is no open tab starts the request"
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = 'if (open.some((tab) => tab.id === caller)) return caller;'
+replace = 'if (caller !== null) return caller;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "takes the open tab a command names as the caller of its request, unless the request has a caller that is an open tab" }

@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp } from "../test/electron.ts";
 import { mod, press } from "../test/keys-home.ts";
+import { quit } from "../test/electron.ts";
 import {
   newSpace,
   panels,
@@ -46,6 +47,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(
           yield* promise(() => page.evaluate(() => document.activeElement?.getAttribute("role"))),
         ).toBe("combobox");
+        yield* settled(
+          rowsOf(window),
+          (shown) => shown.length === 3 && shown[0]?.rows[0]?.selected === true,
+        );
         const groups = yield* rowsOf(window);
         expect(groups.map(({ group }) => group)).toStrictEqual(["Sessions", "Commands", "Pages"]);
         expect(groups[0]?.rows[0]?.selected).toBe(true);
@@ -55,9 +60,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press(window, mod("k"));
         yield* promise(() => boxOf(window).waitFor({ state: "hidden" }));
         expect(yield* promise(() => newPage(window).field.inputValue())).toBe("half a sentence");
-        expect(
-          yield* promise(() => newPage(window).field.evaluate((e) => e === document.activeElement)),
-        ).toBe(true);
+        yield* settled(
+          promise(() => newPage(window).field.evaluate((e) => e === document.activeElement)),
+          (focused) => focused,
+        );
         yield* press(window, mod("k"));
         yield* press(window, "Escape");
         yield* promise(() => boxOf(window).waitFor({ state: "hidden" }));
@@ -82,7 +88,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(spaces(window), (shown) => shown.at(-1)?.endsWith("*") === true);
         yield* press(window, mod("k"));
         yield* promise(() => page.getByRole("combobox", { name: "Search" }).fill("layout"));
-        yield* settled(rowsOf(window), (shown) => shown[0]?.group === "Sessions");
+        yield* settled(
+          rowsOf(window),
+          (shown) => shown[0]?.group === "Sessions" && (shown[0]?.rows.length ?? 0) > 0,
+        );
         const groups = yield* rowsOf(window);
         expect(groups[0]?.rows[0]?.text).toContain("harbor");
         yield* press(window, "Enter");
@@ -104,7 +113,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const before = yield* promise(() => toggle.getAttribute("aria-pressed"));
         yield* press(window, mod("k"));
         yield* promise(() => page.getByRole("combobox", { name: "Search" }).fill("toggle sidebar"));
-        yield* settled(rowsOf(window), (shown) => shown[0]?.group === "Commands");
+        yield* settled(
+          rowsOf(window),
+          (shown) => shown[0]?.group === "Commands" && (shown[0]?.rows.length ?? 0) > 0,
+        );
         yield* press(window, "Enter");
         yield* settled(
           promise(() => toggle.getAttribute("aria-pressed")),
@@ -131,7 +143,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             : promise(() => page.screenshot({ path: `${shots}/${name}.png` }));
         yield* shoot("opened-light");
         yield* promise(() => page.getByRole("combobox", { name: "Search" }).fill("tide"));
-        yield* settled(rowsOf(window), (shown) => shown.at(0)?.group === "Notes");
+        yield* settled(
+          rowsOf(window),
+          (shown) => shown.at(0)?.group === "Notes" && (shown[0]?.rows.length ?? 0) > 0,
+        );
         const groups = yield* rowsOf(window);
         expect(groups.map(({ group }) => group)).toStrictEqual(["Notes", "Sessions"]);
         expect(groups[0]?.rows.map(({ text }) => text)).toStrictEqual([
@@ -146,6 +161,170 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           panels(window),
           (shown) => shown[0]?.some((tab) => tab.startsWith("Settings")) === true,
         );
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "finds the sessions the window holds while pico is stopped, in the window that was open and in one that starts then, and says why when it holds none",
+    () =>
+      Effect.gen(function* () {
+        const { home, daemon } = yield* homeWithSessions();
+        const userData = yield* tempDir;
+        const window = yield* launchWithBox(home.home, userData);
+        const { page } = window;
+        yield* press(window, mod("k"));
+        yield* promise(() => page.getByRole("combobox", { name: "Search" }).fill("layout"));
+        yield* settled(
+          rowsOf(window),
+          (shown) => shown[0]?.group === "Sessions" && (shown[0]?.rows.length ?? 0) > 0,
+        );
+        yield* daemon.stop;
+        yield* Effect.sleep("1 second");
+        yield* promise(() => page.getByRole("combobox", { name: "Search" }).fill("flaky"));
+        yield* settled(
+          rowsOf(window),
+          (shown) => shown[0]?.rows[0]?.text.includes("Fix flaky layout test") === true,
+        );
+        yield* quit(window);
+
+        const cold = yield* launchWithBox(home.home, userData);
+        yield* press(cold, mod("k"));
+        yield* promise(() => cold.page.getByRole("combobox", { name: "Search" }).fill("layout"));
+        yield* settled(
+          rowsOf(cold),
+          (shown) => shown[0]?.rows[0]?.text.includes("Fix flaky layout test") === true,
+        );
+        yield* promise(() => cold.page.getByRole("combobox", { name: "Search" }).fill("settings"));
+        yield* settled(rowsOf(cold), (shown) =>
+          shown.some(({ group, rows }) => group === "Pages" && rows.length > 0),
+        );
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "draws no empty list between two letters that both have results",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithSessions();
+        const window = yield* launchWithBox(home.home, yield* tempDir);
+        const { page } = window;
+        yield* press(window, mod("k"));
+        yield* promise(() => page.getByRole("combobox", { name: "Search" }).fill("l"));
+        yield* settled(rowsOf(window), (shown) => shown.length > 1);
+        yield* promise(() =>
+          page.evaluate(() => {
+            const frames: Array<{ query: string; height: number }> = [];
+            Reflect.set(window, "paletteFrames", frames);
+            const dialog = document.querySelector("dialog[aria-label=Search]");
+            if (dialog === null) throw new Error("no box");
+            new MutationObserver(() =>
+              frames.push({
+                query:
+                  document.querySelector<HTMLInputElement>('input[aria-label="Search"]')?.value ??
+                  "",
+                height:
+                  document.querySelector('[role="listbox"]')?.getBoundingClientRect().height ?? 0,
+              }),
+            ).observe(dialog, {
+              subtree: true,
+              childList: true,
+              characterData: true,
+              attributes: true,
+            });
+          }),
+        );
+        yield* promise(() => page.keyboard.type("a"));
+        yield* Effect.sleep("500 millis");
+        const frames = yield* promise(() =>
+          page.evaluate(
+            () => Reflect.get(window, "paletteFrames") as Array<{ query: string; height: number }>,
+          ),
+        );
+        const drawn = frames.filter(({ query }) => query === "la");
+        expect(drawn.length).toBeGreaterThan(0);
+        expect(drawn.every(({ height }) => height > 0)).toBe(true);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "keeps the focus where the choice puts it, runs New session and a command that fails as their keys do, takes no Enter that confirms a composition, and opens from the sidebar and from a tab",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithSessions();
+        const window = yield* launchWithBox(home.home, yield* tempDir);
+        const { page } = window;
+        const input = page.getByRole("combobox", { name: "Search" });
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* pickSidebar(window, "Sessions");
+
+        yield* promise(() => sessionRow(window, layoutId).focus());
+        yield* press(window, mod("k"));
+        yield* promise(() => boxOf(window).waitFor());
+        yield* press(window, "Escape");
+        yield* promise(() => boxOf(window).waitFor({ state: "hidden" }));
+
+        yield* press(window, mod("k"));
+        yield* promise(() => input.fill("layout"));
+        yield* settled(
+          rowsOf(window),
+          (shown) => shown[0]?.group === "Sessions" && (shown[0]?.rows.length ?? 0) > 0,
+        );
+        yield* press(window, "Enter");
+        const section = page.locator(`section[aria-label="Session ${layoutId}"]`);
+        yield* promise(() => section.waitFor());
+        yield* settled(
+          promise(() =>
+            page.evaluate(
+              (id) =>
+                document.activeElement?.closest(`.dv-tab, section[aria-label="Session ${id}"]`) !=
+                null,
+              layoutId,
+            ),
+          ),
+          (focused) => focused,
+        );
+
+        yield* promise(() => page.locator(".dv-tab").first().focus());
+        yield* press(window, mod("k"));
+        yield* promise(() => boxOf(window).waitFor());
+        yield* promise(() => input.fill("tables"));
+        yield* settled(
+          rowsOf(window),
+          (shown) => shown[0]?.group === "Sessions" && (shown[0]?.rows.length ?? 0) > 0,
+        );
+        const cdp = yield* promise(() => page.context().newCDPSession(page));
+        yield* promise(() =>
+          cdp.send("Input.imeSetComposition", {
+            text: "にほん",
+            selectionStart: 3,
+            selectionEnd: 3,
+          }),
+        );
+        yield* press(window, "Enter");
+        yield* Effect.sleep("500 millis");
+        expect(yield* promise(() => boxOf(window).isVisible())).toBe(true);
+        yield* promise(() =>
+          cdp.send("Input.imeSetComposition", { text: "", selectionStart: 0, selectionEnd: 0 }),
+        );
+        yield* promise(() => input.fill("new session"));
+        yield* settled(
+          rowsOf(window),
+          (shown) => shown[0]?.group === "Commands" && (shown[0]?.rows.length ?? 0) > 0,
+        );
+        yield* press(window, "Enter");
+        yield* promise(() => newPage(window).field.waitFor());
+
+        yield* press(window, mod("k"));
+        yield* promise(() => input.fill("start automation"));
+        yield* settled(
+          rowsOf(window),
+          (shown) => shown[0]?.group === "Commands" && (shown[0]?.rows.length ?? 0) > 0,
+        );
+        yield* press(window, "Enter");
+        yield* promise(() => page.getByText("Open an automation to start it.").first().waitFor());
       }).pipe(Effect.scoped),
     240_000,
   );

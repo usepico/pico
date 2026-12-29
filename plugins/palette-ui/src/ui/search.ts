@@ -7,6 +7,7 @@ import * as Stream from "effect/Stream";
 import { UiPlugin } from "@usepico/ui/client";
 import { type Item, PaletteSource, type Source } from "../api.ts";
 import { merged } from "../match.ts";
+import type { Holding } from "./holding.ts";
 
 export const Row = Schema.Struct({
   id: Schema.String,
@@ -15,6 +16,8 @@ export const Row = Schema.Struct({
   marks: Schema.Array(Schema.Tuple([Schema.Int, Schema.Int])),
 });
 export type Row = typeof Row.Type;
+
+const silentFor = "10 seconds";
 
 export const heldKey = (query: string, type: string, id: string) =>
   `${query}\u0000${type}\u0000${id}`;
@@ -40,7 +43,7 @@ const rowsOf = (
   const repeated: Array<string> = [];
   const rows: Array<{ row: Row; item: Item }> = [];
   for (const item of items) {
-    const { id, label, detail, marks, run } = item as Partial<Item>;
+    const { id, label, detail, marks, run } = (item ?? {}) as Partial<Item>;
     if (
       typeof id !== "string" ||
       id === "" ||
@@ -75,13 +78,24 @@ const answers = (
     readonly search: (query: string) => Stream.Stream<ReadonlyArray<Item>, UiPlugin.CommandFailed>;
   },
   query: string,
-  held: Map<string, { readonly label: string; readonly item: Item }>,
+  { runs: held, silent }: Context.Service.Shape<typeof Holding>,
 ): Stream.Stream<Answer> =>
   Stream.suspend(() => {
     const plugin = pluginOf(source.type);
     const failed = (text: string): Answer => ({ _tag: "Failed", text });
     let answered = false;
-    return service.search(query).pipe(
+    const watchdog = Effect.sleep(silentFor).pipe(
+      Effect.andThen(
+        Effect.suspend(() => {
+          if (answered || silent.has(source.type)) return Effect.void;
+          silent.add(source.type);
+          return warn(plugin, `${source.type} has not answered after ${silentFor}`);
+        }),
+      ),
+      Stream.fromEffect,
+      Stream.drain,
+    );
+    const main = service.search(query).pipe(
       Stream.mapEffect((items) => {
         const checked = rowsOf(items);
         if ("problem" in checked) {
@@ -135,12 +149,13 @@ const answers = (
         ),
       ),
     );
+    return Stream.merge(main, watchdog, { haltStrategy: "left" });
   });
 
 export const searching = (
   sources: ReadonlyArray<Source>,
   query: string,
-  held: Map<string, { readonly label: string; readonly item: Item }>,
+  held: Context.Service.Shape<typeof Holding>,
 ) =>
   Stream.unwrap(
     Effect.gen(function* () {

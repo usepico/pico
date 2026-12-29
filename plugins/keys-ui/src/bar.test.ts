@@ -43,7 +43,7 @@ const Root = Html.component({
       ),
       KeysNotice.render(h, {
         key: "notice",
-        props: { text: "Nothing is open.", count: 1 },
+        props: { text: "Nothing is open." },
         fallback: () => h.p("Loading"),
       }),
     ),
@@ -505,15 +505,16 @@ describe("what other plugins draw of this one", () => {
       }),
   );
 
-  it.effect("shows a line it is given for three seconds, in a status line", () =>
-    Effect.gen(function* () {
-      const { element } = yield* show([], []);
-      const lines = () =>
-        [...element.querySelectorAll("[role=status]")].map((each) => each.textContent);
-      expect(lines()).toStrictEqual(["", "Nothing is open."]);
-      yield* TestClock.adjust("3 seconds");
-      yield* settle;
-      expect(lines()).toStrictEqual(["", ""]);
-    }),
+  it.effect(
+    "draws a line it is given in a status line, and the status line stays as the owner keeps it",
+    () =>
+      Effect.gen(function* () {
+        const { element } = yield* show([], []);
+        const lines = () =>
+          [...element.querySelectorAll("[role=status]")].map((each) => each.textContent);
+        yield* TestClock.adjust("10 seconds");
+        yield* settle;
+        expect(lines()).toStrictEqual(["", "Nothing is open."]);
+      }),
   );
 });

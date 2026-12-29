@@ -125,10 +125,23 @@
   padding-top: 10px;
 }
 
-@media (prefers-color-scheme: dark) {
-  .sheet {
-    box-shadow:
-      0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
-      0 18px 48px -10px var(--sidebar);
-  }
+.notice {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  z-index: 18;
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: calc(var(--radius) + 4px);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
+    0 12px 36px -8px color-mix(in oklab, var(--foreground) 26%, transparent);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.hidden {
+  display: none;
 }

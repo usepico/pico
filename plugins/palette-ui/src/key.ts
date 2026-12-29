@@ -53,10 +53,12 @@ const sourceOf = <const T extends string>(type: T): PaletteSourceOf<T> => {
           search: (query) =>
             Stream.suspend(() => source.search(query)).pipe(
               Stream.map((items) =>
-                items.map((item) => ({
-                  ...item,
-                  run: Effect.provideContext(item.run, context),
-                })),
+                items.map((item): Item =>
+                  // An item whose run is no Effect goes on as sent, for the box to refuse by what the plugin sent.
+                  Effect.isEffect(item?.run)
+                    ? { ...item, run: Effect.provideContext(item.run, context) }
+                    : (item as unknown as Item),
+                ),
               ),
               Stream.provideContext(context),
             ),

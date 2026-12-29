@@ -107,10 +107,12 @@ describe("where Layout.open puts a tab", () => {
       });
   });
 
-  it("takes the open tab a command names as the caller of its request, unless the request has a caller", () => {
+  it("takes the open tab a command names as the caller of its request, unless the request has a caller that is an open tab", () => {
     const panels = [right, left] as const;
     expect(callerOf(panels, null, list.identity)).toBe("t-list");
     expect(callerOf(panels, "t-milk", list.identity)).toBe("t-milk");
+    expect(callerOf(panels, "bar:keys", list.identity)).toBe("t-list");
+    expect(callerOf(panels, "bar:keys", undefined)).toBeNull();
     expect(callerOf(panels, null, "acme/todo/gone")).toBeNull();
     expect(callerOf(panels, null, undefined)).toBeNull();
   });

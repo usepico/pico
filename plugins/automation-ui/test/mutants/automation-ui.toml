@@ -126,8 +126,8 @@ catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "is marked
 [[mutant]]
 id = 'automation-ui: the page does not say pico is away'
 file = 'plugins/automation-ui/src/ui/connection.ts'
-find = '"pico is not connected. This page'
-replace = '"This page'
+find = '`${notConnected} This page'
+replace = '`This page'
 catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "is marked as not pressable while pico is away, and a press then starts nothing and keeps the text" }
 
 [[mutant]]
@@ -853,3 +853,10 @@ file = 'plugins/automation-ui/src/api.ts'
 find = 'automationsType = "pico/automation-ui/automations"'
 replace = 'automationsType = "pico/automation-ui/found"'
 catcher = { test = 'plugins/automation-ui/src/palette.test.ts', title = "lists its group of the search box before the others" }
+
+[[mutant]]
+id = 'automation-ui: the search box does not say pico is away'
+file = 'plugins/automation-ui/src/ui/palette.ts'
+find = 'away || failed !== null'
+replace = 'failed !== null'
+catcher = { test = 'plugins/automation-ui/src/palette.test.ts', title = "says in the words of its page that pico is not connected, while it has no overviews" }

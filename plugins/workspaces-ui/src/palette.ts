@@ -14,6 +14,7 @@ export interface SessionRow {
   readonly id: SessionId;
   readonly label: string;
   readonly detail: string;
+  readonly draft: boolean;
 }
 
 export const sessionRows = (
@@ -27,14 +28,21 @@ export const sessionRows = (
   };
   return groups
     .flatMap(({ name, drafts, sessions }) => [
-      ...drafts.map(({ id, name: label }) => ({ id, label, detail: name, rank: rankOf(id, true) })),
+      ...drafts.map(({ id, name: label }) => ({
+        id,
+        label,
+        detail: name,
+        draft: true,
+        rank: rankOf(id, true),
+      })),
       ...sessions.map(({ id, title }) => ({
         id,
         label: title,
         detail: name,
+        draft: false,
         rank: rankOf(id, false),
       })),
     ])
     .toSorted((a, b) => (a.rank === b.rank ? (a.id < b.id ? 1 : -1) : b.rank - a.rank))
-    .map(({ id, label, detail }) => ({ id, label, detail }));
+    .map(({ id, label, detail, draft }) => ({ id, label, detail, draft }));
 };

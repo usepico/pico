@@ -1116,8 +1116,8 @@ catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = 
 [[mutant]]
 id = "workspaces-ui palette: the session in use is a recent one"
 file = 'plugins/workspaces-ui/src/ui/palette.ts'
-find = 'rows.filter(({ id }) => id !== inUse)'
-replace = 'rows'
+find = '&& id !== inUse'
+replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers the five sessions used last, the newest first, and none that the Panel in use shows" }
 
 [[mutant]]
@@ -1184,3 +1184,24 @@ file = 'plugins/workspaces-ui/src/api.ts'
 find = 'sessionsType = "pico/workspaces-ui/sessions"'
 replace = 'sessionsType = "pico/workspaces-ui/recent"'
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists its Sessions and Workspaces groups of the search box before the others" }
+
+[[mutant]]
+id = "workspaces-ui palette: a draft is a recent session"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = '!draft &&'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists no draft for an empty query, and finds one by what is typed" }
+
+[[mutant]]
+id = "workspaces-ui palette: a session waits for the states of the loops"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = 'const usedWithin = "150 millis";'
+replace = 'const usedWithin = "1 hour";'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers from the lists the window holds while pico sends no state of the loops" }
+
+[[mutant]]
+id = "workspaces-ui palette: a failed list ends the group in silence"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = 'onSome: (message) => Stream.fail(new UiPlugin.CommandFailed({ message })),'
+replace = 'onSome: () => Stream.empty,'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "fails with the line of the failed list while the window holds none" }

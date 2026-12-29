@@ -14,11 +14,11 @@ export const isConnected = (result: Heard) =>
 export const isAway = (result: Heard) =>
   Option.exists(AsyncResult.value(result), ({ connected }) => !connected);
 
+export const notConnected = "pico is not connected.";
+
 export const away = <Msg>(h: Html.H<Msg>, result: Heard) =>
   isAway(result) &&
   h.p
     .class(styles.away)
     .attr("role", "status")
-    .children(
-      "pico is not connected. This page shows what it last had, and goes on once pico is back.",
-    );
+    .children(`${notConnected} This page shows what it last had, and goes on once pico is back.`);

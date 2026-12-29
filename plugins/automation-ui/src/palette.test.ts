@@ -46,6 +46,20 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
+it.effect(
+  "says in the words of its page that pico is not connected, while it has no overviews",
+  () =>
+    Effect.gen(function* () {
+      const pico = picoDouble();
+      pico.state.connected = false;
+      const context = yield* Layer.build(pico.layer);
+      const source = Option.getOrThrow(Context.getOption(context, PaletteSource(automationsType)));
+      const failed = yield* Effect.forkScoped(Effect.flip(Stream.runHead(source.search("check"))));
+      yield* settled();
+      expect((yield* Fiber.join(failed)).message).toBe("pico is not connected.");
+    }).pipe(Effect.scoped),
+);
+
 it("lists its group of the search box before the others", () => {
   const listed = automationUi.hooks
     .filter(({ hook }) => hook === "pico/palette-ui/sources")

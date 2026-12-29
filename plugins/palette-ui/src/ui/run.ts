@@ -14,7 +14,7 @@ export class Run extends Command.Service<Run>()("pico/palette-ui/Run", {
 export const runs = Layer.mergeAll(
   Run.toLayer(
     Effect.gen(function* () {
-      const held = yield* Holding;
+      const { runs: held } = yield* Holding;
       return ({ query, type, id }) => {
         const found = held.get(heldKey(query, type, id));
         if (found === undefined)

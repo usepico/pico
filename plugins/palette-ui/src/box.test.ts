@@ -264,6 +264,88 @@ describe("the search box", () => {
       }),
   );
 
+  it.effect(
+    "keeps the rows a group had until it answers the present query, for 200 ms, and then says it is loading",
+    () =>
+      Effect.gen(function* () {
+        const ran: Array<string> = [];
+        const slow = sourceOf("acme/slow", "slow", "Slow", {
+          search: (query) =>
+            query === ""
+              ? Stream.make([
+                  {
+                    id: "s",
+                    label: "Slow row",
+                    run: Effect.sync(() => void ran.push("s")).pipe(Effect.as(null)),
+                  },
+                ])
+              : Stream.fromEffect(
+                  Effect.as(Effect.sleep("1 second"), [
+                    { id: "t", label: "Slow answer", run: Effect.succeed(null) },
+                  ]),
+                ),
+        });
+        const { element, run } = yield* show({ plugins: [slow] });
+        yield* run("pico/palette-ui/open");
+        yield* settle;
+        const slowGroup = () => shownIn(element).find(({ group }) => group === "Slow");
+        const drawn = () =>
+          [...element.querySelectorAll("[aria-hidden=true] > div")].map((row) => row.textContent);
+        expect(slowGroup()?.rows.map((row) => row.text)).toStrictEqual(["Slow row"]);
+        type(element, "g");
+        yield* Effect.yieldNow;
+        yield* TestClock.adjust("20 millis");
+        expect(drawn()).toContain("Slow row");
+        expect(slowGroup()?.rows).toStrictEqual([]);
+        key(element, "ArrowDown");
+        key(element, "Enter");
+        yield* settle;
+        expect(ran).toStrictEqual([]);
+        yield* TestClock.adjust("250 millis");
+        yield* settle;
+        expect(drawn()).toStrictEqual([]);
+        expect(slowGroup()?.lines).toStrictEqual(["Loading…"]);
+        yield* TestClock.adjust("1 second");
+        yield* settle;
+        expect(slowGroup()?.rows.map((row) => row.text)).toStrictEqual(["Slow answer"]);
+      }),
+  );
+
+  it.effect(
+    "swaps every group that answers at once to the present query together, and selects its first row",
+    () =>
+      Effect.gen(function* () {
+        const { element, run } = yield* show({ plugins: [notes()], tabs });
+        yield* run("pico/palette-ui/open");
+        yield* settle;
+        key(element, "ArrowDown");
+        yield* settle;
+        const rowsNow = () =>
+          [...element.querySelectorAll("[role=listbox] > *")].flatMap((group) =>
+            [...group.children]
+              .slice(1)
+              .map(
+                (row) =>
+                  `${group.firstElementChild?.textContent}: ${row.querySelector("span")?.textContent}${
+                    row.hasAttribute("data-highlighted") ? " *" : ""
+                  }`,
+              ),
+          );
+        const seen = new Set<string>();
+        type(element, "l");
+        for (let step = 0; step < 30; step++) {
+          yield* Effect.yieldNow;
+          yield* TestClock.adjust("1 millis");
+          seen.add(rowsNow().join("\n"));
+        }
+        expect([...seen].at(-1)).toBe(
+          ["Notes: Fix flaky layout test *", "Notes: Draft the launch post"].join("\n"),
+        );
+        expect(seen.size).toBeLessThanOrEqual(2);
+        expect([...seen].every((frame) => frame !== "")).toBe(true);
+      }),
+  );
+
   it.effect("says so in one line when nothing matches", () =>
     Effect.gen(function* () {
       const { element, run } = yield* show({ plugins: [notes()], tabs });
@@ -273,7 +355,7 @@ describe("the search box", () => {
       yield* settle;
       expect(
         [...element.querySelectorAll("[role=status]")].map((line) => line.textContent),
-      ).toContain('No results for "zzz"');
+      ).toContain("No matching results.");
       expect(element.querySelectorAll("[role=option]").length).toBe(0);
     }),
   );
@@ -306,6 +388,13 @@ describe("the search box", () => {
       expect(element.querySelector("[role=alert]")?.textContent).toBe(
         "Open an automation to start it.",
       );
+      yield* TestClock.adjust("2 seconds");
+      expect(element.querySelector("[role=alert]")?.textContent).toBe(
+        "Open an automation to start it.",
+      );
+      yield* TestClock.adjust("2 seconds");
+      yield* settle;
+      expect(element.querySelector("[role=alert]")?.textContent).toBe("");
     }),
   );
 });
@@ -388,6 +477,73 @@ describe("a source that does not work", () => {
         ["Commands", []],
       ]);
     }),
+  );
+});
+
+describe("a source that sends what is not an item", () => {
+  it.effect("shows its line and a warning that names its plugin, whatever the item holds", () =>
+    Effect.gen(function* () {
+      const warnings: Array<string> = [];
+      const sends = (name: string, items: ReadonlyArray<unknown>) =>
+        sourceOf(`acme/${name}`, name, `Sends ${name}`, {
+          search: () => Stream.make(items as never),
+        });
+      const { element, run } = yield* show({
+        plugins: [
+          sends("number", [{ id: "n", label: "Run is a number", run: 42 }]),
+          sends("nothing", [null]),
+          sends("text", ["row"]),
+          notes(),
+        ],
+      }).pipe(Effect.provide(warningsInto(warnings)));
+      yield* run("pico/palette-ui/open");
+      yield* settle;
+      expect(
+        shownIn(element)
+          .filter(({ lines }) => lines.length > 0)
+          .map(({ group, lines }) => [group, lines[0]])
+          .toSorted((a, b) => String(a[0]).localeCompare(String(b[0]))),
+      ).toStrictEqual([
+        ["Sends nothing", "Sends nothing could not be searched."],
+        ["Sends number", "Sends number could not be searched."],
+        ["Sends text", "Sends text could not be searched."],
+      ]);
+      expect(warnings.map((line) => line.split(" sent ")[0]).toSorted()).toStrictEqual([
+        "acme/nothing: acme/nothing/nothing",
+        "acme/number: acme/number/number",
+        "acme/text: acme/text/text",
+      ]);
+    }),
+  );
+});
+
+describe("a source that does not answer", () => {
+  it.effect(
+    "is warned about once, by its plugin, after ten seconds, and keeps its loading line",
+    () =>
+      Effect.gen(function* () {
+        const warnings: Array<string> = [];
+        const { element, run } = yield* show({
+          plugins: [sourceOf("acme/never", "never", "Never", { search: () => Stream.never })],
+        }).pipe(Effect.provide(warningsInto(warnings)));
+        yield* run("pico/palette-ui/open");
+        yield* settle;
+        yield* TestClock.adjust("9 seconds");
+        yield* settle;
+        expect(warnings).toStrictEqual([]);
+        yield* TestClock.adjust("2 seconds");
+        yield* settle;
+        expect(warnings).toStrictEqual([
+          "acme/never: acme/never/never has not answered after 10 seconds",
+        ]);
+        type(element, "a");
+        yield* TestClock.adjust("20 seconds");
+        yield* settle;
+        expect(warnings.length).toBe(1);
+        expect(shownIn(element).find(({ group }) => group === "Never")?.lines).toStrictEqual([
+          "Loading…",
+        ]);
+      }),
   );
 });
 

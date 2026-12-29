@@ -13,10 +13,17 @@ import { listing } from "./listing.ts";
 import { Answered, Message } from "./message.ts";
 import { opens } from "./open.ts";
 import { Run, runs } from "./run.ts";
-import { type Answer, type Row, searching } from "./search.ts";
+import { type Row, searching } from "./search.ts";
 import styles from "./palette.module.css";
 
 const waitFor = "200 millis";
+const noticeFor = "3 seconds";
+const batchFor = "8 millis";
+
+type Shown =
+  | { readonly _tag: "Nothing" }
+  | { readonly _tag: "Line"; readonly text: string }
+  | { readonly _tag: "Rows"; readonly rows: ReadonlyArray<Row>; readonly live: boolean };
 
 const valueOf = (type: string, id: string) => `${type}\u0000${id}`;
 
@@ -36,7 +43,10 @@ export const BoxView = Html.component({
     open: Schema.Boolean,
     query: Schema.String,
     sources: Schema.Array(Source),
-    answers: Schema.Record(Schema.String, Answered),
+    answers: Schema.Record(
+      Schema.String,
+      Schema.Struct({ query: Schema.String, answer: Answered }),
+    ),
     waited: Schema.Boolean,
     picked: Schema.NullOr(
       Schema.Struct({ type: Schema.String, id: Schema.String, query: Schema.String }),
@@ -75,12 +85,17 @@ export const BoxView = Html.component({
         const closed = $.evolve({ open: () => false, picked: () => null });
         return picked === null ? closed : closed.run(Run.make(picked));
       },
-      Typed: ($, { query }) =>
-        $.evolve({ query: () => query, answers: () => ({}), waited: () => false }),
-      Answered: ($, { query, type, answer }) =>
+      Typed: ($, { query }) => $.evolve({ query: () => query, waited: () => false }),
+      Answered: ($, { query, answers }) =>
         query === $.model.query
-          ? $.evolve({ answers: (all) => ({ ...all, [type]: answer }) })
+          ? $.evolve({
+              answers: (all) => ({
+                ...all,
+                ...Object.fromEntries(answers.map(({ type, answer }) => [type, { query, answer }])),
+              }),
+            })
           : $.model,
+      NoticeEnded: ($) => $.evolve({ notice: () => null }),
       Waited: ($) => $.evolve({ waited: () => true }),
       Picked: ($, { type, id }) =>
         $.evolve({ open: () => false, picked: () => ({ type, id, query: $.model.query }) }),
@@ -102,11 +117,10 @@ export const BoxView = Html.component({
               Stream.unwrap(
                 Effect.gen(function* () {
                   const held = yield* Holding;
-                  held.clear();
+                  held.runs.clear();
                   return searching(model.sources, model.query, held).pipe(
-                    Stream.map(({ type, answer }) =>
-                      Message.Answered({ query: model.query, type, answer }),
-                    ),
+                    Stream.groupedWithin(Math.max(1, model.sources.length), batchFor),
+                    Stream.map((answers) => Message.Answered({ query: model.query, answers })),
                   );
                 }),
               ),
@@ -117,21 +131,50 @@ export const BoxView = Html.component({
             Stream.fromEffect(Effect.sleep(waitFor).pipe(Effect.as(Message.Waited()))),
           )
         : null,
+      model.notice === null
+        ? null
+        : Subscription.make("notice", model.notices, () =>
+            Stream.fromEffect(Effect.sleep(noticeFor).pipe(Effect.as(Message.NoticeEnded()))),
+          ),
     ],
     view: (h, model) => {
-      const groups = model.sources.map((source) => ({
-        source,
-        answer: model.answers[source.type],
-      }));
-      const rowsOf = (answer: Answer | undefined) => (answer?._tag === "Rows" ? answer.rows : []);
-      const items = groups.flatMap(({ source, answer }) =>
-        rowsOf(answer).map(({ id }) => {
-          const value = valueOf(source.type, id);
-          return { value, label: value, group: source.type };
-        }),
+      const groups = model.sources.map((source) => {
+        const held = model.answers[source.type];
+        const fresh = held?.query === model.query;
+        const answer = held?.answer;
+        const rows = answer?._tag === "Rows" ? answer.rows : [];
+        const shown: Shown =
+          fresh || (held !== undefined && !model.waited)
+            ? answer?._tag === "Failed"
+              ? { _tag: "Line", text: answer.text }
+              : rows.length === 0
+                ? { _tag: "Nothing" }
+                : { _tag: "Rows", rows, live: fresh }
+            : model.waited
+              ? { _tag: "Line", text: "Loading…" }
+              : { _tag: "Nothing" };
+        return { source, shown, fresh };
+      });
+      const items = groups.flatMap(({ source, shown }) =>
+        shown._tag === "Rows" && shown.live
+          ? shown.rows.map(({ id }) => {
+              const value = valueOf(source.type, id);
+              return { value, label: value, group: source.type };
+            })
+          : [],
       );
-      const waiting = groups.some(({ answer }) => answer === undefined);
-      const noMatch = !waiting && items.length === 0 && model.query.trim() !== "";
+      const noMatch =
+        groups.every(({ fresh }) => fresh) && items.length === 0 && model.query.trim() !== "";
+      const content = (source: Source, row: Row) => [
+        h.span.class(styles.label).children(...pieces(h, row)),
+        row.detail !== undefined && h.span.class(styles.detail).children(row.detail),
+        source.type === commandsType &&
+          KeyHint.render(h, {
+            key: `hint-${row.id}`,
+            props: { command: row.id },
+            fallback: () => h.span.attr("hidden", ""),
+          }),
+      ];
       return h.div.class(styles.root).children(
         h.dialog
           .modal(model.open)
@@ -177,67 +220,67 @@ export const BoxView = Html.component({
                     ),
                   ),
                   ac.list(h.div.class(styles.list)).children(
-                    ...groups.map(({ source, answer }) => {
-                      const rows = rowsOf(answer);
-                      if (answer?._tag === "Rows" && rows.length === 0) return false;
-                      if (rows.length === 0 && answer?._tag !== "Failed" && !model.waited)
-                        return false;
-                      const heading = (element: typeof h.div) =>
-                        element.class(styles.heading).children(source.title);
-                      return rows.length > 0
-                        ? ac
-                            .group({
-                              element: h.div.key(source.type).class(styles.group),
-                              group: source.type,
-                            })
-                            .children(
-                              ac
-                                .groupLabel({ element: h.div, group: source.type })
-                                .class(styles.heading)
-                                .children(source.title),
-                              ...rows.map((row) =>
-                                ac
-                                  .item({
-                                    element: h.div.class(styles.row),
-                                    value: valueOf(source.type, row.id),
-                                  })
-                                  .children(
-                                    h.span.class(styles.label).children(...pieces(h, row)),
-                                    row.detail !== undefined &&
-                                      h.span.class(styles.detail).children(row.detail),
-                                    source.type === commandsType &&
-                                      KeyHint.render(h, {
-                                        key: `hint-${row.id}`,
-                                        props: { command: row.id },
-                                        fallback: () => h.span.attr("hidden", ""),
-                                      }),
-                                  ),
-                              ),
-                            )
-                        : h.div
-                            .key(source.type)
-                            .class(styles.group)
-                            .children(
-                              heading(h.div),
-                              h.p
-                                .class(styles.line)
-                                .attr("role", "status")
-                                .children(answer?._tag === "Failed" ? answer.text : "Loading…"),
-                            );
+                    ...groups.map(({ source, shown }) => {
+                      if (shown._tag === "Nothing") return false;
+                      if (shown._tag === "Line")
+                        return h.div
+                          .key(source.type)
+                          .class(styles.group)
+                          .children(
+                            h.div.class(styles.heading).children(source.title),
+                            h.p.class(styles.line).attr("role", "status").children(shown.text),
+                          );
+                      if (!shown.live)
+                        return h.div
+                          .key(source.type)
+                          .class(styles.group)
+                          .attr("aria-hidden", "true")
+                          .children(
+                            h.div.class(styles.heading).children(source.title),
+                            ...shown.rows.map((row) =>
+                              h.div
+                                .key(row.id)
+                                .class(styles.row)
+                                .children(...content(source, row)),
+                            ),
+                          );
+                      return ac
+                        .group({
+                          element: h.div.key(source.type).class(styles.group),
+                          group: source.type,
+                        })
+                        .children(
+                          ac
+                            .groupLabel({ element: h.div, group: source.type })
+                            .class(styles.heading)
+                            .children(source.title),
+                          ...shown.rows.map((row) =>
+                            ac
+                              .item({
+                                element: h.div.key(row.id).class(styles.row),
+                                value: valueOf(source.type, row.id),
+                              })
+                              .children(...content(source, row)),
+                          ),
+                        );
                     }),
                   ),
                   noMatch &&
                     h.p
                       .class(styles.line, styles.none)
                       .attr("role", "status")
-                      .children(`No results for "${model.query.trim()}"`),
+                      .children("No matching results."),
                 ),
             }),
           ),
         KeysNotice.render(h, {
           key: "notice",
-          props: { text: model.notice, count: model.notices },
-          fallback: () => h.p.attr("role", "status").children(model.notice ?? ""),
+          props: { text: model.notice },
+          fallback: () =>
+            h.p
+              .class(styles.notice, model.notice === null && styles.hidden)
+              .attr("role", "status")
+              .children(model.notice ?? ""),
         }),
       );
     },

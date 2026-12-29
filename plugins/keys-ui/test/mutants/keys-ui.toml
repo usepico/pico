@@ -639,3 +639,24 @@ file = 'plugins/keys-ui/src/ui/notice.ts'
 find = 'Hidden: ($) => $.evolve({ shown: () => false }),'
 replace = 'Hidden: ($) => $.evolve({ shown: () => true }),'
 catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "shows a line it is given for three seconds, in a status line" }
+
+[[mutant]]
+id = "keys-ui: the hint Feature is not provided"
+file = 'plugins/keys-ui/src/ui.ts'
+find = 'KeyHint.toLayer(KeyHintView),'
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "shows the key that runs a command now, none while it has none, and follows the sidebar chosen" }
+
+[[mutant]]
+id = "keys-ui: the notice Feature is not provided"
+file = 'plugins/keys-ui/src/ui.ts'
+find = 'KeysNotice.toLayer(KeysNoticeView),'
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "shows a line it is given for three seconds, in a status line" }
+
+[[mutant]]
+id = "keys-ui: the hint Feature is named otherwise"
+file = 'plugins/keys-ui/src/api.ts'
+find = '"pico/keys-ui/hint"'
+replace = '"pico/keys-ui/key"'
+catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "are named under pico/keys-ui" }

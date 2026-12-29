@@ -189,3 +189,39 @@ file = 'plugins/palette-ui/src/key.ts'
 find = 'Stream.suspend(() => source.search(query)).pipe('
 replace = 'source.search(query).pipe('
 catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "has a group that says so or none, while every other group works, and a warning names its plugin" }
+
+[[mutant]]
+id = "palette-ui: the box is not opened by its command"
+file = 'plugins/palette-ui/src/ui/open.ts'
+find = 'for (const open of listening) open();'
+replace = ''
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "opens with groups in the order the hook gives and the first row selected" }
+
+[[mutant]]
+id = "palette-ui: an item's run is not kept for the pick"
+file = 'plugins/palette-ui/src/ui/holding.ts'
+find = 'Layer.sync(Holding, () => new Map())'
+replace = 'Layer.sync(Holding, () => new (class extends Map { set() { return this; } })())'
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "finds rows by the words typed, and runs the selected one after the box has closed" }
+
+[[mutant]]
+id = "palette-ui: a message the box sends is missing"
+file = 'plugins/palette-ui/src/ui/message.ts'
+find = '''  Closed: {},
+'''
+replace = ''
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "finds rows by the words typed, and runs the selected one after the box has closed" }
+
+[[mutant]]
+id = "palette-ui: a failed item does not tell why"
+file = 'plugins/palette-ui/src/ui/run.ts'
+find = 'onFailure: ({ message }) => Message.Ran({ opened: null, problem: message }),'
+replace = 'onFailure: () => Message.Ran({ opened: null, problem: null }),'
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "opens a page where it is shown, and tells why a command could not act" }
+
+[[mutant]]
+id = "palette-ui: it is on without pico/ui"
+file = 'plugins/palette-ui/src/index.ts'
+find = 'requires: [UiApi],'
+replace = 'requires: [],'
+catcher = { test = 'plugins/palette-ui/src/requires.test.ts', title = "is on beside pico/ui, and off without it" }

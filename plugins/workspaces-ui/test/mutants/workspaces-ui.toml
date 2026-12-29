@@ -1170,3 +1170,17 @@ find = '''    query.trim() === ""
 replace = '''    false
       ? Stream.make([])'''
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers nothing for an empty query, and finds a workspace by its name" }
+
+[[mutant]]
+id = "workspaces-ui palette: its groups are not listed"
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '{ type: ActionName.make(workspacesType), title: "Workspaces" },'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists its Sessions and Workspaces groups of the search box before the others" }
+
+[[mutant]]
+id = "workspaces-ui palette: its Sessions type is another"
+file = 'plugins/workspaces-ui/src/api.ts'
+find = 'sessionsType = "pico/workspaces-ui/sessions"'
+replace = 'sessionsType = "pico/workspaces-ui/recent"'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists its Sessions and Workspaces groups of the search box before the others" }

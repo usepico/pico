@@ -3,7 +3,8 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { warningsInto } from "@usepico/kernel/testing";
 import { type UiHook, UiPlugin } from "@usepico/ui/client";
-import { baseBindings, type Binding, KeysUi } from "./api.ts";
+import * as Feature from "effect/ui/Feature";
+import { baseBindings, type Binding, KeyHint, KeysNotice, KeysUi } from "./api.ts";
 import { writtenKey } from "./keys.ts";
 
 const bindings = KeysUi.hooks.bindings;
@@ -237,4 +238,13 @@ describe("pico/keys-ui/bindings", () => {
       expect(warnings).toStrictEqual([expect.stringContaining("on every system")]);
     }),
   );
+});
+
+describe("the Features other plugins draw", () => {
+  it("are named under pico/keys-ui", () => {
+    expect([KeyHint[Feature.TypeId].name, KeysNotice[Feature.TypeId].name]).toStrictEqual([
+      "pico/keys-ui/hint",
+      "pico/keys-ui/notice",
+    ]);
+  });
 });

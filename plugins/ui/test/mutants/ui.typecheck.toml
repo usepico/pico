@@ -264,3 +264,12 @@ replace = ''
 catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
   '  focus: true,',
 ] }
+
+[[mutant]]
+id = "ui client: a tab the window lists needs no title"
+file = 'plugins/ui/src/loaded.ts'
+find = 'ShownTab & { readonly title: string }'
+replace = 'ShownTab & { readonly title?: string }'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error a tab the window lists needs its title',
+] }

@@ -2635,3 +2635,11 @@ file = 'plugins/ui/desktop/src/page/layout/opening.ts'
 find = 'request.focus === true || request.where === "reveal"'
 replace = 'request.focus === true'
 catcher = { test = 'plugins/ui/desktop/src/palette-ui.large.test.ts', harness = 'vitest-large', title = "finds a session by a word of its title with its workspace beside it, shows the Space that holds it instead of opening it again, and runs Toggle sidebar as its key does" }
+
+[[mutant]]
+id = "desktop reveal: a reveal is placed as no kind of open"
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = '''    case "reveal":
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "adds a tab to the most recently focused Panel, or to the Panel whose + menu asked" }

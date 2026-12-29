@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { sessionsType, workspacesType } from "./api.ts";
 import { SessionId } from "@usepico/transcript/api";
+import workspacesUi from "./ui.ts";
 import { daemonDouble, sessionId, sessionIn, titled, workspace } from "../test/tree.ts";
 
 const harbor = workspace(1, "harbor");
@@ -133,4 +134,21 @@ describe("the Workspaces source of the search box", () => {
       expect((yield* drafts.of(session)).start?.workspace).toBe(site.id);
     }),
   );
+});
+
+it("lists its Sessions and Workspaces groups of the search box before the others", () => {
+  const listed = workspacesUi.hooks
+    .filter(({ hook }) => hook === "pico/palette-ui/sources")
+    .flatMap(
+      ({ run }) =>
+        run([{ type: "acme/notes/notes", title: "Notes" }]) as ReadonlyArray<{
+          type: string;
+          title: string;
+        }>,
+    );
+  expect(listed.map(({ type, title }) => [type, title])).toStrictEqual([
+    ["pico/workspaces-ui/sessions", "Sessions"],
+    ["pico/workspaces-ui/workspaces", "Workspaces"],
+    ["acme/notes/notes", "Notes"],
+  ]);
 });

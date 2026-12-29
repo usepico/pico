@@ -9,6 +9,7 @@ import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import { AutomationPage, automationsType } from "@usepico/automation-ui/api";
 import { PaletteSource } from "@usepico/palette-ui/api";
+import automationUi from "@usepico/automation-ui/ui";
 import { picoDouble, settled } from "../test/automation.ts";
 
 const overview = (automation: string) => ({
@@ -44,3 +45,19 @@ it.effect(
       });
     }).pipe(Effect.scoped),
 );
+
+it("lists its group of the search box before the others", () => {
+  const listed = automationUi.hooks
+    .filter(({ hook }) => hook === "pico/palette-ui/sources")
+    .flatMap(
+      ({ run }) =>
+        run([{ type: "acme/notes/notes", title: "Notes" }]) as ReadonlyArray<{
+          type: string;
+          title: string;
+        }>,
+    );
+  expect(listed.map(({ type, title }) => [type, title])).toStrictEqual([
+    ["pico/automation-ui/automations", "Automations"],
+    ["acme/notes/notes", "Notes"],
+  ]);
+});

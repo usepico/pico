@@ -2503,3 +2503,17 @@ replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', harness = 'typecheck', lines = [
   '        yield* Queue.offer(requests, { ...ada, where: "tab", caller: null, focus: true });',
 ] }
+
+[[mutant]]
+id = "page: Loaded lists no tabs"
+file = 'plugins/ui/page/src/service/contributions/loaded.ts'
+find = 'tabs: tabsOf(plugins).map('
+replace = 'tabs: [].map('
+catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "gives every plugin the Features of the tabs that plugins list, each with the props it opens with and its name for a title" }
+
+[[mutant]]
+id = "page: a plugin's tabs are not listed"
+file = 'plugins/ui/page/src/menu.ts'
+find = '(plugin._tag === "Loaded" ? offered(plugin.tabs) : [])'
+replace = '[]'
+catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "gives every plugin the Features of the tabs that plugins list, each with the props it opens with and its name for a title" }

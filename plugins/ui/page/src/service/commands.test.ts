@@ -5,7 +5,9 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as Feature from "effect/ui/Feature";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { UiPlugin } from "@usepico/ui/client";
 import { picoHome, startServer } from "@usepico/ui-page/testing";
@@ -145,6 +147,37 @@ it.effect(
       expect(events).toStrictEqual(["pressed", "closed"]);
       expect(yield* Queue.takeAll(requests)).toStrictEqual([
         { ...todoList, where: "tab", caller: null },
+      ]);
+    }).pipe(Effect.scoped),
+  30_000,
+);
+
+class Board extends Feature.Service<Board>()("acme/todo/board", { props: Schema.Struct({}) }) {}
+
+it.effect(
+  "gives every plugin the Features of the tabs that plugins list, each with the props it opens with and its name for a title",
+  () =>
+    Effect.gen(function* () {
+      const { home, serverDir } = yield* picoHome;
+      yield* startServer(home, serverDir, []);
+      const seen: Array<UiPlugin.Contributions> = [];
+      const reading = Layer.effectDiscard(
+        Effect.flatMap(UiPlugin.Loaded, (given) =>
+          Effect.forkScoped(
+            Stream.runForEach(given.changes, (each) => Effect.sync(() => void seen.push(each))),
+          ),
+        ),
+      );
+      const { importBundle } = bundles([], {
+        [textA]: uiModule("acme/todo", reading, [Board]),
+      });
+      const source = listing(importBundle);
+      source.set([{ plugin: "acme/todo", text: textA }]);
+      const { until } = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
+      yield* until(loaded("acme/todo", sha256Of(textA)));
+      yield* settled(() => seen.length > 0);
+      expect(seen.at(-1)?.tabs).toStrictEqual([
+        { feature: "acme/todo/board", props: {}, title: "acme/todo/board" },
       ]);
     }).pipe(Effect.scoped),
   30_000,

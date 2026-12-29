@@ -9,8 +9,8 @@ export default UiPlugin.define(UiPlugin.api("acme/swap-icons-ui", {}), {
             ...icons,
             folder: {
               paint: "fill",
-              viewBox: "0 0 256 256",
-              paths: ["M16 40h80l24 32h120v144H16z"],
+              viewBox: "0 -960 960 960",
+              paths: ["M60 -810h300l90 120h450v540H60z"],
             },
             plus: { paint: "stroke", paths: ["M12 3v18", "M3 12h18"] },
           },

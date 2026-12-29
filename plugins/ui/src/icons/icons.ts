@@ -73,9 +73,13 @@ const Stroke = Schema.Struct({ paint: Schema.Literal("stroke"), paths: Paths });
 const Fill = Schema.Struct({
   paint: Schema.Literal("fill"),
   viewBox: Schema.String.check(
-    Schema.isPattern(/^0 0 [1-9]\d*(\.\d+)? [1-9]\d*(\.\d+)?$/, {
-      expected: "a square or rectangular canvas from the origin, such as 0 0 256 256",
-    }),
+    Schema.isPattern(
+      /^-?\d+(\.\d+)? -?\d+(\.\d+)? (0*[1-9]\d*(\.\d+)?|0\.\d*[1-9]\d*) (0*[1-9]\d*(\.\d+)?|0\.\d*[1-9]\d*)$/,
+      {
+        expected:
+          "four numbers separated by spaces, min-x min-y width height, with width and height above 0",
+      },
+    ),
   ),
   paths: Paths,
 });

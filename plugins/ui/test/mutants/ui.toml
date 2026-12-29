@@ -451,3 +451,10 @@ file = 'plugins/ui/src/icons/icon.ts'
 find = '.children(h.use.attr("href", `#${symbolId(name)}`))'
 replace = '.children(h.use.attr("href", `#${symbolId("x")}`))'
 catcher = { test = 'plugins/ui/desktop/src/icons.large.test.ts', harness = 'vitest-large', title = "draws every icon through a <use> of the window's symbols, hidden from assistive technology, with the default stroke width and a scaled one for the send arrow" }
+
+[[mutant]]
+id = 'ui icons: a fill canvas may start away from 0 0'
+file = 'plugins/ui/src/icons/icons.ts'
+find = '''/^-?\d+(\.\d+)? -?\d+(\.\d+)? '''
+replace = '''/^0 0 '''
+catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes a fill canvas of four numbers with a positive width and height, whatever its origin, and skips any other" }

@@ -182,6 +182,33 @@ describe("the icons hook", () => {
       }),
   );
 
+  it.effect(
+    "takes a fill canvas of four numbers with a positive width and height, whatever its origin, and skips any other",
+    () =>
+      Effect.gen(function* () {
+        const cases: ReadonlyArray<readonly [string, boolean]> = [
+          ["0 0 256 256", true],
+          ["0 -960 960 960", true],
+          ["-1.5 0 0.5 24", true],
+          ["0 0 0 24", false],
+          ["0 0 0.0 24", false],
+          ["0 0 24 -24", false],
+          ["0 0 24", false],
+          ["0 0 24 24 24", false],
+          ["0,0,24,24", false],
+          ["0 0 24 24px", false],
+        ];
+        for (const [viewBox, accepted] of cases) {
+          const drawing: Drawing = { paint: "fill", viewBox, paths: ["M0 0h5v5z"] };
+          const { icons, warnings } = yield* iconsFrom([
+            placed("acme/a-ui", (given) => ({ ...given, plus: drawing })),
+          ]);
+          expect(icons?.plus, viewBox).toStrictEqual(accepted ? drawing : Icons.defaults.plus);
+          expect(warnings, viewBox).toHaveLength(accepted ? 0 : 1);
+        }
+      }),
+  );
+
   it.effect("accepts the path data of every default icon", () =>
     Effect.gen(function* () {
       const { warnings } = yield* iconsFrom([placed("acme/a-ui", (given) => given)]);

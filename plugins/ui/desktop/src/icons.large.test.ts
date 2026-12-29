@@ -144,7 +144,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* openS1(window);
         const swapped = (name: string) => symbolPaths(window, name);
         expect(yield* swapped("plus")).toStrictEqual(["M12 3v18", "M3 12h18"]);
-        expect(yield* swapped("folder")).toStrictEqual(["M16 40h80l24 32h120v144H16z"]);
+        expect(yield* swapped("folder")).toStrictEqual(["M60 -810h300l90 120h450v540H60z"]);
         for (const [name, drawing] of Object.entries(Icons.defaults))
           if (name !== "plus" && name !== "folder")
             expect(yield* swapped(name)).toStrictEqual(drawing.paths);

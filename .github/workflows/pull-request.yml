@@ -12,7 +12,9 @@ concurrency:
   cancel-in-progress: true
 
 # These jobs are required checks, and GitHub counts a skipped required job as passed: give no job an
-# `if`, and the trigger no path filter. HEAD is the merge of the PR into its base, so HEAD^1 is the
+# `if`, and the trigger no path filter. The one exception is `tests`, which gathers the `test-shards`
+# jobs: it has `if: always()` so that a failed, cancelled or skipped shard cannot make it skip, and it
+# fails unless every shard succeeded. HEAD is the merge of the PR into its base, so HEAD^1 is the
 # commit to compare with.
 jobs:
   checks:
@@ -28,9 +30,13 @@ jobs:
       - if: success() || failure()
         run: bun run absence HEAD^1
 
-  tests:
+  test-shards:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,7 +45,19 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           rust: true
-      - run: bun run test:all --changed HEAD^1
+      - run: bun run test:all --changed HEAD^1 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  tests:
+    needs: test-shards
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - env:
+          SHARDS: ${{ needs.test-shards.result }}
+        run: |
+          echo "test-shards: $SHARDS"
+          test "$SHARDS" = success
 
   # Runs the slow tests the PR adds or edits; the daily run covers all of them.
   slow-tests:

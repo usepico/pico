@@ -25,6 +25,15 @@ export default UiPlugin.define(AutomationUi, {
     ExecutionPage.toLayer(ExecutionView),
   ).pipe(Layer.provide([commands, queries, handover])),
   commands: [startAutomation],
+  presets: [
+    UiPlugin.preset({
+      id: "pico/automation-ui/automations",
+      label: "Automations",
+      note: "Pick one to see its runs",
+      sidebar: Automations,
+      panels: { panel: "main" },
+    }),
+  ],
   hooks: [
     KeysUi.hooks.bindings.on("extend", (all) => [
       ...all,

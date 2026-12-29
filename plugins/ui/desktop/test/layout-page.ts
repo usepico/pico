@@ -9,7 +9,7 @@ import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Predicate from "effect/Predicate";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Html from "effect/ui/html/Html";
-import { UiPlugin } from "@usepico/ui/client";
+import { FirstOpen, UiPlugin } from "@usepico/ui/client";
 import { importBeside, launchIn } from "@usepico/ui-desktop/front-end";
 import { launchWindow } from "@usepico/ui-desktop/window";
 import { deviceDb } from "@usepico/ui-page/browser";
@@ -38,6 +38,22 @@ const layers = { builds: 0, todoListsAtClose: new Array<number>() };
 
 let delay: number | "forever" = 0;
 
+// Whether the window starts as it did before presets, on one blank Space, which test/pico.ts sets for the
+// tests that need an empty first Panel.
+const blankFirstOpen = false;
+
+// The module with a handler of pico/ui/first-open that names no preset, as a user's plugin has.
+const blanked = (exports: unknown) =>
+  blankFirstOpen && Predicate.hasProperty(exports, "default") && UiPlugin.isDefined(exports.default)
+    ? {
+        ...exports,
+        default: {
+          ...exports.default,
+          hooks: [...exports.default.hooks, FirstOpen.on("final", () => null)],
+        },
+      }
+    : exports;
+
 const counted = (exports: unknown) =>
   Predicate.hasProperty(exports, "default") && UiPlugin.isDefined(exports.default)
     ? {
@@ -63,7 +79,7 @@ const counted = (exports: unknown) =>
     : exports;
 
 launchWindow({
-  importEntry: (entry) => Effect.map(importBeside(entry), counted),
+  importEntry: (entry) => Effect.map(importBeside(entry), (exports) => counted(blanked(exports))),
   store: Layer.effect(
     KeyValueStore.KeyValueStore,
     Effect.gen(function* () {

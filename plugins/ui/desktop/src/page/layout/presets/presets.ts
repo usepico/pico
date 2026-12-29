@@ -1,0 +1,290 @@
+import type { AddPanelPositionOptions, IDockviewPanel } from "dockview";
+import * as Effect from "effect/Effect";
+import type * as Fiber from "effect/Fiber";
+import type { UiPlugin } from "@usepico/ui/client";
+import {
+  firstOpenIn,
+  type OpenRequest,
+  type Plugin,
+  presetsOf,
+  type ReadyPreset,
+} from "@usepico/ui-page/front-end";
+import type { makeMenu, Row } from "@usepico/ui-page/menu";
+import type { Tab } from "@usepico/ui-page/tab";
+import { layOut } from "./apply.ts";
+import { makeEmptyPanels } from "./empty-panel.ts";
+import { isPristine, resolveFirstOpen } from "./first-open.ts";
+import { type Growth, grow } from "./grow.ts";
+import { areaOf, layoutOf, pictureOf } from "./picture.ts";
+import { sidebarOf } from "../sidebar/sidebar.ts";
+import { shownIn } from "../open.ts";
+import { addButtonOf, panelsOf, type Space } from "../space.ts";
+
+interface Running {
+  fiber: Fiber.Fiber<unknown, unknown> | undefined;
+  readonly auto: boolean;
+}
+
+// The layouts a Space can start from: the page of a blank Space, the menu beside the strip's +, the Space
+// the first open makes, and the preset that runs for each of them. A Space has at most one preset running;
+// a tab opening in it, or its closing, drops that one, and so does the user's own change while the first
+// open's preset runs.
+export const makePresets = (host: {
+  readonly docks: HTMLElement;
+  readonly spaces: () => ReadonlyArray<Space>;
+  readonly current: () => Space | undefined;
+  readonly menu: ReturnType<typeof makeMenu>;
+  readonly run: (effect: Effect.Effect<unknown>) => Fiber.Fiber<unknown, unknown>;
+  readonly notice: {
+    readonly show: (message: string, label: string, act: () => void) => void;
+  };
+  readonly addTab: (space: Space, tab: Tab, position: AddPanelPositionOptions) => IDockviewPanel;
+  readonly newSpace: () => Space;
+  readonly switchTo: (space: Space) => void;
+  readonly sidebars: {
+    readonly setTo: (space: Space, tab: Tab | null) => void;
+    readonly copy: (from: Space, to: Space) => void;
+    readonly titleOf: (space: Space) => string | undefined;
+  };
+  readonly changed: () => void;
+  readonly renaming: { readonly set: (space: Space, name: string) => void };
+  readonly reopening: {
+    readonly label: () => string;
+    readonly canReopen: () => boolean;
+    readonly reopenNewest: () => void;
+  };
+  readonly open: (space: Space, request: OpenRequest, into: string) => Effect.Effect<void>;
+  readonly focusTab: (id: string) => void;
+}) => {
+  let presets: ReadonlyArray<ReadyPreset> = [];
+  let openers: ReadonlyArray<UiPlugin.Opener> = [];
+  let named: string | null = null;
+  let pending = false;
+  const running = new Map<string, Running>();
+
+  // Runs an opener of the + menu for a Panel, and opens the tab it answers in that Panel.
+  const start = (space: Space, group: string, make: UiPlugin.Opener["open"]) => {
+    endFirstOpen();
+    return host.run(
+      Effect.flatMap(
+        make(shownIn((panelsOf(space) ?? []).filter(({ id }) => id === group))),
+        (tab) => host.open(space, { ...tab, where: "tab", caller: null }, group),
+      ),
+    );
+  };
+
+  // The preset the first-open hook names comes first, and the rest follow in the order of the plugins.
+  const ordered = () => [
+    ...presets.filter(({ id }) => id === named),
+    ...presets.filter(({ id }) => id !== named),
+  ];
+
+  const empty = makeEmptyPanels({
+    docks: host.docks,
+    presets: ordered,
+    openers: () => openers,
+    pending: () => pending,
+    sidebarTitle: host.sidebars.titleOf,
+    reopenLabel: () => (host.reopening.canReopen() ? host.reopening.label() : undefined),
+    choose: (space, preset, picture) => choose(space, preset, rectsOf(picture)),
+    rename: host.renaming.set,
+    start,
+    openMenu: (space, group) => {
+      const found = space.api.groups.find(({ id }) => id === group);
+      if (found !== undefined) addButtonOf(found)?.click();
+    },
+    reopen: () => host.reopening.reopenNewest(),
+    touched: () => endFirstOpen(),
+  });
+
+  const drop = (space: Space) => {
+    const held = running.get(space.id);
+    running.delete(space.id);
+    held?.fiber?.interruptUnsafe();
+  };
+
+  const rectsOf = (picture: HTMLElement | undefined) =>
+    new Map(
+      [
+        ...(picture?.querySelectorAll<HTMLElement>("[data-panel], .pico-picture-sidebar") ?? []),
+      ].map((box) => [box.dataset["panel"] ?? "sidebar", box.getBoundingClientRect()] as const),
+    );
+
+  const applied = (
+    space: Space,
+    preset: ReadyPreset,
+    tabs: Parameters<typeof layOut>[2],
+    from: ReadonlyMap<string, DOMRect>,
+    auto: boolean,
+  ) => {
+    host.sidebars.setTo(space, preset.sidebar);
+    const wide = space.element.clientWidth;
+    const high = space.element.clientHeight;
+    if (wide > 0 && high > 0) space.api.layout(wide, high, true);
+    const names = layOut(space, preset, tabs, host.addTab);
+    space.blank = false;
+    const growths: Array<Growth> = [...names].flatMap(([name, group]) => {
+      const start = from.get(name);
+      return start === undefined
+        ? []
+        : [
+            {
+              from: start,
+              to: group.element.getBoundingClientRect(),
+              kind: "panel" as const,
+            },
+          ];
+    });
+    const side = space.api.groups.find((group) => group.api.location.type !== "grid");
+    const sideFrom = from.get("sidebar");
+    if (sideFrom !== undefined && side !== undefined && preset.sidebar !== null)
+      growths.push({
+        from: sideFrom,
+        to: side.element.getBoundingClientRect(),
+        kind: "sidebar",
+      });
+    host.changed();
+    grow(space.element, growths);
+    const shown = (panelsOf(space) ?? []).find(({ tabs }) => tabs.length > 0);
+    const id = shown?.active ?? shown?.tabs[0]?.id;
+    if (!auto && id !== undefined) host.focusTab(id);
+  };
+
+  const stopFirstOpen = () => {
+    pending = false;
+    for (const space of host.spaces()) if (running.get(space.id)?.auto === true) drop(space);
+    empty.refresh();
+  };
+
+  // The user's own action ends the first open at once, whatever its preset or the action's result: the
+  // first open's preset stops, nothing waits for a later plugin list, and what is shown is saved.
+  const endFirstOpen = () => {
+    if (!pending) return;
+    stopFirstOpen();
+    host.changed();
+  };
+
+  const failed = (preset: ReadyPreset, auto: boolean) => {
+    host.notice.show(`Could not set up ${preset.label}`, "Dismiss", () => {});
+    if (auto) endFirstOpen();
+  };
+
+  // Lays preset out in the Space once its tabs are ready, unless something got there first. A person's
+  // choice takes the place of the first open's preset while that waits; a second choice while one runs is
+  // ignored.
+  const choose = (
+    space: Space,
+    preset: ReadyPreset,
+    from: ReadonlyMap<string, DOMRect>,
+    auto = false,
+  ) => {
+    if (!auto) endFirstOpen();
+    const held = running.get(space.id);
+    if (held !== undefined) return;
+    const entry: Running = { fiber: undefined, auto };
+    running.set(space.id, entry);
+    const finish = () => running.get(space.id) === entry && running.delete(space.id);
+    entry.fiber = host.run(
+      Effect.scoped(
+        Effect.flatMap(preset.tabs, (tabs) =>
+          Effect.suspend(() =>
+            finish() && host.spaces().includes(space)
+              ? Effect.sync(() => applied(space, preset, tabs, from, auto))
+              : Effect.interrupt,
+          ),
+        ),
+      ).pipe(
+        Effect.catch(() =>
+          Effect.sync(() => {
+            if (finish()) failed(preset, auto);
+          }),
+        ),
+        Effect.onInterrupt(() => Effect.sync(() => void finish())),
+      ),
+    );
+  };
+
+  const addBlank = (from?: Space) => {
+    endFirstOpen();
+    const space = host.newSpace();
+    space.blank = true;
+    space.api.addGroup();
+    if (from !== undefined) host.sidebars.copy(from, space);
+    host.switchTo(space);
+    return space;
+  };
+
+  const rows = (): ReadonlyArray<Row> => {
+    const space = host.current();
+    const sidebar = space !== undefined && sidebarOf(space) !== undefined && !space.sidebarHidden;
+    const blank = { sidebar, panels: { panel: "main" } };
+    return [
+      {
+        _tag: "Item",
+        label: "Blank",
+        picture: pictureOf(blank, areaOf(host.docks)),
+        choose: () => addBlank(space),
+      },
+      ...ordered().map((preset): Row => {
+        const picture = pictureOf(layoutOf(preset), areaOf(host.docks));
+        let from = rectsOf(undefined);
+        return {
+          _tag: "Item",
+          label: preset.label,
+          picture,
+          ...(preset.note === undefined ? {} : { note: preset.note }),
+          press: () => {
+            from = rectsOf(picture);
+          },
+          choose: () => choose(addBlank(), preset, from),
+        };
+      }),
+    ];
+  };
+
+  return {
+    watermark: empty.watermark,
+    refresh: empty.refresh,
+    begin: () => {
+      pending = true;
+    },
+    addBlank,
+    touched: endFirstOpen,
+    drop,
+    start,
+    chevron: (anchor: HTMLElement) => host.menu.showRows(anchor, rows),
+    offer: (plugins: ReadonlyArray<Plugin>) => {
+      presets = presetsOf(plugins);
+      empty.refresh();
+    },
+    offerOpeners: (next: ReadonlyArray<UiPlugin.Opener>) => {
+      openers = next;
+      empty.refresh();
+    },
+    // Called before each save: whether the first open still holds it back, which it does while the Spaces are
+    // as it made them. Once they are not, the user has changed something, and the first open's own preset
+    // stops.
+    holdsSave: () => {
+      if (!pending) return false;
+      if (isPristine(host.spaces())) return true;
+      stopFirstOpen();
+      return false;
+    },
+    // Settles the first open against this list of plugins: lays out the preset the hook names, or ends it
+    // with the blank page, or waits for the next list.
+    resolve: (plugins: ReadonlyArray<Plugin>) =>
+      Effect.gen(function* () {
+        const id = yield* firstOpenIn(plugins);
+        if (id !== named) {
+          named = id;
+          empty.refresh();
+        }
+        if (!pending) return;
+        const resolved = resolveFirstOpen(plugins, id);
+        const [space] = host.spaces();
+        if (resolved._tag === "Waiting" || space === undefined) return;
+        if (resolved._tag === "Blank") endFirstOpen();
+        else choose(space, resolved.preset, rectsOf(undefined), true);
+      }),
+  };
+};

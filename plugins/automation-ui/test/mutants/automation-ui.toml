@@ -818,3 +818,11 @@ file = 'plugins/automation-ui/src/ui/start.ts'
 find = '    if (retries.get(automation) === id) retries.delete(automation);'
 replace = '    retries.delete(automation);'
 catcher = { test = 'plugins/automation-ui/src/start-command.test.ts', title = "keeps the id of a start that is still waiting when an earlier start of the same automation is answered" }
+
+[[mutant]]
+id = 'automation-ui: the Automations preset has no sidebar'
+file = 'plugins/automation-ui/src/ui.ts'
+find = '''      sidebar: Automations,
+      panels'''
+replace = '      panels'
+catcher = { test = 'plugins/ui/desktop/src/first-open.large.test.ts', harness = 'vitest-large', title = "starts from the preset a user plugin's first-open handler names, and from the blank page when it names none or an id nobody offers" }

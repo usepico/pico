@@ -1,5 +1,7 @@
-import type * as Effect from "effect/Effect";
+import * as Effect from "effect/Effect";
 import type { Anchor, makeMenu, Row } from "@usepico/ui-page/menu";
+import { offerLayoutCommands } from "./commands.ts";
+import { listenForPointers } from "./pointer.ts";
 import type { makeRenaming } from "./rename.ts";
 import type { makeReopen } from "./closed/reopen.ts";
 import type { Space } from "./space.ts";
@@ -105,3 +107,17 @@ export const makeContextMenus = ({
       ),
   };
 };
+
+// Offers the window's commands and opens the menus of tabs and Spaces, at a right click or the menu key.
+export const serveMenus = (
+  window: Parameters<typeof makeContextMenus>[0] &
+    Omit<Parameters<typeof offerLayoutCommands>[0], "menus">,
+) =>
+  Effect.gen(function* () {
+    const menus = makeContextMenus(window);
+    yield* offerLayoutCommands({ ...window, menus });
+    yield* listenForPointers({
+      close: ({ kind, id }) => (kind === "tab" ? menus.closeTab(id) : window.closeSpace(id)),
+      menu: ({ kind, id }, at) => (kind === "tab" ? menus.tab(id, at) : menus.space(id, at)),
+    });
+  });

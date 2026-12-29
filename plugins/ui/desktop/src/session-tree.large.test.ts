@@ -189,6 +189,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ]);
 
         yield* newSpace(window);
+        // A new Space starts with the sidebar of the one it was made from, which this tab is beside.
+        yield* promise(() => sidebarToggle(window).click());
         yield* openFromMenu(window, 0, tree);
         yield* clicked(s1);
         yield* shows([[`${tree} *`], [`${s1} *`]]);

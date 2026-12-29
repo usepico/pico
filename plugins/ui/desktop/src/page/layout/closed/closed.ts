@@ -2,6 +2,7 @@ import type { SerializedDockview } from "dockview";
 import * as Option from "effect/Option";
 import type { Draft } from "@usepico/ui/client";
 import { decodeTab, followed, type Tab } from "@usepico/ui-page/tab";
+import type { SavedSpace } from "../space.ts";
 
 type SessionId = Draft["session"];
 
@@ -15,12 +16,9 @@ export interface ClosedTab {
   readonly index: number;
 }
 
-export interface ClosedSpace {
+export interface ClosedSpace extends SavedSpace {
   readonly _tag: "Space";
-  readonly id: string;
   readonly title: string;
-  readonly dock: SerializedDockview;
-  readonly recent: ReadonlyArray<string>;
   readonly at: number;
 }
 

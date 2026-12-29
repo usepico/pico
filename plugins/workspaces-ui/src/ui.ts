@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -11,7 +12,7 @@ import { TitlesApi } from "@usepico/titles/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { UnreadApi } from "@usepico/unread/api";
 import { KeysUi } from "@usepico/keys-ui/api";
-import { Daemon, type DaemonFailed, UiPlugin } from "@usepico/ui/client";
+import { Daemon, type DaemonFailed, Drafts, FirstOpen, UiPlugin } from "@usepico/ui/client";
 import { type Workspace, WorkspacesApi } from "@usepico/workspaces/api";
 import { SessionTree, WorkspacesUi } from "./api.ts";
 import { conversationOf, discardLeft, Members, newSession } from "./new-session.ts";
@@ -156,6 +157,23 @@ const openers = Stream.unwrap(
 
 const starting = newSessionCommand(members);
 
+// The chat begins a draft for its tab, which is discarded again when the window does not lay the preset out.
+const chat = UiPlugin.preset({
+  id: "pico/workspaces-ui/chat",
+  label: "Chat",
+  note: "Sessions and a new chat",
+  sidebar: SessionTree,
+  panels: { panel: "main" },
+  tabs: Effect.gen(function* () {
+    const drafts = yield* Drafts;
+    const open = yield* newSession;
+    const session = yield* open([], (begun) =>
+      Effect.addFinalizer((exit) => (Exit.isSuccess(exit) ? Effect.void : drafts.discard(begun))),
+    );
+    return { main: [conversationOf(session)] };
+  }).pipe(Effect.provide(members)),
+});
+
 export default UiPlugin.define(WorkspacesUi, {
   features: SessionTree.toLayer(Tree).pipe(
     Layer.provide([
@@ -173,7 +191,9 @@ export default UiPlugin.define(WorkspacesUi, {
   ),
   openers,
   commands: [starting],
+  presets: [chat],
   hooks: [
+    FirstOpen.on("extend", () => chat.id),
     KeysUi.hooks.bindings.on("extend", (all) => [
       ...all,
       { key: "Mod+N", command: starting.id, sidebar: SessionTree[Feature.TypeId].name },

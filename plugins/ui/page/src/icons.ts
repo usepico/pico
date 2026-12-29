@@ -4,6 +4,14 @@ const paths = {
   x: ['<path d="M18 6 6 18"/>', '<path d="m6 6 12 12"/>'],
   "chevron-down": ['<path d="m6 9 6 6 6-6"/>'],
   check: ['<path d="M20 6 9 17l-5-5"/>'],
+  "square-pen": [
+    '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>',
+    '<path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/>',
+  ],
+  "rotate-ccw": [
+    '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>',
+    '<path d="M3 3v5h5"/>',
+  ],
 } as const;
 
 export type IconName = keyof typeof paths;

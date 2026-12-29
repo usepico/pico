@@ -225,8 +225,8 @@ catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vit
 [[mutant]]
 id = 'desktop layout: the stored layout is not shown at start'
 file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = 'yield* Option.match(yield* store.load, {'
-replace = 'yield* Option.match(Option.none<Saved>(), {'
+find = 'const stored = yield* store.load;'
+replace = 'const stored = Option.none<Saved>();'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "starts on one Space holding one empty Panel, saves each change, and shows what it saved when it starts again" }
 
 [[mutant]]
@@ -361,7 +361,7 @@ catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vit
 
 [[mutant]]
 id = "desktop layout: a Space's Panel focus order is not saved"
-file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
 find = 'recent: space.recent,'
 replace = 'recent: [],'
 catcher = { test = 'plugins/ui/desktop/src/focus.large.test.ts', harness = 'vitest-large', title = "opens a tab beside its caller, after a quit and relaunch, in the Panel focused most recently before the quit" }
@@ -508,8 +508,8 @@ catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vi
 [[mutant]]
 id = "desktop sidebar: it starts at another width"
 file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar.ts'
-find = 'initialSize: 268'
-replace = 'initialSize: 300'
+find = 'export const sidebarSize = 268;'
+replace = 'export const sidebarSize = 300;'
 catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "is 264 px wide beside the Panels whatever the window's width, drags between 220 and 420 px, gives its room to the Panels while hidden, and comes back after a quit as it was left, shown or hidden" }
 
 [[mutant]]
@@ -545,7 +545,7 @@ id = "desktop sidebar: its content stays while it is hidden"
 file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar.ts'
 find = '  content.hidden = !shown;'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space starts with the sidebar of the Space it was made from, while one with none opens the menu by both" }
 
 [[mutant]]
 id = "desktop sidebar: the Panels do not take its room while it is hidden"
@@ -594,7 +594,7 @@ id = "desktop sidebar: focus is lost when it hides"
 file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = '    if (tookFocus) (button.hidden ? chip : button)?.focus();'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space starts with the sidebar of the Space it was made from, while one with none opens the menu by both" }
 
 [[mutant]]
 id = "desktop sidebar: focus is lost when no plugin offers one any more"
@@ -608,21 +608,21 @@ id = "desktop sidebar: its button does not say whether it shows"
 file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = 'String(has && !space.sidebarHidden)'
 replace = '"false"'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space starts with the sidebar of the Space it was made from, while one with none opens the menu by both" }
 
 [[mutant]]
 id = "desktop sidebar: its button does not say that it opens a menu"
 file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = 'has ? "false" : "menu"'
 replace = '"false"'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space starts with the sidebar of the Space it was made from, while one with none opens the menu by both" }
 
 [[mutant]]
 id = "desktop sidebar: hiding one hides it in every Space"
 file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = '    space.sidebarHidden = hidden;'
 replace = '    for (const each of spaces()) each.sidebarHidden = hidden;'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space starts with the sidebar of the Space it was made from, while one with none opens the menu by both" }
 
 [[mutant]]
 id = "desktop sidebar: its menu does not check the one shown"
@@ -768,8 +768,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "i
 
 [[mutant]]
 id = "desktop tabs: an opener gets the tabs of every Panel"
-file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = '.filter(({ id }) => id === group.id)'
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = '.filter(({ id }) => id === group)'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to an opener for its Panel alone, whose entry stands above the Features for as long as the plugin offers it and opens what it answers in that Panel" }
 
@@ -1559,14 +1559,14 @@ id = "desktop layout: the shell offers no command to toggle the sidebar"
 file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = 'run: Effect.sync(toggle),'
 replace = 'run: Effect.void,'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space starts with the sidebar of the Space it was made from, while one with none opens the menu by both" }
 
 [[mutant]]
 id = "desktop layout: the command to toggle the sidebar has another id"
 file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = 'id: toggleSidebarCommand,'
 replace = 'id: "pico/ui/toggle",'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space starts with the sidebar of the Space it was made from, while one with none opens the menu by both" }
 
 [[mutant]]
 id = "desktop layout: a request does not start from the tab it names"
@@ -1865,6 +1865,525 @@ replace = 'install: () => {},'
 catcher = { test = 'plugins/ui/desktop/src/layout-keys.large.test.ts', harness = 'vitest-large', title = "leave Command+W out of the menu, which is otherwise Electron's own, and close the window from its Shift+Command+W item once, also with a dialog open and the page that waits" }
 
 [[mutant]]
+id = 'desktop presets: the first open saves before the user changed anything'
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = 'if (isPristine(host.spaces())) return true;'
+replace = 'if (isPristine(host.spaces())) return false;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "waits while a plugin is still loading, and ends on the blank page, saved, when the hook names nothing or an id nobody offers once all have loaded" }
+
+[[mutant]]
+id = "desktop presets: the first open's preset goes on after the user opened a tab"
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = 'for (const space of host.spaces()) if (running.get(space.id)?.auto === true) drop(space);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "stops the preset still running for any change the user makes, a new Space, a name or a sidebar, and not only for a tab" }
+
+[[mutant]]
+id = 'desktop presets: a second choice runs the preset again'
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = 'if (held !== undefined) return;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'gives that Space its sidebar, Panels and tabs, makes no other Space, runs the preset once for a double click, and saves the Space as no longer blank' }
+
+[[mutant]]
+id = 'desktop presets: a preset that failed says nothing'
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = 'host.notice.show(`Could not set up ${preset.label}`, "Dismiss", () => {});'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = "leaves the Space blank and tells the person when the preset's effect fails, and lays out a tab whose plugin is off as any such tab" }
+
+[[mutant]]
+id = 'desktop presets: a preset that is laid out leaves its Space blank'
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = '''    space.blank = false;
+    const growths'''
+replace = '    const growths'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "saves a Space made from a preset with no tabs as no longer blank" }
+
+[[mutant]]
+id = 'desktop presets: the + copies no sidebar'
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = 'if (from !== undefined) host.sidebars.copy(from, space);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'gives the Space it makes the sidebar the Space it was made from has, shown or hidden as there' }
+
+[[mutant]]
+id = 'desktop presets: a layout chosen in the chevron goes to the current Space'
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = 'choose: () => choose(addBlank(), preset, from),'
+replace = 'choose: () => choose(host.current() ?? addBlank(), preset, from),'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'opens a menu of Blank and each preset on a click, and makes one new Space with the one chosen' }
+
+[[mutant]]
+id = 'desktop presets: the chevron has no Blank row'
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = '        label: "Blank",'
+replace = '        label: "Blank ",'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'opens a menu of Blank and each preset on a click, and makes one new Space with the one chosen' }
+
+[[mutant]]
+id = 'desktop presets: a plugin that has not finished loading makes the first open blank'
+file = 'plugins/ui/desktop/src/page/layout/presets/first-open.ts'
+find = 'if (stillLoading(plugins)) return { _tag: "Waiting" };'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = 'waits while a plugin is still loading, and ends on the blank page, saved, when the hook names nothing or an id nobody offers once all have loaded' }
+
+[[mutant]]
+id = 'desktop presets: an id nobody offers keeps the first open waiting'
+file = 'plugins/ui/desktop/src/page/layout/presets/first-open.ts'
+find = 'return preset === undefined ? { _tag: "Blank" } : { _tag: "Preset", preset };'
+replace = 'return preset === undefined ? { _tag: "Waiting" } : { _tag: "Preset", preset };'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = 'waits while a plugin is still loading, and ends on the blank page, saved, when the hook names nothing or an id nobody offers once all have loaded' }
+
+[[mutant]]
+id = 'desktop presets: a first open counts a changed name as untouched'
+file = 'plugins/ui/desktop/src/page/layout/presets/first-open.ts'
+find = 'only.title === firstSpace &&'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "stops the preset still running for any change the user makes, a new Space, a name or a sidebar, and not only for a tab" }
+
+[[mutant]]
+id = 'desktop presets: a first open counts a sidebar as untouched'
+file = 'plugins/ui/desktop/src/page/layout/presets/first-open.ts'
+find = 'sidebarOf(only) === undefined &&'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "stops the preset still running for any change the user makes, a new Space, a name or a sidebar, and not only for a tab" }
+
+[[mutant]]
+id = "desktop presets: a Panel's limits are not kept"
+file = 'plugins/ui/desktop/src/page/layout/presets/apply.ts'
+find = 'space.limits[own.id] = limits;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'splits the Panels as the tree says, keeps their limits with the Space, and drops a limit once its row has one Panel left' }
+
+[[mutant]]
+id = 'desktop presets: a Panel left alone in its row keeps its limits'
+file = 'plugins/ui/desktop/src/page/layout/presets/limits.ts'
+find = 'delete limits[alone];'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'splits the Panels as the tree says, keeps their limits with the Space, and drops a limit once its row has one Panel left' }
+
+[[mutant]]
+id = "desktop presets: a closed Panel's limits stay"
+file = 'plugins/ui/desktop/src/page/layout/presets/limits.ts'
+find = 'delete limits[group.id];'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'splits the Panels as the tree says, keeps their limits with the Space, and drops a limit once its row has one Panel left' }
+
+[[mutant]]
+id = "desktop layout: the limits of a Space's Panels are not restored"
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = 'applyLimits(space.api, space.limits);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/presets.large.test.ts', harness = 'vitest-large', title = "keeps its side Panel at 30% of the Panels' width within 320 and 480 px at 1024, 1600 and 2400 px, after a resize and a restart, and stops the sash at those limits" }
+
+[[mutant]]
+id = 'desktop presets: hovering a layout runs it'
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = 'card.addEventListener("pointerenter", show);'
+replace = 'card.addEventListener("pointerenter", () => host.choose(space, preset, picture));'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'draws a picture of two Panels in the proportions of the tree and hovers or focuses it without running the preset, outlining the Panels over the Space' }
+
+[[mutant]]
+id = 'desktop presets: focusing a layout outlines nothing'
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = 'card.addEventListener("focus", show);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'draws a picture of two Panels in the proportions of the tree and hovers or focuses it without running the preset, outlining the Panels over the Space' }
+
+[[mutant]]
+id = 'desktop presets: the page of a blank Space has no name to edit'
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = 'nameField(space),'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = "makes a Space with no tab whose Panel shows the Space's name to edit, each preset with a picture and a label, and the buttons, and one name with the strip" }
+
+[[mutant]]
+id = 'desktop presets: an empty name is kept'
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = '''field.value = space.title;
+      };'''
+replace = '};'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = "makes a Space with no tab whose Panel shows the Space's name to edit, each preset with a picture and a label, and the buttons, and one name with the strip" }
+
+[[mutant]]
+id = 'desktop presets: the name field takes more than 40 characters'
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = 'field.maxLength = 40;'
+replace = 'field.maxLength = 400;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = "makes a Space with no tab whose Panel shows the Space's name to edit, each preset with a picture and a label, and the buttons, and one name with the strip" }
+
+[[mutant]]
+id = 'desktop presets: an empty Panel never points at its sidebar'
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = 'const sidebar = blank || !bare ? undefined : host.sidebarTitle(space);'
+replace = 'const sidebar = undefined;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'points at the sidebar by its title while the Space has no tab at all and its sidebar is shown' }
+
+[[mutant]]
+id = 'desktop presets: an empty Panel without a blank Space shows the layouts'
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = 'const blank = space.blank && panels.length === 1;'
+replace = 'const blank = panels.length === 1;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'shows one line and the buttons, with no title or layouts, and never replaces the tabs of the Space' }
+
+[[mutant]]
+id = 'desktop presets: the picture draws the Panels at the wrong width'
+file = 'plugins/ui/desktop/src/page/layout/presets/picture.ts'
+find = '(value / of) * 100'
+replace = '(value / of) * 50'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'draws a picture of two Panels in the proportions of the tree and hovers or focuses it without running the preset, outlining the Panels over the Space' }
+
+[[mutant]]
+id = 'desktop strip: the chevron opens nothing'
+file = 'plugins/ui/desktop/src/page/layout/strip.ts'
+find = 'more.addEventListener("click", () => actions.more(more));'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'opens a menu of Blank and each preset on a click, and makes one new Space with the one chosen' }
+
+[[mutant]]
+id = 'desktop strip: the chevron has no name'
+file = 'plugins/ui/desktop/src/page/layout/strip.ts'
+find = 'more.setAttribute("aria-label", "New Space from a layout");'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'opens a menu of Blank and each preset on a click, and makes one new Space with the one chosen' }
+
+[[mutant]]
+id = 'desktop rename: a name given on a blank page is not saved'
+file = 'plugins/ui/desktop/src/page/layout/rename.ts'
+find = '''      redraw();
+      changed();
+    },'''
+replace = '''      redraw();
+    },'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = "makes a Space with no tab whose Panel shows the Space's name to edit, each preset with a picture and a label, and the buttons, and one name with the strip" }
+
+[[mutant]]
+id = 'desktop layout: a blank Space is saved as not blank'
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = 'blank: space.blank,'
+replace = 'blank: false,'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'stays blank after a restart, and when it is reopened after it was closed' }
+
+[[mutant]]
+id = 'desktop layout: a blank Space is restored as not blank'
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = 'blank: saved?.blank ?? false,'
+replace = 'blank: false,'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'stays blank after a restart, and when it is reopened after it was closed' }
+
+[[mutant]]
+id = 'desktop layout: a tab opening in a blank Space leaves it blank'
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = '''      space.blank = false;
+      presets.drop(space);'''
+replace = '      presets.drop(space);'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'shows one line and the buttons, with no title or layouts, and never replaces the tabs of the Space' }
+
+[[mutant]]
+id = 'desktop boxes: a Panel may be narrower than its min'
+file = 'plugins/ui/desktop/src/page/layout/presets/boxes.ts'
+find = 'return Math.min(max, Math.max(min, size));'
+replace = 'return Math.min(max, size);'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/boxes.test.ts', title = 'keeps the side Panel at its min in a narrow window, at its share in a middle one and at its max in a wide one' }
+
+[[mutant]]
+id = 'desktop boxes: a Panel may be wider than its max'
+file = 'plugins/ui/desktop/src/page/layout/presets/boxes.ts'
+find = 'return Math.min(max, Math.max(min, size));'
+replace = 'return Math.max(min, size);'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/boxes.test.ts', title = 'keeps the side Panel at its min in a narrow window, at its share in a middle one and at its max in a wide one' }
+
+[[mutant]]
+id = 'desktop boxes: what a limit holds back is lost'
+file = 'plugins/ui/desktop/src/page/layout/presets/boxes.ts'
+find = 'const left = total - sizes.reduce((sum, size) => sum + size, 0);'
+replace = 'const left = 0;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/boxes.test.ts', title = 'gives what a limit holds back to the Panels that still have room' }
+
+[[mutant]]
+id = 'desktop boxes: a share is of the width with the gaps'
+file = 'plugins/ui/desktop/src/page/layout/presets/boxes.ts'
+find = 'const total = Math.max(0, (across ? box.width : box.height) - gap * (children.length - 1));'
+replace = 'const total = Math.max(0, across ? box.width : box.height);'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/boxes.test.ts', title = 'gives a Panel with a share that part of the width without the gaps, and the others the rest' }
+
+[[mutant]]
+id = 'desktop boxes: the Panels with no share get nothing'
+file = 'plugins/ui/desktop/src/page/layout/presets/boxes.ts'
+find = 'const rest = free === 0 ? 0 : Math.max(total - used, 0) / free;'
+replace = 'const rest = 0;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/boxes.test.ts', title = 'splits what the shares leave evenly among the Panels with none' }
+
+[[mutant]]
+id = 'desktop boxes: a column is laid out as a row'
+file = 'plugins/ui/desktop/src/page/layout/presets/boxes.ts'
+find = 'const across = "row" in node;'
+replace = 'const across = true;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/boxes.test.ts', title = 'splits a column by height and nests a row inside a column' }
+
+[[mutant]]
+id = 'desktop menus: a middle click on a Space closes a tab'
+file = 'plugins/ui/desktop/src/page/layout/menus.ts'
+find = 'kind === "tab" ? menus.closeTab(id) : window.closeSpace(id)'
+replace = 'kind === "tab" ? menus.closeTab(id) : menus.closeTab(id)'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = 'close a tab or a Space by a middle click on the x of either' }
+
+[[mutant]]
+id = "desktop menus: a Space's menu opens a tab's"
+file = 'plugins/ui/desktop/src/page/layout/menus.ts'
+find = 'kind === "tab" ? menus.tab(id, at) : menus.space(id, at)'
+replace = 'menus.tab(id, at)'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "keeps what was typed and the rename itself while a change builds the strip again, and renames from the Space's menu" }
+
+[[mutant]]
+id = 'desktop plugin lists: the openers do not reach the empty Panels'
+file = 'plugins/ui/desktop/src/page/layout/plugin-lists.ts'
+find = 'presets.offerOpeners(offer.openers);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.test.ts', title = "start what the plugins' openers make in that Panel, with an icon drawn in the color of the button" }
+
+[[mutant]]
+id = 'desktop plugin lists: the presets do not reach the blank page'
+file = 'plugins/ui/desktop/src/page/layout/plugin-lists.ts'
+find = 'presets.offer(plugins);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = "makes a Space with no tab whose Panel shows the Space's name to edit, each preset with a picture and a label, and the buttons, and one name with the strip" }
+
+[[mutant]]
+id = 'desktop plugin lists: the first open never settles'
+file = 'plugins/ui/desktop/src/page/layout/plugin-lists.ts'
+find = 'presets.resolve(plugins),'
+replace = 'Effect.void,'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = 'lays out the preset the hook names once its plugin has loaded, saves nothing before, and shows no tab or sidebar of its own beforehand' }
+
+[[mutant]]
+id = 'desktop presets: a layout grows for a person who asks for less motion'
+file = 'plugins/ui/desktop/src/page/layout/presets/grow.ts'
+find = 'matchMedia("(prefers-reduced-motion: reduce)").matches'
+replace = 'false'
+catcher = { test = 'plugins/ui/desktop/src/presets.large.test.ts', harness = 'vitest-large', title = 'grows the picture of a chosen layout into its sidebar and Panels over about half a second, and not at all for a person who asks for less motion' }
+
+[[mutant]]
+id = 'desktop presets: a chosen layout does not grow'
+file = 'plugins/ui/desktop/src/page/layout/presets/grow.ts'
+find = 'if (growths.length === 0 ||'
+replace = 'if (true ||'
+catcher = { test = 'plugins/ui/desktop/src/presets.large.test.ts', harness = 'vitest-large', title = 'grows the picture of a chosen layout into its sidebar and Panels over about half a second, and not at all for a person who asks for less motion' }
+
+[[mutant]]
+id = 'desktop sidebar: a layout with no sidebar leaves the Space its own'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
+find = 'if (tab === null) setHidden(space, true);'
+replace = 'if (tab === null) return;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.test.ts', title = 'hide the sidebar of a Space for a layout with none, and keep its sidebar for one with a sidebar' }
+
+[[mutant]]
+id = 'desktop sidebar: a Space made from another shows its sidebar though that hid it'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
+find = 'to.sidebarHidden = from.sidebarHidden;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'gives the Space it makes the sidebar the Space it was made from has, shown or hidden as there' }
+
+[[mutant]]
+id = 'desktop sidebar: an empty Panel points at a sidebar that is hidden'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
+find = 'canShow(space) && !space.sidebarHidden ? sidebarOf(space)?.title : undefined'
+replace = 'canShow(space) ? sidebarOf(space)?.title : undefined'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'points at the sidebar by its title while the Space has no tab at all and its sidebar is shown' }
+
+[[mutant]]
+id = 'desktop layout store: a layout with no blank flag cannot be read'
+file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
+find = 'blank: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),'
+replace = 'blank: Schema.Boolean,'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = 'starts from the layout a start before presets saved, with no preset run and no blank page' }
+
+[[mutant]]
+id = 'desktop layout store: a layout with no limits cannot be read'
+file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
+find = 'Schema.withDecodingDefaultKey(Effect.succeed({})),'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = 'starts from the layout a start before presets saved, with no preset run and no blank page' }
+
+[[mutant]]
+id = 'desktop shell: the blank page shows at once while the first open waits'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '.pico-empty[data-pending] { animation: 0s linear 1s backwards pico-late; }'
+replace = '.pico-empty[data-pending] { animation: 0s linear 0s backwards pico-late; }'
+catcher = { test = 'plugins/ui/desktop/src/first-open.large.test.ts', harness = 'vitest-large', title = "is usable at once while pico is away, shows the first open's chat once pico answers when nothing was touched, and does not add it to what the user opened first" }
+
+[[mutant]]
+id = 'page icons: the reopen button has no icon'
+file = 'plugins/ui/page/src/icons.ts'
+find = '"rotate-ccw": ['
+replace = '"rotate-cw": ['
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'shows one line and the buttons, with no title or layouts, and never replaces the tabs of the Space' }
+
+[[mutant]]
+id = 'page icons: the new session button has no icon'
+file = 'plugins/ui/page/src/icons.ts'
+find = '"square-pen": ['
+replace = '"square-pencil": ['
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.test.ts', title = "start what the plugins' openers make in that Panel, with an icon drawn in the color of the button" }
+
+[[mutant]]
+id = 'page plugin source: a listed code is no code'
+file = 'plugins/ui/page/src/service/plugin-source.ts'
+find = 'listed._tag === "Code"'
+replace = 'listed._tag !== "Code"'
+catcher = { test = 'plugins/ui/page/src/service/plugins-loading.test.ts', title = 'loads all listed plugins at once' }
+
+[[mutant]]
+id = 'ui preset: a preset made with the helper has no label'
+file = 'plugins/ui/src/presets/preset.ts'
+find = '): Preset & { readonly id: Id } => made;'
+replace = '): Preset & { readonly id: Id } => ({ ...made, label: "" });'
+catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = "a preset of a loaded plugin gives its label, its sidebar as the tab it opens with no props and its Panels, runs its tabs once in the caller's scope, and fails with PresetFailed after a warning that names the plugin" }
+
+[[mutant]]
+id = "desktop presets: an opener pressed on the blank page leaves the first open waiting"
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = '''    endFirstOpen();
+    return host.run('''
+replace = '    return host.run('
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "ends at the press of an opener, so a preset that finishes before the opener does adds nothing beside its tab" }
+
+[[mutant]]
+id = "desktop presets: a chosen preset leaves the first open waiting"
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = 'if (!auto) endFirstOpen();'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "ends at the choice of a preset that fails, so the next list does not run the hook's preset over it" }
+
+[[mutant]]
+id = "desktop presets: a first open whose preset fails stays waiting"
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = 'if (auto) endFirstOpen();'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "ends on the blank page, saved, when the first open's own preset fails" }
+
+[[mutant]]
+id = "desktop presets: the hook's preset is not listed first"
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = '''    ...presets.filter(({ id }) => id === named),
+    ...presets.filter(({ id }) => id !== named),'''
+replace = '    ...presets,'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = "lists the preset the first-open hook names first, on the page and in the menu, and the rest in the order of the plugins" }
+
+[[mutant]]
+id = "desktop shares: a Panel's share is not set again after a resize"
+file = 'plugins/ui/desktop/src/page/layout/presets/shares.ts'
+find = '''      settleShares(space);
+    } finally'''
+replace = '    } finally'
+catcher = { test = 'plugins/ui/desktop/src/presets-share.large.test.ts', harness = 'vitest-large', title = "is 30% of the row within 320 and 480 px at every width with no tab, whatever width it was made at, after resizes both ways and after a restart at another width" }
+
+[[mutant]]
+id = "desktop shares: a sash the user drags leaves the share as it was"
+file = 'plugins/ui/desktop/src/page/layout/presets/shares.ts'
+find = '      space.limits[was.id] = {'
+replace = '      void {'
+catcher = { test = 'plugins/ui/desktop/src/presets-share.large.test.ts', harness = 'vitest-large', title = "takes the ratio the user drags a sash to as its share, for later resizes and after a restart" }
+
+[[mutant]]
+id = "desktop shares: a column's height share is not set again"
+file = 'plugins/ui/desktop/src/page/layout/presets/shares.ts'
+find = '''across
+        ? clamp(share * total, own.minimumWidth, own.maximumWidth)
+        : clamp(share * total, own.minimumHeight, own.maximumHeight),'''
+replace = '''across
+        ? clamp(share * total, own.minimumWidth, own.maximumWidth)
+        : own.maximumHeight ?? 0,'''
+catcher = { test = 'plugins/ui/desktop/src/presets-share.large.test.ts', harness = 'vitest-large', title = "is 30% of the column's height up to 240 px at every height with no tab, after resizes both ways and after a restart at another height" }
+
+[[mutant]]
+id = 'desktop presets: a user plugin that loads late does not change the first open'
+file = 'plugins/ui/desktop/src/page/layout/presets/first-open.ts'
+find = 'if (stillLoading(plugins)) return { _tag: "Waiting" };'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/first-open.large.test.ts', harness = 'vitest-large', title = "waits for a user plugin's first-open handler that loads after the Chat preset has, and starts from what it names" }
+
+[[mutant]]
+id = "desktop presets: the user's action that ends the first open does not save"
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = '''    stopFirstOpen();
+    host.changed();'''
+replace = '    stopFirstOpen();'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "ends at the choice of a preset that fails, so the next list does not run the hook's preset over it" }
+
+[[mutant]]
+id = "desktop presets: typing in the name field does not end the first open"
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = '      field.addEventListener("input", host.touched);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "ends at the first input in the Space's name field, saves, keeps the text and the focus, and does not lay the preset out over it" }
+
+[[mutant]]
+id = "desktop presets: a rename that begins does not end the first open"
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = '      started: () => presets.touched(),'
+replace = '      started: () => {},'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "ends when the strip's rename field opens, saves, and does not lay the preset out over it" }
+
+[[mutant]]
+id = "desktop presets: a page drawn again loses the text typed in the name field"
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = '        field.value = typed.text;'
+replace = '        field.value = space.title;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "keeps the text typed in the Space's name field when the list of plugins changes what the page offers" }
+
+[[mutant]]
+id = "desktop presets: the pictures are not drawn again after a change of size"
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = '        if (now !== sized) {'
+replace = '        if (false as boolean) {'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = "draws the pictures again after the Space changes size, as the proportions the Panels have there, and keeps the typed name and its focus" }
+
+[[mutant]]
+id = "desktop shares: the end of a sash drag stays listened for"
+file = 'plugins/ui/desktop/src/page/layout/presets/shares.ts'
+find = '''    document.removeEventListener("pointerup", released);
+    document.removeEventListener("pointercancel", released);
+    if (!dragging) return;'''
+replace = '    if (!dragging) return;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = "listens for the end of a sash drag only while one is under way" }
+
+[[mutant]]
+id = "desktop presets: a row of the chevron menu is not measured at the click"
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = '''          press: () => {
+            from = rectsOf(picture);
+          },'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/presets.large.test.ts', harness = 'vitest-large', title = "grows the picture of a chosen layout into its sidebar and Panels over about half a second, and not at all for a person who asks for less motion" }
+
+[[mutant]]
+id = "desktop presets: a layout button chooses the preset it was drawn from, not the one the plugin has now"
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = 'host.choose(space, latest(),'
+replace = 'host.choose(space, preset,'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.test.ts', title = "choose the preset as it is now, after a plugin update that changed only the tabs it lays out" }
+
+[[mutant]]
+id = "desktop presets: the picture of a layout stays when only its Panels changed"
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = '''          sidebar !== null,
+          panels,
+        ]),'''
+replace = '''          sidebar !== null,
+        ]),'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.test.ts', title = "draw and choose the layout of a preset as it is now, after a plugin update that kept its id, label and note" }
+
+[[mutant]]
+id = "desktop presets: the outline of a hovered layout stays when the Space changes size"
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = '''          sized = now;
+          hideOutline();'''
+replace = '          sized = now;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.test.ts', title = "takes the outline of a hovered layout away when the Space changes size" }
+
+[[mutant]]
 id = "desktop focus: a tab opened with focus asked is focused as one a click opened"
 file = 'plugins/ui/desktop/src/page/layout/opening.ts'
 find = 'run(pull ? focusShown(content, title, true) : focusOpened(content));'
@@ -1912,3 +2431,17 @@ file = 'plugins/ui/desktop/src/page/layout/focus.ts'
 find = 'withNobody(active) && (ours === null || inField)'
 replace = 'withNobody(active)'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "leave the focus on the page where a person puts it after the title of a tab with no field has it" }
+
+[[mutant]]
+id = "desktop presets: the button of an opener starts the opener it was drawn with"
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = 'host.openers().find((each) => each.label === label)'
+replace = 'openers.find((each) => each.label === label)'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.test.ts', title = "start what the latest opener list of a plugin makes, when it emits the same label again with another tab" }
+
+[[mutant]]
+id = "desktop presets: a layout the person chose does not give its first tab the focus"
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = 'if (!auto && id !== undefined) host.focusTab(id);'
+replace = 'if (auto && id !== undefined) host.focusTab(id);'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = "puts the focus in the field of the tab the person's choice opened, and in none for a choice that opens no tab" }

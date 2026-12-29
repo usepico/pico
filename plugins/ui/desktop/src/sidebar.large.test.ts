@@ -264,7 +264,8 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         }
 
         yield* newSpace(window);
-        yield* pickSidebar(window, list);
+        // A new Space starts with the sidebar of the one it was made from.
+        yield* promise(() => todoList(sidebar(window)).waitFor());
         yield* promise(() => sidebar(window).getByRole("textbox", { name: "New todo" }).click());
         expect(yield* promise(() => panel(window, 0).getAttribute("class"))).toContain(
           "dv-active-group",

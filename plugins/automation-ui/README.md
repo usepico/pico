@@ -2,7 +2,7 @@
 
 Shows in the desktop window and on the phone the automations pico has, what each one did, and what one execution does, live, and starts and stops executions.
 
-Owns: the Features `pico/automation-ui/automations`, a sidebar and a tab that lists the automations by plugin, `pico/automation-ui/automation` with props `{ automation }` and an optional `handover` that only its own Start again sets, and `pico/automation-ui/execution` with props `{ execution }`.
+Owns: the Features `pico/automation-ui/automations`, a sidebar and a tab that lists the automations by plugin, `pico/automation-ui/automation` with props `{ automation }` and an optional `handover` that only its own Start again sets, and `pico/automation-ui/execution` with props `{ execution }`, and the preset `pico/automation-ui/automations`, the Automations sidebar with an empty Panel.
 
 Rules for other plugins:
 

@@ -20,6 +20,18 @@ const Dock = Schema.declare(
     Predicate.isObject(u.panels),
 );
 
+// What a Panel's row or column keeps it within, and the part of that row's width or column's height it
+// asks for, which dockview does not save with its layout.
+export const Limits = Schema.Struct({
+  widthShare: Schema.optionalKey(Schema.Finite),
+  heightShare: Schema.optionalKey(Schema.Finite),
+  minimumWidth: Schema.optionalKey(Schema.Finite),
+  maximumWidth: Schema.optionalKey(Schema.Finite),
+  minimumHeight: Schema.optionalKey(Schema.Finite),
+  maximumHeight: Schema.optionalKey(Schema.Finite),
+});
+export type Limits = typeof Limits.Type;
+
 export const Saved = Schema.Struct({
   current: Schema.String,
   spaces: Schema.NonEmptyArray(
@@ -28,6 +40,11 @@ export const Saved = Schema.Struct({
       title: Schema.String,
       dock: Dock,
       recent: Schema.Array(Schema.String),
+      // A Space made blank, which shows the layouts to start from until something opens in it.
+      blank: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+      limits: Schema.Record(Schema.String, Limits).pipe(
+        Schema.withDecodingDefaultKey(Effect.succeed({})),
+      ),
     }),
   ),
 }).check(Schema.makeFilter(({ current, spaces }) => spaces.some((space) => space.id === current)));

@@ -24,7 +24,7 @@ import {
   spaces,
   statusOf,
 } from "../test/layout-window.ts";
-import { newPage, pressNew, sessionsOf } from "../test/new-session.ts";
+import { newPage, pressNew, sessionsOf, treeShown } from "../test/new-session.ts";
 import { changeUi, FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
 import { panel, written } from "../test/user-plugins.ts";
 
@@ -83,7 +83,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* openFromMenu(window, 0, "me/clock/panel");
         yield* shows(yield* shownIn(window, 0), "first text");
         yield* newSpace(window);
-        yield* pickSidebar(window, "Sessions");
+        // A new Space starts with the sidebar of the one it was made from.
+        yield* treeShown(window);
         yield* pressNew(window);
         yield* promise(() => newPage(window).field.fill("a new one, half do"));
         yield* attach(window, "shelf.png", yield* drawn(quarters(640, 400)));

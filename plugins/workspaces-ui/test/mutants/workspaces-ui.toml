@@ -1062,3 +1062,39 @@ file = 'plugins/workspaces-ui/src/ui.ts'
 find = 'Stream.drain(Members.changes({}))'
 replace = 'Stream.empty'
 catcher = { test = 'plugins/workspaces-ui/src/new-session-command.test.ts', title = "starts in a workspace that was opened while the window was already open" }
+
+[[mutant]]
+id = 'workspaces-ui chat: a stopped preset leaves its draft'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = 'Effect.addFinalizer((exit) => (Exit.isSuccess(exit) ? Effect.void : drafts.discard(begun))),'
+replace = 'Effect.addFinalizer(() => Effect.void),'
+catcher = { test = 'plugins/workspaces-ui/src/chat-preset.test.ts', title = 'discards the draft when the window stops the preset after it began it' }
+
+[[mutant]]
+id = 'workspaces-ui chat: a new draft is not told to the caller'
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'Effect.andThen(drafts.begin(session, found?.workspace.id ?? null), began(session)),'
+replace = 'drafts.begin(session, found?.workspace.id ?? null),'
+catcher = { test = 'plugins/workspaces-ui/src/chat-preset.test.ts', title = 'discards the draft when the window stops the preset after it began it' }
+
+[[mutant]]
+id = 'workspaces-ui chat: the first open starts from no preset'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = 'FirstOpen.on("extend", () => chat.id),'
+replace = 'FirstOpen.on("extend", () => null),'
+catcher = { test = 'plugins/workspaces-ui/src/chat-preset.test.ts', title = 'is named under its plugin, shows the Sessions sidebar and one Panel, and is what a first open starts from' }
+
+[[mutant]]
+id = 'workspaces-ui chat: the preset answers no tab'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = 'return { main: [conversationOf(session)] };'
+replace = 'return { main: [] };'
+catcher = { test = 'plugins/workspaces-ui/src/chat-preset.test.ts', title = 'begins one draft in the first workspace for the tab it answers, and keeps it once the window has laid the tab out' }
+
+[[mutant]]
+id = 'workspaces-ui chat: the preset has no sidebar'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '''  sidebar: SessionTree,
+  panels: { panel: "main" },'''
+replace = '  panels: { panel: "main" },'
+catcher = { test = 'plugins/ui/desktop/src/first-open.large.test.ts', harness = 'vitest-large', title = 'shows Space 1 with the Sessions sidebar and one new chat with no click and no workspace, again after a quit with no second chat, and an empty Panel again once its tabs were closed' }

@@ -23,6 +23,8 @@ const saved: Saved = {
         panels: {},
       },
       recent: [],
+      blank: false,
+      limits: {},
     },
   ],
 };

@@ -15,10 +15,15 @@ export type Row =
   | {
       readonly _tag: "Item";
       readonly label: string;
+      // A line below the label, and a picture before it, which a layout's row gives.
+      readonly note?: string;
+      readonly picture?: HTMLElement;
       // Given for one of several choices, and true for the one in use.
       readonly checked?: boolean;
       // Stays in the menu, dimmed: choosing it does nothing and leaves the menu open.
       readonly disabled?: boolean;
+      // Runs at the click while the menu is still shown, so a row can measure what it draws before choose.
+      readonly press?: () => void;
       readonly choose: () => void;
     }
   | { readonly _tag: "Separator" }
@@ -30,7 +35,7 @@ export type Row =
 
 // The Features of a plugin's tabs or sidebars whose props decode from none, each as the tab that
 // Layout.open opens with those props.
-const offered = (features: ReadonlyArray<OfferedFeature>): ReadonlyArray<Tab> =>
+export const offeredTabs = (features: ReadonlyArray<OfferedFeature>): ReadonlyArray<Tab> =>
   features.flatMap((feature) =>
     Option.match(
       Option.flatMap(
@@ -45,7 +50,7 @@ const offered = (features: ReadonlyArray<OfferedFeature>): ReadonlyArray<Tab> =>
   );
 
 export const sidebarsOf = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Tab> =>
-  plugins.flatMap((plugin) => (plugin._tag === "Loaded" ? offered(plugin.sidebars) : []));
+  plugins.flatMap((plugin) => (plugin._tag === "Loaded" ? offeredTabs(plugin.sidebars) : []));
 
 // What the + menu offers: the plugins, and their openers in plugin list order.
 interface Offer {
@@ -82,7 +87,7 @@ export const offersOf = <E, R>(lists: Stream.Stream<ReadonlyArray<Plugin>, E, R>
 
 // What the window says about the Features it chose, then each opener, then each Feature a plugin offers
 // as a tab, in plugin list order, and why a plugin whose ui module did not load offers none.
-const tabRows = (
+export const tabRows = (
   { plugins, openers }: Offer,
   choose: (open: UiPlugin.Opener["open"]) => void,
 ): ReadonlyArray<Row> => {
@@ -95,9 +100,14 @@ const tabRows = (
     ...openers.map(item),
     ...plugins.flatMap((plugin): ReadonlyArray<Row> =>
       plugin._tag === "Broken"
-        ? [{ _tag: "Note", tone: "problem", text: plugin.problem }]
-        : offered(plugin.tabs).map((tab) =>
-            item({ label: nameOf(plugins, tab.feature), open: () => Effect.succeed(tab) }),
+        ? plugin.loading === "brief"
+          ? []
+          : [{ _tag: "Note", tone: "problem", text: plugin.problem }]
+        : offeredTabs(plugin.tabs).map((tab) =>
+            item({
+              label: nameOf(plugins, tab.feature),
+              open: () => Effect.succeed(tab),
+            }),
           ),
     ),
   ];
@@ -172,13 +182,21 @@ export const makeMenu = (parent: HTMLElement) => {
         return line;
       }
       case "Item": {
-        const item = element("button", "pico-menu-item", row.label);
+        const item = element("button", "pico-menu-item");
+        if (row.picture === undefined) item.textContent = row.label;
+        else {
+          const text = element("span", "pico-menu-text");
+          text.append(element("span", "pico-menu-label", row.label));
+          if (row.note !== undefined) text.append(element("span", "pico-menu-note", row.note));
+          item.append(row.picture, text);
+        }
         item.setAttribute("role", row.checked === undefined ? "menuitem" : "menuitemradio");
         if (row.checked !== undefined) item.setAttribute("aria-checked", String(row.checked));
         if (row.checked === true) item.append(icon("check"));
         if (row.disabled === true) item.setAttribute("aria-disabled", "true");
         item.addEventListener("click", () => {
           if (row.disabled === true) return;
+          row.press?.();
           menu.hidePopover();
           row.choose();
         });

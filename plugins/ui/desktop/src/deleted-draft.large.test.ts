@@ -19,6 +19,7 @@ import {
   showSidebarTree,
   started,
   tabTitles,
+  treeShown,
   twoWorkspaces,
   typeMessage,
   unsentLines,
@@ -240,7 +241,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* typeMessage(window, "hello");
         yield* settled(rowsOf(window), ([, site]) => site?.[1] === "hello Draft");
         yield* newSpace(window);
-        yield* showSidebarTree(window);
+        // A new Space starts with the sidebar of the one it was made from.
+        yield* treeShown(window);
         yield* openDraft(window, "hello");
         const conversation = window.page.locator('section[aria-label^="Session "]:visible');
         const draft = window.page.locator('section[aria-label="New session"]:visible');

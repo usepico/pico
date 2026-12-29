@@ -41,6 +41,13 @@ export { ShellCommands, ShellCommandsLive } from "./contributions/shell-commands
 export { OpenRequests, OpenRequestsLive } from "./contributions/open-requests.ts";
 export { type Plugin, Plugins } from "./plugins.ts";
 export {
+  firstOpenIn,
+  PresetFailed,
+  presetsOf,
+  type ReadyPreset,
+  stillLoading,
+} from "./contributions/presets.ts";
+export {
   type ImportEntry,
   importBeside,
   type Listed,

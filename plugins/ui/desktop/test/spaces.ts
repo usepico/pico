@@ -14,7 +14,7 @@ import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as Html from "effect/ui/html/Html";
 import * as TodoUi from "@acme/todo/ui";
-import { Daemon, type Drafts, type ShownTabs, UiPlugin } from "@usepico/ui/client";
+import { Daemon, type Drafts, type ShownTabs, type UiHook, UiPlugin } from "@usepico/ui/client";
 import { memoryDrafts, noEntries, memoryTabs } from "@usepico/ui/testing";
 import { LayoutStore } from "@usepico/ui-desktop/front-end";
 import { showLayout } from "@usepico/ui-desktop/layout";
@@ -23,6 +23,7 @@ import {
   type OpenRequest,
   type Plugin,
   Plugins,
+  type ReadyPreset,
   ShellCommands,
   shownTabs,
 } from "@usepico/ui-page/front-end";
@@ -63,6 +64,7 @@ const todo = Effect.map(
     marks: [],
     hooks: [],
     commands: [],
+    presets: [],
     bar: [],
     stylesheet: "",
     hold: Effect.succeed(true),
@@ -110,6 +112,7 @@ const greeting = Effect.map(Layer.build(Greeting.toLayer(Hello)), (context): Plu
   marks: [],
   hooks: [],
   commands: [],
+  presets: [],
   bar: [],
   stylesheet: "",
   hold: Effect.succeed(true),
@@ -172,6 +175,29 @@ export const showWith = (
       close: Scope.close(scope, Exit.void),
     };
   });
+
+// A preset the first plugin of a list offers, by its id under acme/todo, with no sidebar, one Panel and no tabs.
+export const aPreset = (id: string, own: Partial<ReadyPreset> = {}): ReadyPreset => ({
+  plugin: "acme/todo",
+  id: `acme/todo/${id}`,
+  label: id,
+  note: undefined,
+  sidebar: null,
+  panels: { panel: "main" },
+  tabs: Effect.succeed({}),
+  ...own,
+});
+
+// The plugins with these presets and hook handlers added to the first one.
+export const offering = (
+  presets: ReadonlyArray<ReadyPreset>,
+  hooks: ReadonlyArray<UiHook.Handler> = [],
+  plugins: ReadonlyArray<Plugin>,
+  openers: Stream.Stream<ReadonlyArray<UiPlugin.Opener>> = Stream.empty,
+): ReadonlyArray<Plugin> =>
+  plugins.map((plugin, at) =>
+    at === 0 && plugin._tag === "Loaded" ? { ...plugin, presets, hooks, openers } : plugin,
+  );
 
 export const show = showWith((plugins) => Stream.make(plugins));
 

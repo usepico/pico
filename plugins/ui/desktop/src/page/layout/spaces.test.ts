@@ -340,12 +340,13 @@ describe("a Space's sidebar", () => {
   );
 
   it.effect(
-    "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu",
+    "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space starts with the sidebar of the Space it was made from, while one with none opens the menu by both",
     () =>
       Effect.gen(function* () {
         const { container, run } = yield* show;
         const toggle = toggleIn(container);
         yield* settled(() => !toggle.hidden);
+        expect(toggle.getAttribute("aria-haspopup")).toBe("menu");
         expect(run(toggling)).toBe(true);
         expect(entriesIn(container)).toStrictEqual([todoList, hello]);
         pick(container, hello);
@@ -360,11 +361,8 @@ describe("a Space's sidebar", () => {
         expect(sidebarIn(container)?.[0]).toBe(hello);
 
         container.querySelector<HTMLElement>('[aria-label="New Space"]')?.click();
-        expect(sidebarIn(container)).toBeNull();
-        expect(toggle.getAttribute("aria-haspopup")).toBe("menu");
-        run(toggling);
-        expect(entriesIn(container)).toStrictEqual([todoList, hello]);
-        pick(container, todoList);
+        expect(sidebarIn(container)?.[0]).toBe(hello);
+        expect(toggle.getAttribute("aria-haspopup")).toBe("false");
         run(toggling);
         expect(sidebarIn(container)).toBeNull();
         container.querySelector<HTMLElement>(".pico-space-title")?.click();

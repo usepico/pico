@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -8,6 +9,7 @@ import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as Html from "effect/ui/html/Html";
 import type { Plugin } from "@usepico/ui-page/front-end";
+import { tabRows } from "@usepico/ui-page/menu";
 import { planRoot } from "@usepico/ui-page/roots";
 import { picoHome, startServer } from "@usepico/ui-page/testing";
 import {
@@ -140,6 +142,45 @@ describe("the plugins the window runs", () => {
   );
 
   it.effect(
+    "lists a plugin that replaces an old one as loading, without a note to tell, until its code answers",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        const served = bundles([textA, textB]);
+        const gate = yield* Deferred.make<void>();
+        const source = listing((text) =>
+          text === textB
+            ? Effect.andThen(Deferred.await(gate), served.importBundle(text))
+            : served.importBundle(text),
+        );
+        source.set([todo(textA)]);
+        const first = yield* startServer(home, serverDir, []);
+        const { until, reconnect } = yield* pluginsWith(
+          serverDir,
+          yield* deviceStore,
+          source.layer,
+        );
+        yield* until(loaded("acme/todo", sha256Of(textA)));
+
+        yield* first.stop;
+        source.set([todo(textB)]);
+        yield* reconnect(startServer(home, serverDir, []));
+        const between = yield* until((plugins) =>
+          plugins.every((plugin) => plugin._tag !== "Loaded"),
+        );
+        expect(between).toMatchObject([{ _tag: "Broken", plugin: "acme/todo", loading: "brief" }]);
+        const rows = tabRows({ plugins: between, openers: [] }, () => {});
+        expect(rows.filter((row) => row._tag === "Note" && row.tone === "problem")).toStrictEqual(
+          [],
+        );
+
+        yield* Deferred.succeed(gate, undefined);
+        yield* until(loaded("acme/todo", sha256Of(textB)));
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.effect(
     "keeps the layer of a plugin that left the list open while a root holds it, lets no new root hold it, and builds its replacement only after it closed",
     () =>
       Effect.gen(function* () {
@@ -164,7 +205,7 @@ describe("the plugins the window runs", () => {
         yield* first.stop;
         source.set([todo(textB)]);
         yield* reconnect(startServer(home, serverDir, []));
-        yield* until((plugins) => plugins.length === 0);
+        yield* until((plugins) => plugins.every((plugin) => plugin._tag !== "Loaded"));
         expect(yield* Effect.scoped(old.hold)).toBe(false);
         yield* settled(() => served.events.length > 1);
         expect(served.events).toStrictEqual(["build A"]);
@@ -383,10 +424,16 @@ describe("the plugins the window runs", () => {
             props: Schema.Struct({}),
             model: Schema.Struct({}),
             message: Schema.Never,
-          }).make({ init: () => ({}), update: ($) => $.model, view: (h) => h.p("hello") }),
+          }).make({
+            init: () => ({}),
+            update: ($) => $.model,
+            view: (h) => h.p("hello"),
+          }),
         );
         const { home, serverDir } = yield* picoHome;
-        const served = bundles([], { [notesText]: uiModule("acme/notes", hello) });
+        const served = bundles([], {
+          [notesText]: uiModule("acme/notes", hello),
+        });
         yield* startServer(home, serverDir, []);
         const source = listing(served.importBundle);
         source.set([notes]);

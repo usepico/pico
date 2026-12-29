@@ -127,5 +127,5 @@ export const makeOpening = ({
       ),
     );
 
-  return { moveTab, open, dropClosedTabs };
+  return { moveTab, open, dropClosedTabs, focusTab };
 };

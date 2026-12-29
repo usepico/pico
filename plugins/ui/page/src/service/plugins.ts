@@ -31,10 +31,12 @@ import type { OwnMark, OwnTitle } from "../titles.ts";
 import { Connection } from "./connection.ts";
 import { leaseOn } from "./lease.ts";
 import { readyCommands } from "./contributions/commands.ts";
+import { stylesheetOf, uiPluginOf } from "./contributions/module.ts";
+import { readyPresets, type ReadyPreset } from "./contributions/presets.ts";
 import { loadedFrom } from "./contributions/loaded.ts";
 import { OpenRequests } from "./contributions/open-requests.ts";
 import { ShellCommands } from "./contributions/shell-commands.ts";
-import { type Listed, type PluginCode, PluginSource } from "./plugin-source.ts";
+import { isCode, keyOf, type Listed, type PluginCode, PluginSource } from "./plugin-source.ts";
 
 // What the window reads of a Feature a plugin lists in its tabs or sidebars. Feature.Any takes no
 // Feature whose props are required.
@@ -55,18 +57,21 @@ export type Plugin =
       readonly marks: ReadonlyArray<OwnMark>;
       readonly hooks: ReadonlyArray<UiHook.Handler>;
       readonly commands: ReadonlyArray<UiPlugin.Ready>;
+      readonly presets: ReadonlyArray<ReadyPreset>;
       readonly bar: ReadonlyArray<OfferedFeature>;
       readonly stylesheet: string;
       // Keeps the plugin's layer open until the caller's scope closes; false once the plugin has
       // left the list, when its layer is closing.
       readonly hold: Effect.Effect<boolean, never, Scope.Scope>;
     }
-  | { readonly _tag: "Broken"; readonly plugin: string; readonly problem: string };
-
-const keyOf = ({ plugin, id }: { readonly plugin: string; readonly id: string }) =>
-  `${plugin} ${id}`;
-
-const isCode = (listed: Listed): listed is PluginCode => listed._tag === "Code";
+  // loading is "brief" while the code of a plugin that was just replaced loads, "slow" once that took
+  // over half a second, and false once the plugin has failed for good. Only "slow" is worth telling.
+  | {
+      readonly _tag: "Broken";
+      readonly plugin: string;
+      readonly problem: string;
+      readonly loading: false | "brief" | "slow";
+    };
 
 // Each load of a plugin gets a query cache of its own: a cache keeps the first definition of each
 // query name, so changed code in a shared one would get the old code's answers and schemas.
@@ -83,22 +88,6 @@ const queriesOf = ({ plugin, id }: PluginCode, store: KeyValueStore.KeyValueStor
       }).pipe(Layer.provide(Layer.succeed(KeyValueStore.KeyValueStore, store))),
     ),
   );
-
-// The build of a ./ui exports the CSS of its CSS Modules under this name.
-const stylesheetOf = (exports: unknown) =>
-  Predicate.hasProperty(exports, "pico/ui/stylesheet") &&
-  typeof exports["pico/ui/stylesheet"] === "string"
-    ? exports["pico/ui/stylesheet"]
-    : "";
-
-const uiPluginOf = (plugin: string, exports: unknown): UiPlugin.Defined | string => {
-  const defined = Predicate.hasProperty(exports, "default") ? exports.default : undefined;
-  if (!UiPlugin.isDefined(defined))
-    return `the ui module of ${plugin} does not provide a default export made by UiPlugin.define`;
-  if (defined.api.name !== plugin)
-    return `the ui module of ${plugin} declares its plugin as ${defined.api.name}, but ${plugin} registered it`;
-  return defined;
-};
 
 type Loaded = Extract<Plugin, { readonly _tag: "Loaded" }>;
 
@@ -217,6 +206,7 @@ export class Plugins extends Context.Service<
               marks,
               hooks: ui.hooks,
               commands: readyCommands(plugin, ui, lease.hold, own, yield* OpenRequests),
+              presets: readyPresets(plugin, ui, lease.hold, own),
               bar: ui.bar,
               stylesheet: stylesheetOf(exports),
               hold: lease.hold,
@@ -232,7 +222,12 @@ export class Plugins extends Context.Service<
             return yield* build({ code, exports, ui, scope });
           }).pipe(
             Effect.catch((problem) =>
-              Effect.succeed<Plugin>({ _tag: "Broken", plugin: code.plugin, problem }),
+              Effect.succeed<Plugin>({
+                _tag: "Broken",
+                plugin: code.plugin,
+                problem,
+                loading: false,
+              }),
             ),
           );
 
@@ -272,20 +267,21 @@ export class Plugins extends Context.Service<
                 );
               }),
             );
-            if (leaving.length > 0) yield* SubscriptionRef.set(state, kept);
-            const publish = (late: string) =>
+            const publish = (late: string, loading: false | "brief" | "slow") =>
               SubscriptionRef.set(
                 state,
                 listed.map((each) =>
                   each._tag === "Broken"
-                    ? each
+                    ? { ...each, loading: false }
                     : (loaded.get(keyOf(each)) ?? {
                         _tag: "Broken",
                         plugin: each.plugin,
                         problem: `the ui module of ${each.plugin} ${late}`,
+                        loading,
                       }),
                 ),
               );
+            if (leaving.length > 0) yield* publish("is loading", "brief");
             yield* Effect.scoped(
               Effect.gen(function* () {
                 const loading = yield* Effect.forEach(
@@ -296,11 +292,11 @@ export class Plugins extends Context.Service<
                 ).pipe(Effect.forkScoped);
                 const all = Fiber.await(loading);
                 if (Option.isSome(yield* Effect.timeoutOption(all, together))) return;
-                yield* publish("is still loading");
+                yield* publish("is still loading", "slow");
                 yield* Effect.timeoutOption(all, Duration.subtract(limit, together));
               }),
             );
-            yield* publish(`did not finish loading within ${Duration.format(limit)}`);
+            yield* publish(`did not finish loading within ${Duration.format(limit)}`, false);
           });
 
         // Loads go on beside the window's connection, until the next list takes their place.

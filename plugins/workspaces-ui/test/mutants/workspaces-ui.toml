@@ -492,18 +492,16 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws each
 [[mutant]]
 id = 'workspaces-ui: the name of a row leaves out its mark'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = 'mark !== null && h.span.class(styles.visuallyHidden).children(markWords[mark]),'
-replace = 'false,'
+find = '.children(mark === null ? title : `${title} ${markWords[mark]}`),'
+replace = '.children(title),'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws each mark pico/unread gives a listed session, with the mark at the end of the name of the row for a screen reader, and nothing for a session without one' }
 
 [[mutant]]
-id = 'workspaces-ui: a screen reader reads the shape of a mark'
+id = 'workspaces-ui: a session id on the button that a delegated Command+Enter reads is not set'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = '''.class(styles.lead)
-              .attr("aria-hidden", "true")'''
-replace = '''.class(styles.lead)
-              .attr("aria-hidden", undefined)'''
-catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws each mark pico/unread gives a listed session, with the mark at the end of the name of the row for a screen reader, and nothing for a session without one' }
+find = '.attr("data-session", id)'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens beside, once, at Enter pressed on a session with the key that a click takes for it, and leaves any other key press to the browser" }
 
 [[mutant]]
 id = 'workspaces-ui: without pico/unread the tree has no marks'
@@ -1363,3 +1361,27 @@ file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
 find = 'Archived.changes({}),'
 replace = 'Stream.succeed(AsyncResult.success<ReadonlyArray<SessionId>, string>([])),'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "are not drawn while pico/loop has not told them apart yet" }
+
+[[mutant]]
+id = 'workspaces-ui: the groups are kept on the device, with the text of the drafts in them'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = '''  success: Schema.Struct({ groups: Schema.Array(Group), drafts: Schema.Array(DraftNode) }),
+  error: Schema.String,'''
+replace = '''  success: Schema.Struct({ groups: Schema.Array(Group), drafts: Schema.Array(DraftNode) }),
+  error: Schema.String,
+  persist: true,'''
+catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "starts again while pico is away with the saved lists grouped by the hook, and keeps the text of a draft off the device" }
+
+[[mutant]]
+id = 'workspaces-ui: the groups wait for the marks'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = 'Stream.prepend(Marks.changes({}), [AsyncResult.initial()])'
+replace = 'Marks.changes({})'
+catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "draws the list while pico/unread has not answered, then the marks, and never shows an archived session" }
+
+[[mutant]]
+id = 'workspaces-ui: the groups do not wait for the archived ids'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = '          Archived.changes({}),'
+replace = '          Stream.prepend(Archived.changes({}), [AsyncResult.initial()]),'
+catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "waits for the archived ids, so that an archived session is never drawn" }

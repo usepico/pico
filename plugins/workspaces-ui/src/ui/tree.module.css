@@ -181,6 +181,7 @@
 }
 
 .own {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -189,10 +190,6 @@
   padding: 0 9px 0 34px;
   color: var(--text2);
   transition: color 0.14s;
-}
-
-:not(:has(> .content [data-own])) > .opener > .lead {
-  display: none;
 }
 
 .session:hover,

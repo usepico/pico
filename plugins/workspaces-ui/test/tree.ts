@@ -107,6 +107,17 @@ export const Plugins = Context.Reference<
   }>
 >("pico/workspaces-ui/test/Plugins", { defaultValue: () => [] });
 
+// Every value the device keeps, by key.
+export const stored = (device: KeyValueStore.KeyValueStore) =>
+  Effect.gen(function* () {
+    const keys = yield* device.keys;
+    return Object.fromEntries(
+      yield* Effect.forEach(keys, (key) =>
+        Effect.map(device.get(key), (value) => [key, value ?? ""] as const),
+      ),
+    );
+  });
+
 export const newDevice = Effect.map(Layer.build(KeyValueStore.layerMemory), (context) =>
   Context.get(context, KeyValueStore.KeyValueStore),
 );
@@ -126,6 +137,7 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
     const sessions = yield* SubscriptionRef.make<ReadonlyArray<SessionId>>([]);
     const unread = yield* SubscriptionRef.make<ReadonlyArray<Marked>>([]);
     const unreadFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
+    const unreadHeld = yield* SubscriptionRef.make(false);
     const states = yield* SubscriptionRef.make<ReadonlyArray<State>>([]);
     const statesFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
     const statesHeld = yield* SubscriptionRef.make(false);
@@ -194,7 +206,10 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
             ),
           );
         case "pico/unread/list":
-          return SubscriptionRef.changes(unreadFailure).pipe(
+          return SubscriptionRef.changes(unreadHeld).pipe(
+            Stream.switchMap((held) =>
+              held ? Stream.never : SubscriptionRef.changes(unreadFailure),
+            ),
             Stream.switchMap((failure) =>
               failure === null ? SubscriptionRef.changes(unread) : Stream.fail(failure),
             ),
@@ -320,6 +335,8 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
         unread: (rows: ReadonlyArray<Marked>) => SubscriptionRef.set(unread, rows),
         unreadFailure: (failure: DaemonFailed | null) =>
           SubscriptionRef.set(unreadFailure, failure),
+        // Whether pico/unread/list sends nothing, as one that has not answered yet.
+        holdUnread: (held: boolean) => SubscriptionRef.set(unreadHeld, held),
         // The states pico/loop/states streams, and what its subscription fails with, or null while it does not.
         states: (rows: ReadonlyArray<State>) => SubscriptionRef.set(states, rows),
         statesFailure: (failure: DaemonFailed | null) =>
@@ -460,7 +477,7 @@ export const marksOf = (element: DomElement) =>
   [...element.querySelectorAll("nav li > div > button")].map((button) => ({
     name: button.textContent,
     mark: button.getAttribute("data-mark"),
-    drawn: button.querySelector("[aria-hidden]") !== null,
+    drawn: button.closest("li")?.querySelector("[data-own] > span > span") != null,
   }));
 
 // A right click on the element, which opens the menu of the row or the heading under it.

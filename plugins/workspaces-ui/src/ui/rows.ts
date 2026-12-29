@@ -22,14 +22,14 @@ const TakeFocus = Mount.make(
   (row: { readonly focus: () => void }) => Effect.sync(() => row.focus()),
 );
 
-// A key press on the row's button alone. The press that a plugin's button in the row gets does not reach it,
-// and the Menu key still reaches the element that opens the row's menu, which a handler of keydown on the
-// button would stop.
-const ModEnter = Mount.makeStream(
+// Command+Enter on a session's own button, heard once for the whole list: a press that a plugin's button in
+// the row gets must not open the session, and the Menu key must still reach the element that opens the row's
+// menu, which a handler of keydown on the button would stop.
+export const ModEnter = Mount.makeStream(
   "pico/workspaces-ui/ModEnter",
   { args: {} },
   (node: HTMLElement) =>
-    Stream.callback<void>((queue) => {
+    Stream.callback<SessionId>((queue) => {
       const controller = new AbortController();
       return Effect.acquireRelease(
         Effect.sync(() =>
@@ -38,8 +38,12 @@ const ModEnter = Mount.makeStream(
             (press) => {
               if (press.key !== "Enter" || !isMod({ ctrl: press.ctrlKey, meta: press.metaKey }))
                 return;
+              const opener =
+                press.target instanceof Element ? press.target.closest("[data-session]") : null;
+              const session = opener?.getAttribute("data-session");
+              if (session === null || session === undefined) return;
               press.preventDefault();
-              Queue.offerUnsafe(queue, undefined);
+              Queue.offerUnsafe(queue, SessionId.make(session));
             },
             { signal: controller.signal },
           ),
@@ -131,6 +135,9 @@ const ownContent = <Msg>(h: Html.H<Msg>, { title, mark }: Session) =>
     .attr("data-own", "true")
     .attr("aria-hidden", "true")
     .children(
+      mark !== null &&
+        mark !== "needs you" &&
+        h.span.class(styles.lead).children(h.span.class(styles[mark])),
       h.span.class(styles.name).children(title),
       mark === "needs you" && h.span.class(styles.word).children(markWords[mark]),
     );
@@ -141,22 +148,12 @@ const sessionItem = (h: H, trigger: Trigger, session: Session, current: boolean)
     trigger({ _tag: "Session", id }).children(
       openerOf(h, id, title, current)
         .class(styles.opener)
+        .attr("data-session", id)
         .attr("data-mark", mark ?? undefined)
-        .onMount(
-          ModEnter({}).pipe(
-            Mount.map(() => TreeMessage.ClickedSession({ session: id, where: "beside" })),
-          ),
-        )
         .children(
-          mark !== null &&
-            mark !== "needs you" &&
-            h.span
-              .class(styles.lead)
-              .attr("aria-hidden", "true")
-              .children(h.span.class(styles[mark])),
-          h.span.class(styles.visuallyHidden).children(title),
-          mark !== null && " ",
-          mark !== null && h.span.class(styles.visuallyHidden).children(markWords[mark]),
+          h.span
+            .class(styles.visuallyHidden)
+            .children(mark === null ? title : `${title} ${markWords[mark]}`),
         ),
       h.div.class(styles.content).children(
         SessionRow.render(h, {

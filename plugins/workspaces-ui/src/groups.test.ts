@@ -14,11 +14,15 @@ import { withDraftsBack } from "./groups.ts";
 import {
   click,
   daemonDouble,
+  Device,
+  newDevice,
   Plugins,
   send,
   sessionId,
   settled,
+  marksOf,
   show,
+  stored,
   titled,
   treeOf,
 } from "../test/tree.ts";
@@ -309,6 +313,73 @@ describe("the session tree with a plugin's groups", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "draws the list while pico/unread has not answered, then the marks, and never shows an archived session",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* withPlugins(pinned("acme/pins-ui", s2));
+        yield* daemon.set.holdUnread(true);
+        const element = yield* show(daemon.layer);
+        yield* settled(() => titlesOf(element).length === 2);
+        expect(titlesOf(element)).toStrictEqual([
+          ["Pinned", "Title 2"],
+          ["demo", "Title 0", "Title 1"],
+        ]);
+        expect(marksOf(element).map(({ mark }) => mark)).toStrictEqual([null, null, null]);
+        yield* daemon.set.unread([{ session: s1, mark: "unread", readThrough: 0 }]);
+        yield* daemon.set.holdUnread(false);
+        yield* settled(() => marksOf(element).some(({ mark }) => mark === "unread"));
+        expect(marksOf(element).map(({ mark }) => mark)).toStrictEqual([null, null, "unread"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("waits for the archived ids, so that an archived session is never drawn", () =>
+    Effect.gen(function* () {
+      const daemon = yield* withPlugins(pinned("acme/pins-ui", s2));
+      yield* daemon.set.states([{ session: s0, running: false, needsUser: false, archived: true }]);
+      yield* daemon.set.holdStates(true);
+      const element = yield* show(daemon.layer);
+      yield* settled(() => treeOf(element).length > 0, 50);
+      expect(treeOf(element)).toStrictEqual([]);
+      yield* daemon.set.holdStates(false);
+      yield* settled(() => treeOf(element).length === 2);
+      expect(treeOf(element)).toStrictEqual([
+        ["Pinned", "Title 2"],
+        ["demo", "Title 1"],
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "starts again while pico is away with the saved lists grouped by the hook, and keeps the text of a draft off the device",
+    () =>
+      Effect.gen(function* () {
+        const device = yield* newDevice;
+        yield* Effect.gen(function* () {
+          const first = yield* withPlugins(pinned("acme/pins-ui", s2));
+          const element = yield* show(first.layer);
+          yield* settled(() => titlesOf(element).length === 2);
+          yield* first.drafts.begin(s3, demo.id);
+          yield* first.drafts.update(s3, (draft) => ({ ...draft, text: "my secret words" }));
+          yield* settled(() => element.querySelectorAll("nav li").length === 4);
+          yield* settled(() => false, 200);
+        }).pipe(Effect.provideService(Device, device), Effect.scoped);
+        expect(JSON.stringify(yield* stored(device))).not.toContain("secret");
+        expect(Object.keys(yield* stored(device)).length).toBeGreaterThan(0);
+
+        const second = yield* withPlugins(pinned("acme/pins-ui", s2)).pipe(
+          Effect.provideService(Device, device),
+        );
+        yield* second.set.quiet(true);
+        const element = yield* show(second.layer);
+        yield* settled(() => titlesOf(element).length === 2);
+        expect(titlesOf(element)).toStrictEqual([
+          ["Pinned", "Title 2"],
+          ["demo", "Title 0", "Title 1"],
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("groups by day and follows the list as a session is made", () =>
     Effect.gen(function* () {
       const [a, b, c] = [created(1, 1), created(1, 2), created(2, 3)] as const;
@@ -369,6 +440,20 @@ const Crashing = Html.component({
   },
 });
 
+const CrashesWhenFailed = Html.component({
+  name: "CrashesWhenFailed",
+  props: SessionRow.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) => {
+    if (h.props.session.mark === "failed") throw new Error("the row crashed at a later update");
+    return h.span.attr("data-line", "first").children(h.props.session.title);
+  },
+});
+
 const conversation = (session: string, where: string) => ({
   feature: "pico/conversation-ui/conversation",
   props: { session },
@@ -416,7 +501,11 @@ describe("the session row of pico", () => {
       yield* daemon.set.titles([titled(s0), titled(s1)]);
       yield* daemon.set.unread([{ session: s1, mark: "needs you", readThrough: 0 }]);
       const element = yield* show(daemon.layer);
-      yield* settled(() => element.querySelectorAll("[data-own]").length === 2);
+      yield* settled(() =>
+        [...element.querySelectorAll("[data-own]")].some((own) =>
+          own.textContent?.includes("Needs"),
+        ),
+      );
       expect(
         [...element.querySelectorAll("[data-own]")].map((own) => own.textContent),
       ).toStrictEqual(["Title 0", "Title 1Needs you"]);
@@ -425,7 +514,7 @@ describe("the session row of pico", () => {
 });
 
 describe("a replaced session row", () => {
-  const shown = (view: typeof Stacked | typeof Crashing) =>
+  const shown = (view: typeof Stacked | typeof Crashing | typeof CrashesWhenFailed) =>
     Effect.gen(function* () {
       const daemon = yield* daemonDouble;
       yield* daemon.set.workspaces([demo]);
@@ -433,7 +522,7 @@ describe("a replaced session row", () => {
       yield* daemon.set.titles([titled(s0), titled(s1)]);
       yield* daemon.set.unread([{ session: s1, mark: "unread", readThrough: 0 }]);
       const element = yield* show(Layer.merge(daemon.layer, SessionRow.toLayer(view)));
-      yield* settled(() => element.querySelectorAll("nav li").length === 2);
+      yield* settled(() => marksOf(element).some(({ mark }) => mark === "unread"));
       return { daemon, element };
     });
 
@@ -501,6 +590,23 @@ describe("a replaced session row", () => {
       yield* settled(() => daemon.opened.length > 0);
       expect(daemon.opened).toStrictEqual([conversation(s1, "beside")]);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "falls back to pico's own row of the one session whose later update throws, and the others keep the plugin's view",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, element } = yield* shown(CrashesWhenFailed);
+        expect(element.querySelectorAll("[data-own]")).toHaveLength(0);
+        yield* daemon.set.unread([{ session: s1, mark: "failed", readThrough: 0 }]);
+        yield* settled(() => element.querySelectorAll("[data-own]").length > 0);
+        expect(
+          [...element.querySelectorAll("[data-own]")].map((own) => own.textContent),
+        ).toStrictEqual(["Title 1"]);
+        expect(
+          [...element.querySelectorAll("[data-line]")].map((line) => line.textContent),
+        ).toStrictEqual(["Title 0"]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect(

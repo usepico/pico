@@ -72,7 +72,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           tree.locator("li").nth(n).locator("> div > button").first();
         const id = (n: number) =>
           promise(async () => (await sessionOf(n).getAttribute("title"))?.split("\n")[1] ?? "");
-        const first_ = yield* id(0);
+        const firstId = yield* id(0);
 
         // One control opens the session, named by its title, and the plugin's button is beside it.
         const openers = yield* promise(() =>
@@ -97,20 +97,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await sessionOf(1).focus();
           await page.keyboard.press("Enter");
         });
-        yield* promise(() => page.waitForTimeout(300));
-        expect(yield* promise(() => opened(page).count())).toBe(1);
         yield* promise(async () => {
           await sessionOf(2).focus();
           await page.keyboard.press("ControlOrMeta+Enter");
         });
-        yield* promise(() => page.waitForTimeout(500));
+        yield* promise(() => opened(page).nth(1).waitFor());
         expect(yield* promise(() => opened(page).count())).toBe(2);
 
         // The plugin's button copies the id and neither a click nor Enter on it opens the session.
         const before = yield* promise(() => opened(page).count());
         yield* promise(() => copy.click());
-        yield* promise(() => page.waitForTimeout(300));
-        expect(yield* copiedIn(window)).toBe(first_);
+        yield* promise(() =>
+          page.waitForFunction(() => Reflect.get(globalThis, "copied") !== undefined),
+        );
+        expect(yield* copiedIn(window)).toBe(firstId);
         yield* promise(async () => {
           await copy.focus();
           await page.keyboard.press("Enter");
@@ -172,8 +172,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.evaluate(() => Reflect.set(globalThis, "copied", undefined)));
         yield* touch("touchStart");
         yield* touch("touchEnd");
-        yield* promise(() => page.waitForTimeout(400));
-        expect(yield* copiedIn(window)).toBe(first_);
+        yield* promise(() =>
+          page.waitForFunction(() => Reflect.get(globalThis, "copied") !== undefined),
+        );
+        expect(yield* copiedIn(window)).toBe(firstId);
         expect(yield* promise(() => opened(page).count())).toBe(count);
 
         // A long press on it opens the row's menu and does not run it.
@@ -184,6 +186,23 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.waitForTimeout(400));
         expect(yield* copiedIn(window)).toBeUndefined();
         expect(yield* promise(() => opened(page).count())).toBe(count);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "falls back to pico's own row of the one session whose view throws at a later update, and the others keep the plugin's",
+    () =>
+      Effect.gen(function* () {
+        const { window, script } = yield* start([rows("rows", "crash-later")]);
+        const tree = treeOf(window);
+        expect(yield* promise(() => tree.locator("[data-line=title]").count())).toBe(3);
+        yield* script("pico/titles/set", { session: ids[1], title: "Boom" });
+        yield* promise(() => tree.locator("[data-own]").waitFor());
+        expect(yield* promise(() => tree.locator("[data-own]").allInnerTexts())).toStrictEqual([
+          "Boom",
+        ]);
+        expect(yield* promise(() => tree.locator("[data-line=title]").count())).toBe(2);
       }).pipe(Effect.scoped),
     240_000,
   );

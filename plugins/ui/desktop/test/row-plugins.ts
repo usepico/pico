@@ -14,8 +14,11 @@ export default Plugin.define(Plugin.api("me/${name}", {}), { setup: () => Effect
 });
 
 // The row of every session in two lines, the title and when it was made, with a button that copies its id.
-// view "crash" throws as it draws instead.
-export const rows = (name: string, view: "stacked" | "crash" = "stacked"): Files => ({
+// view "crash" throws as it draws instead, and "crash-later" for the one session titled Boom.
+export const rows = (
+  name: string,
+  view: "stacked" | "crash" | "crash-later" = "stacked",
+): Files => ({
   ...packageOf(name),
   "src/ui.ts": `import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
@@ -23,6 +26,13 @@ import { SessionRow } from "@usepico/workspaces-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
 
 const view: string = ${JSON.stringify(view)};
+
+const tints = {
+  "needs you": "var(--primary)",
+  unread: "var(--primary)",
+  failed: "var(--destructive)",
+  running: "var(--muted-foreground)",
+};
 
 const Stacked = Html.component({
   name: "Stacked",
@@ -37,14 +47,32 @@ const Stacked = Html.component({
   },
   view: (h, { copied }) => {
     if (view === "crash") throw new Error("the row crashed");
-    const { title, created } = h.props.session;
+    if (view === "crash-later" && h.props.session.title === "Boom")
+      throw new Error("the row crashed at a later update");
+    const { title, created, mark } = h.props.session;
     return h.div
       .style({ display: "flex", alignItems: "center", gap: "8px", padding: "6px 9px 6px 34px" })
       .children(
         h.div
           .style({ flex: "1", minWidth: "0" })
           .children(
-            h.div.attr("data-line", "title").children(title),
+            h.div
+              .attr("data-line", "title")
+              .children(
+                mark !== null &&
+                  h.span
+                    .attr("data-drawn-mark", mark)
+                    .attr("aria-hidden", "true")
+                    .style({
+                      display: "inline-block",
+                      width: "7px",
+                      height: "7px",
+                      marginRight: "6px",
+                      borderRadius: "50%",
+                      background: tints[mark],
+                    }),
+                title,
+              ),
             h.small
               .attr("data-line", "made")
               .style({ display: "block", fontSize: "11px", opacity: "0.7" })

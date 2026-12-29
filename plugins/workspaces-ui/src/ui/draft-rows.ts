@@ -7,7 +7,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Query from "effect/ui/Query";
 import type { SessionId } from "@usepico/transcript/api";
-import { Drafts, Entries, UiPlugin } from "@usepico/ui/client";
+import { Drafts, Entries } from "@usepico/ui/client";
 import { Group, valueOf, withDraftsBack } from "../groups.ts";
 import { WorkspacesUi } from "../api.ts";
 import { Archived, withoutArchived } from "./archived.ts";
@@ -117,31 +117,23 @@ export const draftRows = DraftRows.toLayer(
 export class Groups extends Query.StreamService<Groups>()("pico/workspaces-ui/Groups", {
   success: Schema.Struct({ groups: Schema.Array(Group), drafts: Schema.Array(DraftNode) }),
   error: Schema.String,
-  persist: true,
 }) {}
-
-const noPlugins: UiPlugin.Contributions = { handlers: [], commands: [], sidebars: [], tabs: [] };
 
 export const groups = Groups.toLayer(
   Effect.gen(function* () {
-    const loaded = yield* UiPlugin.Loaded;
-    // The hook waits for the first list of plugins. Without one the groups are pico's own, so a window whose
-    // plugins are not known yet still shows the list.
-    const run = yield* WorkspacesUi.hooks.groups.runner.pipe(
-      Effect.provideService(UiPlugin.Loaded, {
-        changes: Stream.concat(Stream.make(noPlugins), loaded.changes),
-      }),
-    );
+    const run = yield* WorkspacesUi.hooks.groups.runner;
     const sources = yield* Effect.context<Archived | DraftRows | Lists | Marks | Query.Cache>();
     return () =>
       Stream.suspend(() => {
         let original: ReadonlyArray<Group> = [];
         let drafts: ReadonlyArray<DraftNode> = [];
+        // The marks only add to the list, so it does not wait for them. The lists and the archived ids decide
+        // which sessions it shows.
         const given = Stream.zipLatestAll(
           Lists.changes({}),
           DraftRows.changes({}),
           Archived.changes({}),
-          Marks.changes({}),
+          Stream.prepend(Marks.changes({}), [AsyncResult.initial()]),
         ).pipe(
           Stream.flatMap(([lists, rowsResult, archived, marked]) => {
             const held = AsyncResult.value(lists);

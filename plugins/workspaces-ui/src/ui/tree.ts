@@ -2,6 +2,7 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
+import * as Mount from "effect/ui/Mount";
 import * as Html from "effect/ui/html/Html";
 import * as ContextMenu from "effect/ui/kit/ContextMenu";
 import { SessionId } from "@usepico/transcript/api";
@@ -23,7 +24,7 @@ import {
 } from "./menu-actions.ts";
 import { IsRunning } from "./menu-commands.ts";
 import { icon } from "@usepico/ui/client";
-import { groupSection, opener, TreeMessage } from "./rows.ts";
+import { groupSection, ModEnter, opener, TreeMessage } from "./rows.ts";
 import { failure, Notice, noticeView, TreeRoot, undoable } from "./notice.ts";
 import { choiceOf, itemsOf, menuOf, Target } from "./row-menu.ts";
 import styles from "./tree.module.css";
@@ -208,33 +209,42 @@ export const Tree = Html.component({
               },
               view: (parts) => {
                 const shown = Option.getOrElse(groups, () => ({ groups: [] })).groups;
-                return h.div.class(styles.groups).children(
-                  shown.length === 0 && h.p.class(styles.note).children("No sessions yet"),
-                  ...shown.map((group) =>
-                    groupSection(
-                      h,
-                      (target, opens) => {
-                        // A row has its button to take the focus, and only a heading needs one of its own.
-                        const id = h.id(target._tag, target.id);
-                        triggers.set(id, target);
-                        const row = h.div
-                          .class(styles.row)
-                          .attr("id", id)
-                          .attr("tabindex", target._tag === "Workspace" ? "0" : "-1");
-                        return parts.trigger(
-                          opens === undefined
-                            ? row
-                            : row.on("keydown", opens.handler, opens.options),
-                        );
-                      },
-                      group,
-                      restored,
-                      current,
-                      draftOf,
+                return h.div
+                  .class(styles.groups)
+                  .onMount(
+                    ModEnter({}).pipe(
+                      Mount.map((session) =>
+                        TreeMessage.ClickedSession({ session, where: "beside" }),
+                      ),
                     ),
-                  ),
-                  menuOf(h, parts, menu.target),
-                );
+                  )
+                  .children(
+                    shown.length === 0 && h.p.class(styles.note).children("No sessions yet"),
+                    ...shown.map((group) =>
+                      groupSection(
+                        h,
+                        (target, opens) => {
+                          // A row has its button to take the focus, and only a heading needs one of its own.
+                          const id = h.id(target._tag, target.id);
+                          triggers.set(id, target);
+                          const row = h.div
+                            .class(styles.row)
+                            .attr("id", id)
+                            .attr("tabindex", target._tag === "Workspace" ? "0" : "-1");
+                          return parts.trigger(
+                            opens === undefined
+                              ? row
+                              : row.on("keydown", opens.handler, opens.options),
+                          );
+                        },
+                        group,
+                        restored,
+                        current,
+                        draftOf,
+                      ),
+                    ),
+                    menuOf(h, parts, menu.target),
+                  );
               },
             }),
           ],

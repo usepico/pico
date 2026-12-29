@@ -114,4 +114,31 @@ describe("the folder view", () => {
       yield* settled(() => element.textContent?.includes("This folder is empty.") === true);
     }),
   );
+
+  it.effect(
+    "writes the size of a file in bytes, kilobytes and megabytes, and draws each icon for the eye only",
+    () =>
+      Effect.gen(function* () {
+        const world = yield* disk;
+        yield* world.state("/w", folder("/w"));
+        yield* world.entries("/w", [
+          entry("a", 7),
+          entry("b", 1500),
+          entry("c", 15_000),
+          entry("d", 1_500_000),
+          entry("e", 15_000_000),
+          entry("f", 2_500_000_000),
+        ]);
+        const { element } = yield* show({ path: "/w" }, world);
+        yield* settled(() => rows(element).length === 6);
+        expect(
+          [...element.querySelectorAll("ul[aria-label=Entries] button")].map(
+            (row) => row.querySelectorAll("span")[2]?.textContent,
+          ),
+        ).toStrictEqual(["7 B", "1.5 kB", "15 kB", "1.5 MB", "15 MB", "2.5 GB"]);
+        const icons = [...element.querySelectorAll("svg")];
+        expect(icons.length).toBe(7);
+        expect(icons.every((icon) => icon.getAttribute("aria-hidden") === "true")).toBe(true);
+      }),
+  );
 });

@@ -99,6 +99,104 @@ replace = ''
 catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "rejects a length over 20 MiB as invalid input, and fails on a folder, a pipe and a relative path" }
 
 [[mutant]]
+id = 'files-ui: a read of more than 20 MiB is accepted'
+file = 'plugins/files-ui/src/actions.ts'
+find = 'maximum: readLimit })'
+replace = 'maximum: readLimit + 1 })'
+catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "rejects a length over 20 MiB as invalid input, and fails on a folder, a pipe and a relative path" }
+
+[[mutant]]
+id = 'files-ui: a read starts at the start whatever its offset'
+file = 'plugins/files-ui/src/index.ts'
+find = 'offset ?? 0'
+replace = '0'
+catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "reads a stretch of a file as bytes, fewer at its end" }
+
+[[mutant]]
+id = 'files-ui: a listing is cut at one less than 5000'
+file = 'plugins/files-ui/src/schemas.ts'
+find = 'export const listLimit = 5000;'
+replace = 'export const listLimit = 4999;'
+catcher = { test = 'plugins/files-ui/src/list.large.test.ts', harness = 'vitest-large', title = "lists 5000 of 5001 files with truncated true" }
+
+[[mutant]]
+id = 'files-ui: an icon is read out'
+file = 'plugins/files-ui/src/icons.ts'
+find = '"aria-hidden": "true"'
+replace = '"aria-hidden": "false"'
+catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "writes the size of a file in bytes, kilobytes and megabytes, and draws each icon for the eye only" }
+
+[[mutant]]
+id = 'files-ui: a tab is named by its whole path'
+file = 'plugins/files-ui/src/ui.ts'
+find = 'Stream.succeed(basename(path))'
+replace = 'Stream.succeed(path)'
+catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "names its tab by the last segment of its path" }
+
+[[mutant]]
+id = 'files-ui: a folder is not offered the folder view'
+file = 'plugins/files-ui/src/ui.ts'
+find = '(file) => file.kind === "directory"'
+replace = '(file) => false'
+catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "lists folders first and then files by name with numbers in order, hides what starts with a dot until asked, and counts the items" }
+
+[[mutant]]
+id = 'files-ui: an image is not offered the image view'
+file = 'plugins/files-ui/src/ui.ts'
+find = 'file.content === "image"'
+replace = 'false'
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "draws the file's bytes as an image with the file's name as its text, and gives the object URL up with the page" }
+
+[[mutant]]
+id = 'files-ui: a size under 10 kB keeps no decimal'
+file = 'plugins/files-ui/src/ui/size.ts'
+find = 'toFixed(bytes < 1e4 ? 1 : 0)'
+replace = 'toFixed(0)'
+catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "writes the size of a file in bytes, kilobytes and megabytes, and draws each icon for the eye only" }
+
+[[mutant]]
+id = 'files-ui: a size in gigabytes is in megabytes'
+file = 'plugins/files-ui/src/ui/size.ts'
+find = 'bytes < 1e9'
+replace = 'true'
+catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "writes the size of a file in bytes, kilobytes and megabytes, and draws each icon for the eye only" }
+
+[[mutant]]
+id = 'files-ui: pico being away is not found out'
+file = 'plugins/files-ui/src/ui/queries.ts'
+find = 'answer.failure._tag === "Offline"'
+replace = 'false'
+catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "says pico is away while nothing has come from it, and shows the file once it answers" }
+
+[[mutant]]
+id = 'files-ui: a hidden tab counts as shown'
+file = 'plugins/files-ui/src/ui/shown.ts'
+find = 'element.checkVisibility({ visibilityProperty: true })'
+replace = 'true'
+catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "stops following while its tab is hidden, and follows again when it shows" }
+
+[[mutant]]
+id = 'files-ui: an image over 20 MiB is read'
+file = 'plugins/files-ui/src/ui/image.ts'
+find = 'file.kind === "file" && file.size <= readLimit'
+replace = 'file.kind === "file"'
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "says an image over 20 MiB is not shown, and does not read it" }
+
+[[mutant]]
+id = 'files-ui: an image is given another type'
+file = 'plugins/files-ui/src/ui/image.ts'
+find = 'PNG: "image/png"'
+replace = 'PNG: "image/x"'
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "draws the file's bytes as an image with the file's name as its text, and gives the object URL up with the page" }
+
+[[mutant]]
+id = 'files-ui: an image has no text'
+file = 'plugins/files-ui/src/ui/image.ts'
+find = '.attr("alt", basename(file.path))'
+replace = '.attr("alt", "")'
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "draws the file's bytes as an image with the file's name as its text, and gives the object URL up with the page" }
+
+[[mutant]]
 id = 'files-ui: a read of a relative path is not refused'
 file = 'plugins/files-ui/src/read.ts'
 find = 'if (path === undefined) throw'

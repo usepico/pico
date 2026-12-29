@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import { filesUi } from "@usepico/files-ui/testing";
 import type { Element as DomElement, HTMLElement } from "happy-dom";
 import { click, entry, nth, disk, dom, found, folder, settled, show } from "../test/page.ts";
 
@@ -182,6 +185,39 @@ describe("FilePage", () => {
       expect(element.textContent).toContain("a.txt");
       element.style.display = "";
       yield* settled(() => world.open.listing === 1 && world.open.watching === 1);
+    }),
+  );
+
+  it.effect(
+    "says pico is away while nothing has come from it, and shows the file once it answers",
+    () =>
+      Effect.gen(function* () {
+        const world = yield* disk;
+        world.away(true);
+        const { element } = yield* show({ path: "/w/a.txt" }, world);
+        yield* TestClock.adjust("1 second");
+        yield* settled(
+          () => element.textContent?.includes("Available when connected to pico") === true,
+        );
+        world.away(false);
+        yield* world.file("/w/a.txt", "back");
+        yield* world.state("/w/a.txt", found("/w/a.txt", 4));
+        yield* settled(() => lines(element)[1] === "back");
+        expect(element.textContent).not.toContain("Available when connected");
+      }),
+  );
+
+  it.effect("names its tab by the last segment of its path", () =>
+    Effect.gen(function* () {
+      const [title] = filesUi.titles;
+      const named = yield* Stream.runHead(
+        title?.of === undefined
+          ? Stream.empty
+          : typeof title.of === "string"
+            ? Stream.succeed(title.of)
+            : (title.of({ path: "/w/a.txt" }) as Stream.Stream<string>),
+      );
+      expect(Option.getOrNull(named)).toBe("a.txt");
     }),
   );
 });

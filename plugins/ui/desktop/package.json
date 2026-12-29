@@ -31,6 +31,7 @@
   "devDependencies": {
     "@acme/todo": "workspace:*",
     "@effect/platform-bun": "catalog:",
+    "@usepico/context-window-ui": "workspace:*",
     "@usepico/conversation-ui": "workspace:*",
     "@usepico/images": "workspace:*",
     "@usepico/kernel": "workspace:*",

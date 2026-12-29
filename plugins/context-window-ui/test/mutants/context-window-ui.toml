@@ -1,0 +1,147 @@
+[[mutant]]
+id = "context-window-ui: a million tokens read as 1000k"
+file = 'plugins/context-window-ui/src/words.ts'
+find = 'if (count < 999_500)'
+replace = 'if (count < 1_000_000)'
+catcher = { test = 'plugins/context-window-ui/src/words.test.ts', title = "writes thousands as k and millions as M, rounding the way a person would" }
+
+[[mutant]]
+id = "context-window-ui: 1.5k reads as 2k"
+file = 'plugins/context-window-ui/src/words.ts'
+find = 'if (count < 10_000)'
+replace = 'if (count < 1_000)'
+catcher = { test = 'plugins/context-window-ui/src/words.test.ts', title = "writes thousands as k and millions as M, rounding the way a person would" }
+
+[[mutant]]
+id = "context-window-ui: the percentage rounds down"
+file = 'plugins/context-window-ui/src/words.ts'
+find = 'const percent = Math.round((100 * used) / contextWindow);'
+replace = 'const percent = Math.floor((100 * used) / contextWindow);'
+catcher = { test = 'plugins/context-window-ui/src/words.test.ts', title = "gives the share of the window as a percentage that rounds, with the tokens in the tooltip" }
+
+[[mutant]]
+id = "context-window-ui: a reply at the line warns"
+file = 'plugins/context-window-ui/src/words.ts'
+find = 'used > compactsAbove;'
+replace = 'used >= compactsAbove;'
+catcher = { test = 'plugins/context-window-ui/src/words.test.ts', title = "warns above the line pico compacts at and not at it, and says so in words" }
+
+[[mutant]]
+id = "context-window-ui: the line is 75% of the window in the meter"
+file = 'plugins/context-window-ui/src/words.ts'
+find = 'const warning = compactsAbove !== null && used > compactsAbove;'
+replace = 'const warning = used > 0.75 * contextWindow;'
+catcher = { test = 'plugins/context-window-ui/src/words.test.ts', title = "never warns when pico does not compact the session" }
+
+[[mutant]]
+id = "context-window-ui: the tooltip names 75% whatever the line"
+file = 'plugins/context-window-ui/src/words.ts'
+find = 'Math.round((100 * compactsAbove) / contextWindow)'
+replace = '75'
+catcher = { test = 'plugins/context-window-ui/src/words.test.ts', title = "takes the share it names from the line pico gives, not from a number of its own" }
+
+[[mutant]]
+id = "context-window-ui: the ring runs past the circle"
+file = 'plugins/context-window-ui/src/words.ts'
+find = 'ring: Math.min(percent, 100),'
+replace = 'ring: percent,'
+catcher = { test = 'plugins/context-window-ui/src/words.test.ts', title = "clamps the ring at the whole circle and not the number" }
+
+[[mutant]]
+id = "context-window-ui: the ring of a dash is not there"
+file = 'plugins/context-window-ui/src/words.ts'
+find = 'ring: contextWindow === null ? null : 0,'
+replace = 'ring: null,'
+catcher = { test = 'plugins/context-window-ui/src/words.test.ts', title = "is a dash with an empty ring after a compaction, and no ring when the window is unknown" }
+
+[[mutant]]
+id = "context-window-ui: an unknown window shows a percentage"
+file = 'plugins/context-window-ui/src/words.ts'
+find = '''
+if (contextWindow === null)
+    return {
+      label: tokens(used),
+'''
+replace = '''
+if (contextWindow === 0)
+    return {
+      label: tokens(used),
+'''
+catcher = { test = 'plugins/context-window-ui/src/words.test.ts', title = "is the tokens used, with no ring, percentage or warning, when the window is unknown" }
+
+[[mutant]]
+id = "context-window-ui: the meter shows for a session with no reply"
+file = 'plugins/context-window-ui/src/ui/meter.ts'
+find = 'if (now === null || now.session !== h.props.session || now.usage === null) return h.span;'
+replace = 'if (now === null || now.session !== h.props.session) return h.span;'
+catcher = { test = 'plugins/context-window-ui/src/meter.test.ts', title = "shows nothing, and no room, for a session with no reply, until its first reply" }
+
+[[mutant]]
+id = "context-window-ui: the meter shows the numbers of another session"
+file = 'plugins/context-window-ui/src/ui/meter.ts'
+find = 'now.session !== h.props.session ||'
+replace = ''
+catcher = { test = 'plugins/context-window-ui/src/meter.test.ts', title = "shows the numbers of the session it is given, and none of another while it waits" }
+
+[[mutant]]
+id = "context-window-ui: the meter asks for another session"
+file = 'plugins/context-window-ui/src/ui/meter.ts'
+find = 'args: ($) => ({ session: $.props.session })'
+replace = 'args: () => ({ session: "01KDVDNA006WS0A7AS7VS1T4T9" as never })'
+catcher = { test = 'plugins/context-window-ui/src/meter.test.ts', title = "shows the numbers of the session it is given, and none of another while it waits" }
+
+[[mutant]]
+id = "context-window-ui: the meter submits the form"
+file = 'plugins/context-window-ui/src/ui/meter.ts'
+find = 'type: "button",'
+replace = 'type: "submit",'
+catcher = { test = 'plugins/context-window-ui/src/meter.test.ts', title = "does nothing on a click, and has no form to submit" }
+
+[[mutant]]
+id = "context-window-ui: the meter's name is its label"
+file = 'plugins/context-window-ui/src/ui/meter.ts'
+find = '"aria-label": words.name,'
+replace = '"aria-label": words.label,'
+catcher = { test = 'plugins/context-window-ui/src/meter.test.ts', title = "shows a ring and the share of the window beside its name, and nothing before pico has said" }
+
+[[mutant]]
+id = "context-window-ui: the meter shows no warning"
+file = 'plugins/context-window-ui/src/ui/meter.ts'
+find = '"data-warning": words.warning ? "" : undefined,'
+replace = '"data-warning": undefined,'
+catcher = { test = 'plugins/context-window-ui/src/meter.test.ts', title = "warns above the line pico compacts at, and not at it, and says so in the tooltip as well as in the color" }
+
+[[mutant]]
+id = "context-window-ui: a dash has an arc"
+file = 'plugins/context-window-ui/src/ui/meter.ts'
+find = 'filled > 0 &&'
+replace = 'true &&'
+catcher = { test = 'plugins/context-window-ui/src/meter.test.ts', title = "is a dash and an empty ring right after a compaction, and the new number after the next reply" }
+
+[[mutant]]
+id = "context-window-ui: the meter does not ask again after pico was away"
+file = 'plugins/context-window-ui/src/ui/usage.ts'
+find = 'Stream.retry(Schedule.spaced("1 second")),'
+replace = 'Stream.map((item) => item),'
+catcher = { test = 'plugins/context-window-ui/src/meter.test.ts', title = "keeps the last number while pico is away and asks again until it is back" }
+
+[[mutant]]
+id = "context-window-ui: the plugin lists no meter"
+file = 'plugins/context-window-ui/src/ui.ts'
+find = '{ type: meterType as never },'
+replace = ''
+catcher = { test = 'plugins/context-window-ui/src/plugin.test.ts', title = "lists the meter after the controls other plugins listed" }
+
+[[mutant]]
+id = "context-window-ui: the plugin drops the controls of other plugins"
+file = 'plugins/context-window-ui/src/ui.ts'
+find = '...controls,'
+replace = ''
+catcher = { test = 'plugins/context-window-ui/src/plugin.test.ts', title = "lists the meter after the controls other plugins listed" }
+
+[[mutant]]
+id = "context-window-ui: the warning color is not in the theme"
+file = 'plugins/context-window-ui/src/ui.ts'
+find = '[warningToken]: { light: "#b86e00", dark: "#f0b04a" },'
+replace = ''
+catcher = { test = 'plugins/context-window-ui/src/plugin.test.ts', title = "gives the warning a color for each appearance, under its own plugin's prefix" }

@@ -1255,22 +1255,16 @@ catcher = { test = 'plugins/composer-ui/src/controls.test.ts', title = "shows a 
 
 [[mutant]]
 id = 'composer-ui: a control gets no session'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = '''
-                      key: type,
-                      props: { session },
-'''
-replace = '''
-                      key: type,
-                      props: { session: "" as never },
-'''
+file = 'plugins/composer-ui/src/ui/panels.ts'
+find = 'key: type, props: { session }, fallback: () => h.span })'
+replace = 'key: type, props: { session: "" as never }, fallback: () => h.span })'
 catcher = { test = 'plugins/composer-ui/src/controls.test.ts', title = "gives a control the session of its composer" }
 
 [[mutant]]
 id = 'composer-ui: a missing control view breaks the row'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'fallback: () => h.span,'
-replace = 'fallback: () => h.span.children("missing"),'
+file = 'plugins/composer-ui/src/ui/panels.ts'
+find = 'fallback: () => h.span })'
+replace = 'fallback: () => h.span.children("missing") })'
 catcher = { test = 'plugins/composer-ui/src/controls.test.ts', title = "shows no control for a type whose Feature no plugin provides, and no gap in its place" }
 
 [[mutant]]
@@ -1289,7 +1283,7 @@ catcher = { test = 'plugins/composer-ui/src/controls.test.ts', title = "skips a 
 
 [[mutant]]
 id = 'composer-ui: the controls hook starts with a control'
-file = 'plugins/composer-ui/src/ui/controls.ts'
+file = 'plugins/composer-ui/src/ui/panels.ts'
 find = 'Stream.succeed<ReadonlyArray<Control>>([])'
 replace = 'Stream.succeed<ReadonlyArray<Control>>([{ type: "acme/composer-ui/none" as never }])'
 catcher = { test = 'plugins/composer-ui/src/controls.test.ts', title = "starts the hook's value empty for the first handler" }

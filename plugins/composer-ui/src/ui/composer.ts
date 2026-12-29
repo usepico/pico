@@ -9,7 +9,7 @@ import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import * as FileDrop from "effect/ui/kit/FileDrop";
 import { ModelPicker } from "@usepico/models-ui/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
-import { Composer, ComposerEvent, ControlView, PanelView } from "../api.ts";
+import { Composer, ComposerEvent, PanelView } from "../api.ts";
 import { accept, PastedFiles } from "./attaching.ts";
 import styles from "./composer.module.css";
 import { Asking, AnswerShown, answered, nextAsk, notAsking, waitingIn } from "./asking.ts";
@@ -18,8 +18,7 @@ import { icon } from "./icons.ts";
 import { thumbnail } from "./device.ts";
 import { Change, ChangeDraft, changes, SessionDraft, RunStop, SessionRefusals } from "./drafts.ts";
 import { unsentMessages } from "./unsent.ts";
-import { ControlList } from "./controls.ts";
-import { Absent, PanelList } from "./panels.ts";
+import { Absent, ControlList, controlViews, PanelList } from "./panels.ts";
 import { buttonOf } from "./run.ts";
 import { StopClicks, StopRun, WatchLink, WatchRun } from "./stopping.ts";
 
@@ -256,13 +255,7 @@ export const ComposerView = Html.component({
                     onEmit: ({ problem }) => ComposerMessage.ModelReported({ problem }),
                     fallback: () => h.span(),
                   }),
-                  ...controls.map(({ type }) =>
-                    ControlView(type).render(h, {
-                      key: type,
-                      props: { session },
-                      fallback: () => h.span,
-                    }),
-                  ),
+                  ...controlViews(h, session, controls),
                   button !== "Send" &&
                     h.span
                       .key(session)

@@ -2,13 +2,12 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { CompactionApi, type ContextUsage } from "@usepico/compaction/api";
-import { LoopApi, LoopEntry } from "@usepico/loop/api";
+import { LoopApi } from "@usepico/loop/api";
 import { ModelRef, type Usage } from "@usepico/models/api";
-import { hides, rangesOf, RewindApi } from "@usepico/rewind/api";
+import { RewindApi } from "@usepico/rewind/api";
 import { type Entry, Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import {
   calling,
@@ -26,8 +25,6 @@ import {
   untilRunEnds,
   withKernel,
 } from "../test/compaction.ts";
-import { collapsed } from "./collapse.ts";
-import { triggerOf } from "./trigger.ts";
 
 const usage = (input: number, cacheRead = 0, cacheWrite = 0, output = 900): Usage => ({
   input,
@@ -303,16 +300,6 @@ describe("pico/compaction/context", () => {
   );
 });
 
-const decode = Schema.decodeUnknownSync(LoopEntry);
-
-// The number the request's trigger would take from the transcript: rewind drops the entries it hides,
-// the summary replaces what it covers, and the newest reply the compaction did not outdate counts.
-const triggered = (entries: ReadonlyArray<Entry>) => {
-  const ranges = rangesOf(entries);
-  const shown = entries.filter(({ seq }) => !hides(ranges, seq)).map((entry) => decode(entry));
-  return triggerOf(collapsed(shown, CompactionApi.name))?.used ?? null;
-};
-
 type Spec = (at: ReadonlyArray<Seq>) => { kind: string; key?: string; data: unknown };
 
 const message =
@@ -362,8 +349,8 @@ interface Case {
   readonly item: "none" | "dash" | number;
 }
 
-// What the request's trigger takes, written from the rule: the newest reply of the conversation that
-// the newest summary did not outdate; item is what a client shows.
+// What a client shows for each transcript: the newest reply of the conversation that the newest
+// summary did not outdate, a dash for a summary after every reply, and nothing without a reply.
 const cases: ReadonlyArray<Case> = [
   { title: "one reply", entries: [message(1), replied(usage(4_000, 60_000), 0)], item: 64_000 },
   {
@@ -421,10 +408,10 @@ const cases: ReadonlyArray<Case> = [
   },
 ];
 
-describe("pico/compaction/context and the trigger", () => {
+describe("pico/compaction/context on the transcripts the trigger meets", () => {
   for (const { title, entries, item } of cases)
-    it.effect(`takes the number the request's trigger takes for ${title}`, () =>
-      withKernel((kit) =>
+    it.effect(`shows ${title} as the rule of the trigger says`, () =>
+      withKernel(() =>
         Effect.gen(function* () {
           yield* create();
           const at: Array<Seq> = [];
@@ -442,10 +429,55 @@ describe("pico/compaction/context and the trigger", () => {
           expect(shown === null ? "none" : (shown.used ?? "dash")).toStrictEqual(
             item === "none" ? "none" : (used ?? "dash"),
           );
-          expect(triggered(yield* readAll())).toStrictEqual(used);
-          void kit;
         }),
       ),
+    );
+
+  for (const [title, due, prepare] of [
+    ["a reply above the line", true, (kit: Kit) => run(kit, 1, text("one", usage(160_000)))],
+    [
+      "an above-the-line reply that a rewind hid, under an older one below it",
+      false,
+      (kit: Kit) =>
+        Effect.gen(function* () {
+          yield* run(kit, 1, text("one", usage(30_000)));
+          const second = yield* run(kit, 2, text("two", usage(160_000)));
+          yield* Actions.call(RewindApi.actions.to, { session: S1, input: second });
+        }),
+    ],
+    [
+      "an above-the-line reply that a compaction came after",
+      false,
+      (kit: Kit) =>
+        Effect.gen(function* () {
+          yield* run(kit, 1, text("one", usage(160_000)));
+          const compacting = yield* Effect.forkChild(compact());
+          yield* kit.answer(text("SUMMARY-1"));
+          yield* Fiber.join(compacting);
+        }),
+    ],
+  ] as const)
+    it.effect(
+      `shows ${title} as pico/compaction treats it: above its line exactly when pico compacts`,
+      () =>
+        withKernel((kit) =>
+          Effect.gen(function* () {
+            yield* create();
+            yield* prepare(kit);
+            const { next } = yield* watch();
+            const shown = yield* next;
+            expect(
+              shown !== null &&
+                shown.used !== null &&
+                shown.used > (shown.compactsAbove ?? Infinity),
+            ).toBe(due);
+            const before = kit.seen.filter(isSummaryRequest).length;
+            yield* kit.send(3, "message 3");
+            yield* kit.next;
+            yield* settle;
+            expect(kit.seen.filter(isSummaryRequest).length - before).toBe(due ? 1 : 0);
+          }),
+        ),
     );
 
   it.effect(

@@ -205,6 +205,65 @@ describe("a child spawned while its parent is deleted", () => {
   );
 
   it.effect(
+    "fails spawn with the no-parent message and leaves nothing when the parent's delete deletes the child after the job was accepted and before the prompt is sent",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const start = yield* makeGate;
+        const send = yield* makeGate;
+        const childDelete = yield* makeGate;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* create(R1, dir);
+            const spawn = yield* Effect.forkChild(
+              failureMessage(
+                spawnDirectly({
+                  prompt: "Say ok",
+                  cwd: dir,
+                  session: R1,
+                  id: CHILD,
+                }),
+              ),
+            );
+            yield* Deferred.await(start.reached);
+            yield* archive(R1);
+            yield* Deferred.succeed(start.release, undefined);
+            yield* Deferred.await(send.reached);
+            const deleting = yield* Effect.forkChild(
+              Actions.call(LoopApi.actions.delete, { session: R1 }),
+            );
+            yield* Deferred.await(childDelete.reached);
+            yield* Deferred.succeed(send.release, undefined);
+            yield* Deferred.succeed(childDelete.release, undefined);
+            const message = yield* Fiber.join(spawn);
+            return {
+              message,
+              deleted: yield* Fiber.join(deleting),
+              left: yield* leftBehind,
+            };
+          }),
+          {
+            jobs: holdingStart(start),
+            loop: holdingSend(send),
+            more: [holdingChildDelete(childDelete)],
+          },
+        );
+        expect(seen.message).toBe(noParent);
+        expect(seen.deleted).toStrictEqual({ _tag: "Deleted" });
+        expect(seen.left).toStrictEqual({
+          child: null,
+          pairs: Option.some([]),
+          jobs: [],
+          parent: null,
+        });
+        expect(models.seen).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "is deleted when pico starts again with its prompt not delivered and its parent gone, and gets no model request",
     () =>
       Effect.gen(function* () {
@@ -259,22 +318,20 @@ describe("a child spawned while its parent is deleted", () => {
   );
 
   it.effect(
-    "ends the job it started when the parent's delete deletes the child before the prompt is sent",
+    "fails spawn with the no-parent message and sends no prompt when pico/jobs refuses the start because the parent's delete began",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const models = yield* scriptedModels;
         const start = yield* makeGate;
-        const send = yield* makeGate;
         const parentDelete = yield* makeGate;
-        const childDelete = yield* makeGate;
         const seen = yield* asUi(
           dir,
           models,
           Effect.gen(function* () {
             yield* create(R1, dir);
             const spawn = yield* Effect.forkChild(
-              spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1, id: CHILD }),
+              failureMessage(spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1, id: CHILD })),
             );
             yield* Deferred.await(start.reached);
             yield* archive(R1);
@@ -283,27 +340,20 @@ describe("a child spawned while its parent is deleted", () => {
             );
             yield* Deferred.await(parentDelete.reached);
             yield* Deferred.succeed(start.release, undefined);
-            yield* Deferred.await(send.reached);
+            const message = yield* Fiber.join(spawn);
             yield* Deferred.succeed(parentDelete.release, undefined);
-            yield* Deferred.await(childDelete.reached);
-            yield* Deferred.succeed(send.release, undefined);
-            const spawned = yield* Fiber.join(spawn);
-            yield* Deferred.succeed(childDelete.release, undefined);
-            return {
-              spawned,
-              deleted: yield* Fiber.join(deleting),
-              jobs: (yield* jobsOf(R1)).jobs.map(({ state }) => state),
-            };
+            return { message, deleted: yield* Fiber.join(deleting), left: yield* leftBehind };
           }),
-          {
-            jobs: holdingStart(start),
-            loop: holdingSend(send),
-            more: [holdingDelete(parentDelete), holdingChildDelete(childDelete)],
-          },
+          { jobs: holdingStart(start), more: [holdingDelete(parentDelete)] },
         );
-        expect(seen.spawned).toStrictEqual({ _tag: "Spawned", session: CHILD });
+        expect(seen.message).toBe(noParent);
         expect(seen.deleted).toStrictEqual({ _tag: "Deleted" });
-        expect(seen.jobs).toStrictEqual(["cancelled"]);
+        expect(seen.left).toStrictEqual({
+          child: null,
+          pairs: Option.some([]),
+          jobs: [],
+          parent: null,
+        });
         expect(models.seen).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );

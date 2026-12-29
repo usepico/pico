@@ -10,12 +10,15 @@ import type { Child, Open, Store } from "./store.ts";
 
 export const delivery = (store: Store) => {
   const startJob = (parent: SessionId, { child, job }: Open) =>
-    Actions.call(JobsApi.actions.start, {
-      id: job,
-      session: parent,
-      title: child,
-      cancel: SessionsApi.actions.cancel.name,
-    });
+    Effect.map(
+      Actions.call(JobsApi.actions.start, {
+        id: job,
+        session: parent,
+        title: child,
+        cancel: SessionsApi.actions.cancel.name,
+      }),
+      ({ _tag }) => _tag !== "NoSession",
+    );
   const finish = (job: JobId, state: EndState, report: string) =>
     Actions.call(JobsApi.actions.finish, { id: job, state, report });
   const orphaned = (parent: SessionId, { prompt }: Open) =>
@@ -24,11 +27,7 @@ export const delivery = (store: Store) => {
     Effect.gen(function* () {
       const open = yield* Effect.orDie(store.open(child));
       if (open === undefined) return;
-      if (yield* orphaned(parent, open)) {
-        const { jobs } = yield* Actions.call(JobsApi.actions.list, { session: parent });
-        if (!jobs.some(({ id, state }) => id === open.job && state === "running")) return;
-      } else yield* startJob(parent, open);
-      yield* finish(open.job, "cancelled", report);
+      if (yield* startJob(parent, open)) yield* finish(open.job, "cancelled", report);
     });
   const gone = ({ parent, child }: Child) => cancelled(parent, child, deletedReport(child));
   const sendTo = (parent: SessionId, child: SessionId, id: InputId, prompt: string) =>
@@ -52,7 +51,7 @@ export const delivery = (store: Store) => {
     });
   const deliver = (parent: SessionId, open: Open, prompt: string) =>
     Effect.gen(function* () {
-      yield* startJob(parent, open);
+      if (!(yield* startJob(parent, open))) return false;
       if (!(yield* sendTo(parent, open.child, InputId.make(open.job), prompt))) return false;
       yield* Effect.orDie(store.delivered(open.job));
       return true;
@@ -68,7 +67,7 @@ export const delivery = (store: Store) => {
             ? "child"
             : undefined;
       if (by === undefined) return false;
-      yield* startJob(parent, open);
+      if (!(yield* startJob(parent, open))) return false;
       yield* finish(open.job, "cancelled", archivedReport(open.child, by));
       yield* Effect.orDie(store.dropOpen(open.job));
       if (parentArchived !== undefined)

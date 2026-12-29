@@ -49,7 +49,7 @@ const begin = (store: Store, { id, automation, payload }: Start) =>
     return (yield* store.isStopped(id)) ? yield* interrupt(id) : answer;
   });
 
-export type Answer = Effect.Success<ReturnType<typeof begin>>;
+export type Answer = Effect.Success<ReturnType<typeof begin>> | { readonly _tag: "NoSession" };
 
 const isRunning = ({ id, session }: Start) =>
   Effect.map(Actions.call(JobsApi.actions.list, { session }, options), ({ jobs }) =>
@@ -87,6 +87,12 @@ export const keeper = (store: Store) => {
           options,
         ),
       );
+      if (recorded._tag === "NoSession") {
+        yield* retried(interrupt(id));
+        yield* retried(store.remove(id));
+        yield* Deferred.succeed(answered, recorded);
+        return;
+      }
       // While this plugin was off, pico/jobs ended a cancelled job without it.
       if (recorded._tag === "Duplicate" && recorded.job.state !== "running")
         yield* retried(interrupt(id));

@@ -55,9 +55,7 @@ describe("start and finish", () => {
             yield* TestClock.adjust(Duration.seconds(2));
             const finished = yield* end({ id: J1, state: "done", report: "12 passed" });
             const late = yield* end({ id: J1, state: "failed", report: "late" });
-            const unknown = yield* failureOf(
-              Actions.call(finish, { id: J3, state: "done", report: "x" }),
-            );
+            const unknown = yield* Actions.call(finish, { id: J3, state: "done", report: "x" });
             const request = yield* nextRequest(models);
             const entries = yield* until(S1, (all) => inputsKeyed(J1)(all).length > 0);
             const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
@@ -103,7 +101,7 @@ describe("start and finish", () => {
         expect(seen.notOwner).toStrictEqual({ _tag: "NotOwner", owner: "acme/worker" });
         expect(seen.finished).toStrictEqual({ _tag: "Finished" });
         expect(seen.late).toStrictEqual({ _tag: "AlreadyEnded", state: "done" });
-        expect(seen.unknown).toBe(`no job has the id ${J3}`);
+        expect(seen.unknown).toStrictEqual({ _tag: "NotFound" });
         const report = `job ${J1} done: acme/worker "bun test"\n12 passed`;
         expect(
           seen.entries

@@ -7,6 +7,7 @@ import {
   assistantCalls,
   asUi,
   begin,
+  createArchived,
   calls,
   end,
   failureOf,
@@ -37,6 +38,7 @@ describe("cancel", () => {
           models,
           Effect.gen(function* () {
             yield* started();
+            yield* createArchived(S2);
             yield* begin({ id: J1, session: S1, title: "bun test" });
             yield* begin({ id: J2, session: S1, title: "bun lint", stubborn: true });
             yield* begin({ id: J4, session: S2, title: "bun build" });

@@ -94,6 +94,8 @@ export const automationTools = Plugin.define(AutomationToolsApi, {
               );
               if (answer._tag === "NoAutomation" || answer._tag === "InvalidPayload")
                 return yield* ActionFailed.failed(refusedText(automation, answer, yield* known));
+              if (answer._tag === "NoSession")
+                return yield* ActionFailed.failed(failure.noSession(session));
               return { execution: id, text: startedText(automation, id) };
             }),
         },

@@ -8,7 +8,7 @@ import { type JobId, JobsApi } from "@usepico/jobs/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { ShellApi } from "./api.ts";
 import { type Command, outPath, type Store } from "./commands.ts";
-import { interrupted, killedLine, stateOf } from "./ending.ts";
+import { cancelled, interrupted, killedLine, stateOf } from "./ending.ts";
 import {
   deadWait,
   jobCallTimeout,
@@ -132,8 +132,8 @@ export const keeper = (commands: Store) => {
   // succeeds when it runs again.
   const startJob = (command: Command, session: SessionId) =>
     Effect.gen(function* () {
-      if (yield* commands.isJob(command.dir)) return;
-      yield* retried(
+      if (yield* commands.isJob(command.dir)) return true;
+      const answer = yield* retried(
         Actions.call(
           JobsApi.actions.start,
           {
@@ -147,7 +147,9 @@ export const keeper = (commands: Store) => {
         "start a command's job",
         command.id,
       );
+      if (answer._tag === "NoSession") return false;
       yield* commands.markJob(command.dir);
+      return true;
     });
 
   const kept = (
@@ -157,7 +159,10 @@ export const keeper = (commands: Store) => {
     onJob: Effect.Effect<void> = Effect.void,
   ) =>
     Effect.gen(function* () {
-      yield* startJob(command, session);
+      if (!(yield* startJob(command, session))) {
+        yield* stopped(command, cancelled);
+        return yield* forget(command.id);
+      }
       yield* onJob;
       yield* ended;
       yield* finished(command);

@@ -79,11 +79,11 @@ id = 'sessions: an open period starts no job'
 file = 'plugins/sessions/src/index.ts'
 find = '''
           if (open)
-            yield* startJob(
+            return yield* startJob(
 '''
 replace = '''
           if (open && !open)
-            yield* startJob(
+            return yield* startJob(
 '''
 catcher = { test = 'plugins/sessions/src/report.test.ts', title = "come one per busy period, so a child woken by its own job's notice reports again" }
 
@@ -337,8 +337,8 @@ catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "keeps the ch
 [[mutant]]
 id = "sessions: a spawn for an archived parent runs the child"
 file = 'plugins/sessions/src/index.ts'
-find = 'if (!(yield* dropped(parent, open, Seq.make(0))))'
-replace = 'if (open !== undefined)'
+find = '!(yield* dropped(parent, open, Seq.make(0))) &&'
+replace = 'open === undefined &&'
 catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives the child it makes instead of sending it the prompt, and ends the parent's job for it as cancelled" }
 
 [[mutant]]
@@ -945,7 +945,7 @@ catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "fails naming a
 id = 'sessions: the hook runs again when a prompt is delivered'
 file = 'plugins/sessions/src/delivery.ts'
 find = '''
-      yield* startJob(parent, open);
+      if (!(yield* startJob(parent, open))) return false;
       if (!(yield* sendTo(parent, open.child, InputId.make(open.job), prompt))) return false;
 '''
 replace = '''
@@ -954,7 +954,7 @@ replace = '''
         { parent, child: open.child },
         { plugins: "all" },
       );
-      yield* startJob(parent, open);
+      if (!(yield* startJob(parent, open))) return false;
       if (!(yield* sendTo(parent, open.child, InputId.make(open.job), prompt))) return false;
 '''
 catcher = { test = 'plugins/sessions/src/restart.test.ts', title = "delivers a prompt that pico stopped before delivering at the next start, once, and the child reports once" }
@@ -1065,13 +1065,6 @@ replace = '          ModelRef.annotate({ description: spawnText.model }),'
 catcher = { test = 'plugins/sessions/src/api.test.ts', title = "takes the model as an object with its properties and its description inline, with no reference to a named type" }
 
 [[mutant]]
-id = 'sessions: a spawn does not read the parent again after it records the child'
-file = 'plugins/sessions/src/index.ts'
-find = '                  if (!(yield* parentLives(parent))) return { _tag: "Orphaned" } as const;'
-replace = ''
-catcher = { test = 'plugins/sessions/src/orphan.test.ts', title = "is deleted again and spawn fails with the no-parent message, after the parent's delete finished" }
-
-[[mutant]]
 id = 'sessions: a spawn leaves the child it found orphaned'
 file = 'plugins/sessions/src/index.ts'
 find = '''
@@ -1091,30 +1084,36 @@ replace = 'locked(child)(reconcile(child)).pipe('
 catcher = { test = 'plugins/sessions/src/orphan.test.ts', title = "is deleted when pico starts again with its prompt not delivered and its parent gone, and gets no model request" }
 
 [[mutant]]
-id = 'sessions: a child whose parent is gone gets its undelivered prompt'
+id = 'sessions: a prompt is sent although pico/jobs refused the job of a parent that is being deleted'
+file = 'plugins/sessions/src/delivery.ts'
+find = '''
+      if (!(yield* startJob(parent, open))) return false;
+      if (!(yield* sendTo('''
+replace = '''
+      yield* startJob(parent, open);
+      if (!(yield* sendTo('''
+catcher = { test = 'plugins/sessions/src/orphan.test.ts', title = "fails spawn with the no-parent message and sends no prompt when pico/jobs refuses the start because the parent's delete began" }
+
+[[mutant]]
+id = 'sessions: spawn answers Spawned although pico/jobs refused the job of a parent that is being deleted'
 file = 'plugins/sessions/src/index.ts'
-find = '            if (!(yield* parentLives(row.parent))) return false;'
-replace = ''
-catcher = { test = 'plugins/sessions/src/orphan.test.ts', title = "is deleted when pico starts again with its prompt not delivered and its parent gone, and gets no model request" }
+find = '''
+                    !(yield* parentLives(parent))
+                  )
+                    return { _tag: "Orphaned" } as const;'''
+replace = '''
+                    false
+                  )
+                    return { _tag: "Orphaned" } as const;'''
+catcher = { test = 'plugins/sessions/src/orphan.test.ts', title = "fails spawn with the no-parent message and sends no prompt when pico/jobs refuses the start because the parent's delete began" }
 
 [[mutant]]
-id = 'sessions: deleting a child whose prompt was not delivered starts a job for its gone parent'
+id = 'sessions: a prompt refused by a child deleted after its job was accepted still counts as delivered'
 file = 'plugins/sessions/src/delivery.ts'
 find = '''
-      if (yield* orphaned(parent, open)) {
-'''
+        yield* cancelled(parent, child, deletingReport(child));
+        return false;'''
 replace = '''
-      if (false) {
-'''
-catcher = { test = 'plugins/sessions/src/orphan.test.ts', title = "is deleted again and spawn fails with the no-parent message, after the parent's delete finished" }
-
-[[mutant]]
-id = 'sessions: a job started for a gone parent stays running when its child is deleted'
-file = 'plugins/sessions/src/delivery.ts'
-find = '''
-        if (!jobs.some(({ id, state }) => id === open.job && state === "running")) return;
-'''
-replace = '''
-        return;
-'''
-catcher = { test = 'plugins/sessions/src/orphan.test.ts', title = "ends the job it started when the parent's delete deletes the child before the prompt is sent" }
+        yield* cancelled(parent, child, deletingReport(child));
+        return true;'''
+catcher = { test = 'plugins/sessions/src/orphan.test.ts', title = "fails spawn with the no-parent message and leaves nothing when the parent's delete deletes the child after the job was accepted and before the prompt is sent" }

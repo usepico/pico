@@ -2,7 +2,9 @@ import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import {
   ActionFailed,
@@ -13,13 +15,13 @@ import {
   Paths,
   Plugin,
 } from "@usepico/kernel-api";
-import { LoopApi } from "@usepico/loop/api";
+import { Archive, LoopApi } from "@usepico/loop/api";
 import { type ToolDefinition, type ToolGroup, ToolsApi } from "@usepico/tools/api";
+import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { type Job, JobsApi } from "./api.ts";
 import { archiveWait, cancelWait, endedShown, idleWait, maxWait } from "./limits.ts";
 import {
   cancelText,
-  finishText,
   forcedReport,
   listText,
   noticeText,
@@ -47,8 +49,27 @@ const jobsGroup: ToolGroup = {
   tools: [rerunnable("jobs", "list"), rerunnable("wait", "wait"), tool("cancel", "cancel")],
 };
 
+const decodeArchive = Schema.decodeUnknownEffect(Archive);
+
+// The archive entry is read before the session: a delete that finishes between the two reads leaves
+// no session, and one that marks after the first read is caught by the start's place in starts.
+const lives = (session: SessionId) =>
+  Effect.gen(function* () {
+    const {
+      entries: [mark],
+    } = yield* Actions.call(TranscriptApi.actions.read, {
+      session,
+      where: { _tag: "In", field: "kind", values: ["archive"] },
+      order: "desc",
+      limit: 1,
+    });
+    if (mark !== undefined && (yield* Effect.orDie(decodeArchive(mark.data))).deleting === true)
+      return false;
+    return (yield* Actions.call(TranscriptApi.actions.session, { session })) !== null;
+  });
+
 export const jobs = Plugin.define(JobsApi, {
-  requires: [KernelApi, LoopApi, ToolsApi],
+  requires: [KernelApi, LoopApi, ToolsApi, TranscriptApi],
   setup: () =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
@@ -87,6 +108,10 @@ export const jobs = Plugin.define(JobsApi, {
           const ended = yield* Effect.orDie(store.end(job.id, { state: "cancelled", report, at }));
           if (ended !== undefined) yield* deliver(ended);
         }).pipe(Effect.uninterruptible);
+      const writes = yield* Semaphore.make(1);
+      // The starts still at work. A delete of their session takes them out, so that none of them
+      // records a job after it.
+      const starts = new Set<{ readonly session: SessionId }>();
       const stop = (job: Job) =>
         Effect.gen(function* () {
           const outcome = yield* Kernel.call(job.cancel, { job: job.id }, { timeout: cancelWait });
@@ -104,6 +129,18 @@ export const jobs = Plugin.define(JobsApi, {
             value,
           ),
         { stage: "extend", timeout: archiveWait },
+      );
+      yield* Hooks.on(
+        LoopApi.hooks.deleted,
+        (deleted) =>
+          writes.withPermit(
+            Effect.suspend(() => {
+              for (const starting of starts)
+                if (starting.session === deleted.session) starts.delete(starting);
+              return Effect.as(Effect.orDie(store.removeSession(deleted.session)), deleted);
+            }),
+          ),
+        { stage: "extend" },
       );
       yield* Hooks.on(
         KernelApi.hooks.started,
@@ -125,21 +162,37 @@ export const jobs = Plugin.define(JobsApi, {
       return {
         start: {
           run: ({ id, session, title, cancel }, call) =>
-            Effect.gen(function* () {
-              const duplicate = Effect.map(Effect.orDie(store.find(id)), (job) =>
-                job === undefined ? undefined : ({ _tag: "Duplicate", job } as const),
-              );
-              const catalog = yield* Kernel.catalog;
-              if (!catalog.some(({ name, plugin }) => name === cancel && plugin === call.by))
-                return (
-                  (yield* duplicate) ??
-                  (yield* ActionFailed.failed(startText.notOwnCancel(call.by, cancel)))
+            Effect.suspend(() => {
+              const starting = { session };
+              starts.add(starting);
+              return Effect.gen(function* () {
+                const noSession = { _tag: "NoSession" } as const;
+                const started = { _tag: "Started" } as const;
+                if (!(yield* lives(session))) return noSession;
+                const duplicate = Effect.map(Effect.orDie(store.find(id)), (job) =>
+                  job === undefined ? undefined : ({ _tag: "Duplicate", job } as const),
                 );
-              const started = yield* Clock.currentTimeMillis;
-              const job = { id, session, owner: call.by, title, cancel, started } as const;
-              if (yield* Effect.orDie(store.insert({ ...job, state: "running", ended: null })))
-                return { _tag: "Started" } as const;
-              return (yield* duplicate) ?? (yield* Effect.die("a job vanished after its insert"));
+                const catalog = yield* Kernel.catalog;
+                if (!catalog.some(({ name, plugin }) => name === cancel && plugin === call.by))
+                  return (
+                    (yield* duplicate) ??
+                    (yield* ActionFailed.failed(startText.notOwnCancel(call.by, cancel)))
+                  );
+                const at = yield* Clock.currentTimeMillis;
+                const job = { id, session, owner: call.by, title, cancel, started: at } as const;
+                return yield* writes.withPermit(
+                  Effect.gen(function* () {
+                    if (!starts.has(starting)) return noSession;
+                    if (
+                      yield* Effect.orDie(store.insert({ ...job, state: "running", ended: null }))
+                    )
+                      return started;
+                    return (
+                      (yield* duplicate) ?? (yield* Effect.die("a job vanished after its insert"))
+                    );
+                  }),
+                );
+              }).pipe(Effect.ensuring(Effect.sync(() => starts.delete(starting))));
             }),
         },
         finish: {
@@ -152,7 +205,7 @@ export const jobs = Plugin.define(JobsApi, {
                 return { _tag: "Finished" } as const;
               }
               const job = yield* Effect.orDie(store.find(id));
-              if (job === undefined) return yield* ActionFailed.failed(finishText.unknown(id));
+              if (job === undefined) return { _tag: "NotFound" } as const;
               if (job.owner !== call.by) return { _tag: "NotOwner", owner: job.owner } as const;
               if (job.state === "running")
                 return yield* Effect.die("the owner's running job did not end");

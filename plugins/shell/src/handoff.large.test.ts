@@ -272,4 +272,44 @@ describe("moving a command to the background", () => {
       }).pipe(Effect.scoped),
     60_000,
   );
+
+  it.live(
+    "stops the command, forgets it and fails the run when pico/jobs answers NoSession because the session is gone",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
+        const seen = yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            const refused = yield* Effect.flip(
+              Effect.andThen(
+                Actions.call(ShellApi.actions.run, {
+                  command: "sleep 100 & sleep 100",
+                  cwd,
+                  session: S1,
+                }),
+                Effect.die("the run answered"),
+              ),
+            );
+            const [command] = yield* commandDirs(dir);
+            yield* groupEnded(command?.pgid ?? 0);
+            const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
+            return {
+              refused: refused.reason.message,
+              jobs: listed.jobs,
+              live: yield* fileExists(`${dir}/shell/live/${command?.path.split("/").at(-1)}`),
+            };
+          }),
+        );
+        expect(seen).toStrictEqual({
+          refused: "the command was stopped: its session was deleted",
+          jobs: [],
+          live: false,
+        });
+      }).pipe(Effect.scoped),
+    90_000,
+  );
 });

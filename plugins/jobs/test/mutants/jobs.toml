@@ -56,18 +56,7 @@ find = '''
           Effect.andThen(store.delivered(job.id)),
 '''
 replace = ''
-catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running' }
-
-[[mutant]]
-id = 'jobs: a report for a missing session stays undelivered'
-file = 'plugins/jobs/src/index.ts'
-find = '''
-          Effect.andThen(store.delivered(job.id)),
-'''
-replace = '''
-          Effect.tap((sent) => (sent._tag === "NoSession" ? Effect.void : store.delivered(job.id))),
-'''
-catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running' }
+catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a running job stays running' }
 
 [[mutant]]
 id = 'jobs: start resends no undelivered report'
@@ -80,7 +69,7 @@ replace = '''
               Effect.andThen(
                 Effect.void,
 '''
-catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running' }
+catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a running job stays running' }
 
 [[mutant]]
 id = 'jobs: wait with a running job waits one second'
@@ -248,7 +237,7 @@ find = """
 replace = """
           Effect.tap((sent) => (sent._tag === "Duplicate" ? Effect.void : store.delivered(job.id))),
 """
-catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running; a report whose notice was written before the daemon stopped is not written again on the next start' }
+catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a running job stays running; a report whose notice was written before the daemon stopped is not written again on the next start' }
 
 [[mutant]]
 id = 'jobs: the list reads its running jobs, ended jobs and count apart'
@@ -376,3 +365,78 @@ replace = '''
   ...tool(name, action),
 '''
 catcher = { test = 'plugins/jobs/src/resume.test.ts', title = 'let a resumed run list and wait again, and never cancel again' }
+
+[[mutant]]
+id = 'jobs: a deleted session keeps its jobs'
+file = 'plugins/jobs/src/index.ts'
+find = 'Effect.orDie(store.removeSession(deleted.session))'
+replace = 'Effect.void'
+catcher = { test = 'plugins/jobs/src/gone.test.ts', title = "go with their reports when the session is deleted, while another session keeps its own and an archived session keeps all" }
+
+[[mutant]]
+id = 'jobs: a start for a session that does not exist records the job'
+file = 'plugins/jobs/src/index.ts'
+find = 'if (!(yield* lives(session))) return noSession;'
+replace = ''
+catcher = { test = 'plugins/jobs/src/gone.test.ts', title = "that never existed answers NoSession and records nothing" }
+
+[[mutant]]
+id = 'jobs: a start for a session whose delete has begun records the job'
+file = 'plugins/jobs/src/index.ts'
+find = '(yield* Effect.orDie(decodeArchive(mark.data))).deleting === true'
+replace = 'false'
+catcher = { test = 'plugins/jobs/src/gone.test.ts', title = "answers NoSession when it arrives while the delete runs its handlers, before or after the one of pico/jobs, and when it arrives after the delete, and leaves no row" }
+
+[[mutant]]
+id = 'jobs: a start whose session lookup came before the delete records the job after it'
+file = 'plugins/jobs/src/index.ts'
+find = 'if (!starts.has(starting)) return noSession;'
+replace = ''
+catcher = { test = 'plugins/jobs/src/gone.test.ts', title = "answers NoSession when its session lookup was answered before the delete finished, and leaves no row" }
+
+[[mutant]]
+id = 'jobs: a start is registered after its session check'
+file = 'plugins/jobs/src/index.ts'
+find = '''
+              starts.add(starting);
+              return Effect.gen(function* () {
+                const noSession = { _tag: "NoSession" } as const;
+                const started = { _tag: "Started" } as const;
+                if (!(yield* lives(session))) return noSession;
+'''
+replace = '''
+              return Effect.gen(function* () {
+                const noSession = { _tag: "NoSession" } as const;
+                const started = { _tag: "Started" } as const;
+                if (!(yield* lives(session))) return noSession;
+                starts.add(starting);
+'''
+catcher = { test = 'plugins/jobs/src/gone.test.ts', title = "answers NoSession when its session lookup was answered before the delete finished, and leaves no row" }
+
+[[mutant]]
+id = 'jobs: a finish for a job that is gone fails'
+file = 'plugins/jobs/src/index.ts'
+find = 'if (job === undefined) return { _tag: "NotFound" } as const;'
+replace = 'if (job === undefined) return yield* ActionFailed.failed("no job");'
+catcher = { test = 'plugins/jobs/src/gone.test.ts', title = "answers NotFound, writes no row and sends no notice" }
+
+[[mutant]]
+id = "jobs: deleting a session's jobs is not announced to pending"
+file = 'plugins/jobs/src/store.ts'
+find = 'writing(sql`DELETE FROM jobs WHERE session = ${session}`)'
+replace = 'sql`DELETE FROM jobs WHERE session = ${session}`'
+catcher = { test = 'plugins/jobs/src/pending.test.ts', title = "streams an empty list when the session's jobs are deleted with the session" }
+
+[[mutant]]
+id = 'jobs: start cannot answer NoSession'
+file = 'plugins/jobs/src/api.ts'
+find = 'output: Schema.Union([Started, Duplicate, NoSession]),'
+replace = 'output: Schema.Union([Started, Duplicate]),'
+catcher = { test = 'plugins/jobs/src/gone.test.ts', title = "that never existed answers NoSession and records nothing" }
+
+[[mutant]]
+id = 'jobs: finish cannot answer NotFound'
+file = 'plugins/jobs/src/api.ts'
+find = 'output: Schema.Union([Finished, AlreadyEnded, NotOwner, NotFound]),'
+replace = 'output: Schema.Union([Finished, AlreadyEnded, NotOwner]),'
+catcher = { test = 'plugins/jobs/src/gone.test.ts', title = "answers NotFound, writes no row and sends no notice" }

@@ -181,7 +181,7 @@ find = '''
 replace = '''
     for error in [versions::retire(home, &state), versions::finish_removals(home)].concat() {
 '''
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_lets_go_of_launch_json_before_it_deletes_the_replaced_version' }
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_lets_go_of_launch_json_before_it_reports_what_it_could_not_delete' }
 
 [[mutant]]
 id = 'stage moves a symlink to a release instead of the release'

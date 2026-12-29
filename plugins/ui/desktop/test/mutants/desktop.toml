@@ -545,7 +545,7 @@ id = "desktop sidebar: its content stays while it is hidden"
 file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar.ts'
 find = '  content.hidden = !shown;'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space starts with the sidebar of the Space it was made from, while one with none opens the menu by both" }
 
 [[mutant]]
 id = "desktop sidebar: the Panels do not take its room while it is hidden"
@@ -594,7 +594,7 @@ id = "desktop sidebar: focus is lost when it hides"
 file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = '    if (tookFocus) (button.hidden ? chip : button)?.focus();'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space starts with the sidebar of the Space it was made from, while one with none opens the menu by both" }
 
 [[mutant]]
 id = "desktop sidebar: focus is lost when no plugin offers one any more"
@@ -608,21 +608,21 @@ id = "desktop sidebar: its button does not say whether it shows"
 file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = 'String(has && !space.sidebarHidden)'
 replace = '"false"'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space starts with the sidebar of the Space it was made from, while one with none opens the menu by both" }
 
 [[mutant]]
 id = "desktop sidebar: its button does not say that it opens a menu"
 file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = 'has ? "false" : "menu"'
 replace = '"false"'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space starts with the sidebar of the Space it was made from, while one with none opens the menu by both" }
 
 [[mutant]]
 id = "desktop sidebar: hiding one hides it in every Space"
 file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = '    space.sidebarHidden = hidden;'
 replace = '    for (const each of spaces()) each.sidebarHidden = hidden;'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space starts with the sidebar of the Space it was made from, while one with none opens the menu by both" }
 
 [[mutant]]
 id = "desktop sidebar: its menu does not check the one shown"
@@ -1559,14 +1559,14 @@ id = "desktop layout: the shell offers no command to toggle the sidebar"
 file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = 'run: Effect.sync(toggle),'
 replace = 'run: Effect.void,'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space starts with the sidebar of the Space it was made from, while one with none opens the menu by both" }
 
 [[mutant]]
 id = "desktop layout: the command to toggle the sidebar has another id"
 file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = 'id: toggleSidebarCommand,'
 replace = 'id: "pico/ui/toggle",'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space starts with the sidebar of the Space it was made from, while one with none opens the menu by both" }
 
 [[mutant]]
 id = "desktop layout: a request does not start from the tab it names"

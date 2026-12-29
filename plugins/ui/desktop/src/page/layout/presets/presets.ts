@@ -35,9 +35,7 @@ export const makePresets = (host: {
   readonly current: () => Space | undefined;
   readonly menu: ReturnType<typeof makeMenu>;
   readonly run: (effect: Effect.Effect<unknown>) => Fiber.Fiber<unknown, unknown>;
-  readonly notice: {
-    readonly show: (message: string, label: string, act: () => void) => void;
-  };
+  readonly notice: { readonly show: (message: string, label: string, act: () => void) => void };
   readonly addTab: (space: Space, tab: Tab, position: AddPanelPositionOptions) => IDockviewPanel;
   readonly newSpace: () => Space;
   readonly switchTo: (space: Space) => void;
@@ -135,11 +133,7 @@ export const makePresets = (host: {
     const side = space.api.groups.find((group) => group.api.location.type !== "grid");
     const sideFrom = from.get("sidebar");
     if (sideFrom !== undefined && side !== undefined && preset.sidebar !== null)
-      growths.push({
-        from: sideFrom,
-        to: side.element.getBoundingClientRect(),
-        kind: "sidebar",
-      });
+      growths.push({ from: sideFrom, to: side.element.getBoundingClientRect(), kind: "sidebar" });
     host.changed();
     grow(space.element, growths);
   };

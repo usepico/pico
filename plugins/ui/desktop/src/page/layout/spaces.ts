@@ -305,13 +305,7 @@ export const showLayout = (
       ),
     );
     yield* Effect.forkScoped(
-      followDrafts({
-        spaces: () => spaces,
-        titles,
-        roots,
-        save,
-        closed: reopening,
-      }),
+      followDrafts({ spaces: () => spaces, titles, roots, save, closed: reopening }),
     );
 
     yield* serveMenus({

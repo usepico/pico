@@ -70,10 +70,7 @@ export class LayoutStore extends Context.Service<
       LayoutStore,
       Effect.gen(function* () {
         const store = KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, homeKeys(launch));
-        const latest = yield* Queue.sliding<{
-          readonly saved: Saved;
-          readonly version: number;
-        }>(1);
+        const latest = yield* Queue.sliding<{ readonly saved: Saved; readonly version: number }>(1);
         const lastEnded = yield* SubscriptionRef.make(0);
         let offered = 0;
         const write = ({ saved, version }: { readonly saved: Saved; readonly version: number }) =>

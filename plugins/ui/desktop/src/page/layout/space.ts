@@ -218,11 +218,7 @@ export const makeSpace = ({
         };
         const watching = space.api.onDidLayoutChange(shown);
         shown();
-        return {
-          element: close,
-          init: shown,
-          dispose: () => watching.dispose(),
-        };
+        return { element: close, init: shown, dispose: () => watching.dispose() };
       },
     }),
   };

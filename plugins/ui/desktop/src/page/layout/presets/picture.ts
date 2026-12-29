@@ -29,13 +29,10 @@ export const areaOf = (docks: HTMLElement): Size => ({
 // A box as percentages of the area, so a picture of any size shows the proportions the Space will have.
 const place = (box: Box, size: Size) => {
   const part = (value: number, of: number) => `${of === 0 ? 0 : (value / of) * 100}%`;
-  return `left:${part(box.x, size.width)};top:${part(
-    box.y,
-    size.height,
-  )};width:${part(box.width, size.width)};height:${part(box.height, size.height)}`;
+  return `left:${part(box.x, size.width)};top:${part(box.y, size.height)};width:${part(box.width, size.width)};height:${part(box.height, size.height)}`;
 };
 
-// A small picture of a layout: the sidebar and each Panel as a box, inset from the picture's rounded frame. It runs nothing of the preset, so
+// A small picture of a layout: the sidebar and each Panel as a box, inset from the rounded frame. It runs nothing of the preset, so
 // drawing it, hovering it or focusing it starts nothing.
 export const pictureOf = (layout: Layout, size: Size) => {
   const picture = element("span", "pico-picture");

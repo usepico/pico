@@ -14,6 +14,7 @@ export const loadedOf = (plugins: ReadonlyArray<UiPlugin.Defined>) =>
         ),
         commands: [],
         sidebars: [],
+        tabs: [],
       }),
       (loaded) => ({ changes: SubscriptionRef.changes(loaded) }),
     ),

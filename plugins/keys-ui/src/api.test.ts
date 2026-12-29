@@ -23,6 +23,7 @@ const resolve = (
         ),
         commands: [],
         sidebars: [],
+        tabs: [],
       }),
     };
     const run = yield* bindings.runner.pipe(Effect.provideService(UiPlugin.Loaded, loaded));

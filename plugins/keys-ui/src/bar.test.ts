@@ -70,6 +70,7 @@ const show = (
             ...commands,
           ],
           sidebars: sidebarsOf,
+          tabs: [],
         }),
       }),
       memoryTabs(SubscriptionRef.changes(shown)),

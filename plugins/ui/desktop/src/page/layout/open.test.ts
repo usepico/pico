@@ -16,7 +16,7 @@ const empty: PanelState = { id: "empty", active: undefined, tabs: [] };
 
 describe("where Layout.open puts a tab", () => {
   it("focuses a tab of the current Space with the same Feature and props, whatever the place asked for, except a new Space", () => {
-    for (const where of ["tab", "beside", "replace", "reuse"] as const)
+    for (const where of ["tab", "beside", "replace", "reuse", "reveal"] as const)
       expect(decide([left, right], { ...milk, where, caller: "t-list" })).toStrictEqual({
         _tag: "Focus",
         tab: "t-milk",
@@ -27,6 +27,10 @@ describe("where Layout.open puts a tab", () => {
   });
 
   it("adds a tab to the most recently focused Panel, or to the Panel whose + menu asked", () => {
+    expect(decide([right, left], { ...dog, where: "reveal", caller: null })).toStrictEqual({
+      _tag: "Add",
+      panel: "right",
+    });
     expect(decide([right, left], { ...dog, where: "tab", caller: "t-list" })).toStrictEqual({
       _tag: "Add",
       panel: "right",

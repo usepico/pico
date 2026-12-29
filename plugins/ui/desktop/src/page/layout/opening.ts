@@ -75,6 +75,7 @@ export const makeOpening = ({
       const tab: Tab = { feature: request.feature, props: request.props };
       const panels = panelsOf(space);
       if (panels === undefined) return;
+      if (request.where === "reveal") switchTo(space);
       const decision = decide(panels, {
         feature: tab.feature,
         identity: identityOf(tab),
@@ -109,7 +110,7 @@ export const makeOpening = ({
       }
     }).pipe(
       Effect.map((id) => {
-        if (id !== undefined) focusTab(id, request.focus === true);
+        if (id !== undefined) focusTab(id, request.focus === true || request.where === "reveal");
       }),
       Effect.catchCause((cause) => Effect.logWarning(`could not open ${request.feature}`, cause)),
     );

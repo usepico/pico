@@ -92,6 +92,7 @@ export const decide = (
     case "beside":
       return beside(callerPanel ?? alike?.panel ?? panels[0]);
     case "tab":
+    case "reveal":
       return { _tag: "Add", panel: request.into ?? panels[0].id };
   }
 };

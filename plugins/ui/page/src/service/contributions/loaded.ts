@@ -1,7 +1,7 @@
 import * as Context from "effect/Context";
 import * as Stream from "effect/Stream";
 import { UiPlugin } from "@usepico/ui/client";
-import { sidebarsOf } from "../../menu.ts";
+import { sidebarsOf, tabsOf } from "../../menu.ts";
 import { nameOf } from "../../titles.ts";
 import type { Plugin } from "../plugins.ts";
 
@@ -19,6 +19,7 @@ const contributionsOf = (
       feature,
       title: nameOf(plugins, feature),
     })),
+    tabs: tabsOf(plugins).map(({ feature }) => ({ feature, title: nameOf(plugins, feature) })),
   };
 };
 

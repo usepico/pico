@@ -140,6 +140,7 @@ const contributionsOf = (plugins: ReadonlyArray<UiPlugin.Defined>): UiPlugin.Con
   ),
   commands: [],
   sidebars: [],
+  tabs: [],
 });
 
 export const daemonDouble = Effect.gen(function* () {

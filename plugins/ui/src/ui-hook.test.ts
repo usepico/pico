@@ -44,7 +44,7 @@ const run = (
     const loaded = yield* SubscriptionRef.make<UiPlugin.Contributions>({
       handlers: first,
       commands: [],
-      sidebars: [],
+      sidebars: [], tabs: [],
     });
     const runner = yield* items.runner.pipe(
       Effect.provideService(UiPlugin.Loaded, { changes: SubscriptionRef.changes(loaded) }),
@@ -56,7 +56,7 @@ const run = (
           const next = later.shift();
           return next === undefined
             ? Effect.void
-            : SubscriptionRef.set(loaded, { handlers: next, commands: [], sidebars: [] });
+            : SubscriptionRef.set(loaded, { handlers: next, commands: [], sidebars: [], tabs: [] });
         }),
       ),
       Stream.runCollect,

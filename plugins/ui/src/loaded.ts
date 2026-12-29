@@ -15,6 +15,8 @@ export interface Contributions {
   readonly commands: ReadonlyArray<Ready>;
   // The Features the window's sidebars can show, each with its title.
   readonly sidebars: ReadonlyArray<{ readonly feature: string; readonly title: string }>;
+  // The Features the window's + menu offers as tabs, each with its title.
+  readonly tabs: ReadonlyArray<{ readonly feature: string; readonly title: string }>;
 }
 
 export class Loaded extends Context.Service<

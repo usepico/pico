@@ -402,3 +402,11 @@ file = 'plugins/palette-ui/src/ui/box.ts'
 find = 'keepHighlight: true,'
 replace = ''
 catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "keeps the selection when a pointer leaves a row that an answer moved away" }
+
+[[mutant]]
+id = "palette-ui: a picked row loses the place inside its tab"
+file = 'plugins/palette-ui/src/ui/message.ts'
+find = '''  at: Schema.optionalKey(Schema.Unknown),
+'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/history-ui.large.test.ts', harness = 'vitest-large', title = "finds a word said by the user and by the assistant, Chinese words too, and opens the session at the message, marked also with reduced motion, with the message field focused" }

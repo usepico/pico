@@ -1,0 +1,73 @@
+select = ['plugins/history-ui/**', '!plugins/history-ui/test/mutants/**']
+
+[[mutant]]
+id = 'history-ui: an empty query asks pico/history'
+file = 'plugins/history-ui/src/ui/palette.ts'
+find = '''query.trim() === ""'''
+replace = '''false'''
+catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "asks pico/history for nothing while the query is empty" }
+
+[[mutant]]
+id = 'history-ui: the source calls at once after a letter'
+file = 'plugins/history-ui/src/ui/palette.ts'
+find = '''const typedFor = "120 millis";'''
+replace = '''const typedFor = "0 millis";'''
+catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "calls pico/history once after ten letters typed 30 ms apart, for the last query" }
+
+[[mutant]]
+id = 'history-ui: the source asks for fifty rows'
+file = 'plugins/history-ui/src/ui/palette.ts'
+find = '''const rowCount = 10;'''
+replace = '''const rowCount = 50;'''
+catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "shows each message the words are in, as its snippet with the words marked beside the title of its session, and opens the session at that message where it is shown already" }
+
+[[mutant]]
+id = 'history-ui: child sessions are not left out'
+file = 'plugins/history-ui/src/ui/palette.ts'
+find = '''...(children.length === 0 ? {} : { exceptSessions: children }),'''
+replace = ''''''
+catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "leaves the child sessions out of the search, before the rows are counted" }
+
+[[mutant]]
+id = 'history-ui: a session without a title has no name'
+file = 'plugins/history-ui/src/ui/palette.ts'
+find = '''titles.get(session) ?? untitled'''
+replace = '''titles.get(session) ?? ""'''
+catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "shows each message the words are in, as its snippet with the words marked beside the title of its session, and opens the session at that message where it is shown already" }
+
+[[mutant]]
+id = 'history-ui: a row marks no words'
+file = 'plugins/history-ui/src/ui/palette.ts'
+find = '''marks: matches,'''
+replace = '''marks: [],'''
+catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "shows each message the words are in, as its snippet with the words marked beside the title of its session, and opens the session at that message where it is shown already" }
+
+[[mutant]]
+id = 'history-ui: the row detail is not the title'
+file = 'plugins/history-ui/src/ui/palette.ts'
+find = '''detail: titles.get(session)'''
+replace = '''detail: session'''
+catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "shows each message the words are in, as its snippet with the words marked beside the title of its session, and opens the session at that message where it is shown already" }
+
+[[mutant]]
+id = 'history-ui: a row opens the session without its message'
+file = 'plugins/history-ui/src/ui/palette.ts'
+find = '''conversationAt({ session: SessionId.make(session), seq })'''
+replace = '''conversationAt({ session: SessionId.make(session), seq: 1 as never })'''
+catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "shows each message the words are in, as its snippet with the words marked beside the title of its session, and opens the session at that message where it is shown already" }
+
+[[mutant]]
+id = 'history-ui: pico away is told as a failure of pico/history'
+file = 'plugins/history-ui/src/ui/palette.ts'
+find = ''': notConnected,'''
+replace = ''': "Not found",'''
+catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "says that pico is not connected, or what pico/history failed with, as a line for the person" }
+
+[[mutant]]
+id = 'history-ui: the group is listed before the others'
+file = 'plugins/history-ui/src/ui.ts'
+find = '''      ...all,
+      { type: ActionName.make(messagesType), title: "Messages" },'''
+replace = '''      { type: ActionName.make(messagesType), title: "Messages" },
+      ...all,'''
+catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "lists its group of the search box after the others" }

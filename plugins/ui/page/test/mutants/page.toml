@@ -405,8 +405,8 @@ catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "asks the window
 [[mutant]]
 id = "page roots: a tab's root runs without its tab's id"
 file = 'plugins/ui/page/src/roots.ts'
-find = 'Context.merge(plan.context), Context.add(CallerTab, id)'
-replace = 'Context.merge(plan.context)'
+find = 'Context.add(CallerTab, id),'
+replace = ''
 catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "asks the window's layout to open what a plugin component opens with Layout.open, naming the tab it runs in" }
 
 [[mutant]]
@@ -2597,3 +2597,36 @@ file = 'plugins/ui/page/src/icon-styles.ts'
 find = ':where(.pico-icon) { width: 16px; height: 16px; }'
 replace = ':where(.pico-icon) { }'
 catcher = { test = 'plugins/ui/desktop/src/icons.large.test.ts', harness = 'vitest-large', title = "draws the icon acme/db-ui adds, shows the one acme/db-skin-ui replaces it with, and skips acme/icon-thief-ui, which adds table and changes x, with a warning" }
+
+[[mutant]]
+id = "page arrivals: a place is kept after it is read"
+file = 'plugins/ui/page/src/arrivals.ts'
+find = '''const held = waiting.get(tab);
+            waiting.delete(tab);'''
+replace = '''const held = waiting.get(tab);'''
+catcher = { test = 'plugins/ui/page/src/arrivals.test.ts', title = "keeps the newest place for a tab that is not reading yet and gives it once, to the first reader" }
+
+[[mutant]]
+id = "page arrivals: the first place for a tab that is not reading stays"
+file = 'plugins/ui/page/src/arrivals.ts'
+find = '''if (read === undefined) waiting.set(tab, { at });'''
+replace = '''if (read === undefined) {
+        if (!waiting.has(tab)) waiting.set(tab, { at });
+      }'''
+catcher = { test = 'plugins/ui/page/src/arrivals.test.ts', title = "keeps the newest place for a tab that is not reading yet and gives it once, to the first reader" }
+
+[[mutant]]
+id = "page arrivals: a closed tab keeps its place"
+file = 'plugins/ui/page/src/arrivals.ts'
+find = '''drop: (tab: string) => {
+      waiting.delete(tab);
+    },'''
+replace = '''drop: () => {},'''
+catcher = { test = 'plugins/ui/page/src/arrivals.test.ts', title = "forgets the place of a tab that closes before its component reads" }
+
+[[mutant]]
+id = "page roots: a tab's component gets no places"
+file = 'plugins/ui/page/src/roots.ts'
+find = '''Context.add(Arrivals, arrivals.of(id)),'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/history-ui.large.test.ts', harness = 'vitest-large', title = "finds a word said by the user and by the assistant, Chinese words too, and opens the session at the message, marked also with reduced motion, with the message field focused" }

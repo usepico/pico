@@ -62,8 +62,7 @@ export const arrive = (
           held = row;
           stand(row, smooth);
           mark(row);
-        } else if (outcome === "drop") release();
-        else if (outcome === "doubt") {
+        } else if (outcome === "doubt") {
           doubting ??= setTimeout(() => {
             doubting = null;
             if (wanted !== null && rowOf(wanted.seq) === null) release();

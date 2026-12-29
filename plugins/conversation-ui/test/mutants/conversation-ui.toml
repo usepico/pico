@@ -1759,3 +1759,99 @@ file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
 find = '.split(isWindowsPath(path) ? /[\\/]/u : "/")'
 replace = '.split(isWindowsPath(path) ? "\\" : "/")'
 catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'names the workspace after the last folder of a Windows path, split on either slash, and splits a POSIX path only on /' }
+
+[[mutant]]
+id = 'conversation-ui: a row is marked for one second'
+file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
+find = '''export const markedFor = 2200;'''
+replace = '''export const markedFor = 1000;'''
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
+
+[[mutant]]
+id = 'conversation-ui: a row that fits goes to its top'
+file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
+find = '''row.height >= view.height'''
+replace = '''true'''
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
+
+[[mutant]]
+id = 'conversation-ui: a row is not marked'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = '''row.setAttribute("data-arrived", "");'''
+replace = ''''''
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
+
+[[mutant]]
+id = 'conversation-ui: a place scrolls without animation'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = '''smooth && !reduced() ? "smooth" : "instant"'''
+replace = '''"instant"'''
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
+
+[[mutant]]
+id = 'conversation-ui: a place seen twice does not scroll again'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = '''          release();
+          const id = ++asked;'''
+replace = '''          if (held !== null) return;
+          release();
+          const id = ++asked;'''
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
+
+[[mutant]]
+id = 'conversation-ui: a row not drawn yet is not waited for'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = '''wanted = { id, seq: place.value.seq, smooth: rowOf(place.value.seq) !== null };'''
+replace = '''wanted = rowOf(place.value.seq) === null ? null : { id, seq: place.value.seq, smooth: true };'''
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "waits for a row that is not drawn yet and goes to it once it is, from the same place" }
+
+[[mutant]]
+id = 'conversation-ui: the row is not kept in place while content is drawn'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = '''if (held.isConnected) stand(held, false);'''
+replace = ''''''
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "keeps the row in the middle while rows above or below it are drawn, until the person scrolls" }
+
+[[mutant]]
+id = 'conversation-ui: a wheel turn does not end the hold'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = '''scroller.addEventListener("wheel", person, { passive: true });'''
+replace = ''''''
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "keeps the row in the middle while rows above or below it are drawn, until the person scrolls" }
+
+[[mutant]]
+id = 'conversation-ui: a missing row is waited for although its entries are held'
+file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
+find = '''return newest !== null && newest >= seq ? "doubt" : "wait";'''
+replace = '''return "wait";'''
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "gives up a seq that no row holds although the entries that hold it are there, and goes nowhere when a row for it comes after" }
+
+[[mutant]]
+id = 'conversation-ui: a place that holds no seq is taken'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = '''if (place._tag === "None") return;'''
+replace = ''''''
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "ignores a place that holds no seq" }
+
+[[mutant]]
+id = 'conversation-ui: a row does not list its seqs'
+file = 'plugins/conversation-ui/src/ui/row-list.ts'
+find = '''"data-seqs": row.seqs.join(" ")'''
+replace = '''"data-seqs": ""'''
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
+
+[[mutant]]
+id = 'conversation-ui: a message opens its session in a tab of its own'
+file = 'plugins/conversation-ui/src/api.ts'
+find = '''where: "reveal",
+    at:'''
+replace = '''where: "tab",
+    at:'''
+catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "shows each message the words are in, as its snippet with the words marked beside the title of its session, and opens the session at that message where it is shown already" }
+
+[[mutant]]
+id = 'conversation-ui: a message opens its session without the message'
+file = 'plugins/conversation-ui/src/api.ts'
+find = '''at: Schema.encodeSync(Place)({ seq: place.seq }),'''
+replace = ''''''
+catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "shows each message the words are in, as its snippet with the words marked beside the title of its session, and opens the session at that message where it is shown already" }

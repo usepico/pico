@@ -1,0 +1,445 @@
+select = [
+  'scripts/release-package.ts',
+  'scripts/release/published.ts',
+  'scripts/release/install.sh',
+  '.github/workflows/release.yml',
+]
+
+[[mutant]]
+id = "release version: N is a count of the day's tags, so a gap is filled"
+file = 'scripts/release/published.ts'
+find = 'Math.max(...taken) + 1'
+replace = 'taken.length'
+catcher = { test = 'scripts/release/published.test.ts', title = "publishedVersion > is one past the highest N tagged that day, never refilling a gap, and ignores other days and other tags" }
+
+[[mutant]]
+id = "release version: the day is the date in the time zone of the clock"
+file = 'scripts/release/published.ts'
+find = 'DateTime.toPartsUtc(now)'
+replace = 'DateTime.toParts(now)'
+catcher = { test = 'scripts/release/published.test.ts', title = "publishedVersion > is YYYY.MMDD.N with the UTC date and no leading zeros, and N counts from 0 on each UTC day" }
+
+[[mutant]]
+id = "release version: the month counts from 0"
+file = 'scripts/release/published.ts'
+find = 'month * 100'
+replace = '(month - 1) * 100'
+catcher = { test = 'scripts/release/published.test.ts', title = "publishedVersion > is YYYY.MMDD.N with the UTC date and no leading zeros, and N counts from 0 on each UTC day" }
+
+[[mutant]]
+id = "release version: another day's tag counts"
+file = 'scripts/release/published.ts'
+find = 'prefix === date'
+replace = 'true'
+catcher = { test = 'scripts/release/published.test.ts', title = "publishedVersion > is one past the highest N tagged that day, never refilling a gap, and ignores other days and other tags" }
+
+[[mutant]]
+id = "release version: a tag that is no version counts"
+file = 'scripts/release/published.ts'
+find = 'publishedVersionPattern.test(tag) && '
+replace = ''
+catcher = { test = 'scripts/release/published.test.ts', title = "publishedVersion > is one past the highest N tagged that day, never refilling a gap, and ignores other days and other tags" }
+
+[[mutant]]
+id = "release version: a serial may have a leading zero"
+file = 'scripts/release/published.ts'
+find = '(?:0|[1-9]\d*)$'
+replace = '\d+$'
+catcher = { test = 'scripts/release/published.test.ts', title = "publishedVersionPattern > matches dates without leading zeros and refuses a commit name and a leading zero" }
+
+[[mutant]]
+id = "release version: the date may have a leading zero"
+file = 'scripts/release/published.ts'
+find = '[1-9]\d{2,3}'
+replace = '\d{3,4}'
+catcher = { test = 'scripts/release/published.test.ts', title = "publishedVersionPattern > matches dates without leading zeros and refuses a commit name and a leading zero" }
+
+[[mutant]]
+id = "release: any name is a published version"
+file = 'scripts/release.ts'
+find = 'if (published !== undefined && !publishedVersionPattern.test(published))'
+replace = 'if (false)'
+catcher = { test = 'scripts/release.test.ts', title = "writeRelease > names a build given a published version by it and records the full commit, and refuses a name that is no published version" }
+
+[[mutant]]
+id = "release: a published build records no commit"
+file = 'scripts/release.ts'
+find = '{ version: published, commit: commitOf(root) }'
+replace = '{ version: published }'
+catcher = { test = 'scripts/release.test.ts', title = "writeRelease > names a build given a published version by it and records the full commit, and refuses a name that is no published version" }
+
+[[mutant]]
+id = "release: a published build is named by its commit"
+file = 'scripts/release.ts'
+find = '{ version: published, commit:'
+replace = '{ version, commit:'
+catcher = { test = 'scripts/release.test.ts', title = "writeRelease > names a build given a published version by it and records the full commit, and refuses a name that is no published version" }
+
+[[mutant]]
+id = "release: a published build of a dirty checkout"
+file = 'scripts/release.ts'
+find = 'version !== commitOf(root).slice(0, 12)'
+replace = 'false'
+catcher = { test = 'scripts/release.test.ts', title = "writeRelease > refuses to give a published version to a checkout with changes that are not committed, and writes nothing" }
+
+[[mutant]]
+id = "package: a release of another version is packed"
+file = 'scripts/release-package.ts'
+find = 'if (built !== version)'
+replace = 'if (false)'
+catcher = { test = 'scripts/release-install.test.ts', title = "packageRelease > refuses a release of another version and a name that is no published version" }
+
+[[mutant]]
+id = "package: any name is a published version"
+file = 'scripts/release-package.ts'
+find = 'if (!publishedVersionPattern.test(version))'
+replace = 'if (false)'
+catcher = { test = 'scripts/release-install.test.ts', title = "packageRelease > refuses a release of another version and a name that is no published version" }
+
+[[mutant]]
+id = "package: the sha256 file is not in shasum format"
+file = 'scripts/release-package.ts'
+find = '`${sha256}  ${asset}\n`'
+replace = '`${sha256}\n`'
+catcher = { test = 'scripts/release-install.test.ts', title = "packageRelease > writes the archive with bin/ and release/, its sha256 in shasum's format, and an install.sh that names that version and sha256" }
+
+[[mutant]]
+id = "package: the release is left out of the archive"
+file = 'scripts/release-package.ts'
+find = '"bin", "release"]'
+replace = '"bin"]'
+catcher = { test = 'scripts/release-install.test.ts', title = "packageRelease > writes the archive with bin/ and release/, its sha256 in shasum's format, and an install.sh that names that version and sha256" }
+
+[[mutant]]
+id = "package: install.sh names no sha256"
+file = 'scripts/release-package.ts'
+find = '.replace("@sha256@", sha256)'
+replace = '.replace("@sha256@", "")'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > installs into an empty home, starts that version, and prints how to put pico on PATH for the home it used" }
+
+[[mutant]]
+id = "package: install.sh names no version"
+file = 'scripts/release-package.ts'
+find = '.replace("@version@", version)'
+replace = '.replace("@version@", "")'
+catcher = { test = 'scripts/release-install.test.ts', title = "packageRelease > writes the archive with bin/ and release/, its sha256 in shasum's format, and an install.sh that names that version and sha256" }
+
+[[mutant]]
+id = "install: a package with another sha256 is installed"
+file = 'scripts/release/install.sh'
+find = 'if [ "$actual" != "$sha256" ]; then'
+replace = 'if false; then'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > refuses a package that differs by one byte from the one install.sh names, and leaves the running version and the home as they were" }
+
+[[mutant]]
+id = "install: pico is not stopped before its binaries are replaced"
+file = 'scripts/release/install.sh'
+find = '"$home/bin/pico" --home "$home" stop || fail "could not stop pico"'
+replace = 'true'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > replaces a running version, leaving the daemon running the new one" }
+
+[[mutant]]
+id = "install: the daemon is not read back"
+file = 'scripts/release/install.sh'
+find = 'if [ "$running" != "$version" ]; then'
+replace = 'if false; then'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > exits non-zero and leaves the previous version running when the new one fails its trial" }
+
+[[mutant]]
+id = "install: pico is not started again after a failure"
+file = 'scripts/release/install.sh'
+find = '    if [ -n "$stopped" ]; then'
+replace = '    if false; then'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > starts the previous version again and exits non-zero when it fails after stopping pico" }
+
+[[mutant]]
+id = "install: the old binaries are not put back"
+file = 'scripts/release/install.sh'
+find = '      if [ -f "$tmp/old/$name" ]; then mv -f "$tmp/old/$name" "$home/bin/$name"; fi'
+replace = '      true'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > puts the old binaries back and starts pico again when the new pico cannot run" }
+
+[[mutant]]
+id = "install: the old binaries are not set aside"
+file = 'scripts/release/install.sh'
+find = '    if [ -f "$home/bin/$name" ]; then'
+replace = '    if false; then'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > puts the old binaries back and starts pico again when the new pico cannot run" }
+
+[[mutant]]
+id = "install: an old binary is copied straight to the name that is put back"
+file = 'scripts/release/install.sh'
+find = '      cp -p "$home/bin/$name" "$tmp/copy-$name" ||'
+replace = '      cp -p "$home/bin/$name" "$tmp/old/$name" ||'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > keeps the old binary when copying it aside stops half way" }
+
+[[mutant]]
+id = "install: a terminated run exits with another code than the signal's"
+file = 'scripts/release/install.sh'
+find = '''
+  trap 'exit 143' TERM
+'''
+replace = '''
+  trap 'exit 1' TERM
+'''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > starts pico again when it is terminated after pico was stopped, and still exits with the signal's code" }
+
+[[mutant]]
+id = "install: the exit code of a failed run is lost"
+file = 'scripts/release/install.sh'
+find = '''
+  code=$?
+'''
+replace = '''
+  code=0
+'''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > starts pico again when it is terminated after pico was stopped, and still exits with the signal's code" }
+
+[[mutant]]
+id = "install: a finished run starts pico again"
+file = 'scripts/release/install.sh'
+find = '''
+  finished=1
+'''
+replace = ''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > replaces a running version, leaving the daemon running the new one" }
+
+[[mutant]]
+id = "install: a run exits early when the version already runs"
+file = 'scripts/release/install.sh'
+find = '  trap finish EXIT'
+replace = '  if [ "$(running_version)" = "$version" ]; then return; fi; trap finish EXIT'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > ends with the new binaries when it is run again after an interrupted upgrade" }
+
+[[mutant]]
+id = "install: the running version is stopped and started again"
+file = 'scripts/release/install.sh'
+find = '[ -n "$running" ] && [ "$running" != "$version" ]'
+replace = '[ -n "$running" ]'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > leaves a daemon that already runs the version running when it is run again" }
+
+[[mutant]]
+id = "install: a repeat does not wait through pico start"
+file = 'scripts/release/install.sh'
+find = '  "$home/bin/pico" --home "$home" start || fail "pico did not start"'
+replace = '  [ -n "$(running_version)" ] || "$home/bin/pico" --home "$home" start || fail "pico did not start"'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > waits through pico start for a daemon that is not ready yet when it is run again" }
+
+[[mutant]]
+id = "install: a failure exits zero"
+file = 'scripts/release/install.sh'
+find = '''
+  exit 1
+}'''
+replace = '''
+  exit 0
+}'''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > refuses a package that differs by one byte from the one install.sh names, and leaves the running version and the home as they were" }
+
+[[mutant]]
+id = "install: a command reads the piped script"
+file = 'scripts/release/install.sh'
+find = '''
+  exec </dev/null
+'''
+replace = ''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > installs into an empty home, starts that version, and prints how to put pico on PATH for the home it used" }
+
+[[mutant]]
+id = "install: the temporary directory stays after the run"
+file = 'scripts/release/install.sh'
+find = '  if [ -n "$tmp" ]; then rm -rf "$tmp"; fi'
+replace = '  true'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > installs into an empty home, starts that version, and prints how to put pico on PATH for the home it used" }
+
+[[mutant]]
+id = "install: an interrupt leaves the temporary directory"
+file = 'scripts/release/install.sh'
+find = '''
+  trap 'exit 130' INT
+'''
+replace = ''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > removes its temporary directory when it is interrupted" }
+
+[[mutant]]
+id = "install: the default home is not .pico-next"
+file = 'scripts/release/install.sh'
+find = '${PICO_HOME:-$HOME/.pico-next}'
+replace = '${PICO_HOME:-$HOME/.pico}'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > installs into .pico-next in the user's home when PICO_HOME is not set, and prints a PATH line that needs no PICO_HOME" }
+
+[[mutant]]
+id = "install: a relative home stays relative"
+file = 'scripts/release/install.sh'
+find = '    *) home=$PWD/$home ;;'
+replace = '    *) ;;'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > takes a relative PICO_HOME as relative to where it runs and prints its absolute path" }
+
+[[mutant]]
+id = "install: the PATH line names no PICO_HOME for another home"
+file = 'scripts/release/install.sh'
+find = '  if [ -n "${PICO_HOME:-}" ]; then'
+replace = '  if false; then'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > installs into an empty home, starts that version, and prints how to put pico on PATH for the home it used" }
+
+[[mutant]]
+id = "install: PICO_HOME is printed for the default home"
+file = 'scripts/release/install.sh'
+find = '  if [ -n "${PICO_HOME:-}" ]; then'
+replace = '  if true; then'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > installs into .pico-next in the user's home when PICO_HOME is not set, and prints a PATH line that needs no PICO_HOME" }
+
+[[mutant]]
+id = "install: a home is not quoted"
+file = 'scripts/release/install.sh'
+find = "printf '%s' \"$1\" | sed \"s/'/'\\\\\\\\''/g\")\""
+replace = "printf '%s' \"$1\")\""
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > quotes a home whose name a shell would split or expand" }
+
+[[mutant]]
+id = "install: an architecture other than arm64 passes"
+file = 'scripts/release/install.sh'
+find = ' || [ "$(uname -m)" != arm64 ]'
+replace = ''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > stops without touching the home when this is not macOS on Apple silicon" }
+
+[[mutant]]
+id = "install: another operating system passes"
+file = 'scripts/release/install.sh'
+find = '[ "$(uname -s)" != Darwin ] || '
+replace = ''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > stops without touching the home when this is not macOS on Apple silicon" }
+
+[[mutant]]
+id = "install: the download comes from the latest release"
+file = 'scripts/release/install.sh'
+find = 'releases/download/$version'
+replace = 'releases/latest/download'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > downloads from the version's own release on GitHub unless PICO_RELEASE_URL says otherwise" }
+
+[[mutant]]
+id = "install: the download base cannot be overridden"
+file = 'scripts/release/install.sh'
+find = '${PICO_RELEASE_URL:-https://github.com/$repo/releases/download/$version}'
+replace = 'https://github.com/$repo/releases/download/$version'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > installs into an empty home, starts that version, and prints how to put pico on PATH for the home it used" }
+
+[[mutant]]
+id = "release workflow: publish does not wait for the build"
+file = '.github/workflows/release.yml'
+find = 'needs: [version, build]'
+replace = 'needs: [version]'
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > publishes only from a dispatch on main, after every build and its smoke test succeeded" }
+
+[[mutant]]
+id = "release workflow: a pull request publishes"
+file = '.github/workflows/release.yml'
+find = "if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"
+replace = "if: github.event_name == 'workflow_dispatch'"
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > publishes only from a dispatch on main, after every build and its smoke test succeeded" }
+
+[[mutant]]
+id = "release workflow: the smoke test runs after the upload"
+file = '.github/workflows/release.yml'
+find = '''
+      - run: scripts/release/smoke.sh "$RUNNER_TEMP/stage" target/release dist "$VERSION" "$REPO"
+'''
+replace = ''
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > publishes only from a dispatch on main, after every build and its smoke test succeeded" }
+
+[[mutant]]
+id = "release workflow: every job may write"
+file = '.github/workflows/release.yml'
+find = '''
+permissions:
+  contents: read'''
+replace = '''
+permissions:
+  contents: write'''
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > gives write access to the publishing job alone" }
+
+[[mutant]]
+id = "release workflow: the build job may write"
+file = '.github/workflows/release.yml'
+find = '''
+    timeout-minutes: 30
+'''
+replace = '''
+    timeout-minutes: 30
+    permissions:
+      contents: write
+'''
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > gives write access to the publishing job alone" }
+
+[[mutant]]
+id = "release workflow: no pull request builds"
+file = '.github/workflows/release.yml'
+find = '''
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/release.yml
+'''
+replace = '''
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/nothing.yml
+'''
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > builds on a pull request that changes the release files, and takes the next version once per run for every platform" }
+
+[[mutant]]
+id = "release workflow: each platform takes its own version"
+file = '.github/workflows/release.yml'
+find = '      - run: bun scripts/release.ts --out'
+replace = '      - run: bun scripts/release-version.ts && bun scripts/release.ts --out'
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > builds on a pull request that changes the release files, and takes the next version once per run for every platform" }
+
+[[mutant]]
+id = "release workflow: a publishing run is cancelled by the next"
+file = '.github/workflows/release.yml'
+find = 'cancel-in-progress: false'
+replace = 'cancel-in-progress: true'
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > queues publishing runs in one group without cancelling a running one" }
+
+[[mutant]]
+id = "release workflow: publishing runs do not share a group"
+file = '.github/workflows/release.yml'
+find = "'publish' || github.ref"
+replace = 'github.run_id || github.ref'
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > queues publishing runs in one group without cancelling a running one" }
+
+[[mutant]]
+id = "release workflow: checkout keeps its credentials"
+file = '.github/workflows/release.yml'
+find = '''
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - id: version'''
+replace = '''
+        with:
+          persist-credentials: true
+      - uses: ./.github/actions/setup
+      - id: version'''
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > pins every action by commit, keeps no credentials from checkout, and passes GitHub values to scripts only through env" }
+
+[[mutant]]
+id = "release version: the tags are not read"
+file = 'scripts/release-version.ts'
+find = 'readFileSync(0, "utf8")'
+replace = '""'
+catcher = { test = 'scripts/release/published.test.ts', title = "release-version.ts > prints the version after the highest N among the tags on standard input, for today's UTC date" }
+
+[[mutant]]
+id = "release: the recorded commit is a short name"
+file = 'scripts/release/version.ts'
+find = '''
+  git(root, ["rev-parse", "HEAD"]).toString().trim();
+
+export'''
+replace = '''
+  git(root, ["rev-parse", "HEAD"]).toString().trim().slice(0, 12);
+
+export'''
+catcher = { test = 'scripts/release.test.ts', title = "writeRelease > names a build given a published version by it and records the full commit, and refuses a name that is no published version" }

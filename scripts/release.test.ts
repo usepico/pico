@@ -258,6 +258,39 @@ describe("writeRelease", () => {
     );
     expect(existsSync(join(out, "release.json"))).toBe(false);
   });
+
+  it("names a build given a published version by it and records the full commit, and refuses a name that is no published version", async () => {
+    const root = checkout();
+    const out = join(dirname(root), "out");
+    await writeRelease(root, out, "2026.1229.0");
+    const head = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root })
+      .stdout.toString()
+      .trim();
+    expect(head).toMatch(/^[0-9a-f]{40}$/u);
+    expect(JSON.parse(readFileSync(join(out, "release.json"), "utf8"))).toEqual({
+      version: "2026.1229.0",
+      commit: head,
+    });
+    const other = join(dirname(root), "other");
+    await expect(writeRelease(root, other, "f28009b90c7f")).rejects.toThrow(
+      "f28009b90c7f is not a version of the form YYYY.MMDD.N",
+    );
+    expect(existsSync(other)).toBe(false);
+  });
+
+  it("refuses to give a published version to a checkout with changes that are not committed, and writes nothing", async () => {
+    const root = checkout();
+    written(root, { "plugins/board/src/new.ts": "" });
+    const out = join(dirname(root), "out");
+    await expect(writeRelease(root, out, "2026.1229.0")).rejects.toThrow(
+      "has changes that are not committed, so a build named 2026.1229.0 would not be its commit",
+    );
+    expect(existsSync(out)).toBe(false);
+    await writeRelease(root, out);
+    expect(JSON.parse(readFileSync(join(out, "release.json"), "utf8"))).toEqual({
+      version: releaseVersion(root),
+    });
+  });
 });
 
 // A repository of its own inside the checkout, which git lists as one directory.
@@ -316,7 +349,7 @@ describe("release.ts", () => {
     const run = Bun.spawnSync([process.execPath, join(import.meta.dirname, "release.ts")]);
     expect({ code: run.exitCode, stderr: run.stderr.toString() }).toEqual({
       code: 64,
-      stderr: "usage: bun scripts/release.ts --out <dir>\n",
+      stderr: "usage: bun scripts/release.ts --out <dir> [--version YYYY.MMDD.N]\n",
     });
   });
 });

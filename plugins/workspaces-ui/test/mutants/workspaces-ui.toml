@@ -1205,3 +1205,10 @@ file = 'plugins/workspaces-ui/src/ui/palette.ts'
 find = 'onSome: (message) => Stream.fail(new UiPlugin.CommandFailed({ message })),'
 replace = 'onSome: () => Stream.empty,'
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "fails with the line of the failed list while the window holds none" }
+
+[[mutant]]
+id = "workspaces-ui palette: each letter asks pico for the states of the loops again"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = 'idleTimeToLive: "2 seconds",'
+replace = 'idleTimeToLive: "0 seconds",'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "asks pico for the state of the loops once over the letters of one query" }

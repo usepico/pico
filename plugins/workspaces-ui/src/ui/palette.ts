@@ -24,7 +24,7 @@ const usedWithin = "150 millis";
 
 class Used extends Query.StreamService<Used>()("pico/workspaces-ui/Used", {
   success: Uses,
-  idleTimeToLive: "0 seconds",
+  idleTimeToLive: "2 seconds",
 }) {}
 
 export const used = Used.toLayer(

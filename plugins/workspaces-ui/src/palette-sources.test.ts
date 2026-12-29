@@ -83,6 +83,23 @@ describe("the Sessions source of the search box", () => {
     }),
   );
 
+  it.effect("asks pico for the state of the loops once over the letters of one query", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const { set } = double;
+      const [a] = ids(1) as [ReturnType<typeof sessionId>];
+      yield* set.workspaces([harbor]);
+      yield* set.members(harbor.id, [a]);
+      yield* set.titles([titled(a)]);
+      yield* set.states([row(a, 4)]);
+      const asked = () => double.subscribed.filter((name) => name === "pico/loop/states").length;
+      yield* double.searched(sessionsType, "t");
+      const afterFirst = asked();
+      for (const query of ["ti", "tit"]) yield* double.searched(sessionsType, query);
+      expect(asked()).toBe(afterFirst);
+    }),
+  );
+
   it.effect("lists no draft for an empty query, and finds one by what is typed", () =>
     Effect.gen(function* () {
       const double = yield* daemonDouble;

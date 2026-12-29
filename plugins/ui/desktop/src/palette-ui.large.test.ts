@@ -204,7 +204,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "draws no empty list between two letters that both have results",
+    "draws no empty list and no list without a highlighted row between two letters that both have results",
     () =>
       Effect.gen(function* () {
         const { home } = yield* homeWithSessions();
@@ -215,7 +215,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(rowsOf(window), (shown) => shown.length > 1);
         yield* promise(() =>
           page.evaluate(() => {
-            const frames: Array<{ query: string; height: number }> = [];
+            const frames: Array<{ query: string; height: number; lit: boolean }> = [];
             Reflect.set(window, "paletteFrames", frames);
             const dialog = document.querySelector("dialog[aria-label=Search]");
             if (dialog === null) throw new Error("no box");
@@ -226,6 +226,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                   "",
                 height:
                   document.querySelector('[role="listbox"]')?.getBoundingClientRect().height ?? 0,
+                lit: document.querySelector("[data-highlighted]") !== null,
               }),
             ).observe(dialog, {
               subtree: true,
@@ -239,12 +240,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* Effect.sleep("500 millis");
         const frames = yield* promise(() =>
           page.evaluate(
-            () => Reflect.get(window, "paletteFrames") as Array<{ query: string; height: number }>,
+            () =>
+              Reflect.get(window, "paletteFrames") as Array<{
+                query: string;
+                height: number;
+                lit: boolean;
+              }>,
           ),
         );
         const drawn = frames.filter(({ query }) => query === "la");
         expect(drawn.length).toBeGreaterThan(0);
         expect(drawn.every(({ height }) => height > 0)).toBe(true);
+        expect(drawn.every(({ lit }) => lit)).toBe(true);
       }).pipe(Effect.scoped),
     240_000,
   );

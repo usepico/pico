@@ -311,6 +311,31 @@ describe("the search box", () => {
       }),
   );
 
+  it.effect("draws the first held row with the look of a highlight while no row is live", () =>
+    Effect.gen(function* () {
+      const slow = sourceOf("acme/slow", "slow", "Slow", {
+        search: (query) =>
+          query === ""
+            ? Stream.make([
+                { id: "a", label: "First held", run: Effect.succeed(null) },
+                { id: "b", label: "Second held", run: Effect.succeed(null) },
+              ])
+            : Stream.never,
+      });
+      const { element, run } = yield* show({ plugins: [slow] });
+      yield* run("pico/palette-ui/open");
+      yield* settle;
+      type(element, "zzz");
+      yield* Effect.yieldNow;
+      yield* TestClock.adjust("20 millis");
+      const rows = [...element.querySelectorAll("[aria-hidden=true] > div:not(:first-child)")];
+      expect(rows.length).toBeGreaterThan(2);
+      expect(
+        rows.flatMap((row, at) => (row.hasAttribute("data-highlighted") ? [at] : [])),
+      ).toStrictEqual([0]);
+    }),
+  );
+
   it.effect(
     "swaps every group that answers at once to the present query together, and selects its first row",
     () =>

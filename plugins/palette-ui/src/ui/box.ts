@@ -163,6 +163,10 @@ export const BoxView = Html.component({
             })
           : [],
       );
+      const lit =
+        items.length === 0
+          ? groups.find(({ shown }) => shown._tag === "Rows")?.source.type
+          : undefined;
       const noMatch =
         groups.every(({ fresh }) => fresh) && items.length === 0 && model.query.trim() !== "";
       const content = (source: Source, row: Row) => [
@@ -237,10 +241,14 @@ export const BoxView = Html.component({
                           .attr("aria-hidden", "true")
                           .children(
                             h.div.class(styles.heading).children(source.title),
-                            ...shown.rows.map((row) =>
+                            ...shown.rows.map((row, at) =>
                               h.div
                                 .key(row.id)
                                 .class(styles.row)
+                                .attr(
+                                  "data-highlighted",
+                                  lit === source.type && at === 0 ? "" : undefined,
+                                )
                                 .children(...content(source, row)),
                             ),
                           );

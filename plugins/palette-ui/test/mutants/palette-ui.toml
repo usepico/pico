@@ -281,3 +281,10 @@ file = 'plugins/palette-ui/src/ui/search.ts'
 find = '(item ?? {}) as Partial<Item>'
 replace = '(item as Partial<Item>)'
 catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "shows its line and a warning that names its plugin, whatever the item holds" }
+
+[[mutant]]
+id = "palette-ui: held rows show no highlight while none is live"
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = 'lit === source.type && at === 0 ? "" : undefined,'
+replace = 'undefined,'
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "draws the first held row with the look of a highlight while no row is live" }

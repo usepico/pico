@@ -344,11 +344,13 @@ file = '.github/workflows/release.yml'
 find = '''
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup'''
+      - uses: ./.github/actions/setup
+      - id: version'''
 replace = '''
         with:
           persist-credentials: true
-      - uses: ./.github/actions/setup'''
+      - uses: ./.github/actions/setup
+      - id: version'''
 catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > pins every action by commit, keeps no credentials from checkout, and passes GitHub values to scripts only through env" }
 
 [[mutant]]

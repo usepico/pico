@@ -13,6 +13,13 @@ export const DropReason = Schema.Literals(["Rewound", "Superseded", "Archived", 
 export type DropReason = typeof DropReason.Type;
 const Dropped = Schema.TaggedStruct("Dropped", { reason: DropReason });
 
+export const ContextUsage = Schema.Struct({
+  used: Schema.NullOr(Schema.Finite),
+  contextWindow: Schema.NullOr(Schema.Finite),
+  compactsAbove: Schema.NullOr(Schema.Finite),
+});
+export type ContextUsage = typeof ContextUsage.Type;
+
 export const CompactionApi = Plugin.api("pico/compaction", {
   actions: {
     compact: Action.define({
@@ -21,6 +28,13 @@ export const CompactionApi = Plugin.api("pico/compaction", {
       timeout: Duration.minutes(30),
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Union([Compacted, Busy, Empty, NoSession, Dropped]),
+    }),
+    context: Action.define({
+      description:
+        "Stream how full a session's context window is, for a client that shows it, in tokens: first the current item, then a new one after each change to it, and none while nothing changed. Starts no compaction. The item is null while no reply of the session's conversation exists: before its first reply, after a rewind took away every reply, and while no session has this id, when the stream stays open and sends an item once the session has a reply. Otherwise used is what the request of the newest reply still in the conversation sent, input and cache reads and writes without the output, and is null after a compaction until a reply whose request came after it. contextWindow is what one request to the session's current model may hold, which changes when the model does; it is null when its provider does not list one or pico/models/check fails. compactsAbove is the used above which pico/compaction compacts the session on its own, null when contextWindow is null or pico/compaction is off for the session. Ends without an error when the session is deleted.",
+      stream: true,
+      input: Schema.Struct({ session: SessionId }),
+      output: Schema.NullOr(ContextUsage),
     }),
   },
 });

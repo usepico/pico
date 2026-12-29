@@ -21,6 +21,7 @@ import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { CompactionApi } from "./api.ts";
 import { collapsed } from "./collapse.ts";
 import { compactSession } from "./compact.ts";
+import { contextOf } from "./context.ts";
 import { compactionKind } from "./entry.ts";
 import { sessionJobs } from "./jobs.ts";
 import { dueForSummary, type Trigger, triggerOf } from "./trigger.ts";
@@ -135,6 +136,7 @@ export const compaction = Plugin.define(CompactionApi, {
         { stage: "extend" },
       );
       return {
+        context: { run: contextOf },
         compact: {
           run: ({ session }) =>
             Effect.gen(function* () {

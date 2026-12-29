@@ -138,6 +138,9 @@ describe("a conversation that is given a place", () => {
         const { element, arrive, load } = yield* show(daemon, s1, [dropper]);
         yield* settled(() => rowOf(element, one.seq) !== null);
         expect(rowOf(element, two.seq)).toBeNull();
+        expect(element.querySelector("[data-through]")?.getAttribute("data-through")).toBe(
+          String(two.seq),
+        );
         const { scrolled } = scrollerOf(element);
         yield* arrive({ seq: two.seq });
         yield* settled(() => false);
@@ -289,6 +292,7 @@ describe("a conversation that is given a place", () => {
         yield* settled(() => rowOf(element, first.seq) !== null);
         yield* arrive({ seq: first.seq + 1_000 });
         yield* idle;
+        expect(element.querySelector("[data-arriving]")).not.toBeNull();
         yield* daemon.unread([{ session: s1, mark: "unread", readThrough: 1 }]);
         yield* idle;
         expect(daemon.reads).toStrictEqual([]);

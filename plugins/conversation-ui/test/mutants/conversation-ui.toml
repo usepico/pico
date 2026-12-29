@@ -1929,6 +1929,20 @@ replace = 'Effect.all([keepInPlace(scroller)], {'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
 
 [[mutant]]
+id = 'conversation-ui: the scroller says another name while a place waits'
+file = 'plugins/conversation-ui/src/places.ts'
+find = 'export const arrivingAttribute = "data-arriving";'
+replace = 'export const arrivingAttribute = "data-waiting";'
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "does not count the end as seen while a place waits or holds, and does once the person scrolls" }
+
+[[mutant]]
+id = 'conversation-ui: the column says the newest entry under another name'
+file = 'plugins/conversation-ui/src/places.ts'
+find = 'export const throughAttribute = "data-through";'
+replace = 'export const throughAttribute = "data-newest";'
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "gives up a seq whose row another plugin dropped at once, as the rows were made from its entries, and goes nowhere when a row for it shows after" }
+
+[[mutant]]
 id = 'conversation-ui: a message opens its session in a tab of its own'
 file = 'plugins/conversation-ui/src/api.ts'
 find = '''where: "reveal",

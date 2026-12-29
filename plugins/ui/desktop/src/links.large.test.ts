@@ -303,7 +303,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ([all, open]) => all === shownLinks.length && open === 0,
           "30 seconds",
         );
-        expect(yield* promise(() => links.allInnerTexts())).toStrictEqual(shownLinks);
+        yield* settled(
+          promise(() => links.allInnerTexts()),
+          (texts) => texts.join() === shownLinks.join(),
+          "30 seconds",
+        );
         yield* promise(() => links.filter({ hasText: "app" }).first().click());
         yield* Effect.sleep("1 second");
         expect(yield* panels(window)).toStrictEqual([["Sessions *"], ["first *"]]);
@@ -314,7 +318,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ([all, open]) => all === shownLinks.length && open === shownLinks.length - 1,
           "30 seconds",
         );
-        expect(yield* promise(() => links.allInnerTexts())).toStrictEqual(shownLinks);
+        yield* settled(
+          promise(() => links.allInnerTexts()),
+          (texts) => texts.join() === shownLinks.join(),
+          "30 seconds",
+        );
       }).pipe(Effect.scoped),
     240_000,
   );

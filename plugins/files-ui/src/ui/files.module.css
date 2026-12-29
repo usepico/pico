@@ -455,8 +455,20 @@
 
   .choice {
     flex: 1;
+    min-width: 0;
     height: 34px;
+    overflow: hidden;
     text-align: center;
+    text-overflow: ellipsis;
+  }
+
+  .crumbs {
+    height: auto;
+    min-height: 32px;
+  }
+
+  .trail {
+    flex-wrap: wrap;
   }
 
   .row {

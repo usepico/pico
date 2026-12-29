@@ -36,8 +36,6 @@ command = ["catchwire-command", "tsc", "--", "bun", "run", "typecheck", "--singl
 tests = ["packages/*/tests/*.rs"]
 command = ["catchwire-command", "nextest"]
 
-# On the ovnfs mount cargo fails to copy build script output with "Attribute not found (os error
-# 93)", so each copy's target/catchwire, where the nextest preset builds, is on the local disk.
 [copy]
 open = [
   "sh",
@@ -50,17 +48,11 @@ if [ -z "$(find "$targets" -prune -type d -user "$(id -u)" -perm 700)" ]; then
   printf '%s\n' "bad ownership or modes for directory $targets: it must be a directory only this user can use" >&2
   exit 1
 fi
-if command -v ovnfs >/dev/null; then
-  copy=$(ovnfs new --name "$1")
-else
-  copy="$targets/$1-repo"
-  rm -rf "$copy"
-  cp -cR . "$copy" 2>/dev/null || cp -R --reflink=auto . "$copy"
-fi
+copy="$targets/$1"
+rm -rf "$copy"
+cp -cR . "$copy" 2>/dev/null || cp -R --reflink=auto . "$copy"
 if [ -L "$copy/target" ]; then rm "$copy/target"; fi
-rm -rf "$targets/$1" "$copy/target/catchwire"
-mkdir -p "$targets/$1" "$copy/target"
-ln -s "$targets/$1" "$copy/target/catchwire"
+rm -rf "$copy/target/catchwire"
 printf '%s\n' "$copy"
 ''',
   "sh",
@@ -69,14 +61,7 @@ printf '%s\n' "$copy"
 close = [
   "sh",
   "-c",
-  '''
-rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1" || exit 1
-command -v ovnfs >/dev/null || exec rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1-repo"
-error=$(ovnfs rm --force "$1" 2>&1) || case $error in
-  "not_found: "*) ;;
-  *) printf '%s\n' "$error" >&2; exit 1 ;;
-esac
-''',
+  'rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1"',
   "sh",
   "{name}",
 ]

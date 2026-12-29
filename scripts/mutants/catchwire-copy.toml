@@ -1,26 +1,30 @@
 [[mutant]]
-id = 'catchwire copy: target/catchwire stays on the ovnfs mount'
-file = 'catchwire.toml'
-find = '''
-ln -s "$targets/$1" "$copy/target/catchwire"
-'''
-replace = '''
-'''
-catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'opens an ovnfs checkout whose target/catchwire is an empty directory of its own outside the mount' }
-
-[[mutant]]
 id = "catchwire copy: the working tree's target/catchwire stays in the copy"
 file = 'catchwire.toml'
-find = 'rm -rf "$targets/$1" "$copy/target/catchwire"'
-replace = 'rm -rf "$targets/$1"'
-catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'opens an ovnfs checkout whose target/catchwire is an empty directory of its own outside the mount' }
+find = 'rm -rf "$copy/target/catchwire"'
+replace = 'true'
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = "opens a copy of the folder without the working tree's target/catchwire" }
 
 [[mutant]]
-id = 'catchwire copy: a target directory left by an earlier run keeps its files'
+id = 'catchwire copy: open writes through a target symlink to the host'
 file = 'catchwire.toml'
-find = 'rm -rf "$targets/$1" "$copy/target/catchwire"'
-replace = 'rm -rf "$copy/target/catchwire"'
-catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'opens an ovnfs checkout whose target/catchwire is an empty directory of its own outside the mount' }
+find = 'if [ -L "$copy/target" ]; then rm "$copy/target"; fi'
+replace = 'true'
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'opens a copy whose target is a symlink without writing through it' }
+
+[[mutant]]
+id = 'catchwire copy: a copy left by an earlier run keeps its files'
+file = 'catchwire.toml'
+find = 'rm -rf "$copy"'
+replace = 'true'
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'replaces a copy an earlier run left' }
+
+[[mutant]]
+id = "catchwire copy: an edit in the copy changes the working tree"
+file = 'catchwire.toml'
+find = 'cp -cR . "$copy" 2>/dev/null || cp -R --reflink=auto . "$copy"'
+replace = 'ln -s "$PWD" "$copy"'
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'opens a copy that edits do not reach the working tree through' }
 
 [[mutant]]
 id = 'catchwire copy: other users can reach the target directories'
@@ -30,72 +34,29 @@ replace = ')'
 catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'refuses to open a copy when other users can reach the target directories' }
 
 [[mutant]]
-id = 'catchwire copy: close leaves the target directory'
+id = 'catchwire copy: close leaves the copy'
 file = 'catchwire.toml'
-find = '''
-rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1" || exit 1
-'''
-replace = '''
-'''
-catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'closes the checkout and its target directory' }
+find = 'rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1"'
+replace = 'true'
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'closes one copy and leaves the others' }
 
 [[mutant]]
-id = 'catchwire copy: close fails on a checkout that is already gone'
+id = 'catchwire copy: close removes every copy'
 file = 'catchwire.toml'
-find = '''
-  "not_found: "*) ;;
-'''
-replace = '''
-'''
-catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'closes a copy whose checkout is already gone, and one that was never opened' }
+find = 'catchwire-targets-$(id -u)/$1"'
+replace = 'catchwire-targets-$(id -u)"'
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'closes one copy and leaves the others' }
 
 [[mutant]]
-id = 'catchwire copy: close hides an ovnfs failure'
+id = 'catchwire copy: close fails on a copy that is already gone'
 file = 'catchwire.toml'
-find = '''
-  *) printf '%s\n' "$error" >&2; exit 1 ;;
-'''
-replace = '''
-'''
-catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'fails a close that cannot remove the checkout, and still removes its target directory' }
+find = 'rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1"'
+replace = 'rm -r "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1"'
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'closes a copy that is already gone, and one that was never opened' }
 
 [[mutant]]
-id = 'catchwire copy: open writes through a target symlink to the host'
+id = 'catchwire copy: close hides a copy it cannot remove'
 file = 'catchwire.toml'
-find = '''
-if [ -L "$copy/target" ]; then rm "$copy/target"; fi
-'''
-replace = '''
-'''
-catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'opens a copy whose target is a symlink without writing through it' }
-
-[[mutant]]
-id = 'catchwire copy: close removes the checkout when its target directory stays'
-file = 'catchwire.toml'
-find = 'rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1" || exit 1'
-replace = 'rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1"'
-catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'fails a close that cannot remove its target directory, and keeps the checkout' }
-
-[[mutant]]
-id = 'catchwire copy: a machine without ovnfs opens no copy'
-file = 'catchwire.toml'
-find = 'if command -v ovnfs >/dev/null; then'
-replace = 'if true; then'
-catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'without ovnfs, opens a copy of the folder with cp in place of one an earlier run left, and closes it alone' }
-
-[[mutant]]
-id = 'catchwire copy: without ovnfs, a copy keeps the files of one an earlier run left'
-file = 'catchwire.toml'
-find = '''
-  rm -rf "$copy"
-'''
-replace = '''
-'''
-catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'without ovnfs, opens a copy of the folder with cp in place of one an earlier run left, and closes it alone' }
-
-[[mutant]]
-id = 'catchwire copy: without ovnfs, close leaves the copy'
-file = 'catchwire.toml'
-find = 'exec rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1-repo"'
-replace = 'exit 0'
-catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'without ovnfs, opens a copy of the folder with cp in place of one an earlier run left, and closes it alone' }
+find = 'rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1"'
+replace = 'rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1" || true'
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'fails a close that cannot remove the copy' }

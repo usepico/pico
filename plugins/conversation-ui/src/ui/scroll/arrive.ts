@@ -17,11 +17,12 @@ const boxOf = (element: Element) => {
 // seconds at most, and not once the entries that hold its seq are all there without it.
 export const arrive = (
   scroller: HTMLElement,
+  first: { readonly newest: number | null },
   changes: Stream.Stream<{ readonly newest: number | null }>,
 ) =>
   Effect.gen(function* () {
     const arrivals = yield* Arrivals;
-    let newest: number | null = null;
+    let newest = first.newest;
     let wanted: { readonly seq: number; readonly smooth: boolean; readonly id: number } | null =
       null;
     let asked = 0;
@@ -107,7 +108,7 @@ export const arrive = (
     yield* Effect.forkScoped(
       Stream.runForEach(changes, (next) =>
         Effect.sync(() => {
-          args = next;
+          newest = next.newest;
           look();
         }),
       ),

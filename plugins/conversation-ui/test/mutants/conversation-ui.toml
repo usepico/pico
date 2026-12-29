@@ -1809,7 +1809,7 @@ catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "waits
 id = 'conversation-ui: the row is not kept in place while content is drawn'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
 find = '''if (held.isConnected) stand(held, false);'''
-replace = ''''''
+replace = '''if (held.isConnected) held.id;'''
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "keeps the row in the middle while rows above or below it are drawn, until the person scrolls" }
 
 [[mutant]]
@@ -1824,7 +1824,7 @@ id = 'conversation-ui: a missing row is waited for although its entries are held
 file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
 find = '''return newest !== null && newest >= seq ? "doubt" : "wait";'''
 replace = '''return "wait";'''
-catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "gives up a seq that no row holds although the entries that hold it are there, and goes nowhere when a row for it comes after" }
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "gives up a seq whose row another plugin dropped although its entries are held, and goes nowhere when a row for it shows after" }
 
 [[mutant]]
 id = 'conversation-ui: a place that holds no seq is taken'

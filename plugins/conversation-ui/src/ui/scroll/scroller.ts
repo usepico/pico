@@ -11,8 +11,8 @@ import { keepInPlace } from "../motion.ts";
 export const Scroller = Mount.make(
   "pico/conversation-ui/Scroller",
   { args: { newest: Schema.NullOr(Seq) } },
-  (scroller: HTMLElement, _args, changes) =>
-    Effect.all([keepInPlace(scroller), arrive(scroller, changes)], {
+  (scroller: HTMLElement, first, changes) =>
+    Effect.all([keepInPlace(scroller), arrive(scroller, first, changes)], {
       concurrency: "unbounded",
       discard: true,
     }).pipe(Effect.scoped, Effect.as(Component.noop)),

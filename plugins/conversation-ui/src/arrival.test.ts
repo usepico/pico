@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type { Element as DomElement } from "happy-dom";
 import { settled } from "@usepico/composer-ui/testing";
+import { ConversationUi } from "@usepico/conversation-ui/api";
 import { s1 } from "@usepico/conversation-ui/testing";
+import { UiPlugin } from "@usepico/ui/client";
 import { daemonDouble, entry, reply, said, show } from "../test/conversation.ts";
 
 const stood = new Map<HTMLElement, number>();
@@ -117,7 +119,7 @@ describe("a conversation that is given a place", () => {
   );
 
   it.effect(
-    "gives up a seq that no row holds although the entries that hold it are there, and goes nowhere when a row for it comes after",
+    "gives up a seq whose row another plugin dropped although its entries are held, and goes nowhere when a row for it shows after",
     () =>
       Effect.gen(function* () {
         vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -126,15 +128,25 @@ describe("a conversation that is given a place", () => {
         const one = said("one");
         const two = said("two");
         yield* daemon.commit([one, two]);
-        const { element, arrive } = yield* show(daemon, s1);
-        yield* settled(() => rowOf(element, two.seq) !== null);
+        const dropper = UiPlugin.define(UiPlugin.api("acme/dropper-ui", {}), {
+          hooks: [
+            ConversationUi.hooks.rows.on("filter", (rows) =>
+              rows.filter((row) => !row.seqs.includes(two.seq as never)),
+            ),
+          ],
+        });
+        const { element, arrive, load } = yield* show(daemon, s1, [dropper]);
+        yield* settled(() => rowOf(element, one.seq) !== null);
+        expect(rowOf(element, two.seq)).toBeNull();
         const { scrolled } = scrollerOf(element);
-        yield* arrive({ seq: one.seq + 0.5 });
+        yield* arrive({ seq: two.seq });
         yield* settled(() => false);
         vi.advanceTimersByTime(300);
-        const late = reply(9_000, [{ type: "text", text: "late" }]);
-        yield* daemon.commit([late]);
-        yield* settled(() => rowOf(element, late.seq) !== null);
+        yield* load([]);
+        yield* settled(() => rowOf(element, two.seq) !== null);
+        const row = rowOf(element, two.seq) as HTMLElement;
+        standAt(row, 900);
+        yield* settled(() => false);
         expect(scrolled).toStrictEqual([]);
         expect(element.querySelector("[data-arrived]")).toBeNull();
       }).pipe(Effect.scoped),
@@ -153,6 +165,10 @@ describe("a conversation that is given a place", () => {
       yield* settled(() => false);
       expect(scrolled).toStrictEqual([]);
       expect(element.querySelector("[data-arrived]")).toBeNull();
+      standAt(rowOf(element, one.seq) as HTMLElement, 900);
+      yield* arrive({ seq: one.seq });
+      yield* settled(() => scrolled.length > 0);
+      expect(scrolled.length).toBe(1);
     }).pipe(Effect.scoped),
   );
 });

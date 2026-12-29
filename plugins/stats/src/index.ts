@@ -145,7 +145,7 @@ export const stats = Plugin.define(StatsApi, {
               if (failed !== undefined) unread.push(failed);
             }
             yield* syncSessions;
-            yield* Effect.orDie(syncDeletions);
+            yield* syncDeletions.pipe(Effect.catchTag("SqlError", Effect.die));
             return { unread, pairs };
           }),
         )

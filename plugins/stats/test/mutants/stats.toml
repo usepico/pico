@@ -272,3 +272,10 @@ file = "plugins/stats/src/api.ts"
 find = "Schema.Struct({ ...requestFields, usage: Usage, error: Schema.Null }),"
 replace = "Schema.Struct({ ...requestFields, usage: Usage, error: Schema.NullOr(Schema.NonEmptyString) }),"
 catcher = { test = "plugins/stats/src/pull.test.ts", title = "names a source whose request holds both usage and an error" }
+
+[[mutant]]
+id = "stats: a refused read of the deleted sessions is a defect in a pull"
+file = "plugins/stats/src/index.ts"
+find = 'yield* syncDeletions.pipe(Effect.catchTag("SqlError", Effect.die));'
+replace = "yield* Effect.orDie(syncDeletions);"
+catcher = { test = "plugins/stats/src/completeness.test.ts", title = "fails a report with the message of a refused read of the deleted sessions" }

@@ -417,24 +417,63 @@ describe("complete since", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const models = yield* scriptedModels;
+        const state = { tried: 0 };
+        const counting = Hooks.on(
+          KernelApi.hooks["action-call"],
+          (value) => {
+            if (value.call.action === TranscriptApi.actions["deleted-sessions"].name)
+              state.tried += 1;
+            return Effect.succeed(value);
+          },
+          { stage: "final" },
+        );
         yield* boot(
-          { dir, models },
+          { dir, models, handlers: counting },
           Effect.gen(function* () {
             yield* chat(models);
+            state.tried = 0;
             const db = new Database(`${dir}/stats/stats.db`);
             db.run(
               "CREATE TRIGGER refuse BEFORE INSERT ON deletions BEGIN SELECT RAISE(ABORT, 'disk full'); END",
             );
             yield* deleteAt(D);
-            for (let tries = 0; tries < 2_000; tries += 1)
+            for (let tries = 0; state.tried === 0 && tries < 100_000; tries += 1)
+              yield* Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)));
+            expect(state.tried).toBeGreaterThan(0);
+            for (let tries = 0; tries < 200; tries += 1)
               yield* Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)));
             expect(rowsOf(dir, "SELECT session FROM deletions")).toStrictEqual([]);
             db.run("DROP TRIGGER refuse");
             db.close();
             yield* TestClock.adjust("1 second");
             yield* eventually(dir, "SELECT session FROM deletions", 1);
+            expect(since(dir)).toStrictEqual(allNull);
           }),
         );
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("fails a report with the message of a refused read of the deleted sessions", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const models = yield* scriptedModels;
+      const refusing = Hooks.on(
+        KernelApi.hooks["action-call"],
+        (value) =>
+          Effect.succeed(
+            value.call.action === TranscriptApi.actions["deleted-sessions"].name
+              ? { call: value.call, decision: Decision.block("deleted sessions are refused") }
+              : value,
+          ),
+        { stage: "final" },
+      );
+      yield* boot(
+        { dir, models, handlers: refusing },
+        Effect.gen(function* () {
+          const failure = yield* failureOf(report());
+          expect(failure.message).toContain("deleted sessions are refused");
+        }),
+      );
+    }).pipe(Effect.scoped),
   );
 });

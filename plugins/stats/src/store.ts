@@ -9,7 +9,7 @@ import tables from "./migrations/0001-stats.ts";
 
 export const slotMs = 15 * 60_000;
 
-export interface Filter {
+interface Filter {
   readonly from?: number | undefined;
   readonly to?: number | undefined;
   readonly groups: ReadonlySet<Group>;
@@ -36,13 +36,13 @@ export interface Pair {
   readonly kind: Kind | "session";
 }
 
-export interface Parented {
+interface Parented {
   readonly id: SessionId;
   readonly cwd: string;
   readonly parent: SessionId | null;
 }
 
-export interface Deleted {
+interface Deleted {
   readonly id: SessionId;
   readonly deletedAt: number;
 }

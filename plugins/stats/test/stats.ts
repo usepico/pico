@@ -75,7 +75,7 @@ export const sessionsMounts: ReadonlyArray<Mounted> = [
   ["sessions", sessions],
 ];
 
-export const database = (dir: string) => new Database(`${dir}/stats/stats.db`, { readonly: true });
+const database = (dir: string) => new Database(`${dir}/stats/stats.db`, { readonly: true });
 
 export const rowsOf = (dir: string, query: string) => {
   const db = database(dir);
@@ -90,9 +90,9 @@ export const rowsOf = (dir: string, query: string) => {
 // right after a delete waits for it.
 export const eventually = (dir: string, query: string, count: number) =>
   Effect.gen(function* () {
-    for (let tries = 0; tries < 300; tries += 1) {
+    for (let tries = 0; tries < 100_000; tries += 1) {
       if (rowsOf(dir, query).length === count) return;
-      yield* Effect.promise(() => Bun.sleep(10));
+      yield* Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)));
     }
     return yield* Effect.die(`${query} never answered ${count} rows`);
   });
@@ -161,7 +161,7 @@ export const source = (
   page = 2,
   hold?: (
     after: string | null,
-  ) => Effect.Effect<void, never, Actions | Uses<typeof TranscriptApi.name>>,
+  ) => Effect.Effect<void, ActionFailed, Actions | Uses<typeof TranscriptApi.name>>,
 ): Source => {
   const Api = Plugin.api(name as "acme/images", { actions: { requests: readRequests } });
   const reads: Array<string | null> = [];
@@ -254,3 +254,5 @@ export const writeEntries = (
     (answered) =>
       answered._tag === "Written" ? Effect.succeed(answered.seqs) : Effect.die(answered),
   );
+
+export const jsonOf = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));

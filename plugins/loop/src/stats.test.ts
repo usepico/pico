@@ -1,17 +1,19 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import type * as Schema from "effect/Schema";
+import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import { asUi, fable, I1, S1, S2, scriptedModels } from "../test/loop.ts";
 
+const jsonOf = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+
 const write = (session: typeof S1, kind: string, data: Schema.Json, count = 1, key?: string) => {
   const entry = { kind, data, ...(key === undefined ? {} : { key }) } as const;
   return Actions.call(TranscriptApi.actions.write, {
     session,
-    entries: Array.from({ length: count }, () => entry),
+    entries: [entry, ...Array.from({ length: count - 1 }, () => entry)],
   });
 };
 
@@ -41,7 +43,6 @@ describe("the read actions of pico/loop for pico/stats", () => {
           models,
           Effect.gen(function* () {
             yield* Actions.call(LoopApi.actions.create, { id: S1, cwd: "/work/one", model: fable });
-            const base = (yield* Actions.call(TranscriptApi.actions.head, {})) + 0;
             yield* TestClock.setTime(1_000);
             yield* write(S1, "input", { from: "pico/ui", text: "hi" }, 1, I1);
             yield* TestClock.setTime(2_000);
@@ -68,7 +69,7 @@ describe("the read actions of pico/loop for pico/stats", () => {
               requests: yield* Actions.call(LoopApi.actions.requests, { after: null }),
               tools: yield* Actions.call(LoopApi.actions.tools, { after: null }),
             };
-            return { base, read };
+            return { read };
           }),
         );
         const { inputs, runs, requests, tools } = answers.read;
@@ -119,8 +120,8 @@ describe("the read actions of pico/loop for pico/stats", () => {
           { startedAt: 4_200, at: 5_000, action: "acme/tool/run", failed: false },
           { startedAt: null, at: 5_000, action: null, failed: true },
         ]);
-        expect(JSON.stringify(answers.read)).not.toContain("SECRET");
-        expect(JSON.stringify(answers.read)).not.toContain("lost");
+        expect(jsonOf(answers.read)).not.toContain("SECRET");
+        expect(jsonOf(answers.read)).not.toContain("lost");
       }),
   );
 

@@ -20,6 +20,7 @@ import {
   replyUsing,
   removed,
   report,
+  jsonOf,
   rowsOf,
   S1,
   scriptedModels,
@@ -121,7 +122,7 @@ describe("the records of a chat", () => {
             cache_write: 4,
           },
         ]);
-        expect(JSON.stringify(rowsOf(dir, "SELECT * FROM requests"))).not.toContain("429");
+        expect(jsonOf(rowsOf(dir, "SELECT * FROM requests"))).not.toContain("429");
       }).pipe(Effect.scoped),
   );
 

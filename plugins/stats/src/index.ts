@@ -159,8 +159,8 @@ export const stats = Plugin.define(StatsApi, {
               value.decision._tag === "Continue"
                 ? decodeWrite(value.decision.input)
                 : Option.none();
-            if (Option.isSome(written) && watches.has(written.value.session))
-              watches.get(written.value.session)!.dirty = true;
+            const watch = Option.isSome(written) ? watches.get(written.value.session) : undefined;
+            if (watch !== undefined) watch.dirty = true;
           }
           return Effect.succeed(value);
         },

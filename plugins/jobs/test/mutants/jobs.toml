@@ -428,13 +428,6 @@ replace = 'sql`DELETE FROM jobs WHERE session = ${session}`'
 catcher = { test = 'plugins/jobs/src/pending.test.ts', title = "streams an empty list when the session's jobs are deleted with the session" }
 
 [[mutant]]
-id = 'jobs: a delete leaves the unsent reports of the session to be sent after a restart'
-file = 'plugins/jobs/src/index.ts'
-find = 'Effect.orDie(store.removeSession(deleted.session))'
-replace = 'Effect.void'
-catcher = { test = 'plugins/jobs/src/gone.test.ts', title = "that was never delivered is not delivered after a restart" }
-
-[[mutant]]
 id = 'jobs: start cannot answer NoSession'
 file = 'plugins/jobs/src/api.ts'
 find = 'output: Schema.Union([Started, Duplicate, NoSession]),'

@@ -129,7 +129,7 @@ export const keeper = (commands: Store) => {
     });
 
   // pico/jobs answers Duplicate to a start it already recorded, so a start whose answer was lost
-  // succeeds when it runs again. It answers NoSession when the session is gone: no job exists.
+  // succeeds when it runs again.
   const startJob = (command: Command, session: SessionId) =>
     Effect.gen(function* () {
       if (yield* commands.isJob(command.dir)) return true;

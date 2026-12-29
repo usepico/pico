@@ -43,7 +43,6 @@ export const sessions = Plugin.define(SessionsApi, {
           if (row === undefined) return false;
           const pending = yield* Effect.orDie(store.open(child));
           if (pending !== undefined && pending.prompt !== null) {
-            if (!(yield* parentLives(row.parent))) return false;
             if (
               !(yield* dropped(row.parent, pending, row.reported)) &&
               !(yield* deliver(row.parent, pending, pending.prompt))
@@ -54,12 +53,12 @@ export const sessions = Plugin.define(SessionsApi, {
           const waiting = (yield* questionOf(child)) !== undefined;
           for (const period of closed) {
             const job = yield* Effect.orDie(store.ensureOpen(child, yield* freshJob, null));
-            yield* startJob(row.parent, job);
+            if (!(yield* startJob(row.parent, job))) return false;
             yield* finish(job.job, endStateOf(period.end), reportText(child, period.runs, waiting));
             yield* Effect.orDie(store.reported(child, period.settled));
           }
           if (open)
-            yield* startJob(
+            return yield* startJob(
               row.parent,
               yield* Effect.orDie(store.ensureOpen(child, yield* freshJob, null)),
             );
@@ -172,10 +171,13 @@ export const sessions = Plugin.define(SessionsApi, {
                     store.spawned({ child, parent, root, reported: Seq.make(0) }, job, prompt),
                   );
                   children.add(child);
-                  if (!(yield* parentLives(parent))) return { _tag: "Orphaned" } as const;
                   const open = { child, job, prompt };
-                  if (!(yield* dropped(parent, open, Seq.make(0))))
-                    yield* deliver(parent, open, prompt);
+                  if (
+                    !(yield* dropped(parent, open, Seq.make(0))) &&
+                    !(yield* deliver(parent, open, prompt)) &&
+                    !(yield* parentLives(parent))
+                  )
+                    return { _tag: "Orphaned" } as const;
                   return { _tag: "Spawned", session: child } as const;
                 }),
               );

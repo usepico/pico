@@ -289,13 +289,7 @@ describe("a report of a deleted session", () => {
         { dir, loop: first.definition },
       );
       const second = watchedLoop();
-      yield* asUi(
-        yield* scriptedModels,
-        Effect.gen(function* () {
-          yield* settle;
-        }),
-        { dir, loop: second.definition },
-      );
+      yield* asUi(yield* scriptedModels, settle, { dir, loop: second.definition });
       expect([first.notified, second.notified]).toStrictEqual([[J1], []]);
     }).pipe(Effect.scoped),
   );

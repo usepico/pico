@@ -47,7 +47,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             const action = tab.querySelector(".dv-default-tab-action");
             if (action === null) return undefined;
             const after = getComputedStyle(action, "::after");
-            const cross = action.querySelector(".dv-svg");
+            const cross = action.querySelector(".pico-icon");
             return {
               dotShown: after.display !== "none" && after.content !== "none",
               dotSize: [after.width, after.height],
@@ -163,7 +163,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               const tab = document.querySelector('.dv-tab[aria-label^="Settings"]');
               if (tab?.matches("[data-unsaved]") || tab?.querySelector("[data-unsaved]")) return;
               const action = tab?.querySelector(".dv-default-tab-action");
-              const cross = action?.querySelector(".dv-svg");
+              const cross = action?.querySelector(".pico-icon");
               if (!action || !cross) return;
               const [a, c] = [getComputedStyle(action), getComputedStyle(cross)];
               w.painted.push(
@@ -203,7 +203,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => phones.hover());
         yield* settled(
           promise(() =>
-            phones.locator(".dv-svg").evaluate((cross) => getComputedStyle(cross).opacity),
+            phones.locator(".pico-icon").evaluate((cross) => getComputedStyle(cross).opacity),
           ),
           (opacity) => opacity === "1",
         );

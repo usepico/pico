@@ -2517,3 +2517,90 @@ file = 'plugins/ui/page/src/menu.ts'
 find = '(plugin._tag === "Loaded" ? offeredTabs(plugin.tabs) : [])'
 replace = '[]'
 catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "gives every plugin the Features of the tabs that plugins list, each with the props it opens with and its name for a title" }
+
+[[mutant]]
+id = 'page icons: a fill drawing is painted with no fill'
+file = 'plugins/ui/page/src/icons.ts'
+find = 'path.setAttribute("fill", "currentColor");'
+replace = 'path.setAttribute("fill", "none");'
+catcher = { test = 'plugins/ui/page/src/icons.test.ts', title = "writes a symbol for each icon in one hidden sprite, a stroke drawing on a 24 canvas and a fill drawing on its own canvas painted with the text color, and changes a symbol in place" }
+
+[[mutant]]
+id = 'page icons: a fill drawing is shown on a 24 canvas'
+file = 'plugins/ui/page/src/icons.ts'
+find = 'drawing.paint === "fill" ? drawing.viewBox : "0 0 24 24"'
+replace = '"0 0 24 24"'
+catcher = { test = 'plugins/ui/page/src/icons.test.ts', title = "writes a symbol for each icon in one hidden sprite, a stroke drawing on a 24 canvas and a fill drawing on its own canvas painted with the text color, and changes a symbol in place" }
+
+[[mutant]]
+id = 'page icons: a changed icon gets a new symbol'
+file = 'plugins/ui/page/src/icons.ts'
+find = '''
+      was.setAttribute("viewBox", next.getAttribute("viewBox") ?? "0 0 24 24");
+      was.replaceChildren(...next.children);'''
+replace = '''
+      was.replaceWith(next);'''
+catcher = { test = 'plugins/ui/page/src/icons.test.ts', title = "writes a symbol for each icon in one hidden sprite, a stroke drawing on a 24 canvas and a fill drawing on its own canvas painted with the text color, and changes a symbol in place" }
+
+[[mutant]]
+id = 'page icons: a symbol of an icon that is gone stays'
+file = 'plugins/ui/page/src/icons.ts'
+find = 'if (!ids.has(id)) symbol.remove();'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/icons.test.ts', title = "writes a symbol for each icon in one hidden sprite, a stroke drawing on a 24 canvas and a fill drawing on its own canvas painted with the text color, and changes a symbol in place" }
+
+[[mutant]]
+id = 'page icons: a drawn icon is read out by assistive technology'
+file = 'plugins/ui/page/src/icons.ts'
+find = 'svg.setAttribute("aria-hidden", "true");'
+replace = 'svg.setAttribute("aria-hidden", "false");'
+catcher = { test = 'plugins/ui/page/src/icons.test.ts', title = "draws an icon as a hidden svg that uses the symbol of its name" }
+
+[[mutant]]
+id = 'page icons: the plugins changing does not change the icons'
+file = 'plugins/ui/page/src/show-icons.ts'
+find = 'Stream.runForEach(runIcons(Stream.succeed(Icons.defaults)), (icons) =>'
+replace = 'Stream.runForEach(Stream.take(runIcons(Stream.succeed(Icons.defaults)), 1), (icons) =>'
+catcher = { test = 'plugins/ui/page/src/icons.test.ts', title = "writes the icons hook's value with the loaded plugins' handlers over the defaults, again each time the plugins change" }
+
+[[mutant]]
+id = 'page icons: a place cannot scale the stroke width'
+file = 'plugins/ui/page/src/icon-styles.ts'
+find = 'stroke-width: calc(var(--icon-stroke) * var(--icon-stroke-scale, 1) * 1px);'
+replace = 'stroke-width: calc(var(--icon-stroke) * 1px);'
+catcher = { test = 'plugins/ui/desktop/src/icons.large.test.ts', harness = 'vitest-large', title = "draws every icon through a <use> of the window's symbols, hidden from assistive technology, with the default stroke width and a scaled one for the send arrow" }
+
+[[mutant]]
+id = 'page icons: the plus is a single line'
+file = 'plugins/ui/src/icons/icon-set.ts'
+find = 'plus: stroke("M5 12h14", "M12 5v14"),'
+replace = 'plus: stroke("M5 12h14"),'
+catcher = { test = 'plugins/ui/page/src/icons.test.ts', title = "writes a symbol for each icon in one hidden sprite, a stroke drawing on a 24 canvas and a fill drawing on its own canvas painted with the text color, and changes a symbol in place" }
+
+[[mutant]]
+id = 'desktop window: the icons do not follow the plugins'
+file = 'plugins/ui/desktop/src/page/window.ts'
+find = 'Layer.effectDiscard(showIcons),'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/icons.large.test.ts', harness = 'vitest-large', title = "changes folder and plus, also the window's own + button, in the icons already on screen when acme/swap-icons-ui is on, scales a fill drawing on a 256 canvas to the icon's box, and restores both without a reload or a new icon element when its handler returns the icons unchanged at the next change of plugins, with every other icon as it was" }
+
+[[mutant]]
+id = 'desktop window: a tab closes with the cross of dockview'
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = 'shown.element.querySelector(".dv-default-tab-action")?.replaceChildren(icon("x"));'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/icons.large.test.ts', harness = 'vitest-large', title = "draws every icon through a <use> of the window's symbols, hidden from assistive technology, with the default stroke width and a scaled one for the send arrow" }
+
+[[mutant]]
+id = 'phone: the icons do not follow the plugins'
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = 'Layer.effectDiscard(showIcons),'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "draws the icons of the plugins that change them" }
+
+[[mutant]]
+id = 'ui icons: an icon without a size class of its own has no size'
+file = 'plugins/ui/page/src/icon-styles.ts'
+find = ':where(.pico-icon) { width: 16px; height: 16px; }'
+replace = ':where(.pico-icon) { }'
+catcher = { test = 'plugins/ui/desktop/src/icons.large.test.ts', harness = 'vitest-large', title = "draws the icon acme/db-ui adds, shows the one acme/db-skin-ui replaces it with, and skips acme/icon-thief-ui, which adds table and changes x, with a warning" }

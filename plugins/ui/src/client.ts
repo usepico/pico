@@ -22,6 +22,8 @@ export { Layout, Where } from "./tabs/layout.ts";
 export { Links } from "./links.ts";
 export { isMod } from "./mod.ts";
 export { type ShownTab, type ShownTabs, Tabs } from "./tabs/tabs.ts";
+export { type Drawing, Icons } from "./icons/icons.ts";
+export { icon, type IconName, type PluginIcons } from "./icons/icon.ts";
 export { Theme } from "./theme.ts";
 export * as UiHook from "./ui-hook.ts";
 export * as UiPlugin from "./ui-plugin.ts";

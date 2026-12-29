@@ -1,5 +1,6 @@
 import type { Shell } from "@usepico/page-build/shell";
 import { wasm, worker } from "@usepico/ui-page/device-db-files";
+import { iconStyles } from "@usepico/ui-page/icon-styles";
 
 // A pico on this machine or a relay, which may be on any host, and nothing else.
 export const contentSecurityPolicy = [
@@ -20,7 +21,7 @@ export const styles = `
   .pico-bar-button { width: 44px; height: 44px; padding: 10px; border: 0; background: none; color: var(--primary); }
   .pico-bar-button[hidden] { display: none; }
   .pico-bar-button:active { opacity: 0.4; }
-  .pico-bar-button svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .pico-bar-button svg { display: block; width: 24px; height: 24px; }${iconStyles}
   .pico-bar-text { padding: 0; }
   .pico-bar-title:has(+ [hidden]) { margin-right: 44px; }
   .pico-bar-title { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 600; }

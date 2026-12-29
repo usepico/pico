@@ -575,23 +575,16 @@ replace = 'draft.session === session'
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "stays in the chip of a tab that still has the id the draft moved from" }
 
 [[mutant]]
-id = 'models-ui: an icon is announced to assistive technology'
-file = 'plugins/models-ui/src/ui/icons.ts'
-find = '"aria-hidden": "true",'
-replace = '"aria-hidden": "false",'
-catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'has a chevron, and a magnifier in the search field of the open picker, each hidden from assistive technology' }
-
-[[mutant]]
 id = 'models-ui: the search field has no magnifier'
 file = 'plugins/models-ui/src/ui/popup.ts'
-find = 'icon(h, "search"),'
+find = 'icon(h, "search", styles.icon),'
 replace = ''
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'has a chevron, and a magnifier in the search field of the open picker, each hidden from assistive technology' }
 
 [[mutant]]
 id = 'models-ui: the chip has no chevron'
 file = 'plugins/models-ui/src/ui/model-picker.ts'
-find = 'icon(h, "chevron-down"),'
+find = 'icon(h, "chevron-down", styles.icon),'
 replace = ''
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'has a chevron, and a magnifier in the search field of the open picker, each hidden from assistive technology' }
 

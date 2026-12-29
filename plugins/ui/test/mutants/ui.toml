@@ -5,7 +5,7 @@ id = 'ui client: Daemon has another service key than the window provides'
 file = 'plugins/ui/src/daemon.ts'
 find = '>()("pico/ui/Daemon") {}'
 replace = '>()("pico/ui/Client") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: the client entry exports a second value'
@@ -13,14 +13,14 @@ file = 'plugins/ui/src/client.ts'
 find = 'export * as UiPlugin from "./ui-plugin.ts";'
 replace = '''export * as UiPlugin from "./ui-plugin.ts";
 export const version = 1;'''
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: Layout has another service key than the window provides'
 file = 'plugins/ui/src/tabs/layout.ts'
 find = '>()("pico/ui/Layout", {'
 replace = '>()("pico/ui/Opener", {'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: Layout.open sends props as their type, not encoded'
@@ -75,7 +75,7 @@ catcher = { test = 'plugins/ui/src/ui-hook.test.ts', title = "skips a handler th
 [[mutant]]
 id = "ui hooks: the hook's check is not run"
 file = 'plugins/ui/src/run-hook.ts'
-find = 'const broken = hook.check?.({ plugin: handler.plugin, input, output: output.success });'
+find = 'const broken = hook.check?.({ plugin: handler.plugin, input, output: kept });'
 replace = 'const broken = undefined;'
 catcher = { test = 'plugins/ui/src/ui-hook.test.ts', title = "skips a handler that throws, returns a value the schema rejects or breaks the hook's check, gives the next one the value before it, and warns once for each, naming the plugin and why" }
 
@@ -98,7 +98,7 @@ id = 'ui client: Loaded has another service key than the window provides'
 file = 'plugins/ui/src/loaded.ts'
 find = '>()("pico/ui/Loaded") {}'
 replace = '>()("pico/ui/Plugins") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = "ui client: UiPlugin.define drops a plugin's replaces"
@@ -116,9 +116,9 @@ catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "shows the one r
 
 [[mutant]]
 id = 'ui theme: a handler may add a token outside its own name'
-file = 'plugins/ui/src/theme.ts'
-find = '!Object.hasOwn(input, name) && !name.startsWith(prefix)'
-replace = 'false'
+file = 'plugins/ui/src/hook.ts'
+find = '(each) => !Object.hasOwn(input, each) && !each.startsWith(prefix),'
+replace = '(each) => !Object.hasOwn(input, each) && false,'
 catcher = { test = 'plugins/ui/src/theme.test.ts', title = 'skips a handler that adds a token outside its own name with a warning naming the plugin, and keeps the changes of the others' }
 
 [[mutant]]
@@ -154,7 +154,7 @@ id = 'ui client: Entries has another service key than the window provides'
 file = 'plugins/ui/src/entries.ts'
 find = '>()("pico/ui/Entries") {}'
 replace = '>()("pico/ui/Sessions") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = "ui client: UiPlugin.define drops the sidebars"
@@ -168,7 +168,7 @@ id = 'ui client: Drafts has another service key than the window provides'
 file = 'plugins/ui/src/drafts.ts'
 find = '>()("pico/ui/Drafts") {}'
 replace = '>()("pico/ui/Unsent") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = "ui client: Command+Control is Mod on a Mac"
@@ -203,7 +203,7 @@ id = "ui client: Tabs has another key than the window provides it under"
 file = 'plugins/ui/src/tabs/tabs.ts'
 find = '"pico/ui/Tabs"'
 replace = '"pico/ui/Tab"'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = "ui plugin: the openers a plugin defines are dropped"
@@ -226,14 +226,14 @@ find = '''
 export { FolderDialog } from "./folder-dialog.ts";
 '''
 replace = ''
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: FolderDialog has another key than the window provides it under'
 file = 'plugins/ui/src/folder-dialog.ts'
 find = '"pico/ui/FolderDialog"'
 replace = '"pico/ui/Folder"'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui drafts: the field names a draft before its messages do'
@@ -345,3 +345,75 @@ file = 'plugins/ui/src/links.ts'
 find = 'output.href !== input.href || output.base !== input.base'
 replace = 'false'
 catcher = { test = 'plugins/ui/src/links.test.ts', title = 'skips a handler that changes the href or the base' }
+
+[[mutant]]
+id = 'ui icons: path data may hold characters that are not path data'
+file = 'plugins/ui/src/icons/icons.ts'
+find = '''if (data.replace(token, "").replace(/[\s,]/g, "") !== "") return false;'''
+replace = ''''''
+catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without numbers or holds markup" }
+
+[[mutant]]
+id = 'ui icons: path data may be only a move'
+file = 'plugins/ui/src/icons/icons.ts'
+find = '''    linesFollow &&
+'''
+replace = ''''''
+catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without numbers or holds markup" }
+
+[[mutant]]
+id = 'ui icons: path data may start with a command that is not a move'
+file = 'plugins/ui/src/icons/icons.ts'
+find = '''const startsWithMove = /^[Mm]$/.test(tokens[0] ?? "") && isNumber(tokens[1]);'''
+replace = '''const startsWithMove = true;'''
+catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without numbers or holds markup" }
+
+[[mutant]]
+id = 'ui icons: a command may have no numbers'
+file = 'plugins/ui/src/icons/icons.ts'
+find = '''(/^[MmLlHhVvCcSsQqTtAa]$/.test(each) && isNumber(tokens[at + 1])) ||'''
+replace = '''/^[MmLlHhVvCcSsQqTtAa]$/.test(each) ||'''
+catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without numbers or holds markup" }
+
+[[mutant]]
+id = 'ui icons: a default icon that a handler leaves out stays out'
+file = 'plugins/ui/src/run-hook.ts'
+find = '''hook.defaults === undefined ? output.success : ({ ...hook.defaults, ...output.success } as A);'''
+replace = '''output.success;'''
+catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "puts back a default icon that a handler leaves out, so that the next handler sees it and replacing it is not adding it" }
+
+[[mutant]]
+id = 'ui theme: a default token that a handler leaves out stays out'
+file = 'plugins/ui/src/run-hook.ts'
+find = '''hook.defaults === undefined ? output.success : ({ ...hook.defaults, ...output.success } as A);'''
+replace = '''output.success;'''
+catcher = { test = 'plugins/ui/src/theme.test.ts', title = "puts back a default token that a handler leaves out, so that the next handler sees it and replacing it is not adding it" }
+
+[[mutant]]
+id = 'ui icons: the default stop is a line drawing that the place has to fill'
+file = 'plugins/ui/src/icons/icon-set.ts'
+find = '''    paint: "fill",
+    viewBox: "0 0 24 24",'''
+replace = '''    paint: "stroke",'''
+catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "draws stop as a filled 11 by 11 square with corner radius 1, so that no place has to paint it" }
+
+[[mutant]]
+id = 'ui theme: the default icon stroke width is 2'
+file = 'plugins/ui/src/theme.ts'
+find = '"icon-stroke": same("1.7"),'
+replace = '"icon-stroke": same("2"),'
+catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "has folder among the built-in icons and 1.7 as the default icon-stroke" }
+
+[[mutant]]
+id = 'ui icon: an icon is read out by assistive technology'
+file = 'plugins/ui/src/icons/icon.ts'
+find = '"aria-hidden": "true"'
+replace = '"aria-hidden": "false"'
+catcher = { test = 'plugins/ui/desktop/src/icons.large.test.ts', harness = 'vitest-large', title = "draws every icon through a <use> of the window's symbols, hidden from assistive technology, with the default stroke width and a scaled one for the send arrow" }
+
+[[mutant]]
+id = 'ui icon: an icon uses the symbol of another name'
+file = 'plugins/ui/src/icons/icon.ts'
+find = '.children(h.use.attr("href", `#${symbolId(name)}`))'
+replace = '.children(h.use.attr("href", `#${symbolId("x")}`))'
+catcher = { test = 'plugins/ui/desktop/src/icons.large.test.ts', harness = 'vitest-large', title = "draws every icon through a <use> of the window's symbols, hidden from assistive technology, with the default stroke width and a scaled one for the send arrow" }

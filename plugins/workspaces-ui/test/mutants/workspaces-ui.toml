@@ -462,16 +462,9 @@ replace = 'sessionsIn(near).at(-1) ?? null'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'marks as current the row of the conversation that a click would replace, and follows the tabs' }
 
 [[mutant]]
-id = 'workspaces-ui: an icon is announced to assistive technology'
-file = 'plugins/workspaces-ui/src/ui/icons.ts'
-find = '"aria-hidden": "true",'
-replace = '"aria-hidden": "false",'
-catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws a folder before each workspace and a pen in New session, all hidden from assistive technology' }
-
-[[mutant]]
 id = 'workspaces-ui: a workspace has no folder before its name'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = 'icon(h, "folder"),'
+find = 'icon(h, "folder", styles.icon),'
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws a folder before each workspace and a pen in New session, all hidden from assistive technology' }
 
@@ -876,9 +869,9 @@ catcher = { test = 'plugins/workspaces-ui/src/workspace-menus.test.ts', title = 
 
 [[mutant]]
 id = 'workspaces-ui: a menu entry has no icon shape'
-file = 'plugins/workspaces-ui/src/ui/icons.ts'
-find = 'shapes[name].map((d)'
-replace = 'shapes[name].slice(0, 0).map((d)'
+file = 'plugins/workspaces-ui/src/ui/row-menu.ts'
+find = 'icon(h, entry.icon, styles.icon),'
+replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "offers Open to the side, Copy ID and Archive at a right click, and opens beside, as Command+click does" }
 
 [[mutant]]

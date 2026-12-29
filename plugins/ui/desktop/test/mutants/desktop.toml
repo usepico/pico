@@ -1305,8 +1305,8 @@ catcher = { test = 'plugins/ui/desktop/src/tab-marks.large.test.ts', harness = '
 [[mutant]]
 id = "desktop window: the cross of a marked tab fades out when the pointer leaves it, under the dot"
 file = 'plugins/ui/desktop/src/shell.ts'
-find = '.dv-default-tab[data-unsaved] .dv-default-tab-action .dv-svg { transition: none; }'
-replace = '.dv-default-tab[data-unsaved] .dv-default-tab-action .dv-svg { }'
+find = '.dv-default-tab[data-unsaved] .dv-default-tab-action .pico-icon { transition: none; }'
+replace = '.dv-default-tab[data-unsaved] .dv-default-tab-action .pico-icon { }'
 catcher = { test = 'plugins/ui/desktop/src/tab-marks.large.test.ts', harness = 'vitest-large', title = "is a dot in the place of the close button that leaves the name and the width of the tab where they are, gives way to the close button under the pointer, and is whole on a tab too narrow for its name" }
 
 [[mutant]]

@@ -119,6 +119,9 @@ describe("the page of an execution", () => {
         const failed = { status: "failed", error: "disk full\n<b>x</b>", errorLine: "disk full" };
         const first = yield* open(state(failed));
         expect(first.page.text()).toContain("Start again");
+        expect(first.page.all("svg > use").map((use) => use.getAttribute("href"))).toContain(
+          "#pico-icon-rotate-ccw",
+        );
         // push failed once and then succeeded: it is not what failed.
         expect(first.page.text()).not.toContain("At the step");
         expect(first.page.one("p[class*=errorText]")?.children).toHaveLength(0);

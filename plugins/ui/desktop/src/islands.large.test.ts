@@ -257,7 +257,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* opacity(closeSpace, "1");
 
         const tab = tabIn(window, 1, "acme/todo/item").first();
-        const closeTab = tab.locator(".dv-default-tab-action .dv-svg");
+        const closeTab = tab.locator(".dv-default-tab-action .pico-icon");
         yield* promise(() => tab.click());
         yield* promise(() => page.mouse.move(700, 400));
         yield* settled(
@@ -284,8 +284,8 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
           );
         yield* promise(() => chip.hover());
         const [spaceCross, tabCross] = [
-          yield* cross(closeSpace.locator("path").first()),
-          yield* cross(closeTab.locator("path").first()),
+          yield* cross(closeSpace.locator("use").first()),
+          yield* cross(closeTab.locator("use").first()),
         ];
         expect(tabCross).toBeGreaterThan(0);
         expect(Math.abs(tabCross - spaceCross)).toBeLessThan(0.3);

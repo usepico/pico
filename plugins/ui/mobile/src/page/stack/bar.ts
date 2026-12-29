@@ -1,20 +1,12 @@
+import type { IconName } from "@usepico/ui/client";
 import { element } from "@usepico/ui-page/element";
+import { icon } from "@usepico/ui-page/icons";
 import type { Stack } from "./stack.ts";
 
-const icon = (path: string) => {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  line.setAttribute("d", path);
-  svg.append(line);
-  return svg;
-};
-
-const button = (label: string, path: string) => {
+const button = (label: string, name: IconName) => {
   const made = element("button", "pico-bar-button");
   made.setAttribute("aria-label", label);
-  made.append(icon(path));
+  made.append(icon(name));
   return made;
 };
 
@@ -28,10 +20,10 @@ export const makeBar = (
     readonly pair: () => void;
   },
 ) => {
-  const menu = button("Open a page", "M4 7h16M4 12h16M4 17h16");
+  const menu = button("Open a page", "menu");
   menu.setAttribute("aria-haspopup", "menu");
   menu.addEventListener("click", () => actions.menu(menu));
-  const back = button("Back", "M15 5l-7 7 7 7");
+  const back = button("Back", "chevron-left");
   back.addEventListener("click", actions.back);
   const heading = element("h1", "pico-bar-title");
   const name = element("span", "pico-bar-name");

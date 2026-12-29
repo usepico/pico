@@ -10,7 +10,7 @@ import * as Feature from "effect/ui/Feature";
 import * as Html from "effect/ui/html/Html";
 import * as Query from "effect/ui/Query";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Tabs, UiPlugin } from "@usepico/ui/client";
+import { Icons, Tabs, UiPlugin } from "@usepico/ui/client";
 import type { ImportEntry } from "@usepico/ui-page/front-end";
 import { launchPhone } from "@usepico/ui-mobile/phone";
 import { deviceDbAt } from "@usepico/ui-page/testing";
@@ -82,16 +82,23 @@ const SessionListView = Html.component({
   update: ($) => $.model,
   view: (h) => h.p(`Pages: ${AsyncResult.getOrElse(h.queries.pages, () => []).join(", ")}`),
 });
-const listing = UiPlugin.define(UiPlugin.api("pico/workspaces-ui", { features: [SessionList] }), {
-  features: SessionList.toLayer(SessionListView).pipe(
-    Layer.provide(
-      Pages.toLayer(
-        Tabs.useSync(
-          (tabs) => () => Stream.map(tabs.all, ({ near }) => near.map(({ feature }) => feature)),
-        ),
+const listingFeatures = SessionList.toLayer(SessionListView).pipe(
+  Layer.provide(
+    Pages.toLayer(
+      Tabs.useSync(
+        (tabs) => () => Stream.map(tabs.all, ({ near }) => near.map(({ feature }) => feature)),
       ),
     ),
   ),
+);
+const listing = UiPlugin.define(UiPlugin.api("pico/workspaces-ui", { features: [SessionList] }), {
+  features: listingFeatures,
+});
+const changing = UiPlugin.define(UiPlugin.api("pico/workspaces-ui", { features: [SessionList] }), {
+  features: listingFeatures,
+  hooks: [
+    Icons.on("filter", (icons) => ({ ...icons, plus: { paint: "stroke", paths: ["M12 3v18"] } })),
+  ],
 });
 
 it.effect("asks the app for its own page when the phone has no pico to show", () =>
@@ -123,5 +130,31 @@ it.effect("tells the plugins it runs which pages it has", () =>
     });
     yield* settled(() => textOf("pages").startsWith("Pages: pico"));
     expect(textOf("pages")).toBe("Pages: pico/workspaces-ui/tree");
+  }).pipe(Effect.scoped),
+);
+
+it.effect("draws the icons of the plugins that change them", () =>
+  Effect.gen(function* () {
+    const database = yield* Layer.build(deviceDbAt());
+    const store = Context.get(database, KeyValueStore.KeyValueStore);
+    yield* store.set(
+      "/pico/ui/started",
+      json({
+        page: "aaaaaaaaaaaa",
+        plugins: [{ package: "@acme/listing", name: "pico/workspaces-ui", status: { _tag: "On" } }],
+      }),
+    );
+    const { shell } = yield* phoneShell(Effect.succeed("{"));
+    launchPhone({
+      shell,
+      content,
+      importEntry: () => Effect.succeed({ default: changing }),
+      store: Layer.succeedContext(database),
+    });
+    const plus = () =>
+      document.getElementById("pico-icon-plus")?.querySelector("path")?.getAttribute("d");
+    expect(plus()).toBe("M5 12h14");
+    yield* settled(() => plus() === "M12 3v18");
+    expect(document.querySelectorAll("#pico-icons").length).toBe(1);
   }).pipe(Effect.scoped),
 );

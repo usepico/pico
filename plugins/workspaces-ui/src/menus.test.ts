@@ -103,7 +103,7 @@ describe("the menu of a session row", () => {
         expect(menuLabels(element)).toStrictEqual(["Open to the side", "Copy ID", "Archive"]);
         expect(
           [...element.querySelectorAll('[role="menuitem"]')].map(
-            (item) => item.querySelectorAll('svg[aria-hidden="true"] path').length > 0,
+            (item) => item.querySelectorAll('svg[aria-hidden="true"] > use').length > 0,
           ),
         ).toStrictEqual([true, true, true]);
         pick(element, "Open to the side");

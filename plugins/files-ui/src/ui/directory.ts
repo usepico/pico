@@ -5,7 +5,7 @@ import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { Layout } from "@usepico/ui/client";
 import { FilePage } from "../api.ts";
-import { icon } from "../icons.ts";
+import { icon } from "@usepico/ui/client";
 import { Entry } from "../schemas.ts";
 import { FileViewer } from "../viewer.ts";
 import { collator, join } from "./names.ts";
@@ -97,7 +97,7 @@ const DirectoryList = Html.component({
           ...(sorted ? { "data-sorted": "" } : {}),
         })
         .on("click", Message.Sorted({ by }))
-        .children(label, sorted && icon(h, model.up ? "up" : "down"));
+        .children(label, sorted && icon(h, model.up ? "chevron-up" : "chevron-down", styles.icon));
     };
     return h.div
       .class(styles.list)
@@ -144,6 +144,7 @@ const DirectoryList = Html.component({
                             icon(
                               h,
                               kind === "directory" ? "folder" : "file",
+                              styles.icon,
                               kind === "directory" ? styles.folder : undefined,
                             ),
                             h.span.attr("title", name).children(name),
@@ -166,7 +167,10 @@ const DirectoryList = Html.component({
               .class(styles.toggle)
               .attrs({ type: "button", "aria-pressed": model.hidden ? "true" : "false" })
               .on("click", Message.ToggledHidden())
-              .children(icon(h, "eye"), `${model.hidden ? "Hide" : "Show"} ${hiddenCount} hidden`),
+              .children(
+                icon(h, "eye", styles.icon),
+                `${model.hidden ? "Hide" : "Show"} ${hiddenCount} hidden`,
+              ),
         ),
       );
   },

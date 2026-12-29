@@ -26,7 +26,7 @@ import {
   unarchive,
 } from "./menu-actions.ts";
 import { IsRunning } from "./menu-commands.ts";
-import { icon } from "./icons.ts";
+import { icon } from "@usepico/ui/client";
 import { groupSection, opener, TreeMessage } from "./rows.ts";
 import { failure, Notice, noticeView, TreeRoot, undoable } from "./notice.ts";
 import { choiceOf, itemsOf, menuOf, Target } from "./row-menu.ts";
@@ -208,7 +208,7 @@ export const Tree = Html.component({
             opener(h, TreeMessage.ClickedNew)
               .key("new")
               .class(styles.new)
-              .children(icon(h, "square-pen"), "New session"),
+              .children(icon(h, "square-pen", styles.icon), "New session"),
             ContextMenu.ContextMenu(h, {
               key: "menu",
               props: { open: menu.open, items: itemsOf(menu.target) },

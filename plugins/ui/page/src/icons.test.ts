@@ -28,6 +28,7 @@ const loaded = (plugin: string, icons: (icons: Drawings) => Drawings): Plugin =>
   stylesheet: "",
   commands: [],
   bar: [],
+  presets: [],
   hold: Effect.succeed(true),
 });
 

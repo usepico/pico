@@ -389,7 +389,6 @@ replace = '''  C: 4,'''
 catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without whole groups of numbers or holds markup" }
 
 [[mutant]]
-[[mutant]]
 id = 'ui icons: a default icon that a handler leaves out stays out'
 file = 'plugins/ui/src/run-hook.ts'
 find = '''hook.defaults === undefined ? output.success : ({ ...hook.defaults, ...output.success } as A);'''

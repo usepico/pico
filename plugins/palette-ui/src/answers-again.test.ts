@@ -52,7 +52,7 @@ describe("a group that answers again", () => {
       }),
   );
 
-  it.effect("selects the first row when it answers again under a pointer that did not move", () =>
+  it.effect("does not select the row under a pointer that did not move", () =>
     Effect.gen(function* () {
       const { element, run } = yield* show({ plugins: [again(["c", "a", "b"])] });
       yield* run("pico/palette-ui/open");
@@ -60,7 +60,7 @@ describe("a group that answers again", () => {
       const rows = Array.from(element.querySelectorAll("[role=option]"));
       rows[1]?.dispatchEvent(new dom.PointerEvent("pointerenter", { pointerType: "mouse" }));
       yield* settle;
-      expect(selectedIn(element)).toStrictEqual(["Row b"]);
+      expect(selectedIn(element)).toStrictEqual(["Row a"]);
       yield* TestClock.adjust("600 millis");
       yield* settle;
       expect(selectedIn(element)).toStrictEqual(["Row c"]);
@@ -73,11 +73,13 @@ describe("a group that answers again", () => {
       yield* run("pico/palette-ui/open");
       yield* settle;
       const rows = Array.from(element.querySelectorAll("[role=option]"));
-      rows[1]?.dispatchEvent(new dom.PointerEvent("pointerenter", { pointerType: "mouse" }));
-      rows[1]?.dispatchEvent(
+      rows[0]?.dispatchEvent(
         new dom.PointerEvent("pointermove", { pointerType: "mouse", bubbles: true }),
       );
       yield* settle;
+      rows[1]?.dispatchEvent(new dom.PointerEvent("pointerenter", { pointerType: "mouse" }));
+      yield* settle;
+      expect(selectedIn(element)).toStrictEqual(["Row b"]);
       yield* TestClock.adjust("600 millis");
       yield* settle;
       expect(selectedIn(element)).toStrictEqual(["Row b"]);
@@ -98,6 +100,75 @@ describe("a group that answers again", () => {
       yield* settle;
       expect(before).toBeTruthy();
       expect(id()).toBe(before);
+    }),
+  );
+  it.effect("keeps the selection after the focus left the input and came back", () =>
+    Effect.gen(function* () {
+      const { element, run } = yield* show({ plugins: [again(["c", "a", "b"])] });
+      yield* run("pico/palette-ui/open");
+      yield* settle;
+      key(element, "ArrowDown");
+      yield* settle;
+      const input = element.querySelector("input");
+      input?.dispatchEvent(new dom.FocusEvent("focusout", { bubbles: true }) as never);
+      yield* settle;
+      input?.dispatchEvent(new dom.FocusEvent("focusin", { bubbles: true }) as never);
+      yield* settle;
+      expect(selectedIn(element)).toStrictEqual(["Row b"]);
+      yield* TestClock.adjust("600 millis");
+      yield* settle;
+      expect(selectedIn(element)).toStrictEqual(["Row b"]);
+    }),
+  );
+
+  it.effect("runs the latest answer when the item presentation is unchanged", () =>
+    Effect.gen(function* () {
+      const ran: Array<string> = [];
+      const item = (version: string) => ({
+        id: "same",
+        label: "Row",
+        run: Effect.sync(() => {
+          ran.push(version);
+          return null;
+        }),
+      });
+      const live = sourceOf("acme/live", "live", "Live", {
+        search: () =>
+          Stream.concat(
+            Stream.make([item("old")]),
+            Stream.fromEffect(Effect.as(Effect.sleep("2 seconds"), [item("new")])),
+          ),
+      });
+      const { element, run } = yield* show({ plugins: [live] });
+      yield* run("pico/palette-ui/open");
+      yield* settle;
+      yield* TestClock.adjust("2 seconds");
+      yield* settle;
+      key(element, "Enter");
+      yield* settle;
+      expect(ran).toStrictEqual(["new"]);
+    }),
+  );
+
+  it.effect("shows the last of two answers that reach the list together", () =>
+    Effect.gen(function* () {
+      const item = (label: string) => ({ id: "same", label, run: Effect.succeed(null) });
+      const live = sourceOf("acme/live", "live", "Live", {
+        search: () =>
+          Stream.concat(
+            Stream.make([item("A")]),
+            Stream.concat(
+              Stream.fromEffect(Effect.as(Effect.sleep("2 seconds"), [item("B")])),
+              Stream.make([item("A")]),
+            ),
+          ),
+      });
+      const { element, run } = yield* show({ plugins: [live] });
+      yield* run("pico/palette-ui/open");
+      yield* settle;
+      yield* TestClock.adjust("2 seconds");
+      yield* settle;
+      expect(shownIn(element)[0]?.rows[0]?.text).toBe("A");
     }),
   );
 });

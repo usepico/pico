@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { sessionsType, workspacesType } from "./api.ts";
 import { SessionId } from "@usepico/transcript/api";
+import type { DaemonFailed } from "@usepico/ui/client";
 import workspacesUi from "./ui.ts";
 import { daemonDouble, sessionId, sessionIn, settled, titled, workspace } from "../test/tree.ts";
 
@@ -148,6 +150,31 @@ describe("the Sessions source of the search box", () => {
         const failure = yield* Fiber.join(found);
         expect(failure.message, `${type} ${query}`).toBe("pico is not connected.");
       }
+    }),
+  );
+
+  it.effect("ignores a late offline answer once the list has come", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const probe = yield* Deferred.make<unknown, DaemonFailed>();
+      yield* double.set.holdWorkspaces(true);
+      yield* double.set.workspaces([harbor]);
+      double.answer("pico/workspaces/list", () => Deferred.await(probe));
+      const seen: Array<string> = [];
+      yield* Effect.forkScoped(
+        Stream.runForEach(double.searchStream(workspacesType, "harbor"), (items) =>
+          Effect.sync(() => void seen.push(items.map(({ label }) => label).join(","))),
+        ).pipe(
+          Effect.catch((error) => Effect.sync(() => void seen.push(`error: ${error.message}`))),
+        ),
+      );
+      yield* TestClock.adjust("150 millis");
+      yield* settled(() => double.called.length > 0, 60);
+      yield* double.set.holdWorkspaces(false);
+      yield* settled(() => seen.length > 0, 60);
+      yield* Deferred.fail(probe, { _tag: "Offline", reason: "not connected" } as DaemonFailed);
+      yield* settled(() => false, 60);
+      expect(seen).toStrictEqual([harbor.name]);
     }),
   );
 

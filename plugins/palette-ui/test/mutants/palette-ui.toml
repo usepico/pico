@@ -3,18 +3,22 @@ select = ['plugins/palette-ui/**', '!plugins/palette-ui/test/mutants/**']
 [[mutant]]
 id = "palette-ui: a picked row does not run"
 file = 'plugins/palette-ui/src/ui/box.ts'
-find = 'return picked === null ? closed : closed.run(Run.make({ seq: picked.seq, id: picked.id }));'
-replace = 'return closed;'
+find = 'Run.make({ seq: picked?.seq ?? 0, id: picked?.id ?? "" }),'
+replace = 'Run.make({ seq: 0, id: "" }),'
 catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "finds rows by the words typed, and runs the selected one after the box has closed" }
 
 [[mutant]]
 id = "palette-ui: a new query empties the list until the groups answer"
-file = 'plugins/palette-ui/src/ui/box.ts'
-find = '''          highlighted: () => null,
-          waited: () => false,'''
-replace = '''          highlighted: () => null,
-          answers: () => ({}),
-          waited: () => false,'''
+file = 'plugins/palette-ui/src/ui/state.ts'
+find = '''  chosen: null,
+  hovering: false,
+  waited: false,
+});'''
+replace = '''  chosen: null,
+  hovering: false,
+  answers: {},
+  waited: false,
+});'''
 catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "keeps the rows a group had until it answers the present query, for 200 ms, and then says it is loading" }
 
 [[mutant]]
@@ -287,22 +291,18 @@ catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "draws the firs
 
 [[mutant]]
 id = "palette-ui: a row keeps the kit's highlight whatever moved it"
-file = 'plugins/palette-ui/src/ui/groups.ts'
-find = 'pin: kept ? model.pin : model.pin + 1,'
-replace = 'pin: model.pin,'
+file = 'plugins/palette-ui/src/ui/state.ts'
+find = 'pin: kept ? core.pin : core.pin + 1,'
+replace = 'pin: core.pin,'
 catcher = { test = 'plugins/palette-ui/src/answers.test.ts', title = "selects the first row of the first group when a group that comes first answers after the input has lost and regained the focus" }
 
 [[mutant]]
 id = "palette-ui: a search that types the same text again is the same search"
-file = 'plugins/palette-ui/src/ui/box.ts'
-find = '''          search: (n) => n + 1,
-          moved: () => false,
-          highlighted: () => null,
-          waited: () => false,'''
-replace = '''          search: (n) => n,
-          moved: () => false,
-          highlighted: () => null,
-          waited: () => false,'''
+file = 'plugins/palette-ui/src/ui/state.ts'
+find = '''  query,
+  search: core.search + 1,'''
+replace = '''  query,
+  search: core.search,'''
 catcher = { test = 'plugins/palette-ui/src/answers.test.ts', title = "holds the rows of a search until its own answer, also for text typed before" }
 
 [[mutant]]
@@ -342,21 +342,56 @@ catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "keeps the sele
 
 [[mutant]]
 id = "palette-ui: an answer that changes nothing the person sees still moves the row ids"
-file = 'plugins/palette-ui/src/ui/groups.ts'
-find = 'if (changed.length === 0) return null;'
+file = 'plugins/palette-ui/src/ui/state.ts'
+find = 'if (!changed) return { ...core, answers: next };'
 replace = ''
 catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "changes no row id when a source fails the same way each second" }
 
 [[mutant]]
 id = "palette-ui: a pointer that rests on a row counts as the person moving to it"
-file = 'plugins/palette-ui/src/ui/box.ts'
-find = 'moved: () => reason === "keyboard",'
-replace = 'moved: () => reason !== "none",'
-catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "selects the first row when it answers again under a pointer that did not move" }
+file = 'plugins/palette-ui/src/ui/state.ts'
+find = 'if (reason === "none") return core;'
+replace = 'if (reason === "none") return { ...core, chosen: null };'
+catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "keeps the selection after the focus left the input and came back" }
 
 [[mutant]]
 id = "palette-ui: a pointer that moved does not count as the person moving to a row"
 file = 'plugins/palette-ui/src/ui/box.ts'
-find = '$.model.highlighted?.by === "pointer" && !$.model.moved'
-replace = 'false'
+find = 'highlightItemOnHover: model.hovering,'
+replace = 'highlightItemOnHover: false,'
 catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "keeps the selection under a pointer that moved" }
+
+[[mutant]]
+id = "palette-ui: a pointer that rests where rows appear selects the row under it"
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = 'highlightItemOnHover: model.hovering,'
+replace = 'highlightItemOnHover: true,'
+catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "does not select the row under a pointer that did not move" }
+
+[[mutant]]
+id = "palette-ui: only the first answer of a group in a batch counts"
+file = 'plugins/palette-ui/src/ui/state.ts'
+find = 'new Map(answers.map((entry) => [entry.type, entry]))'
+replace = 'new Map(answers.toReversed().map((entry) => [entry.type, entry]))'
+catcher = { test = 'plugins/palette-ui/src/ui/state.test.ts', title = "holds its invariants over 300 random sequences of events" }
+
+[[mutant]]
+id = "palette-ui: an answer of the same rows keeps the number of the old one"
+file = 'plugins/palette-ui/src/ui/state.ts'
+find = 'next[type] = { search, seq, answer };'
+replace = 'next[type] = { search, seq: before?.search === search ? before.seq : seq, answer };'
+catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "runs the latest answer when the item presentation is unchanged" }
+
+[[mutant]]
+id = "palette-ui: the rows of an answer that was replaced can still run"
+file = 'plugins/palette-ui/src/ui/holding.ts'
+find = 'answer.type === type && answer.seq > seq'
+replace = 'false'
+catcher = { test = 'plugins/palette-ui/src/ui/holding.test.ts', title = "drops the rows of an answer that a later answer of the same group replaced" }
+
+[[mutant]]
+id = "palette-ui: the runs stay after the choice has run"
+file = 'plugins/palette-ui/src/ui/run.ts'
+find = 'held.clear();'
+replace = ''
+catcher = { test = 'plugins/palette-ui/src/ui/holding.test.ts', title = "keeps nothing once a choice, or none, has been run" }

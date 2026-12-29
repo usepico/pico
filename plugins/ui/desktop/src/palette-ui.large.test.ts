@@ -40,6 +40,45 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   timeout: "4 minutes",
 })("the search box of the desktop window", (it) => {
   it.effect(
+    "does not select the row under a mouse that rests where the box opens, and follows it once it moves",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithSessions();
+        const window = yield* launchWithBox(home.home, yield* tempDir);
+        const { page } = window;
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* promise(() => page.mouse.move(640, 300));
+        yield* press(window, mod("k"));
+        yield* promise(() => boxOf(window).waitFor());
+        yield* settled(rowsOf(window), (shown) => shown.length === 3);
+        yield* Effect.sleep("600 millis");
+        const selected = () =>
+          Effect.map(rowsOf(window), (groups) =>
+            groups.flatMap(({ rows }) =>
+              rows.filter((row) => row.selected).map(({ text }) => text),
+            ),
+          );
+        const first = (yield* rowsOf(window))[0]?.rows[0]?.text;
+        expect(yield* selected()).toStrictEqual([first]);
+        const rows = page.getByRole("option");
+        const last = rows.nth(2);
+        const bounds = yield* promise(() => last.boundingBox());
+        if (bounds === null) throw new Error("no row bounds");
+        yield* promise(() => page.mouse.move(bounds.x + 10, bounds.y - 40));
+        yield* promise(() =>
+          page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, { steps: 8 }),
+        );
+        yield* promise(() =>
+          page.mouse.move(bounds.x + bounds.width / 2 + 20, bounds.y + bounds.height / 2 + 2, {
+            steps: 4,
+          }),
+        );
+        yield* settled(selected(), ([now]) => now !== first);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
     "opens on Mod+K from a message field with the focus in it, lists sessions, commands and pages, and closes on the same key with the focus and the text back",
     () =>
       Effect.gen(function* () {

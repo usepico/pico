@@ -33,14 +33,19 @@ const awayWithout = <R>(peek: Effect.Effect<AsyncResult.AsyncResult<unknown, unk
   Stream.unwrap(
     Effect.flatMap(
       Effect.andThen(Effect.sleep(awayAfter), peek),
-      (held): Effect.Effect<Stream.Stream<never, UiPlugin.CommandFailed>, never, Daemon> =>
+      (held): Effect.Effect<Stream.Stream<never, UiPlugin.CommandFailed>, never, Daemon | R> =>
         Option.isSome(AsyncResult.value(held))
           ? Effect.succeed(Stream.empty)
           : Effect.flatMap(Daemon, (daemon) =>
-              Effect.map(Effect.result(daemon.call(WorkspacesApi.actions.list, {})), (probe) =>
-                Result.isFailure(probe) && probe.failure._tag === "Offline"
-                  ? Stream.fail(new UiPlugin.CommandFailed({ message: notConnected }))
-                  : Stream.empty,
+              Effect.zipWith(
+                Effect.result(daemon.call(WorkspacesApi.actions.list, {})),
+                peek,
+                (probe, now) =>
+                  Result.isFailure(probe) &&
+                  probe.failure._tag === "Offline" &&
+                  !Option.isSome(AsyncResult.value(now))
+                    ? Stream.fail(new UiPlugin.CommandFailed({ message: notConnected }))
+                    : Stream.empty,
               ),
             ),
     ),

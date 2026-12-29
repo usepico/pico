@@ -1216,8 +1216,8 @@ catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = 
 [[mutant]]
 id = "workspaces-ui: a window with no list says nothing while pico is away"
 file = 'plugins/workspaces-ui/src/ui/palette.ts'
-find = 'Result.isFailure(probe) && probe.failure._tag === "Offline"'
-replace = 'false'
+find = 'Result.isFailure(probe) &&'
+replace = 'false &&'
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "says pico is not connected while pico is away and the window holds no list" }
 
 [[mutant]]
@@ -1226,3 +1226,10 @@ file = 'plugins/workspaces-ui/src/ui/palette.ts'
 find = 'Option.isSome(AsyncResult.value(held))'
 replace = 'false'
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers from the lists it holds while pico is away, with no such line" }
+
+[[mutant]]
+id = "workspaces-ui: a late offline answer fails a search that has answered"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = '!Option.isSome(AsyncResult.value(now))'
+replace = 'true'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "ignores a late offline answer once the list has come" }

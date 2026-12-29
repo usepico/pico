@@ -8,18 +8,35 @@ import * as Autocomplete from "effect/ui/kit/Autocomplete";
 import { KeyHint, KeysNotice } from "@usepico/keys-ui/api";
 import { Layout } from "@usepico/ui/client";
 import { commandsType, openId, PaletteBox, Source } from "../api.ts";
-import { Holding } from "./holding.ts";
+import { Holding, dropOlder } from "./holding.ts";
 import { listing } from "./listing.ts";
 import { Answered, Message } from "./message.ts";
 import { opens } from "./open.ts";
-import { answeredBy, groupsOf, pickedOf, pieces, valueOf } from "./groups.ts";
+import { groupsOf, pickedOf, pieces, valueOf } from "./groups.ts";
 import { Run, runs } from "./run.ts";
 import { type Row, searching } from "./search.ts";
+import * as State from "./state.ts";
 import styles from "./palette.module.css";
 
 const waitFor = "200 millis";
 const noticeFor = "3 seconds";
 const batchFor = "8 millis";
+
+const fieldsOf = (next: State.Core) => ({
+  query: next.query,
+  search: next.search,
+  pin: next.pin,
+  chosen: next.chosen,
+  hovering: next.hovering,
+  answers: next.answers,
+  waited: next.waited,
+  picked: next.picked,
+});
+
+const sync = <Step, Model extends State.Core>(
+  $: { readonly model: Model; readonly evolve: (fields: ReturnType<typeof fieldsOf>) => Step },
+  next: State.Core,
+) => (next === $.model ? $.model : $.evolve(fieldsOf(next)));
 
 export const BoxView = Html.component({
   name: "PaletteBox",
@@ -29,14 +46,8 @@ export const BoxView = Html.component({
     query: Schema.String,
     search: Schema.Int,
     pin: Schema.Int,
-    moved: Schema.Boolean,
-    highlighted: Schema.NullOr(
-      Schema.Struct({
-        type: Schema.String,
-        id: Schema.String,
-        by: Schema.Literals(["keyboard", "pointer", "none"]),
-      }),
-    ),
+    chosen: Schema.NullOr(Schema.Struct({ type: Schema.String, id: Schema.String })),
+    hovering: Schema.Boolean,
     sources: Schema.Array(Source),
     answers: Schema.Record(
       Schema.String,
@@ -57,8 +68,8 @@ export const BoxView = Html.component({
       query: "",
       search: 0,
       pin: 0,
-      moved: false,
-      highlighted: null,
+      chosen: null,
+      hovering: false,
       sources: [],
       answers: {},
       waited: false,
@@ -71,59 +82,23 @@ export const BoxView = Html.component({
       Opened: ($) =>
         $.model.open
           ? $.evolve({ open: () => false })
-          : $.evolve({
-              open: () => true,
-              query: () => "",
-              search: (n) => n + 1,
-              moved: () => false,
-              highlighted: () => null,
-              answers: () => ({}),
-              waited: () => false,
-              picked: () => null,
-            }),
+          : $.evolve({ ...fieldsOf(State.opened($.model)), open: true }),
       Cancelled: ($) => $.evolve({ open: () => false }),
       Closed: ($) => {
         const { picked } = $.model;
-        const closed = $.evolve({ open: () => false, picked: () => null });
-        return picked === null ? closed : closed.run(Run.make({ seq: picked.seq, id: picked.id }));
+        return $.evolve({ open: () => false, picked: () => null }).run(
+          Run.make({ seq: picked?.seq ?? 0, id: picked?.id ?? "" }),
+        );
       },
-      Typed: ($, { query }) =>
-        $.evolve({
-          query: () => query,
-          search: (n) => n + 1,
-          moved: () => false,
-          highlighted: () => null,
-          waited: () => false,
-        }),
-      Answered: ($, { search, answers }) => {
-        const next = answeredBy($.model, search, answers);
-        return next === null
-          ? $.model
-          : $.evolve({
-              pin: () => next.pin,
-              moved: () => next.moved,
-              highlighted: () => next.highlighted,
-              answers: () => next.answers,
-            });
-      },
-      Highlighted: ($, { value, reason }) => {
-        const row = value === null ? null : pickedOf(value);
-        return $.evolve({
-          moved: () => reason === "keyboard",
-          highlighted: () => (row === null ? null : { type: row.type, id: row.id, by: reason }),
-        });
-      },
-      PointerMoved: ($) =>
-        $.model.highlighted?.by === "pointer" && !$.model.moved
-          ? $.evolve({ moved: () => true })
-          : $.model,
+      Typed: ($, { query }) => sync($, State.typed($.model, query)),
+      Answered: ($, { search, answers }) => sync($, State.answered($.model, search, answers)),
+      Highlighted: ($, { value, reason }) => sync($, State.highlighted($.model, value, reason)),
+      PointerMoved: ($) => sync($, State.pointerMoved($.model)),
       NoticeEnded: ($) => $.evolve({ notice: () => null }),
       Waited: ($) => $.evolve({ waited: () => true }),
       Picked: ($, { type, id }) => {
-        const answer = $.model.answers[type];
-        return answer === undefined || answer.search !== $.model.search
-          ? $.model
-          : $.evolve({ open: () => false, picked: () => ({ type, id, seq: answer.seq }) });
+        const next = State.picked($.model, type, id);
+        return next === $.model ? $.model : $.evolve({ ...fieldsOf(next), open: false });
       },
       Ran: ($, { opened, problem }) =>
         problem !== null
@@ -146,7 +121,10 @@ export const BoxView = Html.component({
                   held.runs.clear();
                   return searching(model.sources, model.query, held).pipe(
                     Stream.groupedWithin(Math.max(1, model.sources.length), batchFor),
-                    Stream.map((answers) => Message.Answered({ search: model.search, answers })),
+                    Stream.map((answers) => {
+                      dropOlder(held.runs, answers);
+                      return Message.Answered({ search: model.search, answers });
+                    }),
                   );
                 }),
               ),
@@ -192,6 +170,7 @@ export const BoxView = Html.component({
                 mode: "none",
                 inline: true,
                 autoHighlight: "always",
+                highlightItemOnHover: model.hovering,
               },
               onEmit: {
                 RequestedOpen: () => undefined,

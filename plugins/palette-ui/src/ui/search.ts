@@ -113,7 +113,12 @@ const answers = (
           }
           const seq = next();
           for (const { row, item } of checked.rows)
-            held.set(heldKey(seq, row.id), { label: row.label, item });
+            held.set(heldKey(seq, row.id), {
+              type: source.type,
+              seq,
+              label: row.label,
+              item,
+            });
           answered = true;
           return Effect.as(
             Effect.forEach(

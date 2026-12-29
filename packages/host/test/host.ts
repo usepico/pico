@@ -236,8 +236,13 @@ export const untilSleeps = (...millis: ReadonlyArray<number>) =>
           millis.filter((other) => other === at).length,
       );
     };
+    const deadline = Date.now() + 2000;
     const check: Effect.Effect<void> = Effect.suspend(() =>
-      asleep() ? Effect.void : Effect.andThen(Effect.yieldNow, check),
+      asleep()
+        ? Effect.void
+        : Date.now() > deadline
+          ? Effect.die(`the test clock holds no sleep of ${millis.join(", ")} ms`)
+          : Effect.andThen(Effect.yieldNow, check),
     );
     return check;
   });

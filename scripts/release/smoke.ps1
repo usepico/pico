@@ -92,7 +92,7 @@ function Package($version, $out, $client = $null) {
   }
   if ($client) { Copy-Item -LiteralPath $client -Destination (Join-Path $bin 'pico.exe') -Force }
   Set-Content -LiteralPath (Join-Path $Stage 'release\release.json') -Value ('{"version":"' + $version + '"}') -Encoding ascii
-  & $bun (Join-Path $PSScriptRoot '..\release-package.ts') --target windows-x64 --stage $Stage --binaries $bin --version $version --repo $Repo --out $out
+  & $bun (Join-Path $PSScriptRoot '..\release-package.ts') --target windows-x64 --stage $Stage --binaries $bin --version $version --repo $Repo --out $out | Out-Host
   if ($LASTEXITCODE -ne 0) { Fail "could not package $version" }
   FileHashes $bin
 }

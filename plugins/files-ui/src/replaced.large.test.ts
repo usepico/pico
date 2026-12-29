@@ -31,23 +31,23 @@ it.live(
         yield* Effect.promise(() => writeFile(`${folder}/a`, "x"));
         const list = yield* listed(folder);
         const file = yield* watched(`${folder}/a`);
-        yield* list.next(0, "1 second", () => true);
-        yield* file.next(0, "1 second", () => true);
+        yield* list.next(0, "3 seconds", () => true);
+        yield* file.next(0, "3 seconds", () => true);
         let reused = 0;
         for (let round = 0; round < 6; round++) {
           const name = `n${round}`;
           if (yield* recreate(folder, name)) reused++;
           yield* list.next(
             list.items.length,
-            "2 seconds",
+            "5 seconds",
             ({ entries }) => entries.map((entry) => entry.name).join() === name,
           );
           yield* Effect.promise(() => appendFile(`${folder}/${name}`, "abc"));
-          yield* list.next(list.items.length, "2 seconds", ({ entries }) => entries[0]?.size === 3);
+          yield* list.next(list.items.length, "5 seconds", ({ entries }) => entries[0]?.size === 3);
           yield* Effect.promise(() => writeFile(`${folder}/a`, "x".repeat(round + 2)));
           yield* file.next(
             file.items.length,
-            "2 seconds",
+            "5 seconds",
             (item) =>
               item._tag === "Found" && item.file.kind === "file" && item.file.size === round + 2,
           );

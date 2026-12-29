@@ -35,14 +35,16 @@ const statEntry = async (folder: string, name: string): Promise<Entry | undefine
 
 const readFolder = async (folder: string) => {
   const names = await system.readdir(folder);
-  const taken = names.slice(0, listLimit);
   const entries = new Map<string, Entry>();
-  for (let at = 0; at < taken.length; at += statChunk)
+  let truncated = false;
+  for (let at = 0; at < names.length && !truncated; at += statChunk)
     for (const entry of await Promise.all(
-      taken.slice(at, at + statChunk).map((name) => statEntry(folder, name)),
+      names.slice(at, at + statChunk).map((name) => statEntry(folder, name)),
     ))
-      if (entry !== undefined) entries.set(entry.name, entry);
-  return { entries, truncated: names.length > listLimit };
+      if (entry === undefined) continue;
+      else if (entries.size < listLimit) entries.set(entry.name, entry);
+      else truncated = true;
+  return { entries, truncated };
 };
 
 const folderStats = (path: string) =>

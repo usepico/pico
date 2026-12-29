@@ -73,8 +73,8 @@ catcher = { test = 'plugins/files-ui/src/watch.large.test.ts', harness = 'vitest
 [[mutant]]
 id = 'files-ui: a listing does not watch its folder'
 file = 'plugins/files-ui/src/following/targets.ts'
-find = 'if (listing && (await isDirectory(path))) add(wanted, path, "all");'
-replace = ''
+find = 'if (listing && (await isDirectory(path))) {'
+replace = 'if (false) {'
 catcher = { test = 'plugins/files-ui/src/list.large.test.ts', harness = 'vitest-large', title = "lists a folder again when an entry is added, grows although the folder's own mtime stays, or is removed" }
 
 [[mutant]]
@@ -206,15 +206,15 @@ catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "rejects a lengt
 [[mutant]]
 id = 'files-ui: a listing is not cut at 5000'
 file = 'plugins/files-ui/src/list.ts'
-find = 'names.slice(0, listLimit)'
-replace = 'names'
+find = 'else if (entries.size < listLimit)'
+replace = 'else if (true)'
 catcher = { test = 'plugins/files-ui/src/list.large.test.ts', harness = 'vitest-large', title = "lists 5000 of 5001 files with truncated true" }
 
 [[mutant]]
 id = 'files-ui: a listing does not say it was cut'
 file = 'plugins/files-ui/src/list.ts'
-find = 'truncated: names.length > listLimit'
-replace = 'truncated: false'
+find = 'else truncated = true;'
+replace = 'else continue;'
 catcher = { test = 'plugins/files-ui/src/list.large.test.ts', harness = 'vitest-large', title = "lists 5000 of 5001 files with truncated true" }
 
 [[mutant]]
@@ -577,8 +577,8 @@ catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "lists fold
 [[mutant]]
 id = 'files-ui: a watch that cannot start is not polled'
 file = 'plugins/files-ui/src/following/targets.ts'
-find = 'generation: acquire(dir, listener) });'
-replace = 'generation: (() => { try { return acquire(dir, listener); } catch { return 0; } })() });'
+find = 'acquire(dir, listener);'
+replace = 'try { acquire(dir, listener); } catch {}'
 catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "describes a file again every 5 seconds while the system cannot watch its folder" }
 
 [[mutant]]
@@ -654,21 +654,21 @@ catcher = { test = 'plugins/ui/desktop/src/files-ui.large.test.ts', harness = 'v
 [[mutant]]
 id = 'files-ui: a folder named in an event of the folder above it is not opened again'
 file = 'plugins/files-ui/src/following/targets.ts'
-find = 'this.#replaced.add(held);'
-replace = 'void held;'
+find = 'if (replaced) markStale();'
+replace = ''
 catcher = { test = 'plugins/files-ui/src/replaced.large.test.ts', harness = 'vitest-large', title = "follows a folder removed and made again within one batch, on a disk that may give the new folder the old inode number" }
 
 [[mutant]]
 id = 'files-ui: a folder marked as replaced is not opened again'
 file = 'plugins/files-ui/src/following/targets.ts'
-find = 'of reopen(due)) {'
-replace = 'of new Map<string, number | undefined>()) {'
+find = 'if (reopenStale()) opened = true;'
+replace = ''
 catcher = { test = 'plugins/files-ui/src/replaced.large.test.ts', harness = 'vitest-large', title = "follows a folder removed and made again within one batch, on a disk that may give the new folder the old inode number" }
 
 [[mutant]]
 id = 'files-ui: a watcher is opened after its stream has ended'
 file = 'plugins/files-ui/src/following/targets.ts'
-find = 'if (this.#closed) return every;'
+find = 'if (this.#closed) return { every, opened };'
 replace = ''
 catcher = { test = 'plugins/files-ui/src/following/follow.large.test.ts', harness = 'vitest-large', title = "opens no watcher once its stream has ended, even when it ended during the first look" }
 
@@ -769,3 +769,59 @@ file = 'plugins/files-ui/src/following/system.ts'
 find = 'export const system = { watch, readdir };'
 replace = 'export const system = { watch: (() => { throw new Error("no watch"); }) as typeof watch, readdir };'
 catcher = { test = 'plugins/files-ui/src/watch.large.test.ts', harness = 'vitest-large', title = "follows a file through an append, a replacement by rename, a delete and a re-creation" }
+
+[[mutant]]
+id = 'files-ui: a folder that cannot be watched again is not told to the other streams on it'
+file = 'plugins/files-ui/src/following/watchers.ts'
+find = 'for (const listener of current.listeners) listener.lost();'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/following/follow.large.test.ts', harness = 'vitest-large', title = "tells every stream on a folder that it could not be watched again, so each lists it again every 5 seconds" }
+
+[[mutant]]
+id = 'files-ui: a folder that an event marked is not marked in the registry'
+file = 'plugins/files-ui/src/following/watchers.ts'
+find = 'for (const current of held.values()) current.stale = true;'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/following/follow.large.test.ts', harness = 'vitest-large', title = "opens a folder again for a stream that still holds it after another stream that did so left" }
+
+[[mutant]]
+id = 'files-ui: a folder with fewer than 5000 entries left is called truncated'
+file = 'plugins/files-ui/src/list.ts'
+find = 'names.slice(at, at + statChunk).map'
+replace = 'names.slice(at, Math.min(at + statChunk, listLimit)).map'
+catcher = { test = 'plugins/files-ui/src/following/follow.large.test.ts', harness = 'vitest-large', title = "lists exactly 5000 entries and no truncation when one of 5001 files goes while it is read" }
+
+[[mutant]]
+id = 'files-ui: the tab stop jumps to a row that appears above it'
+file = 'plugins/files-ui/src/ui/rows.ts'
+find = 'const stop = kept !== undefined && buttons.includes(kept) ? kept : buttons[0];'
+replace = 'const stop = buttons.find((button) => button.tabIndex === 0) ?? buttons[0];'
+catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "keeps the tab stop on the row it was on when a row appears above it" }
+
+[[mutant]]
+id = 'files-ui: the folder a link leads to is not watched for a list'
+file = 'plugins/files-ui/src/following/targets.ts'
+find = 'if (real !== undefined && real !== path) add(wanted, real, "all");'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/following/fuzz.large.test.ts', harness = 'vitest-large', title = "keeps every open stream equal to the disk through random changes, seed 217" }
+
+[[mutant]]
+id = 'files-ui: the views are not told to look again after a watcher opens or closes'
+file = 'plugins/files-ui/src/following/watchers.ts'
+find = 'listener.event(null);'
+replace = 'void listener;'
+catcher = { test = 'plugins/files-ui/src/following/follow.large.test.ts', harness = 'vitest-large', title = "reads what a view shows again after another watcher opens, as the open ones then miss changes" }
+
+[[mutant]]
+id = 'files-ui: a watcher is opened again before the others that are stale are closed'
+file = 'plugins/files-ui/src/following/watchers.ts'
+find = 'for (const [, current] of stale) {'
+replace = 'for (const [, current] of []) {'
+catcher = { test = 'plugins/files-ui/src/following/fuzz.large.test.ts', harness = 'vitest-large', title = "keeps every open stream equal to the disk through random changes, seed 217" }
+
+[[mutant]]
+id = 'files-ui: the views read again at once after a watcher opens, not after the moments macOS drops changes in'
+file = 'plugins/files-ui/src/following/watchers.ts'
+find = 'const startupWindow = 50;'
+replace = 'const startupWindow = 0;'
+catcher = { test = 'plugins/files-ui/src/following/follow.large.test.ts', harness = 'vitest-large', title = "reads a path again after its folder's watcher has started, as a watcher may miss what happens just after it opens" }

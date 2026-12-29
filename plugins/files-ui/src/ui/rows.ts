@@ -24,14 +24,20 @@ const buttonsOf = (list: HTMLElement) => [
   ...list.querySelectorAll<HTMLElement>("ul > li > button"),
 ];
 
+const stops = new WeakMap<HTMLElement, HTMLElement>();
+
 const settle = (list: HTMLElement) => {
   const buttons = buttonsOf(list);
-  const [stop] = buttons.filter((button) => button.tabIndex === 0);
-  for (const button of buttons) button.tabIndex = button === (stop ?? buttons[0]) ? 0 : -1;
+  const kept = stops.get(list);
+  const stop = kept !== undefined && buttons.includes(kept) ? kept : buttons[0];
+  if (stop === undefined) return;
+  stops.set(list, stop);
+  for (const button of buttons) button.tabIndex = button === stop ? 0 : -1;
 };
 
 const rove = (list: HTMLElement, focus: FocusEvent) => {
   if (!(focus.target instanceof HTMLElement) || !focus.target.matches("ul > li > button")) return;
+  stops.set(list, focus.target);
   for (const button of buttonsOf(list)) button.tabIndex = button === focus.target ? 0 : -1;
 };
 

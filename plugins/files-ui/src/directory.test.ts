@@ -88,6 +88,27 @@ describe("the folder view", () => {
       }),
   );
 
+  it.effect("keeps the tab stop on the row it was on when a row appears above it", () =>
+    Effect.gen(function* () {
+      const { element, world } = yield* withFolder;
+      const buttons = () => [...element.querySelectorAll("ul[aria-label=Entries] button")];
+      press(buttons()[0] ?? null, "ArrowDown");
+      yield* settled(() => dom.document.activeElement === buttons()[1]);
+      yield* world.entries("/w", [
+        entry("a1.txt", 1, "file", 1),
+        entry("b.txt", 30, "file", 5),
+        entry("a10.txt", 10, "file", 9),
+        entry("a2.txt", 20, "file", 1),
+        entry("sub", 0, "directory", 3),
+      ]);
+      yield* settled(() => rows(element).includes("a1.txt"));
+      const stops = buttons().filter((button) => button.getAttribute("tabindex") === "0");
+      expect(stops.map((button) => button.querySelector("span span")?.textContent)).toStrictEqual([
+        "a2.txt",
+      ]);
+    }),
+  );
+
   it.effect("moves between rows with the arrow keys and goes up with Backspace", () =>
     Effect.gen(function* () {
       const ctx = yield* withFolder;

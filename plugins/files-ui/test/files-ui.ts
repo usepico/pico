@@ -7,6 +7,7 @@ import { type Script, tempDir, withKernel } from "@usepico/kernel/testing";
 import { Actions } from "@usepico/kernel-api";
 import { filesUi } from "@usepico/files-ui";
 import { FilesUiApi } from "@usepico/files-ui/api";
+import { system, type Watcher } from "@usepico/files-ui/testing";
 import ui from "@usepico/ui";
 
 export interface Place {
@@ -67,3 +68,76 @@ export const watched = (path: string) =>
 
 export const listed = (path: string) =>
   Effect.flatMap(Actions.subscribe(FilesUiApi.actions.list, { path }), collected);
+
+// Doubles for the system calls the plugin watches and reads folders with, recording the watchers it opens and not yet closed.
+export const seen = {
+  live: new Set<Watcher>(),
+  readdirs: [] as Array<string>,
+  opened: [] as Array<string>,
+  failing: false,
+  throwOnce: false,
+  deafMs: 0,
+  lastOpen: 0,
+  beforeWatch: undefined as undefined | (() => void),
+  afterReaddir: undefined as undefined | ((path: string) => Promise<void>),
+};
+
+export const recording = Effect.acquireRelease(
+  Effect.sync(() => {
+    const { watch, readdir } = system;
+    seen.live.clear();
+    seen.readdirs.length = 0;
+    seen.opened.length = 0;
+    seen.failing = false;
+    seen.throwOnce = false;
+    seen.beforeWatch = undefined;
+    seen.deafMs = 0;
+    seen.afterReaddir = undefined;
+    system.watch = ((...args: Parameters<typeof watch>) => {
+      const before = seen.beforeWatch;
+      seen.beforeWatch = undefined;
+      before?.();
+      const once = seen.throwOnce;
+      seen.throwOnce = false;
+      if (seen.failing || once)
+        throw Object.assign(new Error("ENOSPC: no watches left"), { code: "ENOSPC" });
+      seen.opened.push(String(args[0]));
+      seen.lastOpen = Date.now();
+      const [path, options, listener] = args as unknown as [
+        string,
+        object,
+        (...rest: Array<unknown>) => void,
+      ];
+      const watcher = (watch as (...rest: Array<unknown>) => Watcher)(
+        path,
+        options,
+        (...rest: Array<unknown>) => {
+          if (Date.now() >= seen.lastOpen + seen.deafMs) listener(...rest);
+        },
+      );
+      seen.live.add(watcher);
+      Object.assign(watcher, { dir: String(args[0]) });
+      const close = watcher.close.bind(watcher);
+      watcher.close = () => {
+        seen.live.delete(watcher);
+        close();
+      };
+      return watcher;
+    }) as typeof watch;
+    system.readdir = ((path: string, ...rest: Array<never>) => {
+      seen.readdirs.push(String(path));
+      const names = (readdir as (...args: Array<unknown>) => Promise<unknown>)(path, ...rest);
+      const after = seen.afterReaddir;
+      seen.afterReaddir = undefined;
+      return after === undefined
+        ? names
+        : names.then(async (read) => (await after(String(path)), read));
+    }) as typeof readdir;
+    return { watch, readdir };
+  }),
+  (real) =>
+    Effect.sync(() => {
+      Object.assign(system, real);
+      seen.failing = false;
+    }),
+);

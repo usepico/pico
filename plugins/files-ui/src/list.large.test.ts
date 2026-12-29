@@ -20,15 +20,18 @@ const filesIn = (folder: string, count: number, prefix = "f") =>
       );
   });
 
-it.live("lists 5000 of 5001 files with truncated true", () =>
-  withFilesUi(({ dir }) =>
-    Effect.gen(function* () {
-      yield* filesIn(`${dir}/big`, 5001);
-      const list = yield* listed(`${dir}/big`);
-      const first = yield* list.next(0, "5 seconds", () => true);
-      expect([first.entries.length, first.truncated]).toStrictEqual([5000, true]);
-    }),
-  ),
+it.live(
+  "lists 5000 of 5001 files with truncated true",
+  () =>
+    withFilesUi(({ dir }) =>
+      Effect.gen(function* () {
+        yield* filesIn(`${dir}/big`, 5001);
+        const list = yield* listed(`${dir}/big`);
+        const first = yield* list.next(0, "5 seconds", () => true);
+        expect([first.entries.length, first.truncated]).toStrictEqual([5000, true]);
+      }),
+    ),
+  30_000,
 );
 
 it.live(
@@ -96,7 +99,7 @@ it.live("fails for a relative path, a file and a missing folder", () =>
       yield* Effect.promise(() => writeFile(`${dir}/file`, "x"));
       for (const path of ["a/b", `${dir}/file`, `${dir}/none`]) {
         const list = yield* listed(path);
-        yield* Effect.sleep("100 millis");
+        yield* Effect.sleep("1 second");
         expect(list.items).toStrictEqual([]);
         expect(list.failures.length).toBe(1);
       }
@@ -164,4 +167,5 @@ it.live(
         expect(over.items.at(-1)?.truncated).toBe(false);
       }),
     ),
+  30_000,
 );

@@ -4,7 +4,7 @@ import { readlink, realpath, stat } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import * as Effect from "effect/Effect";
 import { fold } from "../paths.ts";
-import { acquire, type Listener, release, reopen } from "./watchers.ts";
+import { acquire, type Listener, markStale, release, reopenStale } from "./watchers.ts";
 
 export type Interest = ReadonlyMap<string, "all" | ReadonlySet<string>>;
 
@@ -47,17 +47,19 @@ export const targetsFor = async (path: string, listing: boolean): Promise<Intere
   }
   const real = await realpath(path).catch(() => undefined);
   if (real !== undefined && real !== path && real !== hop) await around(wanted, real);
-  if (listing && (await isDirectory(path))) add(wanted, path, "all");
+  if (listing && (await isDirectory(path))) {
+    add(wanted, path, "all");
+    if (real !== undefined && real !== path) add(wanted, real, "all");
+  }
   return wanted;
 };
 
 class Watches {
   readonly #open = new Map<
     string,
-    { readonly listener: Listener; generation: number; interest: "all" | ReadonlySet<string> }
+    { readonly listener: Listener; interest: "all" | ReadonlySet<string> }
   >();
 
-  readonly #replaced = new Set<string>();
   #closed = false;
   readonly #onEvent: (dir: string, name: string | null) => void;
 
@@ -72,7 +74,7 @@ class Watches {
         (dirname(held) === dir && fold(basename(held)) === fold(name)) ||
         held.startsWith(`${child}/`),
     );
-    if (replaced) for (const held of this.#open.keys()) this.#replaced.add(held);
+    if (replaced) markStale();
   }
 
   #listener(dir: string): Listener {
@@ -99,16 +101,7 @@ class Watches {
         release(dir, held.listener);
         this.#open.delete(dir);
       }
-    const due = [...this.#replaced].flatMap((dir) => {
-      const held = this.#open.get(dir);
-      return held === undefined ? [] : [[dir, held.generation] as const];
-    });
-    this.#replaced.clear();
-    for (const [dir, generation] of reopen(due)) {
-      const held = this.#open.get(dir);
-      if (generation !== undefined && held !== undefined) held.generation = generation;
-      else this.#open.delete(dir);
-    }
+    reopenStale();
     for (const [dir, interest] of wanted) {
       if (this.#closed) return every;
       const held = this.#open.get(dir);
@@ -118,7 +111,8 @@ class Watches {
       }
       try {
         const listener = this.#listener(dir);
-        this.#open.set(dir, { listener, interest, generation: acquire(dir, listener) });
+        acquire(dir, listener);
+        this.#open.set(dir, { listener, interest });
       } catch {
         every = false;
       }

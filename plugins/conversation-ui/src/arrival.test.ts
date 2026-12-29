@@ -299,13 +299,15 @@ describe("a conversation that is given a place", () => {
         const field = messageField(element) as NonNullable<ReturnType<typeof messageField>>;
         typeInto(field, "and now?");
         yield* idle;
-        expect(scrolled.length).toBe(2);
+        standAt(row, 520);
+        yield* daemon.commit([said("typing does not end it")]);
+        yield* settled(() => scrolled.length === 3);
         pressEnter(field, {});
         yield* idle;
         standAt(row, 600);
         yield* daemon.commit([said("and now?"), said("later still")]);
         yield* settled(() => false);
-        expect(scrolled.length).toBe(2);
+        expect(scrolled.length).toBe(3);
       }).pipe(Effect.scoped),
   );
 

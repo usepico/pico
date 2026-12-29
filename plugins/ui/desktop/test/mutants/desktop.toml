@@ -2656,4 +2656,4 @@ id = "desktop opening: the place of a request is not handed to the tab"
 file = 'plugins/ui/desktop/src/page/layout/opening.ts'
 find = '''if (request.at !== undefined) roots.arrive(id, request.at);'''
 replace = ''''''
-catcher = { test = 'plugins/ui/desktop/src/history-ui.large.test.ts', harness = 'vitest-large', title = "shows the Space and tab that hold the session, with no second tab, moves the view to the message although the tab was scrolled elsewhere, and moves again for a second and for the same hit" }
+catcher = { test = 'plugins/ui/desktop/src/history-ui.large.test.ts', harness = 'vitest-large', title = "shows the Space and tab that hold a long conversation, with no second tab, and moves its view to the message picked, to a second message, and again to the first after the person scrolled away" }

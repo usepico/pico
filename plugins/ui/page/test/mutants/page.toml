@@ -2629,7 +2629,7 @@ id = "page roots: a tab's component gets no places"
 file = 'plugins/ui/page/src/roots.ts'
 find = '''Context.add(Arrivals, arrivals.of(id)),'''
 replace = ''''''
-catcher = { test = 'plugins/ui/desktop/src/history-ui.large.test.ts', harness = 'vitest-large', title = "finds a word said by the user and by the assistant, Chinese words too, and opens the session at the message, marked also with reduced motion, with the message field focused" }
+catcher = { test = 'plugins/ui/desktop/src/history-ui.large.test.ts', harness = 'vitest-large', title = "finds a word said by the user and by the assistant, Chinese words too, and opens the session at the message, marked also with reduced motion, with the message field focused, and at the text of a reply that began with thinking and a command" }
 
 [[mutant]]
 id = "page arrivals: a place on its way is not told"

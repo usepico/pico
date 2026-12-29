@@ -90,7 +90,8 @@ describe("catchwire.toml [copy]", () => {
   });
 
   it("replaces a copy an earlier run left", () => {
-    mkdirSync(copyOf("catchwire-7-1"), { recursive: true });
+    mkdirSync(targets(), { mode: 0o700 });
+    mkdirSync(copyOf("catchwire-7-1"));
     writeFileSync(join(copyOf("catchwire-7-1"), "stale"), "");
 
     expect(run(copy.open, "catchwire-7-1").code).toBe(0);

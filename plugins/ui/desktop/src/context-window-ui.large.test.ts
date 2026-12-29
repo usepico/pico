@@ -319,12 +319,36 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                 (document
                   .querySelector("form button[aria-label^='Context']")
                   ?.getBoundingClientRect().right ?? 0),
+              panel: document
+                .querySelector(".pico-space-dock:not([hidden]) .dv-groupview:not(.dv-edge-group)")
+                ?.getBoundingClientRect().width,
+              row: {
+                client: row.clientWidth,
+                scroll: row.scrollWidth,
+                font: getComputedStyle(row).fontFamily,
+              },
+              children: [...row.children].map((child) => {
+                const element = child as HTMLElement;
+                const before = element.style.width;
+                element.style.width = "min-content";
+                const minContent = element.getBoundingClientRect().width;
+                element.style.width = before;
+                return {
+                  tag: element.tagName,
+                  label: element.getAttribute("aria-label") ?? element.className,
+                  width: element.getBoundingClientRect().width,
+                  scrollWidth: element.scrollWidth,
+                  minContent,
+                  text: (element.textContent ?? "").slice(0, 20),
+                };
+              }),
               longName:
                 (document.querySelector("button[aria-label^='Model:'] span")?.textContent ?? "")
                   .length > 60,
             };
           }),
         );
+        if (fits?.overflow !== 0) console.log("ROWDEBUG", JSON.stringify(fits, null, 1));
         expect(fits).toMatchObject({
           overflow: 0,
           sendInside: true,

@@ -18,6 +18,7 @@ export const usage = Usage.toLayer(
         daemon.subscribe(CompactionApi.actions.context, { session }).pipe(
           Stream.retry(Schedule.spaced("1 second")),
           Stream.map((now) => ({ session, usage: now })),
+          Stream.catch(() => Stream.never),
         ),
   ),
 );

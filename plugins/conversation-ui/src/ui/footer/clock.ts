@@ -20,7 +20,11 @@ export const makeClock = (locale?: string, timeZone?: string) => {
     hour: "numeric",
     minute: "2-digit",
   });
-  const full = new Intl.DateTimeFormat(locale, { ...zone, dateStyle: "full", timeStyle: "medium" });
+  const full = new Intl.DateTimeFormat(locale, {
+    ...zone,
+    dateStyle: "medium",
+    timeStyle: "medium",
+  });
   const calendar = new Intl.DateTimeFormat("en-US", {
     ...zone,
     year: "numeric",

@@ -1288,6 +1288,15 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/quay-ui": {
+      "name": "@acme/quay-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/read-only-ui": {
       "name": "@acme/read-only-ui",
       "dependencies": {
@@ -1559,6 +1568,8 @@
     "@acme/notes-ui": ["@acme/notes-ui@workspace:plugins/ui/test/fixtures/notes-ui"],
 
     "@acme/picker-ui": ["@acme/picker-ui@workspace:plugins/ui/test/fixtures/picker-ui"],
+
+    "@acme/quay-ui": ["@acme/quay-ui@workspace:plugins/ui/test/fixtures/quay-ui"],
 
     "@acme/read-only-ui": ["@acme/read-only-ui@workspace:plugins/ui/test/fixtures/read-only-ui"],
 

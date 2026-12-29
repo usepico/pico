@@ -184,11 +184,13 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
         };
         if (!call.steps.seqs.includes(seq)) call.steps.seqs.push(seq);
       }
+    } else if (entry.kind === "run-start") {
+      lastText = undefined;
     } else if (entry.kind === "run-end") {
       close(at);
       if (lastText !== undefined) {
         const { row: text, data } = lastText;
-        out[out.indexOf(text)] = row(rowTypes.assistant, text.key, text.seqs, {
+        out[out.lastIndexOf(text)] = row(rowTypes.assistant, text.key, text.seqs, {
           ...data,
           last: true,
         });

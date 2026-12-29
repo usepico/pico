@@ -39,7 +39,7 @@ const Message = UiSchema.TaggedEnum({
 
 const Outcome = Schema.Union([
   Schema.Struct({ _tag: Schema.Literals(["Idle", "Copied"]) }),
-  Schema.Struct({ _tag: Schema.Literal("Refused"), reason: Schema.String }),
+  Schema.TaggedStruct("Refused", { reason: Schema.String }),
 ]);
 
 const View = FooterView(footerTypes.copy);

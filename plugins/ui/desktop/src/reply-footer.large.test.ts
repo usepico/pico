@@ -8,7 +8,7 @@ import { makeDirectory } from "@usepico/ui-page/testing";
 import { s1 } from "@usepico/conversation-ui/testing";
 import type { TranscriptApi } from "@usepico/transcript/api";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
-import { openFromTree, panels, promise, settled } from "../test/layout-window.ts";
+import { openFromTree, panels, promise, resize, settled } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 import { copiedIn, standInForClipboard } from "../test/session-menus.ts";
 
@@ -105,6 +105,16 @@ const itemsOf = (footers: Locator) =>
     ),
   );
 
+const tooltipOf = (time: Locator) =>
+  promise(() => time.evaluate((el) => getComputedStyle(el, "::after").display));
+
+// A keyboard focus: the key press makes the page treat the next focus as one from the keyboard.
+const keyboardFocus = ({ page }: Window, target: Locator) =>
+  promise(async () => {
+    await page.keyboard.press("Shift");
+    await target.focus();
+  });
+
 // What a touch screen reports to the page: no hover, and a coarse pointer.
 const touch = ({ page }: Window) =>
   promise(async () => {
@@ -145,7 +155,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => window.page.mouse.move(0, 0));
         yield* settled(opacityOf(first), (opacity) => opacity === 0);
 
-        yield* promise(() => second.getByRole("button", { name: "Copy" }).focus());
+        yield* keyboardFocus(window, second.getByRole("button", { name: "Copy" }));
         yield* settled(opacityOf(second), (opacity) => opacity === 1);
         expect(yield* opacityOf(first)).toBe(0);
 
@@ -164,12 +174,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const time = first.locator("time");
         const label = yield* promise(() => time.getAttribute("aria-label"));
         expect(label).toMatch(/\d{4}/u);
-        yield* promise(() => first.getByRole("button", { name: "Copy" }).focus());
-        const tooltip = (each: Locator) =>
-          promise(() => each.evaluate((el) => getComputedStyle(el, "::after").visibility));
-        yield* settled(tooltip(time), (shown) => shown === "visible");
+        yield* keyboardFocus(window, first.getByRole("button", { name: "Copy" }));
+        yield* settled(tooltipOf(time), (shown) => shown === "block");
         yield* promise(() => window.page.locator("textarea").first().focus());
-        yield* settled(tooltip(time), (shown) => shown === "hidden");
+        yield* settled(tooltipOf(time), (shown) => shown === "none");
 
         yield* touch(window);
         yield* settled(opacityOf(first), (opacity) => opacity === 1);
@@ -209,7 +217,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "keeps the footer under a reply drawn by the assistant RowView a user plugin replaced, also when that plugin replaced the RowList, and in an opened steps row",
+    "keeps the footer under a reply drawn by the assistant RowView a user plugin replaced, also when that plugin replaced the RowList",
     () =>
       Effect.gen(function* () {
         const { conversation, footers } = yield* opened(enabled("@acme/harbor-ui"));
@@ -220,6 +228,96 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(
           yield* promise(() => conversation.locator("[data-harbor-reply] + [data-footer]").count()),
         ).toBe(3);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "after a mouse click on Copy hides the earlier footer and the full time again once the pointer leaves, and keeps the footer while an alert is in it",
+    () =>
+      Effect.gen(function* () {
+        const { window, footers } = yield* opened();
+        yield* standInForClipboard(window);
+        const [first, second] = [footers.nth(0), footers.nth(1)] as const;
+        yield* promise(() => first.getByRole("button", { name: "Copy" }).click());
+        yield* settled(
+          promise(() => first.getByRole("status").textContent()),
+          (text) => text === "Copied",
+        );
+        expect(yield* copiedIn(window)).toBe(firstText);
+        const button = first.getByRole("button", { name: "Copy" });
+        yield* promise(() => window.page.mouse.move(0, 0));
+        yield* settled(opacityOf(first), (opacity) => opacity === 0);
+        expect(yield* promise(() => button.evaluate((b) => b.matches(":focus")))).toBe(true);
+        expect(yield* tooltipOf(first.locator("time"))).toBe("none");
+
+        yield* promise(() =>
+          window.page.evaluate(() => {
+            navigator.clipboard.writeText = () => Promise.reject(new Error("refused"));
+          }),
+        );
+        yield* promise(() => second.getByRole("button", { name: "Copy" }).click());
+        yield* settled(
+          promise(() => second.getByRole("alert").count()),
+          (count) => count === 1,
+        );
+        yield* promise(() => window.page.mouse.move(0, 0));
+        yield* Effect.sleep("600 millis");
+        expect(yield* opacityOf(second)).toBe(1);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "shows the full time inside a 460 px window without a horizontal scrollbar",
+    () =>
+      Effect.gen(function* () {
+        const { window, footers } = yield* opened();
+        yield* resize(window, 460, 700);
+        const [first] = [footers.nth(0)] as const;
+        const overflow = () =>
+          promise(() =>
+            first.evaluate((footer) => {
+              const wide: Array<string> = [];
+              for (let each = footer.parentElement; each !== null; each = each.parentElement)
+                if (
+                  each.scrollWidth > each.clientWidth + 1 &&
+                  getComputedStyle(each).overflowX !== "visible"
+                )
+                  wide.push(each.tagName);
+              return wide;
+            }),
+          );
+        yield* settled(overflow(), (wide) => wide.length === 0);
+        const time = first.locator("time");
+        yield* promise(() => time.hover());
+        yield* settled(tooltipOf(time), (shown) => shown === "block");
+        expect(yield* overflow()).toStrictEqual([]);
+        const fits = yield* promise(() =>
+          time.evaluate((el) => {
+            const footer = el.closest("[data-footer]") as HTMLElement;
+            const popup = Number.parseFloat(getComputedStyle(el, "::after").width);
+            return popup <= footer.getBoundingClientRect().width + 0.5;
+          }),
+        );
+        expect(fits).toBe(true);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "hides and reveals the footers of a list a user plugin draws itself, which renders RowFooter in its own element",
+    () =>
+      Effect.gen(function* () {
+        const { conversation, footers } = yield* opened(enabled("@acme/quay-ui"));
+        expect(yield* promise(() => conversation.getByLabel("Quay list").count())).toBe(1);
+        expect(
+          yield* promise(() => conversation.locator("[data-quay-row] > [data-footer]").count()),
+        ).toBe(3);
+        yield* settled(opacityOf(footers.first()), (opacity) => opacity === 0);
+        expect(yield* opacityOf(footers.nth(2))).toBe(1);
+        yield* promise(() => footers.first().locator("xpath=..").hover());
+        yield* settled(opacityOf(footers.first()), (opacity) => opacity === 1);
       }).pipe(Effect.scoped),
     180_000,
   );

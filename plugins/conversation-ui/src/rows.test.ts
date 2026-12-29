@@ -267,6 +267,23 @@ describe("pico/conversation-ui's init handler", () => {
     expect(lasts).toStrictEqual([true, false]);
   });
 
+  it("does not mark the text of a run that never ended when a later run of tool calls ends", () => {
+    const entries = [
+      input(1, 1000, "first"),
+      entry(2, 1100, "run-start", {}),
+      reply(3, 2000, [{ type: "text", text: "Lost" }]),
+      input(4, 3000, "second"),
+      entry(5, 3100, "run-start", {}),
+      reply(6, 4000, [{ type: "call", id: "c", name: "bash", input: {} }]),
+      entry(7, 4100, "tool-result", { call: "c", failed: false, text: "ok" }),
+      entry(8, 4200, "run-end", { _tag: "Done" }),
+    ];
+    const lasts = folded(entries).flatMap(({ type, data }) =>
+      type === "pico/conversation-ui/assistant" ? [(data as { last: boolean }).last] : [],
+    );
+    expect(lasts).toStrictEqual([false]);
+  });
+
   it("leaves the steps open while no reply, next input or run-end follows them, and closes them at the input or run-end that does", () => {
     const work = [
       input(1, 1000, "go"),

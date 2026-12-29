@@ -25,7 +25,7 @@ export const footerList = FooterList.toLayer(
 const Text = Schema.Struct({
   text: Schema.String,
   at: Schema.Finite,
-  last: Schema.optionalKey(Schema.Boolean),
+  last: Schema.Boolean,
 });
 
 const decodeText = Schema.decodeUnknownOption(Text);
@@ -44,7 +44,7 @@ export const RowFooterView = Html.component({
     const seq = row.seqs[0];
     const text = row.type === rowTypes.assistant ? decodeText(row.data) : Option.none();
     if (seq === undefined || Option.isNone(text)) return h.span;
-    const { text: source, at, last = false } = text.value;
+    const { text: source, at, last } = text.value;
     const items = AsyncResult.getOrElse(h.queries.items, () => []);
     return h.div
       .class(styles.footer)

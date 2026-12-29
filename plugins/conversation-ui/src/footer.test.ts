@@ -429,7 +429,9 @@ describe("the footer hook", () => {
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
-        yield* daemon.commit([entry(s1, "acme-note", { text: "note", at: 5 }, null, 1_000)]);
+        yield* daemon.commit([
+          entry(s1, "acme-note", { text: "note", at: 5, last: true }, null, 1_000),
+        ]);
         const NoteView = RowView("acme/notes-ui/note");
         const notes = UiPlugin.define(UiPlugin.api("acme/notes-ui", { features: [NoteView] }), {
           features: NoteView.toLayer(
@@ -451,7 +453,7 @@ describe("the footer hook", () => {
                   ? {
                       ...row,
                       type: ActionName.make("acme/notes-ui/note"),
-                      data: { text: "note", at: 5 },
+                      data: { text: "note", at: 5, last: true },
                     }
                   : row,
               ),

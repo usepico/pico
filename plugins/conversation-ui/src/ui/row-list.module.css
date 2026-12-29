@@ -38,23 +38,3 @@
   font: 12px/1.45 var(--font-mono);
   overflow-wrap: anywhere;
 }
-
-/* The footer under an assistant text keeps its room. The last text of a run that has ended shows it all
-   the time, the others show it while the pointer or the focus is on their row, and every one where there
-   is no hover. */
-.row > [data-footer="earlier"] {
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-
-.row:hover > [data-footer],
-.row:focus-within > [data-footer],
-.row > [data-footer]:has([aria-expanded="true"]) {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .row > [data-footer] {
-    opacity: 1;
-  }
-}

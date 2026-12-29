@@ -30,9 +30,9 @@ export default UiPlugin.define(ConversationUi, {
       ...rowViews,
       copyView,
       timeView,
-      RowFooter.toLayer(RowFooterView).pipe(Layer.provide(footerList)),
     ),
   ).pipe(
+    Layer.provideMerge(RowFooter.toLayer(RowFooterView).pipe(Layer.provide(footerList))),
     Layer.provideMerge(Layer.provideMerge(rows, HeldEntries.layer)),
     Layer.merge(newWorkspace.pipe(Layer.provide(workspaces))),
   ),

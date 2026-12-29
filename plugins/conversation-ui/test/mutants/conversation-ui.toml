@@ -1984,37 +1984,59 @@ catcher = { test = 'plugins/conversation-ui/src/footer-clock.test.ts', title = "
 
 [[mutant]]
 id = 'conversation-ui: an earlier footer is always shown'
-file = 'plugins/conversation-ui/src/ui/row-list.module.css'
-find = '''.row > [data-footer="earlier"] {
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = '''.footer[data-footer="earlier"] {
   opacity: 0;'''
-replace = '''.row > [data-footer="earlier"] {
+replace = '''.footer[data-footer="earlier"] {
   opacity: 1;'''
 catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "has a footer under each of three texts with its own text, shows the last one and reveals an earlier one on hover and focus, copies the exact text, and shows every footer where there is no hover" }
 
 [[mutant]]
 id = 'conversation-ui: hover does not show an earlier footer'
-file = 'plugins/conversation-ui/src/ui/row-list.module.css'
-find = '''.row:hover > [data-footer],
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = ''':hover > .footer[data-footer],
 '''
-replace = ''
+replace = ''''''
 catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "has a footer under each of three texts with its own text, shows the last one and reveals an earlier one on hover and focus, copies the exact text, and shows every footer where there is no hover" }
 
 [[mutant]]
-id = 'conversation-ui: focus does not show an earlier footer'
-file = 'plugins/conversation-ui/src/ui/row-list.module.css'
-find = '''.row:focus-within > [data-footer],
-'''
-replace = ''
+id = 'conversation-ui: a mouse focus keeps an earlier footer shown'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = '''.footer[data-footer]:has(:focus-visible, [aria-expanded="true"], [role="alert"])'''
+replace = '''.footer[data-footer]:has(:focus, [aria-expanded="true"], [role="alert"])'''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "after a mouse click on Copy hides the earlier footer and the full time again once the pointer leaves, and keeps the footer while an alert is in it" }
+
+[[mutant]]
+id = 'conversation-ui: a keyboard focus does not show an earlier footer'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = '''.footer[data-footer]:has(:focus-visible, [aria-expanded="true"], [role="alert"])'''
+replace = '''.footer[data-footer]:has([aria-expanded="true"], [role="alert"])'''
 catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "has a footer under each of three texts with its own text, shows the last one and reveals an earlier one on hover and focus, copies the exact text, and shows every footer where there is no hover" }
+
+[[mutant]]
+id = 'conversation-ui: an alert does not keep an earlier footer shown'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = '''[aria-expanded="true"], [role="alert"])'''
+replace = '''[aria-expanded="true"])'''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "after a mouse click on Copy hides the earlier footer and the full time again once the pointer leaves, and keeps the footer while an alert is in it" }
+
+[[mutant]]
+id = 'conversation-ui: an earlier footer shows only for a list item that is hovered'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = ''':hover > .footer[data-footer],
+'''
+replace = '''li:hover > .footer[data-footer],
+'''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "hides and reveals the footers of a list a user plugin draws itself, which renders RowFooter in its own element" }
 
 [[mutant]]
 id = 'conversation-ui: an earlier footer stays hidden where there is no hover'
-file = 'plugins/conversation-ui/src/ui/row-list.module.css'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
 find = '''@media (hover: none) {
-  .row > [data-footer] {
+  .footer[data-footer] {
     opacity: 1;'''
 replace = '''@media (hover: none) {
-  .row > [data-footer] {
+  .footer[data-footer] {
     opacity: 0;'''
 catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "has a footer under each of three texts with its own text, shows the last one and reveals an earlier one on hover and focus, copies the exact text, and shows every footer where there is no hover" }
 
@@ -2056,9 +2078,24 @@ catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness 
 id = 'conversation-ui: the full time shows on hover only'
 file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
 find = '''.time:hover::after,
-.footer:focus-within .time::after {'''
-replace = '.time:hover::after {'
+.footer:has(:focus-visible) .time::after {'''
+replace = '''.time:hover::after {'''
 catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "has a footer under each of three texts with its own text, shows the last one and reveals an earlier one on hover and focus, copies the exact text, and shows every footer where there is no hover" }
+
+[[mutant]]
+id = 'conversation-ui: the full time shows after a mouse click'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = '''.footer:has(:focus-visible) .time::after {'''
+replace = '''.footer:has(:focus) .time::after {'''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "after a mouse click on Copy hides the earlier footer and the full time again once the pointer leaves, and keeps the footer while an alert is in it" }
+
+[[mutant]]
+id = 'conversation-ui: the full time is not kept within the footer'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = '''  max-width: 100%;
+  margin-top: 2px;'''
+replace = '''  margin-top: 2px;'''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "shows the full time inside a 460 px window without a horizontal scrollbar" }
 
 [[mutant]]
 id = 'conversation-ui: the copy icon is drawn with no shape'
@@ -2069,3 +2106,13 @@ find = '''  copy: [
   ],'''
 replace = '  copy: [],'
 catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "shows a footer with Copy and the time under each text of a run, with its own time, and none under a reply of tool calls only" }
+
+[[mutant]]
+id = 'conversation-ui: the text of a run that never ended is marked last by a later run'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = '''    } else if (entry.kind === "run-start") {
+      lastText = undefined;
+'''
+replace = '''    } else if (entry.kind === "run-start") {
+'''
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "does not mark the text of a run that never ended when a later run of tool calls ends" }

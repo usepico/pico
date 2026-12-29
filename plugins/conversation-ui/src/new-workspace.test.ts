@@ -29,7 +29,7 @@ const [demo, shop] = [workspace(1, "demo"), workspace(2, "shop")];
 const dom = globalThis as unknown as Window;
 
 // The form for a new workspace, opened from the menu of the page of s1, which has a draft in demo, or as
-// the tree does beside a page that shows no workspace, and what pico was asked to create. pico answers each
+// the tree does, with no page open, and what pico was asked to create. pico answers each
 // creation with the next of answers, and has sent the list listed, or none yet.
 const form = (
   answers: ReadonlyArray<typeof shop.id | DaemonFailed>,
@@ -59,9 +59,9 @@ const form = (
     const context = yield* Layer.build(memoryDrafts());
     const drafts = Context.get(context, Drafts);
     if (from === "menu") yield* drafts.begin(s1, demo.id);
-    const { element, opened, showForm } = yield* show(
+    const { element, opened, showForm, openPage } = yield* show(
       { ...double, daemon },
-      s1,
+      from === "menu" ? s1 : null,
       [],
       [],
       Layer.succeedContext(context),
@@ -89,6 +89,7 @@ const form = (
       workspaces,
       opened,
       heading,
+      openPage: openPage(s1),
       open,
       order: () =>
         [...(open()?.querySelectorAll("label, button") ?? [])].map(
@@ -405,6 +406,7 @@ describe("the form for a new workspace", () => {
         window.type("Name", "shop");
         window.create();
         yield* settled(() => window.element.textContent?.includes("ended with Created") === true);
+        yield* window.openPage;
         yield* window.drafts.begin(s1, shop.id);
         yield* settled(() => window.heading() === "What should we do in shop?");
         expect(window.heading()).toBe("What should we do in shop?");

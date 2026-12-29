@@ -323,7 +323,7 @@ const dom = globalThis as unknown as Window;
 // hook handlers, as the window does when plugins change before it mounts the tab again.
 export const show = (
   double: Effect.Success<typeof daemonDouble>,
-  session: SessionId,
+  session: SessionId | null,
   others: ReadonlyArray<UiPlugin.Defined> = [],
   without: ReadonlyArray<{ readonly key: string }> = [],
   drafts: Layer.Layer<Drafts> = memoryDrafts(),
@@ -357,13 +357,20 @@ export const show = (
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
-    const root = yield* BrowserHost.mountEffect(Root, { session }, element as never, {
-      head: false,
-    }).pipe(Effect.provideContext(given));
+    const mountPage = (opened: SessionId, into: DomElement) =>
+      BrowserHost.mountEffect(Root, { session: opened }, into as never, {
+        head: false,
+      }).pipe(Effect.provideContext(given));
+    let root = session === null ? null : yield* mountPage(session, element);
     return {
       element,
       // Gives the page another session, as opening one in the same tab does.
-      openSession: (next: SessionId) => root.setProps({ session: next }),
+      openSession: (next: SessionId) => root?.setProps({ session: next }),
+      // Opens the page of a show that began with no session.
+      openPage: (next: SessionId) =>
+        mountPage(next, element.appendChild(dom.document.createElement("div")) as DomElement).pipe(
+          Effect.map((mounted) => void (root = mounted)),
+        ),
       opened,
       // Shows the form for a new workspace as another plugin does.
       showForm: BrowserHost.mountEffect(

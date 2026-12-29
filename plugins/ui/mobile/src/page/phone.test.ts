@@ -155,6 +155,7 @@ it.effect("draws the icons of the plugins that change them", () =>
       document.getElementById("pico-icon-plus")?.querySelector("path")?.getAttribute("d");
     expect(plus()).toBe("M5 12h14");
     yield* settled(() => plus() === "M12 3v18");
+    expect(plus()).toBe("M12 3v18");
     expect(document.querySelectorAll("#pico-icons").length).toBe(1);
   }).pipe(Effect.scoped),
 );

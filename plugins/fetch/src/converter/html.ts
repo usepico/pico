@@ -77,7 +77,7 @@ export const markdownOf = (source: string, url: string): Converted => {
   // Before Readability, which takes the document apart.
   const blocks = blocksOf(document.body);
   const article = new Readability<HtmlElement>(document, {
-    serializer: (node) => node,
+    serializer: (node) => node as HtmlElement,
   }).parse();
   const content = article?.content ?? undefined;
   const wholeBody = () => {

@@ -649,3 +649,10 @@ find = '''
         return yield* forget(command.id);'''
 replace = '        return yield* forget(command.id);'
 catcher = { test = 'plugins/shell/src/handoff.large.test.ts', harness = 'vitest-large', title = "stops the command, forgets it and fails the run when pico/jobs answers NoSession because the session is gone" }
+
+[[mutant]]
+id = 'shell: Windows starts the wrapper detached'
+file = 'plugins/shell/src/windows.ts'
+find = 'platform !== "win32"'
+replace = 'true'
+catcher = { test = 'plugins/shell/src/windows.test.ts', title = 'starts its wrapper detached everywhere but on Windows' }

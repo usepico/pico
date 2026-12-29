@@ -34,6 +34,9 @@ export const commandScript = (out: string, command: string) =>
     "if ($LASTEXITCODE) { exit $LASTEXITCODE } elseif ($ok) { exit 0 } else { exit 1 }",
   ].join("\n");
 
+// A PowerShell started with DETACHED_PROCESS, which is what Bun's detached means on Windows, exits without running its script.
+export const detachedOn = (platform: NodeJS.Platform) => platform !== "win32";
+
 // taskkill /T cannot reach the children of a process that has exited, so Stop-Tree finds them by
 // parent pid. File.Move fails when the destination exists.
 export const wrapperScript = (shell: string, dir: string, timeout: number, command: string) =>

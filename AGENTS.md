@@ -154,6 +154,9 @@ lines than at the merge base and no added or changed mutant points at that file,
 runs with `--direct`, so it also reruns the mutants whose files or catcher tests the PR touches, but
 not those only a `select` glob reaches; the daily run runs every mutant and catches a change
 that weakens a mutant's catcher through another file.
+Later pushes to a PR reuse the caught verdicts that its earlier `mutants` runs saved in the Actions
+cache, so a mutant whose inputs are unchanged does not run again; a change to a helper that a catcher
+imports can leave a cached caught verdict that the daily run then finds.
 Reviewers check that each new behavior has its own mutant.
 
 To find behaviors no test pins, run `bun run mutate:sweep <package dir>` by hand, never in CI;

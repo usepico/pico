@@ -7,8 +7,6 @@ const safetyInterval = "5 seconds";
 
 export const pulse = Queue.sliding<void>(1);
 
-// Runs evaluate when the pulse is poked, at most once in each batch window, and after each safety
-// interval of quiet, which asks it to check what events may have missed.
 export const loop = (poked: Queue.Queue<void>, evaluate: (idle: boolean) => Effect.Effect<void>) =>
   Effect.forever(
     Effect.gen(function* () {

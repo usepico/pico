@@ -5,8 +5,6 @@ export const byOrder = (a: Viewer, b: Viewer) =>
 
 const pluginOf = (type: string) => type.split("/").slice(0, 2).join("/");
 
-// The switcher's label of each type: its plugin's name, with the type's last segment when another
-// type of the same plugin is offered too.
 export const labelsOf = (types: ReadonlyArray<string>) =>
   types.map((type) => {
     const plugin = pluginOf(type);

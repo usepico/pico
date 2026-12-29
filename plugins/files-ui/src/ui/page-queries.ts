@@ -26,7 +26,6 @@ export class Opened extends Query.StreamService<Opened>()("pico/files-ui/Opened"
   idleTimeToLive,
 }) {}
 
-// The path of the nearest folder above path that exists, which is null when none does.
 export class Nearest extends Query.StreamService<Nearest>()("pico/files-ui/Nearest", {
   args: { path: Schema.String },
   success: Schema.NullOr(Schema.String),

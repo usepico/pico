@@ -102,9 +102,6 @@ const note = <Msg>(h: Html.H<Msg>, role: "status" | "alert", text: string) =>
 
 type ViewOf<Shown> = <Msg>(h: Html.H<Msg>, shown: Shown) => View.Content<Msg, UiPlugin.Services>;
 
-// The component of a viewer that shows the text of a file. It reads the first 1 MiB of the file, reads again
-// when the file's path, mtime or size changes, and keeps the old text on show meanwhile. It draws loading,
-// pico being away, a read that failed and the cut text itself; view draws the text.
 const text = (view: ViewOf<TextShown>) =>
   Html.component({
     name: "FileText",
@@ -192,9 +189,6 @@ const DirectoryMessage = UiSchema.TaggedEnum({
   Saw: { listing: Schema.Union([Listing, Offline]) },
 });
 
-// The component of a viewer that lists a folder. It follows the folder's entries, up to 5000, and draws
-// loading, pico being away and a listing that failed; view draws the entries. It stops following while
-// its tab is hidden, and lists once when the tab shows again.
 const directory = (view: ViewOf<DirectoryShown>) =>
   Html.component({
     name: "FileDirectory",

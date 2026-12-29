@@ -27,9 +27,6 @@ const nearestFolder = async (path: string) => {
   return folder;
 };
 
-// The folders whose events can change what path is: the nearest folder that exists above it, that one's own
-// parent for the case that it is replaced, and, for a symbolic link, the folder of its target. A listing
-// also watches the folder itself.
 export const targetsFor = async (path: string, listing: boolean): Promise<Interest> => {
   const wanted = new Map<string, "all" | Set<string>>();
   const folder = await nearestFolder(path);

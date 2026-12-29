@@ -101,6 +101,13 @@ export const focused: UiPlugin.Opened = {
   focus: true,
 };
 
+export const placed: UiPlugin.Opened = {
+  feature: "acme/todo/list",
+  props: {},
+  where: "reveal",
+  at: { row: 3 },
+};
+
 export const notFocused: UiPlugin.Opened = {
   feature: "acme/todo/list",
   props: {},

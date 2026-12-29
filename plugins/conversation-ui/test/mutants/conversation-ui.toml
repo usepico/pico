@@ -395,7 +395,7 @@ catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "folds th
 
 [[mutant]]
 id = 'conversation-ui: a batch opened again fetches its content again'
-file = 'plugins/conversation-ui/src/ui/held-entries.ts'
+file = 'plugins/conversation-ui/src/ui/rows/held-entries.ts'
 find = ' && isOutlined(entry)'
 replace = ''
 catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'fetches the content of a batch when it opens, of that batch only and once, and says Loading… in a row opened before the content is there' }
@@ -458,7 +458,7 @@ catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'refus
 
 [[mutant]]
 id = 'conversation-ui: a batch still says its content could not be loaded once another batch brought it'
-file = 'plugins/conversation-ui/src/ui/held-entries.ts'
+file = 'plugins/conversation-ui/src/ui/rows/held-entries.ts'
 find = 'Stream.filter((now) => missingIn(now, seqs).length === 0),'
 replace = 'Stream.filter(() => false),'
 catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'takes back that the content of a batch could not be loaded once the request of another batch that shares the entry brought it' }
@@ -1727,9 +1727,9 @@ catcher = { test = 'plugins/conversation-ui/src/links.test.ts', title = "gives t
 
 [[mutant]]
 id = 'conversation-ui: the rows come without the working directory of their session'
-file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = 'withCwd(daemon, session, runRows(Stream.map(held.of(session), seedRows)))'
-replace = 'runRows(Stream.map(held.of(session), seedRows))'
+file = 'plugins/conversation-ui/src/ui/rows/rows-query.ts'
+find = 'withCwd(daemon, session, runRows(seeds))'
+replace = 'runRows(seeds)'
 catcher = { test = 'plugins/conversation-ui/src/links.test.ts', title = "gives the links of a reply the working directory of its session as their base once pico lists the session, without holding the rows back until then" }
 
 [[mutant]]
@@ -1763,81 +1763,169 @@ catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 
 [[mutant]]
 id = 'conversation-ui: a row is marked for one second'
 file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
-find = '''export const markedFor = 2200;'''
-replace = '''export const markedFor = 1000;'''
+find = 'export const markedFor = 2200;'
+replace = 'export const markedFor = 1000;'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
 
 [[mutant]]
 id = 'conversation-ui: a row that fits goes to its top'
 file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
-find = '''row.height >= view.height'''
-replace = '''true'''
+find = 'row.height >= view.height'
+replace = 'true'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
 
 [[mutant]]
 id = 'conversation-ui: a row is not marked'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = '''row.setAttribute("data-arrived", "");'''
-replace = ''''''
+find = 'row.setAttribute("data-arrived", "");'
+replace = ''
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
 
 [[mutant]]
 id = 'conversation-ui: a place scrolls without animation'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = '''smooth && !reduced() ? "smooth" : "instant"'''
-replace = '''"instant"'''
+find = 'smooth && !reduced() ? "smooth" : "instant"'
+replace = '"instant"'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
 
 [[mutant]]
 id = 'conversation-ui: a place seen twice does not scroll again'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = '''          release();
-          const id = ++asked;'''
-replace = '''          if (held !== null) return;
-          release();
-          const id = ++asked;'''
+find = '''        release();
+        const { seq } = place.value;'''
+replace = '''        if (held !== null) return;
+        release();
+        const { seq } = place.value;'''
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
 
 [[mutant]]
 id = 'conversation-ui: a row not drawn yet is not waited for'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = '''wanted = { id, seq: place.value.seq, smooth: rowOf(place.value.seq) !== null };'''
-replace = '''wanted = rowOf(place.value.seq) === null ? null : { id, seq: place.value.seq, smooth: true };'''
+find = 'wanted = { seq, smooth: rowOf(scroller, seq) !== null };'
+replace = 'wanted = rowOf(scroller, seq) === null ? null : { seq, smooth: true };'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "waits for a row that is not drawn yet and goes to it once it is, from the same place" }
 
 [[mutant]]
 id = 'conversation-ui: the row is not kept in place while content is drawn'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = '''if (held.isConnected) stand(held, false);'''
-replace = '''if (held.isConnected) held.id;'''
+find = 'if (held.isConnected) stand(held, false);'
+replace = 'if (held.isConnected) held.id;'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "keeps the row in the middle while rows above or below it are drawn, until the person scrolls" }
 
 [[mutant]]
 id = 'conversation-ui: a wheel turn does not end the hold'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = '''scroller.addEventListener("wheel", person, { passive: true });'''
-replace = ''''''
+find = 'scroller.addEventListener("wheel", person, { passive: true });'
+replace = ''
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "keeps the row in the middle while rows above or below it are drawn, until the person scrolls" }
 
 [[mutant]]
-id = 'conversation-ui: a missing row is waited for although its entries are held'
+id = 'conversation-ui: a missing row is waited for although the rows were made from its entries'
 file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
-find = '''return newest !== null && newest >= seq ? "doubt" : "wait";'''
-replace = '''return "wait";'''
-catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "gives up a seq whose row another plugin dropped although its entries are held, and goes nowhere when a row for it shows after" }
+find = 'return through !== null && through >= seq ? "drop" : "wait";'
+replace = 'return "wait";'
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "gives up a seq whose row another plugin dropped at once, as the rows were made from its entries, and goes nowhere when a row for it shows after" }
+
+[[mutant]]
+id = 'conversation-ui: the rows do not say which entries they were made from'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = '.attr(throughAttribute, value.through === null ? "" : String(value.through))'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "gives up a seq whose row another plugin dropped at once, as the rows were made from its entries, and goes nowhere when a row for it shows after" }
 
 [[mutant]]
 id = 'conversation-ui: a place that holds no seq is taken'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = '''if (place._tag === "None") return;'''
-replace = ''''''
+find = 'if (place._tag === "None") return;'
+replace = ''
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "ignores a place that holds no seq" }
 
 [[mutant]]
 id = 'conversation-ui: a row does not list its seqs'
 file = 'plugins/conversation-ui/src/ui/row-list.ts'
-find = '''"data-seqs": row.seqs.join(" ")'''
-replace = '''"data-seqs": ""'''
+find = '"data-seqs": row.seqs.join(" ")'
+replace = '"data-seqs": ""'
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
+
+[[mutant]]
+id = 'conversation-ui: a place goes to the first row that lists its seq'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = '''  return (
+    listing.find(({ dataset }) =>
+      [rowTypes.user, rowTypes.assistant].some((type) => type === dataset.type),
+    ) ??
+    listing[0] ??
+    null
+  );'''
+replace = '  return listing[0] ?? null;'
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "goes to the row of a reply's own text and not to the steps row that lists its seq too" }
+
+[[mutant]]
+id = 'conversation-ui: a key typed in a field ends the hold'
+file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
+find = '''  scrollingKeys.has(key) &&
+  !(target instanceof Element && target.closest("input, textarea, select, [contenteditable]"));'''
+replace = '  scrollingKeys.has(key);'
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "keeps the hold while the person types in a field, and ends it at a scrolling key outside one" }
+
+[[mutant]]
+id = 'conversation-ui: a scrolling key outside a field does not end the hold'
+file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
+find = '  scrollingKeys.has(key) &&'
+replace = '  false &&'
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "keeps the hold while the person types in a field, and ends it at a scrolling key outside one" }
+
+[[mutant]]
+id = 'conversation-ui: the first mark stays when a second starts'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = '''      stopMarking?.();
+      stopMarking = null;
+'''
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "marks one row at a time, and a second mark lasts 2.2 s from its own start" }
+
+[[mutant]]
+id = 'conversation-ui: the row of the first mark stays marked when a second starts'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = '      marked?.removeAttribute("data-arrived");'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "marks one row at a time, and a second mark lasts 2.2 s from its own start" }
+
+[[mutant]]
+id = 'conversation-ui: the end counts as seen while a place waits'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'if (wanted !== null || held !== null) scroller.setAttribute(arrivingAttribute, "");'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "does not count the end as seen while a place waits or holds, and does once the person scrolls" }
+
+[[mutant]]
+id = 'conversation-ui: the sight ignores a place that waits'
+file = 'plugins/conversation-ui/src/seen/ui.ts'
+find = '''              !scroller.hasAttribute(arrivingAttribute) &&
+'''
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "does not count the end as seen while a place waits or holds, and does once the person scrolls" }
+
+[[mutant]]
+id = 'conversation-ui: a place is waited for for ever'
+file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
+find = 'export const waitsFor = 10_000;'
+replace = 'export const waitsFor = 100_000;'
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "gives up a place whose row does not come within 10 seconds" }
+
+[[mutant]]
+id = 'conversation-ui: the column that replaces Loading is not watched for size'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = '''        if (column !== null) sizes.observe(column);
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/history-ui.large.test.ts', harness = 'vitest-large', title = "lands on a message early in a conversation of 2000 entries while the person types at once, keeps it there while content above and below it grows and while a run writes at the end, leaves child sessions out, and shows the conversation at its end after a restart" }
+
+[[mutant]]
+id = 'conversation-ui: the conversation does not arrive at a place'
+file = 'plugins/conversation-ui/src/ui/scroll/scroller.ts'
+find = 'Effect.all([keepInPlace(scroller), arrive(scroller)], {'
+replace = 'Effect.all([keepInPlace(scroller)], {'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
 
 [[mutant]]

@@ -1,3 +1,4 @@
+import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -10,7 +11,7 @@ import { HistoryApi } from "@usepico/history/api";
 import { PaletteSource } from "@usepico/palette-ui/api";
 import { SessionsApi } from "@usepico/sessions/api";
 import { TitlesApi } from "@usepico/titles/api";
-import { SessionId } from "@usepico/transcript/api";
+import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed, UiPlugin } from "@usepico/ui/client";
 import { messagesType } from "../api.ts";
 
@@ -30,24 +31,37 @@ class Titles extends Query.StreamService<Titles>()("pico/history-ui/Titles", {
   idleTimeToLive: "30 seconds",
 }) {}
 
+// A subscription ends at its first failure, so after one the list stands as fallback until the next list of
+// sessions, which comes anew at each connection, asks again.
+const asking = <A>(
+  daemon: Context.Service.Shape<typeof Daemon>,
+  ask: Stream.Stream<A, DaemonFailed>,
+  fallback: A,
+) => {
+  const standing = Stream.concat(Stream.succeed(fallback), Stream.never);
+  const again = daemon.subscribe(TranscriptApi.actions.sessions, {}).pipe(
+    Stream.switchMap(() => ask.pipe(Stream.catch(() => standing))),
+    Stream.catch(() => Stream.never),
+  );
+  return ask.pipe(Stream.catch(() => Stream.concat(Stream.succeed(fallback), again)));
+};
+
 const lists = Layer.mergeAll(
   Children.toLayer(
     Daemon.useSync(
       (daemon) => () =>
-        daemon.subscribe(SessionsApi.actions.children, {}).pipe(
-          Stream.map((pairs) => pairs.map(({ child }) => child)),
-          Stream.catch(() =>
-            Stream.concat(Stream.succeed<ReadonlyArray<string>>([]), Stream.never),
-          ),
+        asking(
+          daemon,
+          daemon
+            .subscribe(SessionsApi.actions.children, {})
+            .pipe(Stream.map((pairs) => pairs.map(({ child }) => child))),
+          [],
         ),
     ),
   ),
   Titles.toLayer(
     Daemon.useSync(
-      (daemon) => () =>
-        daemon
-          .subscribe(TitlesApi.actions.list, {})
-          .pipe(Stream.catch(() => Stream.concat(Stream.succeed(null), Stream.never))),
+      (daemon) => () => asking(daemon, daemon.subscribe(TitlesApi.actions.list, {}), null),
     ),
   ),
 );

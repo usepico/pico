@@ -46,7 +46,7 @@
 
 @keyframes arrived {
   from {
-    background-color: var(--accent);
+    background-color: color-mix(in oklab, var(--primary) 13%, transparent);
   }
 
   to {
@@ -64,6 +64,6 @@
 @keyframes arrived-steady {
   from,
   to {
-    background-color: var(--accent);
+    background-color: color-mix(in oklab, var(--primary) 13%, transparent);
   }
 }

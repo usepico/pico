@@ -13,7 +13,8 @@ import { type Hit } from "@usepico/history/api";
 import { PaletteSource } from "@usepico/palette-ui/api";
 import historyUi from "@usepico/history-ui/ui";
 import { messagesType } from "@usepico/history-ui/api";
-import { Daemon, type DaemonFailed } from "@usepico/ui/client";
+import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
+import { memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
 
 export const session = (n: number) => `01KDVDNA006WS0A7AS7VS1T4T${n}`;
 
@@ -41,9 +42,9 @@ export const picoDouble = Effect.gen(function* () {
   const children = yield* SubscriptionRef.make<
     ReadonlyArray<{ readonly parent: string; readonly child: string }> | DaemonFailed | "quiet"
   >([]);
-  const titles = yield* SubscriptionRef.make<
-    ReadonlyArray<{ readonly session: string; readonly title: string | null }>
-  >([]);
+  type Titled = ReadonlyArray<{ readonly session: string; readonly title: string | null }>;
+  const titles = yield* SubscriptionRef.make<Titled | DaemonFailed>([]);
+  const connections = yield* SubscriptionRef.make(0);
   const daemon = Daemon.of({
     call: ((action: { readonly name: string }, input: Record<string, unknown>) =>
       Effect.suspend((): Effect.Effect<unknown, DaemonFailed> => {
@@ -70,12 +71,29 @@ export const picoDouble = Effect.gen(function* () {
                 : Stream.fail(now as DaemonFailed),
           ),
         );
-      if (action.name === "pico/titles/list") return SubscriptionRef.changes(titles);
+      if (action.name === "pico/titles/list")
+        return SubscriptionRef.changes(titles).pipe(
+          Stream.flatMap((now) =>
+            Array.isArray(now) ? Stream.succeed(now) : Stream.fail(now as DaemonFailed),
+          ),
+        );
+      if (action.name === "pico/transcript/sessions")
+        return SubscriptionRef.changes(connections).pipe(Stream.map(() => []));
       return Stream.die(`the double answers no ${action.name}`);
     }) as never,
   });
   const layer = historyUi.features.pipe(
-    Layer.provide(Layer.mergeAll(Query.layer(), Layer.succeed(Daemon, daemon))),
+    Layer.provide(
+      Layer.mergeAll(
+        Query.layer(),
+        Layer.succeed(Daemon, daemon),
+        Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+        Layout.toLayer(() => Effect.void),
+        memoryDrafts(),
+        memoryTabs(Stream.never),
+        noEntries,
+      ),
+    ),
   );
   const context = yield* Layer.build(layer);
   const source = Option.getOrThrow(Context.getOption(context, PaletteSource(messagesType)));
@@ -89,8 +107,9 @@ export const picoDouble = Effect.gen(function* () {
           ? (now as DaemonFailed | "quiet")
           : now.map((child) => ({ parent: session(0), child })),
       ),
-    setTitles: (now: ReadonlyArray<{ readonly session: string; readonly title: string | null }>) =>
-      SubscriptionRef.set(titles, now),
+    setTitles: (now: Titled | DaemonFailed) => SubscriptionRef.set(titles, now),
+    // The next connection: pico lists its sessions again.
+    reconnect: SubscriptionRef.update(connections, (n) => n + 1),
   };
 });
 

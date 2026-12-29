@@ -1,5 +1,7 @@
 import { expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import * as Client from "@usepico/ui/client";
 
@@ -32,6 +34,7 @@ it("gives a plugin's front-end code Arrivals, Daemon, Drafts with what they hold
     "isMod",
     "isSending",
   ]);
+  expect(Client.Arrivals.key).toBe("pico/ui/Arrivals");
   expect(Client.Daemon.key).toBe("pico/ui/Daemon");
   expect(Client.Drafts.key).toBe("pico/ui/Drafts");
   expect(Client.Entries.key).toBe("pico/ui/Entries");
@@ -82,4 +85,8 @@ it("issues Layout.open from the open tab a command started from, and leaves from
     props: { id: "7" },
     where: "tab",
   });
+});
+
+it("gives a tab no place to arrive at where the window gives none", () => {
+  expect(Effect.runSync(Stream.runCollect(Stream.unwrap(Client.Arrivals)))).toStrictEqual([]);
 });

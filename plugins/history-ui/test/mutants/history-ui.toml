@@ -71,3 +71,24 @@ find = '''      ...all,
 replace = '''      { type: ActionName.make(messagesType), title: "Messages" },
       ...all,'''
 catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "lists its group of the search box after the others" }
+
+[[mutant]]
+id = 'history-ui: the children are not asked for again at the next connection'
+file = 'plugins/history-ui/src/ui/palette.ts'
+find = '''Stream.concat(Stream.succeed(fallback), again)'''
+replace = '''Stream.concat(Stream.succeed(fallback), Stream.never)'''
+catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "asks for the children and the titles again at the next connection after their lists failed" }
+
+[[mutant]]
+id = 'history-ui: the group is not needed by pico/conversation-ui'
+file = 'plugins/history-ui/src/index.ts'
+find = '''requires: [HistoryApi, ConversationUiApi, PaletteUiApi],'''
+replace = '''requires: [HistoryApi, PaletteUiApi],'''
+catcher = { test = 'plugins/history-ui/src/requires.test.ts', title = "is on beside pico/history, pico/conversation-ui and pico/palette-ui, and off without any" }
+
+[[mutant]]
+id = 'history-ui: the group has another type than the one the search box lists'
+file = 'plugins/history-ui/src/api.ts'
+find = '''export const messagesType = "pico/history-ui/messages";'''
+replace = '''export const messagesType = "pico/history-ui/message";'''
+catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "lists its group of the search box after the others" }

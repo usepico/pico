@@ -9,7 +9,6 @@ const Opened = Schema.Struct({
   props: Schema.Unknown,
   where: Where,
   from: Schema.optionalKey(Schema.Struct({ feature: Schema.String, props: Schema.Unknown })),
-  at: Schema.optionalKey(Schema.Unknown),
 });
 
 export const Answered = Schema.Union([

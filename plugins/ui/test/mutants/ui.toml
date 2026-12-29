@@ -465,3 +465,17 @@ file = 'plugins/ui/src/tabs/layout.ts'
 find = '''...(options?.at === undefined ? {} : { at: options.at }),'''
 replace = ''''''
 catcher = { test = 'plugins/ui/src/client.test.ts', title = "issues Layout.open with the place inside the tab that the caller names, and leaves at out when none is given" }
+
+[[mutant]]
+id = 'ui client: Arrivals has another service key than the window provides'
+file = 'plugins/ui/src/tabs/arrivals.ts'
+find = '"pico/ui/Arrivals"'
+replace = '"pico/ui/Places"'
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+
+[[mutant]]
+id = 'ui client: a tab is given a place where the window gives none'
+file = 'plugins/ui/src/tabs/arrivals.ts'
+find = 'defaultValue: () => Stream.empty'
+replace = 'defaultValue: () => Stream.make({ seq: 1 })'
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a tab no place to arrive at where the window gives none" }

@@ -90,6 +90,35 @@ describe("the Messages group of the search box", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "asks for the children and the titles again at the next connection after their lists failed",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* picoDouble;
+        const down = { _tag: "Offline", reason: "pico/server is not running" } as const;
+        yield* double.setChildren(down);
+        yield* double.setTitles(down);
+        double.state.hits = [hit(1, 140, "tide", [[0, 4]])];
+        const before = rowsOf(yield* answerFor(double, "tide")) as ReadonlyArray<{
+          detail?: string;
+        }>;
+        expect(before.map((row) => row.detail)).toStrictEqual([undefined]);
+
+        yield* double.setChildren([session(7)]);
+        yield* double.setTitles([{ session: session(1), title: "Fix flaky layout test" }]);
+        yield* double.reconnect;
+        const after = rowsOf(yield* answerFor(double, "tide")) as ReadonlyArray<{
+          detail?: string;
+        }>;
+        expect(after.map((row) => row.detail)).toStrictEqual(["Fix flaky layout test"]);
+        expect(double.state.searches.at(-1)).toStrictEqual({
+          query: "tide",
+          limit: 10,
+          exceptSessions: [session(7)],
+        });
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("calls pico/history once after ten letters typed 30 ms apart, for the last query", () =>
     Effect.gen(function* () {
       const double = yield* picoDouble;

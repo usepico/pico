@@ -273,3 +273,13 @@ replace = 'ShownTab & { readonly title?: string }'
 catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
   '  // @ts-expect-error a tab the window lists needs its title',
 ] }
+
+[[mutant]]
+id = 'ui client: an opened tab may not name a place inside it'
+file = 'plugins/ui/src/command/command.ts'
+find = '''  readonly at?: unknown;
+'''
+replace = ''
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '  at: { row: 3 },',
+] }

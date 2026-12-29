@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import type { Element as DomElement } from "happy-dom";
+import type { Element as DomElement, Window } from "happy-dom";
 import { settled } from "@usepico/composer-ui/testing";
 import { ConversationUi } from "@usepico/conversation-ui/api";
 import { s1 } from "@usepico/conversation-ui/testing";
 import { UiPlugin } from "@usepico/ui/client";
-import { daemonDouble, entry, said, show } from "../test/conversation.ts";
+import { daemonDouble, entry, idle, reply, said, show, view } from "../test/conversation.ts";
+
+const dom = globalThis as unknown as Window;
 
 const stood = new Map<HTMLElement, number>();
 
@@ -119,11 +121,9 @@ describe("a conversation that is given a place", () => {
   );
 
   it.effect(
-    "gives up a seq whose row another plugin dropped although its entries are held, and goes nowhere when a row for it shows after",
+    "gives up a seq whose row another plugin dropped at once, as the rows were made from its entries, and goes nowhere when a row for it shows after",
     () =>
       Effect.gen(function* () {
-        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-        yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
         const daemon = yield* daemonDouble;
         const one = said("one");
         const two = said("two");
@@ -141,7 +141,6 @@ describe("a conversation that is given a place", () => {
         const { scrolled } = scrollerOf(element);
         yield* arrive({ seq: two.seq });
         yield* settled(() => false);
-        vi.advanceTimersByTime(300);
         yield* load([]);
         yield* settled(() => rowOf(element, two.seq) !== null);
         const row = rowOf(element, two.seq) as HTMLElement;
@@ -150,6 +149,28 @@ describe("a conversation that is given a place", () => {
         expect(scrolled).toStrictEqual([]);
         expect(element.querySelector("[data-arrived]")).toBeNull();
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("gives up a place whose row does not come within 10 seconds", () =>
+    Effect.gen(function* () {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
+      const daemon = yield* daemonDouble;
+      const first = said("one");
+      yield* daemon.commit([first]);
+      const { element, arrive } = yield* show(daemon, s1);
+      yield* settled(() => rowOf(element, first.seq) !== null);
+      const { scrolled } = scrollerOf(element);
+      const later = said("later");
+      yield* arrive({ seq: later.seq });
+      yield* settled(() => false);
+      vi.advanceTimersByTime(10_000);
+      yield* daemon.commit([later]);
+      yield* settled(() => rowOf(element, later.seq) !== null);
+      standAt(rowOf(element, later.seq) as HTMLElement, 900);
+      yield* settled(() => false);
+      expect(scrolled).toStrictEqual([]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("ignores a place that holds no seq", () =>
@@ -170,5 +191,119 @@ describe("a conversation that is given a place", () => {
       yield* settled(() => scrolled.length > 0);
       expect(scrolled.length).toBe(1);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "goes to the row of a reply's own text and not to the steps row that lists its seq too",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const answer = reply(1_000, [
+          { type: "thinking", text: "Weighing it" },
+          { type: "call", id: "call1", name: "bash", input: { command: "ls" } },
+          { type: "text", text: "Here is the list." },
+        ]);
+        yield* daemon.commit([said("list them"), answer]);
+        const { element, arrive } = yield* show(daemon, s1);
+        yield* settled(() => element.querySelectorAll(`[data-seqs~="${answer.seq}"]`).length === 2);
+        const { scrolled } = scrollerOf(element);
+        for (const row of element.querySelectorAll(`[data-seqs~="${answer.seq}"]`))
+          standAt(row as unknown as HTMLElement, 1_000);
+        yield* arrive({ seq: answer.seq });
+        yield* settled(() => scrolled.length > 0);
+        const marked = element.querySelectorAll("[data-arrived]");
+        expect(marked.length).toBe(1);
+        expect(marked[0]?.getAttribute("data-type")).toBe("pico/conversation-ui/assistant");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps the hold while the person types in a field, and ends it at a scrolling key outside one",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const target = said("one");
+        yield* daemon.commit([target]);
+        const { element, arrive } = yield* show(daemon, s1);
+        yield* settled(() => rowOf(element, target.seq) !== null);
+        const { scrolled } = scrollerOf(element);
+        const row = rowOf(element, target.seq) as HTMLElement;
+        standAt(row, 300);
+        yield* arrive({ seq: target.seq });
+        yield* settled(() => scrolled.length === 1);
+
+        const field = element.querySelector("textarea") as unknown as HTMLElement;
+        for (const key of ["a", "ArrowDown", " ", "End"])
+          field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+        standAt(row, 420);
+        yield* daemon.commit([said("below")]);
+        yield* settled(() => scrolled.length === 2);
+
+        const scroller = element.querySelector(
+          '[aria-label="Conversation"]',
+        ) as unknown as HTMLElement;
+        scroller.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown", bubbles: true }));
+        standAt(row, 600);
+        yield* daemon.commit([said("further below")]);
+        yield* settled(() => false);
+        expect(scrolled.length).toBe(2);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("marks one row at a time, and a second mark lasts 2.2 s from its own start", () =>
+    Effect.gen(function* () {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
+      const daemon = yield* daemonDouble;
+      const first = said("one");
+      const second = said("two");
+      yield* daemon.commit([first, second]);
+      const { element, arrive } = yield* show(daemon, s1);
+      yield* settled(() => rowOf(element, second.seq) !== null);
+      const { scrolled } = scrollerOf(element);
+      standAt(rowOf(element, first.seq) as HTMLElement, 900);
+      standAt(rowOf(element, second.seq) as HTMLElement, 1_500);
+      yield* arrive({ seq: first.seq });
+      yield* settled(() => scrolled.length === 1);
+      vi.advanceTimersByTime(1_200);
+      yield* arrive({ seq: second.seq });
+      yield* settled(() => scrolled.length === 2);
+      expect(element.querySelectorAll("[data-arrived]").length).toBe(1);
+      vi.advanceTimersByTime(1_200);
+      expect(rowOf(element, second.seq)?.hasAttribute("data-arrived")).toBe(true);
+      vi.advanceTimersByTime(1_000);
+      expect(element.querySelector("[data-arrived]")).toBeNull();
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "does not count the end as seen while a place waits or holds, and does once the person scrolls",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const first = said("one", 1_000);
+        yield* daemon.commit([first, reply(2_000, [{ type: "text", text: "Done." }])]);
+        yield* daemon.commit([entry(s1, "run-end", { _tag: "Done" }, null, 3_000)]);
+        const { element, arrive } = yield* show(daemon, s1);
+        const sight = yield* view(element);
+        yield* settled(() => rowOf(element, first.seq) !== null);
+        yield* arrive({ seq: first.seq + 1_000 });
+        yield* idle;
+        yield* daemon.unread([{ session: s1, mark: "unread", readThrough: 1 }]);
+        yield* idle;
+        expect(daemon.reads).toStrictEqual([]);
+
+        yield* arrive({ seq: first.seq });
+        yield* idle;
+        expect(daemon.reads).toStrictEqual([]);
+        expect(rowOf(element, first.seq)?.hasAttribute("data-arrived")).toBe(true);
+
+        const scroller = element.querySelector(
+          '[aria-label="Conversation"]',
+        ) as unknown as HTMLElement;
+        scroller.dispatchEvent(new dom.Event("wheel"));
+        yield* sight.scrollTo(true);
+        expect(daemon.reads.length).toBe(1);
+      }).pipe(Effect.scoped),
   );
 });

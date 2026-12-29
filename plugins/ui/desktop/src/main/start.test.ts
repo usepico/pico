@@ -42,7 +42,7 @@ const defaultMenu = {
   ],
 } as Electron.Menu;
 
-const fakeElectron = (switches: ReadonlyArray<string>) => {
+const fakeElectron = (switches: ReadonlyArray<string>, menu: Electron.Menu = defaultMenu) => {
   const events: Array<string> = [];
   const windows: Array<Electron.BrowserWindowConstructorOptions> = [];
   const opened: Array<string> = [];
@@ -69,7 +69,7 @@ const fakeElectron = (switches: ReadonlyArray<string>) => {
     },
     protocol: { registerSchemesAsPrivileged: () => {}, handle: () => {} },
     menu: {
-      current: () => defaultMenu,
+      current: () => menu,
       install: (template) => void installed.push(template),
     },
     openExternal: (url) => Promise.resolve(void opened.push(url)),
@@ -285,6 +285,57 @@ describe("the desktop app's main process", () => {
         },
       ],
     ]);
+  });
+
+  it("keeps what an item of the menu with no role does, and the options it sets", async () => {
+    const clicks: Array<string> = [];
+    const help = {
+      items: [
+        item({
+          role: "help",
+          type: "submenu",
+          label: "Help",
+          submenu: {
+            items: [
+              item({
+                role: null,
+                type: "normal",
+                label: "Learn More",
+                accelerator: "F1",
+                sublabel: "electronjs.org",
+                click: (event: unknown, window: unknown, contents: unknown) =>
+                  void clicks.push(`${String(event)} ${String(window)} ${String(contents)}`),
+              }),
+              item({ role: null, type: "normal", label: "Old", enabled: false, click: () => {} }),
+              item({ role: null, type: "checkbox", label: "Tips", checked: true, click: () => {} }),
+              item({ role: null, type: "separator", label: "" }),
+            ],
+          } as Electron.Menu,
+        }),
+      ],
+    } as Electron.Menu;
+    const electron = fakeElectron([], help);
+    await start(electron.parts, {
+      argv: [],
+      env: { PICO_HOME: "/homes/a" },
+      dir: "/app",
+      platform: "darwin",
+    });
+    const [[{ submenu = [] } = {}] = []] = electron.installed;
+    const [learn, old, tips, separator] =
+      submenu as ReadonlyArray<Electron.MenuItemConstructorOptions>;
+    expect(learn).toMatchObject({
+      type: "normal",
+      label: "Learn More",
+      accelerator: "F1",
+      sublabel: "electronjs.org",
+    });
+    expect(old).toMatchObject({ enabled: false });
+    expect(tips).toMatchObject({ type: "checkbox", checked: true });
+    expect(separator).toStrictEqual({ type: "separator", label: "" });
+    const window = { webContents: "contents" } as unknown as Electron.BaseWindow;
+    learn?.click?.(item({}), window, "event" as unknown as Electron.KeyboardEvent);
+    expect(clicks).toStrictEqual(["event [object Object] contents"]);
   });
 
   it("closes its window from the moved close item", async () => {

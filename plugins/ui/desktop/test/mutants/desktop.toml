@@ -1658,14 +1658,6 @@ replace = 'if (space === undefined) return true;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "close the tab shown in the Panel in use, then the empty Panel, then the Space, and last the window, one for each press" }
 
 [[mutant]]
-id = 'desktop keys: Mod+Shift+W keeps the name typed for a Space out of the layout'
-file = 'plugins/ui/desktop/src/page/layout/commands.ts'
-find = '''      renaming.finish();
-'''
-replace = ''
-catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "keep the name typed for a Space that closes, and for the one open when the window closes" }
-
-[[mutant]]
 id = 'desktop keys: Mod+9 shows the ninth tab'
 file = 'plugins/ui/desktop/src/page/layout/commands.ts'
 find = 'n === 9 ? tabs.at(-1) : tabs[n - 1]'
@@ -1682,7 +1674,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title 
 [[mutant]]
 id = 'desktop keys: Mod+Shift+T reopens nothing'
 file = 'plugins/ui/desktop/src/page/layout/commands.ts'
-find = '"Reopen closed", reopening.reopenNewest)'
+find = '"Reopen closed", () => reopening.reopenNewest(focusTab))'
 replace = '"Reopen closed", () => {})'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "open the menu of the Panel in use at its + button, and reopen the newest closed tab" }
 
@@ -1707,20 +1699,20 @@ file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
 find = '''      renaming.finish(id);
 '''
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "keep the name typed for a Space that closes, and for the one open when the window closes" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "keep the name typed for a Space that closes" }
 
 [[mutant]]
 id = 'desktop keys: a tab shown by key takes no focus into its field'
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = 'content.querySelector<HTMLElement>("[data-autofocus]") ?? title()'
-replace = 'title()'
+find = 'const target = field ?? title();'
+replace = 'const target = title();'
 catcher = { test = 'plugins/ui/desktop/src/layout-keys.large.test.ts', harness = 'vitest-large', title = "put the focus after a shortcut where a click on the tab puts it" }
 
 [[mutant]]
 id = '''desktop keys: a tab shown by key leaves the focus on the old tab's title'''
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = 'content.querySelector<HTMLElement>("[data-autofocus]") ?? title()'
-replace = 'content.querySelector<HTMLElement>("[data-autofocus]") ?? null'
+find = 'const target = field ?? title();'
+replace = 'const target = field;'
 catcher = { test = 'plugins/ui/desktop/src/layout-keys.large.test.ts', harness = 'vitest-large', title = "put the focus after a shortcut where a click on the tab puts it" }
 
 [[mutant]]
@@ -1768,3 +1760,97 @@ find = '''  closeWindow: () => ipcRenderer.invoke(closeWindowChannel),
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/layout-keys.large.test.ts', harness = 'vitest-large', title = "close the tab shown, then an empty Panel, then a Space, then the window, one for each press, reopen a tab by key, and show a tab by its number" }
+
+[[mutant]]
+id = 'desktop keys: a tab shown after Mod+W gets no focus'
+file = 'plugins/ui/desktop/src/page/layout/commands.ts'
+find = '''        focusInUse();
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus in the tab they show after closing a tab, an empty Panel and a Space, and after reopening a tab, and leave a mouse close alone" }
+
+[[mutant]]
+id = 'desktop keys: a tab that Mod+Shift+T brings back gets no focus'
+file = 'plugins/ui/desktop/src/page/layout/closed/reopen.ts'
+find = 'if (id !== undefined) shown?.(space, id);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus in the tab they show after closing a tab, an empty Panel and a Space, and after reopening a tab, and leave a mouse close alone" }
+
+[[mutant]]
+id = 'desktop keys: a Space that Mod+Shift+T brings back gets no focus'
+file = 'plugins/ui/desktop/src/page/layout/closed/reopen.ts'
+find = 'if (active !== undefined) shown?.(space, active);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus in the tab of a Space that a key reopens" }
+
+[[mutant]]
+id = 'desktop keys: the focus waits for the content before it goes to the title'
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'return target === null || (field !== null && document.activeElement === field);'
+replace = 'return target === null || document.activeElement === target;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus on the title of a tab whose content is still loading and then in its field, unless the person moved the focus or it is already inside" }
+
+[[mutant]]
+id = 'desktop keys: the focus leaves a message field that a key names'
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'if (content.contains(document.activeElement)) return Effect.void;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus on the title of a tab whose content is still loading and then in its field, unless the person moved the focus or it is already inside" }
+
+[[mutant]]
+id = 'desktop keys: the focus is taken from a person who moved it while the content loads'
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'if (active !== before && active !== document.body && active !== ours) return true;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus on the title of a tab whose content is still loading and then in its field, unless the person moved the focus or it is already inside" }
+
+[[mutant]]
+id = 'desktop main: an item of the menu with no role loses its click'
+file = 'plugins/ui/desktop/src/main/menu.ts'
+find = '''item.click(event, window, Reflect.get(window ?? {}, "webContents")),'''
+replace = '''void event,'''
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "keeps what an item of the menu with no role does, and the options it sets" }
+
+[[mutant]]
+id = 'desktop main: an item of the menu with no role loses its accelerator'
+file = 'plugins/ui/desktop/src/main/menu.ts'
+find = '  ...(item.accelerator == null ? {} : { accelerator: item.accelerator }),'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "keeps what an item of the menu with no role does, and the options it sets" }
+
+[[mutant]]
+id = 'desktop main: the menu of the window keeps no click of an item with no role'
+file = 'plugins/ui/desktop/src/main/menu.ts'
+find = '''  ...(item.type === "separator" || item.type === "submenu"
+    ? {}'''
+replace = '''  ...(true
+    ? {}'''
+catcher = { test = 'plugins/ui/desktop/src/layout-keys.large.test.ts', harness = 'vitest-large', title = "keep what the other items of the menu do" }
+
+[[mutant]]
+id = 'desktop page: a name typed for a Space is lost when the window closes from the menu'
+file = 'plugins/ui/desktop/src/page/service/closing.ts'
+find = 'if (document.activeElement instanceof HTMLElement) document.activeElement.blur();'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/layout-keys.large.test.ts', harness = 'vitest-large', title = "keep a Space's name typed when the window closes from the menu" }
+
+[[mutant]]
+id = 'desktop layout: a Space closed during its rename keeps its old name'
+file = 'plugins/ui/desktop/src/page/layout/rename.ts'
+find = '(space === undefined || renaming.space === space)'
+replace = 'space === undefined'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "keep the name typed for a Space that closes" }
+
+[[mutant]]
+id = 'desktop main: the close channel is the folder dialog'
+file = 'plugins/ui/desktop/src/bridge.ts'
+find = 'export const closeWindowChannel = "pico:close-window";'
+replace = 'export const closeWindowChannel = "pico:choose-folder";'
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "closes its window when the page asks, and for no other frame" }
+
+[[mutant]]
+id = 'desktop main: the menu of the window is never installed'
+file = 'plugins/ui/desktop/src/main/main.ts'
+find = 'install: (template) => Menu.setApplicationMenu(Menu.buildFromTemplate(template)),'
+replace = 'install: () => {},'
+catcher = { test = 'plugins/ui/desktop/src/layout-keys.large.test.ts', harness = 'vitest-large', title = "leave Command+W out of the menu, which is otherwise Electron's own, and close the window from its Shift+Command+W item once, also with a dialog open and the page that waits" }

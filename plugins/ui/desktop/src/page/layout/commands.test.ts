@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
+import * as TestClock from "effect/testing/TestClock";
 import {
   deviceStore,
   entriesIn,
@@ -9,10 +10,9 @@ import {
   settled,
   show,
   shownIn,
-  stored,
   todoList,
 } from "../../../test/spaces.ts";
-import { chipOf, open, tabs, type Window } from "../../../test/closed.ts";
+import { chipOf, middleClick, open, tabOf, tabs, type Window } from "../../../test/closed.ts";
 
 const closedWindows: Array<string> = [];
 Object.assign(globalThis, {
@@ -132,6 +132,138 @@ describe("the commands of tabs, Panels and the window", () => {
   );
 
   it.effect(
+    "put the focus in the tab they show after closing a tab, an empty Panel and a Space, and after reopening a tab, and leave a mouse close alone",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* show;
+        const { container, run } = window;
+        yield* withTabs(window, "Ada", "Bob");
+        const fieldOf = (name: string) =>
+          [...container.querySelectorAll<HTMLElement>(".pico-tab")]
+            .find((tab) => tab.textContent?.includes(`Hello ${name}`))
+            ?.querySelector<HTMLElement>("[data-autofocus]");
+        const focusedOn = (name: string) =>
+          settled(() => document.activeElement === fieldOf(name)).pipe(
+            Effect.andThen(Effect.sync(() => expect(document.activeElement).toBe(fieldOf(name)))),
+          );
+        (document.activeElement as HTMLElement | null)?.blur();
+
+        run("pico/ui/close-tab");
+        yield* settled(() => tabs(container)[0]?.length === 1);
+        yield* focusedOn("Ada");
+        (document.activeElement as HTMLElement | null)?.blur();
+        run("pico/ui/reopen-closed");
+        yield* settled(() => tabs(container)[0]?.length === 2);
+        yield* focusedOn("Bob");
+
+        // A tab that a click on its close button closes leaves the focus where it falls.
+        (document.activeElement as HTMLElement | null)?.blur();
+        container
+          .querySelector<HTMLElement>(".dv-tab.dv-active-tab .dv-default-tab-action")
+          ?.click();
+        yield* settled(() => tabs(container)[0]?.length === 1);
+        yield* settled(() => false);
+        expect(document.activeElement).toBe(document.body);
+
+        yield* Queue.offer(window.requests, {
+          feature: todoList,
+          props: {},
+          where: "beside",
+          caller: null,
+          from: { feature: hello, props: { name: "Ada" } },
+        });
+        yield* settled(() => tabs(container).length === 2);
+        run("pico/ui/close-tab");
+        yield* settled(() => shownIn(container).panels[1]?.length === 0);
+        run("pico/ui/close-tab");
+        yield* settled(() => shownIn(container).panels.length === 1);
+        yield* focusedOn("Ada");
+
+        container.querySelector<HTMLElement>('[aria-label="New Space"]')?.click();
+        yield* settled(() => shownIn(container).spaces.length === 2);
+        (document.activeElement as HTMLElement | null)?.blur();
+        run("pico/ui/close-tab");
+        yield* settled(() => shownIn(container).spaces.length === 1);
+        yield* focusedOn("Ada");
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("put the focus in the tab of a Space that a key reopens", () =>
+    Effect.gen(function* () {
+      const window = yield* show;
+      const { container, run } = window;
+      yield* open(window, "Cy", "space");
+      yield* settled(() => shownIn(container).spaces.length === 2);
+      yield* settled(() => tabs(container)[0]?.[0] === "Hello Cy");
+      middleClick(chipOf(container, "Space 2"));
+      yield* settled(() => shownIn(container).spaces.length === 1);
+      (document.activeElement as HTMLElement | null)?.blur();
+      run("pico/ui/reopen-closed");
+      yield* settled(() => shownIn(container).spaces.length === 2);
+      const field = () =>
+        [...container.querySelectorAll<HTMLElement>(".pico-tab")]
+          .find((tab) => tab.textContent?.includes("Hello Cy"))
+          ?.querySelector<HTMLElement>("[data-autofocus]");
+      yield* settled(() => document.activeElement === field());
+      expect(document.activeElement).toBe(field());
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "put the focus on the title of a tab whose content is still loading and then in its field, unless the person moved the focus or it is already inside",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* show;
+        const { container, run } = window;
+        yield* withTabs(window, "Ada", "Bob");
+        const field = (name: string) =>
+          [...container.querySelectorAll<HTMLElement>(".pico-tab")]
+            .find((tab) => tab.textContent?.includes(`Hello ${name}`))
+            ?.querySelector<HTMLElement>("[data-autofocus], [data-loading]");
+        const loading = (name: string) => {
+          const found = field(name);
+          if (found === undefined || found === null) throw new Error("no field");
+          found.removeAttribute("data-autofocus");
+          found.dataset["loading"] = "";
+          return found;
+        };
+        const loaded = (found: HTMLElement) => {
+          delete found.dataset["loading"];
+          found.setAttribute("data-autofocus", "");
+        };
+        const title = (name: string) => tabOf(container, name);
+
+        // The title takes the focus at once, and the field once it appears.
+        const ada = loading("Ada");
+        run("pico/ui/go-to-tab-1");
+        yield* TestClock.adjust("10 millis");
+        expect(document.activeElement).toBe(title("Ada"));
+        loaded(ada);
+        yield* TestClock.adjust("100 millis");
+        expect(document.activeElement).toBe(ada);
+
+        // A person who moved the focus meanwhile keeps it.
+        const bob = loading("Bob");
+        run("pico/ui/go-to-tab-2");
+        yield* TestClock.adjust("10 millis");
+        const elsewhere = document.createElement("input");
+        document.body.append(elsewhere);
+        elsewhere.focus();
+        loaded(bob);
+        yield* TestClock.adjust("100 millis");
+        expect(document.activeElement).toBe(elsewhere);
+        elsewhere.remove();
+
+        // A focus already inside the tab named stays.
+        const inside = loading("Bob");
+        inside.focus();
+        run("pico/ui/go-to-tab-2");
+        yield* TestClock.adjust("100 millis");
+        expect(document.activeElement).toBe(inside);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
     "open the menu of the Panel in use at its + button, and reopen the newest closed tab",
     () =>
       Effect.gen(function* () {
@@ -156,32 +288,20 @@ describe("the commands of tabs, Panels and the window", () => {
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
-  it.effect(
-    "keep the name typed for a Space that closes, and for the one open when the window closes",
-    () =>
-      Effect.gen(function* () {
-        const { container, run, runAsync } = yield* show;
-        container.querySelector<HTMLElement>('[aria-label="New Space"]')?.click();
-        yield* settled(() => shownIn(container).spaces.length === 2);
-        chipOf(container, "Space 2")
-          .querySelector(".pico-space-title")
-          ?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-        const field = container.querySelector<HTMLInputElement>(".pico-space-rename");
-        if (field === null) throw new Error("no rename field");
-        field.value = "harbor";
-        run("pico/ui/close-tab");
-        yield* settled(() => shownIn(container).spaces.length === 1);
-        expect(noticeIn(container)).toContain("Closed harbor");
-
-        container
-          .querySelector<HTMLElement>(".pico-space-title")
-          ?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-        const again = container.querySelector<HTMLInputElement>(".pico-space-rename");
-        if (again === null) throw new Error("no rename field");
-        again.value = "dock";
-        yield* Effect.promise(() => runAsync("pico/ui/close-window"));
-        yield* stored((layout) => layout.includes('"dock"'));
-        expect(shownIn(container).spaces).toStrictEqual(["dock *"]);
-      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  it.effect("keep the name typed for a Space that closes", () =>
+    Effect.gen(function* () {
+      const { container, run } = yield* show;
+      container.querySelector<HTMLElement>('[aria-label="New Space"]')?.click();
+      yield* settled(() => shownIn(container).spaces.length === 2);
+      chipOf(container, "Space 2")
+        .querySelector(".pico-space-title")
+        ?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      const field = container.querySelector<HTMLInputElement>(".pico-space-rename");
+      if (field === null) throw new Error("no rename field");
+      field.value = "harbor";
+      run("pico/ui/close-tab");
+      yield* settled(() => shownIn(container).spaces.length === 1);
+      expect(noticeIn(container)).toContain("Closed harbor");
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });

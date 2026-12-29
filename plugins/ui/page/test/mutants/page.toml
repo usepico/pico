@@ -2408,3 +2408,18 @@ file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'commands: readyCommands(plugin, ui, lease.hold, own, yield* OpenRequests),'
 replace = 'commands: [],'
 catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "a command of a loaded plugin runs with the window's services, opens the tab it returns for no tab of its own with the tab it started from, and opens nothing when it returns null" }
+
+[[mutant]]
+id = 'page drafts: a blank draft that was discarded and begins again is taken for a session pico had'
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = '''                  (held.get(resolve(session))?.draft.start ?? null) === null &&
+                  !blankDiscarded.has(resolve(session)),'''
+replace = '''                  (held.get(resolve(session))?.draft.start ?? null) === null,'''
+catcher = { test = 'plugins/ui/page/src/service/entries/unstarted.test.ts', title = "keeps a draft with a start that a blank discard and a new start brought back, while a reader waited for it, though pico has no such session" }
+
+[[mutant]]
+id = 'page drafts: a blank draft that begins again stays a discarded one'
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'if (draft.start !== null) blankDiscarded.delete(draft.session);'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/entries/unstarted.test.ts', title = "keeps a draft with a start that a blank discard and a new start brought back, while a reader waited for it, though pico has no such session" }

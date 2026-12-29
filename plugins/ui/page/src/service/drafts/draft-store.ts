@@ -64,6 +64,9 @@ export class DraftStore extends Context.Service<
             [...held.values()].map(({ draft }) => draft),
             session,
           );
+        // The sessions whose blank draft was discarded: pico never had them, and a draft that begins again
+        // makes them a draft with a start, not a session that left it.
+        const blankDiscarded = new Set<SessionId>();
         const isDiscarded = (session: SessionId) => held.get(session)?.discarded === true;
         const draftOf = (session: SessionId) =>
           (isDiscarded(session) ? undefined : held.get(session)?.draft) ?? emptyOf(session);
@@ -205,6 +208,7 @@ export class DraftStore extends Context.Service<
             const before = draftOf(session);
             if (isDiscarded(session)) return Effect.succeed(before);
             const draft = { ...to(before), session: before.session };
+            if (draft.start !== null) blankDiscarded.delete(draft.session);
             const named = new Set(imagesOf(draft).map(({ id }) => id));
             for (const { id } of imagesOf(before)) if (!named.has(id)) files.delete(id);
             return Effect.as(hold({ draft, discarded: false }), draft);
@@ -269,6 +273,7 @@ export class DraftStore extends Context.Service<
               const draft = draftOf(session);
               if (draft.start === null || isSending(draft)) return Effect.succeed(false);
               const discarded = !isBlank(draft);
+              if (!discarded) blankDiscarded.add(session);
               held.delete(session);
               return hold({ draft: discarded ? draft : emptyOf(session), discarded }).pipe(
                 Effect.andThen(showTaken),
@@ -307,7 +312,11 @@ export class DraftStore extends Context.Service<
           ...atHead(resolve, { ...core, move, moves: Stream.fromPubSub(moves) }),
           started: (session) =>
             Stream.fromPubSub(shown).pipe(
-              Stream.filter(() => (held.get(resolve(session))?.draft.start ?? null) === null),
+              Stream.filter(
+                () =>
+                  (held.get(resolve(session))?.draft.start ?? null) === null &&
+                  !blankDiscarded.has(resolve(session)),
+              ),
               Stream.runHead,
               Effect.asVoid,
             ),

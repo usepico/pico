@@ -8,7 +8,6 @@ import { bridge } from "../../bridge.ts";
 import type { makeReopen } from "./closed/reopen.ts";
 import { focusShown } from "./focus.ts";
 import type { makeContextMenus } from "./menus.ts";
-import type { makeRenaming } from "./rename.ts";
 import { closePanel, addButtonOf, openTabCommand, panelsOf, type Space } from "./space.ts";
 
 const closeWindow = Effect.suspend(() => {
@@ -37,7 +36,6 @@ const makeLayoutCommands = ({
   closeSpace,
   menus,
   reopening,
-  renaming,
   roots,
   run,
 }: {
@@ -46,7 +44,6 @@ const makeLayoutCommands = ({
   readonly closeSpace: (id: string) => void;
   readonly menus: ReturnType<typeof makeContextMenus>;
   readonly reopening: Effect.Success<ReturnType<typeof makeReopen>>;
-  readonly renaming: ReturnType<typeof makeRenaming>;
   readonly roots: TabRoots;
   readonly run: (effect: Effect.Effect<unknown>) => unknown;
 }): ReadonlyArray<UiPlugin.Ready> => {
@@ -64,10 +61,7 @@ const makeLayoutCommands = ({
     plugin: "pico/ui",
     id: "pico/ui/close-window",
     label: "Close window",
-    run: Effect.suspend(() => {
-      renaming.finish();
-      return closeWindow;
-    }),
+    run: closeWindow,
   };
 
   // Closes the tab shown in the Panel in use, else that Panel, else the Space, and answers whether the
@@ -83,6 +77,18 @@ const makeLayoutCommands = ({
     return false;
   };
 
+  const focusTab = (space: Space, id: string) =>
+    run(
+      focusShown(roots.elementOf(id), () =>
+        space.element.querySelector<HTMLElement>(`.dv-tab[data-tab-panel-id="${id}"]`),
+      ),
+    );
+
+  const focusInUse = () => {
+    const use = inUse();
+    if (use?.panel.active !== undefined) focusTab(use.space, use.panel.active);
+  };
+
   const goTo = (n: number) =>
     command(`pico/ui/go-to-tab-${n}`, "Go to tab", () => {
       const use = inUse();
@@ -90,11 +96,7 @@ const makeLayoutCommands = ({
       const tab = n === 9 ? tabs.at(-1) : tabs[n - 1];
       if (use === undefined || tab === undefined) return;
       use.space.api.getPanel(tab.id)?.api.setActive();
-      run(
-        focusShown(roots.elementOf(tab.id), () =>
-          use.space.element.querySelector<HTMLElement>(`.dv-tab[data-tab-panel-id="${tab.id}"]`),
-        ),
-      );
+      focusTab(use.space, tab.id);
     });
 
   return [
@@ -102,7 +104,11 @@ const makeLayoutCommands = ({
       plugin: "pico/ui",
       id: "pico/ui/close-tab",
       label: "Close tab",
-      run: Effect.suspend(() => (closeInUse() ? shutWindow.run : Effect.void)),
+      run: Effect.suspend(() => {
+        if (closeInUse()) return shutWindow.run;
+        focusInUse();
+        return Effect.void;
+      }),
     },
     shutWindow,
     command(openTabCommand, "Open a tab", () => {
@@ -110,7 +116,7 @@ const makeLayoutCommands = ({
       if (use !== undefined) addButtonOf(use.group)?.click();
     }),
     ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(goTo),
-    command("pico/ui/reopen-closed", "Reopen closed", reopening.reopenNewest),
+    command("pico/ui/reopen-closed", "Reopen closed", () => reopening.reopenNewest(focusTab)),
   ];
 };
 

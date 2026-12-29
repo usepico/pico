@@ -22,18 +22,28 @@ export const focusOpened = (content: HTMLElement) =>
   });
 
 // Puts the focus where a click on a tab a shortcut has just shown would: on the tab's title, which a click
-// focuses, and in the element with data-autofocus of its content when it has one, so that typing works.
-// Repeats until its Panel shows it.
+// focuses, at once so that keys work, and in the element with data-autofocus of its content once that
+// appears, so that typing works, unless the person moves the focus meanwhile. A focus already inside the
+// content stays. Repeats until the Panel shows the tab.
 export const focusShown = (content: HTMLElement, title: () => HTMLElement | null) =>
-  Effect.sync(() => {
-    const target = content.querySelector<HTMLElement>("[data-autofocus]") ?? title();
-    target?.focus();
-    return target === null || document.activeElement === target;
-  }).pipe(
-    Effect.repeat({ until: (done) => done, schedule: Schedule.spaced("20 millis") }),
-    Effect.timeoutOption("2 seconds"),
-    Effect.asVoid,
-  );
+  Effect.suspend(() => {
+    if (content.contains(document.activeElement)) return Effect.void;
+    const before = document.activeElement;
+    let ours: Element | null = null;
+    return Effect.sync(() => {
+      const active = document.activeElement;
+      if (active !== before && active !== document.body && active !== ours) return true;
+      const field = content.querySelector<HTMLElement>("[data-autofocus]");
+      const target = field ?? title();
+      target?.focus();
+      if (document.activeElement === target) ours = target;
+      return target === null || (field !== null && document.activeElement === field);
+    }).pipe(
+      Effect.repeat({ until: (done) => done, schedule: Schedule.spaced("20 millis") }),
+      Effect.timeoutOption("2 seconds"),
+      Effect.asVoid,
+    );
+  });
 
 // What a tab's content had the focus on, to give it back once a tab that shows other props builds its
 // content again: the element by its label, or else the one that asks for the focus, with its selection.

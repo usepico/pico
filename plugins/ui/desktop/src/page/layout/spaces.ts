@@ -309,7 +309,6 @@ export const showLayout = (
       closeSpace,
       menus,
       reopening,
-      renaming,
       roots,
       run,
     });

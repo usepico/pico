@@ -81,12 +81,13 @@ const typed = ({ page }: Window, key: string, code: string, shift = false) =>
     ),
   );
 
+// Clicks the first item with the label or accelerator given.
 const clickMenuItem = ({ app }: Window, label: string) =>
   promise(() =>
     app.evaluate(({ BrowserWindow, Menu }, wanted) => {
       const find = (menu: Electron.Menu): Electron.MenuItem | undefined => {
         for (const item of menu.items) {
-          if (item.label === wanted) return item;
+          if (item.label === wanted || String(item.accelerator) === wanted) return item;
           const inside = item.submenu ? find(item.submenu) : undefined;
           if (inside !== undefined) return inside;
         }
@@ -127,13 +128,23 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => message(window).focus());
         expect(yield* show(window)).toBe("Automations, Settings, New session *");
 
+        // Nothing has closed yet: Mod+Shift+T changes nothing and says nothing.
+        yield* press(window, mod("Shift+t"));
+        yield* promise(() => page.waitForTimeout(500));
+        expect(yield* show(window)).toBe("Automations, Settings, New session *");
+        expect(yield* promise(() => page.locator('p[role="status"]').textContent())).toBe("");
+        expect(yield* promise(() => page.locator(".pico-notice").isVisible())).toBe(false);
+
         // The focus is in the composer of the tab that closes.
         yield* press(window, mod("w"));
         yield* settled(panels(window), (shown) => shown.length === 1 && shown[0]?.length === 2);
         expect(yield* panels(window)).toStrictEqual([["Automations", "Settings *"]]);
+        // The tab that shows has the focus, so keys work, and the next key goes where it should.
+        yield* settled(focused(window), (is) => is === "div Settings");
         yield* press(window, mod("Shift+t"));
         yield* settled(panels(window), (shown) => shown[0]?.length === 3);
         yield* settled(show(window), (tabs) => tabs === "Automations, Settings, New session *");
+        yield* settled(focused(window), (is) => is?.startsWith("textarea") === true);
 
         // Mod+1 to Mod+9 show a tab, and a number with no tab leaves everything as it was.
         yield* press(window, mod("1"));
@@ -188,6 +199,28 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
+    "bring back a blank New session tab closed an instant before, with its draft",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithAutomations();
+        const window = yield* launchWithKeys(home.home, yield* tempDir);
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        for (const entry of ["Automations", "New session"]) yield* openTab(window, entry);
+        yield* settled(
+          promise(() => message(window).isVisible()),
+          (is) => is,
+        );
+        for (let n = 0; n < 5; n++) {
+          yield* press(window, mod("w"));
+          yield* press(window, mod("Shift+t"));
+          yield* promise(() => window.page.waitForTimeout(700));
+          expect(yield* panels(window)).toStrictEqual([["Automations", "New session *"]]);
+        }
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
     "leave Command+W out of the menu, which is otherwise Electron's own, and close the window from its Shift+Command+W item once, also with a dialog open and the page that waits",
     () =>
       Effect.gen(function* () {
@@ -200,11 +233,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (row, n) => JSON.stringify(row) !== JSON.stringify(theirs[n]),
         );
         expect(ours).toHaveLength(theirs.length);
+        // The close item is in File on macOS and in Window elsewhere, and says Close there.
         expect(different).toStrictEqual([
           {
-            at: "1:filemenu/0:Close Window",
+            at: expect.stringMatching(/^\d+:(filemenu\/0:Close Window|windowmenu\/\d+:Close)$/u),
             role: null,
-            label: "Close Window",
+            label: expect.stringMatching(/^Close( Window)?$/u),
             accelerator: "CmdOrCtrl+Shift+W",
           },
         ]);
@@ -218,8 +252,25 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => window.page.waitForTimeout(300));
         expect(yield* promise(() => keysList(window).isVisible())).toBe(true);
         const gone = closed(window);
-        yield* clickMenuItem(window, "Close Window");
+        yield* clickMenuItem(window, "CmdOrCtrl+Shift+W");
         yield* gone;
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "keep what the other items of the menu do",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithAutomations();
+        const window = yield* openApp(yield* BuiltApp, {
+          userData: yield* tempDir,
+          args: ["--home", home.home],
+          env: { ...envWith(yield* tempDir), PICO_TEST_PROBE_MENU: "1" },
+        });
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* clickMenuItem(window, "Probe click");
+        expect(yield* window.opened).toStrictEqual(["https://probe.example/"]);
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -249,7 +300,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             yield* promise(() => window.page.waitForTimeout(500));
             const gone = closed(window);
             yield* press(window, mod("Shift+w"));
-            yield* clickMenuItem(window, "Close Window").pipe(Effect.ignore);
+            yield* clickMenuItem(window, "CmdOrCtrl+Shift+W").pipe(Effect.ignore);
             yield* gone;
           }),
         );
@@ -278,7 +329,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => waiting.page.getByText("pico has not started").waitFor());
         yield* press(waiting, mod("Shift+w"));
         const gone = closed(waiting);
-        yield* clickMenuItem(waiting, "Close Window");
+        yield* clickMenuItem(waiting, "CmdOrCtrl+Shift+W");
         yield* gone;
 
         const off = yield* homeWithAutomations('[plugins."@usepico/keys-ui"]\nenabled = false\n');
@@ -288,7 +339,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => window.page.waitForTimeout(500));
         expect(window.page.isClosed()).toBe(false);
         const shut = closed(window);
-        yield* clickMenuItem(window, "Close Window");
+        yield* clickMenuItem(window, "CmdOrCtrl+Shift+W");
         yield* shut;
       }).pipe(Effect.scoped),
     240_000,
@@ -393,9 +444,96 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.keyboard.type("dock"));
         yield* press(window, mod("w"));
         yield* settled(spaces(window), (shown) => shown.length === 1);
-        yield* promise(() =>
-          page.getByText("Closed Space 2dock").or(page.getByText("Closed dock")).waitFor(),
+        yield* promise(() => page.getByText("Closed dock", { exact: true }).waitFor());
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "keep a Space's name typed when the window closes from the menu",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithAutomations();
+        const userData = yield* tempDir;
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const window = yield* launchWithKeys(home.home, userData);
+            yield* settled(spaces(window), (titles) => titles.length === 1);
+            yield* promise(() =>
+              window.page.getByRole("button", { name: "Space 1", exact: true }).dblclick(),
+            );
+            yield* promise(() => window.page.keyboard.type("dock"));
+            const gone = closed(window);
+            yield* clickMenuItem(window, "CmdOrCtrl+Shift+W");
+            yield* gone;
+          }),
         );
+        const window = yield* launchWithKeys(home.home, userData);
+        yield* settled(spaces(window), (titles) => titles.length === 1);
+        expect(yield* spaces(window)).toStrictEqual(["dock *"]);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "put the focus on a conversation and a todo list as a click does, and keep it in the message field of the tab a key names while it is shown",
+    () =>
+      Effect.gen(function* () {
+        const { home, script, workspace } = yield* homeWithAutomations(
+          '[plugins."@acme/todo"]\nenabled = true\n',
+        );
+        const session = "01KDVDNA006WS0A7AS7VS1T4S1";
+        yield* script("pico/loop/create", {
+          id: session,
+          cwd: `${home.dir}/harbor`,
+          model: { provider: "anthropic", model: "claude-fable-5" },
+        });
+        yield* script("pico/workspaces/open", { workspace: workspace ?? "", session });
+        const window = yield* launchWithKeys(home.home, yield* tempDir);
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* openTab(window, "Sessions");
+        yield* promise(() =>
+          window.page
+            .getByRole("navigation", { name: "Sessions" })
+            .locator(`button[title$="${session}"]`)
+            .click(),
+        );
+        yield* settled(panels(window), (shown) => shown.length === 2);
+        yield* promise(async () => {
+          await plus(window, 1).click();
+          await window.page.getByRole("menuitem", { name: "acme/todo/list", exact: true }).click();
+        });
+        yield* settled(panels(window), (shown) => shown[1]?.length === 2);
+        const conversation = panel(window, 1).getByRole("tab").nth(0);
+        const todo = panel(window, 1).getByRole("tab").nth(1);
+        const wait = promise(() => window.page.waitForTimeout(600));
+        for (const [n, header, other, tab] of [
+          [0, conversation, todo, "conversation"],
+          [1, todo, conversation, "todo"],
+        ] as const) {
+          yield* promise(() => other.click());
+          yield* wait;
+          yield* promise(() => header.click());
+          yield* wait;
+          const click = yield* focused(window);
+          yield* promise(() => other.click());
+          yield* wait;
+          yield* press(window, mod(String(n + 1)));
+          yield* wait;
+          const key = yield* focused(window);
+          // A conversation of a session has no field that asks for the focus, so a click and a key both
+          // put it on the tab's title.
+          if (tab === "conversation") expect(key).toBe(click);
+          expect(key).toBe(`div ${tab === "todo" ? "acme/todo/list" : "New session"}`);
+        }
+        // The focus is in the message field of the conversation shown, and Mod+1 names that tab.
+        yield* press(window, mod("1"));
+        yield* wait;
+        yield* promise(() => message(window).click());
+        expect(yield* focused(window)).toMatch(/^textarea/u);
+        yield* press(window, mod("1"));
+        yield* wait;
+        expect(yield* focused(window)).toMatch(/^textarea/u);
       }).pipe(Effect.scoped),
     240_000,
   );

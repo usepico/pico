@@ -16,6 +16,7 @@ import { panelsOf, type Gone, type Space } from "../space.ts";
 
 type SessionId = Draft["session"];
 type WorkspaceId = NonNullable<Draft["start"]>["workspace"];
+type Shown = (space: Space, tab: string) => void;
 
 // What the window closed and can bring back: tabs and Spaces, newest first, in memory until the window
 // closes. A Space closed with Space.close names itself in a notice that reopens it. A tab or Space
@@ -86,7 +87,7 @@ export const makeReopen = ({
       );
     };
 
-    const reopenTab = (entry: ClosedTab) => {
+    const reopenTab = (entry: ClosedTab, shown: Shown | undefined) => {
       const placed = () => {
         const space = spaces().find((each) => each.id === entry.space) ?? current();
         const panels = space === undefined ? undefined : panelsOf(space);
@@ -94,6 +95,7 @@ export const makeReopen = ({
         const same = panels
           .flatMap(({ tabs }) => tabs)
           .find(({ identity }) => identity === identityOf(entry.tab));
+        let id = same?.id;
         if (same !== undefined) space.api.getPanel(same.id)?.api.setActive();
         else {
           const home = panels.find(({ id }) => id === entry.panel);
@@ -101,40 +103,44 @@ export const makeReopen = ({
             home === undefined
               ? { referenceGroup: panels[0].id }
               : { referenceGroup: home.id, index: entry.index };
-          const { id } = addTab(space, entry.tab, position, entry);
+          id = addTab(space, entry.tab, position, entry).id;
           showTitle(id, entry.tab, entry.title);
         }
         switchTo(space);
+        if (id !== undefined) shown?.(space, id);
       };
       withDrafts(entry, placed);
     };
 
-    const reopenSpace = (entry: ClosedSpace) => {
+    const reopenSpace = (entry: ClosedSpace, shown: Shown | undefined) => {
       const placed = () => {
         const space = addSpace(entry.title, entry, entry.at);
         showTitles(space);
         switchTo(space);
+        const active = panelsOf(space)?.[0]?.active;
+        if (active !== undefined) shown?.(space, active);
       };
       withDrafts(entry, placed);
     };
 
-    const reopen = (entry: Closed) => {
+    const reopen = (entry: Closed, shown?: Shown) => {
       closed.take(entry.id);
       if (entry.id === noticed) {
         noticed = undefined;
         notice.hide();
       }
-      if (entry._tag === "Tab") reopenTab(entry);
-      else reopenSpace(entry);
+      if (entry._tag === "Tab") reopenTab(entry, shown);
+      else reopenSpace(entry, shown);
     };
 
     return {
       follow: closed.follow,
       label: () => labelOf(closed.newest()),
       canReopen: () => closed.newest() !== undefined,
-      reopenNewest: () => {
+      // shown is told the tab that shows once the entry is back, for a caller that moves the focus to it.
+      reopenNewest: (shown?: Shown) => {
         const entry = closed.newest();
-        if (entry !== undefined) reopen(entry);
+        if (entry !== undefined) reopen(entry, shown);
       },
       // Runs f, whose tabs and Spaces that go are no close.
       quietly: <A>(f: () => A): A => {

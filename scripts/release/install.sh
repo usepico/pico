@@ -87,7 +87,10 @@ main() {
   fi
   mkdir -p "$home/bin" "$tmp/old" || fail "could not create $home/bin"
   for name in pico pico-launcher; do
-    if [ -f "$home/bin/$name" ]; then cp -p "$home/bin/$name" "$tmp/old/$name" || fail "could not copy $home/bin/$name"; fi
+    if [ -f "$home/bin/$name" ]; then
+      cp -p "$home/bin/$name" "$tmp/copy-$name" || fail "could not copy $home/bin/$name"
+      mv "$tmp/copy-$name" "$tmp/old/$name"
+    fi
   done
   for name in pico pico-launcher; do
     mv -f "$tmp/bin/$name" "$home/bin/$name" || fail "could not install $home/bin/$name"

@@ -302,6 +302,24 @@ describe("install.sh", () => {
     expect(leftovers(home)).toEqual([]);
   });
 
+  it("keeps the old binary when copying it aside stops half way", () => {
+    const { home, env, user } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const before = readFileSync(join(home, "bin", "pico"), "utf8");
+    const cpBin = join(user, "cp-bin");
+    mkdirSync(cpBin);
+    written(
+      join(cpBin, "cp"),
+      '#!/bin/sh\ncase $3 in\n  */.install-*) printf partial > "$3"; exit 1 ;;\nesac\nexec /bin/cp "$@"\n',
+    );
+    const run = install(packaged("2026.1229.1"), { ...env, PATH: `${cpBin}:${env.PATH}` });
+    expect(run.code).not.toBe(0);
+    expect(run.stderr).toContain("error: could not copy");
+    expect(readFileSync(join(home, "bin", "pico"), "utf8")).toBe(before);
+    expect(state(home, "running")).not.toBe("");
+    expect(leftovers(home)).toEqual([]);
+  });
+
   it("starts pico again when it is terminated after pico was stopped, and still exits with the signal's code", async () => {
     const { home, env } = setup();
     expect(install(packaged("2026.1229.0"), env).code).toBe(0);

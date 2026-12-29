@@ -162,9 +162,16 @@ catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > puts
 [[mutant]]
 id = "install: the old binaries are not set aside"
 file = 'scripts/release/install.sh'
-find = '    if [ -f "$home/bin/$name" ]; then cp -p "$home/bin/$name" "$tmp/old/$name" || fail "could not copy $home/bin/$name"; fi'
-replace = '    true'
+find = '    if [ -f "$home/bin/$name" ]; then'
+replace = '    if false; then'
 catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > puts the old binaries back and starts pico again when the new pico cannot run" }
+
+[[mutant]]
+id = "install: an old binary is copied straight to the name that is put back"
+file = 'scripts/release/install.sh'
+find = '      cp -p "$home/bin/$name" "$tmp/copy-$name" ||'
+replace = '      cp -p "$home/bin/$name" "$tmp/old/$name" ||'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > keeps the old binary when copying it aside stops half way" }
 
 [[mutant]]
 id = "install: a terminated run exits with another code than the signal's"

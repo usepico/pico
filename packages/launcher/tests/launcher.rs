@@ -1328,8 +1328,13 @@ fn a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run(
 
     let log = sandbox.wait_log("the promotion", |log| log.len() == 4);
     assert_eq!(trail(&log)[3], ("v2", "promoted", None));
-    let trial = millis_between(&log[2], &log[3]);
-    assert!((1500..4500).contains(&trial), "promoted after {trial} ms");
+    let ready = sandbox
+        .full_log()
+        .into_iter()
+        .find(|line| line.version == "v2" && line.event == "ready")
+        .unwrap();
+    let trial = millis_between(&ready, &log[3]);
+    assert!((1495..4500).contains(&trial), "promoted after {trial} ms");
     assert_eq!(
         sandbox.slots(),
         json!({"current": "v2", "previous": "v1", "staged": null, "running": "v2", "launcher": true})

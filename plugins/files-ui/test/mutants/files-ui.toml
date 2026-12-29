@@ -916,13 +916,13 @@ catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "show the sou
 [[mutant]]
 id = 'files-ui: the built-in text view does not mark lines'
 file = 'plugins/files-ui/src/ui.ts'
-find = '      marking,'
+find = '      { ...order, lines: true },'
 replace = '      order,'
 catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "show the source with the line marked when opened with a line, ahead of a view that cannot mark it, and that view when opened without one" }
 
 [[mutant]]
 id = 'files-ui: offer drops the lines option'
 file = 'plugins/files-ui/src/api.ts'
-find = '...(options?.lines === undefined ? {} : { lines: options.lines }),'
-replace = ''
+find = 'lines: options?.lines ?? false,'
+replace = 'lines: false,'
 catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "keep the order among the viewers on each side of the line, and show a viewer that marks lines at order 0 ahead of the source" }

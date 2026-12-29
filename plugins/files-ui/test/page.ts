@@ -226,7 +226,11 @@ export const viewers = (
   return UiPlugin.define(api, {
     features: types
       .map((type) =>
-        FileView(type).toLayer(FileViewer.text((h, { text }) => h.p(`${keyOf(type)}: ${text}`))),
+        FileView(type).toLayer(
+          FileViewer.text((h, { text, line }) =>
+            h.p(`${keyOf(type)}: ${text}${line ? ` [line ${line.from}-${line.to}]` : ""}`),
+          ),
+        ),
       )
       .reduce((merged, each) => Layer.merge(merged, each)) as never,
     hooks: keys.map(({ key, order, lines }) =>

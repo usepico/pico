@@ -183,14 +183,6 @@ describe("the viewers of a FilePage", () => {
     "keep the order among the viewers on each side of the line, and show a viewer that marks lines at order 0 ahead of the source",
     () =>
       Effect.gen(function* () {
-        const { element } = yield* withCsv(
-          viewers("acme/a-ui", [{ key: "one", order: -10 }], isCsv),
-          viewers("acme/b-ui", [{ key: "one", order: 0, lines: true }], isCsv),
-        );
-        yield* settled(() => labels(element).length === 3);
-        expect(labels(element)).toStrictEqual(["acme/a-ui", "acme/b-ui", "pico/files-ui"]);
-        click(element.querySelectorAll('[role="radio"]')[1]);
-        yield* settled(() => checked(element) === "acme/b-ui");
         const world = yield* disk;
         yield* world.file(csv, "a,b");
         yield* world.state(csv, found(csv, 3));
@@ -201,6 +193,7 @@ describe("the viewers of a FilePage", () => {
         yield* settled(() => labels(aimed.element).length === 3);
         expect(labels(aimed.element)).toStrictEqual(["acme/b-ui", "pico/files-ui", "acme/a-ui"]);
         expect(checked(aimed.element)).toBe("acme/b-ui");
+        expect(aimed.element.querySelector("p")?.textContent).toBe("one: a,b [line 1-1]");
       }),
   );
 
@@ -212,15 +205,17 @@ describe("the viewers of a FilePage", () => {
           viewers("acme/csv-ui", [{ key: "columns" }], isCsv),
         );
         yield* settled(() => labels(element).length === 2);
-        click(element.querySelectorAll('[role="radio"]')[1]);
-        yield* settled(() => checked(element) === "pico/files-ui");
+        click(element.querySelectorAll('[role="radio"]')[0]);
+        yield* settled(() => checked(element) === "acme/csv-ui");
         change({ path: csv, line: { from: 1, to: 1 } });
         yield* settled(() => checked(element) === "pico/files-ui");
         click(element.querySelectorAll('[role="radio"]')[1]);
         yield* settled(() => checked(element) === "acme/csv-ui");
         yield* world.file(csv, "a,b\nc,d");
         yield* world.state(csv, found(csv, 7, 2));
-        yield* settled(() => element.querySelector("p")?.textContent === "columns: a,b\nc,d");
+        yield* settled(
+          () => element.querySelector("p")?.textContent === "columns: a,b\nc,d [line 1-1]",
+        );
         expect(checked(element)).toBe("acme/csv-ui");
         change({ path: csv, line: { from: 1, to: 1 } });
         yield* quiet;

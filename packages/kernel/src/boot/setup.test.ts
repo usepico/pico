@@ -22,7 +22,7 @@ import {
   Plugin,
   PluginName,
 } from "@usepico/kernel-api";
-import { booted, off, on, settle, statusesIn, statusesOf, untilSleeps } from "../../test/boot.ts";
+import { booted, off, on, settle, statusesIn, statusesOf } from "../../test/boot.ts";
 import { entry, type Lines, requiring, traced } from "../../test/plugins.ts";
 import { warnings } from "../../test/warnings.ts";
 
@@ -263,9 +263,9 @@ describe("a setup", () => {
             entry(Plugin.define(F, { setup: () => Effect.void })),
           ]).pipe(Effect.provide(capture)),
         );
-        yield* untilSleeps(300, 10_000);
+        yield* settle;
         yield* TestClock.adjust("300 millis");
-        yield* untilSleeps(10_000, 15_000);
+        yield* settle;
         yield* TestClock.adjust("10 seconds");
         yield* settle;
         expect(fiber.pollUnsafe()?._tag).toBe("Success");

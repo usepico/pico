@@ -3,8 +3,8 @@ select = ['plugins/mentions/**', '!plugins/mentions/test/mutants/**']
 [[mutant]]
 id = 'mentions: a bracket in a label is not escaped'
 file = 'plugins/mentions/src/marker.ts'
-find = '.replace(/[\\[\]]/gu, "\\$&")'
-replace = ''
+find = '/[\\[\]\r\n]/gu'
+replace = '/[\\\r\n]/gu'
 catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'round-trips a label and an id with brackets' }
 
 [[mutant]]
@@ -24,9 +24,44 @@ catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes a lone
 [[mutant]]
 id = 'mentions: a line break stays in a label'
 file = 'plugins/mentions/src/marker.ts'
-find = 'label.replace(/[\r\n\u2028\u2029]+/gu, " ")'
-replace = 'label'
-catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'turns a line break in a label into a space and keeps one in an id' }
+find = '/[\\[\]\r\n]/gu'
+replace = '/[\\[\]]/gu'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes a line break in a label and an id on one line and parses it back' }
+
+[[mutant]]
+id = 'mentions: an escaped n in a label stays two characters'
+file = 'plugins/mentions/src/marker.ts'
+find = 'unbroken[escaped] ?? escaped'
+replace = 'escaped'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes a line break in a label and an id on one line and parses it back' }
+
+[[mutant]]
+id = 'mentions: a line break stays in the name of a block'
+file = 'plugins/mentions/src/expand.ts'
+find = '.replace(/[\r\n\u2028\u2029]+/gu, " ")'
+replace = ''
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'keeps a line break in a label out of the opening tag line' }
+
+[[mutant]]
+id = 'mentions: the hook fails the request when a handler fails'
+file = 'plugins/mentions/src/api.ts'
+find = 'onFailure: "skip"'
+replace = 'onFailure: "fail"'
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = "stays raw when its handler fails, and the file marker is still expanded" }
+
+[[mutant]]
+id = 'files-tools: the file type is named otherwise'
+file = 'plugins/files-tools/src/api.ts'
+find = 'fileMention = "pico/files-tools/file"'
+replace = 'fileMention = "pico/files-tools/files"'
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'is stored as written, and the model reads @name and a block, in every request' }
+
+[[mutant]]
+id = 'skills: the skill type is named otherwise'
+file = 'plugins/skills/src/api.ts'
+find = 'skillMention = "pico/skills/skill"'
+replace = 'skillMention = "pico/skills/skills"'
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = "gives a skill's absolute SKILL.md path and none of its text" }
 
 [[mutant]]
 id = 'mentions: a label may hold a line break'
@@ -77,8 +112,8 @@ catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'cannot be c
 [[mutant]]
 id = 'mentions: an ampersand in a name is not escaped'
 file = 'plugins/mentions/src/expand.ts'
-find = 'text.replace(/&/gu, "&amp;").replace'
-replace = 'text.replace'
+find = '.replace(/&/gu, "&amp;")'
+replace = ''
 catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'keeps a path with & and < readable, and escapes & and a quote in the name' }
 
 [[mutant]]
@@ -89,11 +124,11 @@ replace = ''
 catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'keeps a path with & and < readable, and escapes & and a quote in the name' }
 
 [[mutant]]
-id = 'mentions: the last marker of a target names its block'
+id = 'mentions: a second label of one target has no block'
 file = 'plugins/mentions/src/expand.ts'
-find = 'if (!blocks.has(key)) blocks.set('
-replace = 'blocks.set('
-catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'takes its name from the first marker of one target' }
+find = 'blocks.add(shown);'
+replace = 'if (![...blocks].some((other) => other.endsWith(`${body}\n</mention>`))) blocks.add(shown);'
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'has one block for each distinct label of one target' }
 
 [[mutant]]
 id = 'mentions: an unanswered marker is expanded'
@@ -119,9 +154,9 @@ catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'runs no han
 [[mutant]]
 id = "mentions: a plugin may answer another plugin's marker"
 file = 'plugins/mentions/src/index.ts'
-find = 'if (text !== null && byOwner.get(ownerName(type))?.has(keyOf(type, id)))'
+find = 'if (text !== null && wanted.has(keyOf(type, id)))'
 replace = 'if (text !== null)'
-catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'cannot answer a marker of another plugin' }
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'cannot answer a marker of another plugin, with its own marker before it' }
 
 [[mutant]]
 id = 'mentions: a plugin has 50 seconds'

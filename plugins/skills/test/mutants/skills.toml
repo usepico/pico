@@ -223,6 +223,6 @@ catcher = { test = 'plugins/skills/src/roots.test.ts', title = "warns once about
 [[mutant]]
 id = 'skills: an absolute path of another platform is accepted'
 file = 'plugins/skills/src/absolute.ts'
-find = 'process.platform === "win32" ? /^(?:[A-Za-z]:[\\/]|\\\\)/u : /^\//u'
+find = 'platform === "win32" ? /^(?:[A-Za-z]:[\\/]|\\\\)/u : /^\//u'
 replace = '/^(?:\/|[A-Za-z]:[\\/])/u'
 catcher = { test = 'plugins/skills/src/roots.test.ts', title = "refuses a Windows-style path where pico does not run on Windows, with a warning" }

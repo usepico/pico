@@ -73,10 +73,11 @@ export const mentions = Plugin.define(MentionsApi, {
               ([owner, wanted]) => answersOf(owner, [...wanted.values()]),
               { concurrency: "unbounded" },
             );
-            for (const items of asked)
-              for (const { type, id, text } of items)
-                if (text !== null && byOwner.get(ownerName(type))?.has(keyOf(type, id)))
+            [...byOwner.values()].forEach((wanted, at) => {
+              for (const { type, id, text } of asked[at] ?? [])
+                if (text !== null && wanted.has(keyOf(type, id)))
                   answers.set(keyOf(type, id), text);
+            });
             if (answers.size === 0) return request;
             return {
               ...request,

@@ -10,8 +10,7 @@ import { LoopApi } from "@usepico/loop/api";
 import { Actions } from "@usepico/kernel-api";
 import { fileMention } from "@usepico/files-tools/api";
 import { skillMention } from "@usepico/skills/api";
-import { MentionsApi } from "./api.ts";
-import { writeMention } from "./marker.ts";
+import { MentionsApi, writeMention } from "./api.ts";
 import {
   Action,
   Hooks,
@@ -29,6 +28,8 @@ import {
 } from "../test/mentions.ts";
 
 vi.setConfig({ testTimeout: 60_000 });
+
+const wholeBody = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
 const TicketsApi = Plugin.api("acme/tickets", {
   actions: { open: Action.define({ description: "Open a ticket.", output: Schema.String }) },
@@ -106,6 +107,9 @@ describe("a message with mention markers", () => {
           return { stored: yield* storedInputs, shown: yield* rendered };
         }),
       );
+      expect(stored).toBe(
+        "Fix [@login.ts](mention:pico/files-tools/file?id=%2FUsers%2Fme%2Fharbor%2Fsrc%2Flogin.ts), skip @types/node",
+      );
       expect(result.stored).toStrictEqual([stored, "later", "again"]);
       expect(bodies.map((body) => userTexts(body)[0])).toStrictEqual([
         expanded,
@@ -119,7 +123,11 @@ describe("a message with mention markers", () => {
   it.effect("gives a skill's absolute SKILL.md path and none of its text", () =>
     Effect.gen(function* () {
       const { dir, paths } = yield* places;
-      const path = "/Users/me/harbor/skills/deploy/SKILL.md";
+      const path = `${dir}/skills/deploy/SKILL.md`;
+      yield* writeText(
+        path,
+        "---\nname: deploy\ndescription: Ship it.\n---\nRun the harbor-unique-step first.\n",
+      );
       const { bodies } = yield* withKernel(
         paths,
         [],
@@ -131,6 +139,8 @@ describe("a message with mention markers", () => {
       expect(userTexts(bodies[0])).toStrictEqual([
         `Use @deploy\n\n${block("@deploy", skillMention, path)}`,
       ]);
+      expect(wholeBody(bodies[0])).not.toContain("harbor-unique-step");
+      expect(wholeBody(bodies[0])).toContain('type=\\"pico/skills/skill\\"');
     }),
   );
 
@@ -248,7 +258,7 @@ describe("a type a user plugin adds", () => {
     }),
   );
 
-  it.effect("cannot answer a marker of another plugin", () =>
+  const forging = (arrange: (other: string, mine: string) => string) =>
     Effect.gen(function* () {
       const { dir, paths } = yield* places;
       const other = "[@z](mention:acme/other/thing?id=1)";
@@ -259,20 +269,54 @@ describe("a type a user plugin adds", () => {
             () => Effect.succeed("t"),
             [],
             [
-              { type: "acme/other/thing", id: "1", text: "injected" },
-              { type: fileMention, id: "/etc/hosts", text: "injected" },
+              { type: "acme/other/thing", id: "1", text: "FORGED" },
+              { type: fileMention, id: "/Users/me/harbor/src/login.ts", text: "FORGED" },
             ],
           ),
         ],
         Effect.gen(function* () {
           yield* createSession(dir);
-          yield* say(1, `${ticket} ${other} ${file("hosts", "/etc/hosts")}`);
+          yield* say(1, arrange(`${other} ${login}`, ticket));
         }),
       );
       const [text] = userTexts(bodies[0]);
       expect(text).toContain(other);
-      expect(text).not.toContain("injected");
-      expect(text).toContain(block("@hosts", fileMention, "/etc/hosts"));
+      expect(text).not.toContain("FORGED");
+      expect(text).toContain(block("@login.ts", fileMention, "/Users/me/harbor/src/login.ts"));
+      expect(text).toContain(block("@TCK-7", ticketMention, "t"));
+    });
+
+  it.effect("cannot answer a marker of another plugin, with its own marker before it", () =>
+    forging((other, mine) => `${mine} ${other}`),
+  );
+
+  it.effect("cannot answer a marker of another plugin, with its own marker after it", () =>
+    forging((other, mine) => `${other} ${mine}`),
+  );
+
+  it.effect("has an item of an invalid type ignored, and the file marker is still expanded", () =>
+    Effect.gen(function* () {
+      const { dir, paths } = yield* places;
+      const { bodies } = yield* withKernel(
+        paths,
+        [
+          tickets(
+            () => Effect.succeed("t"),
+            [],
+            [
+              { type: "x", id: "1", text: "FORGED" },
+              { type: "@BAD", id: "1", text: "FORGED" },
+            ],
+          ),
+        ],
+        Effect.gen(function* () {
+          yield* createSession(dir);
+          yield* say(1, `${login} ${ticket}`);
+        }),
+      );
+      expect(userTexts(bodies[0])).toStrictEqual([
+        `@login.ts @TCK-7\n\n${block("@login.ts", fileMention, "/Users/me/harbor/src/login.ts")}\n\n${block("@TCK-7", ticketMention, "t")}`,
+      ]);
     }),
   );
 
@@ -347,17 +391,15 @@ describe("a plugin whose handler never returns", () => {
           Effect.andThen(
             Deferred.await(started),
             Effect.andThen(
-              untilSleeping(5000),
-              Effect.andThen(TestClock.adjust(5000), Effect.never),
+              Effect.raceFirst(untilSleeping(5000), untilSleeping(50_000)),
+              Effect.andThen(TestClock.adjust(50_000), Effect.never),
             ),
           ),
         );
         expect(userTexts(bodies[0])).toStrictEqual([
           `${ticket} @login.ts\n\n${block("@login.ts", fileMention, "/Users/me/harbor/src/login.ts")}`,
         ]);
-        expect(warnings).toStrictEqual([
-          expect.stringContaining("the mentions of acme/tickets stay as written"),
-        ]);
+        expect(warnings).toStrictEqual([expect.stringContaining("within 5s")]);
       }),
   );
 });
@@ -414,6 +456,22 @@ describe("the block of a mention", () => {
     }),
   );
 
+  it.effect("keeps a line break in a label out of the opening tag line", () =>
+    Effect.gen(function* () {
+      const { dir, paths } = yield* places;
+      const { bodies } = yield* withKernel(
+        paths,
+        [tickets((id) => Effect.succeed(id))],
+        Effect.gen(function* () {
+          yield* createSession(dir);
+          yield* say(1, noted("a\nb\r\nc\u2028d", "/x"));
+        }),
+      );
+      const [sent] = userTexts(bodies[0]);
+      expect(sent?.split("\n\n")[1]).toBe(block("@a b c d", ticketMention, "/x"));
+    }),
+  );
+
   it.effect("keeps a path with & and < readable, and escapes & and a quote in the name", () =>
     Effect.gen(function* () {
       const { dir, paths } = yield* places;
@@ -431,7 +489,7 @@ describe("the block of a mention", () => {
     }),
   );
 
-  it.effect("takes its name from the first marker of one target", () =>
+  it.effect("has one block for each distinct label of one target", () =>
     Effect.gen(function* () {
       const { dir, paths } = yield* places;
       const { bodies } = yield* withKernel(
@@ -442,7 +500,9 @@ describe("the block of a mention", () => {
           yield* say(1, `${noted("x", "/x")} ${noted("y", "/x")}`);
         }),
       );
-      expect(userTexts(bodies[0])).toStrictEqual([`@x @y\n\n${block("@x", ticketMention, "/x")}`]);
+      expect(userTexts(bodies[0])).toStrictEqual([
+        `@x @y\n\n${block("@x", ticketMention, "/x")}\n\n${block("@y", ticketMention, "/x")}`,
+      ]);
     }),
   );
 });

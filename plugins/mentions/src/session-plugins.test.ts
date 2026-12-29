@@ -14,7 +14,7 @@ import { InputId, LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
 import { rewind } from "@usepico/rewind";
 import { RewindApi } from "@usepico/rewind/api";
-import { writeMention } from "./marker.ts";
+import { writeMention } from "./api.ts";
 import {
   S1,
   createSession,

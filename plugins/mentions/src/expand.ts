@@ -9,7 +9,12 @@ export const ownerOf = (type: string) => type.split("/", 2).join("/");
 const tagStart = /<(?=\s*\/?\s*mention)/giu;
 const neutralized = (text: string) => text.replace(tagStart, "&lt;");
 const attribute = (text: string) =>
-  neutralized(text.replace(/&/gu, "&amp;").replace(/"/gu, "&quot;"));
+  neutralized(
+    text
+      .replace(/&/gu, "&amp;")
+      .replace(/"/gu, "&quot;")
+      .replace(/[\r\n\u2028\u2029]+/gu, " "),
+  );
 
 const block = (mention: Mention, body: string) =>
   `<mention name="${attribute(`@${mention.label}`)}" type="${mention.type}">\n${neutralized(body)}\n</mention>`;
@@ -21,15 +26,16 @@ export const expandedText = (
 ) => {
   let out = "";
   let at = 0;
-  const blocks = new Map<string, string>();
+  const blocks = new Set<string>();
   for (const mention of mentions) {
     const key = keyOf(mention.type, mention.id);
     const body = answers.get(key);
     if (body === undefined) continue;
     out += `${text.slice(at, mention.start)}@${mention.label}`;
     at = mention.end;
-    if (!blocks.has(key)) blocks.set(key, block(mention, body));
+    const shown = block(mention, body);
+    blocks.add(shown);
   }
   out += text.slice(at);
-  return blocks.size === 0 ? text : [out, ...blocks.values()].join("\n\n");
+  return blocks.size === 0 ? text : [out, ...blocks].join("\n\n");
 };

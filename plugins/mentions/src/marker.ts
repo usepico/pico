@@ -13,10 +13,14 @@ const idChars = /[A-Za-z0-9%._~!*'-]/u;
 const prefix = "](mention:";
 const idKey = "?id=";
 
-const isEscapable = (char: string | undefined) => char === "\\" || char === "[" || char === "]";
+const breaks: Readonly<Record<string, string>> = { "\n": "n", "\r": "r" };
+const unbroken: Readonly<Record<string, string>> = { n: "\n", r: "\r" };
+
+const isEscapable = (char: string | undefined) =>
+  char === "\\" || char === "[" || char === "]" || (char !== undefined && char in unbroken);
 
 const escapedLabel = (label: string) =>
-  label.replace(/[\r\n\u2028\u2029]+/gu, " ").replace(/[\\[\]]/gu, "\\$&");
+  label.replace(/[\\[\]\r\n]/gu, (char) => `\\${breaks[char] ?? char}`);
 
 const encodedId = (id: string) =>
   encodeURIComponent(id.toWellFormed()).replace(/[()]/gu, (char) => (char === "(" ? "%28" : "%29"));
@@ -65,7 +69,8 @@ export const parseMentions = (text: string): ReadonlyArray<Mention> => {
       if (char === "[" || char === "\n" || char === "\r") break;
       if (char === "\\" && isEscapable(text[at + 1])) {
         at += 1;
-        label += text[at];
+        const escaped = text[at] ?? "";
+        label += unbroken[escaped] ?? escaped;
       } else label += char;
     }
     if (!closed) {

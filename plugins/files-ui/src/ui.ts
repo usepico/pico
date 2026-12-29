@@ -21,11 +21,10 @@ export default UiPlugin.define(FilesUi, {
   hooks: [
     claimPaths,
     FilesUi.offer(viewerTypes.directory, (file) => file.kind === "directory", order),
-    FilesUi.offer(
-      viewerTypes.text,
-      (file) => file.kind === "file" && file.content === "text",
-      order,
-    ),
+    FilesUi.offer(viewerTypes.text, (file) => file.kind === "file" && file.content === "text", {
+      ...order,
+      lines: true,
+    }),
     FilesUi.offer(
       viewerTypes.image,
       (file) => file.kind === "file" && file.content === "image",

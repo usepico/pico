@@ -8,7 +8,7 @@ import type * as View from "effect/ui/View";
 import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import { Layout } from "@usepico/ui/client";
-import { FilePage, FileView, type Viewer } from "../api.ts";
+import { FilePage, FileView, type Line, type Viewer } from "../api.ts";
 import { icon, type IconName } from "../icons.ts";
 import { crumbsOf, basename, byOrder, fitCrumbs, labelsOf } from "./names.ts";
 import { Offline } from "./queries.ts";
@@ -22,7 +22,7 @@ const Message = UiSchema.TaggedEnum({
   Roomed: { room: Schema.Int },
   Menu: { open: Schema.Boolean },
   Left: {},
-  Picked: { path: Schema.String, type: Schema.String, focus: Schema.Boolean },
+  Picked: { page: Schema.String, type: Schema.String, focus: Schema.Boolean },
   Opened: { path: Schema.String, where: Schema.Literals(["replace", "beside"]) },
   Saw: { seen: Schema.Union([Seen, Offline]) },
 });
@@ -35,8 +35,9 @@ const scoped = <Msg>(h: Html.H<Msg>, label: string) => {
   return [h.span.class(styles.scope).children(label.slice(0, slash)), label.slice(slash)];
 };
 
-const viewersOf = (viewers: ReadonlyArray<Viewer>) => {
-  const sorted = viewers.toSorted(byOrder);
+const viewersOf = (viewers: ReadonlyArray<Viewer>, line: Line | undefined) => {
+  const marks = (viewer: Viewer) => (line !== undefined && viewer.lines === true ? 0 : 1);
+  const sorted = viewers.toSorted((a, b) => marks(a) - marks(b) || byOrder(a, b));
   return sorted.filter(({ type }, at) => sorted.findIndex((other) => other.type === type) === at);
 };
 
@@ -47,7 +48,7 @@ export const PageView = Html.component({
     shown: Schema.Boolean,
     room: Schema.NullOr(Schema.Int),
     menu: Schema.Boolean,
-    chosen: Schema.NullOr(Schema.Struct({ path: Schema.String, type: Schema.String })),
+    chosen: Schema.NullOr(Schema.Struct({ page: Schema.String, type: Schema.String })),
     last: Schema.NullOr(
       Schema.Struct({ path: Schema.String, seen: Schema.Union([Seen, Offline]) }),
     ),
@@ -86,8 +87,8 @@ export const PageView = Html.component({
           ? $.evolve({ menu: () => true })
           : $.evolve({ menu: () => false }).run(HtmlCommand.focus(More, () => Component.noop)),
       Left: ($) => $.evolve({ menu: () => false }),
-      Picked: ($, { path, type, focus }) => {
-        const next = $.evolve({ chosen: () => ({ path, type }) });
+      Picked: ($, { page, type, focus }) => {
+        const next = $.evolve({ chosen: () => ({ page, type }) });
         return focus ? next.run(HtmlCommand.focus(Choice.at(type), () => Component.noop)) : next;
       },
       Saw: ($, { seen }) => $.evolve({ last: () => ({ path: $.props.path, seen }) }),
@@ -101,15 +102,16 @@ export const PageView = Html.component({
         (model.last?.path === path ? model.last.seen : undefined);
       const found =
         seen?._tag === "Seen" && seen.state._tag === "Found" ? seen.state.file : undefined;
+      const page = JSON.stringify([path, line?.from, line?.to]);
       const crumbs = crumbsOf(found?.path ?? path);
       const { hidden, shown: nearer } = fitCrumbs(crumbs, model.room);
       const goes = (to: string) => (click: { readonly ctrl: boolean; readonly meta: boolean }) => {
         const where = placeFor(click, "replace");
         return where === undefined ? undefined : Message.Opened({ path: to, where });
       };
-      const viewers = seen?._tag === "Seen" ? viewersOf(seen.viewers) : [];
+      const viewers = seen?._tag === "Seen" ? viewersOf(seen.viewers, line) : [];
       const current =
-        viewers.find(({ type }) => model.chosen?.path === path && model.chosen.type === type) ??
+        viewers.find(({ type }) => model.chosen?.page === page && model.chosen.type === type) ??
         viewers[0];
       const labels = labelsOf(viewers.map(({ type }) => type));
       const none = (
@@ -275,7 +277,7 @@ export const PageView = Html.component({
                         "aria-checked": type === current?.type ? "true" : "false",
                         tabindex: type === current?.type ? "0" : "-1",
                       })
-                      .on("click", Message.Picked({ path, type, focus: false }))
+                      .on("click", Message.Picked({ page, type, focus: false }))
                       .on("keydown", (press) => {
                         const to = {
                           ArrowRight: viewers[(at + 1) % viewers.length],
@@ -285,7 +287,7 @@ export const PageView = Html.component({
                         }[press.key];
                         return to === undefined
                           ? undefined
-                          : Message.Picked({ path, type: to.type, focus: true });
+                          : Message.Picked({ page, type: to.type, focus: true });
                       })
                       .children(scoped(h, labels[at] ?? "")),
                   ),

@@ -11,5 +11,5 @@ Rules for other plugins:
 - A view reads a file only through `FileViewer.text` or `FileViewer.directory`, or through `read`, `watch` and `list` of this plugin. The page hands it a new `file` whenever the file changes, so a view that keys its reads on the file's path and version follows the disk.
 - A path is absolute or starts with `~/`, which the daemon expands. The page shows it as given and follows symbolic links.
 - The page owns the path bar and the switcher; the area below belongs to the view, which keeps its own sorting and toggles.
-- The choice in the switcher lasts for its tab and is never stored.
+- The choice in the switcher holds while the tab shows the path and line it was made on, also as the file changes, and is never stored.
 - A view that holds a subscription of its own stops it while its tab is hidden, as `FileViewer.directory` does.

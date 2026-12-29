@@ -222,6 +222,46 @@ describe("the footer under an assistant text", () => {
   );
 
   it.effect(
+    "clears Copied while a second press waits for its write, then confirms for the full time from the second success",
+    () =>
+      Effect.gen(function* () {
+        const releases: Array<() => void> = [];
+        let writes = 0;
+        yield* withClipboard(() => {
+          writes += 1;
+          return writes === 1
+            ? Promise.resolve()
+            : new Promise<void>((resolve) => void releases.push(resolve));
+        });
+        const daemon = yield* daemonDouble;
+        yield* daemon.commit([
+          said("hi", 1_000),
+          reply(2_000, [{ type: "text", text: "Hello" }]),
+          finished(2_100),
+        ]);
+        const { element } = yield* show(daemon, s1);
+        yield* shown(element);
+        const status = () => element.querySelector('[role="status"]')?.textContent;
+        click(element, '[data-footer] button[aria-label="Copy"]');
+        yield* untilThat(() => status() === "Copied");
+        yield* TestClock.adjust("1000 millis");
+        click(element, '[data-footer] button[aria-label="Copy"]');
+        yield* untilThat(() => releases.length === 1);
+        expect(status()).toBe("");
+        yield* TestClock.adjust("1000 millis");
+        yield* flush;
+        expect(status()).toBe("");
+        releases[0]?.();
+        yield* untilThat(() => status() === "Copied");
+        yield* TestClock.adjust("1400 millis");
+        yield* flush;
+        expect(status()).toBe("Copied");
+        yield* TestClock.adjust("200 millis");
+        yield* untilThat(() => status() === "");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "shows the answer of the latest press only, not an earlier press that settles late",
     () =>
       Effect.gen(function* () {

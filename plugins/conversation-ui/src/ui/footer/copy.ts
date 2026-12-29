@@ -54,7 +54,7 @@ const CopyView = Html.component({
   update: {
     Pressed: ($) => {
       const press = $.model.presses + 1;
-      return $.evolve({ presses: press }).run(
+      return $.evolve({ presses: press, outcome: { _tag: "Idle" } }).run(
         CopyText.make({ text: $.props.text }).pipe(
           Command.match({
             onSuccess: () => Message.Copied({ press }),

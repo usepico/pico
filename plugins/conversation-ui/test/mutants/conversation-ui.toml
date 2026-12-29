@@ -2145,3 +2145,10 @@ find = '''Copied: ($, { press }) =>
 replace = '''Copied: ($, { press }) =>
       press >= 0 ?'''
 catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "shows the answer of the latest press only, not an earlier press that settles late" }
+
+[[mutant]]
+id = 'conversation-ui: a press leaves the old outcome shown while its write is pending'
+file = 'plugins/conversation-ui/src/ui/footer/copy.ts'
+find = 'return $.evolve({ presses: press, outcome: { _tag: "Idle" } }).run('
+replace = 'return $.evolve({ presses: press }).run('
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "clears Copied while a second press waits for its write, then confirms for the full time from the second success" }

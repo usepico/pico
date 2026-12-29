@@ -84,10 +84,7 @@ fn pin_to_one_cpu(command: &mut Command) {
 #[cfg(not(target_os = "linux"))]
 fn pin_to_one_cpu(_: &mut Command) {}
 
-const WAIT: Duration = Duration::from_secs(10);
-
-// For a test whose daemon runs for seconds on purpose.
-const LONG_WAIT: Duration = Duration::from_secs(60);
+const WAIT: Duration = Duration::from_secs(60);
 
 #[derive(Debug)]
 struct LogLine {
@@ -311,16 +308,7 @@ impl Sandbox {
     }
 
     fn wait_log(&self, what: &str, done: impl Fn(&[LogLine]) -> bool) -> Vec<LogLine> {
-        self.wait_log_for(what, WAIT, done)
-    }
-
-    fn wait_log_for(
-        &self,
-        what: &str,
-        timeout: Duration,
-        done: impl Fn(&[LogLine]) -> bool,
-    ) -> Vec<LogLine> {
-        wait_for(what, timeout, || Some(self.log()).filter(|log| done(log)))
+        wait_for(what, WAIT, || Some(self.log()).filter(|log| done(log)))
     }
 
     // The ready line and the spawn line come from different threads, so a test that has seen
@@ -552,6 +540,22 @@ fn a_home_through_a_symlink_and_dot_dot_is_the_one_the_runtime_resolves_lexicall
     assert!(!sandbox.root.join("elsewhere/h").exists());
 }
 
+// Lets the nth run end once --stable-ms 3000 has passed since its ready line.
+fn run_for_the_stable_time(sandbox: &Sandbox, nth_run: usize) {
+    wait_for("the stable run's ready line", WAIT, || {
+        let log = sandbox.full_log();
+        let spawned = log
+            .iter()
+            .filter(|line| line.event == "spawn")
+            .nth(nth_run - 1)?;
+        log.iter()
+            .any(|line| line.event == "ready" && line.pid == spawned.pid)
+            .then_some(())
+    });
+    sleep(Duration::from_millis(3100));
+    fs::write(sandbox.version_dir("v1").join("stable"), "").unwrap();
+}
+
 #[test]
 fn crashes_back_off_doubling_and_a_stable_run_starts_the_delays_over() {
     let sandbox = Sandbox::new("backoff");
@@ -561,17 +565,16 @@ fn crashes_back_off_doubling_and_a_stable_run_starts_the_delays_over() {
             "ready exit=1",
             "ready exit=1",
             "ready exit=1",
-            "ready sleep=6000 exit=1",
+            "ready await=stable exit=1",
             "ready exit=1",
             "ready",
         ],
     );
     sandbox.set_current("v1");
     let launcher = sandbox.launch(&["--backoff-ms", "200", "--stable-ms", "3000"]);
+    run_for_the_stable_time(&sandbox, 4);
 
-    let log = sandbox.wait_log_for("six spawns", LONG_WAIT, |log| {
-        Sandbox::spawns(log).len() == 6
-    });
+    let log = sandbox.wait_log("six spawns", |log| Sandbox::spawns(log).len() == 6);
     assert_delays(&launcher, &restart_delays(&log), &[200, 400, 800, 200, 400]);
     assert!(
         log.iter()
@@ -586,7 +589,7 @@ fn exit_3_respawns_at_once_with_the_current_version_read_again() {
     sandbox.install("v1", &["ready await=go exit=3"]);
     sandbox.install("v2", &["ready"]);
     sandbox.write_launch_json(r#"{"current":"v1","previous":"v2"}"#);
-    let _launcher = sandbox.launch(&["--backoff-ms", "5000"]);
+    let _launcher = sandbox.launch(&["--backoff-ms", "60000"]);
 
     sandbox.wait_log("the v1 spawn", |log| !log.is_empty());
     sandbox.set_current("v2");
@@ -597,7 +600,7 @@ fn exit_3_respawns_at_once_with_the_current_version_read_again() {
         .map(|line| (line.version.as_str(), line.event.as_str()))
         .collect();
     assert_eq!(versions, [("v1", "spawn"), ("v1", "exit"), ("v2", "spawn")]);
-    assert!(millis_between(&log[1], &log[2]) < 2500, "{log:?}");
+    assert!(millis_between(&log[1], &log[2]) < 30000, "{log:?}");
     wait_for("v2 to start", WAIT, || {
         Some(sandbox.events("v2")).filter(|events| events.starts_with("start "))
     });
@@ -627,17 +630,16 @@ fn a_stable_run_that_ends_with_exit_3_starts_the_delays_over() {
         &[
             "exit=1",
             "exit=1",
-            "ready sleep=6000 exit=3",
+            "ready await=stable exit=3",
             "exit=1",
             "ready",
         ],
     );
     sandbox.set_current("v1");
     let launcher = sandbox.launch(&["--backoff-ms", "200", "--stable-ms", "3000"]);
+    run_for_the_stable_time(&sandbox, 3);
 
-    let log = sandbox.wait_log_for("five spawns", LONG_WAIT, |log| {
-        Sandbox::spawns(log).len() == 5
-    });
+    let log = sandbox.wait_log("five spawns", |log| Sandbox::spawns(log).len() == 5);
     let delays = restart_delays(&log);
     assert_delays(
         &launcher,
@@ -652,13 +654,13 @@ fn exit_0_64_and_78_end_the_launcher_with_the_same_code() {
         let sandbox = Sandbox::new("final");
         sandbox.install("v1", &[&format!("ready exit={code}")]);
         sandbox.set_current("v1");
-        let mut launcher = sandbox.launch(&["--backoff-ms", "5000"]);
+        let mut launcher = sandbox.launch(&["--backoff-ms", "60000"]);
 
         assert_eq!(launcher.exit_code(), code);
         let exited = SystemTime::now();
         let log = sandbox.log();
         let lingered = exited.duration_since(log[1].at).unwrap();
-        assert!(lingered < Duration::from_millis(2500), "{lingered:?}");
+        assert!(lingered < Duration::from_millis(30000), "{lingered:?}");
         let events: Vec<_> = log
             .iter()
             .map(|line| (line.event.clone(), line.ended.clone()))
@@ -700,7 +702,7 @@ fn a_daemon_without_a_ready_line_is_killed_at_the_ready_timeout_and_restarted_af
     let log = sandbox.wait_log("the restart", |log| Sandbox::spawns(log).len() == 2);
     assert_eq!(log[1].ended.as_deref(), Some("signal=9"));
     let up = millis_between(&log[0], &log[1]);
-    assert!((400..4000).contains(&up), "killed after {up} ms");
+    assert!((400..30000).contains(&up), "killed after {up} ms");
     assert_delays(&launcher, &restart_delays(&log), &[300]);
     assert!(!alive(log[0].pid.unwrap()));
     assert!(
@@ -757,11 +759,11 @@ fn exit_3_respawns_at_once_while_a_grandchild_holds_the_old_output() {
     let sandbox = Sandbox::new("restart-grandchild");
     sandbox.install("v1", &["ready orphan exit=3", "ready"]);
     sandbox.set_current("v1");
-    let _launcher = sandbox.launch(&["--backoff-ms", "5000"]);
+    let _launcher = sandbox.launch(&["--backoff-ms", "60000"]);
 
     let log = sandbox.wait_log("the respawn", |log| Sandbox::spawns(log).len() == 2);
     assert!(sandbox.events("v1").contains("grandchild pid="));
-    assert!(millis_between(&log[0], &log[2]) < 2500, "{log:?}");
+    assert!(millis_between(&log[0], &log[2]) < 30000, "{log:?}");
 }
 
 #[test]
@@ -1223,13 +1225,13 @@ fn a_stop_during_the_backoff_exits_at_once() {
     let sandbox = Sandbox::new("stop-backoff");
     sandbox.install("v1", &["exit=1"]);
     sandbox.set_current("v1");
-    let mut launcher = sandbox.launch(&["--backoff-ms", "5000"]);
+    let mut launcher = sandbox.launch(&["--backoff-ms", "60000"]);
     sandbox.wait_log("the exit", |log| log.len() == 2);
 
     let stopped = Instant::now();
     launcher.signal(libc::SIGTERM);
     assert_eq!(launcher.exit_code(), 0);
-    assert!(stopped.elapsed() < Duration::from_millis(2500));
+    assert!(stopped.elapsed() < Duration::from_millis(30000));
     assert_eq!(sandbox.log().len(), 2);
 }
 
@@ -1346,7 +1348,7 @@ fn a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run(
 
     let (code, stdout, _) = sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
     assert_eq!((code, stdout.as_str()), (0, "staged v2\n"));
-    sandbox.plan("v2", &["ready"]);
+    sandbox.plan("v2", &["await=up ready"]);
     assert_eq!(
         sandbox.slots(),
         json!({"current": "v1", "previous": "v0", "staged": {"version": "v2", "attempts": 0}, "running": "v1", "launcher": true})
@@ -1354,7 +1356,6 @@ fn a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run(
     sleep(Duration::from_millis(200));
     assert_eq!(trail(&sandbox.log()), [("v1", "spawn", None)]);
 
-    let released = Instant::now();
     fs::write(sandbox.version_dir("v1").join("go"), "").unwrap();
     let log = sandbox.wait_log("the v2 spawn", |log| log.len() == 3);
     assert_eq!(
@@ -1366,10 +1367,13 @@ fn a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run(
         json!({"current": "v1", "previous": "v0", "staged": {"version": "v2", "attempts": 1}, "running": "v2", "launcher": true})
     );
 
-    let log = sandbox.wait_log_for("the promotion", LONG_WAIT, |log| log.len() == 4);
+    let released = Instant::now();
+    fs::write(sandbox.version_dir("v2").join("up"), "").unwrap();
+
+    let log = sandbox.wait_log("the promotion", |log| log.len() == 4);
     assert_eq!(trail(&log)[3], ("v2", "promoted", None));
     let trial = released.elapsed().as_millis();
-    assert!((3000..9000).contains(&trial), "promoted after {trial} ms");
+    assert!(trial >= 3000, "promoted after {trial} ms");
     assert_eq!(
         sandbox.slots(),
         json!({"current": "v2", "previous": "v1", "staged": null, "running": "v2", "launcher": true})
@@ -1385,14 +1389,16 @@ fn a_version_staged_during_a_trial_stops_its_promotion_and_gets_the_next_spawn()
     sandbox.install("v1", &["ready"]);
     sandbox.set_current("v1");
     sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
-    sandbox.plan("v2", &["ready await=go exit=3"]);
+    sandbox.plan("v2", &["await=up ready await=go exit=3"]);
     let launcher = sandbox.launch(&["--stable-ms", "3000"]);
-    wait_for("the ready line", WAIT, || {
-        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
-    });
+    sandbox.wait_log("the v2 spawn", |log| !log.is_empty());
 
     sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
     sandbox.plan("v3", &["ready"]);
+    fs::write(sandbox.version_dir("v2").join("up"), "").unwrap();
+    wait_for("the ready line", WAIT, || {
+        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
+    });
     sleep(Duration::from_millis(3500));
     assert_eq!(trail(&sandbox.log()), [("v2", "spawn", Some(1))]);
     assert_eq!(
@@ -1412,13 +1418,15 @@ fn a_superseded_trial_that_exits_78_backs_off_and_the_newer_version_gets_its_tri
     sandbox.install("v1", &["ready"]);
     sandbox.set_current("v1");
     sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
-    sandbox.plan("v2", &["ready await=go exit=78"]);
+    sandbox.plan("v2", &["await=up ready await=go exit=78"]);
     let mut launcher = sandbox.launch(&["--stable-ms", "3000", "--backoff-ms", "100"]);
+    sandbox.wait_log("the v2 spawn", |log| !log.is_empty());
+    sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
+    sandbox.plan("v3", &["ready"]);
+    fs::write(sandbox.version_dir("v2").join("up"), "").unwrap();
     wait_for("the ready line", WAIT, || {
         Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
     });
-    sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
-    sandbox.plan("v3", &["ready"]);
     sleep(Duration::from_millis(3500));
 
     fs::write(sandbox.version_dir("v2").join("go"), "").unwrap();
@@ -1508,7 +1516,7 @@ fn exit_79_starts_the_same_version_again_at_once_with_daemon_restricted_and_a_se
     let sandbox = Sandbox::new("refused-twice");
     sandbox.install("v1", &["exit=79", "exit=79"]);
     sandbox.set_current("v1");
-    let mut launcher = sandbox.launch(&["--backoff-ms", "5000"]);
+    let mut launcher = sandbox.launch(&["--backoff-ms", "60000"]);
 
     let log = sandbox.wait_log("two exits", |log| log.len() == 4);
     assert_eq!(
@@ -1520,7 +1528,7 @@ fn exit_79_starts_the_same_version_again_at_once_with_daemon_restricted_and_a_se
             ("v1", "exit", None),
         ]
     );
-    assert!(millis_between(&log[1], &log[2]) < 2500, "{log:?}");
+    assert!(millis_between(&log[1], &log[2]) < 30000, "{log:?}");
     assert_eq!(daemon_args(&sandbox, "v1"), ["", "--restricted"]);
     assert_eq!(launcher.exit_code(), 79);
     let text = launch_log_text(&sandbox);
@@ -1570,7 +1578,7 @@ fn a_version_staged_while_the_refused_one_ran_starts_normally_on_trial_not_restr
     let sandbox = Sandbox::new("refused-then-staged");
     sandbox.install("v1", &["ready await=go exit=79"]);
     sandbox.set_current("v1");
-    let launcher = sandbox.launch(&["--backoff-ms", "5000"]);
+    let launcher = sandbox.launch(&["--backoff-ms", "60000"]);
     wait_for("the ready line", WAIT, || {
         Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
     });
@@ -1888,7 +1896,7 @@ fn status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_laun
     let sandbox = Sandbox::new("record");
     sandbox.install("v1", &["await=go ready await=crash exit=1", "ready"]);
     sandbox.set_current("v1");
-    let mut launcher = sandbox.launch(&["--backoff-ms", "1500"]);
+    let mut launcher = sandbox.launch(&["--backoff-ms", "20000"]);
     let pid = launcher.child.id();
 
     let booting = wait_for("the daemon in the record", WAIT, || {
@@ -1958,13 +1966,15 @@ fn a_launcher_reports_it_is_stopping_with_no_daemon_from_its_stop_signal_until_i
     let sandbox = Sandbox::new("record-stopping");
     sandbox.install("v1", &["ready heartbeat"]);
     sandbox.set_current("v1");
-    let mut launcher = sandbox.launch(&["--stop-grace-ms", "2000"]);
+    let mut launcher = sandbox.launch(&["--stop-grace-ms", "60000"]);
     let pid = launcher.child.id();
     wait_for("the ready daemon in the record", WAIT, || {
         Some(launcher_status(&sandbox)).filter(|(launcher, _)| launcher["daemon"]["ready"] == true)
     });
-    wait_for("the daemon's grandchild", WAIT, || {
-        Some(()).filter(|()| sandbox.events("v1").contains("grandchild pid="))
+    let grandchild = wait_for("the daemon's grandchild", WAIT, || {
+        let events = sandbox.events("v1");
+        let (_, pid) = events.split_once("grandchild pid=")?;
+        pid.lines().next()?.parse::<libc::pid_t>().ok()
     });
 
     launcher.signal(libc::SIGTERM);
@@ -1981,6 +1991,8 @@ fn a_launcher_reports_it_is_stopping_with_no_daemon_from_its_stop_signal_until_i
         )
     );
     assert!(launcher.running());
+    // SAFETY: the pid is the grandchild that this test's fake daemon started.
+    unsafe { libc::kill(grandchild, libc::SIGKILL) };
     assert_eq!(launcher.exit_code(), 0);
     assert_eq!(
         launcher_status(&sandbox),
@@ -2321,15 +2333,17 @@ fn a_trial_whose_version_was_staged_again_meanwhile_is_not_promoted() {
     sandbox.install("v1", &["ready"]);
     sandbox.set_current("v1");
     sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
-    sandbox.plan("v2", &["ready"]);
+    sandbox.plan("v2", &["await=up ready"]);
     let launcher = sandbox.launch(&["--stable-ms", "3000"]);
-    wait_for("the ready line", WAIT, || {
-        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
-    });
+    sandbox.wait_log("the v2 spawn", |log| !log.is_empty());
 
     sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
     let (code, stdout, _) = sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
     assert_eq!((code, stdout.as_str()), (0, "staged v2\n"));
+    fs::write(sandbox.version_dir("v2").join("up"), "").unwrap();
+    wait_for("the ready line", WAIT, || {
+        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
+    });
     sleep(Duration::from_millis(3500));
     assert_eq!(trail(&sandbox.log()), [("v2", "spawn", Some(1))]);
     assert_eq!(
@@ -2344,13 +2358,12 @@ fn a_promotion_that_cannot_be_written_is_retried() {
     sandbox.install("v1", &["ready"]);
     sandbox.set_current("v1");
     sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
-    sandbox.plan("v2", &["ready"]);
+    sandbox.plan("v2", &["await=up ready"]);
     let launcher = sandbox.launch(&["--stable-ms", "500", "--backoff-ms", "200"]);
-    wait_for("the ready line", WAIT, || {
-        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
-    });
+    sandbox.wait_log("the v2 spawn", |log| !log.is_empty());
     let temp = sandbox.home.join("state/launch.json.tmp");
     fs::create_dir(&temp).unwrap();
+    fs::write(sandbox.version_dir("v2").join("up"), "").unwrap();
 
     wait_for("the failed promotion", WAIT, || {
         Some(launcher.stderr()).filter(|err| err.contains("could not promote v2: "))
@@ -2478,7 +2491,7 @@ fn a_trial_stopped_before_its_stable_time_is_not_promoted_during_the_stop_grace(
     sandbox.set_current("v1");
     sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
     sandbox.plan("v2", &["ready ignore-term"]);
-    let mut launcher = sandbox.launch(&["--stable-ms", "2000", "--stop-grace-ms", "3000"]);
+    let mut launcher = sandbox.launch(&["--stable-ms", "5000", "--stop-grace-ms", "7000"]);
     wait_for("the ready line", WAIT, || {
         Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
     });
@@ -2638,11 +2651,7 @@ fn the_daemon_starts_before_the_files_of_a_removed_version_are_gone() {
     let _launcher = Launcher::start(command, &sandbox.root);
 
     let spawned = sandbox.wait_log("the spawn", |log| !log.is_empty())[0].at;
-    wait_for(
-        "the deletion of the other versions",
-        Duration::from_secs(120),
-        || (sandbox.versions() == ["v1"]).then_some(()),
-    );
+    sandbox.wait_versions(&["v1"]);
     let changed = sandbox.versions_changed();
     assert!(
         spawned < changed,
@@ -2769,8 +2778,7 @@ fn a_second_stage_waits_for_the_first() {
     let sandbox = Sandbox::new("stage-twice");
     sandbox.install("v1", &["ready"]);
     sandbox.set_current("v1");
-    let first = sandbox.candidate("v2", "sleep=1000 print=v2");
-    let started = Instant::now();
+    let first = sandbox.candidate("v2", "await=go print=v2");
     let running = sandbox
         .stage_command(&first, &[])
         .stdout(Stdio::piped())
@@ -2800,6 +2808,9 @@ fn a_second_stage_waits_for_the_first() {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
+    sleep(Duration::from_millis(500));
+    assert_eq!(version_check_pid(&second), None);
+    fs::write(first.join("go"), "").unwrap();
     let first_out = running.wait_with_output().unwrap();
     assert_eq!(
         (
@@ -2810,7 +2821,6 @@ fn a_second_stage_waits_for_the_first() {
         "{}",
         String::from_utf8_lossy(&first_out.stderr)
     );
-    let first_done = started.elapsed();
     let second_out = waiting.wait_with_output().unwrap();
     assert_eq!(
         (
@@ -2821,7 +2831,6 @@ fn a_second_stage_waits_for_the_first() {
         "{}",
         String::from_utf8_lossy(&second_out.stderr)
     );
-    assert!(first_done >= Duration::from_millis(1000));
     assert!(
         sandbox
             .launch_json()

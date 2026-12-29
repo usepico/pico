@@ -165,6 +165,11 @@ mod fake {
                 Some(("sleep", millis)) => {
                     std::thread::sleep(Duration::from_millis(millis.parse().unwrap()));
                 }
+                Some(("await", name)) => {
+                    while !dir.join(name).exists() {
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                }
                 Some(("exit", code)) => std::process::exit(code.parse().unwrap()),
                 _ => panic!("unknown version step {step}"),
             }

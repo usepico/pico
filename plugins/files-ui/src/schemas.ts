@@ -1,0 +1,46 @@
+import * as Schema from "effect/Schema";
+
+export const readLimit = 20 * 1024 * 1024;
+export const listLimit = 5000;
+
+export const FileDescription = Schema.Union([
+  Schema.Struct({ kind: Schema.tag("directory"), path: Schema.String }),
+  Schema.Struct({
+    kind: Schema.tag("file"),
+    path: Schema.String,
+    size: Schema.Finite,
+    mtime: Schema.Finite,
+    version: Schema.String,
+    content: Schema.Literals(["text", "image", "binary"]),
+  }),
+]);
+export type FileDescription = typeof FileDescription.Type;
+
+export const FileState = Schema.Union([
+  Schema.Struct({ _tag: Schema.tag("Found"), file: FileDescription }),
+  Schema.Struct({ _tag: Schema.tag("Missing") }),
+  Schema.Struct({ _tag: Schema.tag("Unreadable"), reason: Schema.String }),
+]);
+export type FileState = typeof FileState.Type;
+
+export const Entry = Schema.Struct({
+  name: Schema.String,
+  kind: Schema.Literals(["file", "directory"]),
+  size: Schema.Finite,
+  mtime: Schema.Finite,
+});
+export type Entry = typeof Entry.Type;
+
+export const Listing = Schema.Struct({
+  entries: Schema.Array(Entry),
+  truncated: Schema.Boolean,
+});
+export type Listing = typeof Listing.Type;
+
+export const Line = Schema.Struct({ from: Schema.Int, to: Schema.Int });
+export type Line = typeof Line.Type;
+
+export const FileViewProps = Schema.Struct({
+  file: FileDescription,
+  line: Schema.optionalKey(Line),
+});

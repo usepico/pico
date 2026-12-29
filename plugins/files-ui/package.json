@@ -1,0 +1,22 @@
+{
+  "name": "@usepico/files-ui",
+  "private": true,
+  "description": "Shows a file or a folder in the window, in views that other plugins offer.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./testing": "./src/testing/index.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@usepico/images": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*",
+    "happy-dom": "catalog:"
+  }
+}

@@ -384,6 +384,19 @@
         "@usepico/pi-providers": "workspace:*",
       },
     },
+    "plugins/files-ui": {
+      "name": "@usepico/files-ui",
+      "dependencies": {
+        "@usepico/images": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
     "plugins/fold": {
       "name": "@usepico/fold",
       "dependencies": {
@@ -2027,6 +2040,8 @@
     "@usepico/fetch": ["@usepico/fetch@workspace:plugins/fetch"],
 
     "@usepico/files-tools": ["@usepico/files-tools@workspace:plugins/files-tools"],
+
+    "@usepico/files-ui": ["@usepico/files-ui@workspace:plugins/files-ui"],
 
     "@usepico/fold": ["@usepico/fold@workspace:plugins/fold"],
 

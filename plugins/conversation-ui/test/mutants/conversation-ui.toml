@@ -2092,13 +2092,10 @@ replace = '''  margin-top: 2px;'''
 catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "shows the full time inside a 460 px window without a horizontal scrollbar" }
 
 [[mutant]]
-id = 'conversation-ui: the copy icon is drawn with no shape'
-file = 'plugins/conversation-ui/src/ui/icons.ts'
-find = '''  copy: [
-    "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z",
-    "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2",
-  ],'''
-replace = '  copy: [],'
+id = 'conversation-ui: Copy shows the check mark before it is pressed'
+file = 'plugins/conversation-ui/src/ui/footer/copy.ts'
+find = '''outcome._tag === "Copied" ? "check" : "copy"'''
+replace = '''"check"'''
 catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "shows a footer with Copy and the time under each text of a run, with its own time, and none under a reply of tool calls only" }
 
 [[mutant]]

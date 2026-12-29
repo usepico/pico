@@ -3,9 +3,12 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { warningsInto } from "@usepico/kernel/testing";
 import { type UiHook, UiPlugin } from "@usepico/ui/client";
-import { baseBindings, KeysUi } from "./api.ts";
+import { baseBindings, type Binding, KeysUi } from "./api.ts";
+import { writtenKey } from "./keys.ts";
 
 const bindings = KeysUi.hooks.bindings;
+
+const text = (key: Binding["key"]) => (typeof key === "string" ? key : writtenKey(key));
 
 // The bindings the hook gives once the handlers of plugins have run, and each warning.
 const resolve = (
@@ -47,6 +50,8 @@ const base = [
   { key: "Mod+Shift+T", command: "pico/ui/reopen-closed" },
   { key: "Mod+B", command: "pico/ui/toggle-sidebar" },
   { key: "Mod+/", command: "pico/keys-ui/show" },
+  { key: "Ctrl+Tab", command: "pico/ui/next-recent-tab" },
+  { key: "Ctrl+Shift+Tab", command: "pico/ui/previous-recent-tab" },
 ];
 
 describe("pico/keys-ui/bindings", () => {
@@ -94,8 +99,8 @@ describe("pico/keys-ui/bindings", () => {
             ),
           ),
         );
-        expect(value.map(({ key, command }) => `${key} ${command}`)).toStrictEqual([
-          ...base.map(({ key, command }) => `${key} ${command}`),
+        expect(value.map(({ key, command }) => `${text(key)} ${command}`)).toStrictEqual([
+          ...base.map(({ key, command }) => `${text(key)} ${command}`),
           "Mod+Shift+n acme/a/new",
           "Mod+N acme/b/new",
         ]);
@@ -154,11 +159,81 @@ describe("pico/keys-ui/bindings", () => {
       const { value, warnings } = yield* resolve(
         plugin(
           "acme/a",
-          bindings.on("extend", (all) => [...all, { key: "Ctrl+N", command: "acme/a/new" }]),
+          bindings.on("extend", (all) => [...all, { key: "Mod+Enter", command: "acme/a/new" }]),
         ),
       );
       expect(value).toStrictEqual(base);
       expect(warnings).toStrictEqual([expect.stringContaining("acme/a")]);
+    }),
+  );
+
+  it.effect.each([
+    { key: "Tab", why: "Tab needs" },
+    { key: "Shift+Tab", why: "Tab needs" },
+    { key: "Ctrl+Mod+F", why: "write the key for each system" },
+    { key: "Mod+Shift+1", why: "Shift goes with a letter" },
+  ])("skips a handler that binds $key, and says why", ({ key, why }) =>
+    Effect.gen(function* () {
+      const { value, warnings } = yield* resolve(
+        plugin(
+          "acme/a",
+          bindings.on("extend", (all) => [...all, { key, command: "acme/a/new" }]),
+        ),
+      );
+      expect(value).toStrictEqual(base);
+      expect(warnings).toStrictEqual([expect.stringContaining("acme/a")]);
+      expect(warnings[0]).toContain(why);
+    }),
+  );
+
+  it.effect(
+    "skips Mod+Tab as a clash with Ctrl+Tab and names Windows and Linux, where Mod is Control, but not the Mac",
+    () =>
+      Effect.gen(function* () {
+        const { value, warnings } = yield* resolve(
+          plugin(
+            "acme/a",
+            bindings.on("extend", (all) => [...all, { key: "Mod+Tab", command: "acme/a/switch" }]),
+          ),
+        );
+        expect(value).toStrictEqual(base);
+        expect(warnings).toStrictEqual([expect.stringContaining("Windows and Linux")]);
+        expect(warnings[0]).not.toContain("Mac");
+      }),
+  );
+
+  it.effect(
+    "takes Mod+Tab where it is another key than Ctrl+Tab on the one system that differs",
+    () =>
+      Effect.gen(function* () {
+        const { value, warnings } = yield* resolve(
+          plugin(
+            "acme/a",
+            bindings.on("extend", (all) => [
+              ...all,
+              { key: { mac: "Mod+Tab", windows: "F11", linux: "F11" }, command: "acme/a/switch" },
+              { key: { mac: "Ctrl+Mod+F", windows: "F10", linux: "F10" }, command: "acme/a/full" },
+            ]),
+          ),
+        );
+        expect(value.map(({ command }) => command)).toStrictEqual([
+          ...base.map(({ command }) => command),
+          "acme/a/switch",
+          "acme/a/full",
+        ]);
+        expect(warnings).toStrictEqual([]);
+      }),
+  );
+
+  it.effect("names every system when a key clashes on all three", () =>
+    Effect.gen(function* () {
+      const { warnings } = yield* resolve(
+        plugin(
+          "acme/a",
+          bindings.on("extend", (all) => [...all, { key: "ctrl+shift+tab", command: "acme/a/x" }]),
+        ),
+      );
+      expect(warnings).toStrictEqual([expect.stringContaining("on every system")]);
     }),
   );
 });

@@ -231,9 +231,9 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 
 [[mutant]]
 id = 'desktop layout: tab ids start over after a restart'
-file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = '        made = Math.max('
-replace = '        made = 0 * Math.max('
+file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
+find = '      made = Math.max('
+replace = '      made = 0 * Math.max('
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "starts on one Space holding one empty Panel, saves each change, and shows what it saved when it starts again" }
 
 [[mutant]]
@@ -2445,3 +2445,172 @@ file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
 find = 'if (!auto && id !== undefined) host.focusTab(id);'
 replace = 'if (auto && id !== undefined) host.focusTab(id);'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = "puts the focus in the field of the tab the person's choice opened, and in none for a choice that opens no tab" }
+
+[[mutant]]
+id = 'desktop recent tabs: a press goes to the tab in use when it is the only one'
+file = 'plugins/ui/desktop/src/page/layout/recent/walk.ts'
+find = 'if (ids.every((id) => id === used)) return undefined;'
+replace = 'if (ids.length === 0) return undefined;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/recent/walk.test.ts', title = "has nowhere to go with no tab or only the one in use" }
+
+[[mutant]]
+id = 'desktop recent tabs: a step does not wrap'
+file = 'plugins/ui/desktop/src/page/layout/recent/walk.ts'
+find = 'const wrap = (n: number, size: number) => ((n % size) + size) % size;'
+replace = 'const wrap = (n: number, size: number) => Math.min(Math.max(n, 0), size - 1);'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/recent/walk.test.ts', title = "moves in both directions and wraps" }
+
+[[mutant]]
+id = 'desktop recent tabs: going back with no tab in use starts at the most recent tab'
+file = 'plugins/ui/desktop/src/page/layout/recent/walk.ts'
+find = '(by === 1 ? -1 : ids.length)'
+replace = '-1'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/recent/walk.test.ts', title = "starts on the most recent tab, or the oldest one when it goes back, with no tab in use" }
+
+[[mutant]]
+id = 'desktop recent tabs: a closed chosen tab does not pass the choice on'
+file = 'plugins/ui/desktop/src/page/layout/recent/walk.ts'
+find = 'at: ids.indexOf(next)'
+replace = 'at: walk.at'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/recent/walk.test.ts', title = "drops the tabs that are gone and passes the choice on from a chosen one that is" }
+
+[[mutant]]
+id = 'desktop recent tabs: a walk with only the tab in use left goes on'
+file = 'plugins/ui/desktop/src/page/layout/recent/walk.ts'
+find = '''  if (ids.every((id) => id === walk.used)) return undefined;
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/recent/walk.test.ts', title = "ends when no tab other than the one in use is left" }
+
+[[mutant]]
+id = 'desktop recent tabs: a tab never used comes before the used ones'
+file = 'plugins/ui/desktop/src/page/layout/recent/order.ts'
+find = '''    ...order.filter((id) => live.has(id)),
+'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/recent/order.test.ts', title = "has the tab in use first, then the tabs by use, then the tabs never used in window order" }
+
+[[mutant]]
+id = 'desktop recent tabs: the tab in use is not first'
+file = 'plugins/ui/desktop/src/page/layout/recent/order.ts'
+find = '''    ...(used === undefined ? [] : [used]),
+'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/recent/order.test.ts', title = "has the tab in use first, then the tabs by use, then the tabs never used in window order" }
+
+[[mutant]]
+id = 'desktop recent tabs: a saved layout seeds the current Space last'
+file = 'plugins/ui/desktop/src/page/layout/recent/order.ts'
+find = '[...spaces.filter(({ id }) => id === current), ...spaces.filter(({ id }) => id !== current)]'
+replace = '[...spaces.filter(({ id }) => id !== current), ...spaces.filter(({ id }) => id === current)]'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/recent/order.test.ts', title = "is seeded with the shown tab of each Panel, the current Space first and each Panel by recency" }
+
+[[mutant]]
+id = 'desktop recent tabs: a restart forgets the order a saved layout gives'
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = '''    recent.seed();
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/recent/recent.test.ts', title = "is what a saved layout gives after a restart: the shown tab of each Panel, then the rest in Panel order" }
+
+[[mutant]]
+id = 'desktop recent tabs: the list shows at once'
+file = 'plugins/ui/desktop/src/page/layout/recent/switcher.ts'
+find = 'const listShowsAfter = "120 millis";'
+replace = 'const listShowsAfter = "0 millis";'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/recent/recent.test.ts', title = "shows the tabs by most recent use with their Space after 120 ms, and moves, wraps and opens" }
+
+[[mutant]]
+id = 'desktop recent tabs: a held modifier is assumed'
+file = 'plugins/ui/desktop/src/page/layout/recent/switcher.ts'
+find = 'held = modifiersHeld(event);'
+replace = 'held = true;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/recent/recent.test.ts', title = "opens the choice at the release, and shows no list when the release comes first" }
+
+[[mutant]]
+id = 'desktop recent tabs: Escape stays with the page'
+file = 'plugins/ui/desktop/src/page/layout/recent/switcher.ts'
+find = '''      event.stopImmediatePropagation();
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/recent/recent.test.ts', title = "closes on Escape, which nothing else sees, and leaves the tab and the focus as they were" }
+
+[[mutant]]
+id = 'desktop recent tabs: a lost focus does not end the list'
+file = 'plugins/ui/desktop/src/page/layout/recent/switcher.ts'
+find = '''    window.addEventListener("blur", onBlur);
+'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/recent/recent.test.ts', title = "ends when the window loses the focus, with the tab left as it was" }
+
+[[mutant]]
+id = 'desktop recent tabs: a release opens the choice under a dialog'
+file = 'plugins/ui/desktop/src/page/layout/recent/switcher.ts'
+find = '''      if (modalOpen()) cancel();
+      else commit();'''
+replace = '      commit();'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/recent/recent.test.ts', title = "ends at a release while a dialog is open, with the tab left as it was" }
+
+[[mutant]]
+id = 'desktop recent tabs: a closed tab stays in the list'
+file = 'plugins/ui/desktop/src/page/layout/recent/switcher.ts'
+find = 'const next = without(walk, (id) => spaceOfTab(id) !== undefined);'
+replace = 'const next = walk;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/recent/recent.test.ts', title = "drops a tab that closes, passes the choice on when it was the chosen one, and ends when none is left to go to" }
+
+[[mutant]]
+id = 'desktop recent tabs: the list outlives the page scope'
+file = 'plugins/ui/desktop/src/page/layout/recent/switcher.ts'
+find = '''        overlay.remove();
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/recent/recent.test.ts', title = "is removed with the page scope" }
+
+[[mutant]]
+id = 'desktop recent tabs: the choice is not announced'
+file = 'plugins/ui/desktop/src/page/layout/recent/switcher.ts'
+find = 'status.textContent = at === undefined ? "" : `${describe(at).title}, ${describe(at).space}`;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/recent/recent.test.ts', title = "shows the tabs by most recent use with their Space after 120 ms, and moves, wraps and opens" }
+
+[[mutant]]
+id = 'desktop recent tabs: a tab used is not moved to the front'
+file = 'plugins/ui/desktop/src/page/layout/recent/switcher.ts'
+find = 'if (used !== undefined && order[0] !== used) order = touched(order, used);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/recent/recent.test.ts', title = "keeps a tab moved to another Space in the list under its new Space, drops a closed one, and puts a reopened one first" }
+
+[[mutant]]
+id = 'desktop recent tabs: the previous command goes forward'
+file = 'plugins/ui/desktop/src/page/layout/commands.ts'
+find = '"Previous recent tab", () => recent.step(-1)'
+replace = '"Previous recent tab", () => recent.step(1)'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/recent/recent.test.ts', title = "goes back from the first step to the oldest tab" }
+
+[[mutant]]
+id = 'desktop recent tabs: the release before the command is missed'
+file = 'plugins/ui/desktop/src/page/layout/recent/switcher.ts'
+find = '        if (!held) {'
+replace = '        if (false) {'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/recent/recent.test.ts', title = "opens the choice at the release, and shows no list when the release comes first" }
+
+[[mutant]]
+id = 'desktop recent tabs: a hidden list is displayed'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '.pico-recent[hidden] { display: none; }'
+replace = '.pico-recent[hidden] { display: flex; }'
+catcher = { test = 'plugins/ui/desktop/src/recent-tabs.large.test.ts', harness = 'vitest-large', title = "shows the list while Ctrl is held, with Space names, moves with Tab and Shift+Tab, opens at the release, and closes on Escape" }
+
+[[mutant]]
+id = 'desktop recent tabs: the chosen row is not filled'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '.pico-recent-row[aria-selected="true"] { background: var(--accent); color: var(--foreground); }'
+replace = '.pico-recent-row[aria-selected="true"] { color: var(--foreground); }'
+catcher = { test = 'plugins/ui/desktop/src/recent-tabs.large.test.ts', harness = 'vitest-large', title = "shows the list while Ctrl is held, with Space names, moves with Tab and Shift+Tab, opens at the release, and closes on Escape" }
+
+[[mutant]]
+id = 'desktop recent tabs: the list is wider than 440 px'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = 'width: 440px; max-width'
+replace = 'width: 640px; max-width'
+catcher = { test = 'plugins/ui/desktop/src/recent-tabs.large.test.ts', harness = 'vitest-large', title = "shows the list while Ctrl is held, with Space names, moves with Tab and Shift+Tab, opens at the release, and closes on Escape" }

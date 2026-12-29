@@ -6,6 +6,7 @@ import type { TabRoots } from "@usepico/ui-page/roots";
 import { ShellCommands } from "@usepico/ui-page/front-end";
 import { bridge } from "../../bridge.ts";
 import type { makeReopen } from "./closed/reopen.ts";
+import type { makeRecent } from "./recent/switcher.ts";
 import { focusShown } from "./focus.ts";
 import type { makeContextMenus } from "./menus.ts";
 import {
@@ -36,13 +37,14 @@ const command = (id: string, label: string, act: () => void): UiPlugin.Ready => 
 });
 
 // The commands that close, open, show and reopen tabs of the Panel in use, the most recently focused
-// one of the current Space, and that close the window.
+// one of the current Space, that switch between recently used tabs, and that close the window.
 const makeLayoutCommands = ({
   spaces,
   current,
   closeSpace,
   menus,
   reopening,
+  recent,
   roots,
   run,
 }: {
@@ -51,6 +53,7 @@ const makeLayoutCommands = ({
   readonly closeSpace: (id: string) => void;
   readonly menus: ReturnType<typeof makeContextMenus>;
   readonly reopening: Effect.Success<ReturnType<typeof makeReopen>>;
+  readonly recent: Pick<Effect.Success<ReturnType<typeof makeRecent>>, "step">;
   readonly roots: TabRoots;
   readonly run: (effect: Effect.Effect<unknown>) => unknown;
 }): ReadonlyArray<UiPlugin.Ready> => {
@@ -123,6 +126,8 @@ const makeLayoutCommands = ({
       if (use !== undefined) addButtonOf(use.group)?.click();
     }),
     ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(goTo),
+    command("pico/ui/next-recent-tab", "Next recent tab", () => recent.step(1)),
+    command("pico/ui/previous-recent-tab", "Previous recent tab", () => recent.step(-1)),
     command(reopenCommand, "Reopen closed", () => reopening.reopenNewest(focusTab)),
   ];
 };

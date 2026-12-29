@@ -190,7 +190,17 @@ const styles = (id: string) => `
   .pico-notice-button { flex: none; min-height: 32px; padding: 6px 12px; border: 0; border-radius: var(--radius); background: none; color: inherit; font: inherit; font-weight: 500; cursor: pointer; }
   .pico-notice-button:hover { background: var(--pico-hover); }
   .pico-notice-button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-  @media (prefers-reduced-motion: reduce) { :is(.pico-bar, .pico-sidebar-head, .pico-menu, .pico-notice, .pico-preset, .pico-outline-panel, .pico-docks .dv-tabs-and-actions-container, .pico-docks .dv-sash), :is(.pico-bar, .pico-sidebar-head, .pico-menu, .pico-docks .dv-tabs-and-actions-container) * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
+  .pico-recent { position: fixed; inset: 0; z-index: 30; display: flex; justify-content: center; align-items: flex-start; padding-top: 16vh; pointer-events: none; }
+  .pico-recent[hidden] { display: none; }
+  .pico-recent-card { box-sizing: border-box; display: flex; flex-direction: column; width: 440px; max-width: calc(100vw - 48px); max-height: calc(84vh - 24px); padding: 5px; background: var(--popover); color: var(--popover-foreground); border-radius: var(--pico-panel-radius); box-shadow: 0 0 0 1px light-dark(rgb(20 20 40 / 0.08), transparent), inset 0 0 0 1px light-dark(transparent, rgb(255 255 255 / 0.08)), 0 12px 36px -8px light-dark(rgb(20 20 40 / 0.24), transparent), 0 18px 48px -10px light-dark(transparent, rgb(0 0 0 / 0.75)); animation: pico-pop 0.16s var(--pico-ease); }
+  .pico-recent-title { flex: none; margin: 0; padding: 6px 9px 4px; font-size: 12px; color: var(--muted-foreground); }
+  .pico-recent-rows { min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+  .pico-recent-row { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; padding: 6px 9px; line-height: 20px; border-radius: var(--radius); color: var(--muted-foreground); }
+  .pico-recent-row[aria-selected="true"] { background: var(--accent); color: var(--foreground); }
+  .pico-recent-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pico-recent-space { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--muted-foreground); }
+  .pico-visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  @media (prefers-reduced-motion: reduce) { :is(.pico-bar, .pico-sidebar-head, .pico-menu, .pico-notice, .pico-recent-card, .pico-preset, .pico-outline-panel, .pico-docks .dv-tabs-and-actions-container, .pico-docks .dv-sash), :is(.pico-bar, .pico-sidebar-head, .pico-menu, .pico-docks .dv-tabs-and-actions-container) * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
 `;
 
 const here = import.meta.dirname;

@@ -11,11 +11,12 @@ import { makeMenu } from "@usepico/ui-page/menu";
 import { makeTabRoots } from "@usepico/ui-page/roots";
 import type { Tab } from "@usepico/ui-page/tab";
 import { makeTabTitles } from "@usepico/ui-page/titles";
-import { LayoutStore, type Saved } from "../service/layout-store.ts";
+import { LayoutStore, makeIds, type Saved } from "../service/layout-store.ts";
 import { makeBarSlot } from "./bar.ts";
 import { followDrafts } from "./follow.ts";
 import { makeMarks } from "./marks.ts";
 import { makeOpening } from "./opening.ts";
+import { makeRecent } from "./recent/switcher.ts";
 import { followPluginLists } from "./plugin-lists.ts";
 import { serveMenus } from "./menus.ts";
 import { makeNotice } from "./closed/notice.ts";
@@ -56,12 +57,7 @@ export const showLayout = (
     let spaces: Array<Space> = [];
     let current = "";
     let loading = true;
-    // Ids are never reused, so a closed tab's content cannot come back under a new tab.
-    let made = 0;
-    const newId = (kind: "space" | "tab") => {
-      made += 1;
-      return `${kind}-${made}`;
-    };
+    const ids = makeIds();
 
     const strip = element("nav", "pico-spaces");
     strip.setAttribute("aria-label", "Spaces");
@@ -86,6 +82,7 @@ export const showLayout = (
     const save = () => {
       marks.paintAll();
       if (loading) return;
+      recent.observe();
       tellTabs(shown, tabsOf(spaces, current, sidebars.chosen()));
       presets.refresh();
       if (presets.holdsSave()) return;
@@ -100,7 +97,7 @@ export const showLayout = (
       spaces: () => spaces,
       current: currentSpace,
       menu,
-      newId: () => newId("tab"),
+      newId: () => ids.next("tab"),
       changed: save,
     });
     bar.append(sidebars.button, strip, status, barSlot.end);
@@ -141,7 +138,7 @@ export const showLayout = (
     });
 
     const addSpace = (title: string, saved?: SavedSpace, at = spaces.length) => {
-      const id = saved?.id ?? newId("space");
+      const id = saved?.id ?? ids.next("space");
       const space = makeSpace({
         watermark: presets.watermark,
         id,
@@ -176,7 +173,7 @@ export const showLayout = (
       space.blank = false;
       presets.drop(space);
       const panel = space.api.addPanel({
-        id: moved?.id ?? newId("tab"),
+        id: moved?.id ?? ids.next("tab"),
         component: tabComponent,
         title: moved?.title ?? "",
         params: tab,
@@ -254,16 +251,8 @@ export const showLayout = (
 
     const restore = (saved: Saved) =>
       Effect.try(() => {
-        made = Math.max(
-          0,
-          ...saved.spaces
-            .flatMap(({ id, dock }) => [id, ...Object.keys(dock.panels)])
-            .map((id) => Number(/-(\d+)$/u.exec(id)?.[1] ?? 0)),
-        );
-        for (const { title, ...dock } of saved.spaces) {
-          const space = addSpace(title, dock);
-          showTitles(space);
-        }
+        ids.after(saved);
+        for (const { title, ...dock } of saved.spaces) showTitles(addSpace(title, dock));
         current = saved.current;
       });
 
@@ -280,6 +269,15 @@ export const showLayout = (
       presets.begin();
     };
 
+    const recent = yield* makeRecent({
+      container,
+      spaces: () => spaces,
+      current: currentSpace,
+      spaceOfTab,
+      switchTo: (space) => switchTo(space),
+      focus: (id) => focusTab(id, true),
+    });
+
     const stored = yield* store.load;
     if (Option.isNone(stored)) fresh();
     else
@@ -291,6 +289,7 @@ export const showLayout = (
           ),
         ),
       );
+    recent.seed();
     loading = false;
     showSpaces();
     save();
@@ -316,6 +315,7 @@ export const showLayout = (
       renaming,
       moveTab,
       closeSpace,
+      recent,
       sidebars: sidebars.commands,
       roots,
       run,

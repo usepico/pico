@@ -34,6 +34,7 @@ import {
   press,
   release,
   startedOf,
+  writtenHere,
 } from "../test/keys-home.ts";
 import { newPage } from "../test/new-session.ts";
 import { FirstParty } from "../test/pico.ts";
@@ -118,17 +119,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               "Reopen closedCtrl+Shift+T",
               "Toggle sidebarCtrl+B",
               "Keyboard shortcutsCtrl+/",
+              "Next recent tabCtrl+Tab",
+              "Previous recent tabCtrl+Shift+Tab",
               "Focus message fieldCtrl+L",
             ],
             ["Automations sidebar showing now", "Start automationCtrl+N"],
             ["Sessions sidebar", "New sessionCtrl+N"],
-          ].map((group) =>
-            group.map((row) =>
-              process.platform === "darwin"
-                ? row.replace(/Ctrl\+Shift\+(.)/u, "⇧⌘$1").replace("Ctrl+", "⌘")
-                : row,
-            ),
-          ),
+          ].map((group) => group.map((row) => writtenHere(row))),
         );
         yield* press(window, "Escape");
         yield* settled(

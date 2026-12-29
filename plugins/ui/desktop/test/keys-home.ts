@@ -170,3 +170,14 @@ export const message = ({ page }: Window) => page.getByRole("textbox", { name: "
 
 export const tabHeader = (window: Window, title: string) =>
   panelIn(window, 0).getByRole("tab", { name: title, exact: true });
+
+// A row of the shortcut list written with Ctrl as another system writes it: a Mac has Command for Mod
+// and ⌃⇥ for Ctrl+Tab.
+export const writtenHere = (row: string) =>
+  process.platform === "darwin"
+    ? row
+        .replace("Ctrl+Shift+Tab", "⌃⇧⇥")
+        .replace("Ctrl+Tab", "⌃⇥")
+        .replace(/Ctrl\+Shift\+(.)/u, "⇧⌘$1")
+        .replace("Ctrl+", "⌘")
+    : row;

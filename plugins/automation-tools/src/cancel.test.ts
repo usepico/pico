@@ -42,7 +42,7 @@ const waiting = {
 };
 
 const cancelled = (id: string, automation: string) =>
-  `job ${id} cancelled: pico/automation-tools "${automation}"\nThe execution was interrupted.`;
+  `"${automation}" cancelled (pico/automation-tools, job ${id})\nThe execution was interrupted.`;
 
 describe("a cancel of the job of an execution", () => {
   it.effect(

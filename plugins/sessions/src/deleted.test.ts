@@ -29,13 +29,13 @@ import {
 } from "../test/sessions.ts";
 
 const deletedReport = (job: string, child: SessionId) =>
-  `job ${job} cancelled: pico/sessions "${child}"\nSession ${child} was deleted, and its runs since its last report were deleted with it.`;
+  `"${child}" cancelled (pico/sessions, job ${job})\nSession ${child} was deleted, and its runs since its last report were deleted with it.`;
 
 const archivedReport = (job: string, child: SessionId) =>
-  `job ${job} cancelled: pico/sessions "${child}"\nSession ${child} was archived before your message reached it, so it did not get the message. Send the message again to unarchive the session and run it.`;
+  `"${child}" cancelled (pico/sessions, job ${job})\nSession ${child} was archived before your message reached it, so it did not get the message. Send the message again to unarchive the session and run it.`;
 
 const deletingReport = (job: string, child: SessionId) =>
-  `job ${job} cancelled: pico/sessions "${child}"\nSession ${child} was deleted or is being deleted, so it did not get your message.`;
+  `"${child}" cancelled (pico/sessions, job ${job})\nSession ${child} was deleted or is being deleted, so it did not get your message.`;
 
 const hasReport = (entries: ReadonlyArray<Entry>) => inputsFrom(entries, "pico/jobs").length > 0;
 

@@ -8,8 +8,13 @@ const span = (millis: number) => {
 
 const work = (job: Job) => `${job.owner} "${job.title}"`;
 
+const firstLine = (title: string) => {
+  const [first = "", ...rest] = title.trimStart().split("\n");
+  return rest.some((line) => line.trim() !== "") ? `${first.trimEnd()}…` : first.trimEnd();
+};
+
 export const noticeText = (job: Job, report: string) =>
-  `job ${job.id} ${job.state}: ${work(job)}\n${report}`;
+  `"${firstLine(job.title)}" ${job.state} (${job.owner}, job ${job.id})\n${report}`;
 
 const jobLine = (job: Job, now: number) =>
   [

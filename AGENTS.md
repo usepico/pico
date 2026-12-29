@@ -133,9 +133,10 @@ bun run install:home --home /tmp/pico-dev    # builds pico and pico-launcher, an
 
 ## Tests
 
-GitHub Actions runs the tests. On a PR, the `tests` job runs the test files that import what the PR
-changes, or every fast test file when it changes `bun.lock`, a `package.json`, a tsconfig, a patch or
-a vitest config. The `slow-tests` job runs only the slow test files the PR adds or edits. Each push to
+GitHub Actions runs the tests. On a PR, the `test-shards` jobs split the test files that import what
+the PR changes, or every fast test file when it changes `bun.lock`, a `package.json`, a tsconfig, a
+patch or a vitest config, into three shards, and the `tests` job passes only when every shard
+succeeded. The `slow-tests` job runs only the slow test files the PR adds or edits. Each push to
 `main` runs the format, lint and type checks and every fast test, and opens an issue labeled
 `main-failure` when one fails; it blocks no PR. The daily run runs every test and every mutant, and
 opens an issue labeled `daily-failure` when one fails.

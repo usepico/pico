@@ -46,7 +46,7 @@ describe("automation_start", () => {
             yield* noticed();
             yield* settled(dir);
             expect(yield* notices()).toEqual([
-              `job ${id} done: pico/automation-tools "${check}"\nresult: {\n  "repo": "pico",\n  "tests": "green"\n}`,
+              `"${check}" done (pico/automation-tools, job ${id})\nresult: {\n  "repo": "pico",\n  "tests": "green"\n}`,
             ]);
             expect(yield* jobStates()).toEqual([{ id, title: check, state: "done" }]);
           }),
@@ -69,7 +69,7 @@ describe("automation_start", () => {
           yield* settled(dir);
           const id = idIn(text);
           expect(yield* notices()).toEqual([
-            `job ${id} failed: pico/automation-tools "${check}"\nerror: {\n  "test": "login",\n  "code": 7\n}`,
+            `"${check}" failed (pico/automation-tools, job ${id})\nerror: {\n  "test": "login",\n  "code": 7\n}`,
           ]);
           expect(yield* jobStates()).toEqual([{ id, title: check, state: "failed" }]);
         }),

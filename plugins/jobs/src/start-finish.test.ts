@@ -102,13 +102,48 @@ describe("start and finish", () => {
         expect(seen.finished).toStrictEqual({ _tag: "Finished" });
         expect(seen.late).toStrictEqual({ _tag: "AlreadyEnded", state: "done" });
         expect(seen.unknown).toStrictEqual({ _tag: "NotFound" });
-        const report = `job ${J1} done: acme/worker "bun test"\n12 passed`;
+        const report = `"bun test" done (acme/worker, job ${J1})\n12 passed`;
         expect(
           seen.entries
             .filter(({ kind }) => kind === "input")
             .map(({ key, data }) => ({ key, data })),
         ).toStrictEqual([{ key: J1, data: { from: "pico/jobs", text: report, notice: true } }]);
         expect(seen.request.input.messages).toStrictEqual([notice(report)]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "the notice of a job with a title of several lines names the job by the title's first non-blank line, and one with a one-line title by all of it",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* create(S1);
+            yield* begin({ id: J1, session: S1, title: "\n  bun run build &&\nbun test\n" });
+            yield* begin({ id: J2, session: S1, title: "bun run build\n\n  \n" });
+            yield* begin({
+              id: J3,
+              session: S1,
+              title: "bun run build && bun test --very-long-flag",
+            });
+            yield* end({ id: J1, state: "failed", report: "exit 1" });
+            yield* end({ id: J2, state: "cancelled", report: "stopped" });
+            yield* end({ id: J3, state: "done", report: "ok" });
+            const entries = yield* until(S1, (all) =>
+              [J1, J2, J3].every((id) => inputsKeyed(id)(all).length > 0),
+            );
+            return entries
+              .filter(({ kind }) => kind === "input")
+              .map(({ data }) => (data as { text: string }).text);
+          }),
+        );
+        expect(seen).toStrictEqual([
+          `"bun run build &&…" failed (acme/worker, job ${J1})\nexit 1`,
+          `"bun run build" cancelled (acme/worker, job ${J2})\nstopped`,
+          `"bun run build && bun test --very-long-flag" done (acme/worker, job ${J3})\nok`,
+        ]);
       }).pipe(Effect.scoped),
   );
 });

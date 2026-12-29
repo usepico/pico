@@ -201,7 +201,7 @@ describe("pico/shell in a release under pico start, restart and stop", () => {
           yield* lifecycle("stop");
 
           const report = (name: Name, state: string, body: string) =>
-            `job ${dirs[name].id} ${state}: pico/shell "${commands[name]}"\n${body}\n[output: ${dirs[name].path}/out]`;
+            `"${commands[name]}" ${state} (pico/shell, job ${dirs[name].id})\n${body}\n[output: ${dirs[name].path}/out]`;
           expect(running.map(({ output }) => output._tag)).toStrictEqual(["Running", "Running"]);
           expect(exits).toStrictEqual({ second: "exited 0\n", third: "exited 0\n" });
           expect({ afterRestart, afterStop }).toStrictEqual({

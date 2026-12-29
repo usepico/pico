@@ -82,21 +82,21 @@ id = 'markdown-ui: the parse cache has no limit on the size of what it keeps'
 file = 'plugins/markdown-ui/src/memo.ts'
 find = ' && characters <= limits.characters'
 replace = ''
-catcher = { test = 'plugins/markdown-ui/src/memo.test.ts', title = 'keeps entries until their keys together pass the character limit, then drops the oldest' }
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'keeps the newest text however long, and drops an older one once the texts kept pass 2 million characters' }
 
 [[mutant]]
 id = 'markdown-ui: the parse cache drops the newest text when it alone is over the size limit'
 file = 'plugins/markdown-ui/src/memo.ts'
 find = 'known.size <= 1 || '
 replace = ''
-catcher = { test = 'plugins/markdown-ui/src/memo.test.ts', title = 'keeps the newest entry when its key alone passes the limit, until another entry comes' }
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'keeps the newest text however long, and drops an older one once the texts kept pass 2 million characters' }
 
 [[mutant]]
 id = 'markdown-ui: a dropped text still counts toward the size limit'
 file = 'plugins/markdown-ui/src/memo.ts'
 find = '      characters -= oldest.length;'
 replace = ''
-catcher = { test = 'plugins/markdown-ui/src/memo.test.ts', title = 'gives back the length of a key it dropped' }
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'stops counting a text toward the 2 million characters once it is dropped' }
 
 [[mutant]]
 id = 'markdown-ui: reading a kept text again adds its length to the size limit'
@@ -106,7 +106,14 @@ find = '''      known.set(key, value);
 replace = '''      known.set(key, value);
       characters += key.length;
       return value;'''
-catcher = { test = 'plugins/markdown-ui/src/memo.test.ts', title = 'counts a key once however often it is read' }
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'counts a text once toward the 2 million characters however often it is read' }
+
+[[mutant]]
+id = 'markdown-ui: the highlight cache keeps ten times more code than it should'
+file = 'plugins/markdown-ui/src/ui/code.ts'
+find = 'characters: 1_000_000'
+replace = 'characters: 10_000_000'
+catcher = { test = 'plugins/markdown-ui/src/highlight-cache.test.ts', title = "highlights a fence again once the fences shown after it pass 1 million characters" }
 
 [[mutant]]
 id = 'markdown-ui: the parse cache keeps ten times more text than it should'

@@ -1,0 +1,50 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "@effect/vitest";
+import { vi } from "vitest";
+import * as Effect from "effect/Effect";
+import { settled, showChanging } from "@usepico/markdown-ui/testing";
+
+const highlighted = vi.hoisted(() => ({ texts: [] as Array<string> }));
+
+vi.mock("@pierre/highlights", () => ({
+  isSupportedLanguage: () => true,
+  codeToTokens: (text: string) => {
+    highlighted.texts.push(text);
+    return { tokens: [] };
+  },
+}));
+
+const fence = (mark: string, size: number) => `\`\`\`ts\n${mark}${"x".repeat(size)}\n\`\`\``;
+
+const timesHighlighted = (mark: string) =>
+  highlighted.texts.filter((text) => text.startsWith(mark)).length;
+
+const showEach = (...fences: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const { element, change } = yield* showChanging(fences[0] as string);
+    for (const each of fences) {
+      change(each);
+      const mark = each.slice(6, 7);
+      yield* settled(
+        () => element.querySelector("pre code")?.textContent?.startsWith(mark) === true,
+      );
+    }
+  });
+
+describe("the highlight cache", () => {
+  it.effect(
+    "highlights a fence again once the fences shown after it pass 1 million characters",
+    () =>
+      Effect.gen(function* () {
+        yield* showEach(fence("a", 600_000), fence("b", 600_000), fence("a", 600_000));
+        expect(timesHighlighted("a")).toBe(2);
+      }),
+  );
+
+  it.effect("highlights a small fence once however many others come between", () =>
+    Effect.gen(function* () {
+      yield* showEach(fence("c", 10), fence("d", 10), fence("c", 10));
+      expect(timesHighlighted("c")).toBe(1);
+    }),
+  );
+});

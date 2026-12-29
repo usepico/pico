@@ -145,9 +145,10 @@ it.live(
         yield* exact.next(1, "5 seconds", ({ truncated }) => truncated);
         yield* filesIn(`${dir}/over`, 5001);
         const over = yield* listed(`${dir}/over`);
-        yield* over.next(0, "5 seconds", () => true);
-        yield* Effect.promise(() => unlink(`${dir}/over/f0`));
-        yield* Effect.promise(() => unlink(`${dir}/over/f1`));
+        const listedOver = yield* over.next(0, "5 seconds", () => true);
+        const [gone, alsoGone] = listedOver.entries.map(({ name }) => name);
+        yield* Effect.promise(() => unlink(`${dir}/over/${gone}`));
+        yield* Effect.promise(() => unlink(`${dir}/over/${alsoGone}`));
         yield* over.next(
           1,
           "5 seconds",

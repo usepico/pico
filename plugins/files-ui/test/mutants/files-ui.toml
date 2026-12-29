@@ -580,7 +580,7 @@ catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "lists fold
 [[mutant]]
 id = 'files-ui: a watcher stays on the folder it was opened on after another takes its place'
 file = 'plugins/files-ui/src/targets.ts'
-find = 'if (held?.identity === identity) {'
+find = 'if (held !== undefined && held.identity === identity) {'
 replace = 'if (held !== undefined) {'
 catcher = { test = 'plugins/files-ui/src/list.large.test.ts', harness = 'vitest-large', title = "goes on listing when its folder is deleted, empty, and when it is created again or replaced by another" }
 

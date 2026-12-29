@@ -6,7 +6,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { filesUi } from "@usepico/files-ui/testing";
 import type { Element as DomElement, HTMLElement } from "happy-dom";
-import { click, entry, nth, disk, dom, found, folder, settled, show } from "../test/page.ts";
+import { click, entry, nth, press, disk, dom, found, folder, settled, show } from "../test/page.ts";
 
 const lines = (element: DomElement) =>
   [...element.querySelectorAll("pre")].map((each) => each.textContent);
@@ -83,11 +83,17 @@ describe("FilePage", () => {
         const items = [...element.querySelectorAll("ul[aria-label='Folders above'] button")];
         expect(items.map((each) => each.textContent)[0]).toBe("/");
         expect(items.map((each) => each.textContent).at(-1)).toMatch(/^\/Users\/ann/u);
-        click(items.at(-1));
+        press(element.querySelector("ul[aria-label='Folders above']"), "Escape");
+        yield* settled(() => element.querySelector("ul[aria-label='Folders above']") === null);
+        click(more);
+        yield* settled(() => element.querySelector("ul[aria-label='Folders above']") !== null);
+        const last = [...element.querySelectorAll("ul[aria-label='Folders above'] button")].at(-1);
+        click(last);
         yield* settled(() => opened.length === 1);
+        yield* settled(() => element.querySelector("ul[aria-label='Folders above']") === null);
         expect(opened[0]).toMatchObject({
           feature: "pico/files-ui/file-page",
-          props: { path: items.at(-1)?.getAttribute("title") },
+          props: { path: last?.getAttribute("title") },
           where: "replace",
         });
       }),

@@ -78,7 +78,7 @@ class Watches {
     for (const [dir, interest] of wanted) {
       const identity = await identityOf(dir);
       const held = this.#open.get(dir);
-      if (held?.identity === identity) {
+      if (held !== undefined && held.identity === identity) {
         held.interest = interest;
         continue;
       }

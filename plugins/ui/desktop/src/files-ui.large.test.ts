@@ -97,7 +97,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "pico/files-ui",
         ]);
         yield* promise(() => switcher.getByRole("radio", { name: "pico/files-ui" }).click());
-        yield* promise(() => page.getByRole("region", { name: "x.csv" }).waitFor());
+        yield* promise(() =>
+          page.locator('[role=region][aria-label="x.csv"][tabindex="0"]').waitFor(),
+        );
         expect(yield* promise(() => table.count())).toBe(0);
         yield* promise(() => switcher.getByRole("radio", { name: "me/files-demo" }).click());
 

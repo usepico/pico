@@ -89,7 +89,8 @@ export const PageView = Html.component({
         return focus ? next.run(HtmlCommand.focus(Choice.at(type), () => Component.noop)) : next;
       },
       Saw: ($, { seen }) => $.evolve({ last: () => ({ path: $.props.path, seen }) }),
-      Opened: ($, { path, where }) => $.run(Layout.open(FilePage, { path }, { where })),
+      Opened: ($, { path, where }) =>
+        $.evolve({ menu: () => false }).run(Layout.open(FilePage, { path }, { where })),
     },
     view: (h, model) => {
       const { path, line } = h.props;
@@ -193,11 +194,6 @@ export const PageView = Html.component({
                     h.li
                       .key("more")
                       .class(styles.step)
-                      .on("focusout", (out) =>
-                        model.menu && !out.currentTarget.contains(out.relatedTarget as Node | null)
-                          ? Message.Menu({ open: false })
-                          : undefined,
-                      )
                       .children(
                         h.button
                           .ref(More)

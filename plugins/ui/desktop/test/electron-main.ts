@@ -1,5 +1,8 @@
 import { app, dialog, Menu, MenuItem, shell } from "electron";
 import * as Schema from "effect/Schema";
+import { watchOwner } from "./owner.ts";
+
+watchOwner();
 
 const harness = {
   opened: new Array<string>(),

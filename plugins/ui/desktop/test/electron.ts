@@ -12,6 +12,7 @@ import electronPath from "electron";
 import { _electron, type ElectronApplication, type Page } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { build } from "@usepico/ui-desktop/build";
+import { ownedBy } from "./owner.ts";
 
 // Outside Electron, the electron package's main export is the path of its binary.
 const binary: unknown = electronPath;
@@ -71,7 +72,7 @@ export const openApp = (
         return _electron.launch({
           executablePath: binary,
           args: [`${dir}/${testApp}`, `--user-data-dir=${userData}`, "--background", ...args],
-          env,
+          env: { ...env, ...ownedBy(process.pid) },
         });
       }),
       (app) => Effect.promise(() => app.close()),

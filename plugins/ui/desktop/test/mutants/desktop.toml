@@ -2650,3 +2650,10 @@ file = 'plugins/ui/desktop/src/page/layout/open.ts'
 find = 'if (open.some((tab) => tab.id === caller)) return caller;'
 replace = 'if (caller !== null) return caller;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "takes the open tab a command names as the caller of its request, unless the request has a caller that is an open tab" }
+
+[[mutant]]
+id = 'desktop test: an Electron outlives the test process that opened it'
+file = 'plugins/ui/desktop/test/owner.ts'
+find = 'process.ppid !== owner'
+replace = 'process.ppid === -1'
+catcher = { test = 'plugins/ui/desktop/src/electron-owner.large.test.ts', harness = 'vitest-large', title = 'is gone within 5 s of the test process being killed, also while its main thread is stuck' }

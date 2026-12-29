@@ -94,7 +94,7 @@ pub fn forward_stops(events: Sender<Event>) -> io::Result<()> {
 // on any thread that does not block the signal, and the main thread must run on_stop before its
 // next user code, or it can see the daemon's exit while STOP_REQUESTED is still false. The mask is
 // set in the parent because a mask set inside the new thread leaves a window at its start.
-pub fn spawn(f: impl FnOnce() + Send + 'static) {
+pub fn spawn(f: impl FnOnce() + Send + 'static) -> std::thread::JoinHandle<()> {
     #[cfg(unix)]
     // SAFETY: the sets are plain data that the libc calls fill in, and pthread_sigmask only
     // changes the calling thread's mask.
@@ -105,8 +105,9 @@ pub fn spawn(f: impl FnOnce() + Send + 'static) {
         libc::sigaddset(&mut stops, libc::SIGTERM);
         libc::sigaddset(&mut stops, libc::SIGINT);
         libc::pthread_sigmask(libc::SIG_BLOCK, &stops, &mut before);
-        std::thread::spawn(f);
+        let handle = std::thread::spawn(f);
         libc::pthread_sigmask(libc::SIG_SETMASK, &before, std::ptr::null_mut());
+        handle
     }
     #[cfg(not(unix))]
     std::thread::spawn(f);

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { claimPaths, pathOf } from "./ui/links.ts";
+import filesUi from "@usepico/files-ui/ui";
+
+const claimPaths = filesUi.hooks.find(({ hook }) => hook === "pico/ui/links") as {
+  readonly stage: string;
+  readonly run: (link: unknown) => { readonly target: { readonly props: unknown } | null };
+};
+
+const pathOf = (href: string, base: string | null) =>
+  claimPaths.run({ href, base, target: null }).target?.props;
 
 const base = "/tmp/w";
 
@@ -50,7 +58,7 @@ describe("the path a link names", () => {
 
 describe("the handler of the links hook", () => {
   it("claims a path for the file page in the final stage, and leaves a link another plugin claimed with that plugin", () => {
-    expect(claimPaths).toMatchObject({ hook: "pico/ui/links", stage: "final" });
+    expect(claimPaths.stage).toBe("final");
     expect(claimPaths.run({ href: "src/app.ts:12", base, target: null })).toStrictEqual({
       href: "src/app.ts:12",
       base,

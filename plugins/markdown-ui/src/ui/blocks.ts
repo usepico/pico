@@ -8,14 +8,7 @@ import type * as View from "effect/ui/View";
 import * as Html from "effect/ui/html/Html";
 import { Image } from "@usepico/images-ui/api";
 import { isMod, Layout, Links, UiPlugin } from "@usepico/ui/client";
-import {
-  type Block,
-  BlockData,
-  type BlockName,
-  BlockView,
-  blockTypes,
-  Inline,
-} from "../api.ts";
+import { type Block, BlockData, type BlockName, BlockView, blockTypes, Inline } from "../api.ts";
 import { codeElement } from "./code.ts";
 import { LevelView } from "./level.ts";
 import { readsBase } from "./link-base.ts";
@@ -48,7 +41,11 @@ interface Place {
 const Target = Schema.Struct({ feature: Schema.String, props: Schema.Json });
 
 const Opening = UiSchema.TaggedEnum({
-  Claimed: { href: Schema.String, base: Schema.NullOr(Schema.String), target: Schema.NullOr(Target) },
+  Claimed: {
+    href: Schema.String,
+    base: Schema.NullOr(Schema.String),
+    target: Schema.NullOr(Target),
+  },
   Opened: { target: Target, where: Schema.Literals(["reuse", "beside"]) },
 });
 
@@ -175,7 +172,9 @@ const views: {
   ) => View.Content<never, Needs>;
 } = {
   paragraph: (h, { children }, base) =>
-    h.p.class(styles.paragraph).children(...inlines(h, children, { key: "image", inLink: false, base })),
+    h.p
+      .class(styles.paragraph)
+      .children(...inlines(h, children, { key: "image", inLink: false, base })),
   heading: (h, { level, children }, base) =>
     h[`h${level}`]
       .class(styles.heading)

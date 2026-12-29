@@ -94,7 +94,10 @@ const notesUi = UiPlugin.define(UiPlugin.api("acme/notes-ui", {}), {
       link.target === null && !link.href.startsWith("tel:")
         ? {
             ...link,
-            target: { feature: "acme/notes-ui/note-page", props: { href: link.href, base: link.base } },
+            target: {
+              feature: "acme/notes-ui/note-page",
+              props: { href: link.href, base: link.base },
+            },
           }
         : link,
     ),
@@ -379,12 +382,9 @@ describe("Markdown", () => {
         Effect.gen(function* () {
           const element = yield* show(
             {
-              text: [
-                "- [l](l.md)",
-                "> [q](q.md)",
-                "| h |\n|-|\n| [t](t.md) |",
-                "![i](i.png)",
-              ].join("\n\n"),
+              text: ["- [l](l.md)", "> [q](q.md)", "| h |\n|-|\n| [t](t.md) |", "![i](i.png)"].join(
+                "\n\n",
+              ),
               images: [imageAt("i.png", "a")],
               base: "/tmp/w",
             },
@@ -408,31 +408,35 @@ describe("Markdown", () => {
       }),
     );
 
-    it.effect("opens a click in place, a click or Enter with Control beside, on a platform where Control is Mod", () =>
-      Effect.gen(function* () {
-        yield* onPlatform("Win32");
-        const { fire, opened } = yield* shownLink;
-        yield* fire(mouse({ ctrlKey: true }), 1);
-        yield* fire(key("Enter"), 2);
-        yield* fire(key("Enter", { ctrlKey: true }), 3);
-        expect(opened.map(({ where }) => where)).toStrictEqual(["beside", "reuse", "beside"]);
-      }),
+    it.effect(
+      "opens a click in place, a click or Enter with Control beside, on a platform where Control is Mod",
+      () =>
+        Effect.gen(function* () {
+          yield* onPlatform("Win32");
+          const { fire, opened } = yield* shownLink;
+          yield* fire(mouse({ ctrlKey: true }), 1);
+          yield* fire(key("Enter"), 2);
+          yield* fire(key("Enter", { ctrlKey: true }), 3);
+          expect(opened.map(({ where }) => where)).toStrictEqual(["beside", "reuse", "beside"]);
+        }),
     );
 
-    it.effect("opens a click with Command beside on a Mac, and opens nothing for Control+click or a key other than Enter", () =>
-      Effect.gen(function* () {
-        yield* onPlatform("MacIntel");
-        const { fire, opened } = yield* shownLink;
-        yield* fire(mouse({ metaKey: true }), 1);
-        yield* fire(mouse({ ctrlKey: true }), 1);
-        yield* fire(mouse({ ctrlKey: true, metaKey: true }), 1);
-        yield* fire(mouse({ button: 2 }), 1);
-        yield* fire(mouse({ button: 1 }), 1);
-        yield* fire(key("a"), 1);
-        yield* fire(key("Enter", { ctrlKey: true }), 1);
-        yield* fire(key("Enter"), 2);
-        expect(opened.map(({ where }) => where)).toStrictEqual(["beside", "reuse"]);
-      }),
+    it.effect(
+      "opens a click with Command beside on a Mac, and opens nothing for Control+click or a key other than Enter",
+      () =>
+        Effect.gen(function* () {
+          yield* onPlatform("MacIntel");
+          const { fire, opened } = yield* shownLink;
+          yield* fire(mouse({ metaKey: true }), 1);
+          yield* fire(mouse({ ctrlKey: true }), 1);
+          yield* fire(mouse({ ctrlKey: true, metaKey: true }), 1);
+          yield* fire(mouse({ button: 2 }), 1);
+          yield* fire(mouse({ button: 1 }), 1);
+          yield* fire(key("a"), 1);
+          yield* fire(key("Enter", { ctrlKey: true }), 1);
+          yield* fire(key("Enter"), 2);
+          expect(opened.map(({ where }) => where)).toStrictEqual(["beside", "reuse"]);
+        }),
     );
   });
 });

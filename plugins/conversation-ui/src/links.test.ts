@@ -32,7 +32,9 @@ it.effect(
       expect(element.querySelector('[aria-label="Agent"] a')?.getAttribute("role")).toBeNull();
       yield* double.list([{ id: s1, cwd: "/tmp/w" }]);
       yield* settled(() => element.querySelector('a[role="link"]') !== null);
-      element.querySelector("a")?.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+      element
+        .querySelector("a")
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
       yield* settled(() => opened.length === 1);
       expect(opened).toStrictEqual([
         {

@@ -95,3 +95,10 @@ file = 'scripts/check-absence.ts'
 find = '...files.base.filter((path) => path.endsWith(".toml")).map('
 replace = '...changed.map('
 catcher = { test = 'scripts/check-absence.test.ts', title = 'passes tests and mutants that name what still lives in the source code' }
+
+[[mutant]]
+id = 'absence: temp survivor'
+file = 'scripts/check-absence.ts'
+find = 'lines: lines.slice(index, index + 2)'
+replace = 'lines: lines.slice(index, index + 2 + 0)'
+catcher = { test = 'scripts/check-absence.test.ts', title = 'fails a @ts-expect-error test or a mutant that names what the change removed' }

@@ -48,8 +48,8 @@ it.live(
         expect(
           first.entries
             .filter(({ name }) => !name.startsWith("f"))
-            .map(({ name, kind, size }) => [name, kind, size])
-            .toSorted(),
+            .toSorted((a, b) => a.name.localeCompare(b.name))
+            .map(({ name, kind, size }) => [name, kind, size]),
         ).toStrictEqual([
           ["link", "directory", 0],
           ["sub", "directory", 0],

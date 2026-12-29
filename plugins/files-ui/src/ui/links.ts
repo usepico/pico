@@ -30,7 +30,7 @@ const lineOf = (from: string, to: string | undefined): Line | undefined => {
   return range.from >= 1 && range.to >= range.from ? range : undefined;
 };
 
-export const pathOf = (href: string, base: string | null) => {
+const pathOf = (href: string, base: string | null) => {
   const [target = ""] = href.split("#", 1);
   if (target === "" || target.startsWith("//")) return undefined;
   const suffix = lineSuffix.exec(target);

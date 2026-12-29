@@ -843,11 +843,11 @@ catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "reads a path, 
 [[mutant]]
 id = 'files-ui links: a path with a malformed escape throws'
 file = 'plugins/files-ui/src/ui/links.ts'
-find = '    return decodeURIComponent(text);
-  } catch {'
-replace = '    return decodeURIComponent(text);
+find = '''    return decodeURIComponent(text);
+  } catch {'''
+replace = '''    return decodeURIComponent(text);
   } catch (error) {
-    throw error;'
+    throw error;'''
 catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "reads a path, its line suffix, ~/, escapes and a base, and leaves a malformed escape as it is" }
 
 [[mutant]]

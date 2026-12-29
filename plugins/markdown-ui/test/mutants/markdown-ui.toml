@@ -376,8 +376,8 @@ catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "gives th
 [[mutant]]
 id = 'markdown-ui links: a web link runs the hook'
 file = 'plugins/markdown-ui/src/ui/blocks.ts'
-find = 'return webHref(each.href) === undefined
-          ? PathLink('
-replace = 'return true
-          ? PathLink('
+find = '''return webHref(each.href) === undefined
+          ? PathLink('''
+replace = '''return true
+          ? PathLink('''
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "makes a link a handler claims clickable and keyboard operable, and leaves an unclaimed one inert" }

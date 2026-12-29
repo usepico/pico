@@ -221,7 +221,11 @@ export const commandsOver = (link: Link) => ({
   ),
   Restart: Command.make("pico/settings-ui/Restart", { args: {} }, () =>
     link.call(daemonActions.restart, {}).pipe(
-      Effect.as(Component.noop),
+      Effect.map((answer) =>
+        answer._tag === "Refused"
+          ? SharedMessage.RestartFailed({ text: answer.message })
+          : Component.noop,
+      ),
       Effect.catch((failed) =>
         Effect.succeed(
           failed.mayHaveRun === true

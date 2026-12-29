@@ -176,17 +176,77 @@ describe("pico restart in a release, called from a tool of a session", () => {
   );
 
   it.live(
-    "restart with an invalid pico.toml shows what start shows and exits with its code, and leaves no helper",
+    "restart with a pico.toml that a start fails on is refused before anything stops: exit 78 with the file and the problem, pico keeps its daemon and answers, and a restart after the fix brings a new daemon",
     () =>
       Effect.gen(function* () {
-        const { home, run } = yield* homeWith(built);
+        const { home, run, status } = yield* homeWith(built);
+        const file = `${home}/user/pico.toml`;
+        expect((yield* run(["start"])).code).toBe(0);
+        const before = status().launcher?.daemon?.pid;
+        const refusals = [
+          [
+            '[plugins."@usepico/profiles"]\nenabled = "true"\n',
+            `pico: ${file}: [plugins."@usepico/profiles"]: enabled: invalid type: "true", expected a boolean\n`,
+          ],
+          ["[plugins\n", `pico: ${file}: `],
+        ] as const;
+        for (const [toml, message] of refusals) {
+          yield* writeFile(file, toml);
+          const restarted = yield* run(["restart"]);
+          expect(restarted.code).toBe(78);
+          expect(restarted.stdout).toBe("");
+          expect(restarted.stderr).toContain(message);
+          expect(restarted.stderr).toContain("pico: pico was not restarted and keeps running\n");
+          expect(status().launcher?.daemon).toEqual({ pid: before, ready: true });
+          expect(helpersOf(home)).toEqual([]);
+        }
+        const client = yield* clientOf(home);
+        expect(yield* client.call("pico/transcript/list", {})).toStrictEqual({
+          _tag: "Success",
+          output: [],
+        });
+        yield* writeFile(file, '[plugins."@usepico/profiles"]\nenabled = true\n');
+        expect((yield* run(["restart"])).code).toBe(0);
+        const after = status().launcher?.daemon;
+        expect(after?.ready).toBe(true);
+        expect(after?.pid).not.toBe(before);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.live(
+    "restart exits with the code of the start when the start fails after pico stopped, which no check of pico.toml foresees: 79 when pico/profiles cannot start",
+    () =>
+      Effect.gen(function* () {
+        const { home, run, status } = yield* homeWith(built);
+        expect((yield* run(["start"])).code).toBe(0);
+        const store = `${home}/data/@usepico/profiles`;
+        const fs = yield* FileSystem.FileSystem;
+        for (const name of yield* fs.readDirectory(store))
+          yield* fs.remove(`${store}/${name}`, { recursive: true });
+        // The store of pico/profiles cannot be opened when its database file is a directory.
+        yield* writeFile(`${store}/profiles.db/keep`, "");
+        const restarted = yield* run(["restart"]);
+        expect(restarted.code).toBe(79);
+        expect(restarted.stderr).toContain("pico/profiles is on but did not start");
+        expect(status().launcher).toBeNull();
+        expect(helpersOf(home)).toEqual([]);
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+    180_000,
+  );
+
+  it.live(
+    "restart of a stopped pico with a pico.toml that a start fails on exits 78 with the file and the problem, and starts nothing",
+    () =>
+      Effect.gen(function* () {
+        const { home, run, status } = yield* homeWith(built);
         yield* writeFile(`${home}/user/pico.toml`, "[plugins\n");
         const restarted = yield* run(["restart"]);
         expect(restarted.code).toBe(78);
-        expect(restarted.stdout).toBe(
-          `pico is not running for ${home}\nstarting pico for ${home}\nwaiting for the daemon to be ready\nstopped waiting\n`,
-        );
-        expect(restarted.stderr).toContain(`pico-daemon: ${home}/user/pico.toml: `);
+        expect(restarted.stdout).toBe("");
+        expect(restarted.stderr).toContain(`pico: ${home}/user/pico.toml: `);
+        expect(restarted.stderr).toContain("pico: pico was not started\n");
+        expect(status().launcher).toBeNull();
         expect(helpersOf(home)).toEqual([]);
       }).pipe(Effect.scoped),
     60_000,

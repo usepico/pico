@@ -1100,3 +1100,12 @@ find = '''      PressedSaveSecret: ($, { key }) => {
 replace = '''      PressedSaveSecret: ($, { key }) => {
         const id = 1;'''
 catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "does not end a newer save, and ends only its own" }
+
+[[mutant]]
+id = 'settings-ui: a refused restart is taken for one that began'
+file = 'plugins/settings-ui/src/ui/data.ts'
+find = '''answer._tag === "Refused"
+          ? SharedMessage.RestartFailed'''
+replace = '''false
+          ? SharedMessage.RestartFailed'''
+catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = 'shows the tab that pressed Restart pico why pico refused to restart, and lets the user press it again' }

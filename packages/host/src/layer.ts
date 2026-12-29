@@ -7,18 +7,18 @@ import * as Result from "effect/Result";
 import * as Kernel from "@usepico/kernel";
 import type { StartProblem } from "@usepico/kernel-api";
 import { buildPage, type PageFailed } from "@usepico/page-build";
-import type { BadConfig } from "./bad-config.ts";
+import type { BadConfig } from "./pico-toml/bad-config.ts";
+import { readConfig } from "./config.ts";
 import { dataDir, userDir } from "./home.ts";
 import type { HostPlugin } from "./host-plugin.ts";
 import { type LoadedPlugins, loadPlugins } from "./load-plugins.ts";
+import { makeMustStart } from "./must-start.ts";
 import { ownPlugins } from "./own-plugins.ts";
 import { isPackageName } from "./package-name.ts";
-import { readPicoToml } from "./pico-toml.ts";
 import { planOf, problem } from "./plan.ts";
 import { imported } from "./plugin-module.ts";
 import { type Report, reportLayer } from "./report.ts";
 import { openFaults } from "./user-plugins/faults.ts";
-import { userFolders } from "./user-plugins/user-folders.ts";
 import {
   checkedPlugins,
   pagePlugins,
@@ -68,17 +68,22 @@ export const layer = (options: {
     Effect.gen(function* () {
       if (!options.home.startsWith("/"))
         return yield* Effect.die(`home "${options.home}" is not an absolute path`);
-      const toml = yield* readPicoToml(`${userDir(options.home)}/pico.toml`);
-      const ownInRelease = yield* ownPlugins(options.release, toml);
+      const { home, release, version } = options;
+      const mustStart = makeMustStart();
+      const config = yield* readConfig({
+        home,
+        release,
+        builtin: options.plugins.map((plugin) => plugin.package),
+      });
+      const { toml, folders } = config;
+      const ownInRelease = ownPlugins(config.own, toml);
       const packages = [...options.plugins, ...ownInRelease].map((plugin) => plugin.package);
       const invalid = packages.find((name) => !isPackageName(name));
       if (invalid !== undefined)
         return yield* Effect.die(`"${invalid}" is not a valid npm package name`);
       const twice = packages.find((name, index) => packages.indexOf(name) !== index);
       if (twice !== undefined) return yield* Effect.die(`two plugins have the package ${twice}`);
-      const { home, release, version } = options;
       const ownPackages = new Set(packages);
-      const folders = yield* userFolders(home);
       if (folders !== undefined) yield* writeEditorTsconfig(home, release);
       const faults = yield* openFaults({
         home,
@@ -144,7 +149,7 @@ export const layer = (options: {
         },
         { concurrency: "unbounded" },
       );
-      const on = [...options.plugins, ...own.loaded];
+      const on = [...options.plugins, ...own.loaded.map(mustStart.watch)];
       const others = withoutOwnNames(yield* loadPlugins(checked.user, 1), on);
       const descriptions = new Map<string, string>();
       for (const { package: pkg, description } of [
@@ -183,9 +188,17 @@ export const layer = (options: {
         Kernel.layer({
           plugins: [...started.values()],
           onBootStep: (step) =>
-            step._tag === "Refused" && options.refuseStart !== undefined
-              ? options.refuseStart(step.problems)
-              : Effect.void,
+            Effect.gen(function* () {
+              yield* mustStart.onStep;
+              if (step._tag === "SetUp") return;
+              // Before any pico/kernel/started handler, which may resume runs, and whatever a
+              // start-check handler answered.
+              const found = yield* mustStart.problems(plan);
+              const problems = step._tag === "Refused" ? [...step.problems, ...found] : found;
+              if (problems.length === 0) return;
+              if (options.refuseStart !== undefined) yield* options.refuseStart(problems);
+              return yield* Effect.die(new Kernel.StartRefused({ problems }));
+            }),
         }),
       );
     }),

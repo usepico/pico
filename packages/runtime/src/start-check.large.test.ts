@@ -235,4 +235,60 @@ describe("a start that a plugin refuses", () => {
       }).pipe(Effect.scoped),
     180_000,
   );
+
+  // The store of pico/profiles cannot be opened when its database file is a directory.
+  const withBrokenProfiles = (home: string) =>
+    writeFile(`${home}/data/@usepico/profiles/profiles.db/keep`, "");
+
+  it.live(
+    "does not run when pico/profiles is on but its setup fails, also with a user plugin installed or @usepico/daemon turned off: pico start exits 79 and names pico/profiles and the reason, the launcher gives up after one restricted start and no daemon is left",
+    () =>
+      Effect.gen(function* () {
+        for (const [folders, toml] of [
+          [{}, ""],
+          [{ notes: reporting(false) }, ""],
+          [{}, '[plugins."@usepico/daemon"]\nenabled = false\n'],
+        ] as const) {
+          const { home, run, status } = yield* homeWith(built, "plain", shared());
+          yield* written(home, folders);
+          yield* writeFile(`${home}/user/pico.toml`, toml);
+          yield* withBrokenProfiles(home);
+          const started = yield* run(["start"]);
+          expect(started.code).toBe(79);
+          expect(started.stderr).toContain(
+            "pico/profiles is on but did not start: its setup failed:",
+          );
+          expect(started.stderr).toContain(
+            "pico does not run without it, so that no session gets a tool its profile denies.",
+          );
+          expect(events(yield* launchLog(home))).toEqual([
+            "event=spawn",
+            "event=exit code=79",
+            "event=spawn restricted=true",
+            "event=exit code=79",
+          ]);
+          expect(status().launcher).toBeNull();
+        }
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.live(
+    "starts normally when pico.toml turns pico/profiles off, or turns off @usepico/tools, which pico/profiles requires, though its setup would fail",
+    () =>
+      Effect.gen(function* () {
+        for (const toml of [
+          '[plugins."@usepico/profiles"]\nenabled = false\n',
+          '[plugins."@usepico/tools"]\nenabled = false\n',
+        ]) {
+          const { home, run } = yield* homeWith(built, "plain", shared());
+          yield* withBrokenProfiles(home);
+          yield* writeFile(`${home}/user/pico.toml`, toml);
+          const started = yield* run(["start"]);
+          expect(started.code).toBe(0);
+          expect(events(yield* launchLog(home))).toEqual(["event=spawn", "event=ready"]);
+        }
+      }).pipe(Effect.scoped),
+    300_000,
+  );
 });

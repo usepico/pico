@@ -1,4 +1,5 @@
-export { BadConfig } from "./bad-config.ts";
+export { BadConfig } from "./pico-toml/bad-config.ts";
+export { checkConfig } from "./config.ts";
 export { checkUserPlugins, type PluginsChecked } from "./check.ts";
 export { type DependencyFolder, dependencyFolders } from "./user-plugins/dependencies.ts";
 export { dataDir } from "./home.ts";

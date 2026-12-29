@@ -168,6 +168,23 @@ describe("pico plugins check", () => {
     180_000,
   );
 
+  it.live(
+    "exits 78 with the file, the plugin and enabled when an installed plugin has an enabled that is not a boolean, as a start does",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const file = `${root}/home/user/pico.toml`;
+        yield* writeFile(file, '[plugins."@usepico/profiles"]\nenabled = "true"\n');
+        expect(yield* pico(root, ["plugins", "check"])).toEqual({
+          code: 78,
+          stdout: "",
+          stderr: `pico: ${file}: [plugins."@usepico/profiles"]: enabled: invalid type: "true", expected a boolean\n`,
+        });
+        yield* writeFile(file, '[plugins."@usepico/gone"]\nenabled = "true"\n');
+        expect((yield* pico(root, ["plugins", "check"])).code).toBe(0);
+      }),
+  );
+
   it.live("exits 78 with the file and the reason when pico.toml is broken, as a start does", () =>
     Effect.gen(function* () {
       const root = yield* tempDir;

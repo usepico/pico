@@ -20,7 +20,7 @@ import {
   tempDir,
   writeFile,
 } from "../test/runtime-process.ts";
-import { report } from "../test/first-party.ts";
+import { picoRows, report } from "../test/first-party.ts";
 import { authFile, CODEX_CLIENT_VERSION } from "@usepico/pi/testing";
 
 const started = (root: string, home: string) =>
@@ -242,18 +242,29 @@ describe("pico-runtime daemon", () => {
   );
 
   it.live(
-    "exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made",
+    "exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, and 78 naming pico.toml, the plugin and enabled when an installed plugin has an enabled that is not a boolean, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
         const at = (name: string) => `${root}/${name}`;
         yield* writeFile(`${at("toml")}/user/pico.toml`, "[plugins\n");
+        yield* writeFile(
+          `${at("enabled")}/user/pico.toml`,
+          '[plugins."@usepico/profiles"]\nenabled = "true"\n',
+        );
         yield* writeFile(`${at("lines")}/user/pico.toml`, '[plugins]\n"line\\nbreak" = 1\n');
         yield* writeFile(`${at("page")}/page`, "a file, not a directory\n");
         yield* writeFile(at("file"), "a file, not a home\n");
         const main = `${import.meta.dirname}/main.ts`;
         const failures = [
           ["toml", 78, `${RegExp.escape(`${at("toml")}/user/pico.toml`)}: .+`],
+          [
+            "enabled",
+            78,
+            RegExp.escape(
+              `${at("enabled")}/user/pico.toml: [plugins."@usepico/profiles"]: enabled: invalid type: "true", expected a boolean`,
+            ),
+          ],
           ["lines", 78, `.*"line\\\\nbreak".*`],
           ["page", 1, "the window's page did not build: .+"],
           ["no-env", 78, "HOME is not set", ["/usr/bin/env", "-u", "HOME", process.execPath, main]],
@@ -293,7 +304,7 @@ describe("pico-runtime daemon", () => {
   );
 
   it.live(
-    "runs with a plugin whose pico.toml table has a key besides enabled turned off, and the report names the key, while a table with enabled alone works",
+    "runs with a plugin whose pico.toml table has a key besides enabled, which follows its default, and the report warns about each key, while a table with enabled alone works",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -307,16 +318,20 @@ describe("pico-runtime daemon", () => {
             "authFile = 3",
             '[plugins."@usepico/jobs"]',
             "enabled = true",
+            '[plugins."@acme/gone"]',
+            'enabled = "true"',
             "",
           ].join("\n"),
         );
         const daemon = yield* started(root, home);
-        expect(daemon.stdout().split("\n")).toEqual(
-          report({
-            relay: ["pico/relay", "off  unknown key url: a plugin's table takes only enabled"],
-            pi: ["pico/pi", "off  unknown key authFile: a plugin's table takes only enabled"],
-          }),
-        );
+        expect(daemon.stdout().split("\n")).toEqual([
+          ...picoRows(),
+          'warning: [plugins."@acme/gone"] matches no plugin',
+          'warning: [plugins."@usepico/relay"] unknown key url: a plugin\'s table takes only enabled',
+          'warning: [plugins."@usepico/pi"] unknown key authFile: a plugin\'s table takes only enabled',
+          "pico-daemon ready",
+          "",
+        ]);
         const client = yield* clientOf(home);
         expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(listed);
       }),

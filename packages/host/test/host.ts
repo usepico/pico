@@ -212,8 +212,12 @@ export const reportOf = (
 // What Host.checkUserPlugins finds for the home, with the release that booted gives.
 export const checkedOf = (
   home: string,
-  options: { readonly own?: Readonly<Record<string, string>>; readonly tsc?: string } = {},
+  options: {
+    readonly own?: Readonly<Record<string, string>>;
+    readonly tsc?: string;
+    readonly builtin?: ReadonlyArray<string>;
+  } = {},
 ) =>
   Effect.flatMap(releaseWith(options.own ?? {}, options.tsc), (release) =>
-    Host.checkUserPlugins({ home, release, version: "test", builtin: [] }),
+    Host.checkUserPlugins({ home, release, version: "test", builtin: options.builtin ?? [] }),
   ).pipe(Effect.scoped, Effect.provide(BunServices.layer));

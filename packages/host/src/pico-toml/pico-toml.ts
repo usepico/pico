@@ -35,6 +35,25 @@ export const picoTomlOf = (
   return Result.succeed({ plugins: tables, unknownKeys: Object.keys(rest) });
 };
 
+// A bad enabled on a plugin that is installed is the user's mistake, not a choice, so it refuses the start
+// instead of turning the plugin off. A table of a plugin that is not installed is not read.
+export const withValidEnabled = (
+  file: string,
+  toml: PicoToml,
+  installed: ReadonlySet<string>,
+): Result.Result<PicoToml, BadConfig> => {
+  const messages = [...toml.plugins]
+    .filter(([name, table]) => installed.has(name) && table.enabled !== undefined)
+    .filter(([, table]) => typeof table.enabled !== "boolean")
+    .map(
+      ([name, table]) =>
+        `[plugins."${name}"]: enabled: invalid type: ${Formatter.format(table.enabled)}, expected a boolean`,
+    );
+  return messages.length === 0
+    ? Result.succeed(toml)
+    : Result.fail(new BadConfig({ file, message: messages.join("; ") }));
+};
+
 const parsedToml = (file: string, text: string): Result.Result<PicoToml, BadConfig> => {
   const parsed = Toml.parse(text);
   return Result.isFailure(parsed)

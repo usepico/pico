@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
-import type { PicoToml } from "./pico-toml.ts";
+import type { PicoToml } from "./pico-toml/pico-toml.ts";
 import { type Off, switchedOff } from "./plan.ts";
 
 const decodeManifest = Schema.decodeUnknownEffect(
@@ -21,7 +21,7 @@ export const describedAs = (description: unknown): string | undefined =>
 // Each package in the release's plugins/, with its entry modules. git leaves the ignored node_modules
 // of a plugin a checkout no longer has, a directory with no package.json. Finder writes a .DS_Store
 // file into a directory it opens, and looking for a package.json under a file is a BadResource.
-const ownPackages = (release: string) =>
+export const ownPackages = (release: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const dirs = (yield* fs.readDirectory(`${release}/plugins`)).map(
@@ -60,10 +60,11 @@ export interface OwnPlugin {
 }
 
 // pico's own plugins, from the source in the release.
-export const ownPlugins = (release: string, toml: PicoToml) =>
-  Effect.map(ownPackages(release), (packages) =>
-    packages.map((plugin): OwnPlugin => ({
-      ...plugin,
-      off: switchedOff(toml.plugins.get(plugin.package) ?? {}),
-    })),
-  );
+export const ownPlugins = (
+  packages: Effect.Success<ReturnType<typeof ownPackages>>,
+  toml: PicoToml,
+): ReadonlyArray<OwnPlugin> =>
+  packages.map((plugin) => ({
+    ...plugin,
+    off: switchedOff(toml.plugins.get(plugin.package) ?? {}),
+  }));

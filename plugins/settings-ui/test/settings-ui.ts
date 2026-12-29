@@ -151,8 +151,10 @@ export const picoDouble = (
       DaemonFailed
     > => Effect.succeed({ _tag: "Switched" }),
     // What restart answers: the default has pico go.
-    restartAnswer: (): Effect.Effect<{ _tag: "Restarting" }, DaemonFailed> =>
-      Effect.succeed({ _tag: "Restarting" }),
+    restartAnswer: (): Effect.Effect<
+      { _tag: "Restarting" } | { _tag: "Refused"; message: string },
+      DaemonFailed
+    > => Effect.succeed({ _tag: "Restarting" }),
     listAnswer: undefined as
       | undefined
       | (() => Effect.Effect<ReadonlyArray<Setting>, DaemonFailed>),

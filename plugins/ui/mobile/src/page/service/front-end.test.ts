@@ -42,6 +42,7 @@ const plugins = [
         plugins: [{ package: "@acme/todo", name: "acme/todo", status: { _tag: "On" as const } }],
       }),
       Effect.never,
+      Effect.void,
     ),
   },
 ];

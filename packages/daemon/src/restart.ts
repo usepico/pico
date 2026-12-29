@@ -19,11 +19,23 @@ export const daemonPlugin = (
   restart: Effect.Effect<void>,
   started: Effect.Effect<Started>,
   switching: Effect.Effect<Host.Switching>,
+  checkConfig: Effect.Effect<void, Host.BadConfig>,
 ) =>
   Plugin.define(DaemonApi, {
     setup: () =>
       Effect.succeed({
-        restart: { run: () => Effect.as(restart, Restarting.make({})) },
+        restart: {
+          run: () =>
+            checkConfig.pipe(
+              Effect.andThen(Effect.as(restart, Restarting.make({}))),
+              Effect.catchTag("BadConfig", ({ file, message }) =>
+                Effect.succeed({
+                  _tag: "Refused",
+                  message: `${file}: ${message}. pico keeps running.`,
+                } as const),
+              ),
+            ),
+        },
         plugins: { run: () => started },
         switch: {
           run: (changes) =>

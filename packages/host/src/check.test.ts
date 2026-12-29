@@ -9,6 +9,7 @@ import {
   reportOf,
   tempHome,
   writeFile,
+  tomlFile,
   writeToml,
 } from "../test/host.ts";
 import { manifest, named, plugin } from "../test/user-plugins.ts";
@@ -72,6 +73,29 @@ describe("checking the user's plugins", () => {
         yield* plugin(home, "asleep", withPage("asleep", wrong));
         yield* writeToml(home, '[plugins."@me/asleep"]\nenabled = false\n');
         expect(yield* checkedOf(home)).toEqual({ typed: 2, paged: 1, off: [] });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "fails with the BadConfig a start fails with when an installed plugin has a bad enabled, and ignores one that is not installed",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        yield* plugin(home, "clock");
+        yield* writeToml(home, '[plugins."@me/gone"]\nenabled = "true"\n');
+        expect(yield* checkedOf(home)).toEqual({ typed: 1, paged: 0, off: [] });
+        yield* writeToml(home, '[plugins."@me/clock"]\nenabled = "true"\n');
+        const error = yield* Effect.flip(checkedOf(home));
+        expect(error).toMatchObject({
+          _tag: "BadConfig",
+          file: tomlFile(home),
+          message: '[plugins."@me/clock"]: enabled: invalid type: "true", expected a boolean',
+        });
+        yield* writeToml(home, '[plugins."@acme/builtin"]\nenabled = 1\n');
+        expect(yield* Effect.flip(checkedOf(home, { builtin: ["@acme/builtin"] }))).toMatchObject({
+          _tag: "BadConfig",
+          message: '[plugins."@acme/builtin"]: enabled: invalid type: 1, expected a boolean',
+        });
       }).pipe(Effect.scoped),
   );
 

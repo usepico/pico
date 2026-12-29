@@ -38,6 +38,7 @@ const picoWith = (page: string) =>
           Effect.void,
           Effect.succeed({ page, plugins: [] }),
           Effect.never,
+          Effect.void,
         ),
       },
     ]);

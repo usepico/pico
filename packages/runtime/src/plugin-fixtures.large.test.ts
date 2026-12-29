@@ -27,7 +27,7 @@ const success = (output: unknown) => ({ _tag: "Success", output });
 
 describe("pico-runtime daemon with plugins in user/plugins/", () => {
   it.live(
-    "never imports a plugin that pico.toml disables or gives a key besides enabled, naming the key, turns off the plugins that require each, and serves the rest",
+    "never imports a plugin that pico.toml disables, turns off the plugins that require it, and serves the rest, while a key besides enabled only draws a warning and the plugin runs",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -39,32 +39,39 @@ describe("pico-runtime daemon with plugins in user/plugins/", () => {
           "acme/audit",
           "off  it requires acme/todo, which is not on",
         );
-        for (const [table, todo] of [
-          ["enabled = false", row("@acme/plugin-todo", "-", "off  disabled in pico.toml")],
+        const audited = (table: string, rows: ReadonlyArray<unknown>, warnings: Array<string>) =>
+          Effect.gen(function* () {
+            yield* writeFile(`${home}/user/pico.toml`, todoSettings(table));
+            const daemon = yield* started(root, home);
+            expect(daemon.stdout().split("\n")).toEqual([
+              ...rows,
+              ...picoRows(),
+              ...warnings,
+              "pico-daemon ready",
+              "",
+            ]);
+            const client = yield* clientOf(home);
+            expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(success([]));
+            yield* daemon.signal("SIGTERM");
+            expect(yield* daemon.exited).toBe(0);
+          });
+        yield* audited(
+          "enabled = false",
+          [audit, row("@acme/plugin-todo", "-", "off  disabled in pico.toml")],
+          [],
+        );
+        expect(yield* exists(imported)).toBe(false);
+        yield* audited(
+          'limit = "x"',
           [
-            'limit = "x"',
-            row(
-              "@acme/plugin-todo",
-              "-",
-              "off  unknown key limit: a plugin's table takes only enabled",
-            ),
+            row("@acme/plugin-audit", "acme/audit", "on"),
+            row("@acme/plugin-todo", "acme/todo", "on"),
           ],
-        ] as const) {
-          yield* writeFile(`${home}/user/pico.toml`, todoSettings(table));
-          const daemon = yield* started(root, home);
-          expect(daemon.stdout().split("\n")).toEqual([
-            audit,
-            todo,
-            ...picoRows(),
-            "pico-daemon ready",
-            "",
-          ]);
-          expect(yield* exists(imported)).toBe(false);
-          const client = yield* clientOf(home);
-          expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(success([]));
-          yield* daemon.signal("SIGTERM");
-          expect(yield* daemon.exited).toBe(0);
-        }
+          [
+            'warning: [plugins."@acme/plugin-todo"] unknown key limit: a plugin\'s table takes only enabled',
+          ],
+        );
+        expect(yield* exists(imported)).toBe(true);
       }).pipe(Effect.scoped),
     120_000,
   );

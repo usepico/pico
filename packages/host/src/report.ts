@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Order from "effect/Order";
 import * as Kernel from "@usepico/kernel";
 import type { HostPlugin } from "./host-plugin.ts";
-import type { PicoToml } from "./pico-toml.ts";
+import type { PicoToml } from "./pico-toml/pico-toml.ts";
 import { isChosenOn, type Off, type Plan } from "./plan.ts";
 
 export type Status = { readonly _tag: "On" } | ({ readonly _tag: "Off" } & Off);

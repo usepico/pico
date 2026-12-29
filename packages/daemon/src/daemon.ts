@@ -17,6 +17,7 @@ import { ExitCode, reported } from "./exit-code.ts";
 import { holdHomeLock } from "./home-lock.ts";
 import { userHome } from "./homedir.ts";
 import { Restart } from "./restart.ts";
+import { checkConfig } from "./user-plugins.ts";
 import { refuseStart, withoutUserPlugins } from "./start-refused.ts";
 
 type Stop = "restart" | "launcher gone";
@@ -95,6 +96,7 @@ export const daemon = (
             Effect.asVoid(restart),
             Deferred.await(started),
             Deferred.await(switching),
+            Effect.provideService(checkConfig({ home, release }), FileSystem.FileSystem, fs),
           ),
           refuseStart: refuseStart(home, fs),
           ...(userPluginsOff === undefined ? {} : { userPluginsOff }),

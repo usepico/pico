@@ -1,7 +1,7 @@
 import * as Toml from "effect/encoding/Toml";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
-import { isTable } from "../pico-toml.ts";
+import { isTable } from "../pico-toml/pico-toml.ts";
 
 interface Line {
   text: string;

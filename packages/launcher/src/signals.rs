@@ -130,9 +130,10 @@ mod tests {
 
     #[test]
     fn a_spawned_thread_blocks_both_stops_and_the_caller_keeps_its_mask() {
+        let before = stops_blocked_here();
         let (sender, seen) = mpsc::channel();
         spawn(move || sender.send(stops_blocked_here()).unwrap());
         assert_eq!(seen.recv().unwrap(), [true, true]);
-        assert_eq!(stops_blocked_here(), [false, false]);
+        assert_eq!(stops_blocked_here(), before);
     }
 }

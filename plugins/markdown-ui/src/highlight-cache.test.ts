@@ -6,6 +6,7 @@ import { settled, showChanging } from "@usepico/markdown-ui/testing";
 
 const highlighted = vi.hoisted(() => ({ texts: [] as Array<string> }));
 
+// oxlint-disable-next-line eslint/no-restricted-properties -- the highlighter is an external library, and a cached fence draws the same output as a highlighted one, so only its calls show the cache
 vi.mock("@pierre/highlights", () => ({
   isSupportedLanguage: () => true,
   codeToTokens: (text: string) => {

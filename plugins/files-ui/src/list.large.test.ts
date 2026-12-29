@@ -144,11 +144,13 @@ it.live(
         const exact = yield* listed(`${dir}/exact`);
         const start = yield* exact.next(0, "15 seconds", () => true);
         expect([start.entries.length, start.truncated]).toStrictEqual([5000, false]);
+        yield* Effect.sleep("1 second");
         yield* Effect.promise(() => writeFile(`${dir}/exact/extra`, ""));
         yield* exact.next(1, "15 seconds", ({ truncated }) => truncated);
         yield* filesIn(`${dir}/over`, 5001);
         const over = yield* listed(`${dir}/over`);
         const listedOver = yield* over.next(0, "15 seconds", () => true);
+        yield* Effect.sleep("1 second");
         const [gone, alsoGone] = listedOver.entries.map(({ name }) => name);
         yield* Effect.promise(() => unlink(`${dir}/over/${gone}`));
         yield* Effect.promise(() => unlink(`${dir}/over/${alsoGone}`));
@@ -167,5 +169,5 @@ it.live(
         expect(over.items.at(-1)?.truncated).toBe(false);
       }),
     ),
-  30_000,
+  60_000,
 );

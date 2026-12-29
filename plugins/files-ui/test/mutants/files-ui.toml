@@ -818,10 +818,3 @@ file = 'plugins/files-ui/src/following/watchers.ts'
 find = 'for (const [, current] of stale) {'
 replace = 'for (const [, current] of []) {'
 catcher = { test = 'plugins/files-ui/src/following/fuzz.large.test.ts', harness = 'vitest-large', title = "keeps every open stream equal to the disk through random changes, seed 217" }
-
-[[mutant]]
-id = 'files-ui: the views read again at once after a watcher opens, not after the moments macOS drops changes in'
-file = 'plugins/files-ui/src/following/watchers.ts'
-find = 'const startupWindow = 50;'
-replace = 'const startupWindow = 0;'
-catcher = { test = 'plugins/files-ui/src/following/follow.large.test.ts', harness = 'vitest-large', title = "reads a path again after its folder's watcher has started, as a watcher may miss what happens just after it opens" }

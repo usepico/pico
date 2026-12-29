@@ -1,7 +1,5 @@
 import { system, type Watcher } from "./system.ts";
 
-const startupWindow = 50;
-
 export interface Listener {
   readonly event: (name: string | null) => void;
   readonly lost: () => void;
@@ -18,7 +16,7 @@ const held = new Map<string, Held>();
 
 let looking: ReturnType<typeof setTimeout> | undefined;
 
-// macOS drops what happens in the first moments after any watcher in the process opens or closes, in the watchers already open too, so every listener reads again once those moments have passed.
+// macOS drops what happens in the first 20 ms after any watcher in the process opens or closes, in the watchers already open too. Every listener reads again after the 250 ms batch window of its stream, which is longer.
 const lookAgain = () => {
   if (looking !== undefined) return;
   // @effect-diagnostics-next-line globalTimers:off -- a registry shared by the daemon, outside any stream
@@ -26,7 +24,7 @@ const lookAgain = () => {
     looking = undefined;
     for (const current of held.values())
       for (const listener of current.listeners) listener.event(null);
-  }, startupWindow);
+  });
 };
 
 const start = (dir: string, listeners: Set<Listener>) => {

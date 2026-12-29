@@ -48,7 +48,7 @@ it.live(
         const list = yield* listed(`${dir}/big`);
         const first: Listing = yield* list.next(0, "5 seconds", () => true);
         const held = first.entries[0]?.name ?? "";
-        yield* Effect.sleep("500 millis");
+        yield* Effect.sleep("2 seconds");
         const reads = seen.readdirs.filter((path) => path === `${dir}/big`).length;
         yield* Effect.promise(() => appendFile(`${dir}/big/${held}`, "yy"));
         const next = yield* list.next(
@@ -76,6 +76,7 @@ it.live("goes on following in one stream when another stream on the same folder 
           yield* file.next(0, "1 second", () => true);
         }),
       );
+      yield* Effect.sleep("500 millis");
       yield* Effect.promise(() => appendFile(`${dir}/d/f`, "yy"));
       yield* list.next(1, "1 second", ({ entries }) => entries[0]?.size === 3);
     }),

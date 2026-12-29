@@ -400,6 +400,33 @@ describe("Markdown", () => {
         }),
     );
 
+    it.effect(
+      "keeps the focus on a claimed link, and its role, while the text grows after it and inside it",
+      () =>
+        Effect.gen(function* () {
+          const { element, change } = yield* showChanging(
+            { text: "[a](a.md) and", base: "/tmp/w" },
+            [notesUi],
+          );
+          yield* settled(() => element.querySelector('a[role="link"]') !== null);
+          const link = element.querySelector("a") as unknown as HTMLElement;
+          link.focus();
+          expect(document.activeElement).toBe(link);
+          const roles: Array<string | null> = [];
+          const watch = new MutationObserver(() => roles.push(link.getAttribute("role")));
+          watch.observe(link, { attributes: true, attributeFilter: ["role"] });
+          change({ text: "[a](a.md) and then more words", base: "/tmp/w" });
+          yield* settled(() => element.textContent === "a and then more words");
+          change({ text: "[ab](a.md) and then more words", base: "/tmp/w" });
+          yield* settled(() => element.textContent === "ab and then more words");
+          watch.disconnect();
+          expect(element.querySelector("a")).toBe(link);
+          expect(document.activeElement).toBe(link);
+          expect(link.getAttribute("role")).toBe("link");
+          expect(roles).toStrictEqual([]);
+        }),
+    );
+
     it.effect("gives a handler the href and the base the text has", () =>
       Effect.gen(function* () {
         const { fire, opened } = yield* shownLink;

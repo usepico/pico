@@ -870,3 +870,24 @@ file = 'plugins/files-ui/src/ui.ts'
 find = 'claimPaths,'
 replace = ''
 catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "reads a path, its line suffix, ~/, escapes and a base, and leaves a malformed escape as it is" }
+
+[[mutant]]
+id = 'files-ui links: a tel or sms link is a path'
+file = 'plugins/files-ui/src/ui/links.ts'
+find = ' || phoneScheme.test(target)'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "names no path for a relative path without a base, a bare fragment, another scheme or a leading //" }
+
+[[mutant]]
+id = 'files-ui links: a column after the line is part of the name'
+file = 'plugins/files-ui/src/ui/links.ts'
+find = '(?:-(\d+))?(?::\d+)?$/u'
+replace = '(?:-(\d+))?$/u'
+catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "reads a path, its line suffix, ~/, escapes and a base, and leaves a malformed escape as it is" }
+
+[[mutant]]
+id = 'files-ui links: a .. above ~ is dropped'
+file = 'plugins/files-ui/src/ui/links.ts'
+find = 'else if (first === "~") parts.push(part);'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "reads a path, its line suffix, ~/, escapes and a base, and leaves a malformed escape as it is" }

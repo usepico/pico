@@ -1,11 +1,15 @@
 // @vitest-environment happy-dom
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { settled } from "@usepico/composer-ui/testing";
-import { s1, s2 } from "@usepico/conversation-ui/testing";
+import { sessionId, settled } from "@usepico/composer-ui/testing";
+import { s1 } from "@usepico/conversation-ui/testing";
 import { markdownUi } from "@usepico/markdown-ui/testing";
 import { Links, UiPlugin } from "@usepico/ui/client";
 import { daemonDouble, reply, said, show } from "../test/conversation.ts";
+import type { Window } from "happy-dom";
+
+const s2 = sessionId(2);
+const dom = globalThis as unknown as Window;
 
 // Claims a link that is a path and names the folder its text reads from.
 const notesUi = UiPlugin.define(UiPlugin.api("acme/notes-ui", {}), {
@@ -37,7 +41,7 @@ it.effect(
       yield* settled(() => element.querySelector('a[role="link"]') !== null);
       element
         .querySelector("a")
-        ?.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+        ?.dispatchEvent(new dom.MouseEvent("click", { bubbles: true, button: 0 }));
       yield* settled(() => opened.length === 1);
       expect(opened).toStrictEqual([
         {

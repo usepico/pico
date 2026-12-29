@@ -4,15 +4,17 @@ import { FilePage } from "../api.ts";
 import type { Line } from "../schemas.ts";
 
 const scheme = /^[a-z][a-z0-9+.-]*:/iu;
-const lineSuffix = /:(\d+)(?:-(\d+))?$/u;
+const phoneScheme = /^(?:tel|sms):/iu;
+const lineSuffix = /:(\d+)(?:-(\d+))?(?::\d+)?$/u;
 
 const normalized = (path: string) => {
   const [first = "", ...rest] = path.split("/");
   const parts: Array<string> = [];
   for (const part of rest) {
     if (part === "" || part === ".") continue;
-    if (part === "..") parts.pop();
-    else parts.push(part);
+    if (part !== "..") parts.push(part);
+    else if (parts.length > 0 && parts.at(-1) !== "..") parts.pop();
+    else if (first === "~") parts.push(part);
   }
   return [first, ...parts].join("/") || "/";
 };
@@ -32,7 +34,7 @@ const lineOf = (from: string, to: string | undefined): Line | undefined => {
 
 const pathOf = (href: string, base: string | null) => {
   const [target = ""] = href.split("#", 1);
-  if (target === "" || target.startsWith("//")) return undefined;
+  if (target === "" || target.startsWith("//") || phoneScheme.test(target)) return undefined;
   const suffix = lineSuffix.exec(target);
   const text = suffix === null ? target : target.slice(0, suffix.index);
   if (text === "" || scheme.test(text)) return undefined;

@@ -398,14 +398,28 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         const link = replyShowing(window).getByRole("link", { name: "app", exact: true });
         yield* promise(() => link.waitFor({ timeout: 10_000 }));
-        yield* Effect.sleep("1 second");
         yield* promise(async () => {
+          let last = "";
+          for (let still = 0; still < 3;) {
+            const box = await link.boundingBox();
+            const now = JSON.stringify(box);
+            still = now === last ? still + 1 : 0;
+            last = now;
+            await window.page.waitForTimeout(100);
+          }
           const box = await link.boundingBox();
+          const view = await window.page.evaluate(() => ({
+            width: innerWidth,
+            height: innerHeight,
+          }));
           if (box === null) throw new Error("the link has no box");
+          if (box.x + box.width > view.width || box.y + box.height > view.height)
+            throw new Error(`the link lies outside the ${view.width}x${view.height} window`);
           const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
           await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
           await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         });
+        yield* settled(panels(window), (shown) => shown.flat().includes("app.ts *"));
         const mark = window.page.locator("[data-lines]:visible");
         yield* promise(() => mark.waitFor({ timeout: 5_000 }));
         expect(yield* promise(() => mark.getAttribute("data-lines"))).toBe("12-12");

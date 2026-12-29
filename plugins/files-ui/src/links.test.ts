@@ -3,7 +3,9 @@ import filesUi from "@usepico/files-ui/ui";
 
 const claimPaths = filesUi.hooks.find(({ hook }) => hook === "pico/ui/links") as {
   readonly stage: string;
-  readonly run: (link: unknown) => { readonly target: { readonly props: unknown } | null };
+  readonly run: (link: unknown) => {
+    readonly target: { readonly props: unknown } | null;
+  };
 };
 
 const pathOf = (href: string, base: string | null) =>
@@ -28,6 +30,15 @@ const named: ReadonlyArray<readonly [string, string | null, unknown]> = [
   ["bad%zz.md", base, { path: "/tmp/w/bad%zz.md" }],
   ["a.md:0", base, { path: "/tmp/w/a.md" }],
   ["a.md:9-3", base, { path: "/tmp/w/a.md" }],
+  ["src/app.ts:12:5", base, { path: "/tmp/w/src/app.ts", line: { from: 12, to: 12 } }],
+  ["app.ts:12:5", base, { path: "/tmp/w/app.ts", line: { from: 12, to: 12 } }],
+  ["src/app.ts:62-72:3", base, { path: "/tmp/w/src/app.ts", line: { from: 62, to: 72 } }],
+  ["Makefile:12", base, { path: "/tmp/w/Makefile", line: { from: 12, to: 12 } }],
+  ["~/../x", base, { path: "~/../x" }],
+  ["~/a/../../x", base, { path: "~/../x" }],
+  ["~/../../x", base, { path: "~/../../x" }],
+  ["~/a/..", base, { path: "~" }],
+  ["/../x", base, { path: "/x" }],
   ["acme:42", base, { path: "/tmp/w/acme", line: { from: 42, to: 42 } }],
 ];
 
@@ -39,6 +50,9 @@ const unnamed: ReadonlyArray<readonly [string, string | null]> = [
   ["vscode://file/a.ts:1", base],
   ["file:///tmp/a", base],
   ["tel:+1", base],
+  ["tel:1234", base],
+  ["sms:123", base],
+  ["TEL:1234", base],
   ["//host/a", base],
 ];
 
@@ -67,7 +81,11 @@ describe("the handler of the links hook", () => {
         props: { path: "/tmp/w/src/app.ts", line: { from: 12, to: 12 } },
       },
     });
-    const claimed = { href: "acme:42", base, target: { feature: "acme/x/page", props: {} } };
+    const claimed = {
+      href: "acme:42",
+      base,
+      target: { feature: "acme/x/page", props: {} },
+    };
     expect(claimPaths.run(claimed)).toStrictEqual(claimed);
   });
 });

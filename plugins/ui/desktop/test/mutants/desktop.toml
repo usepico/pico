@@ -2614,3 +2614,24 @@ file = 'plugins/ui/desktop/src/shell.ts'
 find = 'width: 440px; max-width'
 replace = 'width: 640px; max-width'
 catcher = { test = 'plugins/ui/desktop/src/recent-tabs.large.test.ts', harness = 'vitest-large', title = "shows the list while Ctrl is held, with Space names, moves with Tab and Shift+Tab, opens at the release, and closes on Escape" }
+
+[[mutant]]
+id = "desktop reveal: the Space that holds the tab is not shown"
+file = 'plugins/ui/desktop/src/page/layout/opening.ts'
+find = 'if (request.where === "reveal") switchTo(space);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "shows the Space and tab that already hold what a reveal asks for, and else opens it in the current Space as a tab" }
+
+[[mutant]]
+id = "desktop reveal: only the current Space is searched"
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = 'return here !== undefined && shows(here) ? here : (spaces.find(shows) ?? here);'
+replace = 'return here;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "shows the Space and tab that already hold what a reveal asks for, and else opens it in the current Space as a tab" }
+
+[[mutant]]
+id = "desktop reveal: a revealed tab gets the focus as a shortcut gives it"
+file = 'plugins/ui/desktop/src/page/layout/opening.ts'
+find = 'request.focus === true || request.where === "reveal"'
+replace = 'request.focus === true'
+catcher = { test = 'plugins/ui/desktop/src/palette-ui.large.test.ts', harness = 'vitest-large', title = "finds a session by a word of its title with its workspace beside it, shows the Space that holds it instead of opening it again, and runs Toggle sidebar as its key does" }

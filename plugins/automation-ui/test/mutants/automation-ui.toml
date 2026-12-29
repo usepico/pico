@@ -826,3 +826,16 @@ find = '''      sidebar: Automations,
       panels'''
 replace = '      panels'
 catcher = { test = 'plugins/ui/desktop/src/first-open.large.test.ts', harness = 'vitest-large', title = "starts from the preset a user plugin's first-open handler names, and from the blank page when it names none or an id nobody offers" }
+
+id = "automation-ui palette: an empty query asks pico"
+file = 'plugins/automation-ui/src/ui/palette.ts'
+find = 'query.trim() === ""'
+replace = 'false'
+catcher = { test = 'plugins/automation-ui/src/palette.test.ts', title = "finds an automation by the words typed, beside its plugin, and opens its page where it is shown; and answers nothing for an empty query" }
+
+[[mutant]]
+id = "automation-ui palette: its page opens as a plain tab"
+file = 'plugins/automation-ui/src/ui/palette.ts'
+find = 'where: "reveal" as const'
+replace = 'where: "tab" as const'
+catcher = { test = 'plugins/automation-ui/src/palette.test.ts', title = "finds an automation by the words typed, beside its plugin, and opens its page where it is shown; and answers nothing for an empty query" }

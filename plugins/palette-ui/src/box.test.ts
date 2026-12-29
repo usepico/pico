@@ -407,6 +407,7 @@ describe("a group no plugin provides", () => {
         Effect.provide(warningsInto(warnings)),
       );
       yield* run("pico/palette-ui/open");
+      yield* TestClock.adjust("300 millis");
       yield* settle;
       expect(shownIn(element).map(({ group }) => group)).toStrictEqual(["Commands"]);
       expect(warnings).toStrictEqual([

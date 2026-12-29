@@ -53,6 +53,10 @@
   outline: none;
 }
 
+.input:focus-visible {
+  outline: none;
+}
+
 .input::placeholder {
   color: var(--muted-foreground);
 }
@@ -119,4 +123,12 @@
 
 .none {
   padding-top: 10px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .sheet {
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
+      0 18px 48px -10px var(--sidebar);
+  }
 }

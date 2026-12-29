@@ -82,16 +82,9 @@ export const BoxView = Html.component({
         query === $.model.query
           ? $.evolve({ answers: (all) => ({ ...all, [type]: answer }) })
           : $.model,
-      Waited: ($, { query }) =>
-        query === $.model.query ? $.evolve({ waited: () => true }) : $.model,
+      Waited: ($) => $.evolve({ waited: () => true }),
       Picked: ($, { type, id }) =>
-        $.model.answers[type]?._tag === "Rows" &&
-        $.model.answers[type].rows.some((row) => row.id === id)
-          ? $.evolve({
-              open: () => false,
-              picked: () => ({ type, id, query: $.model.query }),
-            })
-          : $.model,
+        $.evolve({ open: () => false, picked: () => ({ type, id, query: $.model.query }) }),
       Ran: ($, { opened, problem }) =>
         problem !== null
           ? $.evolve({ notice: () => problem, notices: (n) => n + 1 })
@@ -122,9 +115,7 @@ export const BoxView = Html.component({
         : null,
       model.open
         ? Subscription.make("waiting", model.query, () =>
-            Stream.fromEffect(
-              Effect.sleep(waitFor).pipe(Effect.as(Message.Waited({ query: model.query }))),
-            ),
+            Stream.fromEffect(Effect.sleep(waitFor).pipe(Effect.as(Message.Waited()))),
           )
         : null,
     ],

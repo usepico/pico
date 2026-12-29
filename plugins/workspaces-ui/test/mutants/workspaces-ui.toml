@@ -1105,3 +1105,68 @@ file = 'plugins/workspaces-ui/src/ui/edit-workspace.ts'
 find = 'such as /Users/me/app or C:\\Users\\me\\app.'
 replace = 'such as /Users/me/app.'
 catcher = { test = 'plugins/workspaces-ui/src/workspace-menus.test.ts', title = 'changes the folder to a full path, refuses a path that is not, gives a workspace without a folder one, and takes a folder out when its field is emptied' }
+
+[[mutant]]
+id = "workspaces-ui palette: six sessions are recent"
+file = 'plugins/workspaces-ui/src/palette.ts'
+find = 'recentCount = 5'
+replace = 'recentCount = 6'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers the five sessions used last, the newest first, and none that the Panel in use shows" }
+
+[[mutant]]
+id = "workspaces-ui palette: the session in use is a recent one"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = 'rows.filter(({ id }) => id !== inUse)'
+replace = 'rows'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers the five sessions used last, the newest first, and none that the Panel in use shows" }
+
+[[mutant]]
+id = "workspaces-ui palette: a running session is not the newest"
+file = 'plugins/workspaces-ui/src/palette.ts'
+find = 'draft || use?.running === true ? Infinity'
+replace = 'draft ? Infinity'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers the five sessions used last, the newest first, and none that the Panel in use shows" }
+
+[[mutant]]
+id = "workspaces-ui palette: the last end does not rank"
+file = 'plugins/workspaces-ui/src/palette.ts'
+find = '(use?.end ?? -1)'
+replace = '-1'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers the five sessions used last, the newest first, and none that the Panel in use shows" }
+
+[[mutant]]
+id = "workspaces-ui palette: 21 sessions answer a query"
+file = 'plugins/workspaces-ui/src/palette.ts'
+find = 'searchedCount = 20'
+replace = 'searchedCount = 21'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "finds sessions by the words typed, 20 at most, with the workspace beside each" }
+
+[[mutant]]
+id = "workspaces-ui palette: a new session ignores the workspace chosen"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = 'open(panel, id)'
+replace = 'open(panel)'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "starts a new session in the workspace chosen, in the Panel in use" }
+
+[[mutant]]
+id = "workspaces-ui palette: new-session ignores the workspace chosen"
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'workspaces.find(({ workspace }) => workspace.id === chosen) ??'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "starts a new session in the workspace chosen, in the Panel in use" }
+
+[[mutant]]
+id = "workspaces-ui palette: an archived session is found"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = 'withoutArchived(treeOf(lists, drafts), new Set(archived))'
+replace = 'treeOf(lists, drafts)'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "leaves out archived sessions and the children of other sessions, as the sidebar does" }
+
+[[mutant]]
+id = "workspaces-ui palette: a workspace answers an empty query"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = '''    query.trim() === ""
+      ? Stream.make([])'''
+replace = '''    false
+      ? Stream.make([])'''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers nothing for an empty query, and finds a workspace by its name" }

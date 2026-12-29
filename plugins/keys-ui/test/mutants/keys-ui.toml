@@ -611,3 +611,31 @@ find = '''  { key: "Ctrl+Shift+Tab", command: "pico/ui/previous-recent-tab" },
 '''
 replace = ''
 catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "starts with the keys that pico/keys-ui itself binds, which hold in every sidebar" }
+
+[[mutant]]
+id = "keys-ui: a dialog that names a command lets other keys through"
+file = 'plugins/keys-ui/src/view.ts'
+find = 'modal.getAttribute("data-command") === command'
+replace = 'true'
+catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "is the command a modal dialog names in data-command, only for that command's key, while the dialog is open" }
+
+[[mutant]]
+id = "keys-ui: the key of a command is the key of any command"
+file = 'plugins/keys-ui/src/view.ts'
+find = 'binding.command === command &&'
+replace = 'true &&'
+catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "is the first binding that holds for the chosen sidebar, in the platform's notation, and none for a command that has no key now" }
+
+[[mutant]]
+id = "keys-ui: a hint shows the key of another command"
+file = 'plugins/keys-ui/src/ui/hints.ts'
+find = '({ command }) => command === h.props.command'
+replace = '() => true'
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "shows the key that runs a command now, none while it has none, and follows the sidebar chosen" }
+
+[[mutant]]
+id = "keys-ui: a line given to the notice Feature stays"
+file = 'plugins/keys-ui/src/ui/notice.ts'
+find = 'Hidden: ($) => $.evolve({ shown: () => false }),'
+replace = 'Hidden: ($) => $.evolve({ shown: () => true }),'
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "shows a line it is given for three seconds, in a status line" }

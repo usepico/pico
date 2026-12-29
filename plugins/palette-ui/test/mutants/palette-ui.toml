@@ -1,0 +1,191 @@
+select = ['plugins/palette-ui/**', '!plugins/palette-ui/test/mutants/**']
+
+[[mutant]]
+id = "palette-ui: a picked row does not run"
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = 'return picked === null ? closed : closed.run(Run.make(picked));'
+replace = 'return closed;'
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "finds rows by the words typed, and runs the selected one after the box has closed" }
+
+[[mutant]]
+id = "palette-ui: a new query keeps the rows of the old one"
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = '$.evolve({ query: () => query, answers: () => ({}), waited: () => false }),'
+replace = '$.evolve({ query: () => query, waited: () => false }),'
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "never runs a row of an older query, and shows the rows of the present one" }
+
+[[mutant]]
+id = "palette-ui: the loading line waits a second"
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = 'const waitFor = "200 millis";'
+replace = 'const waitFor = "2 seconds";'
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "shows a loading line for a group that has not answered after 200 ms, and its rows when it does" }
+
+[[mutant]]
+id = "palette-ui: a failed run shows no line"
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = '? $.evolve({ notice: () => problem, notices: (n) => n + 1 })'
+replace = '? $.model'
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "opens a page where it is shown, and tells why a command could not act" }
+
+[[mutant]]
+id = "palette-ui: an opened tab is not opened"
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = ': $.run(Layout.make(opened)),'
+replace = ': $.model,'
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "opens a page where it is shown, and tells why a command could not act" }
+
+[[mutant]]
+id = "palette-ui: a command row has no key"
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = 'source.type === commandsType &&'
+replace = 'false &&'
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "opens with groups in the order the hook gives and the first row selected" }
+
+[[mutant]]
+id = "palette-ui: a group with no answer shows no loading line"
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = 'answer?._tag !== "Failed" && !model.waited'
+replace = 'answer?._tag !== "Failed"'
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "shows a loading line for a group that has not answered after 200 ms, and its rows when it does" }
+
+[[mutant]]
+id = "palette-ui: no line says nothing matched"
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = 'model.query.trim() !== "";'
+replace = 'false;'
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "says so in one line when nothing matches" }
+
+[[mutant]]
+id = "palette-ui: the box is not told its command"
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = '"data-command": openId'
+replace = '"data-command": ""'
+catcher = { test = 'plugins/ui/desktop/src/palette-ui.large.test.ts', harness = 'vitest-large', title = "opens on Mod+K from a message field with the focus in it, lists sessions, commands and pages, and closes on the same key with the focus and the text back" }
+
+[[mutant]]
+id = "palette-ui: a failure is overwritten by an empty answer"
+file = 'plugins/palette-ui/src/ui/search.ts'
+find = '''Stream.catchCause((cause) => {
+        answered = true;'''
+replace = '''Stream.catchCause((cause) => {'''
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "has a group that says so or none, while every other group works, and a warning names its plugin" }
+
+[[mutant]]
+id = "palette-ui: a malformed item is shown"
+file = 'plugins/palette-ui/src/ui/search.ts'
+find = 'typeof label !== "string" ||'
+replace = 'false ||'
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "has a group that says so or none, while every other group works, and a warning names its plugin" }
+
+[[mutant]]
+id = "palette-ui: a repeated id shows twice"
+file = 'plugins/palette-ui/src/ui/search.ts'
+find = 'if (seen.has(id)) repeated.push(id);'
+replace = 'if (false) repeated.push(id);'
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "has a group that says so or none, while every other group works, and a warning names its plugin" }
+
+[[mutant]]
+id = "palette-ui: marks may leave the label"
+file = 'plugins/palette-ui/src/ui/search.ts'
+find = 'mark[1] <= label.length'
+replace = 'true'
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "has a group that says so or none, while every other group works, and a warning names its plugin" }
+
+[[mutant]]
+id = "palette-ui: a source that ends without an answer is silent"
+file = 'plugins/palette-ui/src/ui/search.ts'
+find = 'warn(plugin, `${source.type} ended without an answer`)'
+replace = 'Effect.void'
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "has a group that says so or none, while every other group works, and a warning names its plugin" }
+
+[[mutant]]
+id = "palette-ui: an unprovided source keeps its group"
+file = 'plugins/palette-ui/src/ui/listing.ts'
+find = 'listed.filter(({ type }) => !gone.has(type))'
+replace = 'listed'
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "shows nothing and is reported once as a warning" }
+
+[[mutant]]
+id = "palette-ui: commands of one label are listed"
+file = 'plugins/palette-ui/src/ui/sources.ts'
+find = 'commands.filter((other) => sameLabel(command, other)).length === 1'
+replace = 'true'
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "opens with groups in the order the hook gives and the first row selected" }
+
+[[mutant]]
+id = "palette-ui: the open command is a row"
+file = 'plugins/palette-ui/src/ui/sources.ts'
+find = 'command.id !== openId &&'
+replace = ''
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "opens with groups in the order the hook gives and the first row selected" }
+
+[[mutant]]
+id = "palette-ui: a page opens as a plain tab"
+file = 'plugins/palette-ui/src/ui/sources.ts'
+find = 'where: "reveal" as const'
+replace = 'where: "tab" as const'
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "opens a page where it is shown, and tells why a command could not act" }
+
+[[mutant]]
+id = "palette-ui: a handler may add another plugin's group"
+file = 'plugins/palette-ui/src/api.ts'
+find = '!known.has(type) && !type.startsWith(`${plugin}/`)'
+replace = 'false'
+catcher = { test = 'plugins/palette-ui/src/api.test.ts', title = "skips a handler that adds a type of another plugin, or one twice, and warns naming the plugin" }
+
+[[mutant]]
+id = "palette-ui: a handler may list a type twice"
+file = 'plugins/palette-ui/src/api.ts'
+find = 'output.findIndex((s) => s.type === type) !== at'
+replace = 'false'
+catcher = { test = 'plugins/palette-ui/src/api.test.ts', title = "skips a handler that adds a type of another plugin, or one twice, and warns naming the plugin" }
+
+[[mutant]]
+id = "palette-ui: Mod+K is not bound"
+file = 'plugins/palette-ui/src/ui.ts'
+find = '{ key: "Mod+K", command: openId }'
+replace = '{ key: "Mod+K", command: "pico/palette-ui/none" }'
+catcher = { test = 'plugins/palette-ui/src/api.test.ts', title = "binds Mod+K to the command that opens the box, which is not offered as a row of itself" }
+
+[[mutant]]
+id = "palette-ui: accents matter"
+file = 'plugins/palette-ui/src/match.ts'
+find = '.replaceAll(/\p{M}/gu, "")'
+replace = ''
+catcher = { test = 'plugins/palette-ui/src/match.test.ts', title = "keeps the items that have every word of the query in the label or the detail, ignoring case and accents" }
+
+[[mutant]]
+id = "palette-ui: case matters"
+file = 'plugins/palette-ui/src/match.ts'
+find = '''.replaceAll(/\p{M}/gu, "").toLowerCase()'''
+replace = '''.replaceAll(/\p{M}/gu, "")'''
+catcher = { test = 'plugins/palette-ui/src/match.test.ts', title = "keeps the items that have every word of the query in the label or the detail, ignoring case and accents" }
+
+[[mutant]]
+id = "palette-ui: one word of the query is enough"
+file = 'plugins/palette-ui/src/match.ts'
+find = 'if (found.some(({ word, in: inLabel }) => inLabel === undefined && !detail.includes(word)))'
+replace = 'if (found.every(({ word, in: inLabel }) => inLabel === undefined && !detail.includes(word)))'
+catcher = { test = 'plugins/palette-ui/src/match.test.ts', title = "keeps the items that have every word of the query in the label or the detail, ignoring case and accents" }
+
+[[mutant]]
+id = "palette-ui: matches are not ranked"
+file = 'plugins/palette-ui/src/match.ts'
+find = 'a.rank - b.rank || a.order - b.order'
+replace = 'a.order - b.order'
+catcher = { test = 'plugins/palette-ui/src/match.test.ts', title = "ranks label matches at word starts first, then other label matches, then detail matches, each in the order it came" }
+
+[[mutant]]
+id = "palette-ui: a match keeps no marks"
+file = 'plugins/palette-ui/src/match.ts'
+find = 'const marks = merged('
+replace = 'const marks = merged([]) || merged('
+catcher = { test = 'plugins/palette-ui/src/match.test.ts', title = "marks the ranges of the label that the words match, merged, at the original characters" }
+
+[[mutant]]
+id = "palette-ui: a source that throws as it is called breaks every group"
+file = 'plugins/palette-ui/src/key.ts'
+find = 'Stream.suspend(() => source.search(query)).pipe('
+replace = 'source.search(query).pipe('
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "has a group that says so or none, while every other group works, and a warning names its plugin" }

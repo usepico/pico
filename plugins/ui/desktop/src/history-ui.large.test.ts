@@ -218,6 +218,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             ) as HTMLElement | undefined;
             const above = row?.previousElementSibling as HTMLElement | null;
             const below = row?.nextElementSibling as HTMLElement | null;
+            // The browser's own scroll anchoring would keep the row in place too; the hold alone has to.
+            if (scroller instanceof HTMLElement) scroller.style.overflowAnchor = "none";
             if (above) above.style.paddingBottom = "900px";
             if (below) below.style.paddingTop = "900px";
           }, beam),

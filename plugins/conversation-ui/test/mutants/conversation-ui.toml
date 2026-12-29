@@ -1894,8 +1894,9 @@ catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "marks
 [[mutant]]
 id = 'conversation-ui: the end counts as seen while a place waits'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = 'if (wanted !== null || held !== null) scroller.setAttribute(arrivingAttribute, "");'
-replace = ''
+find = '''if (wanted !== null || held !== null) scroller.setAttribute(arrivingAttribute, "");
+      else scroller.removeAttribute(arrivingAttribute);'''
+replace = 'scroller.removeAttribute(arrivingAttribute);'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "does not count the end as seen while a place waits or holds, and does once the person scrolls" }
 
 [[mutant]]

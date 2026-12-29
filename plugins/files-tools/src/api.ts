@@ -10,6 +10,8 @@ import { Reader } from "./reader.ts";
 
 export { Reader, ReaderAnswer, ReaderInput } from "./reader.ts";
 
+export const fileMention = "pico/files-tools/file";
+
 const Where = {
   cwd: Schema.optionalKey(Schema.String),
   session: Schema.optionalKey(

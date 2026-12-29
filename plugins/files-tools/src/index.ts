@@ -2,8 +2,9 @@ import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
 import { Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
+import { MentionsApi } from "@usepico/mentions/api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
-import { FilesToolsApi } from "./api.ts";
+import { FilesToolsApi, fileMention } from "./api.ts";
 import { edit } from "./edit.ts";
 import { placeOf } from "./paths.ts";
 import { read } from "./read.ts";
@@ -44,6 +45,18 @@ export const filesTools = Plugin.define(FilesToolsApi, {
         {
           stage: "extend",
         },
+      );
+      yield* Hooks.on(
+        MentionsApi.hooks.expand,
+        (items) =>
+          Effect.succeed(
+            items.map((item) =>
+              item.type === fileMention && item.id.startsWith("/")
+                ? { ...item, text: item.id }
+                : item,
+            ),
+          ),
+        { stage: "extend" },
       );
       yield* Hooks.on(
         ToolsApi.hooks["session-tools"],

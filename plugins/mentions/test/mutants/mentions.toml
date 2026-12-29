@@ -1,0 +1,236 @@
+select = ['plugins/mentions/**', '!plugins/mentions/test/mutants/**']
+
+[[mutant]]
+id = 'mentions: a bracket in a label is not escaped'
+file = 'plugins/mentions/src/marker.ts'
+find = '/[\\[\]\r\n]/gu'
+replace = '/[\\\r\n]/gu'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'round-trips a label and an id with brackets' }
+
+[[mutant]]
+id = 'mentions: a parenthesis in an id is not encoded'
+file = 'plugins/mentions/src/marker.ts'
+find = '.replace(/[()]/gu, (char) => (char === "(" ? "%28" : "%29"))'
+replace = ''
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'round-trips a label and an id with parentheses' }
+
+[[mutant]]
+id = 'mentions: a lone surrogate in an id throws'
+file = 'plugins/mentions/src/marker.ts'
+find = 'id.toWellFormed()'
+replace = 'id'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes a lone surrogate in an id as U+FFFD instead of throwing' }
+
+[[mutant]]
+id = 'mentions: a line break stays in a label'
+file = 'plugins/mentions/src/marker.ts'
+find = '/[\\[\]\r\n]/gu'
+replace = '/[\\[\]]/gu'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes a line break in a label and an id on one line and parses it back' }
+
+[[mutant]]
+id = 'mentions: an escaped n in a label stays two characters'
+file = 'plugins/mentions/src/marker.ts'
+find = 'unbroken[escaped] ?? escaped'
+replace = 'escaped'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes a line break in a label and an id on one line and parses it back' }
+
+[[mutant]]
+id = 'mentions: a line break stays in the name of a block'
+file = 'plugins/mentions/src/expand.ts'
+find = '.replace(/[\r\n\u2028\u2029]+/gu, " ")'
+replace = ''
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'keeps a line break in a label out of the opening tag line' }
+
+[[mutant]]
+id = 'mentions: the hook fails the request when a handler fails'
+file = 'plugins/mentions/src/api.ts'
+find = 'onFailure: "skip"'
+replace = 'onFailure: "fail"'
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = "stays raw when its handler fails, and the file marker is still expanded" }
+
+[[mutant]]
+id = 'files-tools: the file type is named otherwise'
+file = 'plugins/files-tools/src/api.ts'
+find = 'fileMention = "pico/files-tools/file"'
+replace = 'fileMention = "pico/files-tools/files"'
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'is stored as written, and the model reads @name and a block, in every request' }
+
+[[mutant]]
+id = 'skills: the skill type is named otherwise'
+file = 'plugins/skills/src/api.ts'
+find = 'skillMention = "pico/skills/skill"'
+replace = 'skillMention = "pico/skills/skills"'
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = "gives a skill's absolute SKILL.md path and none of its text" }
+
+[[mutant]]
+id = 'mentions: a label may hold a line break'
+file = 'plugins/mentions/src/marker.ts'
+find = 'char === "[" || char === "\n" || char === "\r"'
+replace = 'char === "["'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'leaves a line break in the label as text' }
+
+[[mutant]]
+id = 'mentions: a failed label rescans from its start'
+file = 'plugins/mentions/src/marker.ts'
+find = '''
+from = at + 1;
+    if (!text.startsWith(prefix, at)) continue;'''
+replace = '''
+from = start + 1;
+    if (!text.startsWith(prefix, at)) continue;'''
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'scans hostile input made of escaped openers in one label in linear time' }
+
+[[mutant]]
+id = 'mentions: a type of two parts is accepted'
+file = 'plugins/mentions/src/marker.ts'
+find = 'if (!typePattern.test(type)) continue;'
+replace = ''
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'leaves a type of two parts as text' }
+
+[[mutant]]
+id = 'mentions: an empty id is accepted'
+file = 'plugins/mentions/src/marker.ts'
+find = 'idEnd === idStart || '
+replace = ''
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'leaves an empty id as text' }
+
+[[mutant]]
+id = 'mentions: a bad percent escape is accepted'
+file = 'plugins/mentions/src/marker.ts'
+find = 'if (id === undefined) continue;'
+replace = ''
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'leaves a bad percent escape as text' }
+
+[[mutant]]
+id = 'mentions: a closing tag in a block body is not neutralized'
+file = 'plugins/mentions/src/expand.ts'
+find = 'text.replace(closingTagStart, "&lt;")'
+replace = 'text'
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'cannot be closed early by a label, an id or a body that holds a closing tag' }
+
+[[mutant]]
+id = 'mentions: an ampersand in a name is not escaped'
+file = 'plugins/mentions/src/expand.ts'
+find = '.replace(/&/gu, "&amp;")'
+replace = ''
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'keeps a path with & and < readable, and escapes & and a quote in the name' }
+
+[[mutant]]
+id = 'mentions: a quote in a name is not escaped'
+file = 'plugins/mentions/src/expand.ts'
+find = '.replace(/"/gu, "&quot;")'
+replace = ''
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'keeps a path with & and < readable, and escapes & and a quote in the name' }
+
+[[mutant]]
+id = 'mentions: blocks are deduplicated by their rendered text'
+file = 'plugins/mentions/src/expand.ts'
+find = 'if (!blocks.has(blockKey)) blocks.set(blockKey, block(mention, body));'
+replace = 'blocks.set(block(mention, body), block(mention, body));'
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'escapes a < in the name and gives labels that render alike their own blocks' }
+
+[[mutant]]
+id = 'mentions: an unanswered marker is expanded'
+file = 'plugins/mentions/src/expand.ts'
+find = 'if (body === undefined) continue;'
+replace = ''
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'stays raw when its handler fails, and the file marker is still expanded' }
+
+[[mutant]]
+id = 'mentions: a notice is expanded'
+file = 'plugins/mentions/src/index.ts'
+find = 'entry.data.notice || '
+replace = ''
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'is not expanded in a notice' }
+
+[[mutant]]
+id = 'mentions: a plugin that is off is asked'
+file = 'plugins/mentions/src/index.ts'
+find = 'if (!request.plugins.includes(owner)) continue;'
+replace = ''
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'runs no handler while the plugin is off for the session, and none for a message without markers' }
+
+[[mutant]]
+id = "mentions: a plugin may answer another plugin's marker"
+file = 'plugins/mentions/src/index.ts'
+find = 'if (text !== null && wanted.has(keyOf(type, id)))'
+replace = 'if (text !== null)'
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'cannot answer a marker of another plugin, with its own marker before it' }
+
+[[mutant]]
+id = 'mentions: a plugin has 50 seconds'
+file = 'plugins/mentions/src/index.ts'
+find = 'Duration.seconds(5)'
+replace = 'Duration.seconds(50)'
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'loses its markers after 5 seconds with a warning, and a file marker is still expanded' }
+
+[[mutant]]
+id = 'mentions: a marker is parsed from the text of any entry'
+file = 'plugins/mentions/src/index.ts'
+find = '!isInput(entry) || '
+replace = ''
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'is stored as written, and the model reads @name and a block, in every request' }
+
+[[mutant]]
+id = 'files-tools: a relative path is answered'
+file = 'plugins/files-tools/src/index.ts'
+find = 'item.type === fileMention && item.id.startsWith("/")'
+replace = 'item.type === fileMention'
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'reaches the model unchanged with a file id that is not absolute' }
+
+[[mutant]]
+id = 'files-tools: any type is answered'
+file = 'plugins/files-tools/src/index.ts'
+find = 'item.type === fileMention &&'
+replace = ''
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'reaches the model unchanged with a type files-tools does not own' }
+
+[[mutant]]
+id = 'files-tools: the answer is empty'
+file = 'plugins/files-tools/src/index.ts'
+find = '{ ...item, text: item.id }'
+replace = '{ ...item, text: "" }'
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'is stored as written, and the model reads @name and a block, in every request' }
+
+[[mutant]]
+id = 'skills: a relative path is answered'
+file = 'plugins/skills/src/index.ts'
+find = 'item.type === skillMention && absolute.test(item.id)'
+replace = 'item.type === skillMention'
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'reaches the model unchanged with a skill id that is not absolute' }
+
+[[mutant]]
+id = 'skills: any type is answered'
+file = 'plugins/skills/src/index.ts'
+find = 'item.type === skillMention &&'
+replace = ''
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'reaches the model unchanged with a type skills does not own' }
+
+[[mutant]]
+id = 'skills: the answer holds the skill text'
+file = 'plugins/skills/src/index.ts'
+find = '{ ...item, text: item.id }'
+replace = '{ ...item, text: "Steps." }'
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = "gives a skill's absolute SKILL.md path and none of its text" }
+
+[[mutant]]
+id = 'mentions: a word that only starts with mention is treated as a tag'
+file = 'plugins/mentions/src/expand.ts'
+find = 'mention(?:[\s/>]|$))'
+replace = 'mention)'
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'leaves a path that holds an opening tag or only starts like a tag as it is' }
+
+[[mutant]]
+id = 'mentions: a < in a name is not escaped'
+file = 'plugins/mentions/src/expand.ts'
+find = '.replace(/</gu, "&lt;")'
+replace = ''
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'escapes a < in the name and gives labels that render alike their own blocks' }
+
+[[mutant]]
+id = 'mentions: an opening tag in a block body is neutralized'
+file = 'plugins/mentions/src/expand.ts'
+find = '/<(?=\s*\/\s*mention'
+replace = '/<(?=\s*\/?\s*mention'
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'leaves a path that holds an opening tag or only starts like a tag as it is' }

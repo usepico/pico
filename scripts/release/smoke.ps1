@@ -87,7 +87,10 @@ function Install($shellExe, $home_, $package) {
   $env:PICO_RELEASE_URL = ([Uri]$package).AbsoluteUri.TrimEnd('/')
   $env:SMOKE_INSTALL = Join-Path $package 'install.ps1'
   $env:SMOKE_RESULT = $result
+  $modulePath = $env:PSModulePath
+  if ($shellExe -eq $powershellExe) { Remove-Item Env:PSModulePath }
   $null = Spawn $shellExe @('-NoProfile', '-EncodedCommand', $encodedChild)
+  $env:PSModulePath = $modulePath
   Remove-Item Env:PICO_HOME, Env:PICO_RELEASE_URL, Env:SMOKE_INSTALL, Env:SMOKE_RESULT
   if (-not (Test-Path -LiteralPath $result)) { Fail 'the calling session did not stay open' }
   $lines = Get-Content -LiteralPath $result

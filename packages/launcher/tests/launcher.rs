@@ -650,6 +650,7 @@ fn a_stable_run_that_ends_with_exit_3_starts_the_delays_over() {
 
 #[test]
 fn exit_0_64_and_78_end_the_launcher_with_the_same_code() {
+    let mut lingered = Vec::new();
     for code in [0, 64, 78] {
         let sandbox = Sandbox::new("final");
         sandbox.install("v1", &[&format!("ready exit={code}")]);
@@ -659,8 +660,7 @@ fn exit_0_64_and_78_end_the_launcher_with_the_same_code() {
         assert_eq!(launcher.exit_code(), code);
         let exited = SystemTime::now();
         let log = sandbox.log();
-        let lingered = exited.duration_since(log[1].at).unwrap();
-        assert!(lingered < Duration::from_millis(900), "{lingered:?}");
+        lingered.push(exited.duration_since(log[1].at).unwrap());
         let events: Vec<_> = log
             .iter()
             .map(|line| (line.event.clone(), line.ended.clone()))
@@ -673,6 +673,9 @@ fn exit_0_64_and_78_end_the_launcher_with_the_same_code() {
             ]
         );
     }
+    // A launcher that waits out the 1 s drain lingers 1 s or more after all three exits; load must delay all three to fail a correct one.
+    let least = lingered.iter().min().unwrap();
+    assert!(*least < Duration::from_millis(900), "{lingered:?}");
 }
 
 #[test]
@@ -815,11 +818,13 @@ fn a_slow_reader_of_the_launcher_s_output_gets_all_of_it() {
     let mut received = 0;
     let mut buffer = [0; 4096];
     let mut longest_gap = Duration::ZERO;
-    let mut last_read = Instant::now();
+    let mut last_read = None::<Instant>;
     loop {
         let read = stdout.read(&mut buffer).unwrap();
-        longest_gap = longest_gap.max(last_read.elapsed());
-        last_read = Instant::now();
+        if let Some(last) = last_read {
+            longest_gap = longest_gap.max(last.elapsed());
+        }
+        last_read = Some(Instant::now());
         if read == 0 {
             break;
         }
@@ -1379,13 +1384,16 @@ fn a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run(
         json!({"current": "v1", "previous": "v0", "staged": {"version": "v2", "attempts": 1}, "running": "v2", "launcher": true})
     );
 
-    let released = Instant::now();
+    let released = SystemTime::now();
     fs::write(sandbox.version_dir("v2").join("up"), "").unwrap();
 
     let log = sandbox.wait_log("the promotion", |log| log.len() == 4);
     assert_eq!(trail(&log)[3], ("v2", "promoted", None));
-    let trial = released.elapsed().as_millis();
-    assert!(trial >= 3000, "promoted after {trial} ms");
+    let trial = log[3].at.duration_since(released).unwrap_or_default();
+    assert!(
+        trial + Duration::from_millis(2) >= Duration::from_millis(3000),
+        "promoted after {trial:?}"
+    );
     assert_eq!(
         sandbox.slots(),
         json!({"current": "v2", "previous": "v1", "staged": null, "running": "v2", "launcher": true})

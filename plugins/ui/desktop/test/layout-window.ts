@@ -21,6 +21,12 @@ export const launch = (home: string, userData: string) =>
 
 export const promise = <A>(run: () => Promise<A>) => Effect.promise(run);
 
+// The text of a message field, as a textarea's value held it: its lines are the children of the field.
+export const textIn = (field: Locator) =>
+  field.evaluate((element) => [...element.children].map((line) => line.textContent).join("\n"));
+
+export const fieldValue = (field: Locator) => promise(() => textIn(field));
+
 // Reads until check holds, every 50 ms for up to five seconds; dockview applies a click on a tab a
 // moment after it.
 export const settled = <A>(

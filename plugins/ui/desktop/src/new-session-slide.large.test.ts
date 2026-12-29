@@ -38,7 +38,7 @@ const sendAndWatch = (window: Parameters<typeof newPage>[0], reduced: boolean) =
             const start = performance.now();
             let rested = 0;
             const frame = () => {
-              const form = document.querySelector("textarea")?.closest("form");
+              const form = document.querySelector("[data-message-field]")?.closest("form");
               const top = form?.getBoundingClientRect().top ?? -1;
               const last = tops.at(-1);
               const moved = tops.some((each) => Math.abs(each - (tops[0] ?? each)) > 1);
@@ -60,8 +60,8 @@ const sendAndWatch = (window: Parameters<typeof newPage>[0], reduced: boolean) =
     await field.press("Enter");
     const { tops, animated } = await watching;
     const kept = await page.evaluate(() => {
-      const field = document.querySelector("textarea") as
-        | (HTMLTextAreaElement & { marked?: boolean })
+      const field = document.querySelector("[data-message-field]") as
+        | (HTMLElement & { marked?: boolean })
         | null;
       return { marked: field?.marked === true, focused: document.activeElement === field };
     });

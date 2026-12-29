@@ -22,6 +22,7 @@ import { droppingProxy } from "../test/dropping-proxy.ts";
 import { BuiltApp, quit, type Window } from "../test/electron.ts";
 import {
   click,
+  fieldValue,
   launch,
   pickSidebar,
   promise,
@@ -38,7 +39,7 @@ const never = "01KDVDNA006WS0A7AS7VS1T4S9";
 const nothing = { drafts: [], images: [] };
 
 const valueOf = (window: Window, session: string) =>
-  promise(() => conversation(window, session).field.inputValue());
+  fieldValue(conversation(window, session).field);
 
 const type = (window: Window, session: string, text: string) =>
   Effect.andThen(
@@ -148,10 +149,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           // Keys with no time between them, whose last one the page still has to store as it goes.
           yield* promise(() =>
             field.evaluate((element, text) => {
-              const area = element as HTMLTextAreaElement;
+              (element as HTMLElement).focus();
               for (let end = 1; end <= text.length; end++) {
-                area.value = text.slice(0, end);
-                area.dispatchEvent(new InputEvent("input", { bubbles: true }));
+                document.execCommand("selectAll");
+                document.execCommand("insertText", false, text.slice(0, end));
               }
             }, `${trial} ${typed}`),
           );

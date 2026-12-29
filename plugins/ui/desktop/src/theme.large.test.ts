@@ -189,7 +189,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* computed(window, `[aria-label="User"] > p`, "background-color")).toBe(
           yield* computedOf(window, bubbleMix),
         );
-        expect(yield* computed(window, "form:has(textarea)", "background-color")).toBe(
+        expect(yield* computed(window, "form:has([data-message-field])", "background-color")).toBe(
           rgbOf("#eee8d5"),
         );
         expect(yield* token(window, "acme-solarized-ui-glow")).toBe("light-dark(#b58900, #cb4b16)");

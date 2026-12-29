@@ -21,6 +21,7 @@ import {
   writtenHere,
 } from "../test/keys-home.ts";
 import {
+  fieldValue,
   launch,
   newSpace,
   panel,
@@ -126,7 +127,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press(window, mod("Shift+t"));
         yield* settled(panels(window), (shown) => shown[0]?.length === 3);
         yield* settled(show(window), (tabs) => tabs === "Automations, Settings, New session *");
-        yield* settled(focused(window), (is) => is?.startsWith("textarea") === true);
+        yield* settled(focused(window), (is) => is?.startsWith("textbox Message") === true);
 
         // Mod+1 to Mod+9 show a tab, and a number with no tab leaves everything as it was.
         yield* press(window, mod("1"));
@@ -135,13 +136,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shown) => shown[0]?.[1] === "Settings *");
         yield* press(window, mod("9"));
         yield* settled(panels(window), (shown) => shown[0]?.[2] === "New session *");
-        yield* settled(focused(window), (is) => is?.startsWith("textarea") === true);
+        yield* settled(focused(window), (is) => is?.startsWith("textbox Message") === true);
         yield* promise(() => page.keyboard.type("harbor"));
-        expect(yield* promise(() => message(window).inputValue())).toBe("harbor");
+        expect(yield* fieldValue(message(window))).toBe("harbor");
         yield* press(window, mod("5"));
         yield* promise(() => page.waitForTimeout(200));
         expect(yield* panels(window)).toStrictEqual([["Automations", "Settings", "harbor *"]]);
-        expect(yield* focused(window)).toMatch(/^textarea/u);
+        expect(yield* focused(window)).toMatch(/^textbox Message/u);
 
         // Holding the key down closes one tab.
         yield* promise(async () => {
@@ -293,10 +294,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(spaces(window), (titles) => titles.length === 2);
         expect(yield* spaces(window)).toStrictEqual(["Space 1 *", "Space 2"]);
         expect(yield* show(window)).toBe("Automations, unsent harbor note *");
-        yield* settled(
-          promise(() => message(window).inputValue()),
-          (text) => text === "unsent harbor note",
-        );
+        yield* settled(fieldValue(message(window)), (text) => text === "unsent harbor note");
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -501,7 +499,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const active = (n: number) =>
           settled(panels(window), (shown) => shown[1]?.[n]?.endsWith(" *") === true);
         const wait = promise(() => window.page.waitForTimeout(600));
-        const inField = settled(focused(window), (now) => now?.startsWith("textarea") === true);
+        const inField = settled(
+          focused(window),
+          (now) => now?.startsWith("textbox Message") === true,
+        );
         for (const [n, header, other, tab] of [
           [0, conversation, todo, "conversation"],
           [1, todo, conversation, "todo"],
@@ -522,7 +523,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           // conversation, which asks for it, and on the title of a todo list, which has no such field.
           if (tab === "conversation") {
             expect(click).toBe("div New session");
-            expect(key).toMatch(/^textarea/u);
+            expect(key).toMatch(/^textbox Message/u);
           } else {
             expect(key).toBe(click);
             expect(key).toBe("div acme/todo/list");
@@ -534,20 +535,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press(window, mod("1"));
         yield* inField;
         yield* promise(() => window.page.keyboard.type("hello"));
-        expect(yield* promise(() => message(window).inputValue())).toBe("hello");
+        expect(yield* fieldValue(message(window))).toBe("hello");
         yield* promise(() => todo.click());
         yield* active(1);
         yield* press(window, mod("1"));
         yield* inField;
         yield* promise(() => window.page.keyboard.type(" world"));
-        expect(yield* promise(() => message(window).inputValue())).toBe("hello world");
+        expect(yield* fieldValue(message(window))).toBe("hello world");
         // The same after a key closes the tab in front of it, and after a key reopens it.
         yield* promise(() => todo.click());
         yield* active(1);
         yield* press(window, mod("w"));
         yield* inField;
         yield* promise(() => window.page.keyboard.type("!"));
-        expect(yield* promise(() => message(window).inputValue())).toBe("hello world!");
+        expect(yield* fieldValue(message(window))).toBe("hello world!");
         const onTodo = settled(focused(window), (now) => now === "div acme/todo/list");
         yield* press(window, mod("Shift+t"));
         yield* onTodo;
@@ -558,14 +559,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press(window, mod("Shift+t"));
         yield* inField;
         yield* promise(() => window.page.keyboard.type("?"));
-        expect(yield* promise(() => message(window).inputValue())).toBe("hello world!?");
+        expect(yield* fieldValue(message(window))).toBe("hello world!?");
         // The focus is in the message field of the conversation shown, and Mod+1 names that tab.
         yield* press(window, mod("1"));
         yield* inField;
         yield* promise(() => message(window).click());
         yield* press(window, mod("1"));
         yield* wait;
-        expect(yield* focused(window)).toMatch(/^textarea/u);
+        expect(yield* focused(window)).toMatch(/^textbox Message/u);
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -594,13 +595,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() => window.page.waitForTimeout(500));
           byKey.push(yield* focused(window));
         }
-        expect(byKey[0]).toMatch(/^textarea/u);
+        expect(byKey[0]).toMatch(/^textbox Message/u);
         expect(byKey.slice(1)).toStrictEqual(byClick.slice(1));
         // Typing works after a key, and so does the next key.
         yield* press(window, mod("1"));
-        yield* settled(focused(window), (is) => is?.startsWith("textarea") === true);
+        yield* settled(focused(window), (is) => is?.startsWith("textbox Message") === true);
         yield* promise(() => window.page.keyboard.type("hello"));
-        expect(yield* promise(() => message(window).inputValue())).toBe("hello");
+        expect(yield* fieldValue(message(window))).toBe("hello");
         yield* press(window, mod("2"));
         yield* settled(panels(window), (shown) => shown[0]?.[1] === "Automations *");
       }).pipe(Effect.scoped),

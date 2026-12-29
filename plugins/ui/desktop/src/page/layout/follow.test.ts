@@ -105,6 +105,51 @@ describe("a tab of a draft that moved to another id", () => {
   );
 
   it.effect(
+    "gives a field of lines the selection it had across the lines when the tab builds again",
+    () =>
+      Effect.gen(function* () {
+        const context = yield* Layer.build(memoryDrafts());
+        const drafts = Context.get(context, Drafts);
+        const window = yield* showWith(
+          (plugins) => Stream.make(plugins),
+          Layer.succeedContext(context),
+        );
+        yield* Queue.offer(window.requests, {
+          feature: hello,
+          props: { name: old, times: "2" },
+          where: "tab",
+          caller: null,
+        });
+        const notes = () => window.container.querySelector<HTMLElement>("[aria-label=Notes]");
+        yield* settled(() => notes() !== null);
+        const lines = notes()?.querySelectorAll("p");
+        const [first, second] = [lines?.[0]?.firstChild, lines?.[1]?.firstChild];
+        if (first == null || second == null) throw new Error("no lines");
+        const before = notes();
+        notes()?.focus();
+        getSelection()?.setBaseAndExtent(first, 3, second, 4);
+        yield* drafts.begin(old, workspace);
+        yield* drafts.move(old, fresh);
+        yield* settled(() => window.container.textContent?.includes(`Hello ${fresh}`) === true);
+        yield* settled(() => document.activeElement === notes());
+        expect(before === notes()).toBe(false);
+        const selection = getSelection();
+        const text = (node: Node | null | undefined) => node?.parentElement?.textContent;
+        expect(
+          [selection?.anchorNode, selection?.focusNode].map((node) =>
+            notes()?.contains(node ?? null),
+          ),
+        ).toStrictEqual([true, true]);
+        expect([
+          text(selection?.anchorNode),
+          selection?.anchorOffset,
+          text(selection?.focusNode),
+          selection?.focusOffset,
+        ]).toStrictEqual(["first line", 3, "second line", 4]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
     "follows each of several moves made while it is busy with the first, and one of an id that is no longer a draft's, also through two moves",
     () =>
       Effect.gen(function* () {

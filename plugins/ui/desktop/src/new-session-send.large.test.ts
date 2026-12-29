@@ -6,7 +6,16 @@ import { drawn, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import { attach, kept } from "../test/drafts.ts";
 import { BuiltApp, quit } from "../test/electron.ts";
-import { click, launch, panels, promise, settled, statusOf, texts } from "../test/layout-window.ts";
+import {
+  click,
+  fieldValue,
+  launch,
+  panels,
+  promise,
+  settled,
+  statusOf,
+  texts,
+} from "../test/layout-window.ts";
 import {
   betweenPico,
   chooseModel,
@@ -54,7 +63,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           ),
         ).toBe("Select a model to send the first message.");
         yield* promise(() => page.field.press("Enter"));
-        expect(yield* promise(() => page.field.inputValue())).toBe("hello");
+        expect(yield* fieldValue(page.field)).toBe("hello");
         yield* chooseModel(window, "sonnet-5");
         yield* chooseWorkspace(window, "site");
         yield* attach(window, "shelf.png", yield* drawn(quarters(640, 400)));
@@ -330,11 +339,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* pico.release;
         yield* promise(() => keyboard.type("as the page changes", { delay: 30 }));
         yield* promise(() => started(window).getByText("the second keeps").first().waitFor());
-        expect(
-          yield* promise(() =>
-            started(window).getByRole("textbox", { name: "Message" }).inputValue(),
-          ),
-        ).toBe("typed as the page changes");
+        expect(yield* fieldValue(started(window).getByRole("textbox", { name: "Message" }))).toBe(
+          "typed as the page changes",
+        );
         expect(yield* sessionsOf(home.home)).toStrictEqual([
           "demo | claude-fable-5 | first +0",
           "demo | claude-fable-5 | the second keeps every letter +0",
@@ -358,15 +365,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         // it, until the page is the conversation or for one burst, and answers all it typed.
         const typeUntil = (until: "started" | "once") =>
           field.evaluate(async (element, when) => {
-            const area = element as HTMLTextAreaElement;
+            const area = element as HTMLElement;
+            area.focus();
             const now = performance.now.bind(performance);
             let slow = 0;
             performance.now = () => now() + (slow += 3);
             let typed = "";
             const burst = () => {
               for (const key of `why is the shelf crooked? ${typed.length} `) {
-                area.setRangeText(key, area.selectionStart, area.selectionEnd, "end");
-                area.dispatchEvent(new InputEvent("input", { bubbles: true, data: key }));
+                document.execCommand("insertText", false, key);
                 typed += key;
               }
             };
@@ -386,7 +393,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
             return typed;
           }, until);
         const first = yield* promise(() => typeUntil("once"));
-        expect(yield* promise(() => field.inputValue())).toBe(first);
+        expect(yield* fieldValue(field)).toBe(first);
         yield* pico.hold("pico/loop/create");
         yield* promise(() => field.press("Enter"));
         yield* settled(pico.waiting, (count) => count === 1);
@@ -395,9 +402,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* pico.release;
         const second = yield* Fiber.join(typing);
         const after = started(window).getByRole("textbox", { name: "Message" });
-        expect(yield* promise(() => after.inputValue())).toBe(second);
+        expect(yield* fieldValue(after)).toBe(second);
         yield* promise(() => started(window).getByText("Reply to").first().waitFor());
-        expect(yield* promise(() => after.inputValue())).toBe(second);
+        expect(yield* fieldValue(after)).toBe(second);
         expect(yield* sessionsOf(home.home)).toStrictEqual([`demo | claude-fable-5 | ${first} +0`]);
       }).pipe(Effect.scoped),
     180_000,

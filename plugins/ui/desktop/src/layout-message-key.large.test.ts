@@ -15,7 +15,7 @@ import {
   show,
   tabHeader,
 } from "../test/keys-home.ts";
-import { newSpace, panels, promise, settled, spaces } from "../test/layout-window.ts";
+import { fieldValue, newSpace, panels, promise, settled, spaces } from "../test/layout-window.ts";
 import { FirstParty, saying } from "../test/pico.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
@@ -51,13 +51,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         for (const entry of ["Automations", "Settings"]) yield* openTab(window, entry);
         expect(yield* show(window)).toBe("Sessions, Automations, Settings * | New session *");
         const wait = promise(() => page.waitForTimeout(500));
-        const inField = settled(focused(window), (now) => now?.startsWith("textarea") === true);
+        const inField = settled(
+          focused(window),
+          (now) => now?.startsWith("textbox Message") === true,
+        );
 
         // From a tab of another kind: the session tab shows, and the keys type into its field.
         yield* press(window, mod("l"));
         yield* inField;
         yield* promise(() => page.keyboard.type("hello"));
-        expect(yield* promise(() => message(window).inputValue())).toBe("hello");
+        expect(yield* fieldValue(message(window))).toBe("hello");
 
         // From the tab's title, the text stays and the typing is added at its end.
         yield* promise(() => tabHeader(window, "Settings").click());
@@ -65,27 +68,27 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press(window, mod("l"));
         yield* inField;
         yield* promise(() => page.keyboard.type(" world"));
-        expect(yield* promise(() => message(window).inputValue())).toBe("hello world");
+        expect(yield* fieldValue(message(window))).toBe("hello world");
 
         // From a button inside the tab, and from plain text of it, which the focus leaves for the page.
         yield* promise(() => page.getByRole("button", { name: "Attach images" }).focus());
         yield* press(window, mod("l"));
         yield* inField;
         yield* promise(() => page.keyboard.type("!"));
-        expect(yield* promise(() => message(window).inputValue())).toBe("hello world!");
+        expect(yield* fieldValue(message(window))).toBe("hello world!");
         yield* promise(() => page.evaluate(() => (document.activeElement as HTMLElement).blur()));
         expect(yield* focused(window)).toBe("body");
         yield* press(window, mod("l"));
         yield* inField;
         yield* promise(() => page.keyboard.type("?"));
-        expect(yield* promise(() => message(window).inputValue())).toBe("hello world!?");
+        expect(yield* fieldValue(message(window))).toBe("hello world!?");
 
         // From the field itself, neither the text nor the caret changes.
-        yield* promise(() => page.keyboard.press("Home"));
+        for (const _ of "hello world!?!") yield* promise(() => page.keyboard.press("ArrowLeft"));
         yield* press(window, mod("l"));
         yield* wait;
         yield* promise(() => page.keyboard.type(">"));
-        expect(yield* promise(() => message(window).inputValue())).toBe(">hello world!?");
+        expect(yield* fieldValue(message(window))).toBe(">hello world!?");
 
         // A dialog holds the key: with the shortcut list open, the tab in use stays.
         yield* promise(() => tabHeader(window, "Settings").click());
@@ -146,8 +149,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           promise(() =>
             page.evaluate(() =>
               [
-                ...document.querySelectorAll<HTMLTextAreaElement>('textarea[aria-label="Message"]'),
-              ].map((field) => field.value),
+                ...document.querySelectorAll<HTMLElement>(
+                  '[data-message-field][aria-label="Message"]',
+                ),
+              ].map((field) => [...field.children].map((line) => line.textContent).join("\n")),
             ),
           );
         const on = (n: number) =>
@@ -156,7 +161,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               page.evaluate(
                 (at) =>
                   document.activeElement ===
-                  document.querySelectorAll('textarea[aria-label="Message"]')[at],
+                  document.querySelectorAll('[data-message-field][aria-label="Message"]')[at],
                 n,
               ),
             ),
@@ -171,6 +176,95 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* on(1);
         yield* promise(() => page.keyboard.type("dock"));
         expect(yield* fields()).toStrictEqual(["hello", "dock"]);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "give a field the caret and the selection across lines it had when a key shows its tab again, and Mod+L brings the focus back to it",
+    () =>
+      Effect.gen(function* () {
+        const { home, script, workspace } = yield* homeWithAutomations();
+        const ids = ["01KDVDNA006WS0A7AS7VS1T4S1", "01KDVDNA006WS0A7AS7VS1T4S2"] as const;
+        for (const id of ids) {
+          yield* script("pico/loop/create", {
+            id,
+            cwd: `${home.dir}/harbor`,
+            model: { provider: "anthropic", model: "claude-fable-5" },
+          });
+          yield* script("pico/workspaces/open", { workspace: workspace ?? "", session: id });
+        }
+        const window = yield* launchWithKeys(home.home, yield* tempDir);
+        const { page } = window;
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* openTab(window, "Sessions");
+        const row = (id: string) =>
+          page.getByRole("navigation", { name: "Sessions" }).locator(`button[title$="${id}"]`);
+        yield* promise(() => row(ids[0]).click());
+        yield* settled(panels(window), (shown) => shown.length === 2);
+        yield* promise(() => row(ids[1]).click({ modifiers: ["ControlOrMeta"] }));
+        yield* settled(panels(window), (shown) => shown[1]?.length === 2);
+        const fields = page.locator('[data-message-field][aria-label="Message"]');
+        const on = (n: number) =>
+          settled(
+            promise(() =>
+              page.evaluate(
+                (at) =>
+                  document.activeElement ===
+                  document.querySelectorAll('[data-message-field][aria-label="Message"]')[at],
+                n,
+              ),
+            ),
+            (is) => is,
+          );
+        // The selection of the first field as offsets into its text, anchor and focus.
+        const selection = promise(() =>
+          fields.nth(0).evaluate((element) => {
+            const lines = [...element.children];
+            const offsetOf = (node: Node | null, offset: number) => {
+              const at = lines.findIndex((line) => line.contains(node));
+              let before = 0;
+              for (const line of lines.slice(0, at)) before += (line.textContent?.length ?? 0) + 1;
+              const range = document.createRange();
+              range.setStart(lines[at] ?? element, 0);
+              range.setEnd(node ?? element, offset);
+              return before + range.toString().length;
+            };
+            const own = getSelection();
+            return [
+              offsetOf(own?.anchorNode ?? null, own?.anchorOffset ?? 0),
+              offsetOf(own?.focusNode ?? null, own?.focusOffset ?? 0),
+            ];
+          }),
+        );
+
+        yield* press(window, mod("1"));
+        yield* on(0);
+        yield* promise(async () => {
+          await page.keyboard.type("one");
+          await page.keyboard.press("Shift+Enter");
+          await page.keyboard.type("two");
+          await page.keyboard.press("Shift+Enter");
+          await page.keyboard.type("three");
+          await fields.nth(0).evaluate((element) => {
+            const [first, , last] = [...element.children].map((line) => line.firstChild);
+            getSelection()?.setBaseAndExtent(first as Node, 2, last as Node, 3);
+          });
+        });
+        expect(yield* selection).toStrictEqual([2, 11]);
+
+        yield* press(window, mod("2"));
+        yield* on(1);
+        yield* press(window, mod("1"));
+        yield* on(0);
+        expect(yield* selection).toStrictEqual([2, 11]);
+
+        yield* promise(() => page.evaluate(() => (document.activeElement as HTMLElement).blur()));
+        yield* press(window, mod("l"));
+        yield* on(0);
+        expect(yield* selection).toStrictEqual([2, 11]);
+        yield* promise(() => page.keyboard.type("X"));
+        expect(yield* fieldValue(fields.nth(0))).toBe("onXee");
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -209,9 +303,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press(window, mod("w"));
         yield* settled(panels(window), (shown) => shown[0]?.length === 0);
         yield* press(window, mod("l"));
-        yield* settled(focused(window), (now) => now?.startsWith("textarea") === true);
+        yield* settled(focused(window), (now) => now?.startsWith("textbox Message") === true);
         yield* promise(() => page.keyboard.type("hello"));
-        expect(yield* promise(() => message(window).inputValue())).toBe("hello");
+        expect(yield* fieldValue(message(window))).toBe("hello");
         expect(yield* count).toBe(sessions);
 
         // A run that ends while another field has the focus leaves it there.

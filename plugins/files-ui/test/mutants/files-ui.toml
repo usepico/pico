@@ -818,3 +818,48 @@ file = 'plugins/files-ui/src/following/watchers.ts'
 find = 'for (const [, current] of stale) {'
 replace = 'for (const [, current] of []) {'
 catcher = { test = 'plugins/files-ui/src/following/fuzz.large.test.ts', harness = 'vitest-large', title = "keeps every open stream equal to the disk through random changes, seed 217" }
+
+[[mutant]]
+id = 'files-ui links: a link with another scheme is a path'
+file = 'plugins/files-ui/src/ui/links.ts'
+find = 'text === "" || scheme.test(text)'
+replace = 'text === ""'
+catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "names no path for a relative path without a base, a bare fragment, another scheme or a leading //" }
+
+[[mutant]]
+id = 'files-ui links: a relative path without a base is a path'
+file = 'plugins/files-ui/src/ui/links.ts'
+find = 'if (!absolute && base === null) return undefined;'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "names no path for a relative path without a base, a bare fragment, another scheme or a leading //" }
+
+[[mutant]]
+id = 'files-ui links: a line suffix is read after the escapes are decoded'
+file = 'plugins/files-ui/src/ui/links.ts'
+find = 'const suffix = lineSuffix.exec(target);'
+replace = 'const suffix = lineSuffix.exec(decoded(target));'
+catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "reads a path, its line suffix, ~/, escapes and a base, and leaves a malformed escape as it is" }
+
+[[mutant]]
+id = 'files-ui links: a path with a malformed escape throws'
+file = 'plugins/files-ui/src/ui/links.ts'
+find = '    return decodeURIComponent(text);
+  } catch {'
+replace = '    return decodeURIComponent(text);
+  } catch (error) {
+    throw error;'
+catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "reads a path, its line suffix, ~/, escapes and a base, and leaves a malformed escape as it is" }
+
+[[mutant]]
+id = 'files-ui links: a claim overwrites a target that is set'
+file = 'plugins/files-ui/src/ui/links.ts'
+find = 'if (link.target !== null) return link;'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "claims a path for the file page in the final stage, and leaves a link another plugin claimed with that plugin" }
+
+[[mutant]]
+id = 'files-ui links: the claim comes in the filter stage'
+file = 'plugins/files-ui/src/ui/links.ts'
+find = 'Links.on("final"'
+replace = 'Links.on("filter"'
+catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "claims a path for the file page in the final stage, and leaves a link another plugin claimed with that plugin" }

@@ -1724,3 +1724,9 @@ file = 'plugins/conversation-ui/src/ui/icons.ts'
 find = '  bell: ["M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9", "M10.3 21a2 2 0 0 0 3.4 0"],'
 replace = '  bell: [],'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows a notice of one line, or of a first line and blank lines only, with no button, and a notice from another plugin like one from pico" }
+
+id = 'conversation-ui: an assistant row gets no base'
+file = 'plugins/conversation-ui/src/ui/base.ts'
+find = '{ ...row, data: { ...row.data, base } }'
+replace = 'row'
+catcher = { test = 'plugins/conversation-ui/src/links.test.ts', title = "gives the links of a reply the working directory of its session as their base once pico lists the session, without holding the rows back until then" }

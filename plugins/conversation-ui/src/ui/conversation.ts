@@ -9,11 +9,12 @@ import * as Query from "effect/ui/Query";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { Composer } from "@usepico/composer-ui/api";
-import { Seq, SessionId } from "@usepico/transcript/api";
+import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { Mark } from "@usepico/unread/api";
-import { Drafts, EntriesFailed, Layout } from "@usepico/ui/client";
+import { Daemon, Drafts, EntriesFailed, Layout } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import { Conversation, ConversationUi, NewWorkspace, Row } from "../api.ts";
+import { withBase } from "./base.ts";
 import { seedRows } from "../rows.ts";
 import { type Look, lookedAt } from "../seen/look.ts";
 import styles from "./conversation.module.css";
@@ -33,13 +34,27 @@ class Rows extends Query.StreamService<Rows>()("pico/conversation-ui/Rows", {
 }) {}
 
 // The session's entries as seed rows, run through the rows hook each time entries arrive, each time
-// the content of a steps row does, and each time the UI plugins change.
+// the content of a steps row does, and each time the UI plugins change. Once the hook has run, each
+// assistant row gets the session's working directory as the base of its links, null until pico lists the
+// session, which a draft's session first is once its first message is sent.
 export const rows = Rows.toLayer(
   Effect.gen(function* () {
     const held = yield* HeldEntries;
+    const daemon = yield* Daemon;
     const runRows = yield* ConversationUi.hooks.rows.runner;
+    const cwdOf = (session: SessionId) =>
+      daemon.subscribe(TranscriptApi.actions.sessions, {}).pipe(
+        Stream.map((listed) => listed.find(({ id }) => id === session)?.cwd ?? null),
+        Stream.catch(() => Stream.empty),
+        Stream.changes,
+        (cwds) => Stream.concat(Stream.make(null), cwds),
+      );
     return ({ session }: { readonly session: SessionId }) =>
-      runRows(Stream.map(held.of(session), seedRows));
+      Stream.zipLatestWith(
+        runRows(Stream.map(held.of(session), seedRows)),
+        cwdOf(session),
+        withBase,
+      );
   }),
 );
 

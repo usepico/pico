@@ -6,7 +6,7 @@ import * as Html from "effect/ui/html/Html";
 import { Image, ImagesUi } from "@usepico/images-ui/api";
 import { ActionName } from "@usepico/kernel-api";
 import { type Block, BlockView, MarkdownImage, MarkdownUi } from "@usepico/markdown-ui/api";
-import { UiPlugin } from "@usepico/ui/client";
+import { Layout, Links, UiPlugin } from "@usepico/ui/client";
 import type { Element, HTMLInputElement } from "happy-dom";
 import { settled, show, showChanging, shownAs } from "@usepico/markdown-ui/testing";
 
@@ -85,6 +85,20 @@ const framesUi = UiPlugin.define(ImagesUi, {
         h.span.attr("role", "img").children(`${h.props.alt} ${h.props.image.hash.slice(0, 1)}`),
     }),
   ),
+});
+
+// Claims a path link for acme/notes-ui's note page, with the href and the base as its props.
+const notesUi = UiPlugin.define(UiPlugin.api("acme/notes-ui", {}), {
+  hooks: [
+    Links.on("final", (link) =>
+      link.target === null && !link.href.startsWith("tel:")
+        ? {
+            ...link,
+            target: { feature: "acme/notes-ui/note-page", props: { href: link.href, base: link.base } },
+          }
+        : link,
+    ),
+  ],
 });
 
 const imageAt = (path: string, hash: string) =>
@@ -295,4 +309,130 @@ describe("Markdown", () => {
       ).toStrictEqual("a b c d e f g h i j".split(" ").map((alt) => `${alt} a`));
     }),
   );
+
+  describe("links", () => {
+    const feature = "acme/notes-ui/note-page";
+    const props = { href: "a.md", base: "/tmp/w" };
+
+    // Shows [a](a.md) with notesUi and answers the claimed link and what each event on it opens.
+    const shownLink = Effect.gen(function* () {
+      const opened: Array<Parameters<typeof Layout.make>[0]> = [];
+      const element = yield* show({ text: "[a](a.md)", base: "/tmp/w" }, [notesUi], [], opened);
+      yield* settled(() => element.querySelector('a[role="link"]') !== null);
+      const link = element.querySelector("a") as unknown as EventTarget;
+      const fire = (event: Event, expected: number) =>
+        Effect.gen(function* () {
+          link.dispatchEvent(event);
+          yield* settled(() => opened.length >= expected);
+          yield* Effect.yieldNow;
+          return opened.length;
+        });
+      return { link, opened, fire };
+    });
+
+    const mouse = (init: MouseEventInit = {}) =>
+      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ...init });
+    const key = (name: string, init: KeyboardEventInit = {}) =>
+      new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...init });
+
+    const onPlatform = (platform: string) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const before = Object.getOwnPropertyDescriptor(navigator, "platform");
+          Object.defineProperty(navigator, "platform", { value: platform, configurable: true });
+          return before;
+        }),
+        (before) =>
+          Effect.sync(() => {
+            if (before === undefined) Reflect.deleteProperty(navigator, "platform");
+            else Object.defineProperty(navigator, "platform", before);
+          }),
+      );
+
+    it.effect(
+      "makes a link a handler claims clickable and keyboard operable, and leaves an unclaimed one inert",
+      () =>
+        Effect.gen(function* () {
+          const element = yield* show(
+            { text: "[a](a.md) and [b](https://example.com) and [c](tel:+1)", base: "/tmp/w" },
+            [notesUi],
+          );
+          yield* settled(() => element.querySelector('a[role="link"]') !== null);
+          expect(
+            [...element.querySelectorAll("a")].map((link) => [
+              link.textContent,
+              link.getAttribute("role"),
+              link.getAttribute("tabindex"),
+              link.getAttribute("href"),
+            ]),
+          ).toStrictEqual([
+            ["a", "link", "0", null],
+            ["b", null, null, "https://example.com/"],
+            ["c", null, null, null],
+          ]);
+        }),
+    );
+
+    it.effect(
+      "gives the base to links in a list item, a table cell, a blockquote and the fallback link of an image",
+      () =>
+        Effect.gen(function* () {
+          const element = yield* show(
+            {
+              text: [
+                "- [l](l.md)",
+                "> [q](q.md)",
+                "| h |\n|-|\n| [t](t.md) |",
+                "![i](i.png)",
+              ].join("\n\n"),
+              images: [imageAt("i.png", "a")],
+              base: "/tmp/w",
+            },
+            [notesUi],
+          );
+          yield* settled(() => element.querySelectorAll('a[role="link"]').length === 4);
+          expect(shownAs(element, 'a[role="link"]')).toStrictEqual([
+            "a: l",
+            "a: q",
+            "a: t",
+            "a: i",
+          ]);
+        }),
+    );
+
+    it.effect("gives a handler the href and the base the text has", () =>
+      Effect.gen(function* () {
+        const { fire, opened } = yield* shownLink;
+        yield* fire(mouse(), 1);
+        expect(opened).toStrictEqual([{ feature, props, where: "reuse" }]);
+      }),
+    );
+
+    it.effect("opens a click in place, a click or Enter with Control beside, on a platform where Control is Mod", () =>
+      Effect.gen(function* () {
+        yield* onPlatform("Win32");
+        const { fire, opened } = yield* shownLink;
+        yield* fire(mouse({ ctrlKey: true }), 1);
+        yield* fire(key("Enter"), 2);
+        yield* fire(key("Enter", { ctrlKey: true }), 3);
+        expect(opened.map(({ where }) => where)).toStrictEqual(["beside", "reuse", "beside"]);
+      }),
+    );
+
+    it.effect("opens a click with Command beside on a Mac, and opens nothing for Control+click or a key other than Enter", () =>
+      Effect.gen(function* () {
+        yield* onPlatform("MacIntel");
+        const { fire, opened } = yield* shownLink;
+        yield* fire(mouse({ metaKey: true }), 1);
+        yield* fire(mouse({ ctrlKey: true }), 1);
+        yield* fire(mouse({ ctrlKey: true, metaKey: true }), 1);
+        yield* fire(mouse({ button: 2 }), 1);
+        yield* fire(mouse({ button: 1 }), 1);
+        yield* fire(key("a"), 1);
+        yield* fire(key("Enter", { ctrlKey: true }), 1);
+        yield* fire(key("Enter"), 2);
+        expect(opened.map(({ where }) => where)).toStrictEqual(["beside", "reuse"]);
+      }),
+    );
+  });
 });

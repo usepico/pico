@@ -2,6 +2,7 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import { UiPlugin } from "@usepico/ui/client";
 import { builtInOrder, FilePage, FileView, FilesUi, viewerTypes } from "./api.ts";
+import { claimPaths } from "./ui/links.ts";
 import { DirectoryView } from "./ui/directory.ts";
 import { ImageView } from "./ui/image.ts";
 import { basename } from "./ui/names.ts";
@@ -18,6 +19,7 @@ export default UiPlugin.define(FilesUi, {
     FileView(viewerTypes.image).toLayer(ImageView),
   ),
   hooks: [
+    claimPaths,
     FilesUi.offer(viewerTypes.directory, (file) => file.kind === "directory", order),
     FilesUi.offer(
       viewerTypes.text,

@@ -47,17 +47,18 @@ export const showChanging = (
   text: Shown,
   others: ReadonlyArray<UiPlugin.Defined> = [],
   without: ReadonlyArray<{ readonly key: string }> = [],
+  opened: Array<Parameters<typeof Layout.make>[0]> = [],
 ) =>
   Effect.gen(function* () {
     const all = [markdownUi, ...others];
-    // markdown-ui opens no tab and reads no session or draft.
+    // markdown-ui reads no session or draft, and opens only what a claimed link names.
     const services = Layer.mergeAll(
       loadedOf(all),
       noDaemon,
       noEntries,
       memoryDrafts(),
       memoryTabs(),
-      Layout.toLayer(() => Effect.void),
+      Layout.toLayer((args) => Effect.sync(() => void opened.push(args))),
     );
     const contexts = yield* Effect.forEach(all, (plugin) =>
       Layer.build(plugin.features.pipe(Layer.provide(services))),

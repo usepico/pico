@@ -330,3 +330,54 @@ find = '''  position: relative;
   min-height: 1lh;'''
 replace = '''  position: relative;'''
 catcher = { test = 'plugins/ui/desktop/src/look-details.large.test.ts', harness = 'vitest-large', title = "gives a bullet item that has no text yet the height of one line" }
+
+[[mutant]]
+id = 'markdown-ui links: a click with Mod opens in the place of a tab'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'isMod({ ctrl, meta }) ? ("beside" as const) : ctrl ? undefined : ("reuse" as const)'
+replace = '"reuse" as const'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click in place, a click or Enter with Control beside, on a platform where Control is Mod" }
+
+[[mutant]]
+id = 'markdown-ui links: a Control+click on a Mac opens'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'isMod({ ctrl, meta }) ? ("beside" as const) : ctrl ? undefined : ("reuse" as const)'
+replace = 'isMod({ ctrl, meta }) ? ("beside" as const) : ("reuse" as const)'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click with Command beside on a Mac, and opens nothing for Control+click or a key other than Enter" }
+
+[[mutant]]
+id = 'markdown-ui links: any key opens a claimed link'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'press.key === "Enter" && !press.composing'
+replace = '!press.composing'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click with Command beside on a Mac, and opens nothing for Control+click or a key other than Enter" }
+
+[[mutant]]
+id = 'markdown-ui links: a right or middle click opens'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'click.button === 0 ? placeOf(click) : undefined'
+replace = 'placeOf(click)'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click with Command beside on a Mac, and opens nothing for Control+click or a key other than Enter" }
+
+[[mutant]]
+id = 'markdown-ui links: the blocks do not know the base'
+file = 'plugins/markdown-ui/src/ui/link-base.ts'
+find = 'value: ({ props }) => ({ base: props.base }),'
+replace = 'value: () => ({ base: null }),'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "gives a handler the href and the base the text has" }
+
+[[mutant]]
+id = 'markdown-ui links: a table cell does not know the base'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = '{ key: `image ${row} ${column}`, inLink: false, base }'
+replace = '{ key: `image ${row} ${column}`, inLink: false, base: null }'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "gives the base to links in a list item, a table cell, a blockquote and the fallback link of an image" }
+
+[[mutant]]
+id = 'markdown-ui links: a web link runs the hook'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'return webHref(each.href) === undefined
+          ? PathLink('
+replace = 'return true
+          ? PathLink('
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "makes a link a handler claims clickable and keyboard operable, and leaves an unclaimed one inert" }

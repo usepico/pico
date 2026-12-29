@@ -15,6 +15,12 @@ export const pageKept = Effect.map(written, (all) =>
   Effect.ignore(Effect.timeout(all, writeLimit)),
 );
 
+// Leaves the field that has the focus, as a click elsewhere would, so that a name being typed in it is kept.
+const leaveField = Effect.promise(async () => {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  await new Promise<void>((resolve) => queueMicrotask(resolve));
+});
+
 // Answers the main process, which asks before it closes the window: a window that closes ends the
 // database worker, also with writes it was handed.
 export const Closing = Layer.effectDiscard(
@@ -23,7 +29,7 @@ export const Closing = Layer.effectDiscard(
     yield* Effect.acquireRelease(
       Effect.map(Effect.context(), (services) =>
         Object.assign(globalThis, {
-          [pageWritten]: () => Effect.runPromiseWith(services)(all),
+          [pageWritten]: () => Effect.runPromiseWith(services)(Effect.andThen(leaveField, all)),
         }),
       ),
       () => Effect.sync(() => Reflect.deleteProperty(globalThis, pageWritten)),

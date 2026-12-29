@@ -507,140 +507,140 @@ catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vi
 
 [[mutant]]
 id = "desktop sidebar: it starts at another width"
-file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar.ts'
 find = 'initialSize: 268'
 replace = 'initialSize: 300'
 catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "is 264 px wide beside the Panels whatever the window's width, drags between 220 and 420 px, gives its room to the Panels while hidden, and comes back after a quit as it was left, shown or hidden" }
 
 [[mutant]]
 id = "desktop sidebar: it drags as narrow as the user likes"
-file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar.ts'
 find = 'minimumSize: 220'
 replace = 'minimumSize: 50'
 catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "is 264 px wide beside the Panels whatever the window's width, drags between 220 and 420 px, gives its room to the Panels while hidden, and comes back after a quit as it was left, shown or hidden" }
 
 [[mutant]]
 id = "desktop sidebar: it drags as wide as the user likes"
-file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar.ts'
 find = 'maximumSize: 424'
 replace = 'maximumSize: 4200'
 catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "is 264 px wide beside the Panels whatever the window's width, drags between 220 and 420 px, gives its room to the Panels while hidden, and comes back after a quit as it was left, shown or hidden" }
 
 [[mutant]]
 id = "desktop sidebar: it takes a dropped tab"
-file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar.ts'
 find = '  group.locked = "no-drop-target";'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "takes no dragged tab, though a click has just been in it, counts as no Panel, and stays while its Feature opens from a Panel's + menu as a tab that drags like any other" }
 
 [[mutant]]
 id = "desktop sidebar: it has a tab bar"
-file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar.ts'
 find = '  group.header.hidden = true;'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "is 264 px wide beside the Panels whatever the window's width, drags between 220 and 420 px, gives its room to the Panels while hidden, and comes back after a quit as it was left, shown or hidden" }
 
 [[mutant]]
 id = "desktop sidebar: its content stays while it is hidden"
-file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar.ts'
 find = '  content.hidden = !shown;'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
 
 [[mutant]]
 id = "desktop sidebar: the Panels do not take its room while it is hidden"
-file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar.ts'
 find = '  space.api.setEdgeGroupVisible(edge, shown);'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "is 264 px wide beside the Panels whatever the window's width, drags between 220 and 420 px, gives its room to the Panels while hidden, and comes back after a quit as it was left, shown or hidden" }
 
 [[mutant]]
 id = "desktop sidebar: one no plugin offers is saved as hidden by the user"
-file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar.ts'
 find = '{ ...sidebar, visible: !sidebarHidden }'
 replace = 'sidebar'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "shows as saved until the first plugin list, leaves with its button while no plugin offers one, and is saved then as the user left it" }
 
 [[mutant]]
 id = "desktop sidebar: one the user hid shows after a restart"
-file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar.ts'
 find = 'dock.edgeGroups?.[edge]?.visible === false'
 replace = 'dock.edgeGroups?.[edge]?.visible === null'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "shows as saved until the first plugin list, leaves with its button while no plugin offers one, and is saved then as the user left it" }
 
 [[mutant]]
 id = "desktop sidebar: it keeps the name of the one it replaced"
-file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar.ts'
 find = '        label.textContent = changed.title ?? "";'
 replace = '        label.textContent ||= changed.title ?? "";'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "is picked from the button's menu among the Features plugins offer that need no props, shows apart from the Panels, and changes to another from the menu of its name, which checks the one shown" }
 
 [[mutant]]
 id = "desktop sidebar: one shows while no plugin offers any"
-file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = 'offered.length > 0'
 replace = 'offered.length >= 0'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "shows as saved until the first plugin list, leaves with its button while no plugin offers one, and is saved then as the user left it" }
 
 [[mutant]]
 id = "desktop sidebar: a saved one waits for the first plugin list"
-file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = 'offered === undefined ? sidebarOf(space) !== undefined'
 replace = 'offered === undefined ? false'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "shows as saved until the first plugin list, leaves with its button while no plugin offers one, and is saved then as the user left it" }
 
 [[mutant]]
 id = "desktop sidebar: focus is lost when it hides"
-file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = '    if (tookFocus) (button.hidden ? chip : button)?.focus();'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
 
 [[mutant]]
 id = "desktop sidebar: focus is lost when no plugin offers one any more"
-file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = '(button.hidden ? chip : button)?.focus();'
 replace = 'button.focus();'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "gives the focus inside it to the current Space's chip when it leaves because no plugin offers one" }
 
 [[mutant]]
 id = "desktop sidebar: its button does not say whether it shows"
-file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = 'String(has && !space.sidebarHidden)'
 replace = '"false"'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
 
 [[mutant]]
 id = "desktop sidebar: its button does not say that it opens a menu"
-file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = 'has ? "false" : "menu"'
 replace = '"false"'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
 
 [[mutant]]
 id = "desktop sidebar: hiding one hides it in every Space"
-file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = '    space.sidebarHidden = hidden;'
 replace = '    for (const each of spaces()) each.sidebarHidden = hidden;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
 
 [[mutant]]
 id = "desktop sidebar: its menu does not check the one shown"
-file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = 'checked: isShown(space, each)'
 replace = 'checked: false'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "is picked from the button's menu among the Features plugins offer that need no props, shows apart from the Panels, and changes to another from the menu of its name, which checks the one shown" }
 
 [[mutant]]
 id = "desktop sidebar: picking another leaves it as it is"
-file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = '      panel.api.updateParameters(tab);'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "is picked from the button's menu among the Features plugins offer that need no props, shows apart from the Panels, and changes to another from the menu of its name, which checks the one shown" }
 
 [[mutant]]
 id = "desktop sidebar: its menu stays open when the toggle hides the sidebar"
-file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = '    menu.hide();'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "keeps its width, and the Panels their tabs and sizes, when another sidebar takes its place, leaves while no plugin offers one, and comes back at its width once one does" }
@@ -654,8 +654,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 
 [[mutant]]
 id = "desktop layout: the sidebars do not follow the plugin list"
-file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = '          sidebars.offer(plugins);'
+file = 'plugins/ui/desktop/src/page/layout/plugin-lists.ts'
+find = '        sidebars.offer(plugins);'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "is picked from the button's menu among the Features plugins offer that need no props, shows apart from the Panels, and changes to another from the menu of its name, which checks the one shown" }
 
@@ -833,8 +833,10 @@ catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness
 [[mutant]]
 id = 'desktop main: a frame in the page may ask for a folder'
 file = 'plugins/ui/desktop/src/main/start.ts'
-find = 'if (senderFrame !== window.webContents.mainFrame)'
-replace = 'if (senderFrame === undefined)'
+find = '''if (senderFrame !== window.webContents.mainFrame)
+        throw new Error("only the page itself may ask for a folder");'''
+replace = '''if (senderFrame === undefined)
+        throw new Error("only the page itself may ask for a folder");'''
 catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "answers the page that asks for a folder with the one the user chose in the system's dialog of its window, that the user cancelled, or why there was no dialog" }
 
 [[mutant]]
@@ -899,7 +901,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = 
 
 [[mutant]]
 id = "desktop: the sidebar's menu names its Features by their names"
-file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = 'title: nameOf(plugins, tab.feature) }));'
 replace = 'title: tab.feature }));'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = "name a Feature with one title for all its tabs in the + menu, and in the sidebar's menu and above it, from the start of the next window on, and leave the name of one whose tabs differ" }
@@ -1098,7 +1100,7 @@ catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "hides t
 
 [[mutant]]
 id = 'desktop layout: the sidebar name is always a menu button'
-file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = '(offered?.length ?? 0) > 1'
 replace = '(offered?.length ?? 0) > 0'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 'names itself with a plain title while one sidebar is offered, and with the button of the menu of sidebars while two or more are' }
@@ -1196,7 +1198,7 @@ catcher = { test = 'plugins/ui/desktop/src/islands.large.test.ts', harness = 'vi
 
 [[mutant]]
 id = 'desktop sidebar controls: focus is lost with the name that was a button'
-file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = '''if (tookFocus) (button.hidden'''
 replace = '''if (false) (button.hidden'''
 catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = 'gives the focus to its button when the name it had focus on stops being a button with the menu closed, as the sidebars offered drop from two to one' }
@@ -1316,7 +1318,7 @@ catcher = { test = 'plugins/ui/desktop/src/tab-marks.large.test.ts', harness = '
 
 [[mutant]]
 id = "desktop window: the saved layout names the tab component dockview makes tabs with"
-file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar.ts'
 find = 'delete panel.tabComponent;'
 replace = 'void panel;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/marks.test.ts', title = "makes the accessible name of the tab say unsaved changes while its plugin says so, also after the title changes, and no longer once it says null, without writing the title or the layout" }
@@ -1547,22 +1549,22 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "n
 
 [[mutant]]
 id = "desktop sidebar: a hidden sidebar is not the one the Space shows"
-file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = 'return (panel && Option.getOrNull(tabOf(panel))) ?? null;'
 replace = 'return panel && !current()?.sidebarHidden ? (Option.getOrNull(tabOf(panel)) ?? null) : null;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "names the sidebar the current Space is set to show, also while it is hidden, and none in a Space that has none" }
 
 [[mutant]]
 id = "desktop layout: the shell offers no command to toggle the sidebar"
-file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = 'run: Effect.sync(toggle),'
 replace = 'run: Effect.void,'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
 
 [[mutant]]
 id = "desktop layout: the command to toggle the sidebar has another id"
-file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
-find = 'id: "pico/ui/toggle-sidebar",'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
+find = 'id: toggleSidebarCommand,'
 replace = 'id: "pico/ui/toggle",'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
 
@@ -1633,3 +1635,229 @@ find = '''  .pico-bar-end .pico-tab { padding: 0; }
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/keys-ui.large.test.ts', harness = 'vitest-large', title = "make Mod+N follow the sidebar, open a new session or start the automation of the page in use, say why when none is open, do the same with the sidebar hidden, and list themselves on Mod+/ and the button" }
+
+[[mutant]]
+id = 'desktop keys: Mod+W closes no tab'
+file = 'plugins/ui/desktop/src/page/layout/commands.ts'
+find = 'if (use?.panel.active !== undefined) menus.closeTab(use.panel.active);'
+replace = 'if (false) menus.closeTab(use?.panel.active ?? "");'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "close the tab shown in the Panel in use, then the empty Panel, then the Space, and last the window, one for each press" }
+
+[[mutant]]
+id = 'desktop keys: Mod+W closes the Space beside another Panel'
+file = 'plugins/ui/desktop/src/page/layout/commands.ts'
+find = 'else if (use === undefined || !closePanel(use.space, use.group)) {'
+replace = 'else {'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "close the tab shown in the Panel in use, then the empty Panel, then the Space, and last the window, one for each press" }
+
+[[mutant]]
+id = 'desktop keys: Mod+W never closes the window'
+file = 'plugins/ui/desktop/src/page/layout/commands.ts'
+find = 'if (space === undefined || spaces().length < 2) return true;'
+replace = 'if (space === undefined) return true;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "close the tab shown in the Panel in use, then the empty Panel, then the Space, and last the window, one for each press" }
+
+[[mutant]]
+id = 'desktop keys: Mod+9 shows the ninth tab'
+file = 'plugins/ui/desktop/src/page/layout/commands.ts'
+find = 'n === 9 ? tabs.at(-1) : tabs[n - 1]'
+replace = 'tabs[n - 1]'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "show the nth tab of the Panel in use, the last one for 9, and nothing for a number with no tab" }
+
+[[mutant]]
+id = 'desktop keys: Mod+T opens no menu'
+file = 'plugins/ui/desktop/src/page/layout/commands.ts'
+find = 'if (use !== undefined) addButtonOf(use.group)?.click();'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "open the menu of the Panel in use at its + button, and reopen the newest closed tab" }
+
+[[mutant]]
+id = 'desktop keys: Mod+Shift+T reopens nothing'
+file = 'plugins/ui/desktop/src/page/layout/commands.ts'
+find = '"Reopen closed", () => reopening.reopenNewest(focusTab))'
+replace = '"Reopen closed", () => {})'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "open the menu of the Panel in use at its + button, and reopen the newest closed tab" }
+
+[[mutant]]
+id = 'desktop keys: the + button names no command'
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = '''        add.dataset["command"] = openTabCommand;
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "open the menu of the Panel in use at its + button, and reopen the newest closed tab" }
+
+[[mutant]]
+id = 'desktop keys: closing a Panel that is the only one counts as closed'
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = 'const closes = groupsOf(space).length > 1;'
+replace = 'const closes = true;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "close the tab shown in the Panel in use, then the empty Panel, then the Space, and last the window, one for each press" }
+
+[[mutant]]
+id = 'desktop keys: a Space closed during its rename is closed with its old name'
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = '''      renaming.finish(id);
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "keep the name typed for a Space that closes" }
+
+[[mutant]]
+id = 'desktop keys: a tab shown by key takes the focus back from a tab the person clicked'
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'ours === null ? active === before || active === document.body : active === ours'
+replace = 'active === before || active === document.body || active === ours'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus on the title of a tab whose content is still loading and then in its field, unless the person moved the focus or it is already inside" }
+
+[[mutant]]
+id = 'desktop keys: a tab shown by key takes no focus into its field'
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'const target = field ?? title();'
+replace = 'const target = title();'
+catcher = { test = 'plugins/ui/desktop/src/layout-keys.large.test.ts', harness = 'vitest-large', title = "put the focus after a shortcut where a click on the tab puts it" }
+
+[[mutant]]
+id = '''desktop keys: a tab shown by key leaves the focus on the old tab's title'''
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'const target = field ?? title();'
+replace = 'const target = field;'
+catcher = { test = 'plugins/ui/desktop/src/layout-keys.large.test.ts', harness = 'vitest-large', title = "put the focus after a shortcut where a click on the tab puts it" }
+
+[[mutant]]
+id = 'desktop keys: the sidebar toggle names no command'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
+find = '''  button.dataset["command"] = toggleSidebarCommand;
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/layout-keys.large.test.ts', harness = 'vitest-large', title = '''open the Panel's menu on Mod+T at its + button without a second menu, return the focus on Escape, name keys in tooltips, take a French digit key, and leave the dialog and a Space's name typed alone''' }
+
+[[mutant]]
+id = 'desktop main: the close item stays on Command+W'
+file = 'plugins/ui/desktop/src/main/menu.ts'
+find = 'accelerator: closeAccelerator'
+replace = 'accelerator: "CmdOrCtrl+W"'
+catcher = { test = 'plugins/ui/desktop/src/layout-keys.large.test.ts', harness = 'vitest-large', title = '''leave Command+W out of the menu, which is otherwise Electron's own, and close the window from its Shift+Command+W item once, also with a dialog open and the page that waits''' }
+
+[[mutant]]
+id = 'desktop main: the moved close item closes nothing'
+file = 'plugins/ui/desktop/src/main/menu.ts'
+find = 'accelerator: closeAccelerator, click: close }'
+replace = 'accelerator: closeAccelerator, click: () => {} }'
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "closes its window from the moved close item" }
+
+[[mutant]]
+id = '''desktop main: the application menu is Electron's default'''
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = 'if (base !== null) menu.install(templateOf(base, () => window.close()));'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = '''replaces the application menu with Electron's default, its close item on Shift+Command+W and nothing on Command+W''' }
+
+[[mutant]]
+id = 'desktop main: any frame may close the window'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '''      if (senderFrame !== window.webContents.mainFrame)
+        throw new Error("only the page itself may close the window");
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "closes its window when the page asks, and for no other frame" }
+
+[[mutant]]
+id = 'desktop main: the page cannot ask to close the window'
+file = 'plugins/ui/desktop/src/main/preload.ts'
+find = '''  closeWindow: () => ipcRenderer.invoke(closeWindowChannel),
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/layout-keys.large.test.ts', harness = 'vitest-large', title = "close the tab shown, then an empty Panel, then a Space, then the window, one for each press, reopen a tab by key, and show a tab by its number" }
+
+[[mutant]]
+id = 'desktop keys: a tab shown after Mod+W gets no focus'
+file = 'plugins/ui/desktop/src/page/layout/commands.ts'
+find = '''        focusInUse();
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus in the tab they show after closing a tab, an empty Panel and a Space, and after reopening a tab, and leave a mouse close alone" }
+
+[[mutant]]
+id = 'desktop keys: a tab that Mod+Shift+T brings back gets no focus'
+file = 'plugins/ui/desktop/src/page/layout/closed/reopen.ts'
+find = 'if (id !== undefined) shown?.(space, id);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus in the tab they show after closing a tab, an empty Panel and a Space, and after reopening a tab, and leave a mouse close alone" }
+
+[[mutant]]
+id = 'desktop keys: a Space that Mod+Shift+T brings back gets no focus'
+file = 'plugins/ui/desktop/src/page/layout/closed/reopen.ts'
+find = 'if (active !== undefined) shown?.(space, active);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus in the tab of a Space that a key reopens" }
+
+[[mutant]]
+id = 'desktop keys: the focus waits for the content before it goes to the title'
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'return target === null || (field !== null && document.activeElement === field);'
+replace = 'return target === null || document.activeElement === target;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus on the title of a tab whose content is still loading and then in its field, unless the person moved the focus or it is already inside" }
+
+[[mutant]]
+id = 'desktop keys: the focus leaves a message field that a key names'
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'if (content.contains(document.activeElement)) return Effect.void;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus on the title of a tab whose content is still loading and then in its field, unless the person moved the focus or it is already inside" }
+
+[[mutant]]
+id = 'desktop keys: the focus is taken from a person who moved it while the content loads'
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'if (!mine) return true;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus on the title of a tab whose content is still loading and then in its field, unless the person moved the focus or it is already inside" }
+
+[[mutant]]
+id = 'desktop main: an item of the menu with no role loses its click'
+file = 'plugins/ui/desktop/src/main/menu.ts'
+find = '''item.click(event, window, Reflect.get(window ?? {}, "webContents")),'''
+replace = '''void event,'''
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "keeps what an item of the menu with no role does, and the options it sets" }
+
+[[mutant]]
+id = 'desktop main: an item of the menu with no role loses its accelerator'
+file = 'plugins/ui/desktop/src/main/menu.ts'
+find = '  ...(item.accelerator == null ? {} : { accelerator: item.accelerator }),'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "keeps what an item of the menu with no role does, and the options it sets" }
+
+[[mutant]]
+id = 'desktop main: the menu of the window keeps no click of an item with no role'
+file = 'plugins/ui/desktop/src/main/menu.ts'
+find = '''  ...(item.type === "separator" || item.type === "submenu"
+    ? {}'''
+replace = '''  ...(true
+    ? {}'''
+catcher = { test = 'plugins/ui/desktop/src/layout-keys.large.test.ts', harness = 'vitest-large', title = "keep what the other items of the menu do" }
+
+[[mutant]]
+id = 'desktop page: a name typed for a Space is lost when the window closes from the menu'
+file = 'plugins/ui/desktop/src/page/service/closing.ts'
+find = 'if (document.activeElement instanceof HTMLElement) document.activeElement.blur();'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/layout-keys.large.test.ts', harness = 'vitest-large', title = "keep a Space's name typed when the window closes from the menu" }
+
+[[mutant]]
+id = 'desktop layout: a Space closed during its rename keeps its old name'
+file = 'plugins/ui/desktop/src/page/layout/rename.ts'
+find = 'renaming?.space === space'
+replace = 'renaming !== undefined'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "leave the rename of a Space going when another Space closes" }
+
+[[mutant]]
+id = 'desktop main: the close channel is the folder dialog'
+file = 'plugins/ui/desktop/src/bridge.ts'
+find = 'export const closeWindowChannel = "pico:close-window";'
+replace = 'export const closeWindowChannel = "pico:choose-folder";'
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "closes its window when the page asks, and for no other frame" }
+
+[[mutant]]
+id = 'desktop main: the menu of the window is never installed'
+file = 'plugins/ui/desktop/src/main/main.ts'
+find = 'install: (template) => Menu.setApplicationMenu(Menu.buildFromTemplate(template)),'
+replace = 'install: () => {},'
+catcher = { test = 'plugins/ui/desktop/src/layout-keys.large.test.ts', harness = 'vitest-large', title = "leave Command+W out of the menu, which is otherwise Electron's own, and close the window from its Shift+Command+W item once, also with a dialog open and the page that waits" }

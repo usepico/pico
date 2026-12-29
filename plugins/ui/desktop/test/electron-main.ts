@@ -1,4 +1,4 @@
-import { app, dialog, shell } from "electron";
+import { app, dialog, Menu, MenuItem, shell } from "electron";
 import * as Schema from "effect/Schema";
 
 const harness = {
@@ -25,6 +25,26 @@ app.on("browser-window-created", () => {
 });
 shell.openExternal = record;
 dialog.showOpenDialog = answer;
+// A menu item with a click of its own, which Electron's default menu has none of on macOS.
+if (process.env["PICO_TEST_PROBE_MENU"] !== undefined) {
+  const current = Menu.getApplicationMenu.bind(Menu);
+  Menu.getApplicationMenu = () => {
+    const menu = current();
+    if (menu !== null && !menu.items.some((each) => each.label === "Probe"))
+      menu.append(
+        new MenuItem({
+          label: "Probe",
+          submenu: [
+            {
+              label: "Probe click",
+              click: () => void shell.openExternal("https://probe.example/"),
+            },
+          ],
+        }),
+      );
+    return menu;
+  };
+}
 Object.assign(globalThis, { harness });
 
 const root = new URL("../", import.meta.url);

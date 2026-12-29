@@ -7,7 +7,9 @@ import { identityOf, type Tab } from "@usepico/ui-page/tab";
 import { nameOf } from "@usepico/ui-page/titles";
 import { icon } from "@usepico/ui-page/icons";
 import { addSidebar, setSidebarMenu, setSidebarShown, sidebarOf } from "./sidebar.ts";
-import { type Space, tabOf } from "./space.ts";
+import { type Space, tabOf } from "../space.ts";
+
+const toggleSidebarCommand = "pico/ui/toggle-sidebar";
 
 interface Offered {
   readonly tab: Tab;
@@ -36,6 +38,7 @@ export const makeSidebarControls = ({
 
   const button = element("button", "pico-sidebar-toggle");
   button.setAttribute("aria-label", "Toggle sidebar");
+  button.dataset["command"] = toggleSidebarCommand;
   button.append(icon("panel-left"));
 
   const refresh = () => {
@@ -101,7 +104,7 @@ export const makeSidebarControls = ({
     commands: [
       {
         plugin: "pico/ui",
-        id: "pico/ui/toggle-sidebar",
+        id: toggleSidebarCommand,
         label: "Toggle sidebar",
         run: Effect.sync(toggle),
       },

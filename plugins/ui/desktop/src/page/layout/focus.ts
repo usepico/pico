@@ -1,6 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 
+const contentLoads = "10 seconds";
+
 // Moves the focus to the element with data-autofocus in the content of the tab a person has just opened,
 // unless the person types in a field or moves the focus meanwhile. The content may still have to load, and
 // an element takes no focus until dockview has shown its Panel.
@@ -16,7 +18,32 @@ export const focusOpened = (content: HTMLElement) =>
       return field !== null && document.activeElement === field;
     }).pipe(
       Effect.repeat({ until: (done) => done, schedule: Schedule.spaced("20 millis") }),
-      Effect.timeoutOption("10 seconds"),
+      Effect.timeoutOption(contentLoads),
+      Effect.asVoid,
+    );
+  });
+
+// Puts the focus where a click on a tab a shortcut has just shown would: on the tab's title, which a click
+// focuses, at once so that keys work, and in the element with data-autofocus of its content once that
+// appears, so that typing works, unless the person moves the focus meanwhile. A focus already inside the
+// content stays. Repeats until the Panel shows the tab.
+export const focusShown = (content: HTMLElement, title: () => HTMLElement | null) =>
+  Effect.suspend(() => {
+    if (content.contains(document.activeElement)) return Effect.void;
+    const before = document.activeElement;
+    let ours: Element | null = null;
+    return Effect.sync(() => {
+      const active = document.activeElement;
+      const mine = ours === null ? active === before || active === document.body : active === ours;
+      if (!mine) return true;
+      const field = content.querySelector<HTMLElement>("[data-autofocus]");
+      const target = field ?? title();
+      target?.focus();
+      if (document.activeElement === target) ours = target;
+      return target === null || (field !== null && document.activeElement === field);
+    }).pipe(
+      Effect.repeat({ until: (done) => done, schedule: Schedule.spaced("20 millis") }),
+      Effect.timeoutOption(contentLoads),
       Effect.asVoid,
     );
   });

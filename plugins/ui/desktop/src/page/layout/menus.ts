@@ -90,7 +90,7 @@ export const makeContextMenus = ({
             const right = space.api.addGroup({ referenceGroup: panel.group, direction: "right" });
             panel.api.moveTo({ group: right });
           },
-          reopenClosed: reopening.reopenNewest,
+          reopenClosed: () => reopening.reopenNewest(),
           moveTo: (to) => moveTab(id, to),
         });
       });

@@ -4,28 +4,28 @@ import * as FiberSet from "effect/FiberSet";
 import * as Option from "effect/Option";
 import type * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
-import * as Stream from "effect/Stream";
-import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { ShownTabs } from "@usepico/ui/client";
 import { element } from "@usepico/ui-page/element";
-import { type OpenRequest, Plugins, ShellCommands, tellTabs } from "@usepico/ui-page/front-end";
-import { makeMenu, offersOf } from "@usepico/ui-page/menu";
+import { type OpenRequest, Plugins, tellTabs } from "@usepico/ui-page/front-end";
+import { makeMenu } from "@usepico/ui-page/menu";
 import { makeTabRoots } from "@usepico/ui-page/roots";
 import type { Tab } from "@usepico/ui-page/tab";
 import { makeTabTitles } from "@usepico/ui-page/titles";
 import { LayoutStore, type Saved } from "../service/layout-store.ts";
 import { makeBarSlot } from "./bar.ts";
+import { offerLayoutCommands } from "./commands.ts";
 import { followDrafts } from "./follow.ts";
 import { makeMarks } from "./marks.ts";
 import { makeOpening } from "./opening.ts";
+import { followPluginLists } from "./plugin-lists.ts";
 import { makeContextMenus } from "./menus.ts";
 import { makeNotice } from "./closed/notice.ts";
 import { makeRenaming } from "./rename.ts";
 import { makeReopen } from "./closed/reopen.ts";
 import { shownIn } from "./open.ts";
 import { listenForPointers } from "./pointer.ts";
-import { savedDock } from "./sidebar.ts";
-import { makeSidebarControls } from "./sidebar-controls.ts";
+import { savedDock } from "./sidebar/sidebar.ts";
+import { makeSidebarControls } from "./sidebar/sidebar-controls.ts";
 import { firstFree, makeSpace, panelsOf, type Space, tabComponent } from "./space.ts";
 import { settleChip, showStrip, type StripActions } from "./strip.ts";
 import { tabsOf } from "./told.ts";
@@ -97,7 +97,6 @@ export const showLayout = (
       changed: save,
     });
     bar.append(sidebars.button, strip, status, barSlot.end);
-    yield* SubscriptionRef.set(yield* ShellCommands, sidebars.commands);
 
     const renaming = makeRenaming({
       spaces: () => spaces,
@@ -229,7 +228,7 @@ export const showLayout = (
       const at = spaces.findIndex((space) => space.id === id);
       const gone = spaces[at];
       if (gone === undefined || spaces.length < 2) return;
-      renaming.cancel(id);
+      renaming.finish(id);
       reopening.spaceGone(gone, at);
       spaces = spaces.filter((space) => space !== gone);
       if (current === id) current = (spaces[Math.max(0, at - 1)] ?? spaces[0])?.id ?? "";
@@ -303,23 +302,19 @@ export const showLayout = (
       moveTab,
       closeSpace,
     });
+    yield* offerLayoutCommands({
+      sidebars: sidebars.commands,
+      spaces: () => spaces,
+      current: currentSpace,
+      closeSpace,
+      menus,
+      reopening,
+      roots,
+      run,
+    });
     yield* listenForPointers({
       close: ({ kind, id }) => (kind === "tab" ? menus.closeTab(id) : closeSpace(id)),
       menu: ({ kind, id }, at) => (kind === "tab" ? menus.tab(id, at) : menus.space(id, at)),
     });
-    // Each list reaches the tabs ahead of the openers. Behind them, a tab would show for a moment what is left
-    // of the last list, and then be built again.
-    const shownLists = Stream.tap(pluginLists, (plugins) =>
-      Effect.andThen(
-        Effect.sync(() => {
-          sidebars.offer(plugins);
-          menu.update({ plugins, openers: [] });
-          titles.showPlugins(plugins);
-        }),
-        Effect.andThen(roots.showPlugins(plugins), barSlot.show(plugins)),
-      ),
-    );
-    yield* Effect.forkScoped(
-      Stream.runForEach(offersOf(shownLists), (offer) => Effect.sync(() => menu.update(offer))),
-    );
+    yield* followPluginLists({ lists: pluginLists, sidebars, menu, titles, roots, barSlot });
   });

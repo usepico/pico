@@ -3,7 +3,7 @@ import * as Option from "effect/Option";
 import { element } from "@usepico/ui-page/element";
 import { decodeTab, type Tab } from "@usepico/ui-page/tab";
 import { icon } from "@usepico/ui-page/icons";
-import type { Space } from "./space.ts";
+import type { Space } from "../space.ts";
 
 // A Space's sidebar is dockview's left edge group, which keeps its width in pixels. It holds one
 // dockview panel, whose params are the tab the sidebar shows.

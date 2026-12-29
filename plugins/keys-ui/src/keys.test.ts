@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
-import { canonical, matches, parseKey, shown } from "@usepico/keys-ui/keys";
+import { canonical, matches, parseKey, pressedOf, shown } from "@usepico/keys-ui/keys";
 
 const press = (init: Partial<KeyboardEvent>) => ({
   key: "",
@@ -96,5 +96,51 @@ describe("a press matching a key", () => {
       true,
     );
     expect(matches(slash, press({ key: "7", code: "Digit7", ctrlKey: true }))).toBe(false);
+  });
+});
+
+describe("a press on a digit key", () => {
+  const bound = (...keys: ReadonlyArray<string>) => keys.map((key) => ({ key, chord: chord(key) }));
+  const keyOf = (keys: ReadonlyArray<string>, init: Partial<KeyboardEvent>) =>
+    pressedOf(bound(...keys), press(init))?.key;
+
+  it("runs the binding on the digit it typed", () => {
+    expect(keyOf(["Mod+1", "Mod+2"], { key: "2", code: "Digit2", ctrlKey: true })).toBe("Mod+2");
+    expect(keyOf(["Mod+1"], { key: "1", code: "Numpad1", ctrlKey: true })).toBe("Mod+1");
+  });
+
+  it("runs the binding on the physical digit key when the layout types a symbol there", () => {
+    expect(keyOf(["Mod+1"], { key: "&", code: "Digit1", ctrlKey: true })).toBe("Mod+1");
+    expect(keyOf(["Mod+6"], { key: "-", code: "Digit6", ctrlKey: true })).toBe("Mod+6");
+    expect(keyOf(["Mod+1"], { key: "&", code: "Digit1", metaKey: true })).toBeUndefined();
+  });
+
+  it("leaves a press that types a symbol with Shift to the symbol", () => {
+    expect(keyOf(["Mod+1"], { key: "!", code: "Digit1", ctrlKey: true, shiftKey: true })).toBe(
+      undefined,
+    );
+    expect(
+      keyOf(["Mod+1", "Mod+!"], { key: "!", code: "Digit1", ctrlKey: true, shiftKey: true }),
+    ).toBe("Mod+!");
+  });
+
+  it("prefers a binding on the typed character to one on the physical key", () => {
+    expect(keyOf(["Mod+1", "Mod+&"], { key: "&", code: "Digit1", ctrlKey: true })).toBe("Mod+&");
+    expect(keyOf(["Mod+&", "Mod+1"], { key: "&", code: "Digit1", ctrlKey: true })).toBe("Mod+&");
+  });
+
+  it("keeps the modifiers of the binding exact", () => {
+    expect(keyOf(["Mod+1"], { key: "&", code: "Digit1", ctrlKey: true, altKey: true })).toBe(
+      undefined,
+    );
+    expect(keyOf(["Alt+1"], { key: "&", code: "Digit1", altKey: true })).toBe("Alt+1");
+    expect(keyOf(["Mod+1"], { key: "&", code: "Digit1" })).toBeUndefined();
+  });
+
+  it("does not take a letter or a symbol by its physical key", () => {
+    expect(keyOf(["Mod+/"], { key: ".", code: "Slash", ctrlKey: true })).toBeUndefined();
+    expect(keyOf(["Mod+/"], { key: "-", code: "Slash", ctrlKey: true })).toBeUndefined();
+    expect(keyOf(["Mod+/"], { key: "/", code: "Slash", ctrlKey: true })).toBe("Mod+/");
+    expect(keyOf(["Mod+B"], { key: "и", code: "KeyB", ctrlKey: true })).toBe("Mod+B");
   });
 });

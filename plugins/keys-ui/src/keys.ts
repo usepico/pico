@@ -44,19 +44,38 @@ const letterOf = (event: Pick<KeyboardEvent, "key" | "code">) =>
     ? event.key.toLowerCase()
     : /^Key([A-Z])$/u.exec(event.code)?.[1]?.toLowerCase();
 
-export const matches = (
-  chord: Chord,
-  event: Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">,
-) => {
+type Press = Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">;
+
+const modsOk = (chord: Chord, event: Press) => {
   const modHeld = isMod({ ctrl: event.ctrlKey, meta: event.metaKey });
-  const modOk = chord.mod
-    ? modHeld && event.ctrlKey !== event.metaKey
-    : !event.ctrlKey && !event.metaKey;
+  return (
+    (chord.mod ? modHeld && event.ctrlKey !== event.metaKey : !event.ctrlKey && !event.metaKey) &&
+    event.altKey === chord.alt
+  );
+};
+
+export const matches = (chord: Chord, event: Press) => {
   const letter = /^[a-z]$/u.test(chord.char);
   return (
-    modOk &&
-    event.altKey === chord.alt &&
+    modsOk(chord, event) &&
     (!letter || event.shiftKey === chord.shift) &&
     (letter ? letterOf(event) : event.key) === chord.char
   );
 };
+
+// A layout that types a symbol on its digit row, such as a French one, has no key that types 1, so a
+// binding on a digit also matches the physical digit key, which browsers' tab shortcuts do too.
+const onDigitKey = (chord: Chord, event: Press) =>
+  /^[0-9]$/u.test(chord.char) &&
+  modsOk(chord, event) &&
+  !event.shiftKey &&
+  event.code === `Digit${chord.char}`;
+
+// The first of bound that the press typed the character of, and only when there is none, the first
+// on the physical key of a digit.
+export const pressedOf = <T extends { readonly chord: Chord }>(
+  bound: ReadonlyArray<T>,
+  event: Press,
+): T | undefined =>
+  bound.find(({ chord }) => matches(chord, event)) ??
+  bound.find(({ chord }) => onDigitKey(chord, event));

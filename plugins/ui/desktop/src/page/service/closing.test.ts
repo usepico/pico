@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { expect, it } from "@effect/vitest";
 import { Orientation } from "dockview";
 import * as Context from "effect/Context";

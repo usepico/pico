@@ -439,4 +439,26 @@ describe("the keys in the top bar", () => {
       expect(element.querySelector("dialog")?.hasAttribute("open")).toBe(true);
     }),
   );
+
+  it.effect("titles a button that names a command with the command's label and present key", () =>
+    Effect.gen(function* () {
+      const { element } = yield* show([bind("Mod+G", "acme/a/go")], [command("acme/a/go", "Go")]);
+      const button = dom.document.createElement("button");
+      button.dataset["command"] = "acme/a/go";
+      const plain = dom.document.createElement("button");
+      plain.title = "Plain";
+      element.append(button, plain);
+      button.dispatchEvent(new dom.Event("pointerover", { bubbles: true }));
+      plain.dispatchEvent(new dom.Event("pointerover", { bubbles: true }));
+      expect([button.title, plain.title]).toStrictEqual(["Go (Ctrl+G)", "Plain"]);
+      button.dataset["command"] = "acme/a/none";
+      button.dispatchEvent(new dom.Event("focusin", { bubbles: true }));
+      expect(button.hasAttribute("title")).toBe(false);
+      const keys = element.querySelector("[data-command]") as unknown as InstanceType<
+        typeof dom.HTMLElement
+      > | null;
+      keys?.dispatchEvent(new dom.Event("pointerover", { bubbles: true }));
+      expect(keys?.title).toBe("Keyboard shortcuts (Ctrl+/)");
+    }),
+  );
 });

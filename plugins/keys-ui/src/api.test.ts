@@ -36,16 +36,26 @@ const plugin = (name: string, ...handlers: ReadonlyArray<UiHook.Handler>) => ({
   hooks: handlers,
 });
 
+const base = [
+  { key: "Mod+W", command: "pico/ui/close-tab" },
+  { key: "Mod+Shift+W", command: "pico/ui/close-window" },
+  { key: "Mod+T", command: "pico/ui/open-tab" },
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({
+    key: `Mod+${n}`,
+    command: `pico/ui/go-to-tab-${n}`,
+  })),
+  { key: "Mod+Shift+T", command: "pico/ui/reopen-closed" },
+  { key: "Mod+B", command: "pico/ui/toggle-sidebar" },
+  { key: "Mod+/", command: "pico/keys-ui/show" },
+];
+
 describe("pico/keys-ui/bindings", () => {
   it.effect(
     "starts with the keys that pico/keys-ui itself binds, which hold in every sidebar",
     () =>
       Effect.gen(function* () {
         const { value } = yield* resolve();
-        expect(value).toStrictEqual([
-          { key: "Mod+B", command: "pico/ui/toggle-sidebar" },
-          { key: "Mod+/", command: "pico/keys-ui/show" },
-        ]);
+        expect(value).toStrictEqual(base);
       }),
   );
 
@@ -57,7 +67,7 @@ describe("pico/keys-ui/bindings", () => {
           bindings.on("init", (all) => [...all, { key: "Mod+K", command: "acme/a/open" }]),
         ),
       );
-      expect(value.map(({ key }) => key)).toStrictEqual(["Mod+B", "Mod+/", "Mod+K"]);
+      expect(value.map(({ key }) => key)).toStrictEqual([...base.map(({ key }) => key), "Mod+K"]);
       expect(warnings).toStrictEqual([]);
     }),
   );
@@ -85,8 +95,7 @@ describe("pico/keys-ui/bindings", () => {
           ),
         );
         expect(value.map(({ key, command }) => `${key} ${command}`)).toStrictEqual([
-          "Mod+B pico/ui/toggle-sidebar",
-          "Mod+/ pico/keys-ui/show",
+          ...base.map(({ key, command }) => `${key} ${command}`),
           "Mod+Shift+n acme/a/new",
           "Mod+N acme/b/new",
         ]);
@@ -109,8 +118,7 @@ describe("pico/keys-ui/bindings", () => {
           ),
         );
         expect(value.map(({ command }) => command)).toStrictEqual([
-          "pico/ui/toggle-sidebar",
-          "pico/keys-ui/show",
+          ...base.map(({ command }) => command),
           "acme/fine/b",
         ]);
         expect(warnings).toStrictEqual([expect.stringContaining("acme/rude")]);
@@ -149,7 +157,7 @@ describe("pico/keys-ui/bindings", () => {
           bindings.on("extend", (all) => [...all, { key: "Ctrl+N", command: "acme/a/new" }]),
         ),
       );
-      expect(value).toHaveLength(2);
+      expect(value).toStrictEqual(base);
       expect(warnings).toStrictEqual([expect.stringContaining("acme/a")]);
     }),
   );

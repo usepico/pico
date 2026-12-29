@@ -46,3 +46,31 @@ it.effect(
     }).pipe(Effect.scoped),
   30_000,
 );
+
+it.effect(
+  "keeps a draft with a start that a blank discard and a new start brought back, while a reader waited for it, though pico has no such session",
+  () =>
+    Effect.gen(function* () {
+      const pico = yield* makePico;
+      yield* pico.start;
+      const window = yield* openWindow(pico, `${yield* tempDir}/device.db`);
+      yield* window.linked("Connected");
+      const { drafts, entries } = window;
+      yield* drafts.begin(fresh, workspace);
+      const reader = yield* window.read(entries.of(fresh));
+      yield* drafts.discard(fresh);
+      yield* quiet;
+      yield* drafts.begin(fresh, workspace);
+      yield* quiet;
+      yield* quiet;
+      expect((yield* drafts.of(fresh)).start).not.toBeNull();
+      expect(reader.ended).toStrictEqual([]);
+      expect(window.asked("outline")).toStrictEqual([]);
+
+      yield* pico.create(fresh);
+      yield* pico.write(fresh, note("first"));
+      yield* drafts.update(fresh, (draft) => ({ ...draft, start: null }));
+      yield* until("the entries", () => reader.seen.at(-1) !== undefined);
+    }).pipe(Effect.scoped),
+  30_000,
+);

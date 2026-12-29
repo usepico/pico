@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import {
   click,
   messageField,
+  fieldText,
   pressEnter,
   sessionId,
   settled,
@@ -49,8 +50,11 @@ describe("the conversation", () => {
         if (field === null) throw new Error("no message field");
 
         typeInto(field, "hello");
-        yield* settled(() => field.value === "hello");
-        expect(pressEnter(field, { shiftKey: true })).toBe(false);
+        yield* settled(() => fieldText(field) === "hello");
+        expect(pressEnter(field, { shiftKey: true })).toBe(true);
+        yield* settled(() => fieldText(field) === "hello\n");
+        typeInto(field, "hello");
+        yield* settled(() => fieldText(field) === "hello");
         expect(pressEnter(field, { isComposing: true })).toBe(false);
         expect(pressEnter(field, { keyCode: 229 })).toBe(false);
         yield* settled(() => daemon.sent.length > 0);
@@ -65,13 +69,13 @@ describe("the conversation", () => {
             text: "hello",
           },
         ]);
-        yield* settled(() => field.value === "");
-        expect(field.value).toBe("");
+        yield* settled(() => fieldText(field) === "");
+        expect(fieldText(field)).toBe("");
 
         typeInto(field, "   ");
         pressEnter(field, {});
         typeInto(field, "second");
-        yield* settled(() => field.value === "second");
+        yield* settled(() => fieldText(field) === "second");
         click(element, 'button[type="submit"]');
         yield* settled(() => daemon.sent.length === 2);
         expect(daemon.sent.map(({ text }) => text)).toStrictEqual(["hello", "second"]);
@@ -86,18 +90,21 @@ describe("the conversation", () => {
         const daemon = yield* daemonDouble;
         const { field } = yield* show(daemon, s1);
         typeInto(field, "hello");
-        yield* settled(() => field.value === "hello");
+        yield* settled(() => fieldText(field) === "hello");
         const repeat = true;
         expect(pressEnter(field, { repeat })).toBe(true);
-        expect(pressEnter(field, { repeat, shiftKey: true })).toBe(false);
+        expect(pressEnter(field, { repeat, shiftKey: true })).toBe(true);
+        yield* settled(() => fieldText(field) === "hello\n");
+        typeInto(field, "hello");
+        yield* settled(() => fieldText(field) === "hello");
         expect(pressEnter(field, { repeat, isComposing: true })).toBe(false);
         expect(pressEnter(field, { repeat })).toBe(true);
         yield* settled(() => daemon.sent.length > 0);
         expect(daemon.sent).toStrictEqual([]);
-        expect(field.value).toBe("hello");
+        expect(fieldText(field)).toBe("hello");
 
         pressEnter(field, {});
-        yield* settled(() => daemon.sent.length === 1 && field.value === "");
+        yield* settled(() => daemon.sent.length === 1 && fieldText(field) === "");
         expect(daemon.sent.map(({ text }) => text)).toStrictEqual(["hello"]);
       }).pipe(Effect.scoped),
   );
@@ -113,9 +120,9 @@ describe("the conversation", () => {
         const field = messageField(element);
         if (field === null) throw new Error("no message field");
         typeInto(field, "by button");
-        yield* settled(() => field.value === "by button");
+        yield* settled(() => fieldText(field) === "by button");
         click(element, 'button[type="submit"]');
-        yield* settled(() => daemon.sent.length > 0 && field.value === "");
+        yield* settled(() => daemon.sent.length > 0 && fieldText(field) === "");
         expect(daemon.sent).toStrictEqual([
           {
             session,
@@ -123,7 +130,7 @@ describe("the conversation", () => {
             text: "by button",
           },
         ]);
-        expect(field.value).toBe("");
+        expect(fieldText(field)).toBe("");
       }).pipe(Effect.scoped),
   );
 
@@ -148,7 +155,7 @@ describe("the conversation", () => {
         typeInto(field, "second draft");
         yield* settled(() => unsent().length === 1);
         expect(unsent()).toStrictEqual([[`Sending failed: no session ${s1}`, "first draft"]]);
-        expect(field.value).toBe("second draft");
+        expect(fieldText(field)).toBe("second draft");
 
         pressEnter(field, {});
         yield* settled(() => unsent().length === 2);
@@ -156,7 +163,7 @@ describe("the conversation", () => {
           [`Sending failed: no session ${s1}`, "first draft"],
           ["Sending failed: pico/server stopped", "second draft"],
         ]);
-        expect(field.value).toBe("");
+        expect(fieldText(field)).toBe("");
 
         click(element, '[aria-label="Unsent message"] button');
         yield* settled(() => daemon.sent.length === 3);

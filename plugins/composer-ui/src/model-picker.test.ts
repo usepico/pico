@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import {
   click,
+  fieldText,
   messageField,
   pressEnter,
   sessionId,
@@ -24,7 +25,7 @@ const composer = (picker?: typeof ownPicker) =>
       Effect.gen(function* () {
         const nth = daemon.sent.length;
         typeInto(field, text);
-        yield* settled(() => field.value === text);
+        yield* settled(() => fieldText(field) === text);
         pressEnter(field, {});
         yield* settled(() => daemon.sent.length > nth);
         return daemon.sent[nth]?.text;
@@ -63,7 +64,7 @@ describe("the model picker in the composer", () => {
         click(element, '[aria-label="Report acme is down"]');
         yield* settled(() => alerts().length === 2);
         expect(alerts()).toStrictEqual([refused, "acme is down"]);
-        expect(field.value).toBe("a draft");
+        expect(fieldText(field)).toBe("a draft");
 
         click(element, '[aria-label="Report null"]');
         yield* settled(() => alerts().length === 1);

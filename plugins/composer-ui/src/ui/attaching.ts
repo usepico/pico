@@ -23,8 +23,16 @@ interface Pasted {
   readonly preventDefault: () => void;
 }
 interface Pastable {
-  readonly addEventListener: (type: "paste", listener: (event: Pasted) => void) => void;
-  readonly removeEventListener: (type: "paste", listener: (event: Pasted) => void) => void;
+  readonly addEventListener: (
+    type: "paste",
+    listener: (event: Pasted) => void,
+    capture: true,
+  ) => void;
+  readonly removeEventListener: (
+    type: "paste",
+    listener: (event: Pasted) => void,
+    capture: true,
+  ) => void;
 }
 
 // Some systems put the names of copied files on the clipboard as text beside them.
@@ -33,8 +41,8 @@ const isNames = (text: string, files: ReadonlyArray<File>) => {
   return text.split(/\r\n|\r|\n/u).every((line) => names.has(line.normalize()));
 };
 
-// For files copied in Finder the event holds no text, yet the browser would insert their names. An
-// element's own paste handler could not attach files and leave the text to the browser.
+// Listens in the capture phase so that the message field, which inserts pasted text itself, sees a paste of
+// the names of the files cancelled.
 export const PastedFiles = Mount.makeStream("pico/composer-ui/PastedFiles", {}, (node: Pastable) =>
   Stream.callback<ReadonlyArray<File>>((pastes) =>
     Effect.acquireRelease(
@@ -43,13 +51,13 @@ export const PastedFiles = Mount.makeStream("pico/composer-ui/PastedFiles", {}, 
           const files = [...(event.clipboardData?.files ?? [])];
           if (files.length === 0) return;
           const text = event.clipboardData?.getData("text/plain") ?? "";
-          if (text === "" || isNames(text, files)) event.preventDefault();
+          if (isNames(text, files)) event.preventDefault();
           Queue.offerUnsafe(pastes, files);
         };
-        node.addEventListener("paste", listener);
+        node.addEventListener("paste", listener, true);
         return listener;
       }),
-      (listener) => Effect.sync(() => node.removeEventListener("paste", listener)),
+      (listener) => Effect.sync(() => node.removeEventListener("paste", listener, true)),
     ),
   ),
 );

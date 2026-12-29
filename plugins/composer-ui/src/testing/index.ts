@@ -9,12 +9,13 @@ import * as TestClock from "effect/testing/TestClock";
 import { ImageHash } from "@usepico/images/api";
 import { SessionId } from "@usepico/transcript/api";
 import type { DaemonFailed } from "@usepico/ui/client";
-import type { Element as DomElement, HTMLTextAreaElement, Window } from "happy-dom";
+import type { Element as DomElement, Window } from "happy-dom";
 
 import { Change, ChangeDraft, drafts, SessionDraft } from "../ui/drafts.ts";
 
 export { default as composerUi } from "@usepico/composer-ui/ui";
 export { buttonOf, openRun } from "../ui/run.ts";
+export { docOf, offsetAt, offsetIn, posAt, takesDraft, textOf } from "../ui/field/text.ts";
 
 // What the composers of a window change and show its drafts through. type and submit are the bodies of
 // the Commands that a key in the field and Enter run.
@@ -188,17 +189,76 @@ export const click = (element: DomElement, selector: string) => {
 };
 
 export const messageField = (element: DomElement) =>
-  element.querySelector("textarea") as HTMLTextAreaElement | null;
+  element.querySelector("[data-message-field]") as DomElement | null;
 
-export const typeInto = (field: HTMLTextAreaElement, text: string) => {
-  field.value = text;
-  field.dispatchEvent(new dom.Event("input", { bubbles: true }));
+// The text the field shows, as the field's value would hold it.
+export const fieldText = (field: object | null) => {
+  if (field === null) throw new Error("no message field");
+  return [...(field as DomElement).querySelectorAll("p")]
+    .map((line) => line.textContent)
+    .join("\n");
+};
+
+// A browser tells an editor of a change to its elements before the page's next task. happy-dom delivers
+// the change in a microtask, which a test that goes on synchronously would outrun, so each observer of the
+// window can be made to deliver at once.
+const observers = new Set<{ readonly deliver: () => void }>();
+const Observer = dom.MutationObserver;
+if (Observer !== undefined) {
+  class DeliveringObserver extends Observer {
+    readonly deliver = () => {
+      const records = this.takeRecords();
+      if (records.length > 0) this.#callback(records, this);
+    };
+    readonly #callback: ConstructorParameters<typeof Observer>[0];
+    constructor(callback: ConstructorParameters<typeof Observer>[0]) {
+      super(callback);
+      this.#callback = callback;
+    }
+    override observe(...args: Parameters<typeof Observer.prototype.observe>) {
+      observers.add(this);
+      super.observe(...args);
+    }
+    override disconnect() {
+      observers.delete(this);
+      super.disconnect();
+    }
+  }
+  Reflect.set(dom, "MutationObserver", DeliveringObserver);
+}
+
+// Types like a browser edits the field: it changes the field's elements, which the editor reads from them.
+export const typeInto = (field: object, text: string) => {
+  (field as DomElement).replaceChildren(
+    ...text.split("\n").map((line) => {
+      const element = dom.document.createElement("p");
+      element.append(line === "" ? dom.document.createElement("br") : line);
+      return element;
+    }),
+  );
+  for (const observer of observers) observer.deliver();
+};
+
+// Presses a key in the field, and answers whether the page cancelled the browser's own handling of it.
+export const pressKey = (
+  field: DomElement,
+  key: string,
+  details: ConstructorParameters<typeof dom.KeyboardEvent>[1] = {},
+) => {
+  const event = new dom.KeyboardEvent("keydown", {
+    key,
+    bubbles: true,
+    cancelable: true,
+    ...details,
+  });
+  field.dispatchEvent(event);
+  return event.defaultPrevented;
 };
 
 // Presses Enter in the field with the given details, and answers whether the page cancelled the
 // browser's own handling, which would insert a new line.
 export const pressEnter = (
-  field: HTMLTextAreaElement,
+  field: DomElement,
   details: {
     readonly shiftKey?: boolean;
     readonly isComposing?: boolean;

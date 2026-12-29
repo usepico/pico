@@ -7,6 +7,7 @@ import * as Html from "effect/ui/html/Html";
 import { ComposerUi, PanelEvent, PanelView } from "@usepico/composer-ui/api";
 import {
   click,
+  fieldText,
   messageField,
   pressEnter,
   sessionId,
@@ -84,7 +85,7 @@ describe("panels", () => {
         pressEnter(field, {});
         yield* settled(() => unsent(element).length === 1);
         typeInto(field, "kept text");
-        yield* settled(() => field.value === "kept text");
+        yield* settled(() => fieldText(field) === "kept text");
 
         press(element, "acme/one", "takes");
         yield* settled(() => taken(element));
@@ -94,7 +95,7 @@ describe("panels", () => {
 
         press(element, "acme/one", "gives");
         yield* settled(() => !taken(element));
-        expect(messageField(element)?.value).toBe("kept text");
+        expect(fieldText(messageField(element))).toBe("kept text");
         expect(unsent(element)).toHaveLength(1);
       }).pipe(Effect.scoped),
   );

@@ -1,7 +1,13 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { messageField, sessionId, settled, typeInto } from "@usepico/composer-ui/testing";
+import {
+  fieldText,
+  messageField,
+  sessionId,
+  settled,
+  typeInto,
+} from "@usepico/composer-ui/testing";
 import { daemonDouble, openWindow, show } from "../test/composer.ts";
 import type { Element as DomElement, Window } from "happy-dom";
 
@@ -178,14 +184,14 @@ describe("the Stop button", () => {
       const { element, field } = yield* show(daemon, s1);
       yield* mark(daemon, "run-start");
       typeInto(field, "hello");
-      yield* until(() => field.value === "hello" && nameOf(element) === "Send");
+      yield* until(() => fieldText(field) === "hello" && nameOf(element) === "Send");
       press(sendButton(element), 1);
       yield* until(() => nameOf(element) === "Stop");
       press(sendButton(element), 2);
       yield* settled(() => daemon.interrupted.length > 0);
       expect(daemon.sent).toHaveLength(1);
       expect(daemon.interrupted).toStrictEqual([]);
-      expect(messageField(element)?.value).toBe("");
+      expect(fieldText(messageField(element))).toBe("");
     }).pipe(Effect.scoped),
   );
 

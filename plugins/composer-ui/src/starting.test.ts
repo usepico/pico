@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import { InputId } from "@usepico/loop/api";
 import {
   click,
+  fieldText,
   messageField,
   pressEnter,
   sessionId,
@@ -159,7 +160,7 @@ describe("the first message of a session pico does not have", () => {
         expect(send?.hasAttribute("disabled")).toBe(true);
         expect(pressEnter(field, {})).toBe(true);
         yield* idle;
-        expect([pico.calls, field.value]).toStrictEqual([[], "hello"]);
+        expect([pico.calls, fieldText(field)]).toStrictEqual([[], "hello"]);
         yield* pico.drafts.update(s, chooses(fable));
         yield* settled(() => send?.hasAttribute("disabled") === false);
         expect([described(send), element.textContent?.includes(why)]).toStrictEqual([null, false]);

@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import {
   click,
+  fieldText,
   messageField,
   pressEnter,
   referenceOf,
@@ -62,7 +63,7 @@ describe("images in the composer", () => {
         ]);
 
         typeInto(field, "why is it crooked?");
-        yield* settled(() => field.value !== "");
+        yield* settled(() => fieldText(field) !== "");
         send();
         yield* settled(() => daemon.sent.length > 0 && live.size === 0);
         expect(daemon.sent).toStrictEqual([
@@ -73,12 +74,9 @@ describe("images in the composer", () => {
             images: refs("b.png", "a.jpg", "c.gif", "d.webp"),
           },
         ]);
-        expect([field.value, attached(element), live.size, daemon.added.length]).toStrictEqual([
-          "",
-          [],
-          0,
-          4,
-        ]);
+        expect([fieldText(field), attached(element), live.size, daemon.added.length]).toStrictEqual(
+          ["", [], 0, 4],
+        );
       }).pipe(Effect.scoped),
   );
 
@@ -114,14 +112,14 @@ describe("images in the composer", () => {
       pick(element, [fileOf("b.png")]);
       yield* holds(element, ["b.png"]);
       typeInto(field, "  \n ");
-      yield* settled(() => field.value !== "");
+      yield* settled(() => fieldText(field) !== "");
       send();
       yield* settled(() => daemon.sent.length === 2);
       expect(daemon.sent).toStrictEqual([
         { session: s1, id: ulid, text: "", images: refs("a.png") },
         { session: s1, id: ulid, text: "", images: refs("b.png") },
       ]);
-      expect(field.value).toBe("");
+      expect(fieldText(field)).toBe("");
     }).pipe(Effect.scoped),
   );
 
@@ -132,7 +130,7 @@ describe("images in the composer", () => {
         const { live, daemon, element, field, send } = yield* composer;
         const pdf = "x.pdf is not a supported image type. Attach PNG, JPEG, GIF or WebP images.";
         typeInto(field, "look");
-        yield* settled(() => field.value === "look");
+        yield* settled(() => fieldText(field) === "look");
         pick(element, [fileOf("a.png")]);
         yield* settled(() => daemon.added.length === 1);
         yield* daemon.failAddNext(broken);
@@ -148,7 +146,7 @@ describe("images in the composer", () => {
           "notes is not a supported image type. Attach PNG, JPEG, GIF or WebP images.",
           "bad.png could not be attached: the image could not be decoded",
         ]);
-        expect([field.value, attached(element), [...live.values()]]).toStrictEqual([
+        expect([fieldText(field), attached(element), [...live.values()]]).toStrictEqual([
           "look",
           ["a.png", "b.png"],
           ["a.png", "b.png"],
@@ -188,7 +186,7 @@ describe("images in the composer", () => {
 
         yield* daemon.failAddNext(offline);
         typeInto(field, "look");
-        yield* settled(() => field.value === "look");
+        yield* settled(() => fieldText(field) === "look");
         send();
         yield* settled(() => unsent(element).length === 1);
         const message = {
@@ -239,7 +237,7 @@ describe("images in the composer", () => {
         pick(element, [fileOf("a.png")]);
         yield* settled(() => daemon.added.length === 2);
         typeInto(field, "look");
-        yield* settled(() => field.value === "look");
+        yield* settled(() => fieldText(field) === "look");
         yield* daemon.failAddNext(broken);
         send();
         yield* settled(() => unsent(element).length === 1 && live.size === 1);
@@ -270,18 +268,19 @@ describe("images in the composer", () => {
   );
 
   it.effect(
-    "leave the text pasted with them to the browser, except the names of the pasted files, and a paste without files is the browser's alone",
+    "insert the text pasted with them into the message field, except the names of the pasted files, and a paste without files only inserts its text",
     () =>
       Effect.gen(function* () {
         const { element } = yield* composer;
         const [a, b] = [fileOf("a.png"), fileOf("b.png")];
-        expect(paste(element, [a], "a caption")).toBe(false);
-        expect(paste(element, [a, b], "a.png\ncaption")).toBe(false);
+        expect(paste(element, [a], "a caption")).toBe("a caption");
+        expect(paste(element, [a, b], "a.png\ncaption")).toBe("a captiona.png\ncaption");
         yield* holds(element, ["a.png", "a.png", "b.png"]);
-        expect(paste(element, [], "only text")).toBe(false);
-        expect(paste(element, [a])).toBe(true);
+        expect(paste(element, [], "only text")).toBe("a captiona.png\ncaptiononly text");
+        const text = "a captiona.png\ncaptiononly text";
+        expect(paste(element, [a])).toBe(text);
         for (const line of ["\n", "\r", "\r\n"])
-          expect(paste(element, [a, b], `a.png${line}b.png`)).toBe(true);
+          expect(paste(element, [a, b], `a.png${line}b.png`)).toBe(text);
         const all = ["a.png", "a.png", "b.png", "a.png"];
         yield* holds(element, [...all, ...Array(3).fill(["a.png", "b.png"]).flat()]);
         expect(attached(element)).toHaveLength(10);
@@ -319,9 +318,9 @@ describe("images in the composer", () => {
         const submit = (text: string) =>
           Effect.gen(function* () {
             typeInto(field, text);
-            yield* settled(() => field.value === text);
+            yield* settled(() => fieldText(field) === text);
             send();
-            yield* settled(() => field.value === "");
+            yield* settled(() => fieldText(field) === "");
           });
         const answerAdd = yield* daemon.holdAddNext;
         pick(element, [fileOf("a.png")]);
@@ -351,9 +350,9 @@ describe("images in the composer", () => {
           pick(element, [fileOf(name)]);
           yield* holds(element, [name]);
           typeInto(field, `look at ${name}`);
-          yield* settled(() => field.value !== "");
+          yield* settled(() => fieldText(field) !== "");
           send();
-          yield* settled(() => field.value === "");
+          yield* settled(() => fieldText(field) === "");
         }
         expect([daemon.added, daemon.sent, messageField(element)]).toStrictEqual([
           ["a.png", "b.png"],

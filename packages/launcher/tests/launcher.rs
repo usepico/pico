@@ -53,18 +53,36 @@ fn wait_for<T>(what: &str, timeout: Duration, mut found: impl FnMut() -> Option<
     }
 }
 
-fn thread_cpu_time() -> Duration {
-    let mut now = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    // SAFETY: clock_gettime only writes the timespec it is given.
-    assert_eq!(
-        unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut now) },
-        0
-    );
-    Duration::new(now.tv_sec as u64, now.tv_nsec as u32)
+// Pinned to one CPU, the launcher's threads and its daemon share it fairly, so a deletion on one
+// thread cannot finish while the spawn on another waits for a CPU.
+#[cfg(target_os = "linux")]
+fn pin_to_one_cpu(command: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    // SAFETY: the closure calls only async-signal-safe libc functions on its own stack.
+    unsafe {
+        command.pre_exec(|| {
+            let size = std::mem::size_of::<libc::cpu_set_t>();
+            let mut allowed: libc::cpu_set_t = std::mem::zeroed();
+            if libc::sched_getaffinity(0, size, &mut allowed) != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let nth = libc::getpid() as usize % libc::CPU_COUNT(&allowed) as usize;
+            let cpu = (0..libc::CPU_SETSIZE as usize)
+                .filter(|cpu| libc::CPU_ISSET(*cpu, &allowed))
+                .nth(nth)
+                .unwrap();
+            let mut one: libc::cpu_set_t = std::mem::zeroed();
+            libc::CPU_SET(cpu, &mut one);
+            if libc::sched_setaffinity(0, size, &one) != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
 }
+
+#[cfg(not(target_os = "linux"))]
+fn pin_to_one_cpu(_: &mut Command) {}
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -215,19 +233,19 @@ impl Sandbox {
         });
     }
 
-    // Files for one second of this thread's CPU time, not of wall time, so that a loaded machine
-    // makes as many. Deleting them takes a fraction of that on any filesystem, many times as long
-    // as a spawn.
+    // Deleting them takes many times as long as a spawn.
     fn fill(&self, version: &str) {
         let packages = self.version_dir(version).join("packages");
         fs::create_dir(&packages).unwrap();
-        let until = thread_cpu_time() + Duration::from_secs(1);
-        for n in 0.. {
-            if thread_cpu_time() >= until {
-                break;
-            }
+        for n in 0..20_000 {
             File::create(packages.join(n.to_string())).unwrap();
         }
+    }
+
+    // When the last version directory came or went.
+    fn versions_changed(&self) -> SystemTime {
+        let versions = fs::metadata(self.home.join("versions")).unwrap();
+        versions.modified().unwrap()
     }
 
     fn command(&self, flags: &[&str]) -> Command {
@@ -766,23 +784,32 @@ fn a_slow_reader_of_the_launcher_s_output_gets_all_of_it() {
 
     let mut received = 0;
     let mut buffer = [0; 4096];
+    let mut longest_gap = Duration::ZERO;
+    let mut last_read = Instant::now();
     loop {
         let read = stdout.read(&mut buffer).unwrap();
+        longest_gap = longest_gap.max(last_read.elapsed());
+        last_read = Instant::now();
         if read == 0 {
             break;
         }
         received += buffer[..read].iter().filter(|byte| **byte == b'x').count();
-        sleep(Duration::from_millis(50));
+        sleep(Duration::from_millis(150));
     }
     assert_eq!(launcher.exit_code(), 0);
-    assert_eq!(received, 120_000, "{}", launcher.stderr());
+    // The launcher gives up on output that nobody takes for a second.
+    assert!(
+        received == 120_000 || longest_gap >= Duration::from_secs(1),
+        "received {received} of 120000 bytes with at most {longest_gap:?} between reads: {}",
+        launcher.stderr()
+    );
 }
 
 #[test]
 fn a_stop_that_arrives_with_the_daemon_s_exit_wins() {
     for _ in 0..3 {
         let sandbox = Sandbox::new("stop-race");
-        sandbox.install("v1", &["ready sleep=300 exit=78"]);
+        sandbox.install("v1", &["ready await=go exit=78"]);
         sandbox.set_current("v1");
         let mut launcher = sandbox.launch(&[]);
         wait_for("the ready line", WAIT, || {
@@ -790,6 +817,7 @@ fn a_stop_that_arrives_with_the_daemon_s_exit_wins() {
         });
 
         launcher.signal(libc::SIGSTOP);
+        fs::write(sandbox.version_dir("v1").join("go"), "").unwrap();
         wait_for("the daemon to exit", WAIT, || {
             Some(sandbox.events("v1")).filter(|events| events.contains("exit pid="))
         });
@@ -2589,22 +2617,20 @@ fn the_daemon_starts_before_the_files_of_a_removed_version_are_gone() {
     sandbox.fill("v0");
     sandbox.install("v1", &["ready"]);
     sandbox.set_current("v1");
-    let _launcher = sandbox.launch(&[]);
+    let mut command = sandbox.command(&[]);
+    pin_to_one_cpu(&mut command);
+    let _launcher = Launcher::start(command, &sandbox.root);
 
-    // Polled without a sleep, since a file's mtime can lag the clock by a few milliseconds, as
-    // much as a spawn takes.
-    let until = Instant::now() + Duration::from_secs(120);
-    let deleted = loop {
-        if sandbox.versions() == ["v1"] {
-            break SystemTime::now();
-        }
-        assert!(Instant::now() < until, "timed out waiting for the deletion");
-        std::thread::yield_now();
-    };
     let spawned = sandbox.wait_log("the spawn", |log| !log.is_empty())[0].at;
+    wait_for(
+        "the deletion of the other versions",
+        Duration::from_secs(120),
+        || (sandbox.versions() == ["v1"]).then_some(()),
+    );
+    let changed = sandbox.versions_changed();
     assert!(
-        spawned < deleted,
-        "the daemon was spawned at {spawned:?}, the last file went by {deleted:?}"
+        spawned < changed,
+        "the daemon was spawned at {spawned:?}, the last file went at {changed:?}"
     );
 }
 

@@ -3,9 +3,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { kept } from "../test/drafts.ts";
-import { BuiltApp, quit } from "../test/electron.ts";
+import { BuiltApp, quit, shownOnLinux } from "../test/electron.ts";
 import {
-  launch,
+  launch as launchHidden,
   panels,
   promise,
   settled,
@@ -22,6 +22,10 @@ import {
 } from "../test/presets.ts";
 import { changeUi, FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 import type { Window } from "../test/electron.ts";
+
+// A hidden window on Linux never positions the content of a sidebar, which stays visibility: hidden and reads as no text.
+const launch = (...args: Parameters<typeof launchHidden>) =>
+  Effect.tap(launchHidden(...args), shownOnLinux);
 
 // The window as a first open leaves it: Space 1, the Sessions sidebar and a new chat.
 const showsChat = (window: Window) =>
@@ -141,9 +145,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
         yield* settled(statusOf(away), (status) => status === "Disconnected");
         expect(yield* spaces(away)).toStrictEqual(["Space 1 *"]);
         expect(yield* storedLayout(away)).toBeUndefined();
-        yield* quit(away);
+        // The same window stays open while pico starts, and gets its chat with no click.
         yield* startDaemon(home);
-        const again = yield* launch(home.home, userData);
+        yield* showsChat(away);
+        expect(yield* draftCount(away)).toBe(1);
+        yield* quit(away);
+
+        // A window that is closed while it waits, and opened again once pico runs, gets it too.
+        const closed = yield* awayHome();
+        const closedData = yield* tempDir;
+        const waiting = yield* launch(closed.home, closedData);
+        yield* settled(statusOf(waiting), (status) => status === "Disconnected");
+        yield* quit(waiting);
+        yield* startDaemon(closed);
+        const again = yield* launch(closed.home, closedData);
         yield* showsChat(again);
         expect(yield* draftCount(again)).toBe(1);
         yield* quit(again);
@@ -178,8 +193,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
           ['"acme/nobody/offers"', undefined],
         ] as const) {
           const home = yield* picoHomeWith(toml);
-          yield* changeUi(home.home, "first-open-ui", (source) =>
-            source.replace('"pico/automation-ui/automations"', named),
+          // The handler's module loads 3 seconds late, after the Chat preset of pico/workspaces-ui has loaded.
+          yield* changeUi(
+            home.home,
+            "first-open-ui",
+            (source) =>
+              `await new Promise((resolve) => setTimeout(resolve, 3000));\n${source.replace(
+                '"pico/automation-ui/automations"',
+                named,
+              )}`,
           );
           yield* startDaemon(home);
           const window = yield* launch(home.home, yield* tempDir);

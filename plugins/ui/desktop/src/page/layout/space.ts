@@ -17,6 +17,7 @@ import { icon } from "@usepico/ui-page/icons";
 import type { Limits } from "../service/layout-store.ts";
 import { gap } from "./presets/boxes.ts";
 import { applyLimits, releaseLimits } from "./presets/limits.ts";
+import { followShares } from "./presets/shares.ts";
 import {
   hidSidebar,
   savedDock,
@@ -217,7 +218,11 @@ export const makeSpace = ({
         };
         const watching = space.api.onDidLayoutChange(shown);
         shown();
-        return { element: close, init: shown, dispose: () => watching.dispose() };
+        return {
+          element: close,
+          init: shown,
+          dispose: () => watching.dispose(),
+        };
       },
     }),
   };
@@ -272,5 +277,6 @@ export const makeSpace = ({
     space.recent = saved.recent.filter((group) => groups.has(group));
     applyLimits(space.api, space.limits);
   }
+  followShares(space, changed);
   return space;
 };

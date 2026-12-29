@@ -29,7 +29,9 @@ export default UiPlugin.define(UiPlugin.api("acme/side-preset-ui", { features: [
       id: "acme/side-preset-ui/with-notes",
       label: "Notes beside",
       note: "A column of notes on the right",
-      panels: { row: [{ panel: "main" }, { panel: "side", share: 0.3, min: 320, max: 480 }] },
+      panels: {
+        row: [{ panel: "main" }, { panel: "side", share: 0.3, min: 320, max: 480 }],
+      },
       tabs: Effect.succeed({ side: [notes] }),
     }),
     UiPlugin.preset({
@@ -44,6 +46,25 @@ export default UiPlugin.define(UiPlugin.api("acme/side-preset-ui", { features: [
       tabs: Effect.succeed({ top: [notes] }),
     }),
     UiPlugin.preset({
+      id: "acme/side-preset-ui/empty-beside",
+      label: "Beside, empty",
+      panels: {
+        row: [{ panel: "main" }, { panel: "side", share: 0.3, min: 320, max: 480 }],
+      },
+      tabs: Effect.succeed({}),
+    }),
+    UiPlugin.preset({
+      id: "acme/side-preset-ui/empty-stacked",
+      label: "Stacked, empty",
+      panels: {
+        column: [
+          { panel: "top", share: 0.3, max: 240 },
+          { row: [{ panel: "left" }, { panel: "right", share: 0.4 }] },
+        ],
+      },
+      tabs: Effect.succeed({}),
+    }),
+    UiPlugin.preset({
       id: "acme/side-preset-ui/broken",
       label: "Broken",
       panels: { panel: "main" },
@@ -53,7 +74,9 @@ export default UiPlugin.define(UiPlugin.api("acme/side-preset-ui", { features: [
       id: "acme/side-preset-ui/missing-tab",
       label: "Missing tab",
       panels: { panel: "main" },
-      tabs: Effect.succeed({ main: [{ feature: "acme/gone-ui/page", props: {} }] }),
+      tabs: Effect.succeed({
+        main: [{ feature: "acme/gone-ui/page", props: {} }],
+      }),
     }),
   ],
 });

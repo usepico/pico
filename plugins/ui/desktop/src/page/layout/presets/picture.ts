@@ -29,27 +29,32 @@ export const areaOf = (docks: HTMLElement): Size => ({
 // A box as percentages of the area, so a picture of any size shows the proportions the Space will have.
 const place = (box: Box, size: Size) => {
   const part = (value: number, of: number) => `${of === 0 ? 0 : (value / of) * 100}%`;
-  return `left:${part(box.x, size.width)};top:${part(box.y, size.height)};width:${part(box.width, size.width)};height:${part(box.height, size.height)}`;
+  return `left:${part(box.x, size.width)};top:${part(
+    box.y,
+    size.height,
+  )};width:${part(box.width, size.width)};height:${part(box.height, size.height)}`;
 };
 
-// A small picture of a layout: the sidebar and each Panel as a box. It runs nothing of the preset, so
+// A small picture of a layout: the sidebar and each Panel as a box, inset from the picture's rounded frame. It runs nothing of the preset, so
 // drawing it, hovering it or focusing it starts nothing.
 export const pictureOf = (layout: Layout, size: Size) => {
   const picture = element("span", "pico-picture");
   picture.setAttribute("aria-hidden", "true");
   picture.style.aspectRatio = `${size.width} / ${size.height}`;
   const { sidebar, panels } = previewOf(layout, size);
+  const frame = element("span", "pico-picture-frame");
   if (sidebar !== null) {
     const side = element("i", "pico-picture-sidebar");
     side.style.cssText = place(sidebar, size);
-    picture.append(side);
+    frame.append(side);
   }
   for (const [name, box] of panels) {
     const panel = element("i", "pico-picture-panel");
     panel.dataset["panel"] = name;
     panel.style.cssText = place(box, size);
-    picture.append(panel);
+    frame.append(panel);
   }
+  picture.append(frame);
   return picture;
 };
 

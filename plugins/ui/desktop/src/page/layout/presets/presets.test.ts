@@ -2,8 +2,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import { FirstOpen } from "@usepico/ui/client";
 import { PresetFailed } from "@usepico/ui-page/front-end";
 import {
   aPreset,
@@ -167,12 +169,15 @@ describe("the layout chosen on a blank Space's page", () => {
         expect(shownIn(container).panels).toStrictEqual([[], ["acme/todo/list"]]);
         const limits = (json: string | undefined, space = 1) =>
           Object.values(
-            (JSON.parse(json ?? "{}") as { spaces: Array<{ limits: Record<string, unknown> }> })
-              .spaces[space]?.limits ?? {},
+            (
+              JSON.parse(json ?? "{}") as {
+                spaces: Array<{ limits: Record<string, unknown> }>;
+              }
+            ).spaces[space]?.limits ?? {},
           );
         yield* stored((json) => limits(json).length === 1);
         expect(limits(yield* savedLayout)).toStrictEqual([
-          { minimumWidth: 320, maximumWidth: 480 },
+          { widthShare: 0.3, minimumWidth: 320, maximumWidth: 480 },
         ]);
         const [first] = [
           ...container.querySelectorAll<HTMLElement>(
@@ -247,7 +252,9 @@ describe("the layout chosen on a blank Space's page", () => {
         });
         const missing = aPreset("missing", {
           label: "Missing",
-          tabs: Effect.succeed({ main: [{ feature: "acme/gone/page", props: {} }] }),
+          tabs: Effect.succeed({
+            main: [{ feature: "acme/gone/page", props: {} }],
+          }),
         });
         const { container } = yield* showWith(listing([broken, missing]));
         click(container, '[aria-label="New Space"]');
@@ -422,7 +429,12 @@ describe("an empty Panel that is not in a blank Space", () => {
         run("pico/ui/toggle-sidebar");
         pick(container, hello);
         yield* settled(() => sidebarName(container) === hello);
-        yield* Queue.offer(requests, { feature: todoList, props: {}, where: "tab", caller: null });
+        yield* Queue.offer(requests, {
+          feature: todoList,
+          props: {},
+          where: "tab",
+          caller: null,
+        });
         yield* settled(() => shownIn(container).panels[0]?.length === 1);
         click(container, ".dv-groupview:not(.dv-edge-group) .dv-default-tab-action");
         yield* settled(
@@ -438,6 +450,41 @@ describe("an empty Panel that is not in a blank Space", () => {
         expect(container.querySelector(".pico-empty-line")?.textContent).toBe(
           "Nothing open in this Panel",
         );
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "lists the preset the first-open hook names first, on the page and in the menu, and the rest in the order of the plugins",
+    () =>
+      Effect.gen(function* () {
+        for (const [id, labels] of [
+          ["acme/todo/chat", ["Chat", "Beside", "Bare"]],
+          ["acme/todo/beside", ["Beside", "Bare", "Chat"]],
+          [null, ["Beside", "Bare", "Chat"]],
+        ] as const) {
+          const bare = aPreset("bare", { label: "Bare" });
+          const { container } = yield* showWith((plugins) =>
+            Stream.make(
+              offering(
+                [{ ...sideBeside, id: "acme/todo/beside", label: "Beside" }, bare, withChat],
+                [FirstOpen.on("extend", () => id)],
+                plugins,
+              ),
+            ),
+          );
+          click(container, '[aria-label="New Space"]');
+          yield* settled(() => presetButtons(container).length === 3);
+          yield* idle;
+          const order = (texts: ReadonlyArray<string | null>) =>
+            texts.map((text) => labels.find((label) => text?.startsWith(label)));
+          expect(order(presetButtons(container).map((button) => button.textContent))).toStrictEqual(
+            labels,
+          );
+          container.querySelector<HTMLElement>('[aria-label="New Space from a layout"]')?.click();
+          yield* settled(() => entriesIn(container).length === 4);
+          expect(order(entriesIn(container).slice(1))).toStrictEqual(labels);
+          yield* (yield* KeyValueStore.KeyValueStore).clear;
+        }
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });

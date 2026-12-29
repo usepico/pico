@@ -34,7 +34,14 @@ export const widths = (window: Window) =>
 export const newSpaceFrom = ({ page }: Window, layout: string) =>
   promise(async () => {
     await page.getByRole("button", { name: "New Space from a layout" }).click();
-    await page.getByRole("menuitem", { name: layout }).click();
+    await page
+      .getByRole("menuitem")
+      .filter({
+        has: page.locator(".pico-menu-label", {
+          hasText: new RegExp(`^${layout}$`, "u"),
+        }),
+      })
+      .click();
   });
 
 // Presses the strip's + and waits for the Space it makes.
@@ -70,6 +77,21 @@ export const dragSash = (window: Window, dx: number) =>
       await window.page.mouse.move(x, y);
       await window.page.mouse.down();
       await window.page.mouse.move(x + dx, y, { steps: 12 });
+      await window.page.mouse.up();
+    });
+  });
+
+// Drags the sash under the topmost Panel of the current Space by dy pixels.
+export const dragColumnSash = (window: Window, dy: number) =>
+  Effect.gen(function* () {
+    const [top] = (yield* boxes(window)).toSorted((a, b) => a.y - b.y);
+    if (top === undefined) return yield* Effect.die("no Panel");
+    const x = top.x + top.width / 2;
+    const y = top.y + top.height + 4;
+    yield* promise(async () => {
+      await window.page.mouse.move(x, y);
+      await window.page.mouse.down();
+      await window.page.mouse.move(x, y + dy, { steps: 12 });
       await window.page.mouse.up();
     });
   });

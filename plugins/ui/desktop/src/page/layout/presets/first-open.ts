@@ -3,16 +3,16 @@ import { panelsOf, type Space } from "../space.ts";
 import { sidebarOf } from "../sidebar/sidebar.ts";
 
 // What the first open waits for: the hook's value and the preset it names, from the plugins that have
-// loaded. A preset that no loaded plugin offers is not missing while a plugin is still loading.
+// loaded. A plugin that is still loading may change the hook, so nothing is decided while one is.
 export type Resolved =
   | { readonly _tag: "Waiting" }
   | { readonly _tag: "Blank" }
   | { readonly _tag: "Preset"; readonly preset: ReadyPreset };
 
 export const resolveFirstOpen = (plugins: ReadonlyArray<Plugin>, id: string | null): Resolved => {
+  if (stillLoading(plugins)) return { _tag: "Waiting" };
   const preset = id === null ? undefined : presetsOf(plugins).find((each) => each.id === id);
-  if (preset !== undefined) return { _tag: "Preset", preset };
-  return stillLoading(plugins) ? { _tag: "Waiting" } : { _tag: "Blank" };
+  return preset === undefined ? { _tag: "Blank" } : { _tag: "Preset", preset };
 };
 
 export const firstSpace = "Space 1";

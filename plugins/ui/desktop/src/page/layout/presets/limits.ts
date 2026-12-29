@@ -1,17 +1,28 @@
 import type { DockviewApi, DockviewGroupPanel, SerializedDockview } from "dockview";
 import type { Limits } from "../../service/layout-store.ts";
 
+type Bounds = Omit<Limits, "widthShare" | "heightShare">;
+
 // dockview's own bounds for a group, which a Panel returns to when its limits go.
-const open: Required<Limits> = {
+const open: Required<Bounds> = {
   minimumWidth: 100,
   maximumWidth: Number.MAX_SAFE_INTEGER,
   minimumHeight: 100,
   maximumHeight: Number.MAX_SAFE_INTEGER,
 };
 
+export const boundsOf = (own: Limits): Bounds => ({
+  ...(own.minimumWidth === undefined ? {} : { minimumWidth: own.minimumWidth }),
+  ...(own.maximumWidth === undefined ? {} : { maximumWidth: own.maximumWidth }),
+  ...(own.minimumHeight === undefined ? {} : { minimumHeight: own.minimumHeight }),
+  ...(own.maximumHeight === undefined ? {} : { maximumHeight: own.maximumHeight }),
+});
+
 export const applyLimits = (api: DockviewApi, limits: Readonly<Record<string, Limits>>) => {
-  for (const group of api.groups)
-    if (limits[group.id] !== undefined) group.api.setConstraints(limits[group.id] ?? {});
+  for (const group of api.groups) {
+    const own = limits[group.id];
+    if (own !== undefined) group.api.setConstraints(boundsOf(own));
+  }
 };
 
 type Node = SerializedDockview["grid"]["root"];

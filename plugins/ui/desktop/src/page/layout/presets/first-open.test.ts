@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import { FirstOpen } from "@usepico/ui/client";
-import { type Plugin } from "@usepico/ui-page/front-end";
+import { type Plugin, PresetFailed } from "@usepico/ui-page/front-end";
 import {
   aPreset,
   deviceStore,
@@ -43,7 +44,10 @@ describe("the first open", () => {
         const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
         const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
         expect(yield* savedLayout).toBeUndefined();
-        expect(shownIn(container)).toStrictEqual({ spaces: ["Space 1 *"], panels: [[]] });
+        expect(shownIn(container)).toStrictEqual({
+          spaces: ["Space 1 *"],
+          panels: [[]],
+        });
         expect(blankPage(container)?.parentElement?.hasAttribute("data-pending")).toBe(true);
         yield* Queue.offer(lists, offering([withChat], firstOpen("acme/todo/chat"), plugins));
         yield* settled(() => shownIn(container).panels[0]?.length === 1);
@@ -83,6 +87,123 @@ describe("the first open", () => {
           yield* (yield* KeyValueStore.KeyValueStore).clear;
         }
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "decides nothing while a plugin is still loading, even when the hook already names an offered preset, and follows the hook the loaded plugins end with",
+    () =>
+      Effect.gen(function* () {
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        const loading: Plugin = {
+          _tag: "Broken",
+          plugin: "acme/slow",
+          problem: "is still loading",
+          loading: true,
+        };
+        yield* Queue.offer(lists, [
+          ...offering([withChat], firstOpen("acme/todo/chat"), plugins),
+          loading,
+        ]);
+        yield* idle;
+        expect(shownIn(container).panels).toStrictEqual([[]]);
+        expect(sidebarName(container)).toBeNull();
+        yield* Queue.offer(lists, offering([withChat], firstOpen(null), plugins));
+        yield* stored((json) => json.includes('"blank":true'));
+        expect(shownIn(container).panels).toStrictEqual([[]]);
+        expect(sidebarName(container)).toBeNull();
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "ends at the press of an opener, so a preset that finishes before the opener does adds nothing beside its tab",
+    () =>
+      Effect.gen(function* () {
+        const ready = yield* Deferred.make<void>();
+        const answered = yield* Deferred.make<void>();
+        const slow = aPreset("slow", {
+          sidebar: { feature: "acme/todo/list", props: {} },
+          tabs: Effect.as(Deferred.await(ready), {
+            main: [{ feature: "acme/todo/list", props: {} }],
+          }),
+        });
+        const opener = {
+          label: "New session",
+          open: () =>
+            Effect.as(Deferred.await(answered), {
+              feature: "acme/greet/hello",
+              props: {},
+            }),
+        };
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        yield* Queue.offer(
+          lists,
+          offering([slow], firstOpen("acme/todo/slow"), plugins, Stream.make([opener])),
+        );
+        yield* idle;
+        const press = [...container.querySelectorAll<HTMLElement>(".pico-empty-action")].find(
+          (each) => each.textContent === "New session",
+        );
+        expect(press).toBeDefined();
+        press?.click();
+        yield* Deferred.succeed(ready, undefined);
+        yield* idle;
+        yield* Deferred.succeed(answered, undefined);
+        yield* settled(() => shownIn(container).panels[0]?.length === 1);
+        yield* idle;
+        expect(shownIn(container).panels).toStrictEqual([["acme/greet/hello"]]);
+        expect(sidebarName(container)).toBeNull();
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "ends at the choice of a preset that fails, so the next list does not run the hook's preset over it",
+    () =>
+      Effect.gen(function* () {
+        const broken = aPreset("broken", {
+          label: "Broken",
+          tabs: Effect.fail(new PresetFailed({ label: "Broken" })),
+        });
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        const loading: Plugin = {
+          _tag: "Broken",
+          plugin: "acme/slow",
+          problem: "is still loading",
+          loading: true,
+        };
+        yield* Queue.offer(lists, [
+          ...offering([broken, withChat], firstOpen("acme/todo/chat"), plugins),
+          loading,
+        ]);
+        yield* settled(() => named(container, "Broken") !== undefined);
+        named(container, "Broken")?.click();
+        yield* idle;
+        yield* Queue.offer(
+          lists,
+          offering([broken, withChat], firstOpen("acme/todo/chat"), plugins),
+        );
+        yield* idle;
+        expect(shownIn(container).panels).toStrictEqual([[]]);
+        expect(sidebarName(container)).toBeNull();
+        yield* stored((json) => json.includes('"blank":true'));
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("ends on the blank page, saved, when the first open's own preset fails", () =>
+    Effect.gen(function* () {
+      const broken = aPreset("broken", {
+        label: "Broken",
+        tabs: Effect.fail(new PresetFailed({ label: "Broken" })),
+      });
+      const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+      const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+      yield* Queue.offer(lists, offering([broken], firstOpen("acme/todo/broken"), plugins));
+      yield* stored((json) => json.includes('"blank":true'));
+      expect(shownIn(container).panels).toStrictEqual([[]]);
+      expect(blankPage(container)?.parentElement?.hasAttribute("data-pending")).toBe(false);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
   it.effect(
@@ -194,7 +315,10 @@ describe("the first open", () => {
         const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
         yield* Queue.offer(lists, offering([counting], firstOpen("acme/todo/count"), plugins));
         yield* idle;
-        expect(shownIn(container)).toStrictEqual({ spaces: ["Mine *"], panels: [[]] });
+        expect(shownIn(container)).toStrictEqual({
+          spaces: ["Mine *"],
+          panels: [[]],
+        });
         expect(blankPage(container)).toBeNull();
         expect(runs).toBe(0);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),

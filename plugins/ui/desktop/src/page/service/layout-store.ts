@@ -20,12 +20,15 @@ const Dock = Schema.declare(
     Predicate.isObject(u.panels),
 );
 
-// What a Panel's row or column keeps it within, which dockview does not save with its layout.
+// What a Panel's row or column keeps it within, and the part of that row's width or column's height it
+// asks for, which dockview does not save with its layout.
 export const Limits = Schema.Struct({
-  minimumWidth: Schema.optionalKey(Schema.Number),
-  maximumWidth: Schema.optionalKey(Schema.Number),
-  minimumHeight: Schema.optionalKey(Schema.Number),
-  maximumHeight: Schema.optionalKey(Schema.Number),
+  widthShare: Schema.optionalKey(Schema.Finite),
+  heightShare: Schema.optionalKey(Schema.Finite),
+  minimumWidth: Schema.optionalKey(Schema.Finite),
+  maximumWidth: Schema.optionalKey(Schema.Finite),
+  minimumHeight: Schema.optionalKey(Schema.Finite),
+  maximumHeight: Schema.optionalKey(Schema.Finite),
 });
 export type Limits = typeof Limits.Type;
 
@@ -67,7 +70,10 @@ export class LayoutStore extends Context.Service<
       LayoutStore,
       Effect.gen(function* () {
         const store = KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, homeKeys(launch));
-        const latest = yield* Queue.sliding<{ readonly saved: Saved; readonly version: number }>(1);
+        const latest = yield* Queue.sliding<{
+          readonly saved: Saved;
+          readonly version: number;
+        }>(1);
         const lastEnded = yield* SubscriptionRef.make(0);
         let offered = 0;
         const write = ({ saved, version }: { readonly saved: Saved; readonly version: number }) =>

@@ -77,7 +77,8 @@ export interface Opener {
 // entries above those of tabs, now and after each change. titles name the plugin's own Features; one
 // without a title goes by its name. marks tell of the plugin's own Features whether a tab shows a dot.
 // commands are what the plugin offers to run from anywhere in the window, each named under the plugin's
-// name. presets are layouts a Space can start from, each named under the plugin's name. bar are Features, with no props, that the desktop window shows at the end of its top bar.
+// name. presets are layouts a Space can start from, each named under the plugin's name. bar are Features,
+// with no props, that the desktop window shows at the end of its top bar.
 export type Implementation<A extends Api> = FeaturesOf<A> & {
   readonly replaces?: Layer.Layer<never, never, Services | Rendered>;
   readonly tabs?: ReadonlyArray<Feature.Any>;

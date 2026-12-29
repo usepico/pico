@@ -21,6 +21,7 @@ import { serveMenus } from "./menus.ts";
 import { makeNotice } from "./closed/notice.ts";
 import { firstSpace } from "./presets/first-open.ts";
 import { makePresets } from "./presets/presets.ts";
+import { settleShares } from "./presets/shares.ts";
 import { makeRenaming } from "./rename.ts";
 import { makeReopen } from "./closed/reopen.ts";
 import { makeSidebarControls } from "./sidebar/sidebar-controls.ts";
@@ -220,7 +221,10 @@ export const showLayout = (
         const shown = space.id === current;
         if (space.element.hidden !== shown) continue;
         space.element.hidden = !shown;
-        if (shown) space.api.layout(space.element.clientWidth, space.element.clientHeight, true);
+        if (shown) {
+          space.api.layout(space.element.clientWidth, space.element.clientHeight, true);
+          settleShares(space);
+        }
       }
       showStrip(strip, spaces, current, stripActions(), renaming.field());
       sidebars.refresh();
@@ -301,7 +305,13 @@ export const showLayout = (
       ),
     );
     yield* Effect.forkScoped(
-      followDrafts({ spaces: () => spaces, titles, roots, save, closed: reopening }),
+      followDrafts({
+        spaces: () => spaces,
+        titles,
+        roots,
+        save,
+        closed: reopening,
+      }),
     );
 
     yield* serveMenus({

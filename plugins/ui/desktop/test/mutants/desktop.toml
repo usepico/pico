@@ -1879,7 +1879,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.t
 [[mutant]]
 id = 'desktop presets: a second choice runs the preset again'
 file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
-find = 'if (held !== undefined && (!held.auto || auto)) return;'
+find = 'if (held !== undefined) return;'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'gives that Space its sidebar, Panels and tabs, makes no other Space, runs the preset once for a double click, and saves the Space as no longer blank' }
 
@@ -1922,15 +1922,15 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts',
 [[mutant]]
 id = 'desktop presets: a plugin that has not finished loading makes the first open blank'
 file = 'plugins/ui/desktop/src/page/layout/presets/first-open.ts'
-find = 'return stillLoading(plugins) ? { _tag: "Waiting" } : { _tag: "Blank" };'
-replace = 'return { _tag: "Blank" };'
+find = 'if (stillLoading(plugins)) return { _tag: "Waiting" };'
+replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = 'waits while a plugin is still loading, and ends on the blank page, saved, when the hook names nothing or an id nobody offers once all have loaded' }
 
 [[mutant]]
 id = 'desktop presets: an id nobody offers keeps the first open waiting'
 file = 'plugins/ui/desktop/src/page/layout/presets/first-open.ts'
-find = 'return stillLoading(plugins) ? { _tag: "Waiting" } : { _tag: "Blank" };'
-replace = 'return { _tag: "Waiting" };'
+find = 'return preset === undefined ? { _tag: "Blank" } : { _tag: "Preset", preset };'
+replace = 'return preset === undefined ? { _tag: "Waiting" } : { _tag: "Preset", preset };'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = 'waits while a plugin is still loading, and ends on the blank page, saved, when the hook names nothing or an id nobody offers once all have loaded' }
 
 [[mutant]]
@@ -2238,3 +2238,66 @@ file = 'plugins/ui/src/presets/preset.ts'
 find = '): Preset & { readonly id: Id } => made;'
 replace = '): Preset & { readonly id: Id } => ({ ...made, label: "" });'
 catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = "a preset of a loaded plugin gives its label, its sidebar as the tab it opens with no props and its Panels, runs its tabs once in the caller's scope, and fails with PresetFailed after a warning that names the plugin" }
+
+[[mutant]]
+id = "desktop presets: an opener pressed on the blank page leaves the first open waiting"
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = '''    endFirstOpen(false);
+    return host.run('''
+replace = '    return host.run('
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "ends at the press of an opener, so a preset that finishes before the opener does adds nothing beside its tab" }
+
+[[mutant]]
+id = "desktop presets: a chosen preset leaves the first open waiting"
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = 'if (!auto) endFirstOpen(false);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "ends at the choice of a preset that fails, so the next list does not run the hook's preset over it" }
+
+[[mutant]]
+id = "desktop presets: a first open whose preset fails stays waiting"
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = 'if (auto) endFirstOpen(true);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "ends on the blank page, saved, when the first open's own preset fails" }
+
+[[mutant]]
+id = "desktop presets: the hook's preset is not listed first"
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = '''    ...presets.filter(({ id }) => id === named),
+    ...presets.filter(({ id }) => id !== named),'''
+replace = '    ...presets,'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = "lists the preset the first-open hook names first, on the page and in the menu, and the rest in the order of the plugins" }
+
+[[mutant]]
+id = "desktop shares: a Panel's share is not set again after a resize"
+file = 'plugins/ui/desktop/src/page/layout/presets/shares.ts'
+find = '''      settleShares(space);
+    } finally'''
+replace = '    } finally'
+catcher = { test = 'plugins/ui/desktop/src/presets-share.large.test.ts', harness = 'vitest-large', title = "is 30% of the row within 320 and 480 px at every width with no tab, whatever width it was made at, after resizes both ways and after a restart at another width" }
+
+[[mutant]]
+id = "desktop shares: a sash the user drags leaves the share as it was"
+file = 'plugins/ui/desktop/src/page/layout/presets/shares.ts'
+find = '      space.limits[was.id] = {'
+replace = '      void {'
+catcher = { test = 'plugins/ui/desktop/src/presets-share.large.test.ts', harness = 'vitest-large', title = "takes the ratio the user drags a sash to as its share, for later resizes and after a restart" }
+
+[[mutant]]
+id = "desktop shares: a column's height share is not set again"
+file = 'plugins/ui/desktop/src/page/layout/presets/shares.ts'
+find = '''across
+        ? clamp(share * total, own.minimumWidth, own.maximumWidth)
+        : clamp(share * total, own.minimumHeight, own.maximumHeight),'''
+replace = '''across
+        ? clamp(share * total, own.minimumWidth, own.maximumWidth)
+        : own.maximumHeight ?? 0,'''
+catcher = { test = 'plugins/ui/desktop/src/presets-share.large.test.ts', harness = 'vitest-large', title = "is 30% of the column's height up to 240 px at every height with no tab, after resizes both ways and after a restart at another height" }
+
+[[mutant]]
+id = 'desktop presets: a user plugin that loads late does not change the first open'
+file = 'plugins/ui/desktop/src/page/layout/presets/first-open.ts'
+find = 'if (stillLoading(plugins)) return { _tag: "Waiting" };'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/first-open.large.test.ts', harness = 'vitest-large', title = "starts from the preset a user plugin's first-open handler names, and from the blank page when it names none or an id nobody offers" }

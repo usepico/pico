@@ -5,18 +5,25 @@ import type { Tab } from "@usepico/ui-page/tab";
 import type { Limits } from "../../service/layout-store.ts";
 import type { Space } from "../space.ts";
 import { gap, type Laid, laidOut } from "./boxes.ts";
+import { boundsOf } from "./limits.ts";
 
 const limitsOf = (laid: Laid, across: boolean): Limits | undefined => {
   const { node } = laid;
-  if (!("panel" in node) || (node.min === undefined && node.max === undefined)) return undefined;
+  if (
+    !("panel" in node) ||
+    (node.min === undefined && node.max === undefined && node.share === undefined)
+  )
+    return undefined;
   return across
     ? {
         ...(node.min === undefined ? {} : { minimumWidth: node.min }),
         ...(node.max === undefined ? {} : { maximumWidth: node.max }),
+        ...(node.share === undefined ? {} : { widthShare: node.share }),
       }
     : {
         ...(node.min === undefined ? {} : { minimumHeight: node.min }),
         ...(node.max === undefined ? {} : { maximumHeight: node.max }),
+        ...(node.share === undefined ? {} : { heightShare: node.share }),
       };
 };
 
@@ -62,7 +69,7 @@ export const layOut = (
       const limits = limitsOf(each, across);
       if (limits !== undefined) {
         space.limits[own.id] = limits;
-        own.api.setConstraints(limits);
+        own.api.setConstraints(boundsOf(limits));
       }
       place(each, own);
     });

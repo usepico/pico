@@ -35,7 +35,9 @@ export const makePresets = (host: {
   readonly current: () => Space | undefined;
   readonly menu: ReturnType<typeof makeMenu>;
   readonly run: (effect: Effect.Effect<unknown>) => Fiber.Fiber<unknown, unknown>;
-  readonly notice: { readonly show: (message: string, label: string, act: () => void) => void };
+  readonly notice: {
+    readonly show: (message: string, label: string, act: () => void) => void;
+  };
   readonly addTab: (space: Space, tab: Tab, position: AddPanelPositionOptions) => IDockviewPanel;
   readonly newSpace: () => Space;
   readonly switchTo: (space: Space) => void;
@@ -55,21 +57,30 @@ export const makePresets = (host: {
 }) => {
   let presets: ReadonlyArray<ReadyPreset> = [];
   let openers: ReadonlyArray<UiPlugin.Opener> = [];
+  let named: string | null = null;
   let pending = false;
   const running = new Map<string, Running>();
 
   // Runs an opener of the + menu for a Panel, and opens the tab it answers in that Panel.
-  const start = (space: Space, group: string, make: UiPlugin.Opener["open"]) =>
-    host.run(
+  const start = (space: Space, group: string, make: UiPlugin.Opener["open"]) => {
+    endFirstOpen(false);
+    return host.run(
       Effect.flatMap(
         make(shownIn((panelsOf(space) ?? []).filter(({ id }) => id === group))),
         (tab) => host.open(space, { ...tab, where: "tab", caller: null }, group),
       ),
     );
+  };
+
+  // The preset the first-open hook names comes first, and the rest follow in the order of the plugins.
+  const ordered = () => [
+    ...presets.filter(({ id }) => id === named),
+    ...presets.filter(({ id }) => id !== named),
+  ];
 
   const empty = makeEmptyPanels({
     docks: host.docks,
-    presets: () => presets,
+    presets: ordered,
     openers: () => openers,
     pending: () => pending,
     sidebarTitle: host.sidebars.titleOf,
@@ -113,31 +124,48 @@ export const makePresets = (host: {
       const start = from.get(name);
       return start === undefined
         ? []
-        : [{ from: start, to: group.element.getBoundingClientRect(), kind: "panel" as const }];
+        : [
+            {
+              from: start,
+              to: group.element.getBoundingClientRect(),
+              kind: "panel" as const,
+            },
+          ];
     });
     const side = space.api.groups.find((group) => group.api.location.type !== "grid");
     const sideFrom = from.get("sidebar");
     if (sideFrom !== undefined && side !== undefined && preset.sidebar !== null)
-      growths.push({ from: sideFrom, to: side.element.getBoundingClientRect(), kind: "sidebar" });
+      growths.push({
+        from: sideFrom,
+        to: side.element.getBoundingClientRect(),
+        kind: "sidebar",
+      });
     host.changed();
     grow(space.element, growths);
   };
 
+  // The user's own action ends the first open at once, whatever its preset or the action's result: the
+  // first open's preset stops, and nothing waits for a later plugin list.
+  const endFirstOpen = (save: boolean) => {
+    if (!pending) return;
+    pending = false;
+    for (const space of host.spaces()) if (running.get(space.id)?.auto === true) drop(space);
+    empty.refresh();
+    if (save) host.changed();
+  };
+
   const failed = (preset: ReadyPreset, auto: boolean) => {
     host.notice.show(`Could not set up ${preset.label}`, "Dismiss", () => {});
-    if (auto) {
-      pending = false;
-      host.changed();
-    }
+    if (auto) endFirstOpen(true);
   };
 
   // Lays preset out in the Space once its tabs are ready, unless something got there first. A person's
   // choice takes the place of the first open's preset while that waits; a second choice while one runs is
   // ignored.
   const choose = (space: Space, preset: ReadyPreset, picture?: HTMLElement, auto = false) => {
+    if (!auto) endFirstOpen(false);
     const held = running.get(space.id);
-    if (held !== undefined && (!held.auto || auto)) return;
-    if (held !== undefined) drop(space);
+    if (held !== undefined) return;
     const from = rectsOf(picture);
     const entry: Running = { fiber: undefined, auto };
     running.set(space.id, entry);
@@ -163,6 +191,7 @@ export const makePresets = (host: {
   };
 
   const addBlank = (from?: Space) => {
+    endFirstOpen(false);
     const space = host.newSpace();
     space.blank = true;
     space.api.addGroup();
@@ -182,7 +211,7 @@ export const makePresets = (host: {
         picture: pictureOf(blank, areaOf(host.docks)),
         choose: () => addBlank(space),
       },
-      ...presets.map((preset): Row => ({
+      ...ordered().map((preset): Row => ({
         _tag: "Item",
         label: preset.label,
         picture: pictureOf(layoutOf(preset), areaOf(host.docks)),
@@ -216,24 +245,24 @@ export const makePresets = (host: {
     holdsSave: () => {
       if (!pending) return false;
       if (isPristine(host.spaces())) return true;
-      pending = false;
-      for (const space of host.spaces()) if (running.get(space.id)?.auto === true) drop(space);
-      empty.refresh();
+      endFirstOpen(false);
       return false;
     },
     // Settles the first open against this list of plugins: lays out the preset the hook names, or ends it
     // with the blank page, or waits for the next list.
     resolve: (plugins: ReadonlyArray<Plugin>) =>
       Effect.gen(function* () {
+        const id = yield* firstOpenIn(plugins);
+        if (id !== named) {
+          named = id;
+          empty.refresh();
+        }
         if (!pending) return;
-        const resolved = resolveFirstOpen(plugins, yield* firstOpenIn(plugins));
+        const resolved = resolveFirstOpen(plugins, id);
         const [space] = host.spaces();
         if (resolved._tag === "Waiting" || space === undefined) return;
-        if (resolved._tag === "Blank") {
-          pending = false;
-          host.changed();
-          empty.refresh();
-        } else choose(space, resolved.preset, undefined, true);
+        if (resolved._tag === "Blank") endFirstOpen(true);
+        else choose(space, resolved.preset, undefined, true);
       }),
   };
 };

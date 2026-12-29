@@ -1,8 +1,9 @@
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { Theme } from "@usepico/ui/client";
-import { loadedFrom } from "./service/loaded.ts";
-import { loadedByName, Plugins } from "./service/plugins.ts";
+import { loadedFrom } from "./service/contributions/loaded.ts";
+import { loadedByName } from "./service/chosen.ts";
+import { Plugins } from "./service/plugins.ts";
 
 type Tokens = typeof Theme.defaults;
 
@@ -43,7 +44,9 @@ export const showTheme = (root: HTMLElement, before: ReadonlySet<string>) =>
   Effect.gen(function* () {
     let written = before;
     const { plugins } = yield* Plugins;
-    const runTheme = yield* Theme.runner.pipe(Effect.provideContext(loadedFrom(plugins)));
+    const runTheme = yield* Theme.runner.pipe(
+      Effect.provideContext(loadedFrom(plugins, Stream.concat(Stream.succeed([]), Stream.never))),
+    );
     yield* Effect.forkScoped(
       Stream.runForEach(runTheme(Stream.succeed(Theme.defaults)), (tokens) =>
         Effect.sync(() => {

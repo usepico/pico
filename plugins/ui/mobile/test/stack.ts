@@ -87,6 +87,8 @@ export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scop
     const requests = yield* Queue.unbounded<OpenRequest>();
     const todo = {
       ...(yield* todoOver(requests)),
+      commands: [],
+      bar: [],
       hold: Effect.suspend(() => state.todoHeld),
       marks: state.todoMarks,
     };

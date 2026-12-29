@@ -58,24 +58,7 @@ const nameIn = (container: HTMLElement) =>
     ".pico-space-dock:not([hidden]) .pico-sidebar:not([hidden]) button.pico-sidebar-name",
   );
 
-const press = (keys: KeyboardEventInit) => {
-  const event = new KeyboardEvent("keydown", {
-    key: "b",
-    bubbles: true,
-    cancelable: true,
-    ...keys,
-  });
-  document.dispatchEvent(event);
-  return event.defaultPrevented;
-};
-
-const platform = (name: "MacIntel" | "Win32") =>
-  Effect.acquireRelease(
-    Effect.sync(() =>
-      Object.defineProperty(navigator, "platform", { value: name, configurable: true }),
-    ),
-    () => Effect.sync(() => Reflect.deleteProperty(navigator, "platform")),
-  );
+const toggling = "pico/ui/toggle-sidebar";
 
 const savedLayout = Effect.flatMap(KeyValueStore.KeyValueStore, (store) => store.get(layoutKey));
 
@@ -360,17 +343,16 @@ describe("a Space's sidebar", () => {
     "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu",
     () =>
       Effect.gen(function* () {
-        yield* platform("MacIntel");
-        const { container } = yield* show;
+        const { container, run } = yield* show;
         const toggle = toggleIn(container);
         yield* settled(() => !toggle.hidden);
-        expect(press({ metaKey: true })).toBe(true);
+        expect(run(toggling)).toBe(true);
         expect(entriesIn(container)).toStrictEqual([todoList, hello]);
         pick(container, hello);
         expect(sidebarIn(container)?.[0]).toBe(hello);
 
         nameIn(container)?.focus();
-        press({ metaKey: true });
+        run(toggling);
         expect(sidebarIn(container)).toBeNull();
         expect(document.activeElement).toBe(toggle);
         expect(toggle.getAttribute("aria-pressed")).toBe("false");
@@ -380,37 +362,14 @@ describe("a Space's sidebar", () => {
         container.querySelector<HTMLElement>('[aria-label="New Space"]')?.click();
         expect(sidebarIn(container)).toBeNull();
         expect(toggle.getAttribute("aria-haspopup")).toBe("menu");
-        press({ metaKey: true });
+        run(toggling);
         expect(entriesIn(container)).toStrictEqual([todoList, hello]);
         pick(container, todoList);
-        press({ metaKey: true });
+        run(toggling);
         expect(sidebarIn(container)).toBeNull();
         container.querySelector<HTMLElement>(".pico-space-title")?.click();
         expect(sidebarIn(container)?.[0]).toBe(hello);
         expect(toggle.getAttribute("aria-pressed")).toBe("true");
-      }).pipe(Effect.provide(deviceStore), Effect.scoped),
-  );
-
-  it.effect(
-    "answers Command+B on a Mac, where Control+B stays the text field's, and Control+B elsewhere, and neither with another modifier",
-    () =>
-      Effect.gen(function* () {
-        const { container } = yield* show;
-        yield* settled(() => !toggleIn(container).hidden);
-        yield* Effect.scoped(
-          Effect.gen(function* () {
-            yield* platform("MacIntel");
-            expect(press({ metaKey: true })).toBe(true);
-            expect(press({ ctrlKey: true })).toBe(false);
-            expect(press({ metaKey: true, shiftKey: true })).toBe(false);
-            expect(press({ metaKey: true, altKey: true })).toBe(false);
-            expect(press({ metaKey: true, key: "n" })).toBe(false);
-          }),
-        );
-        yield* platform("Win32");
-        expect(press({ ctrlKey: true })).toBe(true);
-        expect(press({ metaKey: true })).toBe(false);
-        expect(press({ ctrlKey: true, metaKey: true })).toBe(false);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
@@ -431,7 +390,7 @@ describe("a Space's sidebar", () => {
           yield* first.close;
 
           const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
-          const { container, plugins, close } = yield* showWith(() => Stream.fromQueue(lists));
+          const { container, plugins, close, run } = yield* showWith(() => Stream.fromQueue(lists));
           const shown = () => ({
             sidebar: sidebarIn(container)?.[0],
             button: !toggleIn(container).hidden,
@@ -443,8 +402,7 @@ describe("a Space's sidebar", () => {
           yield* Queue.offer(lists, []);
           yield* settled(() => toggleIn(container).hidden === true);
           expect(shown()).toStrictEqual({ sidebar: undefined, button: false });
-          press({ metaKey: true });
-          press({ ctrlKey: true });
+          run(toggling);
           container.querySelector<HTMLElement>('[aria-label="New Space"]')?.click();
           yield* stored((json) => json.includes("Space 2"));
           expect(yield* savedLayout).toContain(`"visible":${!hidden}`);
@@ -510,6 +468,45 @@ describe("a Space's sidebar", () => {
         yield* settled(() => sidebarIn(container)?.[1] === `no plugin provides ${hello}`);
         expect(sidebarIn(container)).toStrictEqual([hello, `no plugin provides ${hello}`]);
         expect(entriesIn(container)).toStrictEqual([todoList]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+});
+
+describe("the end of the top bar", () => {
+  it.effect(
+    "shows each Feature a loaded plugin lists in its bar, with no props, and takes it away when the plugin leaves",
+    () =>
+      Effect.gen(function* () {
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        const inBar = () => container.querySelector(".pico-bar-end")?.textContent;
+        yield* Queue.offer(lists, plugins);
+        yield* settled(() => toggleIn(container).hidden === false);
+        expect(inBar()).toBe("");
+        const withBar = plugins.map((plugin) =>
+          plugin._tag === "Loaded" && plugin.plugin === "acme/greet"
+            ? { ...plugin, bar: [Greeting] }
+            : plugin,
+        );
+        yield* Queue.offer(lists, withBar);
+        yield* settled(() => inBar() === "Hello anonymous");
+        yield* settled(() => false);
+        expect(inBar()).toBe("Hello anonymous");
+        expect(container.querySelector(".pico-bar")?.lastElementChild).toBe(
+          container.querySelector(".pico-bar-end"),
+        );
+        let changes = 0;
+        const observer = new MutationObserver(() => (changes += 1));
+        observer.observe(container.querySelector(".pico-bar-end") as Node, { childList: true });
+        yield* Queue.offer(
+          lists,
+          withBar.map((plugin) => ({ ...plugin })),
+        );
+        yield* settled(() => false);
+        observer.disconnect();
+        expect(changes).toBe(0);
+        yield* Queue.offer(lists, plugins);
+        yield* settled(() => inBar() === "");
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });

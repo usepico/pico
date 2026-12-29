@@ -27,6 +27,7 @@ const plugins = [
   "images-ui",
   "instructions",
   "jobs",
+  "keys-ui",
   "loop",
   "markdown-ui",
   "mermaid-ui",

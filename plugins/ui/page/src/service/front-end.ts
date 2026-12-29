@@ -15,6 +15,8 @@ import { DraftsLive } from "./drafts/drafts.ts";
 import { EntriesLive } from "./entries/entries.ts";
 import { LayoutLive, type OpenRequest } from "./layout.ts";
 import type { Leaving } from "./leaving.ts";
+import { ShellCommandsLive } from "./contributions/shell-commands.ts";
+import { OpenRequestsLive } from "./contributions/open-requests.ts";
 import { Plugins } from "./plugins.ts";
 import type { PluginSource } from "./plugin-source.ts";
 import { TabsLive } from "./tabs.ts";
@@ -35,6 +37,8 @@ export {
   type RelayFailure,
   type RelayRoute,
 } from "./relay.ts";
+export { ShellCommands, ShellCommandsLive } from "./contributions/shell-commands.ts";
+export { OpenRequests, OpenRequestsLive } from "./contributions/open-requests.ts";
 export { type Plugin, Plugins } from "./plugins.ts";
 export {
   type ImportEntry,
@@ -86,7 +90,14 @@ export const FrontEnd = <R>({
 }) =>
   Plugins.layer(keyPrefix).pipe(
     Layer.provide(plugins),
-    Layer.provide([DraftsLive, EntriesLive(keyPrefix), LayoutLive(requests), TabsLive(tabs)]),
+    Layer.provide([
+      DraftsLive,
+      EntriesLive(keyPrefix),
+      LayoutLive(requests),
+      OpenRequestsLive(requests),
+      TabsLive(tabs),
+    ]),
+    Layer.provideMerge(ShellCommandsLive),
     Layer.provideMerge(DraftStore.layer(keyPrefix)),
     Layer.provideMerge(ConnectedPico(source)),
   );

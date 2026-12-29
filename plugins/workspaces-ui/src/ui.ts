@@ -3,12 +3,14 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Stream from "effect/Stream";
+import * as Feature from "effect/ui/Feature";
 import type * as Query from "effect/ui/Query";
 import { LoopApi } from "@usepico/loop/api";
 import { SessionsApi } from "@usepico/sessions/api";
 import { TitlesApi } from "@usepico/titles/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { UnreadApi } from "@usepico/unread/api";
+import { KeysUi } from "@usepico/keys-ui/api";
 import { Daemon, type DaemonFailed, UiPlugin } from "@usepico/ui/client";
 import { type Workspace, WorkspacesApi } from "@usepico/workspaces/api";
 import { SessionTree, WorkspacesUi } from "./api.ts";
@@ -20,6 +22,7 @@ import { editWorkspace } from "./ui/edit-workspace.ts";
 import { isMissing, menuCommands } from "./ui/menu-commands.ts";
 import { commands, current, discarded } from "./ui/commands.ts";
 import { type Marked, Marks } from "./ui/marks.ts";
+import { newSessionCommand } from "./ui/new-session-command.ts";
 import { Tree } from "./ui/tree.ts";
 
 const failedText = (failed: DaemonFailed) =>
@@ -151,6 +154,8 @@ const openers = Stream.unwrap(
   }),
 ).pipe(Stream.provide(members));
 
+const starting = newSessionCommand(members);
+
 export default UiPlugin.define(WorkspacesUi, {
   features: SessionTree.toLayer(Tree).pipe(
     Layer.provide([
@@ -167,6 +172,13 @@ export default UiPlugin.define(WorkspacesUi, {
     Layer.merge(editWorkspace),
   ),
   openers,
+  commands: [starting],
+  hooks: [
+    KeysUi.hooks.bindings.on("extend", (all) => [
+      ...all,
+      { key: "Mod+N", command: starting.id, sidebar: SessionTree[Feature.TypeId].name },
+    ]),
+  ],
   sidebars: [SessionTree],
   tabs: [SessionTree],
   titles: [UiPlugin.title(SessionTree, "Sessions")],

@@ -2,6 +2,7 @@ select = [
   'plugins/ui/src/ui-plugin.ts',
   'plugins/ui/src/hook.ts',
   'plugins/ui/src/tabs/layout.ts',
+  'plugins/ui/src/tabs/tabs.ts',
   'plugins/ui/src/daemon.ts',
   'plugins/ui/src/folder-dialog.ts',
   'plugins/ui/test/types/**',
@@ -216,4 +217,40 @@ find = 'export type Unsaved = "unsaved";'
 replace = 'export type Unsaved = string;'
 catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
   '  // @ts-expect-error a mark other than "unsaved"',
+] }
+
+[[mutant]]
+id = "ui client: a UI plugin may name a command under another plugin"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = 'readonly commands?: ReadonlyArray<Command<`${A["name"]}/${string}`>>;'
+replace = 'readonly commands?: ReadonlyArray<Command>;'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error a command named under another plugin',
+] }
+
+[[mutant]]
+id = "ui client: a command may fail with any error"
+file = 'plugins/ui/src/command/command.ts'
+find = 'readonly run: Effect.Effect<Opened | null, CommandFailed, Services | Query.Cache>;'
+replace = 'readonly run: Effect.Effect<Opened | null, unknown, Services | Query.Cache>;'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  'export const commandFailsOnlyWithCommandFailed: FailsWithText extends UiPlugin.Command["run"]',
+] }
+
+[[mutant]]
+id = "ui client: Contributions may leave out the commands"
+file = 'plugins/ui/src/loaded.ts'
+find = 'readonly commands: ReadonlyArray<Ready>;'
+replace = 'readonly commands?: ReadonlyArray<Ready>;'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error contributions without their commands',
+] }
+
+[[mutant]]
+id = "ui client: ShownTabs may leave out the sidebar"
+file = 'plugins/ui/src/tabs/tabs.ts'
+find = 'readonly sidebar: ShownTab | null;'
+replace = 'readonly sidebar?: ShownTab | null;'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error shown tabs without the sidebar',
 ] }

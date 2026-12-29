@@ -128,7 +128,11 @@ export const open = (
       );
     const allHandlers = handlersOf(all);
     const composerHandlers = handlersOf([composerUi]);
-    const loaded = yield* SubscriptionRef.make<UiPlugin.Contributions>({ handlers: allHandlers });
+    const loaded = yield* SubscriptionRef.make<UiPlugin.Contributions>({
+      handlers: allHandlers,
+      commands: [],
+      sidebars: [],
+    });
     const services = Layer.mergeAll(
       Query.layer(),
       warningsInto(warnings),
@@ -156,8 +160,12 @@ export const open = (
       element,
       switchTo: (to: SessionId) => root.setProps({ session: to }),
       // Takes the asks' panel out of the composer's list, or lists it again.
-      unlist: SubscriptionRef.set(loaded, { handlers: [...composerHandlers] }),
-      list: SubscriptionRef.set(loaded, { handlers: [...allHandlers] }),
+      unlist: SubscriptionRef.set(loaded, {
+        handlers: [...composerHandlers],
+        commands: [],
+        sidebars: [],
+      }),
+      list: SubscriptionRef.set(loaded, { handlers: [...allHandlers], commands: [], sidebars: [] }),
     };
   });
 

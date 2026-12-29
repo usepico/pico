@@ -1,7 +1,12 @@
 import type * as Context from "effect/Context";
-import { loadedByName, type Plugin } from "./plugins.ts";
+import type { Plugin } from "./plugins.ts";
 
 type Loaded = Extract<Plugin, { readonly _tag: "Loaded" }>;
+
+export const loadedByName = (plugins: ReadonlyArray<Plugin>) =>
+  plugins
+    .filter((plugin) => plugin._tag === "Loaded")
+    .toSorted((a, b) => (a.plugin < b.plugin ? -1 : a.plugin > b.plugin ? 1 : 0));
 
 interface Provider {
   readonly plugin: Loaded;

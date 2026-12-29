@@ -30,7 +30,10 @@ import {
 import type { OwnMark, OwnTitle } from "../titles.ts";
 import { Connection } from "./connection.ts";
 import { leaseOn } from "./lease.ts";
-import { loadedFrom } from "./loaded.ts";
+import { readyCommands } from "./contributions/commands.ts";
+import { loadedFrom } from "./contributions/loaded.ts";
+import { OpenRequests } from "./contributions/open-requests.ts";
+import { ShellCommands } from "./contributions/shell-commands.ts";
 import { type Listed, type PluginCode, PluginSource } from "./plugin-source.ts";
 
 // What the window reads of a Feature a plugin lists in its tabs or sidebars. Feature.Any takes no
@@ -51,6 +54,8 @@ export type Plugin =
       readonly titles: ReadonlyArray<OwnTitle>;
       readonly marks: ReadonlyArray<OwnMark>;
       readonly hooks: ReadonlyArray<UiHook.Handler>;
+      readonly commands: ReadonlyArray<UiPlugin.Ready>;
+      readonly bar: ReadonlyArray<OfferedFeature>;
       readonly stylesheet: string;
       // Keeps the plugin's layer open until the caller's scope closes; false once the plugin has
       // left the list, when its layer is closing.
@@ -104,11 +109,6 @@ const together = Duration.millis(500);
 // How long a plugin has to load before the window goes on without it.
 const limit = Duration.seconds(10);
 
-export const loadedByName = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Loaded> =>
-  plugins
-    .filter((plugin) => plugin._tag === "Loaded")
-    .toSorted((a, b) => (a.plugin < b.plugin ? -1 : a.plugin > b.plugin ? 1 : 0));
-
 // The plugins whose front-end code the window runs: those the shell's source lists, each imported, and
 // its layer built once for every root that shows its Features. Their persisted answers stay in the device
 // store under keyPrefix, so a window that starts while pico/server is down shows what it showed before
@@ -137,7 +137,7 @@ export class Plugins extends Context.Service<
             Layout,
             Tabs,
           )(yield* Effect.context<Daemon | Drafts | Entries | Layout | Tabs>()),
-          loadedFrom(published),
+          loadedFrom(published, SubscriptionRef.changes(yield* ShellCommands)),
         ).pipe(Context.add(FolderDialog, yield* FolderDialog));
         const source = yield* PluginSource;
         const connection = yield* Connection;
@@ -168,7 +168,7 @@ export class Plugins extends Context.Service<
             const { plugin, id } = code;
             const last = closing.get(plugin);
             if (last !== undefined) yield* Fiber.await(last);
-            const [context, replaces, openers, titles, marks] = yield* Effect.flatMap(
+            const [context, replaces, openers, titles, marks, own] = yield* Effect.flatMap(
               Layer.buildWithScope(queriesOf(code, store), scope),
               (queries) => {
                 const built = (layer: Layer.Layer<never, never, UiPlugin.Services>) =>
@@ -193,6 +193,7 @@ export class Plugins extends Context.Service<
                       of: (props) => Stream.provideContext(of(props), own),
                     })),
                   ),
+                  Effect.succeed(own),
                 ]);
               },
             ).pipe(
@@ -215,6 +216,8 @@ export class Plugins extends Context.Service<
               titles,
               marks,
               hooks: ui.hooks,
+              commands: readyCommands(plugin, ui, lease.hold, own, yield* OpenRequests),
+              bar: ui.bar,
               stylesheet: stylesheetOf(exports),
               hold: lease.hold,
             } satisfies Plugin;

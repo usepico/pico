@@ -22,6 +22,8 @@ const styles = (id: string) => `
   :is(.pico-sidebar-toggle, .pico-panel-close)[hidden] { display: none; }
   #layout { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .pico-failure { margin: 16px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--destructive); }
+  .pico-bar-end { margin-right: -2px; }
+  .pico-bar-end .pico-tab { padding: 0; }
   .pico-bar { flex: none; height: var(--pico-strip); display: flex; gap: 4px; align-items: center; padding: 0 10px 0 16px; user-select: none; }
   [data-title-bar="overlay"] .pico-bar { padding-left: max(16px, env(titlebar-area-x, 16px)); -webkit-app-region: drag; }
   [data-title-bar="overlay"] :is(.pico-sidebar-toggle, .pico-space-chips, .pico-space-add, .pico-connection-line) { -webkit-app-region: no-drag; }

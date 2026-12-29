@@ -26,9 +26,9 @@ class Start extends Command.Service<Start>()("pico/automation-ui/Start", {
   success: Message,
 }) {}
 
-const noAutomation = "pico has no automation of this name any more.";
-const notConnected = "pico is not connected.";
-const expired = "pico cannot start this one again. Press Start to make a new execution.";
+export const noAutomation = "pico has no automation of this name any more.";
+export const notConnected = "pico is not connected.";
+export const expired = "pico cannot start this one again. Press Start to make a new execution.";
 
 // Duplicate counts as started: the execution with this id is there.
 const commands = Component.provide(

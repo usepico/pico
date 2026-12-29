@@ -11,6 +11,7 @@ import {
   type DaemonFailed,
   FolderDialog,
   Layout,
+  type ShownTabs,
   UiHook,
   UiPlugin,
 } from "@usepico/ui/client";
@@ -80,6 +81,19 @@ export const wrongMarkValue = UiPlugin.define(TodoUi, {
   marks: [UiPlugin.mark(Item, () => Stream.make("running"))],
 });
 
+export const commanded = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  commands: [
+    { id: "acme/todo/open", label: "Open", run: Effect.succeed(null) },
+    {
+      id: "acme/todo/add",
+      label: "Add",
+      run: Effect.fail(new UiPlugin.CommandFailed({ message: "No list is open." })),
+    },
+  ],
+  bar: [Search],
+});
+
 export const noFeatures = UiPlugin.define(UiPlugin.api("acme/notes", {}), {
   hooks: [TodoUi.hooks.items.on("extend", (items) => [...items, "note"])],
 });
@@ -92,6 +106,31 @@ export const titlesAnotherPlugins = UiPlugin.define(TodoUi, {
   features: Layer.mergeAll(item, list, search),
   // @ts-expect-error a title for another plugin's Feature
   titles: [UiPlugin.title(Board, "Board")],
+});
+
+type FailsWithText = Effect.Effect<never, string>;
+export const commandFailsOnlyWithCommandFailed: FailsWithText extends UiPlugin.Command["run"]
+  ? true
+  : false = false;
+
+export const commandOpening = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  commands: [
+    {
+      id: "acme/todo/open",
+      label: "Open",
+      run: Effect.succeed({ feature: "acme/todo/list", props: {}, where: "tab" as const }),
+    },
+  ],
+});
+
+// @ts-expect-error contributions without their commands
+export const contributionsWithoutCommands: UiPlugin.Contributions = { handlers: [], sidebars: [] };
+
+export const commandOfAnotherPlugin = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  // @ts-expect-error a command named under another plugin
+  commands: [{ id: "acme/board/open", label: "Open", run: Effect.succeed(null) }],
 });
 
 export const marksAnotherPlugins = UiPlugin.define(TodoUi, {
@@ -219,3 +258,6 @@ export const refused: DaemonFailed = { _tag: "Failed", message: "the disk is ful
 
 // @ts-expect-error a folder asked for without a look whether the shell has a dialog
 export const chosen = Effect.flatMap(FolderDialog, (dialog) => dialog.choose);
+
+// @ts-expect-error shown tabs without the sidebar
+export const withoutSidebar: ShownTabs = { near: [], others: [], panel: [] };

@@ -76,6 +76,8 @@ const todoFrom = (
       titles: [],
       marks: [],
       hooks: [],
+      commands: [],
+      bar: [],
       stylesheet: "",
       hold,
     }),
@@ -118,6 +120,8 @@ const pluginFrom = (
       marks: [],
       hooks: [],
       stylesheet: "",
+      commands: [],
+      bar: [],
       hold: Effect.succeed(true),
     }),
   );
@@ -184,6 +188,8 @@ const frame = Effect.map(Layer.build(frameLayer), (context): Plugin => ({
   marks: [],
   hooks: [],
   stylesheet: "",
+  commands: [],
+  bar: [],
   hold: Effect.succeed(true),
 }));
 

@@ -57,6 +57,8 @@ export const picoDouble = (
     // What start answers, as the action's output.
     startAnswer: (): Effect.Effect<Schema.Json, DaemonFailed> =>
       Effect.succeed({ _tag: "Started" }),
+    // What get answers for each execution id, which is null for one not in it.
+    executions: {} as Record<string, Schema.Json>,
     subscriptions: 0,
     // How many times each action was called, also while pico was away.
     calls: new Map<string, number>(),
@@ -73,7 +75,7 @@ export const picoDouble = (
           if (!state.connected) return Effect.fail(offline);
           switch (action.name) {
             case "pico/automation/get":
-              return Effect.succeed(null);
+              return Effect.succeed(state.executions[input["execution"] as string] ?? null);
             case "pico/automation/automations":
               return Effect.succeed(state.registered);
             case "pico/automation/start":
@@ -156,6 +158,29 @@ export const picoDouble = (
             yield* Queue.offer(reader.queue, fresh(key.split(" ")[0] ?? "", current, reader.after));
           }
     });
+  const services = Layer.mergeAll(
+    Query.layer(),
+    daemon,
+    Layout.toLayer((args) =>
+      Effect.sync(
+        () =>
+          void state.opened.push({
+            feature: args.feature,
+            props: args.props,
+            where: args.where,
+          }),
+      ),
+    ),
+    Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+    noEntries,
+    memoryDrafts(),
+    memoryTabs(
+      Stream.concat(
+        Stream.succeed({ near: shown, others: elsewhere, panel: shown, sidebar: null }),
+        Stream.never,
+      ),
+    ),
+  );
   return {
     state,
     overview: (value: Schema.Json) => push("pico/automation/overview", {}, value),
@@ -169,30 +194,9 @@ export const picoDouble = (
     // The connection ends, and a new one sends each reader what it has.
     restart: restartFor("2 seconds"),
     restartFor,
-    layer: automationUi.features.pipe(
-      Layer.provide(
-        Layer.mergeAll(
-          Query.layer(),
-          daemon,
-          Layout.toLayer((args) =>
-            Effect.sync(
-              () =>
-                void state.opened.push({
-                  feature: args.feature,
-                  props: args.props,
-                  where: args.where,
-                }),
-            ),
-          ),
-          Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
-          noEntries,
-          memoryDrafts(),
-          memoryTabs(
-            Stream.concat(Stream.succeed({ near: shown, others: elsewhere }), Stream.never),
-          ),
-        ),
-      ),
-    ),
+    // What the plugin's layer and its commands read.
+    services,
+    layer: automationUi.features.pipe(Layer.provide(services)),
   };
 };
 

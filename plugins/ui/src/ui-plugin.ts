@@ -6,6 +6,7 @@ import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import type * as Query from "effect/ui/Query";
 import { PluginName } from "@usepico/kernel-api";
+import type { Command } from "./command/command.ts";
 import type { Daemon } from "./daemon.ts";
 import type { Drafts } from "./drafts.ts";
 import type { Entries } from "./entries.ts";
@@ -16,6 +17,7 @@ import type { ShownTab, Tabs } from "./tabs/tabs.ts";
 import type { Mark, Title } from "./tab-labels.ts";
 
 export { type Mark, mark, type Title, title, type Unsaved } from "./tab-labels.ts";
+export { type Command, CommandFailed, type Opened, type Ready } from "./command/command.ts";
 export { type Contributions, Loaded } from "./loaded.ts";
 
 const TypeId = "~pico/ui/UiPlugin";
@@ -72,6 +74,8 @@ export interface Opener {
 // open with no props; other Features open only through Layout.open or an opener. openers are the + menu's
 // entries above those of tabs, now and after each change. titles name the plugin's own Features; one
 // without a title goes by its name. marks tell of the plugin's own Features whether a tab shows a dot.
+// commands are what the plugin offers to run from anywhere in the window, each named under the plugin's
+// name. bar are Features, with no props, that the desktop window shows at the end of its top bar.
 export type Implementation<A extends Api> = FeaturesOf<A> & {
   readonly replaces?: Layer.Layer<never, never, Services | Rendered>;
   readonly tabs?: ReadonlyArray<Feature.Any>;
@@ -80,6 +84,8 @@ export type Implementation<A extends Api> = FeaturesOf<A> & {
   readonly titles?: ReadonlyArray<Title<FeatureKeys<A>>>;
   readonly marks?: ReadonlyArray<Mark<FeatureKeys<A>>>;
   readonly hooks?: ReadonlyArray<Handler>;
+  readonly commands?: ReadonlyArray<Command<`${A["name"]}/${string}`>>;
+  readonly bar?: ReadonlyArray<Feature.Any>;
 };
 
 export interface Defined<A extends Api = Api> {
@@ -93,6 +99,8 @@ export interface Defined<A extends Api = Api> {
   readonly titles: ReadonlyArray<Title>;
   readonly marks: ReadonlyArray<Mark>;
   readonly hooks: ReadonlyArray<Handler>;
+  readonly commands: ReadonlyArray<Command>;
+  readonly bar: ReadonlyArray<Feature.Any>;
 }
 
 // A plugin provides only Features named under its own name; it changes another plugin's with replaces.
@@ -139,6 +147,8 @@ export const define = <A extends Api>(api: A, implementation: Implementation<A>)
   titles: implementation.titles ?? [],
   marks: implementation.marks ?? [],
   hooks: implementation.hooks ?? [],
+  commands: implementation.commands ?? [],
+  bar: implementation.bar ?? [],
 });
 
 export interface Original<Key extends string> {

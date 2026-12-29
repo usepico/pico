@@ -329,7 +329,7 @@ catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "holds the layer
 
 [[mutant]]
 id = "page plugins: the window gives a plugin no other plugin's hook handlers"
-file = 'plugins/ui/page/src/service/loaded.ts'
+file = 'plugins/ui/page/src/service/contributions/loaded.ts'
 find = '    handlers: loaded.flatMap(({ plugin, hooks }) =>'
 replace = '    handlers: loaded.slice(0, 1).flatMap(({ plugin, hooks }) =>'
 catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows an entry that no plugin draws as one line with its kind and data, merges notes by acme/notes-ui into one row it draws, skips the rows hook handlers of acme/squatter-ui and acme/broken-ui with a warning each, and shows the notes as lines once acme/notes-ui is off" }
@@ -2319,3 +2319,92 @@ file = 'plugins/ui/page/src/menu.ts'
 find = 'if (row.disabled === true) return;'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "keeps a disabled entry in the menu, which neither runs nor closes the menu" }
+
+[[mutant]]
+id = "ui page: a command does not ask the window to open its tab"
+file = 'plugins/ui/page/src/service/contributions/commands.ts'
+find = ': Queue.offer(requests, { ...opened, caller: null }),'
+replace = ': Effect.void,'
+catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "a command of a loaded plugin runs with the window's services, opens the tab it returns for no tab of its own with the tab it started from, and opens nothing when it returns null" }
+
+[[mutant]]
+id = "ui page: a command runs after its plugin has left"
+file = 'plugins/ui/page/src/service/contributions/commands.ts'
+find = '(held ? run : Effect.succeed(null))'
+replace = 'run'
+catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "a command under way keeps the layer of its plugin open after that left the list, and opens its tab, while one pressed later does nothing" }
+
+[[mutant]]
+id = "ui page: the shell offers no command to plugins"
+file = 'plugins/ui/page/src/service/contributions/loaded.ts'
+find = 'commands: [...shell, ...loaded.flatMap(({ commands }) => commands)],'
+replace = 'commands: loaded.flatMap(({ commands }) => commands),'
+catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "a command of a loaded plugin runs with the window's services, opens the tab it returns for no tab of its own with the tab it started from, and opens nothing when it returns null" }
+
+[[mutant]]
+id = "ui page: a plugin sees no command of the others"
+file = 'plugins/ui/page/src/service/contributions/loaded.ts'
+find = 'commands: [...shell, ...loaded.flatMap(({ commands }) => commands)],'
+replace = 'commands: [...shell],'
+catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "a command of a loaded plugin runs with the window's services, opens the tab it returns for no tab of its own with the tab it started from, and opens nothing when it returns null" }
+
+[[mutant]]
+id = "ui page: plugins are not told which sidebars the window offers"
+file = 'plugins/ui/page/src/service/contributions/loaded.ts'
+find = '''sidebars: sidebarsOf(plugins).map(({ feature }) => ({
+      feature,
+      title: nameOf(plugins, feature),
+    })),'''
+replace = 'sidebars: [],'
+catcher = { test = 'plugins/ui/desktop/src/keys-ui.large.test.ts', harness = 'vitest-large', title = "make Mod+N follow the sidebar, open a new session or start the automation of the page in use, say why when none is open, do the same with the sidebar hidden, and list themselves on Mod+/ and the button" }
+
+[[mutant]]
+id = "ui page: the front end gives no shell commands"
+file = 'plugins/ui/page/src/service/front-end.ts'
+find = '''    Layer.provideMerge(ShellCommandsLive),
+'''
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = "connects to the one endpoint its source names and loads the plugins its source lists" }
+
+[[mutant]]
+id = "ui page: the front end gives no way to open the tab of a command"
+file = 'plugins/ui/page/src/service/front-end.ts'
+find = '''      OpenRequestsLive(requests),
+'''
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = "connects to the one endpoint its source names and loads the plugins its source lists" }
+
+[[mutant]]
+id = "ui page: the plugins of a list come in the order they were listed"
+file = 'plugins/ui/page/src/service/chosen.ts'
+find = '.toSorted((a, b) => (a.plugin < b.plugin ? -1 : a.plugin > b.plugin ? 1 : 0));'
+replace = '.toSorted(() => 0);'
+catcher = { test = 'plugins/ui/page/src/service/chosen.test.ts', title = "applies no replacement of a Feature that several plugins replace, and names them all" }
+
+[[mutant]]
+id = "ui page: the theme hears of no command"
+file = 'plugins/ui/page/src/theme.ts'
+find = 'Stream.concat(Stream.succeed([]), Stream.never)'
+replace = 'Stream.empty'
+catcher = { test = 'plugins/ui/page/src/theme.test.ts', title = "writes the theme hook's value with the loaded plugins' handlers and puts each loaded plugin's stylesheet in a <style> named for it, again each time the plugins change" }
+
+[[mutant]]
+id = "ui page: the requests of commands go nowhere"
+file = 'plugins/ui/page/src/service/contributions/open-requests.ts'
+find = 'Layer.succeed(OpenRequests, requests);'
+replace = 'Layer.succeed(OpenRequests, undefined as never);'
+catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "a command of a loaded plugin runs with the window's services, opens the tab it returns for no tab of its own with the tab it started from, and opens nothing when it returns null" }
+
+[[mutant]]
+id = "ui page: the shell starts with a command of its own"
+file = 'plugins/ui/page/src/service/contributions/shell-commands.ts'
+find = 'SubscriptionRef.make<ReadonlyArray<UiPlugin.Ready>>([]),'
+replace = 'SubscriptionRef.make<ReadonlyArray<UiPlugin.Ready>>([undefined as never]),'
+catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "a command of a loaded plugin runs with the window's services, opens the tab it returns for no tab of its own with the tab it started from, and opens nothing when it returns null" }
+
+[[mutant]]
+id = "ui page: a loaded plugin offers no command"
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'commands: readyCommands(plugin, ui, lease.hold, own, yield* OpenRequests),'
+replace = 'commands: [],'
+catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "a command of a loaded plugin runs with the window's services, opens the tab it returns for no tab of its own with the tab it started from, and opens nothing when it returns null" }

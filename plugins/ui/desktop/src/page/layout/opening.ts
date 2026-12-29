@@ -5,7 +5,7 @@ import type { OpenRequest } from "@usepico/ui-page/front-end";
 import type { TabRoots } from "@usepico/ui-page/roots";
 import { identityOf, type Tab } from "@usepico/ui-page/tab";
 import { focusOpened } from "./focus.ts";
-import { decide } from "./open.ts";
+import { callerOf, decide } from "./open.ts";
 import { panelsOf, type Space, tabOf } from "./space.ts";
 
 // What carries a tab to a Space, and what carries out a Layout.open request in one. addTab gets a
@@ -13,6 +13,7 @@ import { panelsOf, type Space, tabOf } from "./space.ts";
 export const makeOpening = ({
   spaces,
   spaceOfTab,
+  held,
   roots,
   titles,
   run,
@@ -24,6 +25,7 @@ export const makeOpening = ({
 }: {
   readonly spaces: () => ReadonlyArray<Space>;
   readonly spaceOfTab: (id: string) => Space | undefined;
+  readonly held: (id: string) => boolean;
   readonly roots: TabRoots;
   readonly titles: {
     readonly show: (id: string, tab: Tab) => void;
@@ -69,7 +71,7 @@ export const makeOpening = ({
         feature: tab.feature,
         identity: identityOf(tab),
         where: request.where,
-        caller: request.caller,
+        caller: callerOf(panels, request.caller, request.from && identityOf(request.from)),
         into,
       });
       switch (decision._tag) {
@@ -110,7 +112,7 @@ export const makeOpening = ({
       Effect.andThen(
         Effect.yieldNow,
         Effect.suspend(() => {
-          const live = (id: string) => spaceOfTab(id) !== undefined;
+          const live = (id: string) => spaceOfTab(id) !== undefined || held(id);
           titles.keepOnly(live);
           return roots.keepOnly(live);
         }),

@@ -210,6 +210,7 @@
       "dependencies": {
         "@usepico/automation": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/keys-ui": "workspace:*",
         "@usepico/ui": "workspace:*",
         "@usepico/ulid": "workspace:*",
         "effect": "catalog:",
@@ -481,6 +482,18 @@
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
+      },
+    },
+    "plugins/keys-ui": {
+      "name": "@usepico/keys-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
       },
     },
     "plugins/loop": {
@@ -920,6 +933,7 @@
         "@usepico/conversation-ui": "workspace:*",
         "@usepico/images": "workspace:*",
         "@usepico/kernel": "workspace:*",
+        "@usepico/keys-ui": "workspace:*",
         "@usepico/pi": "workspace:*",
         "@usepico/settings": "workspace:*",
         "electron": "catalog:",
@@ -1288,6 +1302,7 @@
       "dependencies": {
         "@usepico/conversation-ui": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/keys-ui": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/sessions": "workspace:*",
         "@usepico/titles": "workspace:*",
@@ -1983,6 +1998,8 @@
     "@usepico/kernel": ["@usepico/kernel@workspace:packages/kernel"],
 
     "@usepico/kernel-api": ["@usepico/kernel-api@workspace:packages/kernel-api"],
+
+    "@usepico/keys-ui": ["@usepico/keys-ui@workspace:plugins/keys-ui"],
 
     "@usepico/loop": ["@usepico/loop@workspace:plugins/loop"],
 

@@ -319,13 +319,23 @@ describe("the phone's stack of pages", () => {
         );
         const home = { feature: "pico/workspaces-ui/tree", props: {} };
         yield* settled(() => phone.told.at(-1)?.near.length === 3);
-        expect(phone.told.at(-1)).toStrictEqual({ near: [item("1"), list, home], others: [] });
+        expect(phone.told.at(-1)).toStrictEqual({
+          near: [item("1"), list, home],
+          others: [],
+          panel: [item("1"), list, home],
+          sidebar: null,
+        });
         for (let back = 0; back < 2; back += 1) {
           phone.button("Back")?.click();
           phone.endSlides();
         }
         yield* settled(() => false);
-        expect(phone.told.at(-1)).toStrictEqual({ near: [home], others: [] });
+        expect(phone.told.at(-1)).toStrictEqual({
+          near: [home],
+          others: [],
+          panel: [home],
+          sidebar: null,
+        });
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

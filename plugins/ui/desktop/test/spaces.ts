@@ -9,6 +9,7 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as Html from "effect/ui/html/Html";
@@ -22,6 +23,7 @@ import {
   type OpenRequest,
   type Plugin,
   Plugins,
+  ShellCommands,
   shownTabs,
 } from "@usepico/ui-page/front-end";
 
@@ -60,6 +62,8 @@ const todo = Effect.map(
     titles: [],
     marks: [],
     hooks: [],
+    commands: [],
+    bar: [],
     stylesheet: "",
     hold: Effect.succeed(true),
   }),
@@ -105,6 +109,8 @@ const greeting = Effect.map(Layer.build(Greeting.toLayer(Hello)), (context): Plu
   titles: [],
   marks: [],
   hooks: [],
+  commands: [],
+  bar: [],
   stylesheet: "",
   hold: Effect.succeed(true),
 }));
@@ -117,6 +123,8 @@ export const showWith = (
 ) =>
   Effect.gen(function* () {
     const requests = yield* Queue.unbounded<OpenRequest>();
+    const shell = yield* SubscriptionRef.make<ReadonlyArray<UiPlugin.Ready>>([]);
+    const own = yield* Effect.context();
     const plugins = [yield* todo, yield* greeting];
     const scope = yield* Scope.make();
     document.body.replaceChildren();
@@ -134,10 +142,19 @@ export const showWith = (
           plugins: lists(plugins),
         }),
       ),
+      Effect.provideService(ShellCommands, shell),
       Effect.provide(drafts),
       Scope.provide(scope),
     );
-    return { container, requests, plugins, tabs, told, close: Scope.close(scope, Exit.void) };
+    // Runs a command the shell offers, as the key bound to it does, and answers whether it offers one.
+    const run = (id: string) => {
+      const command = Effect.runSyncWith(own)(SubscriptionRef.get(shell)).find(
+        (each) => each.id === id,
+      );
+      if (command !== undefined) Effect.runSyncWith(own)(command.run);
+      return command !== undefined;
+    };
+    return { container, requests, plugins, tabs, told, run, close: Scope.close(scope, Exit.void) };
   });
 
 export const show = showWith((plugins) => Stream.make(plugins));

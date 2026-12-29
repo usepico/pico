@@ -128,6 +128,8 @@ const phoneWith = (open: ReadonlyArray<Workspace>) =>
           marks: [],
           hooks: ui.hooks,
           stylesheet: "",
+          commands: [],
+          bar: [],
           hold: Effect.succeed(true),
         })),
     );

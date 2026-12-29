@@ -41,7 +41,11 @@ const run = (
   Effect.gen(function* () {
     const warnings: Array<string> = [];
     const [first = [], ...later] = sets;
-    const loaded = yield* SubscriptionRef.make<UiPlugin.Contributions>({ handlers: first });
+    const loaded = yield* SubscriptionRef.make<UiPlugin.Contributions>({
+      handlers: first,
+      commands: [],
+      sidebars: [],
+    });
     const runner = yield* items.runner.pipe(
       Effect.provideService(UiPlugin.Loaded, { changes: SubscriptionRef.changes(loaded) }),
     );
@@ -50,7 +54,9 @@ const run = (
       Stream.tap(() =>
         Effect.suspend(() => {
           const next = later.shift();
-          return next === undefined ? Effect.void : SubscriptionRef.set(loaded, { handlers: next });
+          return next === undefined
+            ? Effect.void
+            : SubscriptionRef.set(loaded, { handlers: next, commands: [], sidebars: [] });
         }),
       ),
       Stream.runCollect,

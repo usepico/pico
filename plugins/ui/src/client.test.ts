@@ -45,3 +45,21 @@ it("issues Layout.open with the props in their encoded form, so a tab whose plug
     where: "beside",
   });
 });
+
+it("issues Layout.open from the open tab a command started from, and leaves from out when none is given", () => {
+  class Counter extends Feature.Service<Counter>()("acme/count/item", {
+    props: Schema.Struct({ id: Schema.FiniteFromString }),
+  }) {}
+  const from = { feature: "acme/count/list", props: {} };
+  expect(Client.Layout.open(Counter, { id: 7 }, { where: "beside", from }).args).toStrictEqual({
+    feature: "acme/count/item",
+    props: { id: "7" },
+    where: "beside",
+    from,
+  });
+  expect(Client.Layout.open(Counter, { id: 7 }).args).toStrictEqual({
+    feature: "acme/count/item",
+    props: { id: "7" },
+    where: "tab",
+  });
+});

@@ -303,3 +303,10 @@ file = 'plugins/ui/src/drafts.ts'
 find = 'workspace: Schema.NullOr(WorkspaceId),'
 replace = 'workspace: WorkspaceId,'
 catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "has no workspace until the user chooses one, and is back so in the next window, with its text, and can be discarded and restored" }
+
+[[mutant]]
+id = "ui client: Layout.open drops the tab a command started from"
+file = 'plugins/ui/src/tabs/layout.ts'
+find = '...(options?.from === undefined ? {} : { from: options.from }),'
+replace = ''
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "issues Layout.open from the open tab a command started from, and leaves from out when none is given" }

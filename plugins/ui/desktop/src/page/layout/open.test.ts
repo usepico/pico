@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { decide, type PanelState } from "@usepico/ui-desktop/open";
+import { callerOf, decide, type PanelState } from "@usepico/ui-desktop/open";
 import { identityOf } from "@usepico/ui-page/tab";
 
 const tabOf = (feature: string, props: unknown) => ({
@@ -101,5 +101,13 @@ describe("where Layout.open puts a tab", () => {
         _tag: "Add",
         panel: panels[0].id,
       });
+  });
+
+  it("takes the open tab a command names as the caller of its request, unless the request has a caller", () => {
+    const panels = [right, left] as const;
+    expect(callerOf(panels, null, list.identity)).toBe("t-list");
+    expect(callerOf(panels, "t-milk", list.identity)).toBe("t-milk");
+    expect(callerOf(panels, null, "acme/todo/gone")).toBeNull();
+    expect(callerOf(panels, null, undefined)).toBeNull();
   });
 });

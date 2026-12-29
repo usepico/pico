@@ -127,7 +127,12 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
     const workspacesFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
     const subscribed: Array<string> = [];
     const opened: Array<Opened> = [];
-    const shown = yield* SubscriptionRef.make<ShownTabs>({ near: [], others: [] });
+    const shown = yield* SubscriptionRef.make<ShownTabs>({
+      near: [],
+      others: [],
+      panel: [],
+      sidebar: null,
+    });
     const drafts = yield* Layer.build(memoryDrafts());
     // The sessions pico said were deleted.
     const deleted = yield* SubscriptionRef.make<ReadonlySet<SessionId>>(new Set());
@@ -243,6 +248,7 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
       Layer.succeedContext(drafts),
       memoryTabs(SubscriptionRef.changes(shown)),
     );
+    const context = yield* Layer.build(services);
     return {
       set: {
         workspaces: (list: ReadonlyArray<Workspace>) =>
@@ -280,8 +286,11 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
         // A new connection to a daemon whose titles are now present or missing: pico/transcript/sessions lists
         // anew, as it does at each connection.
         reconnect: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(sessions, ids),
-        tabs: (near: ReadonlyArray<ShownTab>, others: ReadonlyArray<ShownTab> = []) =>
-          SubscriptionRef.set(shown, { near, others }),
+        tabs: (
+          near: ReadonlyArray<ShownTab>,
+          others: ReadonlyArray<ShownTab> = [],
+          panel: ReadonlyArray<ShownTab> = near,
+        ) => SubscriptionRef.set(shown, { near, others, panel, sidebar: null }),
         deleted: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(deleted, new Set(ids)),
         // The rows pico/unread/list streams, and what its subscription fails with, or null while it does not.
         unread: (rows: ReadonlyArray<Marked>) => SubscriptionRef.set(unread, rows),
@@ -306,7 +315,16 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
       opened,
       drafts: Context.get(drafts, Drafts),
       // The openers the plugin offers now.
-      openers: workspacesUi.openers.pipe(Stream.provide(services)),
+      openers: workspacesUi.openers.pipe(Stream.provideContext(context)),
+      // The command that opens a new session, over the same services as the tree.
+      newSession: Effect.provideContext(
+        workspacesUi.commands[0]?.run ?? Effect.die("no command"),
+        context,
+      ).pipe(
+        Effect.flatMap((opened) =>
+          opened === null ? Effect.die("no tab") : Effect.succeed(opened),
+        ),
+      ),
       layer: workspacesUi.features.pipe(Layer.provide(services)),
     };
   });

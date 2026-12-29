@@ -23,9 +23,75 @@ import {
 
 const ada = { feature: hello, props: { name: "Ada", times: "1" } };
 const eve = { feature: hello, props: { name: "Eve", times: "1" } };
+const nameOf = ({ props }: ShownTab) =>
+  typeof props === "object" && props !== null && "name" in props ? props.name : undefined;
 const todos = { feature: todoList, props: {} };
 
 describe("what plugins hear of the window's tabs", () => {
+  it.effect(
+    "puts a tab asked for from an open tab beside that tab's Panel, which a request with no tab to start from does not",
+    () =>
+      Effect.gen(function* () {
+        const { container, requests, told } = yield* show;
+        yield* Queue.offer(requests, { ...todos, where: "tab", caller: null });
+        yield* Queue.offer(requests, { ...ada, where: "beside", caller: null });
+        yield* settled(() => shownIn(container).panels.length === 2);
+        expect(shownIn(container).panels).toStrictEqual([[todoList], [hello]]);
+        yield* settled(() => told.at(-1)?.near.length === 2);
+        expect(told.at(-1)?.panel).toStrictEqual([ada]);
+        yield* Queue.offer(requests, { ...eve, where: "beside", caller: null });
+        yield* settled(() => shownIn(container).panels[0]?.length === 2);
+        expect(shownIn(container).panels).toStrictEqual([[todoList, hello], [hello]]);
+        yield* Queue.offer(requests, {
+          feature: hello,
+          props: { name: "Zoe", times: "1" },
+          where: "beside",
+          caller: null,
+          from: eve,
+        });
+        yield* settled(() => shownIn(container).panels[1]?.length === 2);
+        expect(shownIn(container).panels).toStrictEqual([
+          [todoList, hello],
+          [hello, hello],
+        ]);
+        yield* Queue.offer(requests, {
+          feature: hello,
+          props: { name: "Max", times: "1" },
+          where: "replace",
+          caller: null,
+          from: eve,
+        });
+        yield* settled(() => told.at(-1)?.near.some((tab) => nameOf(tab) === "Max") === true);
+        expect(told.at(-1)?.near.some((tab) => nameOf(tab) === "Eve")).toBe(false);
+        expect(shownIn(container).panels).toStrictEqual([
+          [todoList, hello],
+          [hello, hello],
+        ]);
+        expect(told.length).toBeGreaterThan(0);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "names the sidebar the current Space is set to show, also while it is hidden, and none in a Space that has none",
+    () =>
+      Effect.gen(function* () {
+        const { container, told, run } = yield* show;
+        const sidebar = () => told.at(-1)?.sidebar?.feature ?? null;
+        const toggle = () => container.querySelector<HTMLElement>('[aria-label="Toggle sidebar"]');
+        yield* settled(() => toggle()?.hidden === false);
+        toggle()?.click();
+        pick(container, hello);
+        yield* settled(() => sidebar() === hello);
+        run("pico/ui/toggle-sidebar");
+        yield* settled(() => false);
+        expect(sidebar()).toBe(hello);
+        container.querySelector<HTMLElement>('[aria-label="New Space"]')?.click();
+        yield* settled(() => sidebar() === null);
+        container.querySelector<HTMLElement>(".pico-space-title")?.click();
+        yield* settled(() => sidebar() === hello);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
   it.effect(
     "is the tabs of each Panel of the current Space, the active one first, beside those of other Spaces, from the restored layout on, and never without a tab that is there before and after a change",
     () =>
@@ -35,30 +101,50 @@ describe("what plugins hear of the window's tabs", () => {
           Queue.offer(first.requests, { ...tab, where, caller: null });
         const last = () => first.told.at(-1);
         yield* settled(() => first.told.length > 0);
-        expect(first.told[0]).toStrictEqual({ near: [], others: [] });
+        expect(first.told[0]).toStrictEqual({ near: [], others: [], panel: [], sidebar: null });
         yield* ask(todos, "tab");
         yield* ask(ada, "tab");
         yield* settled(() => last()?.near.length === 2);
-        expect(last()).toStrictEqual({ near: [ada, todos], others: [] });
+        expect(last()).toStrictEqual({
+          near: [ada, todos],
+          others: [],
+          panel: [ada, todos],
+          sidebar: null,
+        });
         first.told.length = 0;
         yield* ask(eve, "reuse");
         yield* settled(() => last()?.near[0]?.props === eve.props);
         for (const { near } of first.told) expect([ada, eve]).toContainEqual(near[0]);
-        expect(last()).toStrictEqual({ near: [eve, todos], others: [] });
+        expect(last()).toStrictEqual({
+          near: [eve, todos],
+          others: [],
+          panel: [eve, todos],
+          sidebar: null,
+        });
         yield* ask(ada, "space");
         yield* settled(() => last()?.others.length === 2);
-        expect(last()).toStrictEqual({ near: [ada], others: [eve, todos] });
+        expect(last()).toStrictEqual({
+          near: [ada],
+          others: [eve, todos],
+          panel: [ada],
+          sidebar: null,
+        });
         yield* stored((json) => json.includes("Space 2"));
         yield* first.close;
 
         const second = yield* show;
         yield* settled(() => second.told.length > 0);
-        expect(second.told[0]).toStrictEqual({ near: [ada], others: [eve, todos] });
+        expect(second.told[0]).toStrictEqual({
+          near: [ada],
+          others: [eve, todos],
+          panel: [ada],
+          sidebar: null,
+        });
         yield* second.close;
         yield* Effect.flatMap(KeyValueStore.KeyValueStore, (store) => store.set(layoutKey, "{"));
         const fresh = yield* show;
         yield* settled(() => fresh.told.length > 0);
-        expect(fresh.told[0]).toStrictEqual({ near: [], others: [] });
+        expect(fresh.told[0]).toStrictEqual({ near: [], others: [], panel: [], sidebar: null });
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
@@ -81,7 +167,12 @@ describe("what plugins hear of the window's tabs", () => {
         for (const title of ["Space 1", "Space 2", "Space 1"]) press(title);
         yield* settled(() => false);
         expect(shownIn(container).spaces).toStrictEqual(["Space 1 *", "Space 2"]);
-        expect(told.at(-1)).toStrictEqual({ near: [todos], others: [ada] });
+        expect(told.at(-1)).toStrictEqual({
+          near: [todos],
+          others: [ada],
+          panel: [todos],
+          sidebar: null,
+        });
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

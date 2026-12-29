@@ -28,6 +28,8 @@ const plugin = (
     marks: [],
     hooks: [],
     stylesheet: "",
+    commands: [],
+    bar: [],
     hold: Effect.succeed(true),
   };
 };

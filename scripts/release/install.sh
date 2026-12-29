@@ -70,7 +70,6 @@ main() {
   if [ "$running" != "$version" ]; then
     fail "pico runs ${running:-no version}, not $version"
   fi
-  stopped=
 
   echo "pico $version is running in $home"
   echo

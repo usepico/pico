@@ -1,8 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { publishedVersion, publishedVersionPattern } from "./published.ts";
 
 describe("publishedVersion", () => {
-  it("is YYYY.MMDD.N with the UTC date and no leading zeros, and N counts from 0 on each UTC day", () => {
+  beforeAll(() => {
+    process.env.TZ = "America/Vancouver";
+  });
+
+  it("is YYYY.MMDD.N with the UTC date and no leading zeros, and N counts from 0 on each UTC day, in any local time zone", () => {
     expect(publishedVersion(new Date("2026-12-29T12:00:00Z"), [])).toBe("2026.1229.0");
     expect(publishedVersion(new Date("2027-01-12T00:00:00Z"), [])).toBe("2027.112.0");
     expect(publishedVersion(new Date("2027-01-01T00:00:00Z"), [])).toBe("2027.101.0");

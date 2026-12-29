@@ -61,7 +61,9 @@ state="$home/state"
 case $3 in
   start)
     mkdir -p "$state"
-    if [ -s "$state/staged" ]; then
+    if [ -s "$state/running" ]; then
+      echo "pico is already running"
+    elif [ -s "$state/staged" ]; then
       staged=$(cat "$state/staged")
       rm "$state/staged"
       if [ -f "$home/versions/$staged/fail-trial" ]; then
@@ -70,7 +72,7 @@ case $3 in
         echo "$staged" > "$state/current"
         echo "$staged" > "$state/running"
       fi
-    elif [ ! -s "$state/running" ]; then
+    else
       cp "$state/current" "$state/running"
     fi
     echo "pico is running"
@@ -195,6 +197,21 @@ describe("install.sh", () => {
     expect(state(join(user, ".pico-next"), "running")).toBe("2026.1229.0");
     expect(run.stdout).toContain('  export PATH="$HOME/.pico-next/bin:$PATH"\n');
     expect(run.stdout).not.toContain("PICO_HOME");
+  });
+
+  it("takes a relative PICO_HOME as relative to where it runs and prints its absolute path", () => {
+    const first = packaged("2026.1229.0");
+    const { home, env } = setup();
+    const run = Bun.spawnSync(["/bin/sh"], {
+      cwd: join(home, ".."),
+      stdin: Buffer.from(readFileSync(join(first.out, "install.sh"))),
+      env: { PICO_RELEASE_URL: `file://${first.out}`, ...env, PICO_HOME: "elsewhere" },
+    });
+    expect(run.exitCode).toBe(0);
+    expect(state(join(home, "..", "elsewhere"), "running")).toBe("2026.1229.0");
+    expect(run.stdout.toString()).toContain(
+      `export PICO_HOME='${join(home, "..", "elsewhere")}'\n`,
+    );
   });
 
   it("quotes a home whose name a shell would split or expand", () => {

@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { publishedVersionPattern } from "./release/published.ts";
@@ -35,7 +35,6 @@ export const packageRelease = (options: {
   mkdirSync(join(stage, "bin"), { recursive: true });
   for (const name of ["pico", "pico-launcher"]) {
     copyFileSync(join(binaries, name), join(stage, "bin", name));
-    chmodSync(join(stage, "bin", name), 0o755);
   }
   mkdirSync(out, { recursive: true });
   const asset = `pico-${version}-darwin-arm64.tar.gz`;

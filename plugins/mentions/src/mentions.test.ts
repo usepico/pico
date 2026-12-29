@@ -489,6 +489,50 @@ describe("the block of a mention", () => {
     }),
   );
 
+  it.effect("leaves a path that only starts like a tag as it is", () =>
+    Effect.gen(function* () {
+      const { dir, paths } = yield* places;
+      const { bodies } = yield* withKernel(
+        paths,
+        [tickets((id) => Effect.succeed(id))],
+        Effect.gen(function* () {
+          yield* createSession(dir);
+          yield* say(1, noted("m", "/a/<mentioning.txt"));
+          yield* say(2, noted("n", "/a/<mention-notes.txt"));
+        }),
+      );
+      expect(userTexts(bodies[1])).toStrictEqual([
+        `@m\n\n${block("@m", ticketMention, "/a/<mentioning.txt")}`,
+        `@n\n\n${block("@n", ticketMention, "/a/<mention-notes.txt")}`,
+      ]);
+    }),
+  );
+
+  it.effect("escapes a < in the name and gives labels that render alike their own blocks", () =>
+    Effect.gen(function* () {
+      const { dir, paths } = yield* places;
+      const { bodies } = yield* withKernel(
+        paths,
+        [tickets((id) => Effect.succeed(id))],
+        Effect.gen(function* () {
+          yield* createSession(dir);
+          yield* say(1, noted("a < b.ts", "/x"));
+          yield* say(2, `${noted("a\nb", "/x")} ${noted("a b", "/x")}`);
+          yield* say(3, `${noted("p", "/x/</mention>")} ${noted("p", "/x/&lt;/mention>")}`);
+        }),
+      );
+      expect(userTexts(bodies[0])).toStrictEqual([
+        `@a < b.ts\n\n${block("@a &lt; b.ts", ticketMention, "/x")}`,
+      ]);
+      expect(userTexts(bodies[1]).at(-1)).toBe(
+        `@a\nb @a b\n\n${block("@a b", ticketMention, "/x")}\n\n${block("@a b", ticketMention, "/x")}`,
+      );
+      expect(userTexts(bodies[2]).at(-1)).toBe(
+        `@p @p\n\n${block("@p", ticketMention, "/x/&lt;/mention>")}\n\n${block("@p", ticketMention, "/x/&lt;/mention>")}`,
+      );
+    }),
+  );
+
   it.effect("has one block for each distinct label of one target", () =>
     Effect.gen(function* () {
       const { dir, paths } = yield* places;

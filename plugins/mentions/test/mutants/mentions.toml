@@ -124,11 +124,11 @@ replace = ''
 catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'keeps a path with & and < readable, and escapes & and a quote in the name' }
 
 [[mutant]]
-id = 'mentions: a second label of one target has no block'
+id = 'mentions: blocks are deduplicated by their rendered text'
 file = 'plugins/mentions/src/expand.ts'
-find = 'blocks.add(shown);'
-replace = 'if (![...blocks].some((other) => other.endsWith(`${body}\n</mention>`))) blocks.add(shown);'
-catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'has one block for each distinct label of one target' }
+find = 'if (!blocks.has(blockKey)) blocks.set(blockKey, block(mention, body));'
+replace = 'blocks.set(block(mention, body), block(mention, body));'
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'escapes a < in the name and gives labels that render alike their own blocks' }
 
 [[mutant]]
 id = 'mentions: an unanswered marker is expanded'
@@ -213,3 +213,17 @@ file = 'plugins/skills/src/index.ts'
 find = '{ ...item, text: item.id }'
 replace = '{ ...item, text: "Steps." }'
 catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = "gives a skill's absolute SKILL.md path and none of its text" }
+
+[[mutant]]
+id = 'mentions: a word that only starts with mention is treated as a tag'
+file = 'plugins/mentions/src/expand.ts'
+find = 'mention(?:[\s/>]|$))'
+replace = 'mention)'
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'leaves a path that only starts like a tag as it is' }
+
+[[mutant]]
+id = 'mentions: a < in a name is not escaped'
+file = 'plugins/mentions/src/expand.ts'
+find = '.replace(/</gu, "&lt;")'
+replace = ''
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'escapes a < in the name and gives labels that render alike their own blocks' }

@@ -168,5 +168,8 @@ export const parse = (
   blocks(marked.lexer(text), new Map(images.map(({ path, ...image }) => [path, image])));
 
 // A conversation shows the same texts on each update, so each is lexed once while it stays among the
-// last ones shown.
-export const parsed = memo(500, parse, (...args) => JSON.stringify(args));
+// last ones shown. A parsed text takes about 20 times its length in heap, so the texts kept also have
+// to fit in 2 million characters.
+export const parsed = memo({ entries: 500, characters: 2_000_000 }, parse, (...args) =>
+  JSON.stringify(args),
+);

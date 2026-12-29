@@ -243,6 +243,14 @@ describe("parsed", () => {
     expect(again).toStrictEqual(first);
   });
 
+  it("keeps the newest text however long, and drops an older one once the texts kept pass 2 million characters", () => {
+    const long = (mark: string) => `${mark}\n\n${"word ".repeat(300_000)}`;
+    const first = parsed(long("first"));
+    expect(parsed(long("first"))).toBe(first);
+    parsed(long("second"));
+    expect(parsed(long("first"))).not.toBe(first);
+  });
+
   it("parses a text again when it comes with other images", () => {
     const said = "![shot](/a.png)";
     const link = parse(said);

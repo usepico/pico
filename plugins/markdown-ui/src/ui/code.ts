@@ -7,8 +7,12 @@ import styles from "./markdown.module.css";
 type Code = typeof BlockData.code.Type;
 
 // A conversation draws the same code blocks on each update, so each is highlighted once while it
-// stays among the last ones drawn.
-const highlighted = memo(200, highlight, (lang, text) => `${lang}\0${text}`);
+// stays among the last ones drawn and the code kept fits in 1 million characters.
+const highlighted = memo(
+  { entries: 200, characters: 1_000_000 },
+  highlight,
+  (lang, text) => `${lang}\0${text}`,
+);
 
 const syntaxClass = {
   keyword: styles.keyword,

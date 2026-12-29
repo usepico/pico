@@ -258,10 +258,10 @@ replace = '(text) => text'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'parses a text again when it comes with other images' }
 
 [[mutant]]
-id = 'markdown-ui: an image shows nothing while images-ui is off'
+id = 'markdown-ui: an image shows no text in its link while images-ui is off'
 file = 'plugins/markdown-ui/src/ui/blocks.ts'
-find = ': linkTo(h, each.href).children(each.alt);'
-replace = ': h.span;'
+find = 'children: [{ kind: "text", text: each.alt }]'
+replace = 'children: []'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'shows an image with a reference as the link it was, and one inside a link as its alt text, while no plugin provides Image' }
 
 [[mutant]]

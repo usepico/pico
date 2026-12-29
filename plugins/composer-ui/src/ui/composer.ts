@@ -18,7 +18,7 @@ import { icon } from "./icons.ts";
 import { thumbnail } from "./device.ts";
 import { Change, ChangeDraft, changes, SessionDraft, RunStop, SessionRefusals } from "./drafts.ts";
 import { unsentMessages } from "./unsent.ts";
-import { Absent, PanelList } from "./panels.ts";
+import { Absent, ControlList, controlViews, PanelList } from "./panels.ts";
 import { buttonOf } from "./run.ts";
 import { StopClicks, StopRun, WatchLink, WatchRun } from "./stopping.ts";
 
@@ -53,7 +53,10 @@ export const ComposerView = Html.component({
     open: Schema.NullOr(Schema.Struct({ watched: SessionId, session: SessionId, run: Seq })),
     away: Schema.Boolean,
   }),
-  queries: { panels: { query: PanelList, args: () => ({}) } },
+  queries: {
+    panels: { query: PanelList, args: () => ({}) },
+    controls: { query: ControlList, args: () => ({}) },
+  },
   message: ComposerMessage,
   events: ComposerEvent,
   reads: {
@@ -115,6 +118,7 @@ export const ComposerView = Html.component({
   view: (h, { asking, modelProblem, taking, open, away }) => {
     const { draft, refusals, stop } = h.reads;
     const listed = AsyncResult.getOrElse(h.queries.panels, () => []);
+    const controls = AsyncResult.getOrElse(h.queries.controls, () => []);
     const takenOver = listed.some(({ type }) => taking.includes(type));
     const { session, answer } = h.props;
     const started = draft.start !== null ? "" : undefined;
@@ -251,6 +255,7 @@ export const ComposerView = Html.component({
                     onEmit: ({ problem }) => ComposerMessage.ModelReported({ problem }),
                     fallback: () => h.span(),
                   }),
+                  ...controlViews(h, session, controls),
                   button !== "Send" &&
                     h.span
                       .key(session)

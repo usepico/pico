@@ -258,12 +258,12 @@
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/models": "workspace:*",
+        "@usepico/rewind": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
-        "@usepico/rewind": "workspace:*",
       },
     },
     "plugins/completion": {
@@ -296,6 +296,24 @@
       },
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
+    "plugins/context-window-ui": {
+      "name": "@usepico/context-window-ui",
+      "dependencies": {
+        "@usepico/compaction": "workspace:*",
+        "@usepico/composer-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/completion": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/models": "workspace:*",
         "happy-dom": "catalog:",
       },
     },
@@ -949,6 +967,7 @@
       "devDependencies": {
         "@acme/todo": "workspace:*",
         "@effect/platform-bun": "catalog:",
+        "@usepico/context-window-ui": "workspace:*",
         "@usepico/conversation-ui": "workspace:*",
         "@usepico/images": "workspace:*",
         "@usepico/kernel": "workspace:*",
@@ -1971,6 +1990,8 @@
     "@usepico/completion": ["@usepico/completion@workspace:plugins/completion"],
 
     "@usepico/composer-ui": ["@usepico/composer-ui@workspace:plugins/composer-ui"],
+
+    "@usepico/context-window-ui": ["@usepico/context-window-ui@workspace:plugins/context-window-ui"],
 
     "@usepico/conversation-ui": ["@usepico/conversation-ui@workspace:plugins/conversation-ui"],
 

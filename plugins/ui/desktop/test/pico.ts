@@ -90,6 +90,22 @@ const holdPrefix = "hold: ";
 // The message the fake never answers, so that the run stays open.
 export const holding = (text: string) => `${holdPrefix}${text}`;
 
+const usagePrefix = "usage: ";
+
+// The message the fake answers with usage as the provider reports it, in tokens, and then "ok".
+export const filling = (usage: {
+  readonly input: number;
+  readonly cacheRead?: number;
+  readonly cacheWrite?: number;
+}) => `${usagePrefix}${JSON.stringify(usage)}`;
+
+const usageOf = (body: unknown) => {
+  const text = textOf(body);
+  if (!text.startsWith(usagePrefix)) return undefined;
+  const { input, cacheRead = 0, cacheWrite = 0 } = JSON.parse(text.slice(usagePrefix.length));
+  return { input, cacheRead, cacheWrite, output: 900 };
+};
+
 const readPrefix = "read: ";
 
 const askPrefix = "ask: ";
@@ -119,6 +135,7 @@ const scripted = (body: unknown, at: number): Reply => {
   // fakeAnthropic leaves a request without a reply open until it is aborted.
   if (text.startsWith(holdPrefix)) return undefined as never;
   if (text.startsWith(sayPrefix)) return [said(text.slice(sayPrefix.length))];
+  if (text.startsWith(usagePrefix)) return [said("ok")];
   return [said(text === "" ? toolDone : replyTo(text))];
 };
 
@@ -130,7 +147,7 @@ export const picoHomeWith = (extraToml = "") =>
     const release = yield* FirstParty;
     const dir = yield* tempDir;
     const home = `${dir}/home`;
-    const fake = fakeAnthropic(scripted);
+    const fake = fakeAnthropic(scripted, { usage: usageOf });
     const base = yield* serve(fake);
     const auth = yield* authFile(`${dir}/agent.db`, "sk-ant-test-0123456789");
     const fs = yield* FileSystem.FileSystem;

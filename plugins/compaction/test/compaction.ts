@@ -13,6 +13,7 @@ import {
   type HandlerServices,
   Hooks,
   KernelApi,
+  type PluginName,
   type Uses,
 } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
@@ -20,6 +21,7 @@ import { InputId, LoopApi } from "@usepico/loop/api";
 import { readAll as readSession, runEnds, until, withoutStartedAt } from "@usepico/loop/testing";
 import {
   ModelsApi,
+  type ModelRef,
   type Reply,
   type ReplyPart,
   ToolCallId,
@@ -129,13 +131,23 @@ const inputIds = Array.from({ length: 9 }, (_, at) =>
 
 export interface Options {
   readonly contextWindow?: number | null;
+  // The window of a model, in place of contextWindow's for it.
+  readonly windows?: (model: ModelRef) => number | null | undefined;
+  // Plugins the plugins hook takes out for every session.
+  readonly without?: ReadonlyArray<PluginName>;
   // Tool calls with these ids wait until the run is interrupted.
   readonly held?: ReadonlyArray<string>;
   // Runs in pico/kernel's action-call hook before pico/compaction's first pico/transcript/write.
   readonly beforeWrite?: Script<void>;
   // Runs in pico/kernel's action-call hook before each pico/models/check that pico/compaction
   // makes; when it fails, the check is denied.
-  readonly beforeCheck?: Effect.Effect<void, ActionFailed>;
+  readonly beforeCheck?: Effect.Effect<
+    void,
+    ActionFailed,
+    HandlerServices | Uses<typeof TranscriptApi.name>
+  >;
+  // Sees the input of each pico/transcript/read that pico/compaction makes.
+  readonly onRead?: (input: typeof TranscriptApi.actions.read.input.Type) => void;
   // Runs in a filter handler of pico/loop's request hook, so before every final handler, with the
   // number of requests rendered so far, from 1.
   readonly beforeRequest?: (nth: number) => Effect.Effect<void>;
@@ -162,7 +174,12 @@ export const withKernel = <A>(script: (kit: Kit) => Script<A>, options: Options 
       setup: () =>
         Effect.map(models.definition.setup(), (handlers) => ({
           ...handlers,
-          check: { run: () => Effect.succeed({ contextWindow }) },
+          check: {
+            run: ({ model }) => {
+              const own = options.windows?.(model);
+              return Effect.succeed({ contextWindow: own === undefined ? contextWindow : own });
+            },
+          },
         })),
     };
     const kit: Kit = {
@@ -215,6 +232,15 @@ export const withKernel = <A>(script: (kit: Kit) => Script<A>, options: Options 
         { stage: "filter" },
       );
       yield* Hooks.on(
+        LoopApi.hooks.plugins,
+        (value) =>
+          Effect.succeed({
+            ...value,
+            plugins: value.plugins.filter((plugin) => !(options.without ?? []).includes(plugin)),
+          }),
+        { stage: "filter" },
+      );
+      yield* Hooks.on(
         LoopApi.hooks.deleted,
         (value) => Effect.as(options.whileDeleting ?? Effect.void, value),
         { stage: "final" },
@@ -244,6 +270,14 @@ export const withKernel = <A>(script: (kit: Kit) => Script<A>, options: Options 
               beforeWrite = undefined;
               yield* Effect.scoped(once);
             }
+            if (
+              value.decision._tag === "Continue" &&
+              value.call.by === CompactionApi.name &&
+              value.call.action === TranscriptApi.actions.read.name
+            )
+              options.onRead?.(
+                value.decision.input as typeof TranscriptApi.actions.read.input.Type,
+              );
             if (
               options.beforeCheck !== undefined &&
               value.call.by === CompactionApi.name &&

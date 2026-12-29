@@ -2,7 +2,7 @@
 
 Shows the field where the user types a message to one session and attaches images to it, with the session's model picker below, sends the message, and keeps a message it could not send until the session holds it or the user retries or discards it.
 
-Owns: the Feature `pico/composer-ui/composer`, the term composer, the message field with its attached images and unsent messages, the term unsent message, one in a draft whose sending failed or whose window closed before pico answered, and the term panel with the hook `pico/composer-ui/panels`, a card the composer shows above its message field.
+Owns: the Feature `pico/composer-ui/composer`, the term composer, the message field with its attached images and unsent messages, the term unsent message, one in a draft whose sending failed or whose window closed before pico answered, the term panel with the hook `pico/composer-ui/panels`, a card the composer shows above its message field, and the term control with the hook `pico/composer-ui/controls`, a small view the composer shows in its bottom row after the model picker.
 
 Rules for other plugins:
 
@@ -13,3 +13,4 @@ Rules for other plugins:
 - Code that shows the composer gives `Composer.render` a `fallback` that says the message field is missing, for when `pico/composer-ui` is off.
 - A daemon plugin whose UI plugin replaces the composer requires `ComposerUiApi`.
 - A UI plugin that wants the user's attention in the composer adds a panel of its own type to the panels hook and provides `PanelView` of that type. A panel that takes the message field's place emits `Takes` and `Gives`, and tells which it is when it starts, since the composer may still count an earlier panel of its type; the draft, the unsent messages and the refusals stay. It checks `document.activeElement.matches("[data-message-field]")` before it takes the place and moves the focus into itself only then, as the field would lose it.
+- A UI plugin that shows a small state of the session beside the model picker adds a control of its own type to the controls hook and provides `ControlView` of that type. A control with nothing to show renders an empty element, which the row leaves no room for.

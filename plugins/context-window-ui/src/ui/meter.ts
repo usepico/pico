@@ -1,0 +1,77 @@
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
+import * as UiSchema from "effect/ui/UiSchema";
+import * as Html from "effect/ui/html/Html";
+import * as Tooltip from "effect/ui/kit/Tooltip";
+import { Meter } from "../api.ts";
+import { wordsOf } from "../words.ts";
+import styles from "./meter.module.css";
+import { Usage } from "./usage.ts";
+
+const MeterMessage = UiSchema.TaggedEnum({ Opened: {}, Closed: {} });
+
+const ring = (h: Html.H<typeof MeterMessage.Type>, filled: number) =>
+  h.svg
+    .class(styles.ring)
+    .attrs({ viewBox: "0 0 16 16", "aria-hidden": "true" })
+    .children(
+      h.circle.class(styles.track).attrs({ cx: "8", cy: "8", r: "6" }),
+      filled > 0 &&
+        h.circle.class(styles.arc).attrs({
+          cx: "8",
+          cy: "8",
+          r: "6",
+          pathLength: "100",
+          "stroke-dasharray": `${filled} 100`,
+        }),
+    );
+
+export const MeterView = Html.component({
+  name: "ContextMeter",
+  props: Meter.props,
+  model: Schema.Struct({ open: Schema.Boolean }),
+  message: MeterMessage,
+  queries: { usage: { query: Usage, args: ($) => ({ session: $.props.session }) } },
+}).make({
+  init: () => ({ open: false }),
+  update: {
+    Opened: ($) => $.evolve({ open: true }),
+    Closed: ($) => $.evolve({ open: false }),
+  },
+  view: (h, { open }) => {
+    const now = Option.getOrNull(AsyncResult.value(h.queries.usage));
+    if (now === null || now.session !== h.props.session || now.usage === null) return h.span;
+    const words = wordsOf(now.usage);
+    return Tooltip.Tooltip(h, {
+      props: { open, side: "top", sideOffset: 6, closeOnClick: false, describesTrigger: true },
+      onEmit: {
+        RequestedOpen: () => MeterMessage.Opened(),
+        RequestedClose: () => MeterMessage.Closed(),
+      },
+      view: (tooltip) =>
+        h.span.class(styles.root).children(
+          tooltip
+            .trigger(h.button)
+            .class(styles.meter)
+            .attrs({
+              type: "button",
+              "aria-label": words.name,
+              "data-warning": words.warning ? "" : undefined,
+            })
+            .children(words.ring === null ? undefined : ring(h, words.ring), words.label),
+          tooltip
+            .positioner(h.div.class(styles.positioner))
+            .children(
+              tooltip
+                .popup(h.div.class(styles.popup))
+                .children(
+                  ...words.tip.map((line, at) =>
+                    h.p.class(styles.line, at > 0 && styles.note).children(line),
+                  ),
+                ),
+            ),
+        ),
+    });
+  },
+});

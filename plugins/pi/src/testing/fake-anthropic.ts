@@ -124,7 +124,10 @@ export const asksTitle = (body: unknown) => {
 // the script's indexes count only the requests of the session.
 export const fakeAnthropic = (
   script: Script,
-  options: { readonly titles?: (body: unknown) => Reply } = {},
+  options: {
+    readonly titles?: (body: unknown) => Reply;
+    readonly usage?: (body: unknown) => Usage | undefined;
+  } = {},
 ) => {
   const requests: Array<Seen> = [];
   const titleRequests: Array<Seen> = [];
@@ -146,7 +149,7 @@ export const fakeAnthropic = (
         { status: reply.status },
       );
     if (reply !== undefined)
-      return new Response(anthropicEvents(reply), {
+      return new Response(anthropicEvents(reply, titled ? undefined : options.usage?.(body)), {
         headers: { "content-type": "text/event-stream" },
       });
     const { signal } = request;

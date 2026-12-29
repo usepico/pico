@@ -399,6 +399,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const link = replyShowing(window).getByRole("link", { name: "app", exact: true });
         yield* promise(() => link.waitFor({ timeout: 10_000 }));
         yield* promise(async () => {
+          await link.scrollIntoViewIfNeeded();
           let last = "";
           for (let still = 0; still < 3;) {
             const box = await link.boundingBox();
@@ -414,7 +415,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           }));
           if (box === null) throw new Error("the link has no box");
           if (box.x + box.width > view.width || box.y + box.height > view.height)
-            throw new Error(`the link lies outside the ${view.width}x${view.height} window`);
+            throw new Error(
+              `the link at ${JSON.stringify(box)} lies outside the ${view.width}x${view.height} window`,
+            );
           const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
           await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
           await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });

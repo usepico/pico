@@ -2648,3 +2648,10 @@ file = "plugins/loop/src/index.ts"
 find = "            { kind: \"tool\", action: LoopApi.actions.tools.name },\n"
 replace = ""
 catcher = { test = "plugins/stats/src/records.test.ts", title = "holds a row for each tool call, with null for what its entry lacks and none of its text" }
+
+[[mutant]]
+id = "loop: the read of requests has another name"
+file = "plugins/loop/src/api.ts"
+find = "requests: readRequests,"
+replace = "requestRecords: readRequests,"
+catcher = { test = "plugins/loop/src/stats.test.ts", title = "reads on past a page of entries that make no record, pages by the id of the last record, and answers [] after the last" }

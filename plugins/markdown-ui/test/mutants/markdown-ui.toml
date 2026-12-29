@@ -89,7 +89,7 @@ id = 'markdown-ui: the parse cache drops the newest text when it alone is over t
 file = 'plugins/markdown-ui/src/memo.ts'
 find = 'known.size <= 1 || '
 replace = ''
-catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'keeps the newest text however long, and drops an older one once the texts kept pass 2 million characters' }
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'keeps the newest text when it alone is over 2 million characters, until another text comes' }
 
 [[mutant]]
 id = 'markdown-ui: a dropped text still counts toward the size limit'

@@ -251,6 +251,14 @@ describe("parsed", () => {
     expect(parsed(long("first"))).not.toBe(first);
   });
 
+  it("keeps the newest text when it alone is over 2 million characters, until another text comes", () => {
+    const huge = (mark: string) => `${mark}\n\n${"word ".repeat(450_000)}`;
+    const first = parsed(huge("first"));
+    expect(parsed(huge("first"))).toBe(first);
+    parsed(huge("second"));
+    expect(parsed(huge("first"))).not.toBe(first);
+  });
+
   it("counts a text once toward the 2 million characters however often it is read", () => {
     const long = (mark: string) => `${mark}\n\n${"word ".repeat(120_000)}`;
     const first = parsed(long("first"));

@@ -1,5 +1,6 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import { finished, tempDir, writeFile } from "./runtime-process.ts";
 import { type Built, builtFrom } from "./rust-binaries.ts";
 
@@ -49,14 +50,15 @@ const installed = (root: string, binaries: Built, daemon: Daemon = "plain", buil
       );
       Bun.spawnSync(["chmod", "+x", `${release}/pico-runtime`]);
       // A release holds every plugin but pico/daemon, so a pico.toml table of one is a plugin that is installed.
-      for (const name of readdirSync(`${repo}/plugins`)) {
-        if (!existsSync(`${repo}/plugins/${name}/package.json`)) continue;
-        mkdirSync(`${release}/plugins/${name}`, { recursive: true });
-        copyFileSync(
-          `${repo}/plugins/${name}/package.json`,
-          `${release}/plugins/${name}/package.json`,
-        );
-      }
+      yield* Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        for (const name of yield* fs.readDirectory(`${repo}/plugins`)) {
+          const manifest = `${repo}/plugins/${name}/package.json`;
+          if (!(yield* fs.exists(manifest))) continue;
+          yield* fs.makeDirectory(`${release}/plugins/${name}`, { recursive: true });
+          yield* fs.copyFile(manifest, `${release}/plugins/${name}/package.json`);
+        }
+      }).pipe(Effect.provide(BunFileSystem.layer));
     } else {
       const copy = Bun.spawnSync(["cp", "-R", built, release]);
       if (copy.exitCode !== 0) throw new Error(`copy failed: ${copy.stderr.toString()}`);

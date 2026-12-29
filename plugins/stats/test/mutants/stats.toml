@@ -260,6 +260,13 @@ replace = "Effect.ignore,"
 catcher = { test = "plugins/stats/src/completeness.test.ts", title = "stores a delete without a report after a read of the deleted sessions failed, which starts the listener again a second later" }
 
 [[mutant]]
+id = "stats: a refused write of a deletion stops the listener for good"
+file = "plugins/stats/src/index.ts"
+find = "yield* store.deletions(deleted, clean);"
+replace = "yield* Effect.orDie(store.deletions(deleted, clean));"
+catcher = { test = "plugins/stats/src/completeness.test.ts", title = "stores a delete without a report after the database refused its write, which starts the listener again a second later" }
+
+[[mutant]]
 id = "stats: a request may hold usage and an error"
 file = "plugins/stats/src/api.ts"
 find = "Schema.Struct({ ...requestFields, usage: Usage, error: Schema.Null }),"

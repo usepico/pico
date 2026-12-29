@@ -1,11 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-import { Actions } from "@usepico/kernel-api";
+import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
+import { tools } from "@usepico/tools";
+import { ToolsApi } from "@usepico/tools/api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import { LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
-import { answer } from "@usepico/models/testing";
+import { answer, calls } from "@usepico/models/testing";
 import { InputId } from "@usepico/loop/api";
 import {
   archived,
@@ -34,17 +37,56 @@ import {
 
 const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 
+const NoteApi = Plugin.api("acme/note", {
+  actions: {
+    add: Action.define({
+      description: "Add a note with this text.",
+      input: Schema.Struct({ text: Schema.String }),
+      output: Schema.Struct({ id: Schema.Int, echo: Schema.String }),
+    }),
+  },
+});
+
+const notes = Plugin.define(NoteApi, {
+  setup: () =>
+    Effect.gen(function* () {
+      yield* Hooks.on(
+        ToolsApi.hooks.register,
+        (registered) =>
+          Effect.succeed([
+            ...registered,
+            {
+              group: "note",
+              description: "Keeps notes.",
+              tools: [
+                { tool: "note_add", action: NoteApi.actions.add.name, mode: "eager" as const },
+              ],
+            },
+          ]),
+        { stage: "extend" },
+      );
+      return { add: { run: ({ text }) => Effect.succeed({ id: 1, echo: `SECRET-OUT-${text}` }) } };
+    }),
+});
+
 const dataOf = (entry: { readonly data: unknown }) => entry.data as Record<string, unknown>;
 
 describe("the records of a chat", () => {
   it.effect(
-    "holds one session, input, run and two request rows for a run whose first request fails and whose second replies, equal to the transcript's entries",
+    "holds one session, input, run, three request rows and one tool row for a run whose first request fails, whose second calls a tool and whose third replies, equal to the transcript's entries, and none of the text of the tool",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const models = yield* scriptedModels;
         const entries = yield* boot(
-          { dir, models },
+          {
+            dir,
+            models,
+            sources: [
+              ["tools", tools],
+              ["acme-note", notes],
+            ],
+          },
           Effect.gen(function* () {
             yield* create();
             yield* Actions.call(LoopApi.actions.send, {
@@ -55,6 +97,10 @@ describe("the records of a chat", () => {
             yield* answer(models, transient);
             yield* untilSleeping(1000);
             yield* TestClock.adjust(1000);
+            yield* answer(models, {
+              ...calls("note_add", { text: "SECRET-IN" }),
+              usage: used(5, 1, 0, 0),
+            });
             yield* answer(models, replyUsing(used(10, 2, 3, 4)));
             yield* until(S1, runEnds(1));
             yield* report({});
@@ -65,7 +111,11 @@ describe("the records of a chat", () => {
         const [input] = of("input");
         const [runStart] = of("run-start");
         const [runEnd] = of("run-end");
-        const [failed, replied] = of("model-result");
+        const [failed, called, replied] = of("model-result");
+        const [toolResult] = of("tool-result");
+        expect(of("input")).toHaveLength(1);
+        expect(of("model-result")).toHaveLength(3);
+        expect(of("tool-result")).toHaveLength(1);
         expect(rowsOf(dir, "SELECT id, cwd, parent, parent_known FROM sessions")).toStrictEqual([
           { id: S1, cwd: "/work/one", parent: null, parent_known: 0 },
         ]);
@@ -109,6 +159,19 @@ describe("the records of a chat", () => {
             cache_write: null,
           },
           {
+            id: String(called?.seq),
+            session: S1,
+            started_at: dataOf(called ?? { data: {} }).startedAt,
+            at: called?.at,
+            purpose: "chat",
+            model: fable.model,
+            error: null,
+            input: 5,
+            output: 1,
+            cache_read: 0,
+            cache_write: 0,
+          },
+          {
             id: String(replied?.seq),
             session: S1,
             started_at: dataOf(replied ?? { data: {} }).startedAt,
@@ -122,7 +185,25 @@ describe("the records of a chat", () => {
             cache_write: 4,
           },
         ]);
-        expect(jsonOf(rowsOf(dir, "SELECT * FROM requests"))).not.toContain("429");
+        expect(
+          rowsOf(dir, "SELECT id, session, started_at, at, action, failed FROM tools"),
+        ).toStrictEqual([
+          {
+            id: String(toolResult?.seq),
+            session: S1,
+            started_at: dataOf(toolResult ?? { data: {} }).startedAt,
+            at: toolResult?.at,
+            action: "acme/note/add",
+            failed: 0,
+          },
+        ]);
+        const everything = jsonOf(
+          ["sessions", "inputs", "runs", "requests", "tools"].flatMap((table) =>
+            rowsOf(dir, `SELECT * FROM ${table}`),
+          ),
+        );
+        for (const secret of ["429", "SECRET-IN", "SECRET-OUT", "SECRET-PROMPT"])
+          expect(everything).not.toContain(secret);
       }).pipe(Effect.scoped),
   );
 

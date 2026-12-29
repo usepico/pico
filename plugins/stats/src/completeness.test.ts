@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -407,6 +408,33 @@ describe("complete since", () => {
           }),
         );
         expect(since(dir)).toStrictEqual(allNull);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "stores a delete without a report after the database refused its write, which starts the listener again a second later",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        yield* boot(
+          { dir, models },
+          Effect.gen(function* () {
+            yield* chat(models);
+            const db = new Database(`${dir}/stats/stats.db`);
+            db.run(
+              "CREATE TRIGGER refuse BEFORE INSERT ON deletions BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+            );
+            yield* deleteAt(D);
+            for (let tries = 0; tries < 2_000; tries += 1)
+              yield* Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)));
+            expect(rowsOf(dir, "SELECT session FROM deletions")).toStrictEqual([]);
+            db.run("DROP TRIGGER refuse");
+            db.close();
+            yield* TestClock.adjust("1 second");
+            yield* eventually(dir, "SELECT session FROM deletions", 1);
+          }),
+        );
       }).pipe(Effect.scoped),
   );
 });

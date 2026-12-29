@@ -114,7 +114,7 @@ export const stats = Plugin.define(StatsApi, {
             dirty ? [] : [[session, pairs] as const],
           ),
         );
-        yield* Effect.orDie(store.deletions(deleted, clean));
+        yield* store.deletions(deleted, clean);
         for (const { id } of deleted) watches.delete(id);
       });
 
@@ -145,7 +145,7 @@ export const stats = Plugin.define(StatsApi, {
               if (failed !== undefined) unread.push(failed);
             }
             yield* syncSessions;
-            yield* syncDeletions;
+            yield* Effect.orDie(syncDeletions);
             return { unread, pairs };
           }),
         )

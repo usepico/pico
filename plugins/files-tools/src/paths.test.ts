@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { placeOf, resolve, shown } from "./paths.ts";
+import { placeOf, resolve, shown } from "@usepico/files-tools/paths";
 
 describe("the paths of the files tools", () => {
   it.effect(

@@ -3,7 +3,6 @@ use std::{
     ops::ControlFlow::{self, Break, Continue},
     path::PathBuf,
     sync::mpsc::{self, Receiver, Sender},
-    thread,
     time::{Duration, Instant},
 };
 
@@ -219,7 +218,7 @@ impl Launcher {
         }
         let home = Home::new(self.home.root().to_owned());
         let notes = self.output.notes();
-        thread::spawn(move || {
+        crate::signals::spawn(move || {
             for error in versions::finish_removals(&home) {
                 notes.note(format!("pico-launcher: {error}"));
             }

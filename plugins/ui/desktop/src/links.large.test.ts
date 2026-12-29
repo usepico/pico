@@ -398,6 +398,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         const link = replyShowing(window).getByRole("link", { name: "app", exact: true });
         yield* promise(() => link.waitFor({ timeout: 10_000 }));
+        yield* Effect.sleep("1 second");
         yield* promise(async () => {
           const box = await link.boundingBox();
           if (box === null) throw new Error("the link has no box");

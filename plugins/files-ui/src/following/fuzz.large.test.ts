@@ -59,6 +59,8 @@ const listedOnDisk = async (folder: string) => {
   return entries.toSorted((a, b) => a[0].localeCompare(b[0]));
 };
 
+const show = (value: unknown) => JSON.stringify(value);
+
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value ?? null)) as unknown;
 
 interface Open {
@@ -86,9 +88,6 @@ const run = (seed: number, steps: number) =>
         await symlink(at("a"), at("link"));
       });
       const log: Array<string> = [];
-      const realPush = log.push.bind(log);
-      log.push = (...texts: Array<string>) =>
-        realPush(...texts.map((text) => `${Date.now() % 100000} ${text}`));
       const streams: Array<Open> = [];
       const quiet = <A>(work: Promise<A>) => work.catch(() => undefined);
 
@@ -262,7 +261,7 @@ const run = (seed: number, steps: number) =>
           const want = yield* expected(stream);
           const got = shown(stream);
           if (!isDeepStrictEqual(plain(got), plain(want)))
-            return `${stream.kind} ${stream.path}\n  last item ${JSON.stringify(got)}\n  disk      ${JSON.stringify(want)}`;
+            return `${stream.kind} ${stream.path}\n  last item ${show(got)}\n  disk      ${show(want)}`;
         }
         return undefined;
       });

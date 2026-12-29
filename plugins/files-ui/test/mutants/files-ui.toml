@@ -661,14 +661,14 @@ catcher = { test = 'plugins/files-ui/src/replaced.large.test.ts', harness = 'vit
 [[mutant]]
 id = 'files-ui: a folder marked as replaced is not opened again'
 file = 'plugins/files-ui/src/following/targets.ts'
-find = 'if (reopenStale()) opened = true;'
+find = 'reopenStale();'
 replace = ''
 catcher = { test = 'plugins/files-ui/src/replaced.large.test.ts', harness = 'vitest-large', title = "follows a folder removed and made again within one batch, on a disk that may give the new folder the old inode number" }
 
 [[mutant]]
 id = 'files-ui: a watcher is opened after its stream has ended'
 file = 'plugins/files-ui/src/following/targets.ts'
-find = 'if (this.#closed) return { every, opened };'
+find = 'if (this.#closed) return every;'
 replace = ''
 catcher = { test = 'plugins/files-ui/src/following/follow.large.test.ts', harness = 'vitest-large', title = "opens no watcher once its stream has ended, even when it ended during the first look" }
 

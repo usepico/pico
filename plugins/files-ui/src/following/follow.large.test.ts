@@ -211,6 +211,7 @@ it.live(
         yield* Effect.promise(() => mkdir(`${dir}/t`));
         seen.deafMs = 40;
         seen.beforeWatch = () => {
+          // @effect-diagnostics-next-line globalTimers:off -- the change must come from outside the stream under test
           setTimeout(() => writeFileSync(`${dir}/t/f`, "x"), 20);
         };
         const file = yield* watched(`${dir}/t/f`);
@@ -235,6 +236,7 @@ it.live(
         yield* Effect.sleep("300 millis");
         seen.deafMs = 40;
         seen.beforeWatch = () => {
+          // @effect-diagnostics-next-line globalTimers:off -- the change must come from outside the stream under test
           setTimeout(() => appendFileSync(`${dir}/t/f`, "yy"), 20);
         };
         yield* watched(`${dir}/u/g`);

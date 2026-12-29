@@ -21,6 +21,7 @@ let looking: ReturnType<typeof setTimeout> | undefined;
 // macOS drops what happens in the first moments after any watcher in the process opens or closes, in the watchers already open too, so every listener reads again once those moments have passed.
 const lookAgain = () => {
   if (looking !== undefined) return;
+  // @effect-diagnostics-next-line globalTimers:off -- a registry shared by the daemon, outside any stream
   looking = setTimeout(() => {
     looking = undefined;
     for (const current of held.values())

@@ -102,6 +102,7 @@ export const recording = Effect.acquireRelease(
       if (seen.failing || once)
         throw Object.assign(new Error("ENOSPC: no watches left"), { code: "ENOSPC" });
       seen.opened.push(String(args[0]));
+      // @effect-diagnostics-next-line globalDate:off -- the double stands in for a system call, outside any Effect
       seen.lastOpen = Date.now();
       const [path, options, listener] = args as unknown as [
         string,
@@ -112,6 +113,7 @@ export const recording = Effect.acquireRelease(
         path,
         options,
         (...rest: Array<unknown>) => {
+          // @effect-diagnostics-next-line globalDate:off -- the double stands in for a system call, outside any Effect
           if (Date.now() >= seen.lastOpen + seen.deafMs) listener(...rest);
         },
       );

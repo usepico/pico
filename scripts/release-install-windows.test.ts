@@ -220,8 +220,8 @@ describe("install.ps1", { timeout: 60_000 }, () => {
        $before = @(Get-Variable | ForEach-Object Name) + @(Get-ChildItem Function: | ForEach-Object Name) + @(Get-ChildItem Env: | ForEach-Object Name)
        $tls = [Net.ServicePointManager]::SecurityProtocol
        $where = (Get-Location).Path
-       $failed = $false
-       try { iex ([IO.File]::ReadAllText('${join(pkg.out, "install.ps1")}')) } catch { $failed = $true }
+       $failed = ''
+       try { iex ([IO.File]::ReadAllText('${join(pkg.out, "install.ps1")}')) } catch { $failed = $_.Exception.Message }
        $after = @(Get-Variable | ForEach-Object Name) + @(Get-ChildItem Function: | ForEach-Object Name) + @(Get-ChildItem Env: | ForEach-Object Name)
        [pscustomobject]@{
          failed = $failed
@@ -236,7 +236,7 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     expect(run.code).toBe(0);
     expect(run.stdout).toContain("session still open");
     expect(JSON.parse(run.stdout.split("\n").find((line) => line.startsWith("{")) ?? "")).toEqual({
-      failed: true,
+      failed: `pico install: could not download file://${pkg.out}/missing/pico-2026.1229.0-windows-x64.tar.gz`,
       added: [],
       exit: 7,
       tls: true,

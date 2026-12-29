@@ -2,7 +2,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
-import { matchItems } from "@usepico/palette-ui/api";
+import { ActionName } from "@usepico/kernel-api";
+import { matchItems, PaletteUi } from "@usepico/palette-ui/api";
 import * as TestClock from "effect/testing/TestClock";
 import { UiPlugin } from "@usepico/ui/client";
 import {
@@ -64,6 +65,9 @@ describe("the search box", () => {
       yield* run("pico/palette-ui/open");
       yield* settle;
       expect(element.querySelector("dialog")?.hasAttribute("open")).toBe(true);
+      expect([...element.querySelectorAll("kbd")].map((hint) => hint.textContent)).toStrictEqual([
+        "key of acme/a/go",
+      ]);
       expect(shownIn(element)).toStrictEqual([
         {
           group: "Notes",
@@ -75,10 +79,7 @@ describe("the search box", () => {
         },
         {
           group: "Commands",
-          rows: [
-            { text: "Keyboard shortcuts", selected: false },
-            { text: "Go", selected: false },
-          ],
+          rows: [{ text: "Go", selected: false }],
           lines: [],
         },
         { group: "Pages", rows: [{ text: "Settings", selected: false }], lines: [] },
@@ -302,7 +303,7 @@ describe("the search box", () => {
       yield* settle;
       key(element, "Enter");
       yield* settle;
-      expect(element.querySelector("p[role=status]")?.textContent).toBe(
+      expect(element.querySelector("[role=alert]")?.textContent).toBe(
         "Open an automation to start it.",
       );
     }),
@@ -385,6 +386,31 @@ describe("a source that does not work", () => {
         ["Notes", []],
         ["Never", ["Loading…"]],
         ["Commands", []],
+      ]);
+    }),
+  );
+});
+
+describe("a group no plugin provides", () => {
+  it.effect("shows nothing and is reported once as a warning", () =>
+    Effect.gen(function* () {
+      const warnings: Array<string> = [];
+      const ghost = UiPlugin.define(UiPlugin.api("acme/ghost", {}), {
+        hooks: [
+          PaletteUi.hooks.sources.on("extend", (all) => [
+            { type: ActionName.make("acme/ghost/things"), title: "Things" },
+            ...all,
+          ]),
+        ],
+      });
+      const { element, run } = yield* show({ plugins: [ghost] }).pipe(
+        Effect.provide(warningsInto(warnings)),
+      );
+      yield* run("pico/palette-ui/open");
+      yield* settle;
+      expect(shownIn(element).map(({ group }) => group)).toStrictEqual(["Commands"]);
+      expect(warnings).toStrictEqual([
+        "acme/ghost/things is listed as a search group, but no plugin provides it",
       ]);
     }),
   );

@@ -34,7 +34,7 @@ const find = (text: string, word: string) => {
 
 export type Mark = readonly [start: number, end: number];
 
-const merged = (marks: ReadonlyArray<Mark>): ReadonlyArray<Mark> => {
+export const merged = (marks: ReadonlyArray<Mark>): ReadonlyArray<Mark> => {
   const out: Array<[number, number]> = [];
   for (const [start, end] of marks.toSorted((a, b) => a[0] - b[0])) {
     const last = out.at(-1);

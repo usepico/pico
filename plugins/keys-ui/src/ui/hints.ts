@@ -10,7 +10,7 @@ import { keysOf } from "../view.ts";
 import styles from "./keys.module.css";
 import { knownKeys } from "./known.ts";
 
-export class Hints extends Query.StreamService<Hints>()("pico/keys-ui/Hints", {
+class Hints extends Query.StreamService<Hints>()("pico/keys-ui/Hints", {
   success: Schema.Array(Schema.Struct({ command: Schema.String, key: Schema.String })),
 }) {}
 

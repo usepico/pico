@@ -8,7 +8,7 @@ const loaded = Stream.unwrap(Effect.map(UiPlugin.Loaded, ({ changes }) => change
 
 // A command shows by its label, so those of one plugin with one label, such as the nine of Go to tab, have
 // nothing to tell them apart and are all left out.
-export const listable = (commands: ReadonlyArray<UiPlugin.Ready>) => {
+const listable = (commands: ReadonlyArray<UiPlugin.Ready>) => {
   const sameLabel = (a: UiPlugin.Ready, b: UiPlugin.Ready) =>
     a.plugin === b.plugin && a.label === b.label;
   return commands.filter(

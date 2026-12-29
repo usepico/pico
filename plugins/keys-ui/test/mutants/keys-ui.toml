@@ -212,9 +212,8 @@ catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "is none for a ch
 [[mutant]]
 id = "keys-ui: a key runs a command while a modal dialog is open"
 file = 'plugins/keys-ui/src/view.ts'
-find = '''  if (modalOpen()) return undefined;
-'''
-replace = ''
+find = 'return modal === null || modal.getAttribute("data-command") === command ? command : undefined;'
+replace = 'return command;'
 catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "is none for a character typed with AltGr, a composed one, or any key while a modal dialog is open" }
 
 [[mutant]]
@@ -284,9 +283,9 @@ catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "lists the keys by
 
 [[mutant]]
 id = "keys-ui: the line stays for thirty seconds"
-file = 'plugins/keys-ui/src/ui/bar.ts'
-find = 'const noticeFor = "3 seconds";'
-replace = 'const noticeFor = "30 seconds";'
+file = 'plugins/keys-ui/src/ui/notice.ts'
+find = 'export const noticeFor = "3 seconds";'
+replace = 'export const noticeFor = "30 seconds";'
 catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "tells the person why a command could not act, in a status line that goes after three seconds" }
 
 [[mutant]]
@@ -321,14 +320,14 @@ catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "lists the keys by
 
 [[mutant]]
 id = "keys-ui: the chosen sidebar is not read"
-file = 'plugins/keys-ui/src/ui/bar.ts'
+file = 'plugins/keys-ui/src/ui/known.ts'
 find = 'chosen: tabs.sidebar?.feature ?? null,'
 replace = 'chosen: null,'
 catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "lists the keys by the sidebar they hold in, the chosen sidebar marked, and leaves out a key whose command is not loaded" }
 
 [[mutant]]
 id = "keys-ui: the loaded commands are not read"
-file = 'plugins/keys-ui/src/ui/bar.ts'
+file = 'plugins/keys-ui/src/ui/known.ts'
 find = 'labels: new Map(commands.map(({ id, label }) => [id, label] as const)),'
 replace = 'labels: new Map(),'
 catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "runs the command of a bound key once, however long the key is held, and takes every press of it" }
@@ -342,7 +341,7 @@ catcher = { test = 'plugins/keys-ui/src/requires.test.ts', title = "is on beside
 
 [[mutant]]
 id = "keys-ui: the hook starts without the bindings of pico/keys-ui"
-file = 'plugins/keys-ui/src/ui/bar.ts'
+file = 'plugins/keys-ui/src/ui/known.ts'
 find = 'resolve(Stream.succeed(baseBindings))'
 replace = 'resolve(Stream.succeed([]))'
 catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "opens the list when the show command runs, as Mod+/ does" }

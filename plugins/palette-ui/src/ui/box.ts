@@ -1,123 +1,22 @@
-import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as Command from "effect/ui/Command";
 import * as Component from "effect/ui/Component";
 import * as Subscription from "effect/ui/Subscription";
-import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as Autocomplete from "effect/ui/kit/Autocomplete";
 import { KeyHint, KeysNotice } from "@usepico/keys-ui/api";
-import { Layout, UiPlugin, Where } from "@usepico/ui/client";
-import {
-  baseSources,
-  commandsType,
-  type Item,
-  openId,
-  PaletteBox,
-  PaletteUi,
-  Source,
-} from "../api.ts";
+import { Layout } from "@usepico/ui/client";
+import { commandsType, openId, PaletteBox, Source } from "../api.ts";
+import { Holding } from "./holding.ts";
+import { listing } from "./listing.ts";
+import { Answered, Message } from "./message.ts";
 import { opens } from "./open.ts";
-import { type Answer, heldKey, missing, Row, searching } from "./search.ts";
+import { Run, runs } from "./run.ts";
+import { type Answer, type Row, searching } from "./search.ts";
 import styles from "./palette.module.css";
 
 const waitFor = "200 millis";
-
-const Opened = Schema.Struct({
-  feature: Schema.String,
-  props: Schema.Unknown,
-  where: Where,
-  from: Schema.optionalKey(Schema.Struct({ feature: Schema.String, props: Schema.Unknown })),
-});
-
-const Answered = Schema.Union([
-  Schema.Struct({ _tag: Schema.Literal("Rows"), rows: Schema.Array(Row) }),
-  Schema.Struct({ _tag: Schema.Literal("Failed"), text: Schema.String }),
-]);
-
-const Message = UiSchema.TaggedEnum({
-  Synced: { sources: Schema.Array(Source) },
-  Opened: {},
-  Cancelled: {},
-  Closed: {},
-  Typed: { query: Schema.String },
-  Answered: { query: Schema.String, type: Schema.String, answer: Answered },
-  Waited: { query: Schema.String },
-  Picked: { type: Schema.String, id: Schema.String },
-  Ran: { opened: Schema.NullOr(Opened), problem: Schema.NullOr(Schema.String) },
-});
-
-class Holding extends Context.Service<
-  Holding,
-  Map<string, { readonly label: string; readonly item: Item }>
->()("pico/palette-ui/Holding") {}
-
-class Run extends Command.Service<Run>()("pico/palette-ui/Run", {
-  args: { query: Schema.String, type: Schema.String, id: Schema.String },
-  success: Message,
-}) {}
-
-const runs = Layer.mergeAll(
-  Run.toLayer(
-    Effect.gen(function* () {
-      const held = yield* Holding;
-      return ({ query, type, id }) => {
-        const found = held.get(heldKey(query, type, id));
-        if (found === undefined)
-          return Effect.succeed(Message.Ran({ opened: null, problem: null }));
-        return found.item.run.pipe(
-          Effect.match({
-            onSuccess: (opened) => Message.Ran({ opened, problem: null }),
-            onFailure: ({ message }) => Message.Ran({ opened: null, problem: message }),
-          }),
-          Effect.catchDefect((defect) =>
-            Effect.as(
-              Effect.logWarning(`could not run "${found.label}"`, defect),
-              Message.Ran({ opened: null, problem: `Could not run "${found.label}".` }),
-            ),
-          ),
-        );
-      };
-    }),
-  ),
-).pipe(Layer.provideMerge(Layer.sync(Holding, () => new Map())));
-
-const sources = Stream.unwrap(
-  Effect.gen(function* () {
-    const resolve = yield* PaletteUi.hooks.sources.runner;
-    const warned = new Set<string>();
-    return resolve(Stream.succeed(baseSources)).pipe(
-      Stream.mapEffect((listed) =>
-        Effect.gen(function* () {
-          const absent = yield* missing(listed);
-          for (const { type } of absent)
-            if (!warned.has(type)) {
-              warned.add(type);
-              yield* Effect.logWarning(
-                `${type} is listed as a search group, but no plugin provides it`,
-              );
-            }
-          const gone = new Set(absent.map(({ type }) => type));
-          return Message.Synced({ sources: listed.filter(({ type }) => !gone.has(type)) });
-        }),
-      ),
-    );
-  }),
-);
-
-type Model = {
-  readonly open: boolean;
-  readonly query: string;
-  readonly sources: ReadonlyArray<Source>;
-  readonly answers: Readonly<Record<string, Answer>>;
-  readonly waited: boolean;
-  readonly picked: { readonly type: string; readonly id: string; readonly query: string } | null;
-  readonly notice: string | null;
-  readonly notices: number;
-};
 
 const valueOf = (type: string, id: string) => `${type}\u0000${id}`;
 
@@ -201,7 +100,7 @@ export const BoxView = Html.component({
             : $.run(Layout.make(opened)),
     },
     subscriptions: ({ model }) => [
-      Subscription.make("sources", sources),
+      Subscription.make("sources", listing),
       Subscription.make("opens", opens.pipe(Stream.map(() => Message.Opened()))),
       model.open
         ? Subscription.make(

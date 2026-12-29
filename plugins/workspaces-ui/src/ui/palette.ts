@@ -21,7 +21,7 @@ const Uses = Schema.Array(
 );
 
 // Nothing stays open for a box that is closed: pico has no subscription of this query while no search runs.
-export class Used extends Query.StreamService<Used>()("pico/workspaces-ui/Used", {
+class Used extends Query.StreamService<Used>()("pico/workspaces-ui/Used", {
   success: Uses,
   idleTimeToLive: "0 seconds",
 }) {}
@@ -47,7 +47,7 @@ export const used = Used.toLayer(
 const valueOf = <A>(result: AsyncResult.AsyncResult<A, unknown>) =>
   Option.match(AsyncResult.value(result), { onNone: () => Stream.empty, onSome: Stream.succeed });
 
-export const sessions = PaletteSource(sessionsType).toLayer({
+const sessions = PaletteSource(sessionsType).toLayer({
   search: (query) =>
     Stream.unwrap(
       Effect.map(Tabs, (tabs) =>
@@ -85,7 +85,7 @@ export const sessions = PaletteSource(sessionsType).toLayer({
     ),
 });
 
-export const workspaces = PaletteSource(workspacesType).toLayer({
+const workspaces = PaletteSource(workspacesType).toLayer({
   search: (query) =>
     query.trim() === ""
       ? Stream.make([])

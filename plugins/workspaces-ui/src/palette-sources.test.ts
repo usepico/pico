@@ -1,0 +1,136 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
+import { sessionsType, workspacesType } from "./api.ts";
+import { SessionId } from "@usepico/transcript/api";
+import { daemonDouble, sessionId, sessionIn, titled, workspace } from "../test/tree.ts";
+
+const harbor = workspace(1, "harbor");
+const site = workspace(2, "website");
+
+const ids = (n: number) => Array.from({ length: n }, (_, at) => sessionId(at + 1));
+const letters = "123456789ABCDEFGHJKMNPQRS"
+  .split("")
+  .map((char) => SessionId.make(`01KDVDNA006WS0A7AS7VS1T4T${char}`));
+const at = <A>(list: ReadonlyArray<A>, n: number) => {
+  const found = list[n];
+  if (found === undefined) throw new Error(`no item ${n}`);
+  return found;
+};
+const row = (session: ReturnType<typeof sessionId>, end: number | null, running = false) => ({
+  session,
+  running,
+  needsUser: false,
+  end: end === null ? null : { seq: end, tag: "Done" as const },
+});
+
+describe("the Sessions source of the search box", () => {
+  it.effect(
+    "answers the five sessions used last, the newest first, and none that the Panel in use shows",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const { set } = double;
+        const all = ids(7);
+        yield* set.workspaces([harbor]);
+        yield* set.members(harbor.id, all);
+        yield* set.titles(all.map(titled));
+        yield* set.states([
+          row(at(all, 0), 90),
+          row(at(all, 1), 10),
+          row(at(all, 2), 50),
+          row(at(all, 3), 70),
+          row(at(all, 4), 20, true),
+          row(at(all, 5), null),
+          row(at(all, 6), 30),
+        ]);
+        yield* set.tabs([
+          { feature: "pico/conversation-ui/conversation", props: { session: all[0] } },
+        ]);
+        const answer = yield* double.searched(sessionsType, "");
+        expect(answer?.map(({ label }) => label)).toStrictEqual([
+          "Title 5",
+          "Title 4",
+          "Title 3",
+          "Title 7",
+          "Title 2",
+        ]);
+        expect(answer?.[0]?.detail).toBe("harbor");
+      }),
+  );
+
+  it.effect("finds sessions by the words typed, 20 at most, with the workspace beside each", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const { set } = double;
+      const all = letters;
+      yield* set.workspaces([harbor]);
+      yield* set.members(harbor.id, all);
+      yield* set.titles(
+        all.map((session) => ({
+          session,
+          title: `Fix flaky layout ${session.at(-2)}${session.at(-1)}`,
+        })),
+      );
+      yield* set.states([]);
+      const answer = yield* double.searched(sessionsType, "layout");
+      expect(answer?.length).toBe(20);
+      expect(answer?.every(({ detail }) => detail === "harbor")).toBe(true);
+      expect(answer?.[0]?.marks).toStrictEqual([[10, 16]]);
+      expect((yield* double.searched(sessionsType, "harbor"))?.length).toBe(20);
+    }),
+  );
+
+  it.effect(
+    "leaves out archived sessions and the children of other sessions, as the sidebar does",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const { set } = double;
+        const [a, b, c] = ids(3) as [
+          ReturnType<typeof sessionId>,
+          ReturnType<typeof sessionId>,
+          ReturnType<typeof sessionId>,
+        ];
+        yield* set.workspaces([harbor]);
+        yield* set.members(harbor.id, [a, b, c]);
+        yield* set.titles([a, b, c].map(titled));
+        yield* set.children([{ parent: a, child: c }]);
+        yield* set.states([{ ...row(b, 5), archived: true }, row(a, 1), row(c, 2)]);
+        const answer = yield* double.searched(sessionsType, "title");
+        expect(answer?.map(({ label }) => label)).toStrictEqual(["Title 1"]);
+      }),
+  );
+});
+
+describe("the Workspaces source of the search box", () => {
+  it.effect("answers nothing for an empty query, and finds a workspace by its name", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const { set } = double;
+      yield* set.workspaces([harbor, site]);
+      yield* Effect.forkScoped(Stream.runDrain(double.openers));
+      expect(yield* double.searched(workspacesType, "")).toStrictEqual([]);
+      const answer = yield* double.searched(workspacesType, "harb");
+      expect(
+        answer?.map(({ id, label, detail, marks }) => [id, label, detail, marks]),
+      ).toStrictEqual([[harbor.id, "harbor", "New session", [[0, 4]]]]);
+      expect((yield* double.searched(workspacesType, "new"))?.length).toBe(0);
+    }),
+  );
+
+  it.effect("starts a new session in the workspace chosen, in the Panel in use", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const { set, drafts } = double;
+      yield* set.workspaces([harbor, site]);
+      yield* Effect.forkScoped(Stream.runDrain(double.openers));
+      const [chosen] = (yield* double.searched(workspacesType, "web")) ?? [];
+      const opened = yield* chosen?.run ?? Effect.die("no row");
+      expect(opened?.where).toBe("tab");
+      const session = sessionIn(opened?.props);
+      expect((yield* drafts.of(session)).start?.workspace).toBe(site.id);
+    }),
+  );
+});

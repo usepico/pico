@@ -11,7 +11,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
 import * as Query from "effect/ui/Query";
-import keysUi from "@usepico/keys-ui/ui";
+import { KeyHint, KeysNotice } from "@usepico/keys-ui/api";
 import { ActionName } from "@usepico/kernel-api";
 import { PaletteBox, PaletteSource, PaletteUi, type SourceImpl } from "@usepico/palette-ui/api";
 import paletteUi from "@usepico/palette-ui/ui";
@@ -32,6 +32,28 @@ const Root = Html.component({
   view: (h) => PaletteBox.render(h, { key: "box", props: {}, fallback: () => h.p("Loading") }),
 });
 
+const FakeHint = Html.component({
+  name: "FakeHint",
+  props: KeyHint.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) => h.kbd.children(`key of ${h.props.command}`),
+});
+
+const FakeNotice = Html.component({
+  name: "FakeNotice",
+  props: KeysNotice.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) => h.p.attr("role", "alert").children(h.props.text ?? ""),
+});
+
 export const settle = Effect.repeat(Effect.andThen(Effect.yieldNow, TestClock.adjust("5 millis")), {
   times: 20,
 });
@@ -48,10 +70,14 @@ export interface Window2 {
   readonly tabs?: UiPlugin.Contributions["tabs"];
 }
 
-export const show = ({ plugins = [], commands = [], tabs = [] }: Window2 = {}) =>
+export const show = ({
+  plugins = [],
+  commands = [command("acme/a/go", "Go")],
+  tabs = [],
+}: Window2 = {}) =>
   Effect.gen(function* () {
     const opened: Array<unknown> = [];
-    const defined = [keysUi, paletteUi, ...plugins];
+    const defined = [paletteUi, ...plugins];
     const shown = yield* SubscriptionRef.make({ near: [], panel: [], others: [], sidebar: null });
     const ready: ReadonlyArray<UiPlugin.Ready> = [
       ...defined.flatMap(({ api, commands: own }) =>
@@ -86,10 +112,12 @@ export const show = ({ plugins = [], commands = [], tabs = [] }: Window2 = {}) =
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
     const context = (yield* Layer.build(
-      Layer.mergeAll(...(defined.map(({ features }) => features) as [Layer.Layer<never>])).pipe(
-        Layer.provide(base),
-      ),
-    )) as Context.Context<PaletteBox>;
+      Layer.mergeAll(
+        ...(defined.map(({ features }) => features) as [Layer.Layer<never>]),
+        KeyHint.toLayer(FakeHint),
+        KeysNotice.toLayer(FakeNotice),
+      ).pipe(Layer.provide(base)),
+    )) as Context.Context<PaletteBox | KeyHint | KeysNotice>;
     yield* BrowserHost.mountEffect(Root, {}, element as never, { head: false }).pipe(
       Effect.provideContext(context),
     );

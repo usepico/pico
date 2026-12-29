@@ -3,6 +3,7 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -12,6 +13,7 @@ import * as Query from "effect/ui/Query";
 import * as QueryPersistence from "effect/ui/QueryPersistence";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
+import { PaletteSource } from "@usepico/palette-ui/api";
 import { SessionId } from "@usepico/transcript/api";
 import {
   Daemon,
@@ -249,6 +251,9 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
       memoryTabs(SubscriptionRef.changes(shown)),
     );
     const context = yield* Layer.build(services);
+    const featureContext = yield* Layer.build(
+      workspacesUi.features.pipe(Layer.provide(Layer.succeedContext(context))),
+    );
     return {
       set: {
         workspaces: (list: ReadonlyArray<Workspace>) =>
@@ -331,6 +336,11 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
         context,
       ),
       layer: workspacesUi.features.pipe(Layer.provide(services)),
+      // What a source of the search box answers first to a query.
+      searched: (type: string, query: string) =>
+        Stream.runHead(
+          Option.getOrThrow(Context.getOption(featureContext, PaletteSource(type))).search(query),
+        ).pipe(Effect.map(Option.getOrUndefined)),
     };
   });
 

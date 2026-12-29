@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { UiPlugin } from "@usepico/ui/client";
 import { type Item, PaletteSource, type Source } from "../api.ts";
+import { merged } from "../match.ts";
 
 // What a row shows. The row's run stays in the box's hands, since a Model holds only data.
 export const Row = Schema.Struct({
@@ -16,13 +17,11 @@ export const Row = Schema.Struct({
 });
 export type Row = typeof Row.Type;
 
-export type Held = ReadonlyMap<string, { readonly label: string; readonly item: Item }>;
-
 export const heldKey = (query: string, type: string, id: string) =>
   `${query}\u0000${type}\u0000${id}`;
 
 // The plugin a source type belongs to: its name is the type without the last segment.
-export const pluginOf = (type: string) => type.slice(0, Math.max(0, type.lastIndexOf("/")));
+const pluginOf = (type: string) => type.slice(0, Math.max(0, type.lastIndexOf("/")));
 
 const isMark = (label: string) => (mark: readonly [number, number]) =>
   Number.isInteger(mark[0]) &&
@@ -33,7 +32,7 @@ const isMark = (label: string) => (mark: readonly [number, number]) =>
 
 // One answer of a source, checked at the boundary: why it cannot be shown, or its rows, with those whose
 // id an earlier row has left out.
-export const rowsOf = (
+const rowsOf = (
   items: ReadonlyArray<Item>,
 ):
   | { readonly problem: string }
@@ -59,7 +58,7 @@ export const rowsOf = (
     else {
       seen.add(id);
       rows.push({
-        row: { id, label, ...(detail === undefined ? {} : { detail }), marks: marks ?? [] },
+        row: { id, label, ...(detail === undefined ? {} : { detail }), marks: merged(marks ?? []) },
         item,
       });
     }
@@ -77,7 +76,7 @@ const warn = (plugin: string, message: string) =>
 // The answers of one source to a query, each replacing the one before: the rows of each list it sends, or
 // the line that says why it cannot. A source that throws, fails or sends a malformed item has a group that
 // says so and no other group is touched. Each row it shows is put in held.
-export const answers = (
+const answers = (
   source: Source,
   service: {
     readonly search: (query: string) => Stream.Stream<ReadonlyArray<Item>, UiPlugin.CommandFailed>;

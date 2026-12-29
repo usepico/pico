@@ -167,7 +167,12 @@ export const open = (
         sidebars: [],
         tabs: [],
       }),
-      list: SubscriptionRef.set(loaded, { handlers: [...allHandlers], commands: [], sidebars: [], tabs: [] }),
+      list: SubscriptionRef.set(loaded, {
+        handlers: [...allHandlers],
+        commands: [],
+        sidebars: [],
+        tabs: [],
+      }),
     };
   });
 

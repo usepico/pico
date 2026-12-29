@@ -177,27 +177,25 @@ const chat = UiPlugin.preset({
   }).pipe(Effect.provide(members)),
 });
 
-const searchable = Layer.mergeAll(draftRows, archivedIds, used).pipe(
+const searchable = const searchable = Layer.mergeAll(draftRows, used, archivedIds).pipe(
   Layer.provideMerge(Layer.provideMerge(lists, members)),
 );
 
 export default UiPlugin.define(WorkspacesUi, {
-  features: Layer.merge(
-    paletteSources.pipe(Layer.provide(searchable)),
-    SessionTree.toLayer(Tree).pipe(
-      Layer.provide([
-        Layer.provideMerge(
-          Layer.mergeAll(draftRows, commands, menuCommands),
-          Layer.provideMerge(lists, members),
-        ),
-        marks,
-        archivedIds,
-        discarded,
-        current,
-      ]),
-      Layer.merge(Layer.effectDiscard(Effect.forkScoped(discardLeft))),
-      Layer.merge(editWorkspace),
-    ),
+  features: SessionTree.toLayer(Tree).pipe(
+    Layer.provide([
+      Layer.provideMerge(
+        Layer.mergeAll(draftRows, commands, menuCommands),
+        Layer.provideMerge(lists, members),
+      ),
+      marks,
+      archivedIds,
+      discarded,
+      current,
+    ]),
+    Layer.merge(Layer.effectDiscard(Effect.forkScoped(discardLeft))),
+    Layer.merge(editWorkspace),
+    Layer.merge(paletteSources.pipe(Layer.provide(searchable))),
   ),
   openers,
   commands: [starting],

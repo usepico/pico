@@ -1649,42 +1649,42 @@ catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', ha
 
 [[mutant]]
 id = 'conversation-ui: a notice of one line has a button'
-file = 'plugins/conversation-ui/src/ui/notice-row.ts'
+file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
 find = '''if (rest === undefined)'''
 replace = '''if (false)'''
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows a notice of one line, or of a first line and blank lines only, with no button, and a notice from another plugin like one from pico" }
 
 [[mutant]]
 id = 'conversation-ui: a notice starts at its first blank line'
-file = 'plugins/conversation-ui/src/ui/notice-row.ts'
+file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
 find = '''const start = lines.findIndex((line) => line.trim() !== "");'''
 replace = '''const start = 0;'''
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "starts at the first line that is not blank" }
 
 [[mutant]]
 id = 'conversation-ui: an opened notice loses its trailing newlines'
-file = 'plugins/conversation-ui/src/ui/notice-row.ts'
+file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
 find = '''rest: rest.trim() === "" ? undefined : rest'''
 replace = '''rest: rest.trim() === "" ? undefined : rest.trimEnd()'''
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the first line, opens and closes the rest exactly as sent, and tells a screen reader which" }
 
 [[mutant]]
 id = 'conversation-ui: a notice with only blank lines after its first opens an empty box'
-file = 'plugins/conversation-ui/src/ui/notice-row.ts'
+file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
 find = '''rest.trim() === ""'''
 replace = '''rest === ""'''
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows a notice of one line, or of a first line and blank lines only, with no button, and a notice from another plugin like one from pico" }
 
 [[mutant]]
 id = 'conversation-ui: a notice does not tell its state to a screen reader'
-file = 'plugins/conversation-ui/src/ui/notice-row.ts'
+file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
 find = '''model.open ? "true" : "false"'''
 replace = '''"false"'''
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the first line, opens and closes the rest exactly as sent, and tells a screen reader which" }
 
 [[mutant]]
 id = 'conversation-ui: an opened notice changes its text'
-file = 'plugins/conversation-ui/src/ui/notice-row.ts'
+file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
 find = '''h.pre.class(shared.block, styles.body).children(rest)'''
 replace = '''h.pre.class(shared.block, styles.body).children(rest.replace("\n\n", "\n"))'''
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the first line, opens and closes the rest exactly as sent, and tells a screen reader which" }
@@ -1699,7 +1699,7 @@ catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "
 
 [[mutant]]
 id = 'conversation-ui: a first line of a notice that does not fit runs on without a cut'
-file = 'plugins/conversation-ui/src/ui/notice-row.module.css'
+file = 'plugins/conversation-ui/src/ui/notice/notice-row.module.css'
 find = 'text-overflow: ellipsis;'
 replace = 'text-overflow: clip;'
 catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', harness = 'vitest-large', title = "shows the notice of a job that failed as its first line, cut when it does not fit, and opens and closes the rest with the keyboard" }

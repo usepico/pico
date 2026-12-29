@@ -2,10 +2,10 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
-import { Row } from "../api.ts";
-import { icon } from "./icons.ts";
-import { textLine } from "./row-list.ts";
-import shared from "./row-views.module.css";
+import { Row } from "../../api.ts";
+import { icon } from "../icons.ts";
+import { textLine } from "../row-list.ts";
+import shared from "../row-views.module.css";
 import styles from "./notice-row.module.css";
 
 const NoticeData = Schema.Struct({ from: Schema.String, text: Schema.String });

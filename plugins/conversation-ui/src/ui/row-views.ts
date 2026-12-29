@@ -13,7 +13,7 @@ import { workedLabel } from "../duration.ts";
 import { textOf } from "../rows.ts";
 import { type IconName, icon } from "./icons.ts";
 import { modelSwitchView } from "./model-switch.ts";
-import { Notice } from "./notice-row.ts";
+import { Notice } from "./notice/notice-row.ts";
 import { rowsOf, textLine } from "./row-list.ts";
 import { argumentOf } from "./tool-argument.ts";
 import styles from "./row-views.module.css";

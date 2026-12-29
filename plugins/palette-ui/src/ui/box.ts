@@ -20,7 +20,6 @@ const waitFor = "200 millis";
 
 const valueOf = (type: string, id: string) => `${type}\u0000${id}`;
 
-// The label as text, with each marked range in a mark element.
 const pieces = <Msg>(h: Html.H<Msg>, { label, marks }: Row) => {
   const cuts = marks.flatMap(([start, end]) => [start, end]);
   const bounds = [0, ...cuts, label.length];

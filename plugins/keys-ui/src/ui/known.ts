@@ -4,7 +4,6 @@ import { Tabs, UiPlugin } from "@usepico/ui/client";
 import { baseBindings, KeysUi } from "../api.ts";
 import type { Known } from "../view.ts";
 
-// The bindings, the commands and the chosen sidebar as they are now, and after each change.
 export const knownKeys = Effect.gen(function* () {
   const loaded = yield* UiPlugin.Loaded;
   const { all } = yield* Tabs;

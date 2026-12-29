@@ -69,7 +69,6 @@ export const showLayout = (
 
     const currentSpace = () => spaces.find((space) => space.id === current);
 
-    // The Space that shows the tab of a reveal, the current one first, else the current one.
     const spaceShowing = (tab: Tab) => {
       const shows = (space: Space) =>
         panelsOf(space)?.some((panel) =>

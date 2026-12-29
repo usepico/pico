@@ -16,9 +16,6 @@ export interface SessionRow {
   readonly detail: string;
 }
 
-// The sessions of the groups the sidebar shows, drafts included, the last used first: one that runs or is
-// being sent, then by the seq of its newest run-end, and a session that never ran or without pico/loop by
-// when it was made, the newest first. ids are ULIDs, so they sort by time.
 export const sessionRows = (
   groups: ReadonlyArray<SessionGroup>,
   uses: ReadonlyArray<Use>,

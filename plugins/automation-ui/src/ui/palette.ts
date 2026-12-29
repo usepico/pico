@@ -8,8 +8,6 @@ import { AutomationPage, automationsType } from "../api.ts";
 import { Overviews } from "./data.ts";
 import { pluginOf, shortName } from "./names.ts";
 
-// The automations whose name has the words typed, none for an empty query, so that the box without one does
-// not ask pico for them.
 export const automationSource = PaletteSource(automationsType).toLayer({
   search: (query) =>
     query.trim() === ""

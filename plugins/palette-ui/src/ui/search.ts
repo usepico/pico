@@ -8,7 +8,6 @@ import { UiPlugin } from "@usepico/ui/client";
 import { type Item, PaletteSource, type Source } from "../api.ts";
 import { merged } from "../match.ts";
 
-// What a row shows. The row's run stays in the box's hands, since a Model holds only data.
 export const Row = Schema.Struct({
   id: Schema.String,
   label: Schema.String,
@@ -20,7 +19,6 @@ export type Row = typeof Row.Type;
 export const heldKey = (query: string, type: string, id: string) =>
   `${query}\u0000${type}\u0000${id}`;
 
-// The plugin a source type belongs to: its name is the type without the last segment.
 const pluginOf = (type: string) => type.slice(0, Math.max(0, type.lastIndexOf("/")));
 
 const isMark = (label: string) => (mark: readonly [number, number]) =>
@@ -30,8 +28,6 @@ const isMark = (label: string) => (mark: readonly [number, number]) =>
   mark[0] < mark[1] &&
   mark[1] <= label.length;
 
-// One answer of a source, checked at the boundary: why it cannot be shown, or its rows, with those whose
-// id an earlier row has left out.
 const rowsOf = (
   items: ReadonlyArray<Item>,
 ):
@@ -73,9 +69,6 @@ export type Answer =
 const warn = (plugin: string, message: string) =>
   Effect.logWarning(`${plugin}: ${message}`).pipe(Effect.annotateLogs({ plugin }));
 
-// The answers of one source to a query, each replacing the one before: the rows of each list it sends, or
-// the line that says why it cannot. A source that throws, fails or sends a malformed item has a group that
-// says so and no other group is touched. Each row it shows is put in held.
 const answers = (
   source: Source,
   service: {
@@ -144,8 +137,6 @@ const answers = (
     );
   });
 
-// Each source's answers to a query, as they come, tagged with the source's type. A listed type no plugin
-// provides has none.
 export const searching = (
   sources: ReadonlyArray<Source>,
   query: string,
@@ -171,7 +162,6 @@ export const searching = (
     }),
   );
 
-// The types of the listed sources that no plugin provides.
 export const missing = (sources: ReadonlyArray<Source>) =>
   Effect.map(Effect.context<never>(), (context) =>
     sources.filter(({ type }) => Option.isNone(Context.getOption(context, PaletteSource(type)))),

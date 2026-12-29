@@ -4,8 +4,6 @@ import { baseSources, PaletteUi } from "../api.ts";
 import { Message } from "./message.ts";
 import { missing } from "./search.ts";
 
-// The groups the hook lists, now and after each change, leaving out and warning once of each type no plugin
-// provides.
 export const listing = Stream.unwrap(
   Effect.gen(function* () {
     const resolve = yield* PaletteUi.hooks.sources.runner;

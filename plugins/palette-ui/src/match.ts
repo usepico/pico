@@ -1,5 +1,4 @@
-// The text of s as plain lowercase letters, and for each of its characters the index in s that it came from, so
-// that a match in the plain text marks the right characters of s.
+// Folds per character, not per string, so that an index in the plain text maps back to one in the label.
 const plain = (s: string) => {
   let text = "";
   const from: Array<number> = [];
@@ -22,7 +21,6 @@ const wordsOf = (query: string) =>
     .text.split(/\s+/u)
     .filter((word) => word !== "");
 
-// Where word occurs in text: its first occurrence at the start of a word, else its first occurrence.
 const find = (text: string, word: string) => {
   let first = -1;
   for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1)) {
@@ -44,10 +42,6 @@ export const merged = (marks: ReadonlyArray<Mark>): ReadonlyArray<Mark> => {
   return out;
 };
 
-// The items that have every word of the query in the label or the detail, ignoring case and accents, each
-// with the ranges of its label that the words match. Those whose label has every word at a word start come
-// first, then those whose label has every word, then the rest, each kept in the order it came in. An empty
-// query keeps every item, unmarked.
 export const matchItems = <
   T extends { readonly label: string; readonly detail?: string | undefined },
 >(

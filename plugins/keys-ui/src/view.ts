@@ -71,7 +71,6 @@ export const groupsOf = (known: Known, system: System): ReadonlyArray<Group> => 
   ].filter((group) => group.rows.length > 0);
 };
 
-// The key that runs a command now: the first binding of it that holds for the chosen sidebar.
 const keyOf = (known: Known, chosen: string | null, command: string, system: System) => {
   const bound = offered(known, system).find(
     ({ binding }) =>
@@ -80,7 +79,6 @@ const keyOf = (known: Known, chosen: string | null, command: string, system: Sys
   return bound === undefined ? undefined : shown(bound.chord, system);
 };
 
-// The key of each command that has one now.
 export const keysOf = (known: Known, chosen: string | null, system: System) =>
   [...new Set(offered(known, system).map(({ binding }) => binding.command))].flatMap((command) => {
     const key = keyOf(known, chosen, command, system);

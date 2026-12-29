@@ -6,8 +6,6 @@ import { commandsType, matchItems, openId, PaletteSource, pagesType } from "../a
 
 const loaded = Stream.unwrap(Effect.map(UiPlugin.Loaded, ({ changes }) => changes));
 
-// A command shows by its label, so those of one plugin with one label, such as the nine of Go to tab, have
-// nothing to tell them apart and are all left out.
 const listable = (commands: ReadonlyArray<UiPlugin.Ready>) => {
   const sameLabel = (a: UiPlugin.Ready, b: UiPlugin.Ready) =>
     a.plugin === b.plugin && a.label === b.label;

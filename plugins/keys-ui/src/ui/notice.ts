@@ -9,8 +9,6 @@ import styles from "./keys.module.css";
 
 export const noticeFor = "3 seconds";
 
-// The line that says why a command did not act. It stays in the page, empty, so that a screen reader
-// hears the next one.
 export const noticeLine = <Msg>(h: Html.H<Msg>, text: string | null) =>
   h.p
     .class(styles.toast, text === null && styles.hidden)
@@ -19,8 +17,6 @@ export const noticeLine = <Msg>(h: Html.H<Msg>, text: string | null) =>
 
 const Message = UiSchema.TaggedEnum({ Shown: {}, Hidden: {} });
 
-// For a plugin that runs commands itself: it passes each failure's line with how many there have been,
-// and the line shows for as long as one of the shortcuts' does.
 export const KeysNoticeView = Html.component({
   name: "KeysNotice",
   props: KeysNotice.props,

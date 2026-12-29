@@ -65,8 +65,6 @@ const sourceOf = <const T extends string>(type: T): PaletteSourceOf<T> => {
   });
 };
 
-// The service a source provides, found by its type. The plugin that owns the type provides it, in the
-// `features` of its UI plugin, and lists the type in `PaletteUi.hooks.sources`.
 export const PaletteSource = <const T extends string>(type: T): PaletteSourceOf<T> => {
   const known = sources.get(type);
   if (known !== undefined) return known as PaletteSourceOf<T>;

@@ -10,7 +10,6 @@ export { type Mark, matchItems } from "./match.ts";
 
 export const PaletteUiApi = Plugin.api("pico/palette-ui", {});
 
-// A source's type is named like an action, <scope>/<plugin>/<name>, and belongs to that plugin.
 export const Source = Schema.Struct({ type: ActionName, title: Schema.String });
 export type Source = typeof Source.Type;
 

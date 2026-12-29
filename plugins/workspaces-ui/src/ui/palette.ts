@@ -20,14 +20,11 @@ const Uses = Schema.Array(
   Schema.Struct({ session: SessionId, running: Schema.Boolean, end: Schema.NullOr(Schema.Int) }),
 );
 
-// Nothing stays open for a box that is closed: pico has no subscription of this query while no search runs.
 class Used extends Query.StreamService<Used>()("pico/workspaces-ui/Used", {
   success: Uses,
   idleTimeToLive: "0 seconds",
 }) {}
 
-// Which sessions ran last. Without pico/loop, or while pico is away, no session has a use, and the newest made
-// come first.
 export const used = Used.toLayer(
   Daemon.useSync((daemon) => () => {
     const uses = daemon

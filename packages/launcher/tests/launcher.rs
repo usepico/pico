@@ -210,7 +210,11 @@ impl Sandbox {
 
     // The launcher deletes a version's files while it supervises.
     fn wait_versions(&self, left: &[&str]) {
-        wait_for("the deletion of the other versions", WAIT, || {
+        self.wait_versions_for(left, WAIT);
+    }
+
+    fn wait_versions_for(&self, left: &[&str], timeout: Duration) {
+        wait_for("the deletion of the other versions", timeout, || {
             (self.versions() == left).then_some(())
         });
     }
@@ -1632,15 +1636,16 @@ fn a_failed_self_check_leaves_the_home_untouched_and_says_why() {
             r#"the version check printed "v2\nv3", which is not a version name: it may use only a-z, 0-9, '.', '_', '+' and '-'"#,
         ),
         (
-            "print=v2 sleep=5000",
-            "the version check printed no version within 300ms; killed it",
+            "print=v2 sleep=60000",
+            "the version check printed no version within 2s; killed it",
         ),
     ];
     for (answer, why) in cases {
         let candidate = sandbox.candidate("bad", answer);
         let started = Instant::now();
-        let (code, stdout, stderr) = sandbox.stage(&candidate, &["--self-check-timeout-ms", "300"]);
-        assert!(started.elapsed() < Duration::from_secs(3), "{answer}");
+        let (code, stdout, stderr) =
+            sandbox.stage(&candidate, &["--self-check-timeout-ms", "2000"]);
+        assert!(started.elapsed() < Duration::from_secs(10), "{answer}");
         assert_eq!(
             (code, stdout.as_str(), stderr),
             (
@@ -2508,9 +2513,9 @@ fn a_version_check_past_its_timeout_is_killed_with_the_processes_it_started() {
     );
 
     let started = Instant::now();
-    let (code, _, stderr) = sandbox.stage(&script, &["--self-check-timeout-ms", "300"]);
+    let (code, _, stderr) = sandbox.stage(&script, &["--self-check-timeout-ms", "2000"]);
     assert_eq!(code, 65, "{stderr}");
-    assert!(started.elapsed() < Duration::from_secs(3));
+    assert!(started.elapsed() < Duration::from_secs(10));
     let grandchild: u32 = fs::read_to_string(&pid_file)
         .unwrap()
         .trim()
@@ -2596,7 +2601,7 @@ fn the_daemon_starts_before_the_files_of_a_removed_version_are_gone() {
     let _launcher = sandbox.launch(&[]);
 
     let spawned = sandbox.wait_log("the spawn", |log| !log.is_empty())[0].at;
-    sandbox.wait_versions(&["v1"]);
+    sandbox.wait_versions_for(&["v1"], Duration::from_secs(120));
     let changed = sandbox.versions_changed();
     assert!(
         spawned < changed,

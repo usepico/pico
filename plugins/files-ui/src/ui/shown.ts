@@ -45,3 +45,18 @@ const sightOf = (element: HTMLElement) =>
 export const WatchShown = Mount.makeStream("pico/files-ui/WatchShown", {}, (element: HTMLElement) =>
   sightOf(element),
 );
+
+export const CrumbRoom = Mount.makeStream("pico/files-ui/CrumbRoom", {}, (element: HTMLElement) =>
+  Stream.callback<number>((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const sizes = new ResizeObserver(([entry]) => {
+          if (entry !== undefined) Queue.offerUnsafe(queue, Math.floor(entry.contentRect.width));
+        });
+        sizes.observe(element);
+        return sizes;
+      }),
+      (sizes) => Effect.sync(() => sizes.disconnect()),
+    ),
+  ).pipe(Stream.changes),
+);

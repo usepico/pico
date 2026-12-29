@@ -21,15 +21,17 @@ export const watchPath = (home: string, given: string) =>
       let last: FileState | undefined;
       let known: Known | undefined;
       const evaluate = Effect.gen(function* () {
-        folders.sync(yield* Effect.promise(() => targetsFor(path, false)));
+        const watched = yield* Effect.promise(async () =>
+          folders.sync(await targetsFor(path, false)),
+        );
         const next = yield* Effect.promise(() => describe(path, known));
         known = next.known;
         if (!sameState(last, next.state)) {
           last = next.state;
           Queue.offerUnsafe(out, next.state);
         }
+        return watched;
       });
-      yield* evaluate;
-      return yield* loop(poked, () => evaluate);
+      return yield* loop(poked, () => evaluate, yield* evaluate);
     }),
   );

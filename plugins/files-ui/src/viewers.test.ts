@@ -43,6 +43,11 @@ describe("the viewers of a FilePage", () => {
         yield* settled(() => labels(element).length === 2);
         expect(labels(element)).toStrictEqual(["acme/csv-ui", "pico/files-ui"]);
         expect(checked(element)).toBe("acme/csv-ui");
+        expect(
+          [...element.querySelectorAll('[role="radio"] [class*=scope]')].map(
+            (each) => each.textContent,
+          ),
+        ).toStrictEqual(["acme/", "pico/"]);
         expect(element.querySelector("p")?.textContent).toBe("columns: a,b");
         click(element.querySelector('[role="radio"][aria-checked="false"]'));
         yield* settled(() => element.querySelector("pre") !== null);

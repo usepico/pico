@@ -60,7 +60,6 @@ class Folder {
   #truncated = false;
   #present: boolean | undefined;
   #ino: number | undefined;
-  #mtime: number | undefined;
 
   readonly path: string;
   readonly #given: string;
@@ -84,7 +83,7 @@ class Folder {
     this.#publish({ entries: [...this.#entries.values()], truncated: this.#truncated });
   }
 
-  async evaluate(idle: boolean, strict: boolean) {
+  async evaluate(polled: boolean, strict: boolean) {
     const batch = this.#names;
     const full = this.#rescan;
     this.#names = new Set();
@@ -103,9 +102,11 @@ class Folder {
     let changed = this.#present !== true;
     if (
       full ||
+      polled ||
       batch.size >= rescanFrom ||
       stats.ino !== this.#ino ||
-      (idle && stats.mtimeMs !== this.#mtime)
+      (batch.size > 0 && this.#truncated) ||
+      (this.#entries.size >= listLimit && [...batch].some((name) => !this.#entries.has(name)))
     ) {
       const read = await readFolder(this.path).catch((error: unknown) => {
         if (strict) throw ActionFailed.failed(`cannot list ${this.#given}: ${reasonOf(error)}`);
@@ -126,13 +127,10 @@ class Folder {
         } else if (!same(held, entry)) this.#entries.set(name, entry);
         else continue;
         changed = true;
-        if (this.#truncated && (held === undefined || entry === undefined)) this.#rescan = true;
       }
     this.#present = true;
     this.#ino = stats.ino;
-    this.#mtime = stats.mtimeMs;
     if (changed) this.#emit();
-    if (this.#rescan) this.#poke();
   }
 }
 
@@ -146,16 +144,17 @@ export const listFolder = (home: string, given: string) =>
       const poke = () => Queue.offerUnsafe(poked, undefined);
       const folder = new Folder(path, given, (listing) => Queue.offerUnsafe(out, listing), poke);
       const folders = yield* watches((dir, name) => folder.heard(dir, name));
-      const evaluate = (idle: boolean, strict = false) =>
+      const evaluate = (polled: boolean, strict = false) =>
         Effect.tryPromise({
           try: async () => {
-            folders.sync(await targetsFor(path, true));
-            await folder.evaluate(idle, strict);
+            const watched = await folders.sync(await targetsFor(path, true));
+            await folder.evaluate(polled, strict);
+            return watched;
           },
           catch: (error) =>
             error instanceof ActionFailed ? error : ActionFailed.failed(String(error)),
         });
-      yield* evaluate(false, true);
-      return yield* loop(poked, (idle) => Effect.orDie(evaluate(idle)));
+      const watched = yield* evaluate(false, true);
+      return yield* loop(poked, (polled) => Effect.orDie(evaluate(polled)), watched);
     }),
   );

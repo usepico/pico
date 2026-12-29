@@ -50,9 +50,14 @@ export interface Held {
   readonly answer: (bytes: Uint8Array | DaemonFailed) => Effect.Effect<void>;
 }
 
-export const found = (path: string, size: number, mtime = 1): FileState => ({
+export const found = (
+  path: string,
+  size: number,
+  mtime = 1,
+  version = `${size}:${mtime}`,
+): FileState => ({
   _tag: "Found",
-  file: { kind: "file", path, size, mtime, content: "text" },
+  file: { kind: "file", path, size, mtime, version, content: "text" },
 });
 
 export const folder = (path: string): FileState => ({

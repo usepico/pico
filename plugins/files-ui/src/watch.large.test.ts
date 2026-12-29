@@ -1,7 +1,17 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { appendFile, chmod, mkdir, rename, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  appendFile,
+  chmod,
+  mkdir,
+  rename,
+  rm,
+  stat,
+  symlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import type { FileState } from "@usepico/files-ui/api";
 import { watched, withFilesUi } from "../test/files-ui.ts";
 
@@ -19,7 +29,14 @@ it.live(
         const first = yield* watch.next(0, "1 second", () => true);
         expect(first).toStrictEqual({
           _tag: "Found",
-          file: { kind: "file", path, size: 14, mtime: expect.any(Number), content: "text" },
+          file: {
+            kind: "file",
+            path,
+            size: 14,
+            mtime: expect.any(Number),
+            version: expect.any(String),
+            content: "text",
+          },
         });
         yield* Effect.promise(() => appendFile(path, "four\n"));
         yield* watch.next(1, "1 second", found(19));
@@ -32,10 +49,8 @@ it.live(
         yield* watch.next(3, "1 second", (item) => item._tag === "Missing");
         yield* Effect.promise(() => writeFile(path, "back\n"));
         yield* watch.next(4, "1 second", found(5));
-        const before = watch.items.length;
-        yield* Effect.promise(() => chmod(path, 0o600));
-        yield* Effect.sleep("700 millis");
-        expect(watch.items.length).toBe(before);
+        yield* Effect.promise(() => chmod(path, 0o000));
+        yield* watch.next(5, "1 second", (item) => item._tag === "Unreadable");
         expect(watch.failures).toStrictEqual([]);
       }),
     ),
@@ -81,6 +96,59 @@ it.live("follows a link when the file it points to changes", () =>
       yield* link.next(0, "1 second", found(5));
       yield* Effect.promise(() => appendFile(`${dir}/target.txt`, "6"));
       yield* link.next(1, "1 second", found(6));
+    }),
+  ),
+);
+
+it.live("sees a file replaced by one of the same size and mtime, in place or by rename", () =>
+  withFilesUi(({ dir }) =>
+    Effect.gen(function* () {
+      const path = `${dir}/a.txt`;
+      const kept = new Date(1_700_000_000_000);
+      const content = (text: string) => (item: FileState) =>
+        item._tag === "Found" && item.file.kind === "file" && item.file.content === text;
+      yield* Effect.promise(async () => {
+        await writeFile(path, "aaaa");
+        await utimes(path, kept, kept);
+      });
+      const watch = yield* watched(path);
+      const first = yield* watch.next(0, "1 second", () => true);
+      yield* Effect.promise(async () => {
+        await writeFile(path, "bbbb");
+        await utimes(path, kept, kept);
+      });
+      const inPlace = yield* watch.next(1, "1 second", () => true);
+      yield* Effect.promise(async () => {
+        await writeFile(`${path}.new`, "cccc");
+        await utimes(`${path}.new`, kept, kept);
+        await rename(`${path}.new`, path);
+      });
+      const renamed = yield* watch.next(2, "1 second", () => true);
+      const sizes = yield* Effect.promise(async () => (await stat(path)).size);
+      expect([
+        sizes,
+        new Set([first, inPlace, renamed].map((item) => JSON.stringify(item))).size,
+      ]).toStrictEqual([4, 3]);
+      expect(content("text")(renamed)).toBe(true);
+    }),
+  ),
+);
+
+it.live("turns a dangling link to a file when the folder it points into appears", () =>
+  withFilesUi(({ dir }) =>
+    Effect.gen(function* () {
+      yield* Effect.promise(async () => {
+        await mkdir(`${dir}/a`);
+        await mkdir(`${dir}/other`);
+        await symlink(`${dir}/other/later/deeper/t.txt`, `${dir}/a/link`);
+      });
+      const link = yield* watched(`${dir}/a/link`);
+      yield* link.next(0, "1 second", (item) => item._tag === "Missing");
+      yield* Effect.promise(async () => {
+        await mkdir(`${dir}/other/later/deeper`, { recursive: true });
+        await writeFile(`${dir}/other/later/deeper/t.txt`, "abc");
+      });
+      yield* link.next(1, "1 second", found(3));
     }),
   ),
 );

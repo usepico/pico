@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { appendFile, mkdir, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, rename, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import type { Listing } from "@usepico/files-ui/api";
 import { listed, withFilesUi } from "../test/files-ui.ts";
 
@@ -102,4 +102,65 @@ it.live("fails for a relative path, a file and a missing folder", () =>
       }
     }),
   ),
+);
+
+it.live(
+  "goes on listing when a folder above it is replaced, and when it is replaced within one batch",
+  () =>
+    withFilesUi(({ dir }) =>
+      Effect.gen(function* () {
+        yield* filesIn(`${dir}/p/d`, 1);
+        const list = yield* listed(`${dir}/p/d`);
+        yield* list.next(0, "1 second", () => true);
+        yield* filesIn(`${dir}/q/d`, 1, "q");
+        yield* Effect.promise(async () => {
+          await rename(`${dir}/p`, `${dir}/old`);
+          await rename(`${dir}/q`, `${dir}/p`);
+        });
+        yield* list.next(1, "1 second", (listing) => names(listing).join() === "q0");
+        yield* Effect.promise(() => appendFile(`${dir}/p/d/q0`, "xx"));
+        yield* list.next(1, "1 second", sized("q0", 3));
+        yield* Effect.promise(async () => {
+          await rm(`${dir}/p/d`, { recursive: true });
+          await mkdir(`${dir}/p/d`);
+          await writeFile(`${dir}/p/d/z`, "");
+        });
+        yield* list.next(1, "1 second", (listing) => names(listing).join() === "z");
+        yield* Effect.promise(() => appendFile(`${dir}/p/d/z`, "abc"));
+        yield* list.next(1, "1 second", sized("z", 3));
+      }),
+    ),
+);
+
+it.live(
+  "never emits more than 5000 entries, and says truncated for exactly the folders that hold more",
+  () =>
+    withFilesUi(({ dir }) =>
+      Effect.gen(function* () {
+        yield* filesIn(`${dir}/exact`, 5000);
+        const exact = yield* listed(`${dir}/exact`);
+        const start = yield* exact.next(0, "5 seconds", () => true);
+        expect([start.entries.length, start.truncated]).toStrictEqual([5000, false]);
+        yield* Effect.promise(() => writeFile(`${dir}/exact/extra`, ""));
+        yield* exact.next(1, "5 seconds", ({ truncated }) => truncated);
+        yield* filesIn(`${dir}/over`, 5001);
+        const over = yield* listed(`${dir}/over`);
+        yield* over.next(0, "5 seconds", () => true);
+        yield* Effect.promise(() => unlink(`${dir}/over/f0`));
+        yield* Effect.promise(() => unlink(`${dir}/over/f1`));
+        yield* over.next(
+          1,
+          "5 seconds",
+          ({ entries, truncated }) => !truncated && entries.length === 4999,
+        );
+        yield* Effect.sleep("1 second");
+        for (const { items } of [exact, over])
+          for (const { entries, truncated } of items) {
+            expect(entries.length).toBeLessThanOrEqual(5000);
+            if (entries.length < 5000) expect(truncated).toBe(false);
+          }
+        expect(exact.items.at(-1)?.truncated).toBe(true);
+        expect(over.items.at(-1)?.truncated).toBe(false);
+      }),
+    ),
 );

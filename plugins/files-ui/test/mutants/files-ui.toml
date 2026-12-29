@@ -61,7 +61,7 @@ id = 'files-ui: a watch answers an unchanged state again'
 file = 'plugins/files-ui/src/watch.ts'
 find = '!sameState(last, next.state)'
 replace = 'true'
-catcher = { test = 'plugins/files-ui/src/watch.large.test.ts', harness = 'vitest-large', title = "follows a file through an append, a replacement by rename, a delete and a re-creation" }
+catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "describes a file again every 5 seconds while the system cannot watch its folder" }
 
 [[mutant]]
 id = 'files-ui: a watch does not follow the target of a link'
@@ -260,7 +260,7 @@ id = 'files-ui: a burst is not told in batches'
 file = 'plugins/files-ui/src/follow.ts'
 find = '"250 millis"'
 replace = '"0 millis"'
-catcher = { test = 'plugins/files-ui/src/burst.large.test.ts', harness = 'vitest-large', title = "ends a burst of 1000 files created and edited in an open folder on the list the disk holds, in at most 4 updates a second" }
+catcher = { test = 'plugins/files-ui/src/burst.large.test.ts', harness = 'vitest-large', title = "ends a burst of 1000 files created and edited in an open folder on the list the disk holds, in at most 4 updates a second when the writes take 10 seconds" }
 
 [[mutant]]
 id = 'files-ui: the page does not say a path is missing'
@@ -495,15 +495,15 @@ catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "lists fold
 
 [[mutant]]
 id = 'files-ui: numbers in names sort as text'
-file = 'plugins/files-ui/src/ui/directory.ts'
-find = '{ numeric: true }'
-replace = '{ numeric: false }'
+file = 'plugins/files-ui/src/ui/names.ts'
+find = 'new Intl.Collator("en", { numeric: true })'
+replace = 'new Intl.Collator("en", { numeric: false })'
 catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "lists folders first and then files by name with numbers in order, hides what starts with a dot until asked, and counts the items" }
 
 [[mutant]]
 id = 'files-ui: hidden entries show by default'
 file = 'plugins/files-ui/src/ui/directory.ts'
-find = 'init: () => ({ by: "name", up: true, hidden: false, at: null }),'
+find = 'init: () => ({ by: "name", up: true, hidden: false }),'
 replace = 'init: () => ({ by: "name", up: true, hidden: true, at: null }),'
 catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "lists folders first and then files by name with numbers in order, hides what starts with a dot until asked, and counts the items" }
 
@@ -558,8 +558,8 @@ catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "moves betw
 
 [[mutant]]
 id = 'files-ui: the arrow keys do not move between rows'
-file = 'plugins/files-ui/src/ui/directory.ts'
-find = 'ArrowDown: names[at + 1],'
+file = 'plugins/files-ui/src/ui/rows.ts'
+find = 'ArrowDown: row?.nextElementSibling,'
 replace = 'ArrowDown: undefined,'
 catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "moves between rows with the arrow keys and goes up with Backspace" }
 
@@ -576,3 +576,108 @@ file = 'plugins/files-ui/src/ui/directory.ts'
 find = '`${shown.length} ${shown.length === 1 ? "item" : "items"}`'
 replace = '`${entries.length} items`'
 catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "lists folders first and then files by name with numbers in order, hides what starts with a dot until asked, and counts the items" }
+
+[[mutant]]
+id = 'files-ui: a watcher stays on the folder it was opened on after another takes its place'
+file = 'plugins/files-ui/src/targets.ts'
+find = 'if (held?.identity === identity) {'
+replace = 'if (held !== undefined) {'
+catcher = { test = 'plugins/files-ui/src/list.large.test.ts', harness = 'vitest-large', title = "goes on listing when its folder is deleted, empty, and when it is created again or replaced by another" }
+
+[[mutant]]
+id = 'files-ui: a dangling link is not followed to the folder it points into'
+file = 'plugins/files-ui/src/targets.ts'
+find = 'if (link !== undefined) await around(wanted, resolve(dirname(path), link));'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/watch.large.test.ts', harness = 'vitest-large', title = "turns a dangling link to a file when the folder it points into appears" }
+
+[[mutant]]
+id = 'files-ui: a watch that cannot start is not polled'
+file = 'plugins/files-ui/src/targets.ts'
+find = 'every = false;'
+replace = 'every = true;'
+catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "describes a file again every 5 seconds while the system cannot watch its folder" }
+
+[[mutant]]
+id = 'files-ui: a poll stops after the first'
+file = 'plugins/files-ui/src/follow.ts'
+find = 'held = yield* evaluate(!woke);'
+replace = 'held = (yield* evaluate(!woke), true);'
+catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "describes a file again every 5 seconds while the system cannot watch its folder" }
+
+[[mutant]]
+id = 'files-ui: a folder with 5000 entries takes a new one in'
+file = 'plugins/files-ui/src/list.ts'
+find = '(this.#entries.size >= listLimit && [...batch].some((name) => !this.#entries.has(name)))'
+replace = 'false'
+catcher = { test = 'plugins/files-ui/src/list.large.test.ts', harness = 'vitest-large', title = "never emits more than 5000 entries, and says truncated for exactly the folders that hold more" }
+
+[[mutant]]
+id = 'files-ui: a folder with more than it lists is edited by name'
+file = 'plugins/files-ui/src/list.ts'
+find = '(batch.size > 0 && this.#truncated) ||'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/list.large.test.ts', harness = 'vitest-large', title = "never emits more than 5000 entries, and says truncated for exactly the folders that hold more" }
+
+[[mutant]]
+id = 'files-ui: a file that changes only its ctime has the same version'
+file = 'plugins/files-ui/src/disk.ts'
+find = ':${mtimeMs}:${ctimeMs}`'
+replace = ':${mtimeMs}`'
+catcher = { test = 'plugins/files-ui/src/watch.large.test.ts', harness = 'vitest-large', title = "sees a file replaced by one of the same size and mtime, in place or by rename" }
+
+[[mutant]]
+id = 'files-ui: a text is read again only when its size changes'
+file = 'plugins/files-ui/src/viewer.ts'
+find = '[file.path, file.version]'
+replace = '[file.path, file.size]'
+catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "reads a file again when only its version changes, not its size or mtime" }
+
+[[mutant]]
+id = 'files-ui: an image is read again only when its size changes'
+file = 'plugins/files-ui/src/ui/image.ts'
+find = '[file.path, file.version]'
+replace = '[file.path, file.size]'
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "keeps the old image on screen while it reads a changed file" }
+
+[[mutant]]
+id = 'files-ui: an image goes blank while it reads a changed file'
+file = 'plugins/files-ui/src/ui/image.ts'
+find = 'last?.path === file.path ? last.url : undefined'
+replace = 'undefined'
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "keeps the old image on screen while it reads a changed file" }
+
+[[mutant]]
+id = 'files-ui: the far folders of a path stay in the bar'
+file = 'plugins/files-ui/src/ui/names.ts'
+find = 'if (left < needed) break;'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "collapses the far folders of a long path behind a button that lists them, keeps the nearest and the last name, and opens the one picked" }
+
+[[mutant]]
+id = 'files-ui: the button for the far folders does not open its list'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'Message.Menu({ open: !model.menu })'
+replace = 'Message.Menu({ open: false })'
+catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "collapses the far folders of a long path behind a button that lists them, keeps the nearest and the last name, and opens the one picked" }
+
+[[mutant]]
+id = 'files-ui: the width of the path bar is not taken'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'Roomed: ($, { room }) => $.evolve({ room: () => room }),'
+replace = 'Roomed: ($) => $.model,'
+catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "collapses the far folders of a long path behind a button that lists them, keeps the nearest and the last name, and opens the one picked" }
+
+[[mutant]]
+id = 'files-ui: the scope of a plugin is not dimmed in the switcher'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'h.span.class(styles.scope)'
+replace = 'h.span'
+catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "show a viewer a plugin offers at the default order first, with the built-in one second in the switcher, and the built-in one on a click" }
+
+[[mutant]]
+id = 'files-ui: a hidden tab of the desktop window goes on following its file'
+file = 'plugins/files-ui/src/ui/shown.ts'
+find = 'element.checkVisibility({ visibilityProperty: true })'
+replace = 'true'
+catcher = { test = 'plugins/ui/desktop/src/files-ui.large.test.ts', harness = 'vitest-large', title = "show a text file at its lines, move through a folder in one tab and open a file in a new one, offer a plugin's viewer that follows the disk and goes back to the built-in one, and stop following in a hidden tab" }

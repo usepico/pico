@@ -1,8 +1,8 @@
 // oxlint-disable import/no-nodejs-modules -- a folder is watched with fs.watch, which reports a missing file name and an error that effect's FileSystem hides.
 // @effect-diagnostics nodeBuiltinImport:off
 import * as fs from "node:fs";
-import { realpath, stat } from "node:fs/promises";
-import { basename, dirname, relative } from "node:path";
+import { readlink, realpath, stat } from "node:fs/promises";
+import { basename, dirname, relative, resolve } from "node:path";
 import * as Effect from "effect/Effect";
 import { fold } from "./paths.ts";
 
@@ -27,21 +27,39 @@ const nearestFolder = async (path: string) => {
   return folder;
 };
 
-export const targetsFor = async (path: string, listing: boolean): Promise<Interest> => {
-  const wanted = new Map<string, "all" | Set<string>>();
+const around = async (wanted: Map<string, "all" | Set<string>>, path: string) => {
   const folder = await nearestFolder(path);
   add(wanted, folder, relative(folder, path).split("/")[0] ?? "");
   if (folder !== "/") add(wanted, dirname(folder), basename(folder));
+};
+
+export const targetsFor = async (path: string, listing: boolean): Promise<Interest> => {
+  const wanted = new Map<string, "all" | Set<string>>();
+  await around(wanted, path);
   const real = await realpath(path).catch(() => undefined);
   if (real !== undefined && real !== path) add(wanted, dirname(real), basename(real));
+  if (real === undefined) {
+    const link = await readlink(path).catch(() => undefined);
+    if (link !== undefined) await around(wanted, resolve(dirname(path), link));
+  }
   if (listing && (await isDirectory(path))) add(wanted, path, "all");
   return wanted;
 };
 
+const identityOf = (dir: string) =>
+  stat(dir).then(
+    ({ dev, ino }) => `${dev}:${ino}`,
+    () => undefined,
+  );
+
 class Watches {
   readonly #open = new Map<
     string,
-    { readonly watcher: fs.FSWatcher; interest: "all" | ReadonlySet<string> }
+    {
+      readonly watcher: fs.FSWatcher;
+      readonly identity: string | undefined;
+      interest: "all" | ReadonlySet<string>;
+    }
   >();
 
   readonly #onEvent: (dir: string, name: string | null) => void;
@@ -50,18 +68,22 @@ class Watches {
     this.#onEvent = onEvent;
   }
 
-  sync(wanted: Interest) {
+  async sync(wanted: Interest) {
+    let every = true;
     for (const [dir, held] of this.#open)
       if (!wanted.has(dir)) {
         held.watcher.close();
         this.#open.delete(dir);
       }
     for (const [dir, interest] of wanted) {
+      const identity = await identityOf(dir);
       const held = this.#open.get(dir);
-      if (held !== undefined) {
+      if (held?.identity === identity) {
         held.interest = interest;
         continue;
       }
+      held?.watcher.close();
+      this.#open.delete(dir);
       try {
         const watcher = fs.watch(dir, { persistent: false }, (_event, name) => {
           const now = this.#open.get(dir)?.interest;
@@ -74,11 +96,12 @@ class Watches {
           if (this.#open.get(dir)?.watcher === watcher) this.#open.delete(dir);
           this.#onEvent(dir, null);
         });
-        this.#open.set(dir, { watcher, interest });
+        this.#open.set(dir, { watcher, identity, interest });
       } catch {
-        continue;
+        every = false;
       }
     }
+    return every;
   }
 
   close() {

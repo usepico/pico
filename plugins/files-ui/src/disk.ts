@@ -35,11 +35,12 @@ export const openFile = async (path: string) => {
 };
 
 export interface Known {
-  readonly fingerprint: string;
+  readonly version: string;
   readonly content: "text" | "image" | "binary";
 }
 
-const fingerprintOf = ({ ino, size, mtimeMs }: Stats) => `${ino}:${size}:${mtimeMs}`;
+const versionOf = ({ dev, ino, size, mtimeMs, ctimeMs }: Stats) =>
+  `${dev}:${ino}:${size}:${mtimeMs}:${ctimeMs}`;
 
 export const describe = async (
   path: string,
@@ -50,13 +51,12 @@ export const describe = async (
     if (stats.isDirectory()) return { state: found({ kind: "directory", path }), known: undefined };
     if (!stats.isFile())
       return { state: { _tag: "Unreadable", reason: notAFile }, known: undefined };
-    const fingerprint = fingerprintOf(stats);
-    const content =
-      known?.fingerprint === fingerprint ? known.content : contentOf(await head(path));
+    const version = versionOf(stats);
+    const content = known?.version === version ? known.content : contentOf(await head(path));
     const { size, mtimeMs } = stats;
     return {
-      state: found({ kind: "file", path, size, mtime: mtimeMs, content }),
-      known: { fingerprint, content },
+      state: found({ kind: "file", path, size, mtime: mtimeMs, version, content }),
+      known: { version, content },
     };
   } catch (error) {
     return {

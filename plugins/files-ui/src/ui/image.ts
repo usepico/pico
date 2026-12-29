@@ -59,20 +59,32 @@ const statesOf = (path: string, size: number) =>
 export const ImageView = Html.component({
   name: "FileImage",
   props: FileViewProps,
-  model: Schema.Struct({ state: State }),
+  model: Schema.Struct({
+    state: State,
+    last: Schema.NullOr(Schema.Struct({ path: Schema.String, url: Schema.String })),
+  }),
   message: Message,
 }).make({
-  init: () => ({ state: State.Loading() }),
-  update: { Became: ($, { state }) => $.evolve({ state: () => state }) },
+  init: () => ({ state: State.Loading(), last: null }),
+  update: {
+    Became: ($, { state }) =>
+      $.evolve({
+        state: () => state,
+        last: (last) =>
+          state._tag === "Loaded" && $.props.file.kind === "file"
+            ? { path: $.props.file.path, url: state.url }
+            : last,
+      }),
+  },
   subscriptions: ({ props: { file } }) =>
     file.kind === "file" && file.size <= readLimit
       ? [
-          Subscription.make("image", [file.path, file.mtime, file.size], () =>
+          Subscription.make("image", [file.path, file.version], () =>
             Stream.map(statesOf(file.path, file.size), (state) => Message.Became({ state })),
           ),
         ]
       : [],
-  view: (h, { state }) => {
+  view: (h, { state, last }) => {
     const { file } = h.props;
     if (file.kind !== "file") return h.div;
     if (file.size > readLimit)
@@ -92,11 +104,11 @@ export const ImageView = Html.component({
         .class(styles.notice)
         .attr("role", "alert")
         .children(`The image could not be read: ${state.message}`);
+    const url =
+      state._tag === "Loaded" ? state.url : last?.path === file.path ? last.url : undefined;
     return h.div
       .class(styles.picture)
       .attr("aria-busy", state._tag === "Loading" ? "true" : "false")
-      .children(
-        state._tag === "Loaded" && h.img.attr("alt", basename(file.path)).attr("src", state.url),
-      );
+      .children(url !== undefined && h.img.attr("alt", basename(file.path)).attr("src", url));
   },
 });

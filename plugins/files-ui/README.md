@@ -7,7 +7,7 @@ Owns: the Feature `pico/files-ui/file-page`, which any plugin opens with `Layout
 Rules for other plugins:
 
 - A plugin that offers a view or opens a page requires `FilesUiApi`, so that turning pico/files-ui off turns it off too.
-- A view reads a file only through `FileViewer.text` or `FileViewer.directory`, or through `read`, `watch` and `list` of this plugin. The page hands it a new `file` whenever the file changes, so a view that keys its reads on the file's path, mtime and size follows the disk.
+- A view reads a file only through `FileViewer.text` or `FileViewer.directory`, or through `read`, `watch` and `list` of this plugin. The page hands it a new `file` whenever the file changes, so a view that keys its reads on the file's path and version follows the disk.
 - A path is absolute or starts with `~/`, which the daemon expands. The page shows it as given and follows symbolic links.
 - The page owns the path bar and the switcher; the area below belongs to the view, which keeps its own sorting and toggles.
 - The choice in the switcher lasts for its tab and is never stored.

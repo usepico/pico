@@ -37,3 +37,29 @@ export const basename = (path: string) => crumbsOf(path).at(-1)?.name ?? "/";
 
 export const join = (folder: string, name: string) =>
   folder.endsWith("/") ? `${folder}${name}` : `${folder}/${name}`;
+
+const crumbWidth = (name: string) => Math.ceil(name.length * 7.2) + 20;
+const moreWidth = 34;
+
+export const fitCrumbs = (crumbs: ReadonlyArray<Crumb>, room: number | null) => {
+  const ancestors = crumbs.slice(0, -1);
+  const last = crumbs.at(-1);
+  if (room === null || last === undefined) return { hidden: [], shown: ancestors };
+  let left = room - crumbWidth(last.name);
+  const shown: Array<Crumb> = [];
+  for (let at = ancestors.length - 1; at >= 0; at--) {
+    const crumb = ancestors[at];
+    if (crumb === undefined) break;
+    const needed = crumbWidth(crumb.name) + (at > 0 ? moreWidth : 0);
+    if (left < needed) break;
+    left -= crumbWidth(crumb.name);
+    shown.unshift(crumb);
+  }
+  while (shown.length < ancestors.length && left < moreWidth && shown.length > 0) {
+    const dropped = shown.shift();
+    if (dropped !== undefined) left += crumbWidth(dropped.name);
+  }
+  return { hidden: ancestors.slice(0, ancestors.length - shown.length), shown };
+};
+
+export const collator = new Intl.Collator("en", { numeric: true });

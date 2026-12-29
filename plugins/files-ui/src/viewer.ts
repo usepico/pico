@@ -49,7 +49,6 @@ const Message = UiSchema.TaggedEnum({
   Offline: {},
   Failed: { message: Schema.String },
   Aimed: {},
-  Shown: { shown: Schema.Boolean },
 });
 
 const decoder = new TextDecoder();
@@ -138,12 +137,11 @@ const text = (view: ViewOf<TextShown>) =>
           : $.evolve({ aimed: () => `${$.props.file.path}:${keyOf($.props.line)}` }).run(
               HtmlCommand.scrollIntoView(Anchor, () => Component.noop, { block: "center" }),
             ),
-      Shown: ($) => $.model,
     },
     subscriptions: ({ props: { file, line } }) =>
       file.kind === "file"
         ? [
-            Subscription.make("text", [file.path, file.mtime, file.size], () => reading(file)),
+            Subscription.make("text", [file.path, file.version], () => reading(file)),
             Subscription.make("line", keyOf(line), () =>
               line === undefined ? Stream.empty : Stream.make(Message.Aimed()),
             ),

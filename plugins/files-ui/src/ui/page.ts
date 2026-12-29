@@ -10,21 +10,29 @@ import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import { Layout } from "@usepico/ui/client";
 import { FilePage, FileView, type Viewer } from "../api.ts";
 import { icon, type IconName } from "../icons.ts";
-import { crumbsOf, basename, byOrder, labelsOf } from "./names.ts";
+import { crumbsOf, basename, byOrder, fitCrumbs, labelsOf } from "./names.ts";
 import { Offline } from "./queries.ts";
 import { Nearest, Opened, pageQueries, Seen } from "./page-queries.ts";
 import { placeFor } from "./place.ts";
-import { WatchShown } from "./shown.ts";
+import { CrumbRoom, WatchShown } from "./shown.ts";
 import styles from "./files.module.css";
 
 const Message = UiSchema.TaggedEnum({
   Shown: { shown: Schema.Boolean },
+  Roomed: { room: Schema.Int },
+  Menu: { open: Schema.Boolean },
   Picked: { path: Schema.String, type: Schema.String, focus: Schema.Boolean },
   Opened: { path: Schema.String, where: Schema.Literals(["replace", "beside"]) },
   Saw: { seen: Schema.Union([Seen, Offline]) },
 });
 
 const Choice = Html.ref("Choice", "button");
+const More = Html.ref("More", "button");
+
+const scoped = <Msg>(h: Html.H<Msg>, label: string) => {
+  const slash = label.indexOf("/") + 1;
+  return [h.span.class(styles.scope).children(label.slice(0, slash)), label.slice(slash)];
+};
 
 const viewersOf = (viewers: ReadonlyArray<Viewer>) => {
   const sorted = viewers.toSorted(byOrder);
@@ -36,6 +44,8 @@ export const PageView = Html.component({
   props: FilePage.props,
   model: Schema.Struct({
     shown: Schema.Boolean,
+    room: Schema.NullOr(Schema.Int),
+    menu: Schema.Boolean,
     chosen: Schema.NullOr(Schema.Struct({ path: Schema.String, type: Schema.String })),
     last: Schema.NullOr(
       Schema.Struct({ path: Schema.String, seen: Schema.Union([Seen, Offline]) }),
@@ -66,9 +76,14 @@ export const PageView = Html.component({
   },
 })
   .make({
-    init: () => ({ shown: true, chosen: null, last: null }),
+    init: () => ({ shown: true, room: null, menu: false, chosen: null, last: null }),
     update: {
       Shown: ($, { shown }) => $.evolve({ shown: () => shown }),
+      Roomed: ($, { room }) => $.evolve({ room: () => room }),
+      Menu: ($, { open }) =>
+        open
+          ? $.evolve({ menu: () => true })
+          : $.evolve({ menu: () => false }).run(HtmlCommand.focus(More, () => Component.noop)),
       Picked: ($, { path, type, focus }) => {
         const next = $.evolve({ chosen: () => ({ path, type }) });
         return focus ? next.run(HtmlCommand.focus(Choice.at(type), () => Component.noop)) : next;
@@ -84,6 +99,11 @@ export const PageView = Html.component({
       const found =
         seen?._tag === "Seen" && seen.state._tag === "Found" ? seen.state.file : undefined;
       const crumbs = crumbsOf(found?.path ?? path);
+      const { hidden, shown: nearer } = fitCrumbs(crumbs, model.room);
+      const goes = (to: string) => (click: { readonly ctrl: boolean; readonly meta: boolean }) => {
+        const where = placeFor(click, "replace");
+        return where === undefined ? undefined : Message.Opened({ path: to, where });
+      };
       const viewers = seen?._tag === "Seen" ? viewersOf(seen.viewers) : [];
       const current =
         viewers.find(({ type }) => model.chosen?.path === path && model.chosen.type === type) ??
@@ -166,28 +186,75 @@ export const PageView = Html.component({
             h.nav
               .class(styles.crumbs)
               .attr("aria-label", "Path")
+              .onMount(CrumbRoom().pipe(Mount.map((room) => Message.Roomed({ room }))))
               .children(
                 h.ol.class(styles.trail).children(
-                  crumbs.map(({ name, path: to }, at) =>
+                  hidden.length > 0 &&
+                    h.li
+                      .key("more")
+                      .class(styles.step)
+                      .on("focusout", (out) =>
+                        model.menu && !out.currentTarget.contains(out.relatedTarget as Node | null)
+                          ? Message.Menu({ open: false })
+                          : undefined,
+                      )
+                      .children(
+                        h.button
+                          .ref(More)
+                          .class(styles.crumb, styles.more)
+                          .attrs({
+                            type: "button",
+                            "aria-label": "Folders above",
+                            "aria-haspopup": "true",
+                            "aria-expanded": model.menu ? "true" : "false",
+                          })
+                          .on("click", Message.Menu({ open: !model.menu }))
+                          .children("…"),
+                        model.menu &&
+                          h.ul
+                            .class(styles.menu)
+                            .attr("aria-label", "Folders above")
+                            .on("keydown", (press) =>
+                              press.key === "Escape" ? Message.Menu({ open: false }) : undefined,
+                            )
+                            .children(
+                              hidden.map(({ path: to }) =>
+                                h.li
+                                  .key(to)
+                                  .children(
+                                    h.button
+                                      .class(styles.item)
+                                      .attrs({ type: "button", title: to })
+                                      .on("click", goes(to))
+                                      .children(h.span.children(to)),
+                                  ),
+                              ),
+                            ),
+                      ),
+                  nearer.map(({ name, path: to }, at) =>
                     h.li
                       .key(to)
                       .class(styles.step)
-                      .attrs(at === 0 && name === "/" ? { "data-root": "" } : {})
+                      .attrs(
+                        at === 0 && hidden.length === 0 && name === "/" ? { "data-root": "" } : {},
+                      )
                       .children(
-                        at === crumbs.length - 1
-                          ? h.h2.class(styles.here).attr("title", name).children(name)
-                          : h.button
-                              .class(styles.crumb)
-                              .attr("type", "button")
-                              .on("click", (click) => {
-                                const where = placeFor(click, "replace");
-                                return where === undefined
-                                  ? undefined
-                                  : Message.Opened({ path: to, where });
-                              })
-                              .children(name),
+                        h.button
+                          .class(styles.crumb)
+                          .attr("type", "button")
+                          .on("click", goes(to))
+                          .children(name),
                       ),
                   ),
+                  h.li
+                    .key(crumbs.at(-1)?.path ?? "")
+                    .class(styles.step)
+                    .children(
+                      h.h2
+                        .class(styles.here)
+                        .attr("title", crumbs.at(-1)?.name ?? "")
+                        .children(crumbs.at(-1)?.name ?? ""),
+                    ),
                 ),
               ),
             viewers.length > 1 &&
@@ -218,7 +285,7 @@ export const PageView = Html.component({
                           ? undefined
                           : Message.Picked({ path, type: to.type, focus: true });
                       })
-                      .children(labels[at]),
+                      .children(scoped(h, labels[at] ?? "")),
                   ),
                 ),
           ),

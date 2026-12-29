@@ -34,6 +34,64 @@ describe("FilePage", () => {
     }),
   );
 
+  it.effect(
+    "collapses the far folders of a long path behind a button that lists them, keeps the nearest and the last name, and opens the one picked",
+    () =>
+      Effect.gen(function* () {
+        const own = dom.ResizeObserver;
+        let width = 900;
+        dom.ResizeObserver = class {
+          readonly #report: (entries: Array<unknown>) => void;
+          constructor(report: (entries: Array<unknown>) => void) {
+            this.#report = report;
+          }
+          observe() {
+            this.#report([{ contentRect: { width } }]);
+          }
+          unobserve() {}
+          disconnect() {}
+        } as never;
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            dom.ResizeObserver = own;
+          }),
+        );
+        const path = "/Users/ann/Workspaces/acme/shop/plugins/files-ui/src/ui/page.ts";
+        const world = yield* disk;
+        yield* world.file(path, "x");
+        yield* world.state(path, found(path, 1));
+        const wide = yield* show({ path }, world);
+        yield* settled(() => wide.element.querySelector("nav h2") !== null);
+        expect(wide.element.querySelector('button[aria-label="Folders above"]')).toBe(null);
+        expect(wide.element.querySelectorAll("nav ol > li").length).toBe(11);
+        width = 190;
+        const { element, opened } = yield* show({ path }, world);
+        const trail = () =>
+          [...element.querySelectorAll("nav li")]
+            .filter((each) => each.parentElement?.tagName === "OL")
+            .map((each) => each.querySelector("button, h2")?.textContent);
+        yield* settled(() => trail().includes("…"));
+        expect(trail().slice(0, 1)).toStrictEqual(["…"]);
+        expect(trail().at(-1)).toBe("page.ts");
+        expect(trail().at(-2)).toBe("ui");
+        expect(element.querySelector("nav h2")?.textContent).toBe("page.ts");
+        const more = element.querySelector('button[aria-label="Folders above"]');
+        expect(more?.getAttribute("aria-expanded")).toBe("false");
+        click(more);
+        yield* settled(() => element.querySelector("ul[aria-label='Folders above']") !== null);
+        const items = [...element.querySelectorAll("ul[aria-label='Folders above'] button")];
+        expect(items.map((each) => each.textContent)[0]).toBe("/");
+        expect(items.map((each) => each.textContent).at(-1)).toMatch(/^\/Users\/ann/u);
+        click(items.at(-1));
+        yield* settled(() => opened.length === 1);
+        expect(opened[0]).toMatchObject({
+          feature: "pico/files-ui/file-page",
+          props: { path: items.at(-1)?.getAttribute("title") },
+          where: "replace",
+        });
+      }),
+  );
+
   it.effect("marks the lines it was opened at, and scrolls to them", () =>
     Effect.gen(function* () {
       const world = yield* disk;
@@ -89,6 +147,19 @@ describe("FilePage", () => {
       }),
   );
 
+  it.effect("reads a file again when only its version changes, not its size or mtime", () =>
+    Effect.gen(function* () {
+      const world = yield* disk;
+      yield* world.file("/w/a.txt", "aaaa");
+      yield* world.state("/w/a.txt", found("/w/a.txt", 4, 1, "v1"));
+      const { element } = yield* show({ path: "/w/a.txt" }, world);
+      yield* settled(() => lines(element)[1] === "aaaa");
+      yield* world.file("/w/a.txt", "bbbb");
+      yield* world.state("/w/a.txt", found("/w/a.txt", 4, 1, "v2"));
+      yield* settled(() => lines(element)[1] === "bbbb");
+    }),
+  );
+
   it.effect(
     "says a file is missing with a way to the nearest folder, and shows it again once it exists",
     () =>
@@ -120,7 +191,14 @@ describe("FilePage", () => {
       expect(element.textContent).toContain("/w/x cannot be read: permission denied.");
       yield* world.state("/w/b.bin", {
         _tag: "Found",
-        file: { kind: "file", path: "/w/b.bin", size: 4, mtime: 1, content: "binary" },
+        file: {
+          kind: "file",
+          path: "/w/b.bin",
+          size: 4,
+          mtime: 1,
+          version: "1",
+          content: "binary",
+        },
       });
       const binary = yield* show({ path: "/w/b.bin" }, world);
       yield* settled(

@@ -10,6 +10,7 @@ export const FileDescription = Schema.Union([
     path: Schema.String,
     size: Schema.Finite,
     mtime: Schema.Finite,
+    version: Schema.String,
     content: Schema.Literals(["text", "image", "binary"]),
   }),
 ]);

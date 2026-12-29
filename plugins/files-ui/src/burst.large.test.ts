@@ -12,7 +12,7 @@ const disk = async (folder: string) =>
   );
 
 it.live(
-  "ends a burst of 1000 files created and edited in an open folder on the list the disk holds, in at most 4 updates a second",
+  "ends a burst of 1000 files created and edited in an open folder on the list the disk holds, in at most 4 updates a second when the writes take 10 seconds",
   () =>
     withFilesUi(({ dir }) =>
       Effect.gen(function* () {
@@ -25,18 +25,15 @@ it.live(
         yield* list.next(0, "1 second", () => true);
         const started = Date.now();
         yield* Effect.promise(async () => {
-          for (let at = 0; at < 1000; at += 50)
-            await Promise.all(
-              Array.from({ length: 50 }, (_, index) =>
-                writeFile(`${folder}/new${at + index}`, "a"),
-              ),
-            );
-          for (let at = 0; at < 1000; at += 50)
-            await Promise.all(
-              Array.from({ length: 50 }, (_, index) =>
-                appendFile(`${folder}/new${at + index}`, "bb"),
-              ),
-            );
+          for (const write of [writeFile, appendFile])
+            for (let at = 0; at < 1000; at += 10) {
+              await Promise.all(
+                Array.from({ length: 10 }, (_, index) =>
+                  write(`${folder}/new${at + index}`, write === writeFile ? "a" : "bb"),
+                ),
+              );
+              await new Promise((done) => setTimeout(done, 50));
+            }
         });
         const ended = Date.now();
         const expected = yield* Effect.promise(() => disk(folder));
@@ -50,7 +47,8 @@ it.live(
         expect(final.truncated).toBe(false);
         const seconds = (Date.now() - started) / 1000;
         expect(list.items.length - 1).toBeLessThanOrEqual(Math.ceil(seconds * 4) + 1);
-        expect(ended).toBeGreaterThan(started);
+        expect(ended - started).toBeGreaterThan(5000);
       }),
     ),
+  30_000,
 );

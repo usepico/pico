@@ -139,7 +139,7 @@ describe("the footer under an assistant text", () => {
   );
 
   it.effect(
-    "marks no footer as the last while the run goes on, and the footer under a text appears without moving the rows above it",
+    "marks no footer as the last while the run goes on, and keeps the rows above a new footer where they were",
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
@@ -159,6 +159,33 @@ describe("the footer under an assistant text", () => {
           "earlier",
           "last",
         ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "marks a footer as pending until the hook's list has arrived, so that it is never there without items and without the mark",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        yield* daemon.commit([
+          said("hi", 1_000),
+          reply(2_000, [{ type: "text", text: "Hello" }]),
+          finished(2_100),
+        ]);
+        const seen: Array<string> = [];
+        const look = (element: DomElement) =>
+          footersOf(element).forEach((footer) =>
+            seen.push(
+              `${footer.hasAttribute("data-pending") ? "pending" : "ready"} ${footer.children.length}`,
+            ),
+          );
+        const { element } = yield* show(daemon, s1);
+        yield* untilThat(() => {
+          look(element);
+          return seen.at(-1) === "ready 2";
+        });
+        expect(seen).not.toContain("ready 0");
+        expect(seen.at(-1)).toBe("ready 2");
       }).pipe(Effect.scoped),
   );
 
@@ -189,6 +216,40 @@ describe("the footer under an assistant text", () => {
         yield* TestClock.adjust("200 millis");
         yield* untilThat(() => status() === "");
         expect(status()).toBe("");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "shows the answer of the latest press only, not an earlier press that settles late",
+    () =>
+      Effect.gen(function* () {
+        const writes: Array<{ readonly resolve: () => void; readonly reject: () => void }> = [];
+        yield* withClipboard(
+          () =>
+            new Promise<void>((resolve, reject) => {
+              writes.push({ resolve, reject: () => reject(new Error("Document is not focused.")) });
+            }),
+        );
+        const daemon = yield* daemonDouble;
+        yield* daemon.commit([
+          said("hi", 1_000),
+          reply(2_000, [{ type: "text", text: "Hello" }]),
+          finished(2_100),
+        ]);
+        const { element } = yield* show(daemon, s1);
+        yield* shown(element);
+        click(element, '[data-footer] button[aria-label="Copy"]');
+        yield* untilThat(() => writes.length === 1);
+        click(element, '[data-footer] button[aria-label="Copy"]');
+        yield* untilThat(() => writes.length === 2);
+        writes[1]?.reject();
+        yield* untilThat(() => element.querySelector('[role="alert"]') !== null);
+        writes[0]?.resolve();
+        yield* flush;
+        expect(element.querySelector('[role="alert"]')?.textContent).toBe(
+          "The text was not copied: Document is not focused.",
+        );
+        expect(element.querySelector('[role="status"]')?.textContent).toBe("");
       }).pipe(Effect.scoped),
   );
 

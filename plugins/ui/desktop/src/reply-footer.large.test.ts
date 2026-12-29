@@ -84,6 +84,11 @@ const opened = (extraToml = "") =>
       (count) => count === 3,
       "15 seconds",
     );
+    yield* settled(
+      promise(() => conversation.locator("[data-pending]").count()),
+      (count) => count === 0,
+      "15 seconds",
+    );
     return { window, conversation, footers, warnings };
   });
 
@@ -418,6 +423,133 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           }),
         );
         expect(measured).toStrictEqual({ height: 28, below: 6, toNext: 16 });
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+  it.effect(
+    "keeps an expanded panel above a later row, an opened steps row and a later hovered footer",
+    () =>
+      Effect.gen(function* () {
+        const { window, conversation, footers } = yield* opened(enabled("@acme/panel-ui"));
+        yield* resize(window, 1000, 1400);
+        const [first, second] = [footers.nth(0), footers.nth(1)] as const;
+        const steps = conversation.locator('li[data-type="pico/conversation-ui/steps"]').first();
+        yield* promise(() => steps.getByRole("button", { name: /^Worked for/u }).click());
+        yield* promise(() => steps.getByRole("button", { name: "bash" }).first().waitFor());
+        yield* promise(() => first.getByRole("button", { name: "Panel" }).click());
+        yield* settled(
+          promise(() => first.locator("[data-panel]").count()),
+          (count) => count === 1,
+        );
+        yield* promise(async () => {
+          const box = await second.boundingBox();
+          if (box === null) throw new Error("the second footer has no box");
+          await window.page.mouse.move(box.x + box.width - 20, box.y + box.height / 2);
+        });
+        yield* settled(opacityOf(second), (opacity) => opacity === 1);
+        const covered = () =>
+          promise(() =>
+            first.locator("[data-panel]").evaluate((panel) => {
+              const box = panel.getBoundingClientRect();
+              let total = 0;
+              let away = 0;
+              for (let i = 0; i < 10; i++)
+                for (let j = 0; j < 10; j++) {
+                  const x = box.left + ((i + 0.5) * box.width) / 10;
+                  const y = box.top + ((j + 0.5) * box.height) / 10;
+                  if (y >= panel.ownerDocument.documentElement.clientHeight) continue;
+                  total++;
+                  const hit = document.elementFromPoint(x, y);
+                  if (hit === null || !panel.contains(hit)) away++;
+                }
+              return { total, away };
+            }),
+          );
+        const { total, away } = yield* covered();
+        expect(total).toBeGreaterThan(50);
+        expect(away).toBe(0);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "keeps a footer whose only item is a labelled button with no children",
+    () =>
+      Effect.gen(function* () {
+        const { footers } = yield* opened(enabled("@acme/mark-ui"));
+        expect(
+          yield* promise(() =>
+            footers.first().evaluate((f) => ({
+              display: getComputedStyle(f).display,
+              height: f.getBoundingClientRect().height,
+            })),
+          ),
+        ).toStrictEqual({ display: "flex", height: 28 });
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "keeps the rows above a footer where they were when a new text is written into the open session",
+    () =>
+      Effect.gen(function* () {
+        const { dir, home, release, env } = yield* picoHomeWith();
+        yield* startDaemon({ home, release, env });
+        const script = yield* scriptOn(home);
+        const project = `${dir}/demo`;
+        yield* makeDirectory(project);
+        const { id: workspace } = (yield* script("pico/workspaces/create", {
+          name: "demo",
+          projects: [project],
+        })) as { readonly id: string };
+        yield* script("pico/transcript/create", { id: s1, cwd: project });
+        yield* script("pico/transcript/write", { session: s1, entries: entries.slice(0, -2) });
+        yield* script("pico/workspaces/open", { workspace, session: s1 });
+        const window = yield* openApp(yield* BuiltApp, {
+          userData: yield* tempDir,
+          args: ["--home", home],
+          env: envWith(yield* tempDir),
+        });
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* openFromTree(window, s1);
+        const conversation = window.page.locator('[aria-label="Conversation"]');
+        const footers = conversation.locator("[data-footer]");
+        yield* settled(
+          promise(() => footers.count()),
+          (count) => count === 2,
+          "15 seconds",
+        );
+        yield* settled(
+          promise(() => conversation.locator("[data-pending]").count()),
+          (count) => count === 0,
+          "15 seconds",
+        );
+        const tops = () =>
+          promise(() =>
+            conversation.locator("li").evaluateAll((items) => {
+              const top = items[0]?.getBoundingClientRect().top ?? 0;
+              return items.map(
+                (li) => Math.round((li.getBoundingClientRect().top - top) * 10) / 10,
+              );
+            }),
+          );
+        const before = yield* tops();
+        yield* script("pico/transcript/write", {
+          session: s1,
+          entries: [reply([{ type: "text", text: "A fourth text" }])],
+        });
+        yield* settled(
+          promise(() => footers.count()),
+          (count) => count === 3,
+          "15 seconds",
+        );
+        yield* settled(
+          promise(() => conversation.locator("[data-pending]").count()),
+          (count) => count === 0,
+          "15 seconds",
+        );
+        const after = yield* tops();
+        expect(after.slice(0, before.length)).toStrictEqual(before);
       }).pipe(Effect.scoped),
     180_000,
   );

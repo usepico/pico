@@ -10,7 +10,13 @@
   font-size: 12.5px;
 }
 
-.footer:not(:has(> :not(:empty))) {
+/* Until the hook's list has arrived the footer keeps its 28 px, so that the rows below do not jump. An item
+   that renders nothing is an empty span; any other element, empty or not, is something to show. */
+.footer[data-pending] {
+  min-height: 28px;
+}
+
+.footer:not([data-pending]):not(:has(> :not(span:empty))) {
   display: none;
 }
 
@@ -99,8 +105,17 @@
   will-change: opacity;
 }
 
+/* A shown footer has a z-index of its own, since will-change makes each earlier footer a stacking context
+   that a later row would otherwise paint over. An expanded item, whose panel lies over the rows below,
+   stays above a footer that a hover on a later row shows. */
 :hover > .footer[data-footer],
-.footer[data-footer]:has(:focus-visible, [aria-expanded="true"], [role="alert"]) {
+.footer[data-footer]:has(:focus-visible, [role="alert"]) {
+  z-index: 1;
+  opacity: 1;
+}
+
+.footer[data-footer]:has([aria-expanded="true"]) {
+  z-index: 2;
   opacity: 1;
 }
 

@@ -32,8 +32,8 @@ const confirmedFor = "1500 millis";
 
 const Message = UiSchema.TaggedEnum({
   Pressed: {},
-  Copied: {},
-  Refused: { reason: Schema.String },
+  Copied: { press: Schema.Int },
+  Refused: { press: Schema.Int, reason: Schema.String },
   Settled: {},
 });
 
@@ -52,17 +52,21 @@ const CopyView = Html.component({
 }).make({
   init: () => ({ outcome: { _tag: "Idle" }, presses: 0 }),
   update: {
-    Pressed: ($) =>
-      $.evolve({ presses: (presses) => presses + 1 }).run(
+    Pressed: ($) => {
+      const press = $.model.presses + 1;
+      return $.evolve({ presses: press }).run(
         CopyText.make({ text: $.props.text }).pipe(
           Command.match({
-            onSuccess: () => Message.Copied(),
-            onFailure: (reason) => Message.Refused({ reason }),
+            onSuccess: () => Message.Copied({ press }),
+            onFailure: (reason) => Message.Refused({ press, reason }),
           }),
         ),
-      ),
-    Copied: ($) => $.evolve({ outcome: { _tag: "Copied" } }),
-    Refused: ($, { reason }) => $.evolve({ outcome: { _tag: "Refused", reason } }),
+      );
+    },
+    Copied: ($, { press }) =>
+      press === $.model.presses ? $.evolve({ outcome: { _tag: "Copied" } }) : $.model,
+    Refused: ($, { press, reason }) =>
+      press === $.model.presses ? $.evolve({ outcome: { _tag: "Refused", reason } }) : $.model,
     Settled: ($) => $.evolve({ outcome: { _tag: "Idle" } }),
   },
   subscriptions: ({ model: { outcome, presses } }) => [

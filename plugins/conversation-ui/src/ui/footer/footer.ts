@@ -48,7 +48,10 @@ export const RowFooterView = Html.component({
     const items = AsyncResult.getOrElse(h.queries.items, () => []);
     return h.div
       .class(styles.footer)
-      .attr("data-footer", last ? "last" : "earlier")
+      .attrs({
+        "data-footer": last ? "last" : "earlier",
+        "data-pending": AsyncResult.isInitial(h.queries.items) ? "" : undefined,
+      })
       .children(
         items.map(({ type }) =>
           FooterView(type).render(h, {

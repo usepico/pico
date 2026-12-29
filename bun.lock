@@ -1251,6 +1251,15 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/mark-ui": {
+      "name": "@acme/mark-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/mist-ui": {
       "name": "@acme/mist-ui",
       "dependencies": {
@@ -1273,6 +1282,15 @@
     },
     "plugins/ui/test/fixtures/notes-ui": {
       "name": "@acme/notes-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/panel-ui": {
+      "name": "@acme/panel-ui",
       "dependencies": {
         "@usepico/conversation-ui": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
@@ -1561,11 +1579,15 @@
 
     "@acme/liar-ui": ["@acme/liar-ui@workspace:plugins/ui/test/fixtures/liar-ui"],
 
+    "@acme/mark-ui": ["@acme/mark-ui@workspace:plugins/ui/test/fixtures/mark-ui"],
+
     "@acme/mist-ui": ["@acme/mist-ui@workspace:plugins/ui/test/fixtures/mist-ui"],
 
     "@acme/model-ui": ["@acme/model-ui@workspace:plugins/ui/test/fixtures/model-ui"],
 
     "@acme/notes-ui": ["@acme/notes-ui@workspace:plugins/ui/test/fixtures/notes-ui"],
+
+    "@acme/panel-ui": ["@acme/panel-ui@workspace:plugins/ui/test/fixtures/panel-ui"],
 
     "@acme/picker-ui": ["@acme/picker-ui@workspace:plugins/ui/test/fixtures/picker-ui"],
 

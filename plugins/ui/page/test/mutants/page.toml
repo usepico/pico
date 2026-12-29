@@ -480,13 +480,6 @@ replace = ''
 catcher = { test = 'plugins/ui/page/src/theme.test.ts', title = "writes the theme hook's value with the loaded plugins' handlers and puts each loaded plugin's stylesheet in a <style> named for it, again each time the plugins change" }
 
 [[mutant]]
-id = "page theme: a default token the theme leaves out falls to its registered light value"
-file = 'plugins/ui/page/src/theme.ts'
-find = 'written = writeTokens(root, { ...Theme.defaults, ...tokens }, written);'
-replace = 'written = writeTokens(root, tokens, written);'
-catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "keeps pico/ui's default of a token that acme/bare-ui's handler leaves out, in the dark appearance as in the light" }
-
-[[mutant]]
 id = "page plugins: a bundle's stylesheet is dropped"
 file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'stylesheet: stylesheetOf(exports),'

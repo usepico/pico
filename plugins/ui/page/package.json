@@ -4,7 +4,7 @@
   "type": "module",
   "exports": {
     "./api": "./src/api.ts",
-    "./arrivals": "./src/arrivals.ts",
+    "./arrivals": "./src/service/arrivals.ts",
     "./browser": "./src/browser.ts",
     "./device-db-files": "./src/device-db-files.ts",
     "./device-entries": "./src/service/entries/device-entries.ts",

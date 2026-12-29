@@ -353,8 +353,9 @@ export const show = (
       Layer.succeed(UiPlugin.Loaded, { changes: SubscriptionRef.changes(loaded) }),
       Layer.succeed(FolderDialog, dialog),
     );
+    const shared = Layer.succeedContext(yield* Layer.build(services));
     const contexts = yield* Effect.forEach(all, (plugin) =>
-      Layer.build(plugin.features.pipe(Layer.provide(services))),
+      Layer.build(plugin.features.pipe(Layer.provide(shared))),
     );
     // The first plugin's Features win, as the window's first by plugin name do.
     const context = contexts.reduceRight<Context.Context<Conversation>>(

@@ -256,7 +256,7 @@ export const ConversationView = Html.component({
         h.div
           .class(styles.scroller)
           .attr("aria-label", "Conversation")
-          .onMount(Scroller())
+          .onMount(Scroller({ session }))
           .children(content),
         // One key under one parent on every page, or a letter typed as the session starts would be lost.
         !deleted &&

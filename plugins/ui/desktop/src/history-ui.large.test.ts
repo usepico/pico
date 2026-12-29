@@ -4,9 +4,11 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, quit, type Window } from "../test/electron.ts";
 import {
+  endedRun,
   homeWithMessages,
   longSession,
   pickRow,
+  shortSession,
   standing,
   typeInBox,
   unreadSession,
@@ -62,6 +64,22 @@ const readThrough = (
     script("pico/unread/read", { session, through: 1 } as never),
     (answer) => (answer as { through: number }).through,
   );
+
+const emulateFocus = ({ page }: Window, enabled: boolean) =>
+  promise(async () => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setFocusEmulationEnabled", { enabled });
+  });
+
+const sendFrom = (window: Window, session: string, text: string) =>
+  Effect.gen(function* () {
+    const field = window.page
+      .locator(`section[aria-label="Session ${session}"]`)
+      .getByRole("textbox", { name: "Message" });
+    yield* promise(() => field.click());
+    yield* promise(() => field.fill(text));
+    yield* press(window, "Enter");
+  });
 
 const here = (window: Window, session: string, words: string) =>
   settled(
@@ -274,11 +292,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const { home, script } = yield* homeWithMessages;
         const window = yield* launchWithBox(home.home, yield* tempDir);
-        const { page } = window;
-        yield* promise(async () => {
-          const cdp = await page.context().newCDPSession(page);
-          await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-        });
+        yield* emulateFocus(window, true);
         yield* settled(panels(window), (shown) => shown.length === 1);
         const before = yield* readThrough(script, unreadSession);
         yield* messagesFor(window, "mooring", 1);
@@ -292,6 +306,97 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (moved) => moved,
           "10 seconds",
         );
+
+        const shortBefore = yield* readThrough(script, shortSession);
+        yield* messagesFor(window, "tugboat desk", 1);
+        yield* pickRow(window, "tugboat desk");
+        const first = yield* here(window, shortSession, "tugboat desk");
+        expect(first?.atEnd).toBe(true);
+        yield* settled(
+          Effect.map(readThrough(script, shortSession), (through) => through > shortBefore),
+          (moved) => moved,
+          "10 seconds",
+        );
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "does not count the end as seen when a place reveals a tab of another Space that stands at its end with an unread mark",
+    () =>
+      Effect.gen(function* () {
+        const { home, script } = yield* homeWithMessages;
+        const window = yield* launchWithBox(home.home, yield* tempDir);
+        const { page } = window;
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* emulateFocus(window, true);
+        yield* messagesFor(window, "mooring", 1);
+        yield* pickRow(window, "mooring");
+        yield* here(window, unreadSession, "mooring is free");
+        yield* scrollToEnd(window, unreadSession);
+        yield* settled(
+          standing(window, unreadSession, "mooring is free"),
+          (now) => now !== null && !now.visible && now.atEnd,
+        );
+        yield* newSpace(window);
+        yield* settled(spaces(window), (shown) => shown.at(-1)?.endsWith("*") === true);
+        // The tab stands at its end, in a Space nobody sees, when a run ends in it: its mark is unread again.
+        yield* script("pico/transcript/write", {
+          session: unreadSession,
+          entries: endedRun("Berth 42 is taken too."),
+        } as never);
+        yield* Effect.sleep("1 second");
+        const before = yield* readThrough(script, unreadSession);
+        yield* messagesFor(window, "mooring", 1);
+        yield* pickRow(window, "mooring");
+        yield* settled(spaces(window), (shown) => shown[0]?.endsWith("*") === true);
+        yield* here(window, unreadSession, "mooring is free");
+        yield* Effect.sleep("2 seconds");
+        expect(yield* readThrough(script, unreadSession), "after reveal").toBe(before);
+        expect(
+          yield* promise(() =>
+            page.locator(`section[aria-label="Session ${unreadSession}"]`).count(),
+          ),
+        ).toBe(1);
+        yield* scrollToEnd(window, unreadSession);
+        yield* settled(
+          Effect.map(readThrough(script, unreadSession), (through) => through > before),
+          (moved) => moved,
+          "10 seconds",
+        );
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "follows the end after the person sends a message from a conversation picked near its end, a short one and a long one",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithMessages;
+        const window = yield* launchWithBox(home.home, yield* tempDir);
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        for (const [session, query, words, sent] of [
+          [
+            shortSession,
+            "tugboat is free",
+            "Which tugboat is free at noon?",
+            "Thank you, tugboat.",
+          ],
+          [longSession, "Tide reading 1998", "Tide reading 1998", "One more reading, please."],
+        ] as const) {
+          yield* messagesFor(window, query, 1);
+          yield* pickRow(window, words);
+          const picked = yield* here(window, session, words);
+          expect(picked?.marked).toBe(true);
+          yield* sendFrom(window, session, sent);
+          const after = yield* settled(
+            standing(window, session, sent),
+            (now) => now !== null && now.whole && now.atEnd,
+            "30 seconds",
+          );
+          expect(after?.type).toBe("user");
+          expect(after?.atEnd).toBe(true);
+        }
       }).pipe(Effect.scoped),
     300_000,
   );
@@ -327,6 +432,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* Effect.sleep("2 seconds");
         const shown = yield* promise(() => section.innerText());
         expect(shown).not.toContain("Loading");
+        const hidden = yield* settled(
+          standing(window, layoutId, "stale"),
+          (now) => now?.marked === true,
+        );
+        expect(hidden?.visible).toBe(true);
         expect(
           yield* promise(() => section.getByRole("textbox", { name: "Message" }).count()),
         ).toBe(1);

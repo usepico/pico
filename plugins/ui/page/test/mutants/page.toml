@@ -2600,29 +2600,29 @@ catcher = { test = 'plugins/ui/desktop/src/icons.large.test.ts', harness = 'vite
 
 [[mutant]]
 id = "page arrivals: a place is kept after it is read"
-file = 'plugins/ui/page/src/arrivals.ts'
+file = 'plugins/ui/page/src/service/arrivals.ts'
 find = '''const held = waiting.get(tab);
-            waiting.delete(tab);'''
+              waiting.delete(tab);'''
 replace = '''const held = waiting.get(tab);'''
-catcher = { test = 'plugins/ui/page/src/arrivals.test.ts', title = "keeps the newest place for a tab that is not reading yet and gives it once, to the first reader" }
+catcher = { test = 'plugins/ui/page/src/service/arrivals.test.ts', title = "keeps the newest place for a tab that is not reading yet and gives it once, to the first reader" }
 
 [[mutant]]
 id = "page arrivals: the first place for a tab that is not reading stays"
-file = 'plugins/ui/page/src/arrivals.ts'
+file = 'plugins/ui/page/src/service/arrivals.ts'
 find = '''if (read === undefined) waiting.set(tab, { at });'''
 replace = '''if (read === undefined) {
         if (!waiting.has(tab)) waiting.set(tab, { at });
       }'''
-catcher = { test = 'plugins/ui/page/src/arrivals.test.ts', title = "keeps the newest place for a tab that is not reading yet and gives it once, to the first reader" }
+catcher = { test = 'plugins/ui/page/src/service/arrivals.test.ts', title = "keeps the newest place for a tab that is not reading yet and gives it once, to the first reader" }
 
 [[mutant]]
 id = "page arrivals: a closed tab keeps its place"
-file = 'plugins/ui/page/src/arrivals.ts'
+file = 'plugins/ui/page/src/service/arrivals.ts'
 find = '''drop: (tab: string) => {
       waiting.delete(tab);
     },'''
 replace = '''drop: () => {},'''
-catcher = { test = 'plugins/ui/page/src/arrivals.test.ts', title = "forgets the place of a tab that closes before its component reads" }
+catcher = { test = 'plugins/ui/page/src/service/arrivals.test.ts', title = "forgets the place of a tab that closes before its component reads" }
 
 [[mutant]]
 id = "page roots: a tab's component gets no places"
@@ -2630,3 +2630,32 @@ file = 'plugins/ui/page/src/roots.ts'
 find = '''Context.add(Arrivals, arrivals.of(id)),'''
 replace = ''''''
 catcher = { test = 'plugins/ui/desktop/src/history-ui.large.test.ts', harness = 'vitest-large', title = "finds a word said by the user and by the assistant, Chinese words too, and opens the session at the message, marked also with reduced motion, with the message field focused" }
+
+[[mutant]]
+id = "page arrivals: a place on its way is not told"
+file = 'plugins/ui/page/src/service/arrivals.ts'
+find = '''count(tab, 1);
+            Queue.offerUnsafe(queue, at);'''
+replace = '''Queue.offerUnsafe(queue, at);'''
+catcher = { test = 'plugins/ui/page/src/service/arrivals.test.ts', title = "tells at once that a tab has a place its component has not finished with, until the component asks for the next or goes" }
+
+[[mutant]]
+id = "page arrivals: a handled place stays on its way"
+file = 'plugins/ui/page/src/service/arrivals.ts'
+find = 'if (taken) count(tab, -1);'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/arrivals.test.ts', title = "tells at once that a tab has a place its component has not finished with, until the component asks for the next or goes" }
+
+[[mutant]]
+id = "page arrivals: a component that goes leaves its place on its way"
+file = 'plugins/ui/page/src/service/arrivals.ts'
+find = 'count(tab, -(unhandled.get(tab) ?? 0));'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/arrivals.test.ts', title = "tells at once that a tab has a place its component has not finished with, until the component asks for the next or goes" }
+
+[[mutant]]
+id = "page roots: a tab's element does not say a place is on its way"
+file = 'plugins/ui/page/src/roots.ts'
+find = 'shown.get(id)?.element.toggleAttribute(arrivingAttribute, on),'
+replace = 'shown.get(id)?.element.toggleAttribute(arrivingAttribute, false),'
+catcher = { test = 'plugins/ui/desktop/src/history-ui.large.test.ts', harness = 'vitest-large', title = "does not count the end as seen when a place reveals a tab of another Space that stands at its end with an unread mark" }

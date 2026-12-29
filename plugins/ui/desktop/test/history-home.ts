@@ -9,6 +9,7 @@ const model = { provider: "anthropic", model: "claude-fable-5" };
 export const longSession = "01KDVDNA006WS0A7AS7VS1T4S4";
 const childSession = "01KDVDNA006WS0A7AS7VS1T4S5";
 export const unreadSession = "01KDVDNA006WS0A7AS7VS1T4S6";
+export const shortSession = "01KDVDNA006WS0A7AS7VS1T4S7";
 
 const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 };
 const reply = (text: string, steps: ReadonlyArray<unknown> = []) => ({
@@ -41,6 +42,9 @@ const runDone = [
   { kind: "run-start", data: {} },
   { kind: "run-end", data: { _tag: "Done" } },
 ];
+
+// What a session writes when a run ends with the text.
+export const endedRun = (text: string) => [runDone[0], reply(text), runDone[1]];
 
 const tideAt = (n: number) =>
   `Tide reading ${n}: ${(1 + (n % 7) / 4).toFixed(2)} m at ${String(6 + (n % 12)).padStart(2, "0")}:${String((n * 7) % 60).padStart(2, "0")}.`;
@@ -98,6 +102,20 @@ export const homeWithMessages = Effect.gen(function* () {
       n % 2 === 0 ? workedReply(`Checked berth ${n}: taken.`) : said(`And berth ${n}?`),
     ),
     reply("Berth 41 is free on Saturday."),
+    runDone[1],
+  ]);
+  // Three messages and a run that ended after pico/unread started: the whole conversation fits the view.
+  yield* script("pico/loop/create", { id: shortSession, cwd: made.home.dir, model });
+  yield* script("pico/workspaces/open", {
+    workspace: made.workspace ?? "",
+    session: shortSession,
+  });
+  yield* script("pico/titles/set", { session: shortSession, title: "Tug for noon" });
+  yield* write(shortSession, [
+    said("Good morning, the tugboat desk is open."),
+    said("Which tugboat is free at noon?"),
+    runDone[0],
+    reply("Tugboat 2 is free at noon."),
     runDone[1],
   ]);
   return made;

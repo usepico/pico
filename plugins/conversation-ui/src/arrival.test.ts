@@ -1,14 +1,12 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import type { Element as DomElement, Window } from "happy-dom";
-import { settled } from "@usepico/composer-ui/testing";
+import type { Element as DomElement } from "happy-dom";
+import { messageField, pressEnter, settled, typeInto } from "@usepico/composer-ui/testing";
 import { ConversationUi } from "@usepico/conversation-ui/api";
 import { s1 } from "@usepico/conversation-ui/testing";
 import { UiPlugin } from "@usepico/ui/client";
 import { daemonDouble, entry, idle, reply, said, show, view } from "../test/conversation.ts";
-
-const dom = globalThis as unknown as Window;
 
 const stood = new Map<HTMLElement, number>();
 
@@ -52,7 +50,7 @@ describe("a conversation that is given a place", () => {
 
         yield* arrive({ seq: target.seq });
         yield* settled(() => scrolled.length > 0);
-        expect(scrolled).toStrictEqual([{ top: 720, behavior: "smooth" }]);
+        expect(scrolled).toStrictEqual([{ top: 720, behavior: "instant" }]);
         expect(row.hasAttribute("data-arrived")).toBe(true);
         expect(rowOf(element, first.seq)?.hasAttribute("data-arrived")).toBe(false);
         vi.advanceTimersByTime(2_199);
@@ -63,7 +61,7 @@ describe("a conversation that is given a place", () => {
         standAt(row, 1_500);
         yield* arrive({ seq: target.seq });
         yield* settled(() => scrolled.length > 1);
-        expect(scrolled[1]).toStrictEqual({ top: 1_220, behavior: "smooth" });
+        expect(scrolled[1]).toStrictEqual({ top: 1_220, behavior: "instant" });
         expect(row.hasAttribute("data-arrived")).toBe(true);
       }).pipe(Effect.scoped),
   );
@@ -280,7 +278,39 @@ describe("a conversation that is given a place", () => {
   );
 
   it.effect(
-    "does not count the end as seen while a place waits or holds, and does once the person scrolls",
+    "ends the hold when the person sends a message from the conversation's field, and not when a message comes from elsewhere",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const target = said("one");
+        yield* daemon.commit([target]);
+        const { element, arrive } = yield* show(daemon, s1);
+        yield* settled(() => rowOf(element, target.seq) !== null);
+        const { scrolled } = scrollerOf(element);
+        const row = rowOf(element, target.seq) as HTMLElement;
+        standAt(row, 300);
+        yield* arrive({ seq: target.seq });
+        yield* settled(() => scrolled.length === 1);
+
+        standAt(row, 420);
+        yield* daemon.commit([said("from another window")]);
+        yield* settled(() => scrolled.length === 2);
+
+        const field = messageField(element) as NonNullable<ReturnType<typeof messageField>>;
+        typeInto(field, "and now?");
+        yield* idle;
+        expect(scrolled.length).toBe(2);
+        pressEnter(field, {});
+        yield* idle;
+        standAt(row, 600);
+        yield* daemon.commit([said("and now?"), said("later still")]);
+        yield* settled(() => false);
+        expect(scrolled.length).toBe(2);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "counts the end as seen only once the place has landed: not while it waits, and when the end is in view after it lands",
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
@@ -288,7 +318,7 @@ describe("a conversation that is given a place", () => {
         yield* daemon.commit([first, reply(2_000, [{ type: "text", text: "Done." }])]);
         yield* daemon.commit([entry(s1, "run-end", { _tag: "Done" }, null, 3_000)]);
         const { element, arrive } = yield* show(daemon, s1);
-        const sight = yield* view(element);
+        yield* view(element);
         yield* settled(() => rowOf(element, first.seq) !== null);
         yield* arrive({ seq: first.seq + 1_000 });
         yield* idle;
@@ -299,13 +329,28 @@ describe("a conversation that is given a place", () => {
 
         yield* arrive({ seq: first.seq });
         yield* idle;
-        expect(daemon.reads).toStrictEqual([]);
+        expect(element.querySelector("[data-arriving]")).toBeNull();
         expect(rowOf(element, first.seq)?.hasAttribute("data-arrived")).toBe(true);
+        expect(daemon.reads.length).toBe(1);
+      }).pipe(Effect.scoped),
+  );
 
-        const scroller = element.querySelector(
-          '[aria-label="Conversation"]',
-        ) as unknown as HTMLElement;
-        scroller.dispatchEvent(new dom.Event("wheel"));
+  it.effect(
+    "does not count the end as seen after a place landed away from it, until the person scrolls to it",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const first = said("one", 1_000);
+        yield* daemon.commit([first, reply(2_000, [{ type: "text", text: "Done." }])]);
+        yield* daemon.commit([entry(s1, "run-end", { _tag: "Done" }, null, 3_000)]);
+        const { element, arrive } = yield* show(daemon, s1);
+        const sight = yield* view(element);
+        yield* settled(() => rowOf(element, first.seq) !== null);
+        yield* sight.scrollTo(false);
+        yield* daemon.unread([{ session: s1, mark: "unread", readThrough: 1 }]);
+        yield* arrive({ seq: first.seq });
+        yield* idle;
+        expect(daemon.reads).toStrictEqual([]);
         yield* sight.scrollTo(true);
         expect(daemon.reads.length).toBe(1);
       }).pipe(Effect.scoped),

@@ -8,14 +8,13 @@ import * as Mount from "effect/ui/Mount";
 import * as Query from "effect/ui/Query";
 import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { UnreadApi } from "@usepico/unread/api";
-import { Daemon, Entries } from "@usepico/ui/client";
-import { arrivingAttribute } from "../places.ts";
+import { arrivingAttribute, Daemon, Entries } from "@usepico/ui/client";
 
 const endIsShown = (column: HTMLElement, scroller: Element) =>
   column.getBoundingClientRect().bottom <= scroller.getBoundingClientRect().bottom + 1;
 
 // Whether the user can see the end of the column of rows: the window is in front, nothing hides the
-// column, no place is on its way to a row, and the scroller around it shows its end. A page, tab or Space that hides the column changes
+// column, no place is on its way to a row of it, and the scroller around it shows its end. A page, tab or Space that hides the column changes
 // an attribute of one of its ancestors, which no layout observer reports.
 const sightOf = (column: HTMLElement) =>
   Stream.callback<boolean>((queue) =>
@@ -29,7 +28,7 @@ const sightOf = (column: HTMLElement) =>
             document.visibilityState === "visible" &&
               document.hasFocus() &&
               column.checkVisibility({ visibilityProperty: true }) &&
-              !scroller.hasAttribute(arrivingAttribute) &&
+              column.closest(`[${arrivingAttribute}]`) === null &&
               endIsShown(column, scroller),
           );
         const ancestors = new MutationObserver(look);

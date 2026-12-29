@@ -8,8 +8,8 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Feature from "effect/ui/Feature";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
-import { Arrivals } from "@usepico/ui/client";
-import { makeArrivals } from "./arrivals.ts";
+import { Arrivals, arrivingAttribute } from "@usepico/ui/client";
+import { makeArrivals } from "./service/arrivals.ts";
 import { CallerTab } from "./service/layout.ts";
 import { chooseFeatures } from "./service/chosen.ts";
 import type { Plugin } from "./service/plugins.ts";
@@ -120,8 +120,10 @@ interface Shown {
 export const makeTabRoots = Effect.gen(function* () {
   const outer = yield* Effect.scope;
   const lock = yield* Semaphore.make(1);
-  const arrivals = makeArrivals();
   const shown = new Map<string, Shown>();
+  const arrivals = makeArrivals((id, on) =>
+    shown.get(id)?.element.toggleAttribute(arrivingAttribute, on),
+  );
   let plugins: ReadonlyArray<Plugin> | undefined;
 
   const unmount = (entry: Shown) =>

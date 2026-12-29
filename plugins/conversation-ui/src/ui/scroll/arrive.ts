@@ -2,9 +2,10 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { Arrivals } from "@usepico/ui/client";
+import { SessionId } from "@usepico/transcript/api";
+import { Arrivals, arrivingAttribute, Drafts, headOf } from "@usepico/ui/client";
 import { Place, rowTypes } from "../../api.ts";
-import { arrivingAttribute, throughAttribute } from "../../places.ts";
+import { throughAttribute } from "../../places.ts";
 import { markedFor, outcomeOf, scrollToShow, scrollsWith, waitsFor } from "./arrival.ts";
 
 const boxOf = (element: Element) => {
@@ -31,27 +32,26 @@ const rowOf = (scroller: HTMLElement, seq: number) => {
 };
 
 // Takes the places that opens name for this conversation, one at a time, and brings the row that holds the
-// seq into view: in the middle, or at its top when it is taller than the view. The row is marked for
+// seq into view at once: in the middle, or at its top when it is taller than the view. The row is marked for
 // 2.2 s, and stays where it was put, also when content above or below it finishes drawing, until the
-// person scrolls or another place comes. A row that does not show yet is waited for, for ten seconds at
-// most, and not once the rows were made from entries that hold its seq and none lists it. While a place
-// waits or holds, the scroller says so with an attribute, as the end it shows is not one the person came
-// to see.
-export const arrive = (scroller: HTMLElement) =>
+// person scrolls, sends a message from the conversation's field or another place comes. A row that does
+// not show yet is waited for, for ten seconds at most, and not once the rows were made from entries that
+// hold its seq and none lists it. While a place waits, the scroller says so with an attribute, as the end it
+// shows is not one the person came to see.
+export const arrive = (scroller: HTMLElement, session: SessionId) =>
   Effect.gen(function* () {
     const arrivals = yield* Arrivals;
-    let wanted: { readonly seq: number; readonly smooth: boolean } | null = null;
+    const drafts = yield* Drafts;
+    let wanted: number | null = null;
     let held: HTMLElement | null = null;
     let marked: HTMLElement | null = null;
     let stopWaiting: (() => void) | null = null;
     let stopMarking: (() => void) | null = null;
     let watched: Element | null = null;
 
-    const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const stand = (row: HTMLElement, smooth: boolean) => {
+    const stand = (row: HTMLElement) => {
       const delta = scrollToShow(boxOf(row), boxOf(scroller));
-      if (Math.abs(delta) >= 1)
-        scroller.scrollBy({ top: delta, behavior: smooth && !reduced() ? "smooth" : "instant" });
+      if (Math.abs(delta) >= 1) scroller.scrollBy({ top: delta, behavior: "instant" });
     };
     const unmark = () => {
       stopMarking?.();
@@ -67,7 +67,7 @@ export const arrive = (scroller: HTMLElement) =>
       stopMarking = after(markedFor, unmark);
     };
     const arriving = () => {
-      if (wanted !== null || held !== null) scroller.setAttribute(arrivingAttribute, "");
+      if (wanted !== null) scroller.setAttribute(arrivingAttribute, "");
       else scroller.removeAttribute(arrivingAttribute);
     };
     const release = () => {
@@ -86,29 +86,27 @@ export const arrive = (scroller: HTMLElement) =>
         if (column !== null) sizes.observe(column);
       }
       if (wanted !== null) {
-        const row = rowOf(scroller, wanted.seq);
+        const row = rowOf(scroller, wanted);
         const through = scroller
           .querySelector(`[${throughAttribute}]`)
           ?.getAttribute(throughAttribute);
         const outcome = outcomeOf({
           found: row !== null,
           through: through ? Number(through) : null,
-          seq: wanted.seq,
+          seq: wanted,
         });
         if (outcome === "land" && row !== null) {
-          const { smooth } = wanted;
-          release();
+          stopWaiting?.();
+          stopWaiting = null;
+          wanted = null;
           held = row;
+          stand(row);
           arriving();
-          stand(row, smooth);
           mark(row);
         } else if (outcome === "drop") release();
       } else if (held !== null) {
-        if (held.isConnected) stand(held, false);
-        else {
-          held = null;
-          arriving();
-        }
+        if (held.isConnected) stand(held);
+        else held = null;
       }
     };
 
@@ -135,6 +133,19 @@ export const arrive = (scroller: HTMLElement) =>
     scroller.addEventListener("touchmove", person, { passive: true });
     scroller.addEventListener("pointerdown", person);
     document.addEventListener("keydown", keys, { capture: true });
+    let sent: Set<string> | null = null;
+    yield* Effect.forkScoped(
+      Stream.runForEach(drafts.all, (all) =>
+        Effect.sync(() => {
+          const ids = (
+            all.find((draft) => draft.session === headOf(all, session))?.messages ?? []
+          ).map(({ id }) => id);
+          const before = sent;
+          sent = new Set([...(before ?? []), ...ids]);
+          if (before !== null && ids.some((id) => !before.has(id))) person();
+        }),
+      ),
+    );
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         sizes.disconnect();
@@ -158,7 +169,7 @@ export const arrive = (scroller: HTMLElement) =>
           if (stopWaiting === mine) release();
         });
         stopWaiting = mine;
-        wanted = { seq, smooth: rowOf(scroller, seq) !== null };
+        wanted = seq;
         arriving();
         look();
       }),

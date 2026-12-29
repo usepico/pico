@@ -86,6 +86,9 @@ fn pin_to_one_cpu(_: &mut Command) {}
 
 const WAIT: Duration = Duration::from_secs(10);
 
+// For a test whose daemon runs for seconds on purpose.
+const LONG_WAIT: Duration = Duration::from_secs(60);
+
 #[derive(Debug)]
 struct LogLine {
     at: SystemTime,
@@ -308,7 +311,16 @@ impl Sandbox {
     }
 
     fn wait_log(&self, what: &str, done: impl Fn(&[LogLine]) -> bool) -> Vec<LogLine> {
-        wait_for(what, WAIT, || Some(self.log()).filter(|log| done(log)))
+        self.wait_log_for(what, WAIT, done)
+    }
+
+    fn wait_log_for(
+        &self,
+        what: &str,
+        timeout: Duration,
+        done: impl Fn(&[LogLine]) -> bool,
+    ) -> Vec<LogLine> {
+        wait_for(what, timeout, || Some(self.log()).filter(|log| done(log)))
     }
 
     // The ready line and the spawn line come from different threads, so a test that has seen
@@ -557,7 +569,9 @@ fn crashes_back_off_doubling_and_a_stable_run_starts_the_delays_over() {
     sandbox.set_current("v1");
     let launcher = sandbox.launch(&["--backoff-ms", "200", "--stable-ms", "3000"]);
 
-    let log = sandbox.wait_log("six spawns", |log| Sandbox::spawns(log).len() == 6);
+    let log = sandbox.wait_log_for("six spawns", LONG_WAIT, |log| {
+        Sandbox::spawns(log).len() == 6
+    });
     assert_delays(&launcher, &restart_delays(&log), &[200, 400, 800, 200, 400]);
     assert!(
         log.iter()
@@ -621,7 +635,9 @@ fn a_stable_run_that_ends_with_exit_3_starts_the_delays_over() {
     sandbox.set_current("v1");
     let launcher = sandbox.launch(&["--backoff-ms", "200", "--stable-ms", "3000"]);
 
-    let log = sandbox.wait_log("five spawns", |log| Sandbox::spawns(log).len() == 5);
+    let log = sandbox.wait_log_for("five spawns", LONG_WAIT, |log| {
+        Sandbox::spawns(log).len() == 5
+    });
     let delays = restart_delays(&log);
     assert_delays(
         &launcher,
@@ -1350,7 +1366,7 @@ fn a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run(
         json!({"current": "v1", "previous": "v0", "staged": {"version": "v2", "attempts": 1}, "running": "v2", "launcher": true})
     );
 
-    let log = sandbox.wait_log("the promotion", |log| log.len() == 4);
+    let log = sandbox.wait_log_for("the promotion", LONG_WAIT, |log| log.len() == 4);
     assert_eq!(trail(&log)[3], ("v2", "promoted", None));
     let trial = released.elapsed().as_millis();
     assert!((3000..9000).contains(&trial), "promoted after {trial} ms");

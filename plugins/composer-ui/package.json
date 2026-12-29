@@ -19,7 +19,11 @@
     "@usepico/ui": "workspace:*",
     "@usepico/ulid": "workspace:*",
     "@usepico/workspaces": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "prosemirror-history": "catalog:",
+    "prosemirror-model": "catalog:",
+    "prosemirror-state": "catalog:",
+    "prosemirror-view": "catalog:"
   },
   "devDependencies": {
     "@usepico/kernel": "workspace:*",

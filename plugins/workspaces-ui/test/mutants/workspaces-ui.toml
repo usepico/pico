@@ -1105,3 +1105,131 @@ file = 'plugins/workspaces-ui/src/ui/edit-workspace.ts'
 find = 'such as /Users/me/app or C:\\Users\\me\\app.'
 replace = 'such as /Users/me/app.'
 catcher = { test = 'plugins/workspaces-ui/src/workspace-menus.test.ts', title = 'changes the folder to a full path, refuses a path that is not, gives a workspace without a folder one, and takes a folder out when its field is emptied' }
+
+[[mutant]]
+id = "workspaces-ui palette: six sessions are recent"
+file = 'plugins/workspaces-ui/src/palette.ts'
+find = 'recentCount = 5'
+replace = 'recentCount = 6'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers the five sessions used last, the newest first, and none that the Panel in use shows" }
+
+[[mutant]]
+id = "workspaces-ui palette: the session in use is a recent one"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = '&& id !== inUse'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers the five sessions used last, the newest first, and none that the Panel in use shows" }
+
+[[mutant]]
+id = "workspaces-ui palette: a running session is not the newest"
+file = 'plugins/workspaces-ui/src/palette.ts'
+find = 'draft || use?.running === true ? Infinity'
+replace = 'draft ? Infinity'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers the five sessions used last, the newest first, and none that the Panel in use shows" }
+
+[[mutant]]
+id = "workspaces-ui palette: the last end does not rank"
+file = 'plugins/workspaces-ui/src/palette.ts'
+find = '(use?.end ?? -1)'
+replace = '-1'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers the five sessions used last, the newest first, and none that the Panel in use shows" }
+
+[[mutant]]
+id = "workspaces-ui palette: 21 sessions answer a query"
+file = 'plugins/workspaces-ui/src/palette.ts'
+find = 'searchedCount = 20'
+replace = 'searchedCount = 21'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "finds sessions by the words typed, 20 at most, with the workspace beside each" }
+
+[[mutant]]
+id = "workspaces-ui palette: a new session ignores the workspace chosen"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = 'open(panel, id)'
+replace = 'open(panel)'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "starts a new session in the workspace chosen, in the Panel in use" }
+
+[[mutant]]
+id = "workspaces-ui palette: new-session ignores the workspace chosen"
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'workspaces.find(({ workspace }) => workspace.id === chosen) ??'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "starts a new session in the workspace chosen, in the Panel in use" }
+
+[[mutant]]
+id = "workspaces-ui palette: an archived session is found"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = 'withoutArchived(treeOf(lists, drafts), new Set(archived))'
+replace = 'treeOf(lists, drafts)'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "leaves out archived sessions and the children of other sessions, as the sidebar does" }
+
+[[mutant]]
+id = "workspaces-ui palette: a workspace answers an empty query"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = '''    query.trim() === ""
+      ? Stream.make([])'''
+replace = '''    false
+      ? Stream.make([])'''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers nothing for an empty query, and finds a workspace by its name" }
+
+[[mutant]]
+id = "workspaces-ui palette: its groups are not listed"
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '{ type: ActionName.make(workspacesType), title: "Workspaces" },'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists its Sessions and Workspaces groups of the search box before the others" }
+
+[[mutant]]
+id = "workspaces-ui palette: its Sessions type is another"
+file = 'plugins/workspaces-ui/src/api.ts'
+find = 'sessionsType = "pico/workspaces-ui/sessions"'
+replace = 'sessionsType = "pico/workspaces-ui/recent"'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists its Sessions and Workspaces groups of the search box before the others" }
+
+[[mutant]]
+id = "workspaces-ui palette: a draft is a recent session"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = '!draft &&'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists no draft for an empty query, and finds one by what is typed" }
+
+[[mutant]]
+id = "workspaces-ui palette: a session waits for the states of the loops"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = 'const usedWithin = "150 millis";'
+replace = 'const usedWithin = "1 hour";'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers from the lists the window holds while pico sends no state of the loops" }
+
+[[mutant]]
+id = "workspaces-ui palette: a failed list ends the group in silence"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = 'onSome: (message) => Stream.fail(new UiPlugin.CommandFailed({ message })),'
+replace = 'onSome: () => Stream.empty,'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "fails with the line of the failed list while the window holds none" }
+
+[[mutant]]
+id = "workspaces-ui palette: each letter asks pico for the states of the loops again"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = 'idleTimeToLive: "2 seconds",'
+replace = 'idleTimeToLive: "0 seconds",'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "asks pico for the state of the loops once over the letters of one query" }
+
+[[mutant]]
+id = "workspaces-ui: a window with no list says nothing while pico is away"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = 'Result.isFailure(probe) &&'
+replace = 'false &&'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "says pico is not connected while pico is away and the window holds no list" }
+
+[[mutant]]
+id = "workspaces-ui: a window that holds a list says pico is not connected"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = 'Option.isSome(AsyncResult.value(held))'
+replace = 'false'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers from the lists it holds while pico is away, with no such line and no call" }
+
+[[mutant]]
+id = "workspaces-ui: a late offline answer fails a search that has answered"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = '!Option.isSome(AsyncResult.value(now))'
+replace = 'true'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "ignores a late offline answer once the list has come" }

@@ -706,7 +706,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title 
 [[mutant]]
 id = "desktop focus: an opened tab does not get it"
 file = 'plugins/ui/desktop/src/page/layout/opening.ts'
-find = 'if (id !== undefined) focusTab(id, request.focus === true);'
+find = 'if (id !== undefined) focusTab(id, request.focus === true || request.where === "reveal");'
 replace = 'void id;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to the field with data-autofocus of the tab the person opened, and stays where it is while the person types elsewhere, when the person did nothing, and once the person moved it" }
 
@@ -1624,9 +1624,9 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 [[mutant]]
 id = "desktop open: a request does not start from the tab it names"
 file = 'plugins/ui/desktop/src/page/layout/open.ts'
-find = ': (panels.flatMap((panel) => panel.tabs).find((tab) => tab.identity === from)?.id ?? null));'
-replace = ': null);'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "takes the open tab a command names as the caller of its request, unless the request has a caller" }
+find = 'return from === undefined ? null : (open.find((tab) => tab.identity === from)?.id ?? null);'
+replace = 'return null;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "takes the open tab a command names as the caller of its request, unless the request has a caller that is an open tab" }
 
 [[mutant]]
 id = "desktop shell: the keyboard button ends short of the bar's end"
@@ -2614,3 +2614,39 @@ file = 'plugins/ui/desktop/src/shell.ts'
 find = 'width: 440px; max-width'
 replace = 'width: 640px; max-width'
 catcher = { test = 'plugins/ui/desktop/src/recent-tabs.large.test.ts', harness = 'vitest-large', title = "shows the list while Ctrl is held, with Space names, moves with Tab and Shift+Tab, opens at the release, and closes on Escape" }
+
+[[mutant]]
+id = "desktop reveal: the Space that holds the tab is not shown"
+file = 'plugins/ui/desktop/src/page/layout/opening.ts'
+find = 'if (request.where === "reveal") switchTo(space);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "shows the Space and tab that already hold what a reveal asks for, and else opens it in the current Space as a tab" }
+
+[[mutant]]
+id = "desktop reveal: only the current Space is searched"
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = 'return here !== undefined && shows(here) ? here : (spaces.find(shows) ?? here);'
+replace = 'return here;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "shows the Space and tab that already hold what a reveal asks for, and else opens it in the current Space as a tab" }
+
+[[mutant]]
+id = "desktop reveal: a revealed tab gets the focus as a shortcut gives it"
+file = 'plugins/ui/desktop/src/page/layout/opening.ts'
+find = 'request.focus === true || request.where === "reveal"'
+replace = 'request.focus === true'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to the field of a tab that asked for the focus, from a field the person types in or from elsewhere in the tab, where a tab that did not ask leaves it" }
+
+[[mutant]]
+id = "desktop reveal: a reveal is placed as no kind of open"
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = '''    case "reveal":
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "adds a tab to the most recently focused Panel, or to the Panel whose + menu asked" }
+
+[[mutant]]
+id = "desktop layout: a caller that is no open tab starts the request"
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = 'if (open.some((tab) => tab.id === caller)) return caller;'
+replace = 'if (caller !== null) return caller;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "takes the open tab a command names as the caller of its request, unless the request has a caller that is an open tab" }

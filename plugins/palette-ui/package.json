@@ -1,0 +1,22 @@
+{
+  "name": "@usepico/palette-ui",
+  "private": true,
+  "description": "Opens one search box over the window for commands, pages and whatever other plugins add.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./ui": "./src/ui.ts",
+    "./view": "./src/view.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/keys-ui": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*",
+    "happy-dom": "catalog:"
+  }
+}

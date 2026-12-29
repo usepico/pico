@@ -73,8 +73,16 @@ export class KeysBar extends Feature.Service<KeysBar>()("pico/keys-ui/bar", {
   props: Schema.Struct({}),
 }) {}
 
+export class KeyHint extends Feature.Service<KeyHint>()("pico/keys-ui/hint", {
+  props: Schema.Struct({ command: Schema.String }),
+}) {}
+
+export class KeysNotice extends Feature.Service<KeysNotice>()("pico/keys-ui/notice", {
+  props: Schema.Struct({ text: Schema.NullOr(Schema.String) }),
+}) {}
+
 export const KeysUi = UiPlugin.api("pico/keys-ui", {
-  features: [KeysBar],
+  features: [KeysBar, KeyHint, KeysNotice],
   hooks: {
     bindings: UiHook.define({
       description:

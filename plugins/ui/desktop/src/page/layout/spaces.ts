@@ -13,6 +13,7 @@ import type { Tab } from "@usepico/ui-page/tab";
 import { makeTabTitles } from "@usepico/ui-page/titles";
 import { LayoutStore, makeIds, type Saved } from "../service/layout-store.ts";
 import { makeBarSlot } from "./bar.ts";
+import { openRequest } from "./open.ts";
 import { followDrafts } from "./follow.ts";
 import { makeMarks } from "./marks.ts";
 import { makeOpening } from "./opening.ts";
@@ -296,10 +297,7 @@ export const showLayout = (
 
     yield* Effect.forkScoped(
       Effect.forever(
-        Effect.flatMap(Queue.take(requests), (request) => {
-          const space = currentSpace();
-          return space === undefined ? Effect.void : open(space, request);
-        }),
+        Queue.take(requests).pipe(Effect.flatMap(openRequest(() => spaces, currentSpace, open))),
       ),
     );
     yield* Effect.forkScoped(

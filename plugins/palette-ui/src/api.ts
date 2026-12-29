@@ -1,0 +1,54 @@
+import * as Schema from "effect/Schema";
+import * as Feature from "effect/ui/Feature";
+import { ActionName, Plugin } from "@usepico/kernel-api";
+import { UiHook, UiPlugin } from "@usepico/ui/client";
+
+import { PaletteSource } from "./key.ts";
+
+export { type Item, PaletteSource, type SourceImpl, type SourceService } from "./key.ts";
+export { type Mark, matchItems } from "./match.ts";
+
+export const PaletteUiApi = Plugin.api("pico/palette-ui", {});
+
+export const Source = Schema.Struct({ type: ActionName, title: Schema.String });
+export type Source = typeof Source.Type;
+
+const outsideOwnTypes = ({
+  plugin,
+  input,
+  output,
+}: UiHook.Ran<ReadonlyArray<Source>>): string | undefined => {
+  const known = new Set(input.map(({ type }) => type));
+  const added = output.find(({ type }) => !known.has(type) && !type.startsWith(`${plugin}/`));
+  if (added !== undefined)
+    return `added a source of type ${added.type}, which is outside ${plugin}/`;
+  const repeated = output.find(({ type }, at) => output.findIndex((s) => s.type === type) !== at);
+  return repeated === undefined ? undefined : `lists the source type ${repeated.type} twice`;
+};
+
+export const commandsType = "pico/palette-ui/commands";
+export const pagesType = "pico/palette-ui/pages";
+
+export const baseSources: ReadonlyArray<Source> = [
+  { type: ActionName.make(commandsType), title: "Commands" },
+  { type: ActionName.make(pagesType), title: "Pages" },
+];
+
+export const Sources = UiHook.define({
+  description:
+    'The groups of the search box that Mod+K opens in the desktop window, in the order they show, each as { type, title }. The value starts with "Commands", which holds the commands that plugins offer, and "Pages", which holds the Features that plugins list in `tabs`. A group shows only the rows its source answers: the plugin whose name the type starts with provides the source with `PaletteSource(type).toLayer({ search })` in the `features` of its UI plugin. A handler may keep, reorder or drop any group, and adds groups only of types under its own plugin name, such as acme/notes-ui/notes for acme/notes-ui; a handler that adds a group of another plugin\'s type, lists a type twice, throws or returns groups the schema rejects is skipped. A group whose type no plugin provides shows nothing and is reported once as a warning.',
+  value: Schema.Array(Source),
+  onFailure: "skip",
+  check: outsideOwnTypes,
+});
+
+export class PaletteBox extends Feature.Service<PaletteBox>()("pico/palette-ui/box", {
+  props: Schema.Struct({}),
+}) {}
+
+export const PaletteUi = UiPlugin.api("pico/palette-ui", {
+  features: [PaletteBox, PaletteSource(commandsType), PaletteSource(pagesType)],
+  hooks: { sources: Sources },
+});
+
+export const openId = "pico/palette-ui/open";

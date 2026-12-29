@@ -316,6 +316,7 @@ export const picoDouble = (
                 ),
                 commands: [],
                 sidebars: [],
+                tabs: [],
               }),
               (loaded) => ({
                 changes: SubscriptionRef.changes(loaded).pipe(

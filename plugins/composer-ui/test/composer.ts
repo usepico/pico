@@ -185,6 +185,7 @@ export const openWindow = (
             ),
             commands: [],
             sidebars: [],
+            tabs: [],
           }),
           (loaded) => ({ changes: SubscriptionRef.changes(loaded) }),
         ),

@@ -352,6 +352,11 @@ describe("the focus after Layout.open", () => {
         yield* looked;
         expect(focused()).toBe("Greeting");
 
+        elsewhere("textarea");
+        yield* Queue.offer(requests, { ...ada, props: eve.props, where: "reveal", caller: null });
+        yield* looked;
+        expect(focused()).toBe("Greeting");
+
         activation(true);
         elsewhere("textarea");
         yield* Queue.offer(requests, { ...ada, where: "tab", caller: null });

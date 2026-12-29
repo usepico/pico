@@ -49,6 +49,9 @@ export const offeredTabs = (features: ReadonlyArray<OfferedFeature>): ReadonlyAr
     ),
   );
 
+export const tabsOf = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Tab> =>
+  plugins.flatMap((plugin) => (plugin._tag === "Loaded" ? offeredTabs(plugin.tabs) : []));
+
 export const sidebarsOf = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Tab> =>
   plugins.flatMap((plugin) => (plugin._tag === "Loaded" ? offeredTabs(plugin.sidebars) : []));
 

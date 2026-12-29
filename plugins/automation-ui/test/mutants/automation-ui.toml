@@ -126,8 +126,8 @@ catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "is marked
 [[mutant]]
 id = 'automation-ui: the page does not say pico is away'
 file = 'plugins/automation-ui/src/ui/connection.ts'
-find = '"pico is not connected. This page'
-replace = '"This page'
+find = '`${notConnected} This page'
+replace = '`This page'
 catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "is marked as not pressable while pico is away, and a press then starts nothing and keeps the text" }
 
 [[mutant]]
@@ -826,3 +826,38 @@ find = '''      sidebar: Automations,
       panels'''
 replace = '      panels'
 catcher = { test = 'plugins/ui/desktop/src/first-open.large.test.ts', harness = 'vitest-large', title = "starts from the preset a user plugin's first-open handler names, and from the blank page when it names none or an id nobody offers" }
+
+[[mutant]]
+id = "automation-ui palette: an empty query asks pico"
+file = 'plugins/automation-ui/src/ui/palette.ts'
+find = 'query.trim() === ""'
+replace = 'false'
+catcher = { test = 'plugins/automation-ui/src/palette.test.ts', title = "finds an automation by the words typed, beside its plugin, and opens its page where it is shown; and answers nothing for an empty query" }
+
+[[mutant]]
+id = "automation-ui palette: its page opens as a plain tab"
+file = 'plugins/automation-ui/src/ui/palette.ts'
+find = 'where: "reveal" as const'
+replace = 'where: "tab" as const'
+catcher = { test = 'plugins/automation-ui/src/palette.test.ts', title = "finds an automation by the words typed, beside its plugin, and opens its page where it is shown; and answers nothing for an empty query" }
+
+[[mutant]]
+id = "automation-ui palette: its group is not listed"
+file = 'plugins/automation-ui/src/ui.ts'
+find = '{ type: ActionName.make(automationsType), title: "Automations" },'
+replace = ''
+catcher = { test = 'plugins/automation-ui/src/palette.test.ts', title = "lists its group of the search box before the others" }
+
+[[mutant]]
+id = "automation-ui palette: its group has another type"
+file = 'plugins/automation-ui/src/api.ts'
+find = 'automationsType = "pico/automation-ui/automations"'
+replace = 'automationsType = "pico/automation-ui/found"'
+catcher = { test = 'plugins/automation-ui/src/palette.test.ts', title = "lists its group of the search box before the others" }
+
+[[mutant]]
+id = 'automation-ui: the search box does not say pico is away'
+file = 'plugins/automation-ui/src/ui/palette.ts'
+find = 'away || failed !== null'
+replace = 'failed !== null'
+catcher = { test = 'plugins/automation-ui/src/palette.test.ts', title = "says in the words of its page that pico is not connected, while it has no overviews" }

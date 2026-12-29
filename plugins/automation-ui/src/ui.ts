@@ -5,9 +5,17 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Feature from "effect/ui/Feature";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { ActionName } from "@usepico/kernel-api";
+import { PaletteUi } from "@usepico/palette-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
 import { KeysUi } from "@usepico/keys-ui/api";
-import { AutomationPage, Automations, AutomationUi, ExecutionPage } from "./api.ts";
+import {
+  AutomationPage,
+  Automations,
+  automationsType,
+  AutomationUi,
+  ExecutionPage,
+} from "./api.ts";
 import { AutomationView } from "./ui/automation/automation.ts";
 import { Followed, queries } from "./ui/data.ts";
 import { ExecutionView } from "./ui/execution/execution.ts";
@@ -15,6 +23,7 @@ import { handover } from "./ui/handover.ts";
 import { AutomationList } from "./ui/list.ts";
 import { shortName } from "./ui/names.ts";
 import { commands } from "./ui/open.ts";
+import { automationSource } from "./ui/palette.ts";
 import { startAutomation } from "./ui/start.ts";
 import { titleOf } from "./ui/runs.ts";
 
@@ -23,6 +32,7 @@ export default UiPlugin.define(AutomationUi, {
     Automations.toLayer(AutomationList),
     AutomationPage.toLayer(AutomationView),
     ExecutionPage.toLayer(ExecutionView),
+    automationSource,
   ).pipe(Layer.provide([commands, queries, handover])),
   commands: [startAutomation],
   presets: [
@@ -38,6 +48,10 @@ export default UiPlugin.define(AutomationUi, {
     KeysUi.hooks.bindings.on("extend", (all) => [
       ...all,
       { key: "Mod+N", command: startAutomation.id, sidebar: Automations[Feature.TypeId].name },
+    ]),
+    PaletteUi.hooks.sources.on("extend", (all) => [
+      { type: ActionName.make(automationsType), title: "Automations" },
+      ...all,
     ]),
   ],
   sidebars: [Automations],

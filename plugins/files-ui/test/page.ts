@@ -169,6 +169,7 @@ export const show = (
       ),
       commands: [],
       sidebars: [],
+      tabs: [],
     });
     const services = Layer.mergeAll(
       Layer.succeed(Daemon, world.daemon),

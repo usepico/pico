@@ -140,7 +140,11 @@ export const commandOpening = UiPlugin.define(TodoUi, {
 });
 
 // @ts-expect-error contributions without their commands
-export const contributionsWithoutCommands: UiPlugin.Contributions = { handlers: [], sidebars: [] };
+export const contributionsWithoutCommands: UiPlugin.Contributions = {
+  handlers: [],
+  sidebars: [],
+  tabs: [],
+};
 
 export const commandOfAnotherPlugin = UiPlugin.define(TodoUi, {
   features: Layer.mergeAll(item, list, search),
@@ -276,3 +280,9 @@ export const chosen = Effect.flatMap(FolderDialog, (dialog) => dialog.choose);
 
 // @ts-expect-error shown tabs without the sidebar
 export const withoutSidebar: ShownTabs = { near: [], others: [], panel: [] };
+
+export const tabsOfLoaded: UiPlugin.Contributions["tabs"] = [
+  { feature: "acme/todo/list", props: {}, title: "Todos" },
+  // @ts-expect-error a tab the window lists needs its title
+  { feature: "acme/todo/list", props: {} },
+];

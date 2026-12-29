@@ -112,7 +112,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press(window, mod("Shift+t"));
         yield* promise(() => page.waitForTimeout(500));
         expect(yield* show(window)).toBe("Automations, Settings, New session *");
-        expect(yield* promise(() => page.locator('p[role="status"]').textContent())).toBe("");
+        expect(yield* promise(() => page.locator('p[role="status"]').first().textContent())).toBe(
+          "",
+        );
         expect(yield* promise(() => page.locator(".pico-notice").isVisible())).toBe(false);
 
         // The focus is in the composer of the tab that closes.
@@ -415,6 +417,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             "Next recent tabCtrl+Tab",
             "Previous recent tabCtrl+Shift+Tab",
             "Focus message fieldCtrl+L",
+            "SearchCtrl+K",
           ].map((row) => writtenHere(row)),
         );
         yield* press(window, "Escape");

@@ -212,9 +212,8 @@ catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "is none for a ch
 [[mutant]]
 id = "keys-ui: a key runs a command while a modal dialog is open"
 file = 'plugins/keys-ui/src/view.ts'
-find = '''  if (modalOpen()) return undefined;
-'''
-replace = ''
+find = 'return modals.every((modal) => modal.getAttribute("data-command") === command)'
+replace = 'return true'
 catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "is none for a character typed with AltGr, a composed one, or any key while a modal dialog is open" }
 
 [[mutant]]
@@ -284,9 +283,9 @@ catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "lists the keys by
 
 [[mutant]]
 id = "keys-ui: the line stays for thirty seconds"
-file = 'plugins/keys-ui/src/ui/bar.ts'
-find = 'const noticeFor = "3 seconds";'
-replace = 'const noticeFor = "30 seconds";'
+file = 'plugins/keys-ui/src/ui/notice.ts'
+find = 'export const noticeFor = "3 seconds";'
+replace = 'export const noticeFor = "30 seconds";'
 catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "tells the person why a command could not act, in a status line that goes after three seconds" }
 
 [[mutant]]
@@ -321,14 +320,14 @@ catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "lists the keys by
 
 [[mutant]]
 id = "keys-ui: the chosen sidebar is not read"
-file = 'plugins/keys-ui/src/ui/bar.ts'
+file = 'plugins/keys-ui/src/ui/known.ts'
 find = 'chosen: tabs.sidebar?.feature ?? null,'
 replace = 'chosen: null,'
 catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "lists the keys by the sidebar they hold in, the chosen sidebar marked, and leaves out a key whose command is not loaded" }
 
 [[mutant]]
 id = "keys-ui: the loaded commands are not read"
-file = 'plugins/keys-ui/src/ui/bar.ts'
+file = 'plugins/keys-ui/src/ui/known.ts'
 find = 'labels: new Map(commands.map(({ id, label }) => [id, label] as const)),'
 replace = 'labels: new Map(),'
 catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "runs the command of a bound key once, however long the key is held, and takes every press of it" }
@@ -342,7 +341,7 @@ catcher = { test = 'plugins/keys-ui/src/requires.test.ts', title = "is on beside
 
 [[mutant]]
 id = "keys-ui: the hook starts without the bindings of pico/keys-ui"
-file = 'plugins/keys-ui/src/ui/bar.ts'
+file = 'plugins/keys-ui/src/ui/known.ts'
 find = 'resolve(Stream.succeed(baseBindings))'
 replace = 'resolve(Stream.succeed([]))'
 catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "opens the list when the show command runs, as Mod+/ does" }
@@ -612,3 +611,59 @@ find = '''  { key: "Ctrl+Shift+Tab", command: "pico/ui/previous-recent-tab" },
 '''
 replace = ''
 catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "starts with the keys that pico/keys-ui itself binds, which hold in every sidebar" }
+
+[[mutant]]
+id = "keys-ui: a dialog that names a command lets other keys through"
+file = 'plugins/keys-ui/src/view.ts'
+find = 'modal.getAttribute("data-command") === command'
+replace = 'true'
+catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "is the command a modal dialog names in data-command, only for that command's key, while the dialog is open" }
+
+[[mutant]]
+id = "keys-ui: the key of a command is the key of any command"
+file = 'plugins/keys-ui/src/view.ts'
+find = 'binding.command === command &&'
+replace = 'true &&'
+catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "is the first binding that holds for the chosen sidebar, in the platform's notation, and none for a command that has no key now" }
+
+[[mutant]]
+id = "keys-ui: a hint shows the key of another command"
+file = 'plugins/keys-ui/src/ui/hints.ts'
+find = '({ command }) => command === h.props.command'
+replace = '() => true'
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "shows the key that runs a command now, none while it has none, and follows the sidebar chosen" }
+
+[[mutant]]
+id = "keys-ui: the notice Feature draws no line"
+file = 'plugins/keys-ui/src/ui/notice.ts'
+find = 'view: (h) => noticeLine(h, h.props.text),'
+replace = 'view: (h) => noticeLine(h, null),'
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "draws a line it is given in a status line, and the status line stays as the owner keeps it" }
+
+[[mutant]]
+id = "keys-ui: the hint Feature is not provided"
+file = 'plugins/keys-ui/src/ui.ts'
+find = 'KeyHint.toLayer(KeyHintView),'
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "shows the key that runs a command now, none while it has none, and follows the sidebar chosen" }
+
+[[mutant]]
+id = "keys-ui: the notice Feature is not provided"
+file = 'plugins/keys-ui/src/ui.ts'
+find = 'KeysNotice.toLayer(KeysNoticeView),'
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "draws a line it is given in a status line, and the status line stays as the owner keeps it" }
+
+[[mutant]]
+id = "keys-ui: the hint Feature is named otherwise"
+file = 'plugins/keys-ui/src/api.ts'
+find = '"pico/keys-ui/hint"'
+replace = '"pico/keys-ui/key"'
+catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "are named under pico/keys-ui" }
+
+[[mutant]]
+id = "keys-ui: one modal dialog that names the command lets the key through"
+file = 'plugins/keys-ui/src/view.ts'
+find = 'modals.every('
+replace = 'modals.some('
+catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "takes a command's key only when every modal dialog that is open names that command, whichever is on top" }

@@ -1,0 +1,305 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
+import { sessionsType, workspacesType } from "./api.ts";
+import { SessionId } from "@usepico/transcript/api";
+import type { DaemonFailed } from "@usepico/ui/client";
+import workspacesUi from "./ui.ts";
+import { daemonDouble, sessionId, sessionIn, settled, titled, workspace } from "../test/tree.ts";
+
+const harbor = workspace(1, "harbor");
+const site = workspace(2, "website");
+
+const ids = (n: number) => Array.from({ length: n }, (_, at) => sessionId(at + 1));
+const letters = "123456789ABCDEFGHJKMNPQRS"
+  .split("")
+  .map((char) => SessionId.make(`01KDVDNA006WS0A7AS7VS1T4T${char}`));
+const at = <A>(list: ReadonlyArray<A>, n: number) => {
+  const found = list[n];
+  if (found === undefined) throw new Error(`no item ${n}`);
+  return found;
+};
+const row = (session: ReturnType<typeof sessionId>, end: number | null, running = false) => ({
+  session,
+  running,
+  needsUser: false,
+  end: end === null ? null : { seq: end, tag: "Done" as const },
+});
+
+describe("the Sessions source of the search box", () => {
+  it.effect(
+    "answers the five sessions used last, the newest first, and none that the Panel in use shows",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const { set } = double;
+        const all = ids(7);
+        yield* set.workspaces([harbor]);
+        yield* set.members(harbor.id, all);
+        yield* set.titles(all.map(titled));
+        yield* set.states([
+          row(at(all, 0), 90),
+          row(at(all, 1), 10),
+          row(at(all, 2), 50),
+          row(at(all, 3), 70),
+          row(at(all, 4), 20, true),
+          row(at(all, 5), null),
+          row(at(all, 6), 30),
+        ]);
+        yield* set.tabs([
+          { feature: "pico/conversation-ui/conversation", props: { session: all[0] } },
+        ]);
+        const answer = yield* double.searched(sessionsType, "");
+        expect(answer?.map(({ label }) => label)).toStrictEqual([
+          "Title 5",
+          "Title 4",
+          "Title 3",
+          "Title 7",
+          "Title 2",
+        ]);
+        expect(answer?.[0]?.detail).toBe("harbor");
+      }),
+  );
+
+  it.effect("answers from the lists the window holds while pico sends no state of the loops", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const { set } = double;
+      const [a, b] = ids(2) as [ReturnType<typeof sessionId>, ReturnType<typeof sessionId>];
+      yield* set.workspaces([harbor]);
+      yield* set.members(harbor.id, [a, b]);
+      yield* set.titles([a, b].map(titled));
+      yield* double.searched(sessionsType, "title");
+      yield* TestClock.adjust("3 seconds");
+      yield* set.holdStates(true);
+      const labels = (answer: ReadonlyArray<{ readonly label: string }> | undefined) =>
+        answer?.map(({ label }) => label);
+      const found = yield* Effect.forkScoped(double.searched(sessionsType, "title"));
+      yield* settled(() => false, 60);
+      expect(labels(yield* Fiber.join(found))).toHaveLength(2);
+      const recent = yield* Effect.forkScoped(double.searched(sessionsType, ""));
+      yield* settled(() => false, 60);
+      expect(labels(yield* Fiber.join(recent))).toHaveLength(2);
+    }),
+  );
+
+  it.effect("asks pico for the state of the loops once over the letters of one query", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const { set } = double;
+      const [a] = ids(1) as [ReturnType<typeof sessionId>];
+      yield* set.workspaces([harbor]);
+      yield* set.members(harbor.id, [a]);
+      yield* set.titles([titled(a)]);
+      yield* set.states([row(a, 4)]);
+      const asked = () => double.subscribed.filter((name) => name === "pico/loop/states").length;
+      yield* double.searched(sessionsType, "t");
+      const afterFirst = asked();
+      for (const query of ["ti", "tit"]) yield* double.searched(sessionsType, query);
+      expect(asked()).toBe(afterFirst);
+    }),
+  );
+
+  it.effect("lists no draft for an empty query, and finds one by what is typed", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const { set } = double;
+      const [a, b] = ids(2) as [ReturnType<typeof sessionId>, ReturnType<typeof sessionId>];
+      yield* set.workspaces([harbor]);
+      yield* set.members(harbor.id, [a]);
+      yield* set.titles([a].map(titled));
+      yield* set.states([row(a, 4)]);
+      yield* double.drafts.begin(b, harbor.id);
+      yield* double.drafts.update(b, (held) => ({ ...held, text: "Plan the ferry timetable" }));
+      expect((yield* double.searched(sessionsType, ""))?.map(({ label }) => label)).toStrictEqual([
+        "Title 1",
+      ]);
+      expect(
+        (yield* double.searched(sessionsType, "ferry"))?.map(({ label }) => label),
+      ).toStrictEqual(["Plan the ferry timetable"]);
+    }),
+  );
+
+  it.effect("fails with the line of the failed list while the window holds none", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      yield* double.set.workspacesFailure({ _tag: "Failed", message: "The lists are gone." });
+      const failure = yield* Effect.flip(double.searched(sessionsType, "title"));
+      expect(failure.message).toBe("The lists are gone.");
+    }),
+  );
+
+  it.effect("says pico is not connected while pico is away and the window holds no list", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      yield* double.set.quiet(true);
+      double.answer("pico/workspaces/list", () =>
+        Effect.fail({ _tag: "Offline", reason: "not connected to pico/server yet" }),
+      );
+      for (const [type, query] of [
+        [sessionsType, ""],
+        [sessionsType, "title"],
+        [workspacesType, "harbor"],
+      ] as const) {
+        const found = yield* Effect.forkScoped(Effect.flip(double.searched(type, query)));
+        yield* settled(() => false, 60);
+        const failure = yield* Fiber.join(found);
+        expect(failure.message, `${type} ${query}`).toBe("pico is not connected.");
+      }
+    }),
+  );
+
+  it.effect("ignores a late offline answer once the list has come", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const probe = yield* Deferred.make<unknown, DaemonFailed>();
+      yield* double.set.holdWorkspaces(true);
+      yield* double.set.workspaces([harbor]);
+      double.answer("pico/workspaces/list", () => Deferred.await(probe));
+      const seen: Array<string> = [];
+      yield* Effect.forkScoped(
+        Stream.runForEach(double.searchStream(workspacesType, "harbor"), (items) =>
+          Effect.sync(() => void seen.push(items.map(({ label }) => label).join(","))),
+        ).pipe(
+          Effect.catch((error) => Effect.sync(() => void seen.push(`error: ${error.message}`))),
+        ),
+      );
+      yield* TestClock.adjust("150 millis");
+      yield* settled(() => double.called.length > 0, 60);
+      yield* double.set.holdWorkspaces(false);
+      yield* settled(() => seen.length > 0, 60);
+      yield* Deferred.fail(probe, { _tag: "Offline", reason: "not connected" } as DaemonFailed);
+      yield* settled(() => false, 60);
+      expect(seen).toStrictEqual([harbor.name]);
+    }),
+  );
+
+  it.effect(
+    "answers from the lists it holds while pico is away, with no such line and no call",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const { set } = double;
+        const [a] = ids(1) as [ReturnType<typeof sessionId>];
+        yield* set.workspaces([harbor]);
+        yield* set.members(harbor.id, [a]);
+        yield* set.titles([titled(a)]);
+        yield* double.searched(sessionsType, "title");
+        yield* double.set.quiet(true);
+        double.answer("pico/workspaces/list", () =>
+          Effect.fail({ _tag: "Offline", reason: "not connected to pico/server yet" }),
+        );
+        const sent: Array<ReadonlyArray<string>> = [];
+        let ended = false;
+        yield* Effect.forkScoped(
+          Stream.runForEach(double.searchStream(sessionsType, "title"), (items) =>
+            Effect.sync(() => void sent.push(items.map(({ label }) => label))),
+          ).pipe(
+            Effect.exit,
+            Effect.tap(() => Effect.sync(() => void (ended = true))),
+          ),
+        );
+        yield* settled(() => false, 60);
+        expect(sent).toStrictEqual([["Title 1"]]);
+        expect(ended).toBe(false);
+        expect(double.called.filter(({ name }) => name === "pico/workspaces/list")).toStrictEqual(
+          [],
+        );
+      }),
+  );
+
+  it.effect("finds sessions by the words typed, 20 at most, with the workspace beside each", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const { set } = double;
+      const all = letters;
+      yield* set.workspaces([harbor]);
+      yield* set.members(harbor.id, all);
+      yield* set.titles(
+        all.map((session) => ({
+          session,
+          title: `Fix flaky layout ${session.at(-2)}${session.at(-1)}`,
+        })),
+      );
+      yield* set.states([]);
+      const answer = yield* double.searched(sessionsType, "layout");
+      expect(answer?.length).toBe(20);
+      expect(answer?.every(({ detail }) => detail === "harbor")).toBe(true);
+      expect(answer?.[0]?.marks).toStrictEqual([[10, 16]]);
+      expect((yield* double.searched(sessionsType, "harbor"))?.length).toBe(20);
+    }),
+  );
+
+  it.effect(
+    "leaves out archived sessions and the children of other sessions, as the sidebar does",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const { set } = double;
+        const [a, b, c] = ids(3) as [
+          ReturnType<typeof sessionId>,
+          ReturnType<typeof sessionId>,
+          ReturnType<typeof sessionId>,
+        ];
+        yield* set.workspaces([harbor]);
+        yield* set.members(harbor.id, [a, b, c]);
+        yield* set.titles([a, b, c].map(titled));
+        yield* set.children([{ parent: a, child: c }]);
+        yield* set.states([{ ...row(b, 5), archived: true }, row(a, 1), row(c, 2)]);
+        const answer = yield* double.searched(sessionsType, "title");
+        expect(answer?.map(({ label }) => label)).toStrictEqual(["Title 1"]);
+      }),
+  );
+});
+
+describe("the Workspaces source of the search box", () => {
+  it.effect("answers nothing for an empty query, and finds a workspace by its name", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const { set } = double;
+      yield* set.workspaces([harbor, site]);
+      yield* Effect.forkScoped(Stream.runDrain(double.openers));
+      expect(yield* double.searched(workspacesType, "")).toStrictEqual([]);
+      const answer = yield* double.searched(workspacesType, "harb");
+      expect(
+        answer?.map(({ id, label, detail, marks }) => [id, label, detail, marks]),
+      ).toStrictEqual([[harbor.id, "harbor", "New session", [[0, 4]]]]);
+      expect((yield* double.searched(workspacesType, "new"))?.length).toBe(0);
+    }),
+  );
+
+  it.effect("starts a new session in the workspace chosen, in the Panel in use", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const { set, drafts } = double;
+      yield* set.workspaces([harbor, site]);
+      yield* Effect.forkScoped(Stream.runDrain(double.openers));
+      const [chosen] = (yield* double.searched(workspacesType, "web")) ?? [];
+      const opened = yield* chosen?.run ?? Effect.die("no row");
+      expect(opened?.where).toBe("tab");
+      const session = sessionIn(opened?.props);
+      expect((yield* drafts.of(session)).start?.workspace).toBe(site.id);
+    }),
+  );
+});
+
+it("lists its Sessions and Workspaces groups of the search box before the others", () => {
+  const listed = workspacesUi.hooks
+    .filter(({ hook }) => hook === "pico/palette-ui/sources")
+    .flatMap(
+      ({ run }) =>
+        run([{ type: "acme/notes/notes", title: "Notes" }]) as ReadonlyArray<{
+          type: string;
+          title: string;
+        }>,
+    );
+  expect(listed.map(({ type, title }) => [type, title])).toStrictEqual([
+    ["pico/workspaces-ui/sessions", "Sessions"],
+    ["pico/workspaces-ui/workspaces", "Workspaces"],
+    ["acme/notes/notes", "Notes"],
+  ]);
+});

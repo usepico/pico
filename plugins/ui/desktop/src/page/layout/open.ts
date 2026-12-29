@@ -1,5 +1,8 @@
 import type { ShownTab } from "@usepico/ui/client";
 import type { OpenRequest } from "@usepico/ui-page/front-end";
+import { identityOf, type Tab } from "@usepico/ui-page/tab";
+import * as Effect from "effect/Effect";
+import { panelsOf, type Space } from "./space.ts";
 
 export interface PanelState {
   readonly id: string;
@@ -44,17 +47,17 @@ export const shownIn = (
 ): ReadonlyArray<ShownTab> =>
   panels.flatMap(inOrder).map(({ feature, props }) => ({ feature, props }));
 
-// The tab a request starts from: its caller, or else the open tab a command named by its identity, which
-// then counts as the caller.
+// The tab a request starts from: its caller when that is an open tab, or else the open tab a command or a
+// bar's component named by its identity, which then counts as the caller.
 export const callerOf = (
   panels: readonly [PanelState, ...Array<PanelState>],
   caller: string | null,
   from: string | undefined,
-): string | null =>
-  caller ??
-  (from === undefined
-    ? null
-    : (panels.flatMap((panel) => panel.tabs).find((tab) => tab.identity === from)?.id ?? null));
+): string | null => {
+  const open = panels.flatMap((panel) => panel.tabs);
+  if (open.some((tab) => tab.id === caller)) return caller;
+  return from === undefined ? null : (open.find((tab) => tab.identity === from)?.id ?? null);
+};
 
 // Where Layout.open puts a tab in the current Space, whose Panels come most recently focused first.
 // into is the Panel whose + menu asked, if one did. reuse takes a tab of the same Feature, and
@@ -92,6 +95,27 @@ export const decide = (
     case "beside":
       return beside(callerPanel ?? alike?.panel ?? panels[0]);
     case "tab":
+    case "reveal":
       return { _tag: "Add", panel: request.into ?? panels[0].id };
   }
 };
+
+const spaceShowing = (spaces: ReadonlyArray<Space>, here: Space | undefined, tab: Tab) => {
+  const shows = (space: Space) =>
+    panelsOf(space)?.some((panel) =>
+      panel.tabs.some((each) => each.identity === identityOf(tab)),
+    ) === true;
+  return here !== undefined && shows(here) ? here : (spaces.find(shows) ?? here);
+};
+
+export const openRequest =
+  <E, R>(
+    spaces: () => ReadonlyArray<Space>,
+    current: () => Space | undefined,
+    open: (space: Space, request: OpenRequest) => Effect.Effect<void, E, R>,
+  ) =>
+  (request: OpenRequest) => {
+    const space =
+      request.where === "reveal" ? spaceShowing(spaces(), current(), request) : current();
+    return space === undefined ? Effect.void : open(space, request);
+  };

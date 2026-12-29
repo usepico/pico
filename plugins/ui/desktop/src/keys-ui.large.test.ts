@@ -122,6 +122,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               "Next recent tabCtrl+Tab",
               "Previous recent tabCtrl+Shift+Tab",
               "Focus message fieldCtrl+L",
+              "SearchCtrl+K",
             ],
             ["Automations sidebar showing now", "Start automationCtrl+N"],
             ["Sessions sidebar", "New sessionCtrl+N"],
@@ -238,7 +239,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* pickSidebar(window, "Sessions");
         yield* press(window, mod("n"));
         yield* promise(() => newPage(window).section.waitFor());
-        expect(yield* promise(() => window.page.locator("p[role=status]").innerText())).toBe("");
+        expect(
+          yield* promise(() => window.page.locator("p[role=status]").first().innerText()),
+        ).toBe("");
         yield* press(window, mod("b"));
         yield* settled(pressed(window), (is) => is === "false");
       }).pipe(Effect.scoped),
@@ -292,7 +295,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             keys: keysPlugin(
               "keys",
               "final",
-              `(all) => [...all.map((each) => each.command === "pico/workspaces-ui/new-session" ? { ...each, key: "Mod+Shift+N" } : each.command === "pico/conversation-ui/focus-message" ? { ...each, key: "Mod+Shift+L" } : each), { key: "Mod+K", command: "me/gone/nothing" }]`,
+              `(all) => [...all.map((each) => each.command === "pico/workspaces-ui/new-session" ? { ...each, key: "Mod+Shift+N" } : each.command === "pico/conversation-ui/focus-message" ? { ...each, key: "Mod+Shift+L" } : each), { key: "Mod+J", command: "me/gone/nothing" }]`,
             ),
             greedy: keysPlugin(
               "greedy",
@@ -329,7 +332,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* press(window, mod("b"));
         yield* settled(pressed(window), (is) => is === "false");
-        expect(yield* leftToBrowser(window, "k")).toBe(true);
+        expect(yield* leftToBrowser(window, "j")).toBe(true);
 
         yield* press(window, mod("/"));
         yield* promise(() => keysList(window).waitFor());

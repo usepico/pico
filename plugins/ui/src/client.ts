@@ -18,7 +18,7 @@ export {
 export { Entries, EntriesFailed, EntriesLoading } from "./entries.ts";
 export { FolderDialog } from "./folder-dialog.ts";
 export { FirstOpen } from "./presets/first-open.ts";
-export { Layout } from "./tabs/layout.ts";
+export { Layout, Where } from "./tabs/layout.ts";
 export { Links } from "./links.ts";
 export { isMod } from "./mod.ts";
 export { type ShownTab, type ShownTabs, Tabs } from "./tabs/tabs.ts";

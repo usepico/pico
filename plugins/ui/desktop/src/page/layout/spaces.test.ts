@@ -28,7 +28,7 @@ const requestOf = (command: { readonly args: unknown }): OpenRequest => ({
     Schema.Struct({
       feature: Schema.String,
       props: Schema.Unknown,
-      where: Schema.Literals(["tab", "beside", "replace", "reuse", "space"]),
+      where: Schema.Literals(["tab", "beside", "replace", "reuse", "space", "reveal"]),
     }),
   )(command.args),
   caller: null,
@@ -120,6 +120,29 @@ describe("the window's layout", () => {
           ["acme/todo/item", "acme/todo/item", "acme/todo/item"],
         ]);
         expect(document.querySelectorAll(".pico-tab").length).toBe(4);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "shows the Space and tab that already hold what a reveal asks for, and else opens it in the current Space as a tab",
+    () =>
+      Effect.gen(function* () {
+        const { container, requests } = yield* show;
+        const item = (id: string, where: OpenRequest["where"]): OpenRequest => ({
+          feature: "acme/todo/item",
+          props: { id },
+          where,
+          caller: null,
+        });
+        yield* Queue.offer(requests, item("1", "tab"));
+        yield* Queue.offer(requests, item("2", "space"));
+        yield* settled(() => shownIn(container).spaces.join() === "Space 1,Space 2 *");
+        yield* Queue.offer(requests, item("1", "reveal"));
+        yield* settled(() => shownIn(container).spaces.join() === "Space 1 *,Space 2");
+        expect(shownIn(container).panels).toStrictEqual([["acme/todo/item"]]);
+        yield* Queue.offer(requests, item("3", "reveal"));
+        yield* settled(() => shownIn(container).panels[0]?.length === 2);
+        expect(shownIn(container).spaces).toStrictEqual(["Space 1 *", "Space 2"]);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
 import * as Feature from "effect/ui/Feature";
 
-const Where = Schema.Literals(["tab", "beside", "replace", "reuse", "space"]);
+export const Where = Schema.Literals(["tab", "beside", "replace", "reuse", "space", "reveal"]);
 export type Where = typeof Where.Type;
 
 const From = Schema.Struct({ feature: Schema.String, props: Schema.Unknown });

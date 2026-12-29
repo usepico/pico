@@ -6,15 +6,17 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import type * as Query from "effect/ui/Query";
+import { ActionName } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { SessionsApi } from "@usepico/sessions/api";
 import { TitlesApi } from "@usepico/titles/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { UnreadApi } from "@usepico/unread/api";
 import { KeysUi } from "@usepico/keys-ui/api";
+import { PaletteUi } from "@usepico/palette-ui/api";
 import { Daemon, type DaemonFailed, Drafts, FirstOpen, UiPlugin } from "@usepico/ui/client";
 import { type Workspace, WorkspacesApi } from "@usepico/workspaces/api";
-import { SessionTree, WorkspacesUi } from "./api.ts";
+import { SessionTree, sessionsType, WorkspacesUi, workspacesType } from "./api.ts";
 import { conversationOf, discardLeft, Members, newSession } from "./new-session.ts";
 import { type SessionLists, statesAsMarks } from "./tree.ts";
 import { archivedIds } from "./ui/archived.ts";
@@ -24,6 +26,7 @@ import { isMissing, menuCommands } from "./ui/menu-commands.ts";
 import { commands, current, discarded } from "./ui/commands.ts";
 import { type Marked, Marks } from "./ui/marks.ts";
 import { newSessionCommand } from "./ui/new-session-command.ts";
+import { paletteSources, used } from "./ui/palette.ts";
 import { Tree } from "./ui/tree.ts";
 
 const failedText = (failed: DaemonFailed) =>
@@ -167,12 +170,16 @@ const chat = UiPlugin.preset({
   tabs: Effect.gen(function* () {
     const drafts = yield* Drafts;
     const open = yield* newSession;
-    const session = yield* open([], (begun) =>
+    const session = yield* open([], undefined, (begun) =>
       Effect.addFinalizer((exit) => (Exit.isSuccess(exit) ? Effect.void : drafts.discard(begun))),
     );
     return { main: [conversationOf(session)] };
   }).pipe(Effect.provide(members)),
 });
+
+const searchable = Layer.mergeAll(draftRows, used, archivedIds).pipe(
+  Layer.provideMerge(Layer.provideMerge(lists, members)),
+);
 
 export default UiPlugin.define(WorkspacesUi, {
   features: SessionTree.toLayer(Tree).pipe(
@@ -188,6 +195,7 @@ export default UiPlugin.define(WorkspacesUi, {
     ]),
     Layer.merge(Layer.effectDiscard(Effect.forkScoped(discardLeft))),
     Layer.merge(editWorkspace),
+    Layer.merge(paletteSources.pipe(Layer.provide(searchable))),
   ),
   openers,
   commands: [starting],
@@ -197,6 +205,11 @@ export default UiPlugin.define(WorkspacesUi, {
     KeysUi.hooks.bindings.on("extend", (all) => [
       ...all,
       { key: "Mod+N", command: starting.id, sidebar: SessionTree[Feature.TypeId].name },
+    ]),
+    PaletteUi.hooks.sources.on("extend", (all) => [
+      { type: ActionName.make(sessionsType), title: "Sessions" },
+      { type: ActionName.make(workspacesType), title: "Workspaces" },
+      ...all,
     ]),
   ],
   sidebars: [SessionTree],

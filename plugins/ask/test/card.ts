@@ -132,6 +132,7 @@ export const open = (
       handlers: allHandlers,
       commands: [],
       sidebars: [],
+      tabs: [],
     });
     const services = Layer.mergeAll(
       Query.layer(),
@@ -164,8 +165,14 @@ export const open = (
         handlers: [...composerHandlers],
         commands: [],
         sidebars: [],
+        tabs: [],
       }),
-      list: SubscriptionRef.set(loaded, { handlers: [...allHandlers], commands: [], sidebars: [] }),
+      list: SubscriptionRef.set(loaded, {
+        handlers: [...allHandlers],
+        commands: [],
+        sidebars: [],
+        tabs: [],
+      }),
     };
   });
 

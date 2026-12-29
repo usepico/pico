@@ -61,8 +61,8 @@ type FeatureKeys<A extends Api> = A["features"][number] extends infer F
   : never;
 
 type FeaturesOf<A extends Api> = [FeatureIds<A>] extends [never]
-  ? { readonly features?: Layer.Layer<never, never, Services | Rendered> }
-  : { readonly features: Layer.Layer<FeatureIds<A>, never, Services | Rendered> };
+  ? { readonly features?: Layer.Layer<never, never, Services | Rendered | Query.Cache> }
+  : { readonly features: Layer.Layer<FeatureIds<A>, never, Services | Rendered | Query.Cache> };
 
 // An entry of a + menu that makes what it opens. open gets the tabs of the Panel whose + it is, the active
 // one first, and answers the tab to open there. The plugin's layer stays open, and a new version of it

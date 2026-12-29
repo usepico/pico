@@ -312,20 +312,13 @@ describe("a plugin whose register handler fails", () => {
 
   it.effect("keeps the tools of every other plugin when one handler hangs", () =>
     Effect.gen(function* () {
-      const reached = yield* Deferred.make<void>();
+      const hanging = providing("acme/hangs", [], { register: () => Effect.never }).definition;
       const fiber = yield* Effect.forkChild(
-        withKernel(
-          [],
-          [
-            providing("acme/hangs", [], {
-              register: () => Effect.andThen(Deferred.succeed(reached, undefined), Effect.never),
-            }).definition,
-            providing("acme/mail", ["mail_list"]).definition,
-          ],
-          visible,
-        ).pipe(Effect.provide(warningsInto([]))),
+        withKernel([], [hanging, providing("acme/mail", ["mail_list"]).definition], visible).pipe(
+          Effect.provide(warningsInto([])),
+        ),
       );
-      yield* Deferred.await(reached);
+      yield* untilSleeping(12_000);
       expect((yield* finishing(fiber, 10_000)).result).toStrictEqual(["mail_list"]);
     }).pipe(Effect.scoped),
   );

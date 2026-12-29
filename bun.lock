@@ -211,6 +211,7 @@
         "@usepico/automation": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/keys-ui": "workspace:*",
+        "@usepico/palette-ui": "workspace:*",
         "@usepico/ui": "workspace:*",
         "@usepico/ulid": "workspace:*",
         "effect": "catalog:",
@@ -639,6 +640,19 @@
         "@usepico/images": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/workspaces": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
+    "plugins/palette-ui": {
+      "name": "@usepico/palette-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/keys-ui": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
         "happy-dom": "catalog:",
       },
     },
@@ -1404,6 +1418,7 @@
         "@usepico/kernel-api": "workspace:*",
         "@usepico/keys-ui": "workspace:*",
         "@usepico/loop": "workspace:*",
+        "@usepico/palette-ui": "workspace:*",
         "@usepico/sessions": "workspace:*",
         "@usepico/titles": "workspace:*",
         "@usepico/transcript": "workspace:*",
@@ -2126,6 +2141,8 @@
     "@usepico/models-ui": ["@usepico/models-ui@workspace:plugins/models-ui"],
 
     "@usepico/page-build": ["@usepico/page-build@workspace:packages/page-build"],
+
+    "@usepico/palette-ui": ["@usepico/palette-ui@workspace:plugins/palette-ui"],
 
     "@usepico/pi-providers": ["@usepico/pi-providers@workspace:plugins/pi-providers"],
 

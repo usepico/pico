@@ -44,7 +44,8 @@ const run = (
     const loaded = yield* SubscriptionRef.make<UiPlugin.Contributions>({
       handlers: first,
       commands: [],
-      sidebars: [], tabs: [],
+      sidebars: [],
+      tabs: [],
     });
     const runner = yield* items.runner.pipe(
       Effect.provideService(UiPlugin.Loaded, { changes: SubscriptionRef.changes(loaded) }),

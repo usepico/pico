@@ -1,0 +1,122 @@
+.root {
+  display: contents;
+}
+
+.sheet {
+  box-sizing: border-box;
+  width: min(560px, calc(100vw - 24px));
+  max-height: min(70vh, 520px);
+  margin: 12vh auto auto;
+  padding: 6px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
+    0 24px 60px -12px color-mix(in oklab, var(--foreground) 35%, transparent);
+  overflow: hidden;
+}
+
+.sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.sheet::backdrop {
+  background: color-mix(in oklab, var(--foreground) 22%, transparent);
+}
+
+.box {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.field {
+  flex: none;
+  padding: 3px 4px 4px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+
+.input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 34px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  outline: none;
+}
+
+.input::placeholder {
+  color: var(--muted-foreground);
+}
+
+.list {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.heading {
+  padding: 8px 10px 3px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  cursor: default;
+}
+
+.row[data-highlighted] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.label mark {
+  background: none;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.detail {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.line {
+  margin: 0;
+  padding: 6px 10px 8px;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+
+.none {
+  padding-top: 10px;
+}

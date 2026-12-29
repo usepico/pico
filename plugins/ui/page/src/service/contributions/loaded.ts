@@ -19,7 +19,7 @@ const contributionsOf = (
       feature,
       title: nameOf(plugins, feature),
     })),
-    tabs: tabsOf(plugins).map(({ feature }) => ({ feature, title: nameOf(plugins, feature) })),
+    tabs: tabsOf(plugins).map((tab) => ({ ...tab, title: nameOf(plugins, tab.feature) })),
   };
 };
 

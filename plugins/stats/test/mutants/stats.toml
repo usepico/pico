@@ -279,3 +279,17 @@ file = "plugins/stats/src/index.ts"
 find = 'yield* syncDeletions.pipe(Effect.catchTag("SqlError", Effect.die));'
 replace = "yield* Effect.orDie(syncDeletions);"
 catcher = { test = "plugins/stats/src/completeness.test.ts", title = "fails a report with the message of a refused read of the deleted sessions" }
+
+[[mutant]]
+id = "stats: a report row carries a cost"
+file = "plugins/stats/src/rows.ts"
+find = '''
+    cacheWrite: sum.cacheWrite,
+  },
+'''
+replace = '''
+    cacheWrite: sum.cacheWrite,
+    cost: 1,
+  },
+'''
+catcher = { test = "plugins/stats/src/report.test.ts", title = "reports the rows it reported before for requests whose usage holds a cost" }

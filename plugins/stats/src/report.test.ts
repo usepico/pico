@@ -62,6 +62,29 @@ describe("pico/stats/report", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("reports the rows it reported before for requests whose usage holds a cost", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const models = yield* scriptedModels;
+      const rows = yield* boot(
+        { dir, models },
+        Effect.gen(function* () {
+          yield* create();
+          yield* chatted(models, { ...used(100, 10, 1000, 7), cost: 0.0125 }, S1, 1);
+          yield* completed(models, "aside", { ...used(30, 3), cost: 0.5 });
+          return yield* byPurpose;
+        }),
+      );
+      expect(rows).toStrictEqual({
+        rows: [
+          { purpose: "aside", requests: 1, usage: used(30, 3) },
+          { purpose: "chat", requests: 1, usage: used(100, 10, 1000, 7) },
+        ],
+        failed: [],
+      });
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("keeps the rows of two sources that give the same id, told apart by source", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;

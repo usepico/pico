@@ -4,6 +4,7 @@ import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { runRefusingTools } from "@usepico/completion/api";
 import { textOf } from "@usepico/models/api";
+import { markerKind } from "@usepico/rewind/api";
 import { type Entry, Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import type { DropReason } from "./api.ts";
 import { Compaction, compactionKind } from "./entry.ts";
@@ -11,8 +12,6 @@ import { refusalText, summarizeText, userMessage } from "./prompt.ts";
 
 type Rendered = Exclude<typeof LoopApi.actions.render.output.Type, { readonly _tag: "NoSession" }>;
 
-// pico/rewind's entry: its later requests leave out every entry from input up to the entry.
-const rewindKind = "rewind";
 const isRewind = Schema.is(Schema.Struct({ input: Seq }));
 const isCompaction = Schema.is(Compaction);
 
@@ -47,7 +46,7 @@ const marksIn = (session: SessionId, after: Seq | null) =>
       const from = marks.at(-1)?.seq ?? after;
       const page = yield* read({
         session,
-        where: { _tag: "In", field: "kind", values: [rewindKind, compactionKind] },
+        where: { _tag: "In", field: "kind", values: [markerKind, compactionKind] },
         ...(from === null ? {} : { after: from }),
       });
       if (page.entries.length === 0) return { marks, last: page.last };
@@ -56,7 +55,7 @@ const marksIn = (session: SessionId, after: Seq | null) =>
   });
 
 const dropReason = (marks: ReadonlyArray<Entry>, through: Seq): DropReason | undefined =>
-  marks.some(({ kind, data }) => kind === rewindKind && isRewind(data) && data.input <= through)
+  marks.some(({ kind, data }) => kind === markerKind && isRewind(data) && data.input <= through)
     ? "Rewound"
     : marks.some(({ kind }) => kind === compactionKind)
       ? "Superseded"

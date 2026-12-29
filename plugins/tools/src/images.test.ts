@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { ImagesApi } from "@usepico/images/api";
 import { colours, drawn, plain } from "@usepico/images/testing";
-import { called, imagesIn, resultsIn, said } from "@usepico/pi/testing";
+import { called, imagesIn, resultsIn, said } from "@usepico/pi-providers/testing";
 import { type ToolDefinition, ToolsApi } from "@usepico/tools/api";
 import { SessionId } from "@usepico/transcript/api";
 import { ask, runEnds, S1, toolResults, until, warningsInto, withKernel } from "../test/tools.ts";

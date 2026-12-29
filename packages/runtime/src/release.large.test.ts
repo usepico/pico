@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { everyCase, everyCaseReport, servesEveryCase } from "../test/plugin-fixtures.ts";
 import { seedSettings } from "@usepico/settings/testing";
-import { authFile, fakeAnthropic, said, serve } from "@usepico/pi/testing";
+import { authFile, fakeAnthropic, said, serve } from "@usepico/pi-providers/testing";
 import {
   clientOf,
   created,
@@ -231,7 +231,9 @@ describe("a release", () => {
         const runtime = runtimeOf(shared());
         const home = `${root}/home`;
         const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
-        yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
+        yield* seedSettings(`${home}/data/@usepico/settings`, {
+          "pico/pi-providers/authFile": auth,
+        });
         const provider = fakeAnthropic(() => [said("Hello from the fake model.")]);
         const skill = `${root}/.agents/skills/greet/SKILL.md`;
         yield* writeFile(skill, "---\nname: greet\ndescription: Greets the user.\n---\n");
@@ -404,7 +406,7 @@ describe("a release", () => {
         if (listed._tag !== "Success") return yield* Effect.die(listed);
         const page = yield* Schema.decodeUnknownEffect(PhonePage)(listed.output);
         const packages = [
-          ..."composer conversation images keys markdown mermaid models relay settings tree workspaces"
+          ..."composer context-window conversation images keys markdown mermaid models relay settings tree workspaces"
             .split(" ")
             .map((name) => `${name}-ui`),
           "ask",

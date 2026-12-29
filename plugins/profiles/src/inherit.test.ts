@@ -5,7 +5,7 @@ import { ActionFailed, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { jobs } from "@usepico/jobs";
 import { LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
-import { called, said } from "@usepico/pi/testing";
+import { called, said } from "@usepico/pi-providers/testing";
 import { sessions } from "@usepico/sessions";
 import { type Profile } from "@usepico/profiles/api";
 import { SessionsApi } from "@usepico/sessions/api";

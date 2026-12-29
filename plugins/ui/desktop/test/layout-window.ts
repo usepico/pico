@@ -1,6 +1,7 @@
 // Opens the desktop app on a test home and reads and drives its Spaces, Panels and tabs the way a
 // person sees and uses them.
 import { expect } from "@effect/vitest";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Schedule from "effect/Schedule";
@@ -22,11 +23,15 @@ export const promise = <A>(run: () => Promise<A>) => Effect.promise(run);
 
 // Reads until check holds, every 50 ms for up to five seconds; dockview applies a click on a tab a
 // moment after it.
-export const settled = <A>(read: Effect.Effect<A>, check: (value: A) => boolean) =>
+export const settled = <A>(
+  read: Effect.Effect<A>,
+  check: (value: A) => boolean,
+  within: Duration.Input = "5 seconds",
+) =>
   read.pipe(
     Effect.repeat({ schedule: Schedule.spaced("50 millis"), until: check }),
     Effect.timeoutOrElse({
-      duration: "5 seconds",
+      duration: within,
       orElse: () => Effect.flatMap(read, (last) => Effect.die(`still ${JSON.stringify(last)}`)),
     }),
   );

@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { Actions } from "@usepico/kernel-api";
 import { SettingsApi } from "@usepico/settings/api";
 import { ToolsApi } from "@usepico/tools/api";
-import { called, said, systemIn, toolNamesIn } from "@usepico/pi/testing";
+import { called, said, systemIn, toolNamesIn } from "@usepico/pi-providers/testing";
 import { SettingsToolsApi } from "./api.ts";
 import {
   answersOf,

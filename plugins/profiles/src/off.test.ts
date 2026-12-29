@@ -9,7 +9,14 @@ import { ImagesApi } from "@usepico/images/api";
 import { drawn, plain } from "@usepico/images/testing";
 import { Action, Actions, Hooks, Plugin, PluginName } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { called, resultsIn, said, systemIn, toolNamesIn, toolSchemasIn } from "@usepico/pi/testing";
+import {
+  called,
+  resultsIn,
+  said,
+  systemIn,
+  toolNamesIn,
+  toolSchemasIn,
+} from "@usepico/pi-providers/testing";
 import { ToolsApi } from "@usepico/tools/api";
 import type { SessionId } from "@usepico/transcript/api";
 import {

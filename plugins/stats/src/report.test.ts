@@ -1,5 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import { CompletionApi } from "@usepico/completion/api";
+import { Actions } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
 import {
   boot,
   byPurpose,
@@ -57,6 +60,39 @@ describe("pico/stats/report", () => {
         expect(restarted[0]).toStrictEqual(expected);
         expect(restarted[1]).toStrictEqual({
           rows: [{ requests: 4, usage: used(370, 37, 3005, 13) }],
+          failed: [],
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "hands its sources the cost stored with each request and still reports the four counts only",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const { rows, chat, aside } = yield* boot(
+          { dir, models },
+          Effect.gen(function* () {
+            yield* create();
+            yield* chatted(models, { ...used(100, 10, 1000, 7), cost: 0.0125 }, S1, 1);
+            yield* completed(models, "aside", { ...used(30, 3), cost: 0.5 });
+            return {
+              rows: yield* byPurpose,
+              chat: yield* Actions.call(LoopApi.actions.requests, { after: null }),
+              aside: yield* Actions.call(CompletionApi.actions.requests, { after: null }),
+            };
+          }),
+        );
+        expect(chat.map(({ usage }) => usage)).toStrictEqual([
+          { ...used(100, 10, 1000, 7), cost: 0.0125 },
+        ]);
+        expect(aside.map(({ usage }) => usage)).toStrictEqual([{ ...used(30, 3), cost: 0.5 }]);
+        expect(rows).toStrictEqual({
+          rows: [
+            { purpose: "aside", requests: 1, usage: used(30, 3) },
+            { purpose: "chat", requests: 1, usage: used(100, 10, 1000, 7) },
+          ],
           failed: [],
         });
       }).pipe(Effect.scoped),

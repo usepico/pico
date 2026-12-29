@@ -4,7 +4,8 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
-import { openFromTree, panels, promise, settled } from "../test/layout-window.ts";
+import { keysButton, mod, press } from "../test/keys-home.ts";
+import { openFromMenu, openFromTree, panels, promise, settled } from "../test/layout-window.ts";
 import { asking, FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -117,6 +118,88 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             "→ refuse on timeout",
           ].join("\n"),
         );
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "puts the focus where the person answers when a key or the sidebar shows the session, on the field of a question and on the heading of the review, and the next shortcut works",
+    () =>
+      Effect.gen(function* () {
+        const { window } = yield* start(asking(three));
+        const { page } = window;
+        const card = page.locator("[data-ask-card]");
+        yield* promise(() => card.waitFor({ timeout: 20_000 }));
+        yield* promise(() => keysButton(window).waitFor());
+        const where = () =>
+          promise(() =>
+            page.evaluate(() => {
+              const active = document.activeElement;
+              return {
+                inCard: active?.closest("[data-ask-card]") != null,
+                what: active?.getAttribute("aria-label") ?? active?.textContent ?? null,
+              };
+            }),
+          );
+        const own = { inCard: true, what: "Your own answer" };
+
+        yield* openFromMenu(window, 0, "Settings");
+        yield* press(window, mod("l"));
+        yield* settled(where(), (now) => now.what === own.what);
+        yield* promise(() => page.keyboard.type("hello"));
+        expect(
+          yield* promise(() => card.getByRole("textbox", { name: "Your own answer" }).inputValue()),
+        ).toBe("hello");
+
+        yield* openFromMenu(window, 0, "Settings");
+        yield* openFromTree(window, s1);
+        yield* settled(where(), (now) => now.what === own.what);
+
+        for (let n = 0; n < 3; n += 1)
+          yield* promise(() => card.getByRole("button", { name: "Next question" }).click());
+        yield* promise(() => card.getByRole("heading", { name: "Review your answers" }).waitFor());
+        yield* openFromMenu(window, 0, "Settings");
+        yield* press(window, mod("l"));
+        yield* settled(where(), (now) => now.what === "Review your answers");
+
+        yield* press(window, mod("w"));
+        yield* settled(panels(window), (shown) =>
+          shown.flat().every((title) => !title.startsWith("ask:")),
+        );
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "ends with the focus in the answer field, and not on the question, when a tab with a question open is reopened by a key or from the sidebar",
+    () =>
+      Effect.gen(function* () {
+        const { window } = yield* start(asking(three));
+        const { page } = window;
+        const card = page.locator("[data-ask-card]");
+        yield* promise(() => card.waitFor({ timeout: 20_000 }));
+        yield* promise(() => keysButton(window).waitFor());
+        const answer = () =>
+          promise(() =>
+            page.evaluate(
+              () => document.activeElement?.getAttribute("aria-label") === "Your own answer",
+            ),
+          );
+        const stays = Effect.gen(function* () {
+          yield* settled(answer(), (is) => is);
+          yield* promise(() => page.waitForTimeout(1_000));
+          expect(yield* answer()).toBe(true);
+        });
+
+        yield* press(window, mod("w"));
+        yield* settled(panels(window), (shown) => shown.at(-1)?.length === 0);
+        yield* press(window, mod("Shift+t"));
+        yield* stays;
+
+        yield* press(window, mod("w"));
+        yield* settled(panels(window), (shown) => shown.at(-1)?.length === 0);
+        yield* openFromTree(window, s1);
+        yield* stays;
       }).pipe(Effect.scoped),
     180_000,
   );

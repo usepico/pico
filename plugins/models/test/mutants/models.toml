@@ -1,9 +1,9 @@
 select = [
   'plugins/models/**',
-  'plugins/pi/**',
+  'plugins/pi-providers/**',
   'packages/kernel/src/**',
   'packages/kernel-api/src/**',
-  '!plugins/{models,pi}/test/mutants/**',
+  '!plugins/{models,pi-providers}/test/mutants/**',
 ]
 
 [[mutant]]
@@ -11,14 +11,14 @@ id = 'models: a tool name is not checked'
 file = 'plugins/models/src/tool.ts'
 find = '  Schema.isPattern(/^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$/u, {'
 replace = '  Schema.isPattern(/^/u, {'
-catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'refuses as invalid input, before any request, a tool name with a character providers refuse, a digit or - first, or more than 64 characters' }
+catcher = { test = 'plugins/pi-providers/src/reply.test.ts', title = 'refuses as invalid input, before any request, a tool name with a character providers refuse, a digit or - first, or more than 64 characters' }
 
 [[mutant]]
 id = 'models: a tool name may start with a digit or -'
 file = 'plugins/models/src/tool.ts'
 find = '  Schema.isPattern(/^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$/u, {'
 replace = '  Schema.isPattern(/^[a-zA-Z0-9_-][a-zA-Z0-9_-]{0,63}$/u, {'
-catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'refuses as invalid input, before any request, a tool name with a character providers refuse, a digit or - first, or more than 64 characters' }
+catcher = { test = 'plugins/pi-providers/src/reply.test.ts', title = 'refuses as invalid input, before any request, a tool name with a character providers refuse, a digit or - first, or more than 64 characters' }
 
 [[mutant]]
 id = "models: a call's transient wait is lost"
@@ -27,14 +27,14 @@ find = '''
     after: Schema.optionalKey(Schema.Finite),
 '''
 replace = ''
-catcher = { test = 'plugins/pi/src/model-call/retry-guard.test.ts', title = 'openai-responses: a 429 waits as long as retry-after says, after one request' }
+catcher = { test = 'plugins/pi-providers/src/model-call/retry-guard.test.ts', title = 'openai-responses: a 429 waits as long as retry-after says, after one request' }
 
 [[mutant]]
 id = 'models: a reply holds no thinking'
 file = 'plugins/models/src/content.ts'
 find = 'export const ReplyPart = Schema.Union([Text, Thinking, CallPart]);'
 replace = 'export const ReplyPart = Schema.Union([Text, CallPart]);'
-catcher = { test = 'plugins/pi/src/model-call/provider.test.ts', title = 'answers a anthropic-messages reply with its parts, the 4 usage numbers and native, offering every tool given' }
+catcher = { test = 'plugins/pi-providers/src/model-call/provider.test.ts', title = 'answers a anthropic-messages reply with its parts, the 4 usage numbers and native, offering every tool given' }
 
 [[mutant]]
 id = 'models: an assistant message takes no native'
@@ -43,28 +43,28 @@ find = '''
     native: Schema.optionalKey(Schema.Json),
 '''
 replace = ''
-catcher = { test = 'plugins/pi/src/model-call/provider.test.ts', title = 'replays a reply to the model that wrote it with its signed thinking' }
+catcher = { test = 'plugins/pi-providers/src/model-call/provider.test.ts', title = 'replays a reply to the model that wrote it with its signed thinking' }
 
 [[mutant]]
 id = "models: check's answer has no room for an unknown context window"
 file = 'plugins/models/src/api.ts'
 find = 'contextWindow: Schema.NullOr(Schema.Finite).annotate({'
 replace = 'contextWindow: Schema.Finite.annotate({'
-catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'answers the context window pi-catalog lists for a catalog model pico/pi supports, with or without an effort it lists, and null when the catalog lists none' }
+catcher = { test = 'plugins/pi-providers/src/reply.test.ts', title = 'answers the context window pi-catalog lists for a catalog model pico/pi-providers supports, with or without an effort it lists, and null when the catalog lists none' }
 
 [[mutant]]
 id = "models: an image part is refused as invalid input"
 file = 'plugins/models/src/content.ts'
 find = 'type: Schema.Literal("image")'
 replace = 'type: Schema.Literal("")'
-catcher = { test = 'plugins/pi/src/model-call/images.test.ts', title = 'reaches the model as the image it refers to, beside the text of its message' }
+catcher = { test = 'plugins/pi-providers/src/model-call/images.test.ts', title = 'reaches the model as the image it refers to, beside the text of its message' }
 
 [[mutant]]
 id = 'models: reply times out after 1 minute'
 file = 'plugins/models/src/api.ts'
 find = 'timeout: Duration.minutes(10),'
 replace = 'timeout: Duration.minutes(1),'
-catcher = { test = 'plugins/pi/src/reply.test.ts', title = "fails with the kernel's Timeout after 10 minutes without a reply, not before" }
+catcher = { test = 'plugins/pi-providers/src/reply.test.ts', title = "fails with the kernel's Timeout after 10 minutes without a reply, not before" }
 
 [[mutant]]
 id = 'models: textOf keeps thinking'
@@ -126,7 +126,7 @@ file = 'plugins/models/src/model.ts'
 find = '''
 }).annotate({
   description:
-    "Token counts. input excludes cached tokens: cacheRead counts those read from the provider's cache and cacheWrite those written to it, and the three add up to the tokens the request sent. output is the whole output, thinking included. A count the provider did not report is 0.",
+    "Token counts and the estimated cost of the request. input excludes cached tokens: cacheRead counts those read from the provider's cache and cacheWrite those written to it, and the three add up to the tokens the request sent. output is the whole output, thinking included. A count the provider did not report is 0. cost is the estimated price of the request in US dollars, priced from list prices when the request was made, or the charge the provider reported with the reply: an estimate, not a bill, and a later price change does not alter it. It is absent when the price is unknown, which pico cannot tell from a free model, and on replies stored before pico recorded it. Tokens of a kind the list has no price for add nothing to it.",
 });
 '''
 replace = '''
@@ -162,4 +162,27 @@ find = '''
         tail: Schema.optionalKey(Schema.Array(Schema.String)),
 '''
 replace = ''
-catcher = { test = 'plugins/pi/src/model-call/tail.test.ts', title = 'sends the tail text last in an OpenAI request' }
+catcher = { test = 'plugins/pi-providers/src/model-call/tail.test.ts', title = 'sends the tail text last in an OpenAI request' }
+
+[[mutant]]
+id = 'models: usage holds no cost'
+file = 'plugins/models/src/model.ts'
+find = '''
+  cost: Schema.optionalKey(Schema.Finite),
+'''
+replace = ''
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'answers the usage it was given: a cost' }
+
+[[mutant]]
+id = 'models: a sum has a cost when one side has one'
+file = 'plugins/models/src/model.ts'
+find = 'a.cost !== undefined && b.cost !== undefined'
+replace = 'a.cost !== undefined || b.cost !== undefined'
+catcher = { test = 'plugins/models/src/api.test.ts', title = 'gives the sum a cost only when both sides have one: only the first has one' }
+
+[[mutant]]
+id = 'models: Usage does not say what cost is'
+file = 'plugins/models/src/model.ts'
+find = ' cost is the estimated price of the request in US dollars, priced from list prices when the request was made, or the charge the provider reported with the reply: an estimate, not a bill, and a later price change does not alter it. It is absent when the price is unknown, which pico cannot tell from a free model, and on replies stored before pico recorded it. Tokens of a kind the list has no price for add nothing to it.'
+replace = ''
+catcher = { test = 'plugins/models/src/api.test.ts', title = 'says in its JSON Schema what cost measures, and when it is absent' }

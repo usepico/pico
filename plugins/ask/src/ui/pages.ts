@@ -75,8 +75,11 @@ export const nav = (h: H, place: Place) => {
   );
 };
 
-const heading = (h: H, id: string | undefined, text: string) =>
-  (id === undefined ? h.h2 : h.h2.ref(Question).attrs({ id, tabindex: "-1" }))
+const heading = (h: H, id: string | undefined, text: string, autofocus = false) =>
+  (id === undefined
+    ? h.h2
+    : h.h2.ref(Question).attrs({ id, tabindex: "-1", "data-autofocus": autofocus ? "" : undefined })
+  )
     .class(styles.question)
     .children(text);
 
@@ -124,7 +127,7 @@ const questionPage = (h: H, id: string, { questions, answers, page }: Place, at:
 
 const reviewPage = (h: H, id: string, { questions, answers, page }: Place) =>
   pageOf(h, "review", page === questions.length).children(
-    heading(h, page === questions.length ? id : undefined, "Review your answers"),
+    heading(h, page === questions.length ? id : undefined, "Review your answers", true),
     h.ul.class(styles.review).children(
       ...questions.map((each, at) =>
         h.li.key(String(at)).children(
@@ -175,6 +178,7 @@ export const footer = (h: H, place: Place) => {
             type: "text",
             autocomplete: "off",
             "aria-label": "Your own answer",
+            "data-autofocus": "",
             placeholder:
               answer?.pick === undefined ? "Pick one, or write your own answer" : "Add a note",
           })

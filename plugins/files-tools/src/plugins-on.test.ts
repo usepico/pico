@@ -7,7 +7,7 @@ import { FilesToolsApi } from "@usepico/files-tools/api";
 import { type Mounted, untilSleeping } from "@usepico/kernel/testing";
 import { Hooks, Plugin, type PluginName } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { called, resultsIn, said, toolSchemasIn } from "@usepico/pi/testing";
+import { called, resultsIn, said, toolSchemasIn } from "@usepico/pi-providers/testing";
 import {
   askAndWait,
   failureOf,

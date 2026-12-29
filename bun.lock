@@ -109,7 +109,7 @@
       },
       "devDependencies": {
         "@usepico/host": "workspace:*",
-        "@usepico/pi": "workspace:*",
+        "@usepico/pi-providers": "workspace:*",
         "@usepico/server": "workspace:*",
         "@usepico/settings": "workspace:*",
       },
@@ -237,7 +237,7 @@
         "@usepico/jobs": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
-        "@usepico/pi": "workspace:*",
+        "@usepico/pi-providers": "workspace:*",
         "@usepico/profiles": "workspace:*",
         "@usepico/rewind": "workspace:*",
         "@usepico/scratch": "workspace:*",
@@ -258,12 +258,12 @@
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/models": "workspace:*",
+        "@usepico/rewind": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
-        "@usepico/rewind": "workspace:*",
       },
     },
     "plugins/completion": {
@@ -299,6 +299,24 @@
         "happy-dom": "catalog:",
       },
     },
+    "plugins/context-window-ui": {
+      "name": "@usepico/context-window-ui",
+      "dependencies": {
+        "@usepico/compaction": "workspace:*",
+        "@usepico/composer-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/completion": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
     "plugins/conversation-ui": {
       "name": "@usepico/conversation-ui",
       "dependencies": {
@@ -307,6 +325,7 @@
         "@usepico/images": "workspace:*",
         "@usepico/images-ui": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/keys-ui": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/markdown-ui": "workspace:*",
         "@usepico/models": "workspace:*",
@@ -342,7 +361,7 @@
         "@usepico/images": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
-        "@usepico/pi": "workspace:*",
+        "@usepico/pi-providers": "workspace:*",
         "@usepico/tools": "workspace:*",
       },
     },
@@ -361,7 +380,7 @@
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
-        "@usepico/pi": "workspace:*",
+        "@usepico/pi-providers": "workspace:*",
       },
     },
     "plugins/fold": {
@@ -396,7 +415,7 @@
         "@usepico/kernel": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/models": "workspace:*",
-        "@usepico/pi": "workspace:*",
+        "@usepico/pi-providers": "workspace:*",
         "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
       },
@@ -464,7 +483,7 @@
         "@usepico/images": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
-        "@usepico/pi": "workspace:*",
+        "@usepico/pi-providers": "workspace:*",
         "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
       },
@@ -572,8 +591,8 @@
         "happy-dom": "catalog:",
       },
     },
-    "plugins/pi": {
-      "name": "@usepico/pi",
+    "plugins/pi-providers": {
+      "name": "@usepico/pi-providers",
       "dependencies": {
         "@effect/platform-bun": "catalog:",
         "@oh-my-pi/pi-ai": "catalog:",
@@ -611,7 +630,7 @@
         "@usepico/jobs": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
-        "@usepico/pi": "workspace:*",
+        "@usepico/pi-providers": "workspace:*",
       },
     },
     "plugins/relay": {
@@ -659,7 +678,7 @@
         "@usepico/images": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
-        "@usepico/pi": "workspace:*",
+        "@usepico/pi-providers": "workspace:*",
       },
     },
     "plugins/retention": {
@@ -789,7 +808,7 @@
         "@usepico/kernel": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/models": "workspace:*",
-        "@usepico/pi": "workspace:*",
+        "@usepico/pi-providers": "workspace:*",
         "@usepico/profiles": "workspace:*",
         "@usepico/transcript": "workspace:*",
       },
@@ -837,7 +856,7 @@
         "@usepico/images": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
-        "@usepico/pi": "workspace:*",
+        "@usepico/pi-providers": "workspace:*",
         "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
       },
@@ -889,7 +908,7 @@
       },
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
-        "@usepico/pi": "workspace:*",
+        "@usepico/pi-providers": "workspace:*",
       },
     },
     "plugins/transcript": {
@@ -949,11 +968,12 @@
       "devDependencies": {
         "@acme/todo": "workspace:*",
         "@effect/platform-bun": "catalog:",
+        "@usepico/context-window-ui": "workspace:*",
         "@usepico/conversation-ui": "workspace:*",
         "@usepico/images": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/keys-ui": "workspace:*",
-        "@usepico/pi": "workspace:*",
+        "@usepico/pi-providers": "workspace:*",
         "@usepico/settings": "workspace:*",
         "electron": "catalog:",
         "happy-dom": "catalog:",
@@ -1992,6 +2012,8 @@
 
     "@usepico/composer-ui": ["@usepico/composer-ui@workspace:plugins/composer-ui"],
 
+    "@usepico/context-window-ui": ["@usepico/context-window-ui@workspace:plugins/context-window-ui"],
+
     "@usepico/conversation-ui": ["@usepico/conversation-ui@workspace:plugins/conversation-ui"],
 
     "@usepico/daemon": ["@usepico/daemon@workspace:packages/daemon"],
@@ -2036,7 +2058,7 @@
 
     "@usepico/page-build": ["@usepico/page-build@workspace:packages/page-build"],
 
-    "@usepico/pi": ["@usepico/pi@workspace:plugins/pi"],
+    "@usepico/pi-providers": ["@usepico/pi-providers@workspace:plugins/pi-providers"],
 
     "@usepico/profiles": ["@usepico/profiles@workspace:plugins/profiles"],
 

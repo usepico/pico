@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
-import { called, resultsIn, said, toolSchemasIn } from "@usepico/pi/testing";
+import { called, resultsIn, said, toolSchemasIn } from "@usepico/pi-providers/testing";
 import {
   ask,
   EchoApi,

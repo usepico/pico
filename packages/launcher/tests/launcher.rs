@@ -4,8 +4,11 @@ use std::{
     collections::HashMap,
     ffi::OsStr,
     fs::{self, File},
-    io::Read,
-    os::unix::fs::{PermissionsExt, symlink},
+    io::{self, Read, Write},
+    os::{
+        fd::AsRawFd,
+        unix::fs::{PermissionsExt, symlink},
+    },
     path::{Path, PathBuf},
     process::{Child, Command, Output, Stdio},
     sync::atomic::{AtomicU32, Ordering},
@@ -2554,28 +2557,76 @@ fn the_daemon_starts_before_the_files_of_a_removed_version_are_gone() {
     assert!(sandbox.log()[0].at < sandbox.versions_changed());
 }
 
+// A pipe with no room left, so that a process writing to it blocks until the test reads.
+// std's pipe is close-on-exec, so no other test's child holds it open, and a test that panics
+// closes the read end, which ends a stage blocked on a write.
+fn full_pipe() -> (io::PipeReader, io::PipeWriter, usize) {
+    let (reader, mut writer) = io::pipe().unwrap();
+    // SAFETY: the descriptor is open; fcntl takes and returns integers.
+    let flags = unsafe { libc::fcntl(writer.as_raw_fd(), libc::F_GETFL) };
+    // SAFETY: as above.
+    unsafe { libc::fcntl(writer.as_raw_fd(), libc::F_SETFL, flags | libc::O_NONBLOCK) };
+    let mut filled = 0;
+    while writer.write(b".").is_ok() {
+        filled += 1;
+    }
+    // SAFETY: as above. The flag belongs to the open file, so a child's copy blocks again.
+    unsafe { libc::fcntl(writer.as_raw_fd(), libc::F_SETFL, flags) };
+    (reader, writer, filled)
+}
+
+// Makes the directory removable again when the test ends, also when it panics.
+struct Unprotect(Vec<PathBuf>);
+
+impl Drop for Unprotect {
+    fn drop(&mut self) {
+        for path in &self.0 {
+            let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o755));
+        }
+    }
+}
+
 #[test]
-fn stage_lets_go_of_launch_json_before_it_deletes_the_replaced_version() {
+fn stage_lets_go_of_launch_json_before_it_reports_what_it_could_not_delete() {
     let sandbox = Sandbox::new("unlock-before-delete");
     sandbox.install("v1", &["ready"]);
     sandbox.set_current("v1");
     sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
-    sandbox.fill("v2");
-    let json = sandbox.home.join("state/launch.json.lock");
-    let mut stage = sandbox
-        .stage_command(&sandbox.candidate("v3", "print=v3"), &[])
+    let kept = sandbox.version_dir("v2").join("packages");
+    fs::create_dir(&kept).unwrap();
+    fs::write(kept.join("source.ts"), "").unwrap();
+    // The delete of v2 stops at this directory, so stage has something to report.
+    fs::set_permissions(&kept, fs::Permissions::from_mode(0o555)).unwrap();
+    let _unprotect = Unprotect(vec![kept, sandbox.version_dir("v2~1").join("packages")]);
+    // Stage blocks in the write of its report until the test reads the pipe.
+    let (mut reader, writer, filled) = full_pipe();
+    let mut command = sandbox.stage_command(&sandbox.candidate("v3", "print=v3"), &[]);
+    let mut stage = command
         .stdout(Stdio::null())
+        .stderr(writer.try_clone().unwrap())
         .spawn()
         .unwrap();
+    drop((command, writer));
     wait_for("the recorded stage", WAIT, || {
         sandbox.launch_json().contains("v3").then_some(())
     });
-    File::open(json).unwrap().lock().unwrap();
-    let locked = SystemTime::now();
+    let json = File::open(sandbox.home.join("state/launch.json.lock")).unwrap();
+    wait_for("launch.json to be let go", Duration::from_secs(5), || {
+        json.try_lock().ok()
+    });
+    drop(json);
 
+    let mut stderr = Vec::new();
+    reader.read_to_end(&mut stderr).unwrap();
     assert!(stage.wait().unwrap().success());
-    assert_eq!(sandbox.versions(), ["v1", "v3"]);
-    assert!(locked < sandbox.versions_changed());
+    assert_eq!(sandbox.versions(), ["v1", "v2~1", "v3"]);
+    let (filler, report) = stderr.split_at(filled);
+    assert!(filler.iter().all(|byte| *byte == b'.'));
+    let report = String::from_utf8_lossy(report);
+    assert!(
+        report.starts_with("pico-launcher: could not remove ") && report.lines().count() == 1,
+        "{report}"
+    );
 }
 
 #[test]

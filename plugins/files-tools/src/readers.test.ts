@@ -8,7 +8,7 @@ import { FilesToolsApi } from "@usepico/files-tools/api";
 import { drawn, plain } from "@usepico/images/testing";
 import { untilSleeping } from "@usepico/kernel/testing";
 import { ActionFailed } from "@usepico/kernel-api";
-import { called, resultsIn, said, toolSchemasIn } from "@usepico/pi/testing";
+import { called, resultsIn, said, toolSchemasIn } from "@usepico/pi-providers/testing";
 import {
   askAndWait,
   createS1,

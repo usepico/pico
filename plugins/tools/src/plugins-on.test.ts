@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { Actions, Hooks, type PluginName } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { fable } from "@usepico/models/testing";
-import { called, said, systemIn, toolNamesIn } from "@usepico/pi/testing";
+import { called, said, systemIn, toolNamesIn } from "@usepico/pi-providers/testing";
 import { ToolsApi } from "@usepico/tools/api";
 import {
   ask,

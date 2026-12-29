@@ -1,6 +1,6 @@
 // Runs pico/base on a real kernel with every other first-party plugin but pico/shell, whose import
 // of Bun.spawn would make every test that imports this file medium; a medium test passes pico/shell
-// in. pico/pi's requests go to a fetch double of Anthropic's endpoint. Beside them run a test
+// in. pico/pi-providers's requests go to a fetch double of Anthropic's endpoint. Beside them run a test
 // plugin that adds a system part and registers a deferred tool, a test plugin that keeps the request
 // it sees, and a test plugin that calls the loop's actions.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
@@ -34,13 +34,13 @@ import { runEnds, until } from "@usepico/loop/testing";
 import { models } from "@usepico/models";
 import { fable } from "@usepico/models/testing";
 import {
-  anthropicPi,
+  anthropicPiProviders,
   fakeAnthropic,
   type Reply,
   said,
   systemIn,
   toolNamesIn,
-} from "@usepico/pi/testing";
+} from "@usepico/pi-providers/testing";
 import { profiles } from "@usepico/profiles";
 import { rewind } from "@usepico/rewind";
 import { scratch } from "@usepico/scratch";
@@ -215,12 +215,12 @@ export const requestsOf = <A>(
         }),
     });
     const { data, user, homedir } = paths;
-    const pi = yield* anthropicPi(fake, data);
+    const piProviders = yield* anthropicPiProviders(fake, data);
     const enabled = [
       { definition: transcript, name: "transcript" },
       { definition: images, name: "images" },
       { definition: models, name: "models" },
-      ...pi.mounts.map(([name, definition]) => ({ definition, name })),
+      ...piProviders.mounts.map(([name, definition]) => ({ definition, name })),
       { definition: loop, name: "loop" },
       { definition: tools, name: "tools" },
       { definition: skills, name: "skills" },

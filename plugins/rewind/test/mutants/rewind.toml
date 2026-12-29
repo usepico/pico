@@ -147,3 +147,17 @@ file = 'plugins/rewind/src/index.ts'
 find = '{ stage: "init" },'
 replace = '{ stage: "extend" },'
 catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = 'reach a request handler of a plugin whose name sorts before pico/rewind with no entry of the rewound range, whatever its kind' }
+
+[[mutant]]
+id = 'rewind: hiddenFrom answers the start of the newest range instead of the lowest'
+file = 'plugins/rewind/src/hidden.ts'
+find = 'range.from < lowest'
+replace = 'range.from > lowest'
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "reads a hidden range once, whatever it holds: a rewind inside another" }
+
+[[mutant]]
+id = 'rewind: hiddenFrom answers a start for a seq no range hides'
+file = 'plugins/rewind/src/hidden.ts'
+find = 'hides([range], seq) &&'
+replace = ''
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "sends the number of the newest reply a rewind leaves in the conversation, and null when it leaves none" }

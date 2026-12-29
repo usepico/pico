@@ -29,6 +29,15 @@ describe("the conversation", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("asks for the focus in the message field of a session that already exists", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const { element } = yield* show(daemon, s1);
+      yield* settled(() => messageField(element) !== null);
+      expect(messageField(element)?.hasAttribute("data-autofocus")).toBe(true);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message",
     () =>

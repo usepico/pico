@@ -26,11 +26,13 @@ export const triggerOf = (entries: ReadonlyArray<LoopEntry>): Trigger | undefine
   return undefined;
 };
 
+export const compactsAbove = (contextWindow: number) => threshold * contextWindow;
+
 export const dueForSummary = (
   used: number,
   contextWindow: number | null,
   failedAt: number | undefined,
 ) =>
   contextWindow !== null &&
-  used > threshold * contextWindow &&
+  used > compactsAbove(contextWindow) &&
   (failedAt === undefined || used >= failedAt + backOffStep * contextWindow);

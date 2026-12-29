@@ -1,0 +1,27 @@
+{
+  "name": "@usepico/context-window-ui",
+  "private": true,
+  "description": "Shows how full the model's context window is beside the model picker.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./ui": "./src/ui.ts",
+    "./words": "./src/words.ts"
+  },
+  "dependencies": {
+    "@usepico/compaction": "workspace:*",
+    "@usepico/composer-ui": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/completion": "workspace:*",
+    "@usepico/kernel": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/models": "workspace:*",
+    "happy-dom": "catalog:"
+  }
+}

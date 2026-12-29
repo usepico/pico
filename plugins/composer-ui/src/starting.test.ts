@@ -433,13 +433,16 @@ describe("the draft of a session that pico deleted before its first message got 
   );
 });
 
-it.effect("a message field asks for the focus only while pico does not have the session", () =>
-  Effect.gen(function* () {
-    const pico = yield* picoWith([newDraft(s, "hello")]);
-    const { field } = yield* pico.window.show(s);
-    expect(field.hasAttribute("data-autofocus")).toBe(true);
-    pressEnter(field, {});
-    yield* settled(() => !field.hasAttribute("data-autofocus"));
-    expect(field.hasAttribute("data-autofocus")).toBe(false);
-  }).pipe(Effect.scoped),
+it.effect(
+  "a message field asks for the focus, for a session pico does not have yet and for one it has",
+  () =>
+    Effect.gen(function* () {
+      const pico = yield* picoWith([newDraft(s, "hello")]);
+      const { field } = yield* pico.window.show(s);
+      expect(field.hasAttribute("data-autofocus")).toBe(true);
+      pressEnter(field, {});
+      yield* settled(() => pico.sent.length === 1);
+      yield* idle;
+      expect(field.hasAttribute("data-autofocus")).toBe(true);
+    }).pipe(Effect.scoped),
 );

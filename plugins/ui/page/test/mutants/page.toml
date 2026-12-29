@@ -2494,3 +2494,11 @@ file = 'plugins/ui/page/src/service/contributions/presets.ts'
 find = 'plugin._tag === "Broken" && plugin.loading !== false'
 replace = 'plugin._tag === "Broken" && plugin.loading === "slow"'
 catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = "a plugin whose code is still loading may hold more presets, and one that failed for good does not" }
+
+id = 'page layout: an open request cannot ask for the focus'
+file = 'plugins/ui/page/src/service/layout.ts'
+find = '  readonly focus?: true;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', harness = 'typecheck', lines = [
+  '        yield* Queue.offer(requests, { ...ada, where: "tab", caller: null, focus: true });',
+] }

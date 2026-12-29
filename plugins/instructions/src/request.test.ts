@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { called, resultsIn, said, systemIn } from "@usepico/pi/testing";
+import { called, resultsIn, said, systemIn } from "@usepico/pi-providers/testing";
 import {
   create,
   gitInit,

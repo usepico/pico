@@ -86,6 +86,9 @@ jobs:
       - if: matrix.target == 'windows-x64'
         shell: pwsh
         run: scripts/release/smoke.ps1 -Stage "$env:RUNNER_TEMP\stage" -Binaries target\release -Dist dist -Version $env:VERSION -Repo $env:REPO
+      - if: matrix.target == 'windows-x64'
+        shell: pwsh
+        run: scripts/release/smoke-developer-mode.ps1 -Package dist -Version $env:VERSION
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ matrix.target }}

@@ -89,7 +89,7 @@ function Install($shellExe, $home_, $package) {
   $env:SMOKE_RESULT = $result
   $modulePath = $env:PSModulePath
   if ($shellExe -eq $powershellExe) { Remove-Item Env:PSModulePath }
-  $null = Spawn $shellExe @('-NoProfile', '-EncodedCommand', $encodedChild)
+  $null = Spawn $shellExe @('-NoProfile', '-OutputFormat', 'Text', '-EncodedCommand', $encodedChild)
   $env:PSModulePath = $modulePath
   Remove-Item Env:PICO_HOME, Env:PICO_RELEASE_URL, Env:SMOKE_INSTALL, Env:SMOKE_RESULT
   if (-not (Test-Path -LiteralPath $result)) { Fail 'the calling session did not stay open' }

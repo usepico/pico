@@ -56,6 +56,7 @@ describe("release workflow", () => {
     for (const [target, script] of [
       ["darwin-arm64", "scripts/release/smoke.sh"],
       ["windows-x64", "scripts/release/smoke.ps1"],
+      ["windows-x64", "scripts/release/smoke-developer-mode.ps1"],
     ] as const) {
       const smoke = (build?.steps ?? []).findIndex(
         (step) => step.run?.includes(script) && step.if === `matrix.target == '${target}'`,

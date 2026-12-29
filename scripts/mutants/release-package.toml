@@ -363,6 +363,13 @@ replace = '''
 catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > publishes only from a dispatch on main, after every build and its smoke test succeeded" }
 
 [[mutant]]
+id = "release workflow: the Developer Mode smoke test is dropped"
+file = '.github/workflows/release.yml'
+find = 'run: scripts/release/smoke-developer-mode.ps1'
+replace = 'run: echo scripts/release/smoke-developer-mode.ps1'
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > publishes only from a dispatch on main, after every build and its smoke test succeeded" }
+
+[[mutant]]
 id = "release workflow: the Windows build is dropped"
 file = '.github/workflows/release.yml'
 find = '''

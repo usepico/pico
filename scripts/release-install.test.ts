@@ -310,8 +310,7 @@ describe("install.sh", () => {
       stdout: "ignore",
       stderr: "ignore",
     });
-    const deadline = Date.now() + 10_000;
-    while (!(existsSync(home) && leftovers(home).length > 0) && Date.now() < deadline)
+    for (let wait = 0; wait < 1000 && !(existsSync(home) && leftovers(home).length > 0); wait++)
       await Bun.sleep(10);
     expect(leftovers(home)).toHaveLength(1);
     child.kill("SIGINT");

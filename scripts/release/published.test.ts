@@ -1,22 +1,28 @@
 import { join } from "node:path";
-import { beforeAll, describe, expect, it } from "vitest";
+import * as DateTime from "effect/DateTime";
+import { describe, expect, it } from "vitest";
 import { publishedVersion, publishedVersionPattern } from "./published.ts";
 
 describe("publishedVersion", () => {
-  beforeAll(() => {
-    process.env.TZ = "America/Vancouver";
-  });
-
-  it("is YYYY.MMDD.N with the UTC date and no leading zeros, and N counts from 0 on each UTC day, in any local time zone", () => {
-    expect(publishedVersion(new Date("2026-12-29T12:00:00Z"), [])).toBe("2026.1229.0");
-    expect(publishedVersion(new Date("2027-01-12T00:00:00Z"), [])).toBe("2027.112.0");
-    expect(publishedVersion(new Date("2027-01-01T00:00:00Z"), [])).toBe("2027.101.0");
-    expect(publishedVersion(new Date("2026-12-29T17:00:00-08:00"), [])).toBe("2026.1230.0");
-    expect(publishedVersion(new Date("2026-12-29T23:59:59.999Z"), [])).toBe("2026.1229.0");
+  it("is YYYY.MMDD.N with the UTC date and no leading zeros, and N counts from 0 on each UTC day", () => {
+    expect(publishedVersion(DateTime.makeUnsafe("2026-12-29T12:00:00Z"), [])).toBe("2026.1229.0");
+    expect(publishedVersion(DateTime.makeUnsafe("2027-01-12T00:00:00Z"), [])).toBe("2027.112.0");
+    expect(publishedVersion(DateTime.makeUnsafe("2027-01-01T00:00:00Z"), [])).toBe("2027.101.0");
+    expect(publishedVersion(DateTime.makeUnsafe("2026-12-29T17:00:00-08:00"), [])).toBe(
+      "2026.1230.0",
+    );
+    expect(publishedVersion(DateTime.makeUnsafe("2026-12-29T23:59:59.999Z"), [])).toBe(
+      "2026.1229.0",
+    );
+    const vancouver = DateTime.makeZonedUnsafe("2026-12-29T17:00:00-08:00", {
+      timeZone: "America/Vancouver",
+    });
+    expect(DateTime.toParts(vancouver).day).toBe(29);
+    expect(publishedVersion(vancouver, [])).toBe("2026.1230.0");
   });
 
   it("is one past the highest N tagged that day, never refilling a gap, and ignores other days and other tags", () => {
-    const now = new Date("2026-12-29T12:00:00Z");
+    const now = DateTime.makeUnsafe("2026-12-29T12:00:00Z");
     expect(publishedVersion(now, ["2026.1229.0", "2026.1229.1"])).toBe("2026.1229.2");
     expect(publishedVersion(now, ["2026.1229.0", "2026.1229.4"])).toBe("2026.1229.5");
     expect(publishedVersion(now, ["2026.1229.9", "2026.1229.10"])).toBe("2026.1229.11");
@@ -32,9 +38,9 @@ describe("publishedVersion", () => {
         "",
       ]),
     ).toBe("2026.1229.0");
-    expect(publishedVersion(new Date("2027-01-12T00:00:00Z"), ["2026.1229.0", "2027.112.0"])).toBe(
-      "2027.112.1",
-    );
+    expect(
+      publishedVersion(DateTime.makeUnsafe("2027-01-12T00:00:00Z"), ["2026.1229.0", "2027.112.0"]),
+    ).toBe("2027.112.1");
   });
 });
 
@@ -51,8 +57,8 @@ describe("publishedVersionPattern", () => {
 
 describe("release-version.ts", () => {
   it("prints the version after the highest N among the tags on standard input, for today's UTC date", () => {
-    const today = new Date();
-    const day = `${today.getUTCFullYear()}.${(today.getUTCMonth() + 1) * 100 + today.getUTCDate()}`;
+    const today = DateTime.toPartsUtc(DateTime.nowUnsafe());
+    const day = `${today.year}.${today.month * 100 + today.day}`;
     const run = Bun.spawnSync(["bun", join(import.meta.dirname, "..", "release-version.ts")], {
       stdin: Buffer.from(`${day}.0\n${day}.3\n2020.101.9\nnightly\n`),
     });

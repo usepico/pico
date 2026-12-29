@@ -13,18 +13,18 @@ replace = 'taken.length'
 catcher = { test = 'scripts/release/published.test.ts', title = "publishedVersion > is one past the highest N tagged that day, never refilling a gap, and ignores other days and other tags" }
 
 [[mutant]]
-id = "release version: the day is the local date"
+id = "release version: the day is the date in the time zone of the clock"
 file = 'scripts/release/published.ts'
-find = 'now.getUTCDate()'
-replace = 'now.getDate()'
-catcher = { test = 'scripts/release/published.test.ts', title = "publishedVersion > is YYYY.MMDD.N with the UTC date and no leading zeros, and N counts from 0 on each UTC day, in any local time zone" }
+find = 'DateTime.toPartsUtc(now)'
+replace = 'DateTime.toParts(now)'
+catcher = { test = 'scripts/release/published.test.ts', title = "publishedVersion > is YYYY.MMDD.N with the UTC date and no leading zeros, and N counts from 0 on each UTC day" }
 
 [[mutant]]
 id = "release version: the month counts from 0"
 file = 'scripts/release/published.ts'
-find = '(now.getUTCMonth() + 1) * 100'
-replace = 'now.getUTCMonth() * 100'
-catcher = { test = 'scripts/release/published.test.ts', title = "publishedVersion > is YYYY.MMDD.N with the UTC date and no leading zeros, and N counts from 0 on each UTC day, in any local time zone" }
+find = 'month * 100'
+replace = '(month - 1) * 100'
+catcher = { test = 'scripts/release/published.test.ts', title = "publishedVersion > is YYYY.MMDD.N with the UTC date and no leading zeros, and N counts from 0 on each UTC day" }
 
 [[mutant]]
 id = "release version: another day's tag counts"

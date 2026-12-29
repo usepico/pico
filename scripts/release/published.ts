@@ -1,7 +1,9 @@
+import * as DateTime from "effect/DateTime";
 export const publishedVersionPattern = /^\d{4}\.[1-9]\d{2,3}\.(?:0|[1-9]\d*)$/u;
 
-export const publishedVersion = (now: Date, tags: ReadonlyArray<string>): string => {
-  const day = `${now.getUTCFullYear()}.${(now.getUTCMonth() + 1) * 100 + now.getUTCDate()}`;
+export const publishedVersion = (now: DateTime.DateTime, tags: ReadonlyArray<string>): string => {
+  const { year, month, day: date } = DateTime.toPartsUtc(now);
+  const day = `${year}.${month * 100 + date}`;
   const taken = tags.flatMap((tag) => {
     const [prefix, serial] = [
       tag.slice(0, tag.lastIndexOf(".")),

@@ -167,12 +167,14 @@ replace = '    true'
 catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > puts the old binaries back and starts pico again when the new pico cannot run" }
 
 [[mutant]]
-id = "install: a terminated run does not start pico again"
+id = "install: a terminated run exits with another code than the signal's"
 file = 'scripts/release/install.sh'
 find = '''
   trap 'exit 143' TERM
 '''
-replace = ''
+replace = '''
+  trap 'exit 1' TERM
+'''
 catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > starts pico again when it is terminated after pico was stopped, and still exits with the signal's code" }
 
 [[mutant]]

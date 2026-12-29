@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 import { Action, Plugin } from "@usepico/kernel-api";
 import { Seq, SessionId } from "@usepico/transcript/api";
 
-export { hides, markerKind, rangesOf } from "./hidden.ts";
+export { hiddenFrom, markerKind, rangesOf } from "./hidden.ts";
 
 const Rewound = Schema.TaggedStruct("Rewound", { seq: Seq });
 const Busy = Schema.TaggedStruct("Busy", {});

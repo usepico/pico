@@ -15,7 +15,7 @@ describe("what the plugin adds to the window", () => {
   it("gives the warning a color for each appearance, under its own plugin's prefix", () => {
     const tokens = handlerOf(Theme.name)?.run({}) as Record<string, unknown>;
     expect(tokens).toStrictEqual({
-      "pico-context-window-ui-warning": { light: "#b86e00", dark: "#f0b04a" },
+      "pico-context-window-ui-warning": { light: "#a46200", dark: "#f0b04a" },
     });
   });
 });

@@ -47,7 +47,10 @@ const opened = (home: string) =>
 
 const meterOf = ({ page }: Window) => page.getByRole("button", { name: /^Context window usage/u });
 const named = ({ page }: Window, name: string) =>
-  page.getByRole("button", { name: `Context window usage: ${name}`, exact: true });
+  page.getByRole("button", {
+    name: `Context window usage: ${name}`,
+    exact: true,
+  });
 
 const colorOf = (button: Locator) => button.evaluate((each) => getComputedStyle(each).color);
 
@@ -79,14 +82,22 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { home, daemon, script, project, workspace } = yield* withHome;
-        yield* script("pico/loop/create", { id: s1, cwd: project, model: haiku });
+        yield* script("pico/loop/create", {
+          id: s1,
+          cwd: project,
+          model: haiku,
+        });
         yield* script("pico/workspaces/open", { workspace, session: s1 });
         const window = yield* opened(home.home);
         yield* openFromTree(window, s1);
         const { page } = window;
         yield* promise(() => page.emulateMedia({ colorScheme: "light" }));
         const sending = (n: number, text: string) =>
-          script("pico/loop/send", { session: s1, id: sentId(n), text }) as Effect.Effect<{
+          script("pico/loop/send", {
+            session: s1,
+            id: sentId(n),
+            text,
+          }) as Effect.Effect<{
             readonly seq: number;
           }>;
         const tip = page.getByRole("tooltip");
@@ -130,7 +141,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         yield* promise(() => named(window, "78%").waitFor({ timeout: 30_000 }));
         const warning = yield* promise(() => colorOf(meterOf(window)));
-        expect(warning).toBe("rgb(184, 110, 0)");
+        expect(warning).toBe("rgb(164, 98, 0)");
         expect(warning).not.toBe(quiet);
         yield* promise(() => meterOf(window).hover());
         yield* promise(() => tip.waitFor());
@@ -179,7 +190,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { home, script, project, workspace } = yield* withHome;
-        yield* script("pico/loop/create", { id: s1, cwd: project, model: haiku });
+        yield* script("pico/loop/create", {
+          id: s1,
+          cwd: project,
+          model: haiku,
+        });
         yield* script("pico/workspaces/open", { workspace, session: s1 });
         yield* script("pico/loop/send", {
           session: s1,
@@ -265,10 +280,26 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* send(window);
         yield* promise(() => named(window, "2%").waitFor({ timeout: 30_000 }));
 
-        yield* resize(window, 380, 700);
-        yield* settled(
-          promise(() => page.evaluate(() => innerWidth)),
-          (width) => width <= 380,
+        const panelWidth = () =>
+          promise(() =>
+            page.evaluate(
+              () =>
+                document
+                  .querySelector(".pico-space-dock:not([hidden]) .dv-groupview:not(.dv-edge-group)")
+                  ?.getBoundingClientRect().width ?? 0,
+            ),
+          );
+        yield* resize(window, 420, 700);
+        const wide = yield* settled(panelWidth(), (width) => width > 0 && width < 420);
+        yield* resize(window, Math.round(420 + 320 - wide), 700);
+        yield* settled(panelWidth(), (width) => Math.round(width) === 320);
+        yield* promise(() =>
+          rowOf(window).evaluate((row) => {
+            const label = row.querySelector("button[aria-label^='Model:'] span");
+            if (label?.firstChild)
+              label.firstChild.textContent =
+                "Claude Opus with a model name much longer than any picker label in the catalog";
+          }),
         );
         const fits = yield* promise(() =>
           page.evaluate(() => {
@@ -283,10 +314,24 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               overflow: row.scrollWidth - row.clientWidth,
               sendInside: send.left >= box.left && send.right <= box.right,
               sendWide: send.width,
+              gap:
+                send.left -
+                (document
+                  .querySelector("form button[aria-label^='Context']")
+                  ?.getBoundingClientRect().right ?? 0),
+              longName:
+                (document.querySelector("button[aria-label^='Model:'] span")?.textContent ?? "")
+                  .length > 60,
             };
           }),
         );
-        expect(fits).toMatchObject({ overflow: 0, sendInside: true, sendWide: 32 });
+        expect(fits).toMatchObject({
+          overflow: 0,
+          sendInside: true,
+          sendWide: 32,
+          longName: true,
+        });
+        expect(fits?.gap).toBeGreaterThanOrEqual(8);
       }).pipe(Effect.scoped),
     240_000,
   );

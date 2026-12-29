@@ -5,7 +5,7 @@ import * as Stream from "effect/Stream";
 import { type ActionFailed, Actions, type HandlerServices, type Uses } from "@usepico/kernel-api";
 import { isForeign, LoopApi, LoopEntry } from "@usepico/loop/api";
 import { ModelsApi } from "@usepico/models/api";
-import { hides, markerKind, rangesOf, RewindApi } from "@usepico/rewind/api";
+import { hiddenFrom, markerKind, rangesOf, RewindApi } from "@usepico/rewind/api";
 import { type Entry, Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { CompactionApi, type ContextUsage } from "./api.ts";
 import { Compaction, compactionKind } from "./entry.ts";
@@ -39,33 +39,33 @@ const rewindsOf = (session: SessionId) =>
     }
   });
 
-// The newest entry of the kind that no rewind hides and that pick takes, read from the newest end a few
-// at a time since a model result holds its whole reply.
+// The newest entry of the kind that no rewind hides and that pick takes. It reads one entry at a time
+// since a model result holds its whole reply, and skips a hidden range with one read by continuing
+// below the range's start.
 const newestShown = (
   session: SessionId,
   kind: string,
-  hidden: (seq: Seq) => boolean,
+  hiddenFrom: (seq: Seq) => Seq | undefined,
   pick: (entry: LoopEntry) => boolean,
 ) =>
   Effect.gen(function* () {
-    const limit = 3;
     let before: Seq | undefined;
     while (true) {
       const { entries } = yield* read({
         session,
         where: { _tag: "In", field: "kind", values: [kind] },
         order: "desc",
-        limit,
+        limit: 1,
         ...(before === undefined ? {} : { before }),
       });
-      for (const entry of entries) {
-        if (hidden(entry.seq)) continue;
+      const entry = entries[0];
+      if (entry === undefined) return undefined;
+      const from = hiddenFrom(entry.seq);
+      if (from === undefined) {
         const decoded = decodeEntry(entry);
         if (Option.isSome(decoded) && pick(decoded.value)) return decoded.value;
       }
-      const oldest = entries.at(-1);
-      if (oldest === undefined || entries.length < limit) return undefined;
-      before = oldest.seq;
+      before = from ?? entry.seq;
     }
   });
 
@@ -76,7 +76,7 @@ const snapshot = (session: SessionId) =>
   Effect.gen(function* () {
     const on = yield* Actions.call(LoopApi.actions["plugins-on"], { session });
     const ranges = on.includes(RewindApi.name) ? rangesOf(yield* rewindsOf(session)) : [];
-    const hidden = (seq: Seq) => hides(ranges, seq);
+    const hidden = (seq: Seq) => hiddenFrom(ranges, seq);
     const marker = yield* newestShown(
       session,
       compactionKind,

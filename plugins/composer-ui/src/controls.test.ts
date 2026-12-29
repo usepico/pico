@@ -6,6 +6,7 @@ import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { ComposerUi, ControlView } from "@usepico/composer-ui/api";
 import { sessionId, settled } from "@usepico/composer-ui/testing";
+import { warningsInto } from "@usepico/kernel/testing";
 import { UiPlugin } from "@usepico/ui/client";
 import type { Element as DomElement } from "happy-dom";
 import { daemonDouble, show } from "../test/composer.ts";
@@ -111,9 +112,10 @@ describe("controls", () => {
   );
 
   it.effect(
-    "skips a handler that adds a control outside its own plugin's types, with a warning",
-    () =>
-      Effect.gen(function* () {
+    "skips a handler that adds a control outside its own plugin's types, with a warning that names the plugin and the type",
+    () => {
+      const warnings: Array<string> = [];
+      return Effect.gen(function* () {
         const daemon = yield* daemonDouble;
         const other = UiPlugin.define(UiPlugin.api("acme/other", {}), {
           features: labelled("acme/other/gauge", () => "other"),
@@ -129,7 +131,10 @@ describe("controls", () => {
         yield* settled(() => shown(element).length === 1);
         yield* settled(() => false);
         expect(shown(element)).toStrictEqual([`acme/good ${s1}`]);
-      }).pipe(Effect.scoped),
+        expect(warnings).toStrictEqual([expect.stringContaining("acme/thief")]);
+        expect(warnings[0]).toContain("acme/other/gauge");
+      }).pipe(Effect.provide(warningsInto(warnings)), Effect.scoped);
+    },
   );
 
   it.effect("skips a handler that lists a control type twice", () =>

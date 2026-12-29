@@ -427,8 +427,8 @@ catcher = { test = 'plugins/compaction/src/context.test.ts', title = "sends null
 [[mutant]]
 id = "compaction: the context stream counts a reply that a rewind hides"
 file = 'plugins/compaction/src/context.ts'
-find = 'const hidden = (seq: Seq) => hides(ranges, seq);'
-replace = 'const hidden = (_seq: Seq) => false;'
+find = 'const hidden = (seq: Seq) => hiddenFrom(ranges, seq);'
+replace = 'const hidden = (_seq: Seq) => undefined;'
 catcher = { test = 'plugins/compaction/src/context.test.ts', title = "sends the number of the newest reply a rewind leaves in the conversation, and null when it leaves none" }
 
 [[mutant]]
@@ -496,16 +496,23 @@ catcher = { test = 'plugins/compaction/src/context.test.ts', title = "stays open
 [[mutant]]
 id = "compaction: the context stream reads a long page of replies"
 file = 'plugins/compaction/src/context.ts'
-find = 'const limit = 3;'
-replace = 'const limit = 100;'
-catcher = { test = 'plugins/compaction/src/context.test.ts', title = "reads the entries of a few kinds, a few at a time, and nothing for entries it does not show" }
+find = 'limit: 1,'
+replace = 'limit: 100,'
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "reads the entries of a few kinds, one at a time, and nothing for entries it does not show" }
+
+[[mutant]]
+id = "compaction: the context stream reads a hidden range entry by entry"
+file = 'plugins/compaction/src/context.ts'
+find = 'before = from ?? entry.seq;'
+replace = 'before = entry.seq;'
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "reads a hidden range once, whatever it holds: one rewind" }
 
 [[mutant]]
 id = "compaction: the context stream reads again for each entry"
 file = 'plugins/compaction/src/context.ts'
 find = 'Stream.filter(({ kind }) => watchedKinds.has(kind)),'
 replace = 'Stream.filter(() => true),'
-catcher = { test = 'plugins/compaction/src/context.test.ts', title = "reads the entries of a few kinds, a few at a time, and nothing for entries it does not show" }
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "reads the entries of a few kinds, one at a time, and nothing for entries it does not show" }
 
 [[mutant]]
 id = "compaction: the context stream takes a model error for a reply"

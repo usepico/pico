@@ -501,7 +501,7 @@ describe("pico/compaction/context on the transcripts the trigger meets", () => {
 
 describe("pico/compaction/context on a long session", () => {
   it.effect(
-    "reads the entries of a few kinds, a few at a time, and nothing for entries it does not show",
+    "reads the entries of a few kinds, one at a time, and nothing for entries it does not show",
     () => {
       const reads: Array<typeof TranscriptApi.actions.read.input.Type> = [];
       const filler = Array.from({ length: 100 }, () => ({
@@ -529,7 +529,7 @@ describe("pico/compaction/context on a long session", () => {
               first
                 .filter(({ where }) => where !== undefined && where.values[0] !== "rewind")
                 .map(({ limit }) => limit),
-            ).toStrictEqual([3, 3]);
+            ).toStrictEqual([1, 1]);
             yield* pile;
             yield* settle;
             expect(reads).toStrictEqual([]);
@@ -544,4 +544,46 @@ describe("pico/compaction/context on a long session", () => {
       );
     },
   );
+});
+
+describe("pico/compaction/context under rewinds that hide a lot", () => {
+  const hiddenPairs = 300;
+  const rewinds: ReadonlyArray<readonly [string, ReadonlyArray<number>]> = [
+    ["one rewind", [0]],
+    ["a rewind inside another", [100, 0]],
+    ["rewinds that overlap", [0, 150]],
+  ];
+
+  for (const [title, shape] of rewinds)
+    it.effect(`reads a hidden range once, whatever it holds: ${title}`, () => {
+      const reads: Array<typeof TranscriptApi.actions.read.input.Type> = [];
+      return withKernel(
+        () =>
+          Effect.gen(function* () {
+            yield* create();
+            const write = (entries: ReadonlyArray<unknown>) =>
+              Actions.call(TranscriptApi.actions.write, { session: S1, entries: entries as never });
+            const base = yield* write([message(1)([]), replied(usage(30_000), 0)([Seq.make(0)])]);
+            if (base._tag !== "Written") return yield* Effect.die(base);
+            const first = base.seqs[0] as Seq;
+            const pairs = yield* write(
+              Array.from({ length: hiddenPairs }, (_, n) => [
+                message(n + 2)([]),
+                replied(usage(64_000), 0)([first]),
+                compacted(0)([first]),
+              ]).flat(),
+            );
+            if (pairs._tag !== "Written") return yield* Effect.die(pairs);
+            const marks = shape.map((offset) => pairs.seqs[offset * 3] as Seq);
+            for (const input of marks) {
+              const done = yield* write([{ kind: "rewind", data: { input } }]);
+              if (done._tag !== "Written") return yield* Effect.die(done);
+            }
+            const { next } = yield* watch();
+            expect(yield* next).toStrictEqual(line(30_000));
+            expect(reads).toHaveLength(7);
+          }),
+        { onRead: (input) => reads.push(input) },
+      );
+    });
 });

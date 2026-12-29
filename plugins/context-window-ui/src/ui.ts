@@ -1,4 +1,5 @@
 import * as Layer from "effect/Layer";
+import { ActionName } from "@usepico/kernel-api";
 import { ComposerUi } from "@usepico/composer-ui/api";
 import { Theme, UiPlugin } from "@usepico/ui/client";
 import { ContextWindowUi, Meter, meterType, warningToken } from "./api.ts";
@@ -10,11 +11,11 @@ export default UiPlugin.define(ContextWindowUi, {
   hooks: [
     ComposerUi.hooks.controls.on("extend", (controls) => [
       ...controls,
-      { type: meterType as never },
+      { type: ActionName.make(meterType) },
     ]),
     Theme.on("extend", (tokens) => ({
       ...tokens,
-      [warningToken]: { light: "#b86e00", dark: "#f0b04a" },
+      [warningToken]: { light: "#a46200", dark: "#f0b04a" },
     })),
   ],
 });

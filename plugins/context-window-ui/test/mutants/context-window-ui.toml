@@ -128,7 +128,7 @@ catcher = { test = 'plugins/context-window-ui/src/meter.test.ts', title = "keeps
 [[mutant]]
 id = "context-window-ui: the plugin lists no meter"
 file = 'plugins/context-window-ui/src/ui.ts'
-find = '{ type: meterType as never },'
+find = '{ type: ActionName.make(meterType) },'
 replace = ''
 catcher = { test = 'plugins/context-window-ui/src/plugin.test.ts', title = "lists the meter after the controls other plugins listed" }
 
@@ -142,7 +142,7 @@ catcher = { test = 'plugins/context-window-ui/src/plugin.test.ts', title = "list
 [[mutant]]
 id = "context-window-ui: the warning color is not in the theme"
 file = 'plugins/context-window-ui/src/ui.ts'
-find = '[warningToken]: { light: "#b86e00", dark: "#f0b04a" },'
+find = '[warningToken]: { light: "#a46200", dark: "#f0b04a" },'
 replace = ''
 catcher = { test = 'plugins/context-window-ui/src/plugin.test.ts', title = "gives the warning a color for each appearance, under its own plugin's prefix" }
 

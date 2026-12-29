@@ -95,6 +95,38 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
   );
 
   it.effect(
+    "sends a Windows path that the page cannot check against a platform to pico, which refuses it here with the rule that failed, and names the workspace after its last folder",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith();
+        yield* startDaemon(home);
+        const window = yield* launch(home.home, yield* tempDir);
+        yield* showSidebarTree(window);
+        yield* pressNew(window);
+        yield* openForm(window);
+        const { create } = formIn(window);
+        yield* fill(window, { folder: "C:\\Users\\me\\demo" });
+        yield* settled(typedIn(window), ([, name]) => name === "demo");
+        yield* promise(() => create.click());
+        yield* settled(alertsIn(window), (alerts) => alerts.length === 1);
+        const [refusal] = yield* alertsIn(window);
+        expect(refusal).toMatch(
+          /^The workspace could not be created: .*Expected an absolute path, such as \/Users\/me\/app\b(?! or)/u,
+        );
+        expect(yield* workspacesOf(home.home)).toStrictEqual([]);
+        yield* fill(window, { folder: "demo" });
+        yield* promise(() => create.click());
+        yield* settled(
+          alertsIn(window),
+          ([alert]) => alert?.startsWith("Enter the full path") ?? false,
+        );
+        yield* fill(window, { folder: "/a/b\\c" });
+        yield* settled(typedIn(window), ([, name]) => name === "b\\c");
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
     "asks for the name first and then the folder, by eye and by Tab, and names the workspace after the folder until the user has typed a name",
     () =>
       Effect.gen(function* () {
@@ -165,7 +197,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* settled(alertsIn(window), (alerts) => alerts.length === 2);
         expect(yield* alertsIn(window)).toStrictEqual([
           "Enter a name.",
-          "Enter the full path, such as /Users/me/app.",
+          "Enter the full path, such as /Users/me/app or C:\\Users\\me\\app.",
         ]);
         yield* settled(focusNow(window), (now) => now === "Name");
         yield* fill(window, { name: "harbor" });
@@ -173,7 +205,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* settled(focusNow(window), (now) => now === "Folder (optional)");
         yield* settled(alertsIn(window), (alerts) => alerts.length === 1);
         expect(yield* alertsIn(window)).toStrictEqual([
-          "Enter the full path, such as /Users/me/app.",
+          "Enter the full path, such as /Users/me/app or C:\\Users\\me\\app.",
         ]);
         yield* fill(window, { folder: "" });
         yield* key("Enter");
@@ -300,7 +332,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* settled(alertsIn(window), (alerts) => alerts.length === 2);
         expect(yield* alertsIn(window)).toStrictEqual([
           "Enter a name.",
-          "Enter the full path, such as /Users/me/app.",
+          "Enter the full path, such as /Users/me/app or C:\\Users\\me\\app.",
         ]);
         yield* settled(typedFocus(window), (label) => label === "Name");
         yield* fill(window, { folder: " /a/shop " });

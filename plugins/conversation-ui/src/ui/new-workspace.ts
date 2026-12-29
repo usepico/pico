@@ -9,7 +9,7 @@ import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import * as Dialog from "effect/ui/kit/Dialog";
 import { FolderDialog } from "@usepico/ui/client";
-import { WorkspaceId, WorkspacesApi } from "@usepico/workspaces/api";
+import { WorkspaceId, WorkspacesApi, isWindowsPath } from "@usepico/workspaces/api";
 import { NewWorkspace, NewWorkspaceEvent } from "../api.ts";
 import styles from "./new-workspace.module.css";
 import { CreateWorkspace, Workspaces } from "./workspaces.ts";
@@ -59,7 +59,13 @@ const decodeProjects = Schema.decodeUnknownOption(fields.projects);
 
 const folderOf = ({ folder, chosen }: Form) => (folder === chosen ? folder : folder.trim());
 
-const nameOf = (form: Form) => form.name ?? folderOf(form).split("/").filter(Boolean).at(-1) ?? "";
+const lastSegment = (path: string) =>
+  path
+    .split(isWindowsPath(path) ? /[\\/]/u : "/")
+    .filter(Boolean)
+    .at(-1);
+
+const nameOf = (form: Form) => form.name ?? lastSegment(folderOf(form)) ?? "";
 
 const refilled = ({ name }: Form) => (name === "" ? null : name);
 
@@ -212,7 +218,7 @@ const viewOver = (dialog: FolderDialog | null) => {
                         field("folder", wrongFolder, folderProblem)
                           .ref(Folder)
                           .attrs({
-                            placeholder: "/Users/me/app",
+                            placeholder: "Full path",
                             autocapitalize: "none",
                             autocorrect: "off",
                             spellcheck: "false",
@@ -226,7 +232,8 @@ const viewOver = (dialog: FolderDialog | null) => {
                       ),
                       problem(
                         folderProblem,
-                        wrongFolder && "Enter the full path, such as /Users/me/app.",
+                        wrongFolder &&
+                          "Enter the full path, such as /Users/me/app or C:\\Users\\me\\app.",
                       ),
                       problem(
                         h.id("dialog-problem"),

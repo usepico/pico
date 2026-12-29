@@ -125,7 +125,9 @@ describe("the menu of a workspace heading", () => {
         type(element, 0, "relay");
         save(element);
         yield* settled(() => problems(element).length > 0);
-        expect(problems(element)).toStrictEqual(["Enter the full path, such as /Users/me/app."]);
+        expect(problems(element)).toStrictEqual([
+          "Enter the full path, such as /Users/me/app or C:\\Users\\me\\app.",
+        ]);
         expect(patches(daemon)).toStrictEqual([]);
         type(element, 0, "/Users/me/relay");
         save(element);

@@ -66,7 +66,7 @@ catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on m
 [[mutant]]
 id = 'workspaces: create checks paths with the Windows rule on every platform'
 file = 'plugins/workspaces/src/api.ts'
-find = 'absoluteProject(typeof process === "undefined" ? "" : process.platform)'
+find = 'absoluteProject(typeof process === "undefined" ? undefined : process.platform)'
 replace = 'absoluteProject("win32")'
 catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = 'answer a new ULID per created workspace and store names trimmed' }
 
@@ -563,7 +563,7 @@ catcher = { test = 'plugins/workspaces/src/watch.test.ts', title = 'first delive
 [[mutant]]
 id = 'workspaces: the API module reads process, which a browser lacks'
 file = 'plugins/workspaces/src/api.ts'
-find = 'absoluteProject(typeof process === "undefined" ? "" : process.platform)'
+find = 'absoluteProject(typeof process === "undefined" ? undefined : process.platform)'
 replace = 'absoluteProject(process.platform)'
 catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "offers the session tree in the + menu and keeps it live without child sessions, opens a clicked session's conversation beside it or focuses the one open, and shows a sent message and the model's reply" }
 
@@ -604,3 +604,45 @@ file = 'plugins/workspaces/src/index.ts'
 find = '                return yield* refused;'
 replace = '                return { _tag: "SessionDeleted" } as const;'
 catcher = { test = 'plugins/workspaces/src/open.test.ts', title = "takes the row of a deleted session away when it answers SessionDeleted, as one that pico/transcript deleted without the hook leaves" }
+
+[[mutant]]
+id = 'workspaces: a page holds paths to the POSIX rule'
+file = 'plugins/workspaces/src/api.ts'
+find = 'absoluteProject(typeof process === "undefined" ? undefined : process.platform)'
+replace = 'absoluteProject(typeof process === "undefined" ? "" : process.platform)'
+catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = "sends a Windows path that the page cannot check against a platform to pico, which refuses it here with the rule that failed, and names the workspace after its last folder" }
+
+[[mutant]]
+id = 'workspaces: a page refuses a Windows drive path'
+file = 'plugins/workspaces/src/project.ts'
+find = '? Schema.isPattern(/^(?:\/|[A-Za-z]:[\\/]|[\\/]{2})/u, {'
+replace = '? Schema.isPattern(/^(?:\/|[\\/]{2})/u, {'
+catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes in a page, which has no platform, a path starting with / or a drive path or a UNC path, and nothing relative' }
+
+[[mutant]]
+id = 'workspaces: a page refuses a path starting with /'
+file = 'plugins/workspaces/src/project.ts'
+find = '? Schema.isPattern(/^(?:\/|[A-Za-z]:[\\/]|[\\/]{2})/u, {'
+replace = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|[\\/]{2})/u, {'
+catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes in a page, which has no platform, a path starting with / or a drive path or a UNC path, and nothing relative' }
+
+[[mutant]]
+id = 'workspaces: a page takes a relative path'
+file = 'plugins/workspaces/src/project.ts'
+find = '? Schema.isPattern(/^(?:\/|[A-Za-z]:[\\/]|[\\/]{2})/u, {'
+replace = '? Schema.isPattern(/^/u, {'
+catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes in a page, which has no platform, a path starting with / or a drive path or a UNC path, and nothing relative' }
+
+[[mutant]]
+id = 'workspaces: a UNC path is not a Windows path'
+file = 'plugins/workspaces/src/project.ts'
+find = 'const windowsPath = /^(?:[A-Za-z]:[\\/]|[\\/]{2})/u;'
+replace = 'const windowsPath = /^(?:[A-Za-z]:[\\/])/u;'
+catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'is true for a drive path and a UNC path, and false for a POSIX path, even one with a backslash' }
+
+[[mutant]]
+id = 'workspaces: a path starting with / is a Windows path'
+file = 'plugins/workspaces/src/project.ts'
+find = 'const windowsPath = /^(?:[A-Za-z]:[\\/]|[\\/]{2})/u;'
+replace = 'const windowsPath = /^(?:\/|[A-Za-z]:[\\/]|[\\/]{2})/u;'
+catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'is true for a drive path and a UNC path, and false for a POSIX path, even one with a backslash' }

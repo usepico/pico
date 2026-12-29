@@ -87,6 +87,11 @@ describe("catchwire.toml [copy]", () => {
     expect(run(copy.open, "catchwire-7-1").code).toBe(0);
     expect(existsSync(join(host, "catchwire/user-data"))).toBe(true);
     expect(lstatSync(join(host, "catchwire")).isDirectory()).toBe(true);
+
+    const built = join(copyOf("catchwire-7-1"), "target/catchwire/debug");
+    mkdirSync(built, { recursive: true });
+    writeFileSync(join(built, "build-output"), "");
+    expect(existsSync(join(host, "catchwire/debug/build-output"))).toBe(false);
   });
 
   it("replaces a copy an earlier run left", () => {

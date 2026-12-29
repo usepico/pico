@@ -58,13 +58,7 @@ printf '%s\n' "$copy"
   "sh",
   "{name}",
 ]
-close = [
-  "sh",
-  "-c",
-  'rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1"',
-  "sh",
-  "{name}",
-]
+close = ["sh", "-c", 'rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1"', "sh", "{name}"]
 
 [changed]
 source = [

@@ -13,6 +13,14 @@ replace = 'true'
 catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'opens a copy whose target is a symlink without writing through it' }
 
 [[mutant]]
+id = 'catchwire copy: builds in a copy write through a target symlink to the host'
+file = 'catchwire.toml'
+find = '''if [ -L "$copy/target" ]; then rm "$copy/target"; fi
+rm -rf "$copy/target/catchwire"'''
+replace = 'if [ -L "$copy/target" ]; then true; else rm -rf "$copy/target/catchwire"; fi'
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'opens a copy whose target is a symlink without writing through it' }
+
+[[mutant]]
 id = 'catchwire copy: a copy left by an earlier run keeps its files'
 file = 'catchwire.toml'
 find = 'rm -rf "$copy"'

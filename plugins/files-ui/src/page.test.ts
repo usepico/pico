@@ -40,7 +40,7 @@ describe("FilePage", () => {
       Effect.gen(function* () {
         const own = dom.ResizeObserver;
         let width = 900;
-        dom.ResizeObserver = class {
+        const observer = class {
           readonly #report: (entries: Array<unknown>) => void;
           constructor(report: (entries: Array<unknown>) => void) {
             this.#report = report;
@@ -51,9 +51,10 @@ describe("FilePage", () => {
           unobserve() {}
           disconnect() {}
         } as never;
+        Object.defineProperty(dom, "ResizeObserver", { value: observer, configurable: true });
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            dom.ResizeObserver = own;
+            Object.defineProperty(dom, "ResizeObserver", { value: own, configurable: true });
           }),
         );
         const path = "/Users/ann/Workspaces/acme/shop/plugins/files-ui/src/ui/page.ts";

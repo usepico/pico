@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { tempDir } from "@usepico/kernel/testing";
-import { BuiltApp } from "../test/electron.ts";
+import { BuiltApp, shownOnLinux } from "../test/electron.ts";
 import { filesDemo } from "../test/files-ui-plugin.ts";
 import {
   closeTab,
@@ -51,6 +51,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { report } = yield* startDaemon(home);
         expect(report).toMatch(/^@me\/files-demo +me\/files-demo +on$/mu);
         const window = yield* launch(home.home, yield* tempDir);
+        yield* shownOnLinux(window);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openFromMenu(window, 0, "me/files-demo/demo");

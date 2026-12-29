@@ -32,7 +32,7 @@ it.live(
                   write(`${folder}/new${at + index}`, write === writeFile ? "a" : "bb"),
                 ),
               );
-              await new Promise((done) => setTimeout(done, 50));
+              await Bun.sleep(50);
             }
         });
         const ended = Date.now();

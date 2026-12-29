@@ -7,7 +7,7 @@ import { identityOf, type Tab } from "@usepico/ui-page/tab";
 import { nameOf } from "@usepico/ui-page/titles";
 import { icon } from "@usepico/ui-page/icons";
 import { addSidebar, setSidebarMenu, setSidebarShown, sidebarOf } from "./sidebar.ts";
-import { type Space, tabOf } from "./space.ts";
+import { type Space, tabOf } from "../space.ts";
 
 interface Offered {
   readonly tab: Tab;

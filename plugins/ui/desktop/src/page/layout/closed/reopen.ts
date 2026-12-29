@@ -11,7 +11,7 @@ import {
   tabsOfEntry,
 } from "./closed.ts";
 import type { makeNotice } from "./notice.ts";
-import { savedDock } from "../sidebar.ts";
+import { savedDock } from "../sidebar/sidebar.ts";
 import { panelsOf, type Gone, type Space } from "../space.ts";
 
 type SessionId = Draft["session"];

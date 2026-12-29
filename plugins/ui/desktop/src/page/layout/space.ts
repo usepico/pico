@@ -13,7 +13,7 @@ import { element } from "@usepico/ui-page/element";
 import type { TabRoots } from "@usepico/ui-page/roots";
 import { decodeTab, identityOf, type Tab } from "@usepico/ui-page/tab";
 import { icon } from "@usepico/ui-page/icons";
-import { hidSidebar, showedSidebar, sidebarComponent, sidebarContent } from "./sidebar.ts";
+import { hidSidebar, showedSidebar, sidebarComponent, sidebarContent } from "./sidebar/sidebar.ts";
 
 // A Space is a dockview of Panels, which dockview calls groups, each holding tabs, which it calls
 // panels. A tab's dockview panel id is the tab's id and its params are the tab.

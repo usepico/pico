@@ -26,7 +26,7 @@ const tempDir = () => {
 };
 
 const launcherStub = `#!/bin/sh
-[ -p /dev/stdin ] && echo launcher >> "$HOME/stdin-was-a-pipe"
+[ -c /dev/stdin ] || echo launcher >> "$HOME/stdin-was-the-script"
 cmd=$1
 home=$3
 state="$home/state"
@@ -55,7 +55,7 @@ esac
 `;
 
 const picoStub = `#!/bin/sh
-[ -p /dev/stdin ] && echo pico >> "$HOME/stdin-was-a-pipe"
+[ -c /dev/stdin ] || echo pico >> "$HOME/stdin-was-the-script"
 home=$2
 state="$home/state"
 case $3 in
@@ -186,7 +186,7 @@ describe("install.sh", () => {
       `  export PATH='${home}/bin':"$PATH"\n  export PICO_HOME='${home}'\n`,
     );
     expect(leftovers(home)).toEqual([]);
-    expect(existsSync(join(home, "..", "user", "stdin-was-a-pipe"))).toBe(false);
+    expect(existsSync(join(home, "..", "user", "stdin-was-the-script"))).toBe(false);
   });
 
   it("installs into .pico-next in the user's home when PICO_HOME is not set, and prints a PATH line that needs no PICO_HOME", () => {

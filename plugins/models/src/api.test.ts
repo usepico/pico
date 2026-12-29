@@ -105,7 +105,9 @@ describe("Usage", () => {
   it("says in its JSON Schema what cost measures, and when it is absent", () => {
     const { description } = Schema.toJsonSchemaDocument(Usage).schema;
     expect(description).toMatch(/cost is the estimated price of the request in US dollars/u);
-    expect(description).toMatch(/fixed from list prices when the request was made/u);
+    expect(description).toMatch(
+      /priced from list prices when the request was made, or the charge the provider reported with the reply/u,
+    );
     expect(description).toMatch(/an estimate, not a bill/u);
     expect(description).toMatch(/absent when the price is unknown/u);
     expect(description).toMatch(/replies stored before pico recorded it/u);

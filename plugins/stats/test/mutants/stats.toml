@@ -292,4 +292,4 @@ replace = '''
     cost: 1,
   },
 '''
-catcher = { test = "plugins/stats/src/report.test.ts", title = "reports the rows it reported before for requests whose usage holds a cost" }
+catcher = { test = "plugins/stats/src/report.test.ts", title = "hands its sources the cost stored with each request and still reports the four counts only" }

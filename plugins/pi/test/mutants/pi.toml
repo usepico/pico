@@ -657,18 +657,18 @@ id = 'pi: a reply stores no cost'
 file = 'plugins/pi/src/model-call/native.ts'
 find = '    ...costOf(message),'
 replace = ''
-catcher = { test = 'plugins/pi/src/model-call/provider.test.ts', title = "stores a priced model's reply with a cost from its list prices: cache reads" }
+catcher = { test = 'plugins/pi/src/model-call/cost.test.ts', title = "stores a priced model's reply with a cost from its list prices: cache reads" }
 
 [[mutant]]
 id = 'pi: a total of 0 is stored as a cost'
 file = 'plugins/pi/src/model-call/native.ts'
 find = 'Number.isFinite(total) && total > 0'
 replace = 'Number.isFinite(total) && total >= 0'
-catcher = { test = 'plugins/pi/src/model-call/provider.test.ts', title = 'stores a model the catalog lists without a price with no cost key' }
+catcher = { test = 'plugins/pi/src/model-call/cost.test.ts', title = 'stores a model the catalog lists without a price with no cost key' }
 
 [[mutant]]
 id = 'pi: a negative total is stored as a cost'
 file = 'plugins/pi/src/model-call/native.ts'
 find = 'Number.isFinite(total) && total > 0'
 replace = 'Number.isFinite(total) && total !== 0'
-catcher = { test = 'plugins/pi/src/model-call/provider.test.ts', title = "leaves the cost out when the provider's counts price to less than 0" }
+catcher = { test = 'plugins/pi/src/model-call/cost.test.ts', title = "leaves the cost out when the provider's counts price to less than 0" }

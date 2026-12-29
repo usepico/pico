@@ -15,7 +15,7 @@ export const Usage = Schema.Struct({
   cost: Schema.optionalKey(Schema.Finite),
 }).annotate({
   description:
-    "Token counts and the estimated cost of the request. input excludes cached tokens: cacheRead counts those read from the provider's cache and cacheWrite those written to it, and the three add up to the tokens the request sent. output is the whole output, thinking included. A count the provider did not report is 0. cost is the estimated price of the request in US dollars, fixed from list prices when the request was made: an estimate, not a bill, and a later price change does not alter it. It is absent when the price is unknown, which pico cannot tell from a free model, and on replies stored before pico recorded it. Tokens of a kind the list has no price for add nothing to it.",
+    "Token counts and the estimated cost of the request. input excludes cached tokens: cacheRead counts those read from the provider's cache and cacheWrite those written to it, and the three add up to the tokens the request sent. output is the whole output, thinking included. A count the provider did not report is 0. cost is the estimated price of the request in US dollars, priced from list prices when the request was made, or the charge the provider reported with the reply: an estimate, not a bill, and a later price change does not alter it. It is absent when the price is unknown, which pico cannot tell from a free model, and on replies stored before pico recorded it. Tokens of a kind the list has no price for add nothing to it.",
 });
 export type Usage = typeof Usage.Type;
 

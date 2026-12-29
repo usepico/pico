@@ -2,7 +2,7 @@
 
 Rewinds a session to before one of its inputs: later model requests leave out that input and what followed, while the transcript keeps every entry.
 
-Owns: the `rewind` entry kind, and `rangesOf` and `hides` of its api, which tell which seqs the rewind entries of a session hide.
+Owns: the `rewind` entry kind, and `rangesOf` and `hiddenFrom` of its api, which tell which seqs the rewind entries of a session hide.
 
 Rules for other plugins:
 

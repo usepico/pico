@@ -1,0 +1,30 @@
+import * as Schema from "effect/Schema";
+import { Action, Plugin } from "@usepico/kernel-api";
+import { FileState, Listing, listLimit, readLimit } from "./schemas.ts";
+
+export const FilesUiApi = Plugin.api("pico/files-ui", {
+  actions: {
+    watch: Action.define({
+      description:
+        "Stream what a path is, for a person looking at it: Found with its description, Missing, or Unreadable with a reason. The first item comes at once; a later item comes when the path changes, is replaced, is deleted or appears, within about a second, and none equals the one before. A file's description has its byte size, its mtime in milliseconds and its content: text, image (PNG, JPEG, GIF or WebP) or binary, from its first 8 KiB; a folder's has only its path. The path is absolute or starts with ~/, which means the daemon's home; a relative path is Unreadable. Symbolic links are followed and the path stays as given, so a link to a folder is a folder and a dangling link is Missing. Pipes, sockets and devices are Unreadable. The stream stays open after Missing, and releases what it watches when it ends. Use list for the entries of a folder and read for bytes.",
+      stream: true,
+      input: Schema.Struct({ path: Schema.String }),
+      output: FileState,
+    }),
+    list: Action.define({
+      description: `Stream the entries of a folder, in no order, at most ${listLimit} of them with truncated true when there were more. The first item comes at once; a later item, the whole list again, comes when an entry is added, removed, or changes size or mtime, also for an edit that leaves the folder's own mtime alone, within about a second. A symbolic link shows the kind of its target, and a dangling one shows as a file. A folder that is deleted later gives an empty list, and the stream goes on and lists the folder again once it is back. Fails when the path is relative, missing or not a readable folder. Releases what it watches when it ends.`,
+      stream: true,
+      input: Schema.Struct({ path: Schema.String }),
+      output: Listing,
+    }),
+    read: Action.define({
+      description: `Read length bytes of a file from offset, or fewer at its end, following symbolic links, as raw bytes. length is at most ${readLimit} (20 MiB). Fails for a relative path and for a path that is missing, unreadable, a folder, a pipe, a socket or a device.`,
+      input: Schema.Struct({
+        path: Schema.String,
+        offset: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+        length: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: readLimit })),
+      }),
+      output: Schema.Struct({ data: Schema.Uint8ArrayFromBase64 }),
+    }),
+  },
+});

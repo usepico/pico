@@ -18,10 +18,11 @@ describe("the paths of the files tools", () => {
       }),
   );
 
-  it.effect("keep a path with no drive and no slash relative", () =>
+  it.effect("keep a backslash in a POSIX file name", () =>
     Effect.gen(function* () {
-      const place = yield* placeOf("/home/me", undefined);
-      expect((yield* Effect.flip(resolve(place, "C:file.txt"))).message).toContain("relative path");
+      const place = yield* placeOf("/home/me", "/work");
+      expect(yield* resolve(place, "a\\b.txt")).toBe("/work/a\\b.txt");
+      expect(yield* resolve(place, "/x\\y/./z")).toBe("/x\\y/z");
     }),
   );
 });

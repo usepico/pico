@@ -1032,8 +1032,8 @@ catcher = { test = 'plugins/files-tools/src/paths.test.ts', title = 'take a Wind
 [[mutant]]
 id = 'files-tools: a backslash does not separate'
 file = 'plugins/files-tools/src/paths.ts'
-find = 'path.slice(drive.length).split(/[\\/]/u)'
-replace = 'path.slice(drive.length).split("/")'
+find = 'split(drive === "" ? "/" : /[\\/]/u)'
+replace = 'split("/")'
 catcher = { test = 'plugins/files-tools/src/paths.test.ts', title = 'take a Windows drive path as absolute, in either slash, and give it with forward slashes that .. cannot climb out of' }
 
 [[mutant]]
@@ -1042,3 +1042,10 @@ file = 'plugins/files-tools/src/paths.ts'
 find = 'const drive = isDriveRooted(path) ? path.slice(0, 2) : "";'
 replace = 'const drive = "";'
 catcher = { test = 'plugins/files-tools/src/paths.test.ts', title = 'take a Windows drive path as absolute, in either slash, and give it with forward slashes that .. cannot climb out of' }
+
+[[mutant]]
+id = 'files-tools: a backslash splits a POSIX path'
+file = 'plugins/files-tools/src/paths.ts'
+find = 'split(drive === "" ? "/" : /[\\/]/u)'
+replace = 'split(/[\\/]/u)'
+catcher = { test = 'plugins/files-tools/src/paths.test.ts', title = 'keep a backslash in a POSIX file name' }

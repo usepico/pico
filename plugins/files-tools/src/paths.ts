@@ -17,7 +17,7 @@ const isAnchored = (path: string) => isRooted(path) || isHomePath(path);
 const normalized = (path: string) => {
   const drive = isDriveRooted(path) ? path.slice(0, 2) : "";
   const parts: Array<string> = [];
-  for (const part of path.slice(drive.length).split(/[\\/]/u)) {
+  for (const part of path.slice(drive.length).split(drive === "" ? "/" : /[\\/]/u)) {
     if (part === "" || part === ".") continue;
     if (part === "..") parts.pop();
     else parts.push(part);

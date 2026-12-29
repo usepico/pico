@@ -5,20 +5,19 @@ import * as ChildProcess from "effect/process/ChildProcess";
 const endsWithStdin =
   'exec 3<&0; { read -r line; kill -9 0; } <&3 >/dev/null 2>&1 & exec "$@" 3<&- </dev/null';
 
-// A command that is killed when this process ends, however it ends. Windows has no sh: there the launcher's
-// job object kills what the daemon started, so the command runs as it is.
+// Windows has no sh, so the command runs as it is, and only the launcher's job object ends it.
 export const endsWithParent = (
-  command: ReadonlyArray<string>,
+  [program, ...args]: readonly [string, ...Array<string>],
   options: { readonly cwd: string; readonly env: Readonly<Record<string, string>> },
   platform: NodeJS.Platform = process.platform,
 ) =>
   platform === "win32"
-    ? ChildProcess.make(command[0] ?? "", command.slice(1), {
+    ? ChildProcess.make(program, args, {
         ...options,
         extendEnv: true,
         killSignal: "SIGKILL",
       })
-    : ChildProcess.make("/bin/sh", ["-c", endsWithStdin, "sh", ...command], {
+    : ChildProcess.make("/bin/sh", ["-c", endsWithStdin, "sh", program, ...args], {
         ...options,
         extendEnv: true,
         detached: true,

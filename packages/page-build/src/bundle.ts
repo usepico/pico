@@ -107,7 +107,7 @@ export const bundle = (options: {
       return { package: "", shown: path.basename(file) };
     };
     const sheets = new Map<string, string>();
-    const isOurs = (file: string) => file in files || isIn(release, file);
+    const isOurs = (file: string) => path.normalize(file) in files || isIn(release, file);
     const versions = new Map<string, string>();
     const versionsNoted: Bun.BunPlugin = {
       name: "versions-noted",

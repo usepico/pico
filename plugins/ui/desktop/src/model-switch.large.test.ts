@@ -11,7 +11,6 @@ import {
   requestsSent,
   sessionRow,
   settled,
-  texts,
 } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
 
@@ -30,7 +29,18 @@ const launch = (home: string, userData: string) =>
 const rowsOf = ({ page }: Window) => page.locator('[aria-label="Conversation"] > div > ol > li');
 
 const rowTexts = (window: Window) =>
-  Effect.map(texts(rowsOf(window)), (rows) => rows.map((row) => row.replaceAll(/\s+/gu, " ")));
+  promise(() =>
+    rowsOf(window).evaluateAll((rows) =>
+      rows.map((row) =>
+        [...row.children]
+          .filter((part) => !part.hasAttribute("data-footer"))
+          .map((part) => (part as HTMLElement).innerText)
+          .join(" ")
+          .replaceAll(/\s+/gu, " ")
+          .trim(),
+      ),
+    ),
+  );
 
 const shown = (window: Window, text: string) =>
   promise(() => rowsOf(window).filter({ hasText: text }).first().waitFor({ timeout: 10_000 }));

@@ -567,14 +567,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => broken.locator("pre code").innerText())).toBe(
           "flowchart TD\n  A[Start -->",
         );
-        expect(yield* promise(() => broken.locator('[class*="pele"], svg').count())).toBe(0);
+        expect(
+          yield* promise(() =>
+            broken.locator('[class*="pele"], svg:not([data-footer] svg)').count(),
+          ),
+        ).toBe(0);
 
         yield* restartWith(window, home, daemon, "@usepico/mermaid-ui", false);
         yield* settled(
           promise(() => reply.locator("pre code").count()),
           (count) => count === 2,
         );
-        expect(yield* promise(() => reply.locator("svg").count())).toBe(0);
+        expect(yield* promise(() => reply.locator("svg:not([data-footer] svg)").count())).toBe(0);
         // Each fence as its text and whether highlights colored some of it.
         expect(
           yield* promise(() =>

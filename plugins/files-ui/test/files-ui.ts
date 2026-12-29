@@ -9,8 +9,6 @@ import { filesUi } from "@usepico/files-ui";
 import { FilesUiApi } from "@usepico/files-ui/api";
 import ui from "@usepico/ui";
 
-export { tempDir } from "@usepico/kernel/testing";
-
 export interface Place {
   readonly dir: string;
   readonly home: string;
@@ -22,16 +20,21 @@ export const withFilesUi = <A>(script: (place: Place) => Script<A>) =>
     const dir = yield* tempDir;
     const home = `${dir}/home`;
     yield* Effect.promise(() => Bun.write(`${home}/.keep`, ""));
-    return yield* withKernel([["ui", ui], ["files-ui", filesUi]], script({ dir, home }), {
-      dir,
-      homedir: home,
-    });
+    return yield* withKernel(
+      [
+        ["ui", ui],
+        ["files-ui", filesUi],
+      ],
+      script({ dir, home }),
+      {
+        dir,
+        homedir: home,
+      },
+    );
   });
 
-export const unfollowed = Symbol("unfollowed");
-
 // The items of a stream as they arrive, and a wait until one of them holds, in real time.
-export const collected = <A, E>(stream: Stream.Stream<A, E>) =>
+const collected = <A, E>(stream: Stream.Stream<A, E>) =>
   Effect.gen(function* () {
     const items: Array<A> = [];
     const failures: Array<E> = [];
@@ -49,7 +52,9 @@ export const collected = <A, E>(stream: Stream.Stream<A, E>) =>
           if (found !== undefined) return found;
           if (Date.now() > until)
             return yield* Effect.die(
-              new Error(`no item held within ${String(within)}; got ${Formatter.format(items.slice(from))}`),
+              new Error(
+                `no item held within ${Duration.format(Duration.fromInputUnsafe(within))}; got ${Formatter.format(items.slice(from))}`,
+              ),
             );
           yield* Effect.sleep("10 millis");
         }

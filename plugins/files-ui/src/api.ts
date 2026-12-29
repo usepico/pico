@@ -27,7 +27,8 @@ const unlawful = ({ plugin, input, output }: UiHook.Ran<FileViewers>): string | 
   const held = new Set(input.viewers.map(({ type }) => type));
   for (const { type } of output.viewers) {
     if (held.has(type)) continue;
-    if (!type.startsWith(`${plugin}/`)) return `added the viewer ${type}, which is outside ${plugin}/`;
+    if (!type.startsWith(`${plugin}/`))
+      return `added the viewer ${type}, which is outside ${plugin}/`;
     held.add(type);
   }
   return output.viewers.length - new Set(output.viewers.map(({ type }) => type)).size > 0

@@ -11,7 +11,7 @@ import { FileState } from "../schemas.ts";
 import { crumbsOf } from "./names.ts";
 import { idleTimeToLive, Offline, orOffline } from "./queries.ts";
 
-export const Seen = Schema.Struct({
+const Seen = Schema.Struct({
   _tag: Schema.tag("Seen"),
   state: FileState,
   viewers: Schema.Array(Viewer),
@@ -58,10 +58,15 @@ export const pageQueries = Layer.mergeAll(
           Stream.fromEffect(
             Effect.gen(function* () {
               for (const { path: folder } of crumbsOf(path).slice(0, -1).toReversed()) {
-                const first = yield* Stream.runHead(daemon.subscribe(FilesUiApi.actions.watch, { path: folder })).pipe(
-                  Effect.orElseSucceed(() => Option.none()),
-                );
-                if (Option.exists(first, (state) => state._tag === "Found" && state.file.kind === "directory"))
+                const first = yield* Stream.runHead(
+                  daemon.subscribe(FilesUiApi.actions.watch, { path: folder }),
+                ).pipe(Effect.orElseSucceed(() => Option.none()));
+                if (
+                  Option.exists(
+                    first,
+                    (state) => state._tag === "Found" && state.file.kind === "directory",
+                  )
+                )
                   return folder;
               }
               return null;

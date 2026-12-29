@@ -34,7 +34,8 @@ const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const zone = DateTime.zoneMakeLocal();
 
 const dateText = (at: number) => {
-  const place = (time: number) => DateTime.toParts(DateTime.makeZonedUnsafe(time, { timeZone: zone }));
+  const place = (time: number) =>
+    DateTime.toParts(DateTime.makeZonedUnsafe(time, { timeZone: zone }));
   const { year, month, day } = place(at);
   return `${months[month - 1]} ${day}${year === place(DateTime.toEpochMillis(DateTime.nowUnsafe())).year ? "" : `, ${year}`}`;
 };
@@ -110,49 +111,64 @@ const DirectoryList = Html.component({
     return h.div.class(styles.list).children(
       h.div
         .class(styles.cols, styles.head)
-        .children(heading("name", "Name"), heading("size", "Size", styles.num), heading("time", "Changed", `${styles.num} ${styles.date}`)),
+        .children(
+          heading("name", "Name"),
+          heading("size", "Size", styles.num),
+          heading("time", "Changed", `${styles.num} ${styles.date}`),
+        ),
       shown.length === 0
         ? h.p.class(styles.notice).attr("role", "status").children("This folder is empty.")
-        : h.ul.class(styles.rows).attr("aria-label", "Entries").children(
-            shown.map(({ name, kind, size, mtime }, at) =>
-              h.li.key(name).children(
-                h.button
-                  .ref(Row.at(name))
-                  .class(styles.cols, styles.row, name.startsWith(".") && styles.dot)
-                  .attrs({ type: "button", tabindex: name === reach ? "0" : "-1" })
-                  .on("click", (click) => {
-                    const where = placeFor(click, "replace");
-                    return where === undefined ? undefined : Message.Opened({ name, kind, where });
-                  })
-                  .on("focus", () => Message.Focused({ name }))
-                  .on(
-                    "keydown",
-                    (press) => {
-                      const to = {
-                        ArrowDown: names[at + 1],
-                        ArrowUp: names[at - 1],
-                        Home: names[0],
-                        End: names.at(-1),
-                      }[press.key];
-                      if (to !== undefined) return Message.Moved({ to });
-                      const where = placeFor(press, "replace");
-                      return press.key === "Backspace" && where !== undefined
-                        ? Message.Climbed({ where })
-                        : undefined;
-                    },
-                    { preventDefault: false },
-                  )
-                  .children(
-                    h.span.class(styles.name).children(
-                      icon(h, kind === "directory" ? "folder" : "file", kind === "directory" ? styles.folder : undefined),
-                      h.span.attr("title", name).children(name),
+        : h.ul
+            .class(styles.rows)
+            .attr("aria-label", "Entries")
+            .children(
+              shown.map(({ name, kind, size, mtime }, at) =>
+                h.li.key(name).children(
+                  h.button
+                    .ref(Row.at(name))
+                    .class(styles.cols, styles.row, name.startsWith(".") && styles.dot)
+                    .attrs({ type: "button", tabindex: name === reach ? "0" : "-1" })
+                    .on("click", (click) => {
+                      const where = placeFor(click, "replace");
+                      return where === undefined
+                        ? undefined
+                        : Message.Opened({ name, kind, where });
+                    })
+                    .on("focus", () => Message.Focused({ name }))
+                    .on(
+                      "keydown",
+                      (press) => {
+                        const to = {
+                          ArrowDown: names[at + 1],
+                          ArrowUp: names[at - 1],
+                          Home: names[0],
+                          End: names.at(-1),
+                        }[press.key];
+                        if (to !== undefined) return Message.Moved({ to });
+                        const where = placeFor(press, "replace");
+                        return press.key === "Backspace" && where !== undefined
+                          ? Message.Climbed({ where })
+                          : undefined;
+                      },
+                      { preventDefault: false },
+                    )
+                    .children(
+                      h.span
+                        .class(styles.name)
+                        .children(
+                          icon(
+                            h,
+                            kind === "directory" ? "folder" : "file",
+                            kind === "directory" ? styles.folder : undefined,
+                          ),
+                          h.span.attr("title", name).children(name),
+                        ),
+                      h.span.class(styles.num).children(kind === "directory" ? "" : sizeText(size)),
+                      h.span.class(styles.num, styles.date).children(dateText(mtime)),
                     ),
-                    h.span.class(styles.num).children(kind === "directory" ? "" : sizeText(size)),
-                    h.span.class(styles.num, styles.date).children(dateText(mtime)),
-                  ),
+                ),
               ),
             ),
-          ),
       h.div.class(styles.foot).children(
         h.span.children(
           `${shown.length} ${shown.length === 1 ? "item" : "items"}`,

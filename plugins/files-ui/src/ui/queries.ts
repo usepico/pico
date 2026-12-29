@@ -21,7 +21,10 @@ const failedText = (failed: DaemonFailed) =>
 
 // A subscription is silent while pico is not connected, so each second until its first item a call that
 // fails at once says whether pico is there: any answer but Offline does.
-export const orOffline = <A>(daemon: Context.Service.Shape<typeof Daemon>, source: Stream.Stream<A, DaemonFailed>) =>
+export const orOffline = <A>(
+  daemon: Context.Service.Shape<typeof Daemon>,
+  source: Stream.Stream<A, DaemonFailed>,
+) =>
   Stream.callback<A | typeof Offline.Type, string>((queue) =>
     Effect.gen(function* () {
       let heard = false;

@@ -1,3 +1,4 @@
+// oxlint-disable import/no-nodejs-modules -- a folder is watched with fs.watch, which reports a missing file name and an error that effect's FileSystem hides.
 // @effect-diagnostics nodeBuiltinImport:off
 import * as fs from "node:fs";
 import { realpath, stat } from "node:fs/promises";
@@ -13,7 +14,7 @@ const isDirectory = (path: string) =>
     () => false,
   );
 
-const add = (wanted: Map<string, "all" | Set<string>>, dir: string, name: string | "all") => {
+const add = (wanted: Map<string, "all" | Set<string>>, dir: string, name: string) => {
   const held = wanted.get(dir);
   if (name === "all" || held === "all") wanted.set(dir, "all");
   else if (held === undefined) wanted.set(dir, new Set([fold(name)]));
@@ -40,7 +41,7 @@ export const targetsFor = async (path: string, listing: boolean): Promise<Intere
   return wanted;
 };
 
-export class Watches {
+class Watches {
   readonly #open = new Map<
     string,
     { readonly watcher: fs.FSWatcher; interest: "all" | ReadonlySet<string> }

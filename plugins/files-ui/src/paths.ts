@@ -15,6 +15,7 @@ export const resolvePath = (home: string, path: string): string | undefined => {
   return path.startsWith("/") ? normalized(path) : undefined;
 };
 
-export const relativeReason = "it is a relative path; give an absolute path or one starting with ~/";
+export const relativeReason =
+  "it is a relative path; give an absolute path or one starting with ~/";
 
 export const fold = (name: string) => name.normalize("NFC").toLowerCase();

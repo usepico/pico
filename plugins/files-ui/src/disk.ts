@@ -1,3 +1,4 @@
+// oxlint-disable import/no-nodejs-modules -- a folder is watched with fs.watch, which reports a missing file name and an error that effect's FileSystem hides.
 // @effect-diagnostics nodeBuiltinImport:off
 import { constants, type Stats } from "node:fs";
 import { open, stat } from "node:fs/promises";
@@ -11,7 +12,7 @@ export const reasonOf = (error: unknown) => {
   return (message ?? String(error)).replace(/^[A-Z0-9]+: /u, "").replace(/, \w+ '.*'$/u, "");
 };
 
-export const isGone = (error: unknown) =>
+const isGone = (error: unknown) =>
   (error as { readonly code?: string }).code === "ENOENT" ||
   (error as { readonly code?: string }).code === "ENOTDIR";
 
@@ -47,12 +48,11 @@ export const describe = async (
   try {
     const stats = await stat(path);
     if (stats.isDirectory()) return { state: found({ kind: "directory", path }), known: undefined };
-    if (!stats.isFile()) return { state: { _tag: "Unreadable", reason: notAFile }, known: undefined };
+    if (!stats.isFile())
+      return { state: { _tag: "Unreadable", reason: notAFile }, known: undefined };
     const fingerprint = fingerprintOf(stats);
     const content =
-      known?.fingerprint === fingerprint
-        ? known.content
-        : contentOf(await head(path));
+      known?.fingerprint === fingerprint ? known.content : contentOf(await head(path));
     const { size, mtimeMs } = stats;
     return {
       state: found({ kind: "file", path, size, mtime: mtimeMs, content }),
@@ -82,3 +82,6 @@ const head = async (path: string) => {
     await handle.close();
   }
 };
+
+export const sameState = (a: FileState | undefined, b: FileState) =>
+  JSON.stringify(a) === JSON.stringify(b);

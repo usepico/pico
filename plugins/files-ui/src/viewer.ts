@@ -23,8 +23,8 @@ import styles from "./ui/files.module.css";
 
 export const textLimit = 1024 * 1024;
 
-type FileOf = Extract<typeof FileViewProps.Type["file"], { readonly kind: "file" }>;
-type FolderOf = Extract<typeof FileViewProps.Type["file"], { readonly kind: "directory" }>;
+type FileOf = Extract<(typeof FileViewProps.Type)["file"], { readonly kind: "file" }>;
+type FolderOf = Extract<(typeof FileViewProps.Type)["file"], { readonly kind: "directory" }>;
 
 export interface TextShown {
   readonly file: FileOf;
@@ -54,7 +54,7 @@ const Message = UiSchema.TaggedEnum({
 const decoder = new TextDecoder();
 
 // A cut file may end in the middle of a character, which is left out.
-export const decoded = (bytes: Uint8Array, cut: boolean) => {
+const decoded = (bytes: Uint8Array, cut: boolean) => {
   let end = bytes.length;
   if (cut) {
     let back = 0;
@@ -72,7 +72,8 @@ const reading = (file: FileOf) =>
       const daemon = yield* Daemon;
       yield* Queue.offer(queue, Message.Reading());
       const truncated = file.size > textLimit;
-      if (file.size === 0) return yield* Queue.offer(queue, Message.Loaded({ text: "", truncated }));
+      if (file.size === 0)
+        return yield* Queue.offer(queue, Message.Loaded({ text: "", truncated }));
       const { data } = yield* daemon
         .call(FilesUiApi.actions.read, { path: file.path, length: Math.min(file.size, textLimit) })
         .pipe(
@@ -120,7 +121,11 @@ const text = (view: ViewOf<TextShown>) =>
       Reading: ($) => $.evolve({ problem: () => null }),
       Loaded: ($, { text, truncated }) => {
         const key = `${$.props.file.path}:${keyOf($.props.line)}`;
-        const next = $.evolve({ text: () => text, truncated: () => truncated, problem: () => null });
+        const next = $.evolve({
+          text: () => text,
+          truncated: () => truncated,
+          problem: () => null,
+        });
         return $.props.line === undefined || $.model.aimed === key
           ? next
           : next
@@ -159,9 +164,15 @@ const text = (view: ViewOf<TextShown>) =>
               ? note(h, "status", "Available when connected to pico")
               : note(h, "alert", `The file could not be read: ${problem.message}`)),
           model.text !== null &&
-            h.div
-              .class(styles.body)
-              .children(view(h, { file, text: model.text, truncated: model.truncated, line, anchor: Anchor })),
+            h.div.class(styles.body).children(
+              view(h, {
+                file,
+                text: model.text,
+                truncated: model.truncated,
+                line,
+                anchor: Anchor,
+              }),
+            ),
           model.text !== null &&
             model.truncated &&
             h.p

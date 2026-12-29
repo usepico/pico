@@ -13,7 +13,12 @@ export const readBytes = async (home: string, given: string, offset: number, len
       const bytes = new Uint8Array(Math.max(0, Math.min(length, stats.size - offset)));
       let filled = 0;
       while (filled < bytes.length) {
-        const { bytesRead } = await handle.read(bytes, filled, bytes.length - filled, offset + filled);
+        const { bytesRead } = await handle.read(
+          bytes,
+          filled,
+          bytes.length - filled,
+          offset + filled,
+        );
         if (bytesRead === 0) break;
         filled += bytesRead;
       }

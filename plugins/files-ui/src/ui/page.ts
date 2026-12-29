@@ -68,26 +68,42 @@ export const PageView = Html.component({
     view: (h, model) => {
       const { path, line } = h.props;
       const seen = Option.getOrUndefined(AsyncResult.value(h.queries.page));
-      const found = seen?._tag === "Seen" && seen.state._tag === "Found" ? seen.state.file : undefined;
+      const found =
+        seen?._tag === "Seen" && seen.state._tag === "Found" ? seen.state.file : undefined;
       const crumbs = crumbsOf(found?.path ?? path);
       const viewers = seen?._tag === "Seen" ? viewersOf(seen.viewers) : [];
       const current =
         viewers.find(({ type }) => model.chosen?.path === path && model.chosen.type === type) ??
         viewers[0];
       const labels = labelsOf(viewers.map(({ type }) => type));
-      const none = (name: IconName, title: string, text: string, action?: View.Content<typeof Message.Type>) =>
-        h.div.class(styles.none).children(icon(h, name), h.b.children(title), h.p.children(text), action);
+      const none = (
+        name: IconName,
+        title: string,
+        text: string,
+        action?: View.Content<typeof Message.Type>,
+      ) =>
+        h.div
+          .class(styles.none)
+          .children(icon(h, name), h.b.children(title), h.p.children(text), action);
       const pane = () => {
         if (seen?._tag === "Offline")
-          return h.p.class(styles.notice).attr("role", "status").children("Available when connected to pico");
+          return h.p
+            .class(styles.notice)
+            .attr("role", "status")
+            .children("Available when connected to pico");
         if (seen === undefined)
           return AsyncResult.isFailure(h.queries.page)
-            ? h.p.class(styles.notice).attr("role", "alert").children(
-                `The path could not be followed: ${Option.getOrElse(AsyncResult.error(h.queries.page), () => "unknown")}`,
-              )
+            ? h.p
+                .class(styles.notice)
+                .attr("role", "alert")
+                .children(
+                  `The path could not be followed: ${Option.getOrElse(AsyncResult.error(h.queries.page), () => "unknown")}`,
+                )
             : h.p.class(styles.notice).attr("role", "status").children("Loading");
         if (seen.state._tag === "Missing") {
-          const nearest = Option.getOrNull(Option.flatMap(AsyncResult.value(h.queries.nearest), Option.fromNullishOr));
+          const nearest = Option.getOrNull(
+            Option.flatMap(AsyncResult.value(h.queries.nearest), Option.fromNullishOr),
+          );
           return none(
             "gone",
             "No file here",
@@ -95,17 +111,23 @@ export const PageView = Html.component({
             nearest === null
               ? undefined
               : h.button
-                    .class(styles.action)
-                    .attr("type", "button")
-                    .on("click", (click) => {
-                      const where = placeFor(click, "replace");
-                      return where === undefined ? undefined : Message.Opened({ path: nearest, where });
-                    })
-                    .children(`Open ${basename(nearest)}`),
+                  .class(styles.action)
+                  .attr("type", "button")
+                  .on("click", (click) => {
+                    const where = placeFor(click, "replace");
+                    return where === undefined
+                      ? undefined
+                      : Message.Opened({ path: nearest, where });
+                  })
+                  .children(`Open ${basename(nearest)}`),
           );
         }
         if (seen.state._tag === "Unreadable")
-          return none("gone", "Cannot open this path", `${path} cannot be read: ${seen.state.reason}.`);
+          return none(
+            "gone",
+            "Cannot open this path",
+            `${path} cannot be read: ${seen.state.reason}.`,
+          );
         if (current === undefined || found === undefined)
           return none(
             "file",
@@ -116,7 +138,11 @@ export const PageView = Html.component({
           key: current.type,
           props: { file: found, ...(line === undefined ? {} : { line }) },
           fallback: () =>
-            none("gone", "This view is not available", `No plugin that is on draws ${labels[viewers.indexOf(current)]}.`),
+            none(
+              "gone",
+              "This view is not available",
+              `No plugin that is on draws ${labels[viewers.indexOf(current)]}.`,
+            ),
         });
       };
       return h.section
@@ -124,28 +150,33 @@ export const PageView = Html.component({
         .onMount(WatchShown().pipe(Mount.map((shown) => Message.Shown({ shown }))))
         .children(
           h.div.class(styles.bar).children(
-            h.nav.class(styles.crumbs).attr("aria-label", "Path").children(
-              h.ol.class(styles.trail).children(
-                crumbs.map(({ name, path: to }, at) =>
-                  h.li
-                    .key(to)
-                    .class(styles.step)
-                    .attrs(at === 0 && name === "/" ? { "data-root": "" } : {})
-                    .children(
-                      at === crumbs.length - 1
-                        ? h.h2.class(styles.here).attr("title", name).children(name)
-                        : h.button
-                            .class(styles.crumb)
-                            .attr("type", "button")
-                            .on("click", (click) => {
-                              const where = placeFor(click, "replace");
-                              return where === undefined ? undefined : Message.Opened({ path: to, where });
-                            })
-                            .children(name),
-                    ),
+            h.nav
+              .class(styles.crumbs)
+              .attr("aria-label", "Path")
+              .children(
+                h.ol.class(styles.trail).children(
+                  crumbs.map(({ name, path: to }, at) =>
+                    h.li
+                      .key(to)
+                      .class(styles.step)
+                      .attrs(at === 0 && name === "/" ? { "data-root": "" } : {})
+                      .children(
+                        at === crumbs.length - 1
+                          ? h.h2.class(styles.here).attr("title", name).children(name)
+                          : h.button
+                              .class(styles.crumb)
+                              .attr("type", "button")
+                              .on("click", (click) => {
+                                const where = placeFor(click, "replace");
+                                return where === undefined
+                                  ? undefined
+                                  : Message.Opened({ path: to, where });
+                              })
+                              .children(name),
+                      ),
+                  ),
                 ),
               ),
-            ),
             viewers.length > 1 &&
               h.div
                 .class(styles.by)
@@ -163,18 +194,17 @@ export const PageView = Html.component({
                         tabindex: type === current?.type ? "0" : "-1",
                       })
                       .on("click", Message.Picked({ path, type, focus: false }))
-                      .on(
-                        "keydown",
-                        (press) => {
-                          const to = {
-                            ArrowRight: viewers[(at + 1) % viewers.length],
-                            ArrowDown: viewers[(at + 1) % viewers.length],
-                            ArrowLeft: viewers[(at - 1 + viewers.length) % viewers.length],
-                            ArrowUp: viewers[(at - 1 + viewers.length) % viewers.length],
-                          }[press.key];
-                          return to === undefined ? undefined : Message.Picked({ path, type: to.type, focus: true });
-                        },
-                      )
+                      .on("keydown", (press) => {
+                        const to = {
+                          ArrowRight: viewers[(at + 1) % viewers.length],
+                          ArrowDown: viewers[(at + 1) % viewers.length],
+                          ArrowLeft: viewers[(at - 1 + viewers.length) % viewers.length],
+                          ArrowUp: viewers[(at - 1 + viewers.length) % viewers.length],
+                        }[press.key];
+                        return to === undefined
+                          ? undefined
+                          : Message.Picked({ path, type: to.type, focus: true });
+                      })
                       .children(labels[at]),
                   ),
                 ),

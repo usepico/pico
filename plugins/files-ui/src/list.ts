@@ -1,3 +1,4 @@
+// oxlint-disable import/no-nodejs-modules -- a folder is watched with fs.watch, which reports a missing file name and an error that effect's FileSystem hides.
 // @effect-diagnostics nodeBuiltinImport:off
 import { type Stats } from "node:fs";
 import { lstat, readdir, stat } from "node:fs/promises";
@@ -66,12 +67,7 @@ class Folder {
   readonly #publish: (listing: Listing) => void;
   readonly #poke: () => void;
 
-  constructor(
-    path: string,
-    given: string,
-    publish: (listing: Listing) => void,
-    poke: () => void,
-  ) {
+  constructor(path: string, given: string, publish: (listing: Listing) => void, poke: () => void) {
     this.path = path;
     this.#given = given;
     this.#publish = publish;
@@ -144,7 +140,8 @@ export const listFolder = (home: string, given: string) =>
   Stream.callback<Listing, ActionFailed>((out) =>
     Effect.gen(function* () {
       const path = resolvePath(home, given);
-      if (path === undefined) return yield* ActionFailed.failed(`cannot list ${given}: ${relativeReason}`);
+      if (path === undefined)
+        return yield* ActionFailed.failed(`cannot list ${given}: ${relativeReason}`);
       const poked = yield* pulse;
       const poke = () => Queue.offerUnsafe(poked, undefined);
       const folder = new Folder(path, given, (listing) => Queue.offerUnsafe(out, listing), poke);

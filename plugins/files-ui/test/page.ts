@@ -11,7 +11,15 @@ import * as TestClock from "effect/testing/TestClock";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
 import * as Schema from "effect/Schema";
-import { FilePage, FileView, FileViewer, FilesUi, type FileState, type Line, type Listing } from "@usepico/files-ui/api";
+import {
+  FilePage,
+  FileView,
+  FileViewer,
+  FilesUi,
+  type FileState,
+  type Line,
+  type Listing,
+} from "@usepico/files-ui/api";
 import { filesUi } from "@usepico/files-ui/testing";
 import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
 import { memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
@@ -59,7 +67,7 @@ export const entry = (name: string, size = 0, kind: "file" | "directory" = "file
   mtime,
 });
 
-export const disk = Effect.gen(function* () {
+export const disk = Effect.sync(() => {
   const states = new Map<string, SubscriptionRef.SubscriptionRef<FileState | null>>();
   const listings = new Map<string, SubscriptionRef.SubscriptionRef<Listing | null>>();
   const bytes = new Map<string, Uint8Array>();
@@ -99,7 +107,10 @@ export const disk = Effect.gen(function* () {
           return { data: data.slice(input.offset ?? 0, (input.offset ?? 0) + input.length) };
         }
         const gate = yield* Deferred.make<Uint8Array | DaemonFailed>();
-        held.push({ input, answer: (answer) => Deferred.succeed(gate, answer).pipe(Effect.asVoid) });
+        held.push({
+          input,
+          answer: (answer) => Deferred.succeed(gate, answer).pipe(Effect.asVoid),
+        });
         const answer = yield* Deferred.await(gate);
         return answer instanceof Uint8Array ? { data: answer } : yield* Effect.fail(answer);
       })) as never,
@@ -117,11 +128,16 @@ export const disk = Effect.gen(function* () {
       holding = on;
     },
     file: (path: string, text: string | Uint8Array) =>
-      Effect.sync(() => void bytes.set(path, typeof text === "string" ? new TextEncoder().encode(text) : text)),
+      Effect.sync(
+        () =>
+          void bytes.set(path, typeof text === "string" ? new TextEncoder().encode(text) : text),
+      ),
     state: (path: string, state: FileState) =>
       Effect.flatMap(refOf(states, path), (ref) => SubscriptionRef.set(ref, state)),
     entries: (path: string, entries: Listing["entries"], truncated = false) =>
-      Effect.flatMap(refOf(listings, path), (ref) => SubscriptionRef.set(ref, { entries, truncated })),
+      Effect.flatMap(refOf(listings, path), (ref) =>
+        SubscriptionRef.set(ref, { entries, truncated }),
+      ),
   };
 });
 
@@ -162,9 +178,10 @@ export const show = (
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
-    const root = yield* BrowserHost.mountEffect(Root, props, element as never, { head: false, key: `root${(roots += 1)}` }).pipe(
-      Effect.provideContext(context),
-    );
+    const root = yield* BrowserHost.mountEffect(Root, props, element as never, {
+      head: false,
+      key: `root${(roots += 1)}`,
+    }).pipe(Effect.provideContext(context));
     return {
       element,
       opened,
@@ -206,17 +223,14 @@ export const labels = (element: DomElementType) =>
 export const checked = (element: DomElementType) =>
   element.querySelector('[role="radio"][aria-checked="true"]')?.textContent;
 
-export type { Element as DomElement } from "happy-dom";
-
-// The first element the selector matches, which a test then clicks or gives a key.
-export const pick = (element: DomElementType, selector: string): HTMLElementType => {
-  const found = element.querySelector(selector);
-  if (found === null) throw new Error(`nothing matches ${selector}`);
-  return found as HTMLElementType;
-};
-
 export const press = (element: DomElementType | null, key: string) =>
   element?.dispatchEvent(new dom.KeyboardEvent("keydown", { key, bubbles: true }));
 
 export const click = (element: DomElementType | null | undefined) =>
   (element as HTMLElementType | null | undefined)?.click();
+
+export const nth = <A>(items: ReadonlyArray<A>, at: number): A => {
+  const item = items[at];
+  if (item === undefined) throw new Error(`there is no item ${at}`);
+  return item;
+};

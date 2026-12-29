@@ -79,9 +79,14 @@ export const ImageView = Html.component({
       return h.p
         .class(styles.notice)
         .attr("role", "status")
-        .children(`This image is ${sizeText(file.size)}, more than ${sizeText(readLimit)}, so it is not shown.`);
+        .children(
+          `This image is ${sizeText(file.size)}, more than ${sizeText(readLimit)}, so it is not shown.`,
+        );
     if (state._tag === "Offline")
-      return h.p.class(styles.notice).attr("role", "status").children("Available when connected to pico");
+      return h.p
+        .class(styles.notice)
+        .attr("role", "status")
+        .children("Available when connected to pico");
     if (state._tag === "Failed")
       return h.p
         .class(styles.notice)
@@ -91,8 +96,7 @@ export const ImageView = Html.component({
       .class(styles.picture)
       .attr("aria-busy", state._tag === "Loading" ? "true" : "false")
       .children(
-        state._tag === "Loaded" &&
-          h.img.attr("alt", basename(file.path)).attr("src", state.url),
+        state._tag === "Loaded" && h.img.attr("alt", basename(file.path)).attr("src", state.url),
       );
   },
 });

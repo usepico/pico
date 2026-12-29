@@ -19,8 +19,16 @@ export default UiPlugin.define(FilesUi, {
   ),
   hooks: [
     FilesUi.offer(viewerTypes.directory, (file) => file.kind === "directory", order),
-    FilesUi.offer(viewerTypes.text, (file) => file.kind === "file" && file.content === "text", order),
-    FilesUi.offer(viewerTypes.image, (file) => file.kind === "file" && file.content === "image", order),
+    FilesUi.offer(
+      viewerTypes.text,
+      (file) => file.kind === "file" && file.content === "text",
+      order,
+    ),
+    FilesUi.offer(
+      viewerTypes.image,
+      (file) => file.kind === "file" && file.content === "image",
+      order,
+    ),
   ],
   titles: [UiPlugin.title(FilePage, ({ path }) => Stream.succeed(basename(path)))],
 });

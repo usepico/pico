@@ -1,9 +1,8 @@
-import { isDeepStrictEqual } from "node:util";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import type { ActionFailed } from "@usepico/kernel-api";
-import { describe, type Known } from "./disk.ts";
+import { describe, type Known, sameState } from "./disk.ts";
 import { loop, pulse } from "./follow.ts";
 import { relativeReason, resolvePath } from "./paths.ts";
 import type { FileState } from "./schemas.ts";
@@ -25,7 +24,7 @@ export const watchPath = (home: string, given: string) =>
         folders.sync(yield* Effect.promise(() => targetsFor(path, false)));
         const next = yield* Effect.promise(() => describe(path, known));
         known = next.known;
-        if (!isDeepStrictEqual(next.state, last)) {
+        if (!sameState(last, next.state)) {
           last = next.state;
           Queue.offerUnsafe(out, next.state);
         }

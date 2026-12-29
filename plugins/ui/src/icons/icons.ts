@@ -21,8 +21,8 @@ const numbersOf: Record<string, number> = {
   Z: 0,
 };
 
-const spaces = /[\s,]*/y;
-const number = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y;
+const spaces = /\s*/y;
+const number = /[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/y;
 const flag = /[01]/y;
 
 const readAt = (pattern: RegExp, data: string, at: number): number => {
@@ -30,8 +30,9 @@ const readAt = (pattern: RegExp, data: string, at: number): number => {
   return pattern.test(data) ? pattern.lastIndex : -1;
 };
 
-// A path draws when it starts with a move, every command has whole groups of numbers (an arc's two
-// flags may be written without a separator, as in a1 1 0 01.5.5), and a command other than a move,
+// A path draws when it follows the SVG path grammar: it starts with a move, every command has whole
+// groups of numbers (an arc's two flags may be written without a separator, as in a1 1 0 01.5.5),
+// a comma sits only between two numbers and at most one at a time, and a command other than a move,
 // or a second pair after the move, makes a line.
 const draws = (data: string): boolean => {
   let at = readAt(spaces, data, 0);
@@ -42,6 +43,7 @@ const draws = (data: string): boolean => {
     const count = numbersOf[command];
     if (count === undefined) return false;
     at = readAt(spaces, data, at + 1);
+    let comma = false;
     for (let group = 0; count > 0 && (group === 0 || /[\d.+-]/.test(data[at] ?? "")); group++) {
       lines ||= command !== "M" || group > 0;
       for (let index = 0; index < count; index++) {
@@ -49,8 +51,11 @@ const draws = (data: string): boolean => {
         at = readAt(isFlag ? flag : number, data, at);
         if (at < 0) return false;
         at = readAt(spaces, data, at);
+        comma = data[at] === ",";
+        if (comma) at = readAt(spaces, data, at + 1);
       }
     }
+    if (comma) return false;
   }
   return lines;
 };
@@ -96,7 +101,7 @@ export const Icons = {
     "icons",
     define({
       description:
-        'The icons the window draws, by name, each as path data. { paint: "stroke", paths } is a line drawing on a 24 by 24 canvas, which the window strokes in the current text color with the width of the icon-stroke token of pico/ui\'s Theme, so a theme plugin changes the width of every icon with one token. { paint: "fill", viewBox, paths } is a filled drawing on the canvas viewBox gives, such as "0 0 256 256", which the window scales to the icon\'s box. The value starts as pico/ui\'s defaults, Icons.defaults, the icons pico\'s own windows and plugins draw. A handler may replace any icon, and adds names only under its own plugin name with / as -, such as acme-db-ui-table for acme/db-ui; a handler that adds another name, throws or returns a value the schema rejects is skipped. A handler sees the icons earlier stages and earlier plugin names left, so a plugin that adds an icon for others to replace adds it at init and the others replace it at filter. A default icon that the value leaves out keeps its default. A replaced icon changes in the icons already on screen, without a reload.',
+        'The icons the window draws, by name, each as path data. { paint: "stroke", paths } is a line drawing on a 24 by 24 canvas, which the window strokes in the current text color with the width of the icon-stroke token of pico/ui\'s Theme, so a theme plugin changes the width of every icon with one token. { paint: "fill", viewBox, paths } is a filled drawing on the canvas viewBox gives, such as "0 0 256 256", which the window scales to the icon\'s box. The value starts as pico/ui\'s defaults, Icons.defaults, the icons pico\'s own windows and plugins draw. A handler may replace any icon, and adds names only under its own plugin name with / as -, such as acme-db-ui-table for acme/db-ui; a handler that adds another name, throws or returns a value the schema rejects is skipped. A handler sees the icons earlier stages and earlier plugin names left, so a plugin that adds an icon for others to replace adds it at init and the others replace it at filter. A handler returns the whole value, so it spreads the one it got: a default icon it leaves out goes back to pico/ui\'s drawing, and the icon of another plugin that it leaves out is gone. A replaced icon changes in the icons already on screen, without a reload.',
       value: Drawings,
       onFailure: "skip",
       defaults,

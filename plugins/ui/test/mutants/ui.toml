@@ -351,42 +351,63 @@ id = 'ui icons: path data may hold characters that are not a command'
 file = 'plugins/ui/src/icons/icons.ts'
 find = '''if (count === undefined) return false;'''
 replace = '''if (count === undefined) break;'''
-catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without whole groups of numbers or holds markup" }
+catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without whole groups of numbers, a comma anywhere but singly between two numbers, or holds markup" }
 
 [[mutant]]
 id = 'ui icons: path data may be only a move'
 file = 'plugins/ui/src/icons/icons.ts'
 find = '''lines ||= command !== "M" || group > 0;'''
 replace = '''lines = true;'''
-catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without whole groups of numbers or holds markup" }
+catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without whole groups of numbers, a comma anywhere but singly between two numbers, or holds markup" }
 
 [[mutant]]
 id = 'ui icons: path data may start with a command that is not a move'
 file = 'plugins/ui/src/icons/icons.ts'
 find = '''if (!/^[Mm]/.test(data.slice(at))) return false;'''
 replace = ''''''
-catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without whole groups of numbers or holds markup" }
+catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without whole groups of numbers, a comma anywhere but singly between two numbers, or holds markup" }
 
 [[mutant]]
 id = 'ui icons: a command may end in the middle of a group of numbers'
 file = 'plugins/ui/src/icons/icons.ts'
 find = '''if (at < 0) return false;'''
 replace = '''if (at < 0) return lines;'''
-catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without whole groups of numbers or holds markup" }
+catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without whole groups of numbers, a comma anywhere but singly between two numbers, or holds markup" }
 
 [[mutant]]
 id = 'ui icons: the flags of an arc may not be written without a separator'
 file = 'plugins/ui/src/icons/icons.ts'
 find = '''const isFlag = command === "A" && (index === 3 || index === 4);'''
 replace = '''const isFlag = false;'''
-catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without whole groups of numbers or holds markup" }
+catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without whole groups of numbers, a comma anywhere but singly between two numbers, or holds markup" }
 
 [[mutant]]
 id = 'ui icons: a cubic curve takes four numbers'
 file = 'plugins/ui/src/icons/icons.ts'
 find = '''  C: 6,'''
 replace = '''  C: 4,'''
-catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without whole groups of numbers or holds markup" }
+catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without whole groups of numbers, a comma anywhere but singly between two numbers, or holds markup" }
+
+[[mutant]]
+id = 'ui icons: a number may end in a decimal point'
+file = 'plugins/ui/src/icons/icons.ts'
+find = '''\d+(?:\.\d+)?|\.\d+'''
+replace = '''\d+\.?\d*|\.\d+'''
+catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without whole groups of numbers, a comma anywhere but singly between two numbers, or holds markup" }
+
+[[mutant]]
+id = 'ui icons: path data may hold repeated commas'
+file = 'plugins/ui/src/icons/icons.ts'
+find = '''if (comma) at = readAt(spaces, data, at + 1);'''
+replace = '''while (data[at] === ",") at = readAt(spaces, data, at + 1);'''
+catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without whole groups of numbers, a comma anywhere but singly between two numbers, or holds markup" }
+
+[[mutant]]
+id = 'ui icons: path data may end in a comma'
+file = 'plugins/ui/src/icons/icons.ts'
+find = '''if (comma) return false;'''
+replace = ''''''
+catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without whole groups of numbers, a comma anywhere but singly between two numbers, or holds markup" }
 
 [[mutant]]
 id = 'ui icons: a default icon that a handler leaves out stays out'

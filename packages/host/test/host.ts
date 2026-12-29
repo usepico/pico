@@ -5,7 +5,6 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as TestClock from "effect/testing/TestClock";
 import * as Host from "@usepico/host";
 import { Plugin } from "@usepico/kernel-api";
 
@@ -222,27 +221,3 @@ export const checkedOf = (
   Effect.flatMap(releaseWith(options.own ?? {}, options.tsc), (release) =>
     Host.checkUserPlugins({ home, release, version: "test", builtin: options.builtin ?? [] }),
   ).pipe(Effect.scoped, Effect.provide(BunServices.layer));
-
-// Waits until the test clock holds a sleep for each given number of milliseconds from now, which tells
-// that the setups under test are really waiting, however long the real work before them took.
-export const untilSleeps = (...millis: ReadonlyArray<number>) =>
-  TestClock.testClockWith((clock) => {
-    const now = clock.currentTimeMillisUnsafe();
-    const asleep = () => {
-      const left = clock.stateUnsafe().sleeps.map(([at]) => at - now);
-      return millis.every(
-        (at) =>
-          left.filter((other) => other === at).length >=
-          millis.filter((other) => other === at).length,
-      );
-    };
-    const deadline = Date.now() + 2000;
-    const check: Effect.Effect<void> = Effect.suspend(() =>
-      asleep()
-        ? Effect.void
-        : Date.now() > deadline
-          ? Effect.die(`the test clock holds no sleep of ${millis.join(", ")} ms`)
-          : Effect.andThen(Effect.yieldNow, check),
-    );
-    return check;
-  });

@@ -7,7 +7,8 @@ import * as TestClock from "effect/testing/TestClock";
 import type * as Host from "@usepico/host";
 import * as Kernel from "@usepico/kernel";
 import { Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
-import { booted, fixture, tempHome, untilSleeps, writeToml } from "../test/host.ts";
+import { untilSleeping } from "@usepico/kernel/testing";
+import { booted, fixture, tempHome, writeToml } from "../test/host.ts";
 
 const refusal = (why: string) =>
   `pico/profiles is on but did not start: ${why}. pico does not run without it, so that no session gets a tool its profile denies.`;
@@ -77,7 +78,8 @@ describe("a start without pico/profiles", () => {
   it.effect("is refused for the setup time limit when its setup never ends", () =>
     Effect.gen(function* () {
       const fiber = yield* Effect.forkChild(start("plugin-profiles-hangs"));
-      yield* untilSleeps(10_000, 3_600_000);
+      yield* untilSleeping(10_000);
+      yield* untilSleeping(3_600_000);
       yield* TestClock.adjust("10 seconds");
       const { started, refused } = yield* Fiber.join(fiber);
       expect({ started, refused }).toStrictEqual({
@@ -139,9 +141,11 @@ describe("a start without pico/profiles", () => {
         const fiber = yield* Effect.forkChild(
           start("plugin-profiles-late", "", { slow: fixture("plugin-slow") }),
         );
-        yield* untilSleeps(10_000, 12_000);
+        yield* untilSleeping(10_000);
+        yield* untilSleeping(12_000);
         yield* TestClock.adjust("10 seconds");
-        yield* untilSleeps(2000, 5000);
+        yield* untilSleeping(2000);
+        yield* untilSleeping(5000);
         yield* TestClock.adjust("5 seconds");
         const { started, refused } = yield* Fiber.join(fiber);
         expect({ started, refused }).toStrictEqual({

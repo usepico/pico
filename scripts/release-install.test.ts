@@ -333,7 +333,8 @@ describe("install.sh", () => {
       stdout: "ignore",
       stderr: "ignore",
     });
-    for (let wait = 0; wait < 1000 && !existsSync(join(home, "hung-start")); wait++) await Bun.sleep(10);
+    for (let wait = 0; wait < 1000 && !existsSync(join(home, "hung-start")); wait++)
+      await Bun.sleep(10);
     child.kill("SIGTERM");
     expect(await child.exited).toBe(143);
     expect(readFileSync(join(home, "bin", "pico"), "utf8")).toContain("# 2026.1229.0");

@@ -2,7 +2,7 @@
 
 Shows a person a file or a folder in a page, and follows the path as it changes on disk, in views that other plugins offer.
 
-Owns: the Feature `pico/files-ui/file-page`, which any plugin opens with `Layout.open(FilePage, { path, line? })`; the Feature `FileView(type)`, one view of a file, with props `{ file, line? }`; the hook `pico/files-ui/viewers`; the helpers `FilesUi.offer` and `FileViewer`; the claim of path links through `pico/ui/links`, which opens a path in a FilePage at its line; the actions `watch`, `list` and `read`; the views `pico/files-ui/directory`, `pico/files-ui/text` and `pico/files-ui/image`.
+Owns: the Feature `pico/files-ui/file-page`, which any plugin opens with `Layout.open(FilePage, { path, line? })`; the Feature `FileView(type)`, one view of a file, with props `{ file, line? }`; the hook `pico/files-ui/viewers`; the helpers `FilesUi.offer`, whose `lines: true` declares a view that marks the line it receives, and `FileViewer`; the claim of path links through `pico/ui/links`, which opens a path in a FilePage at its line; the actions `watch`, `list` and `read`; the views `pico/files-ui/directory`, `pico/files-ui/text` and `pico/files-ui/image`.
 
 Rules for other plugins:
 
@@ -11,5 +11,5 @@ Rules for other plugins:
 - A view reads a file only through `FileViewer.text` or `FileViewer.directory`, or through `read`, `watch` and `list` of this plugin. The page hands it a new `file` whenever the file changes, so a view that keys its reads on the file's path and version follows the disk.
 - A path is absolute or starts with `~/`, which the daemon expands. The page shows it as given and follows symbolic links.
 - The page owns the path bar and the switcher; the area below belongs to the view, which keeps its own sorting and toggles.
-- The choice in the switcher lasts for its tab and is never stored.
+- The choice in the switcher holds for the path and line it was made on, within its tab, and is never stored.
 - A view that holds a subscription of its own stops it while its tab is hidden, as `FileViewer.directory` does.

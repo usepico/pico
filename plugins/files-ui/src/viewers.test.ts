@@ -160,4 +160,73 @@ describe("the viewers of a FilePage", () => {
       expect(element.textContent).toContain("/x.csv".slice(1));
     }),
   );
+
+  it.effect(
+    "show the source with the line marked when opened with a line, ahead of a view that cannot mark it, and that view when opened without one",
+    () =>
+      Effect.gen(function* () {
+        const { element, change } = yield* withCsv(
+          viewers("acme/csv-ui", [{ key: "columns" }], isCsv),
+        );
+        yield* settled(() => labels(element).length === 2);
+        expect(checked(element)).toBe("acme/csv-ui");
+        change({ path: csv, line: { from: 1, to: 1 } });
+        yield* settled(() => element.querySelector("[data-lines]") !== null);
+        expect(labels(element)).toStrictEqual(["pico/files-ui", "acme/csv-ui"]);
+        expect(checked(element)).toBe("pico/files-ui");
+        change({ path: csv });
+        yield* settled(() => checked(element) === "acme/csv-ui");
+      }),
+  );
+
+  it.effect(
+    "keep the order among the viewers on each side of the line, and show a viewer that marks lines at order 0 ahead of the source",
+    () =>
+      Effect.gen(function* () {
+        const { element } = yield* withCsv(
+          viewers("acme/a-ui", [{ key: "one", order: -10 }], isCsv),
+          viewers("acme/b-ui", [{ key: "one", order: 0, lines: true }], isCsv),
+        );
+        yield* settled(() => labels(element).length === 3);
+        expect(labels(element)).toStrictEqual(["acme/a-ui", "acme/b-ui", "pico/files-ui"]);
+        click(element.querySelectorAll('[role="radio"]')[1]);
+        yield* settled(() => checked(element) === "acme/b-ui");
+        const world = yield* disk;
+        yield* world.file(csv, "a,b");
+        yield* world.state(csv, found(csv, 3));
+        const aimed = yield* show({ path: csv, line: { from: 1, to: 1 } }, world, [
+          viewers("acme/a-ui", [{ key: "one", order: -10 }], isCsv),
+          viewers("acme/b-ui", [{ key: "one", order: 0, lines: true }], isCsv),
+        ]);
+        yield* settled(() => labels(aimed.element).length === 3);
+        expect(labels(aimed.element)).toStrictEqual(["acme/b-ui", "pico/files-ui", "acme/a-ui"]);
+        expect(checked(aimed.element)).toBe("acme/b-ui");
+      }),
+  );
+
+  it.effect(
+    "show the source for a line after a pick on the path alone, and keep a pick made at a line for that line, also when the file changes",
+    () =>
+      Effect.gen(function* () {
+        const { element, change, world } = yield* withCsv(
+          viewers("acme/csv-ui", [{ key: "columns" }], isCsv),
+        );
+        yield* settled(() => labels(element).length === 2);
+        click(element.querySelectorAll('[role="radio"]')[1]);
+        yield* settled(() => checked(element) === "pico/files-ui");
+        change({ path: csv, line: { from: 1, to: 1 } });
+        yield* settled(() => checked(element) === "pico/files-ui");
+        click(element.querySelectorAll('[role="radio"]')[1]);
+        yield* settled(() => checked(element) === "acme/csv-ui");
+        yield* world.file(csv, "a,b\nc,d");
+        yield* world.state(csv, found(csv, 7, 2));
+        yield* settled(() => element.querySelector("p")?.textContent === "columns: a,b\nc,d");
+        expect(checked(element)).toBe("acme/csv-ui");
+        change({ path: csv, line: { from: 1, to: 1 } });
+        yield* quiet;
+        expect(checked(element)).toBe("acme/csv-ui");
+        change({ path: csv, line: { from: 2, to: 2 } });
+        yield* settled(() => checked(element) === "pico/files-ui");
+      }),
+  );
 });

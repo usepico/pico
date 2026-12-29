@@ -10,6 +10,7 @@ import { PageView } from "./ui/page.ts";
 import { TextView } from "./ui/text.ts";
 
 const order = { order: builtInOrder };
+const marking = { order: builtInOrder, lines: true };
 
 export default UiPlugin.define(FilesUi, {
   features: Layer.mergeAll(
@@ -24,7 +25,7 @@ export default UiPlugin.define(FilesUi, {
     FilesUi.offer(
       viewerTypes.text,
       (file) => file.kind === "file" && file.content === "text",
-      order,
+      marking,
     ),
     FilesUi.offer(
       viewerTypes.image,

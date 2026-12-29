@@ -311,7 +311,7 @@ catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "shows the path 
 [[mutant]]
 id = 'files-ui: a viewer is picked for any path'
 file = 'plugins/files-ui/src/ui/page.ts'
-find = 'model.chosen?.path === path && model.chosen.type === type'
+find = 'model.chosen?.page === page && model.chosen.type === type'
 replace = 'model.chosen?.type === type'
 catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "add the last name segment to the label when one plugin offers two, and keep the choice only for the path it was made on" }
 
@@ -325,8 +325,8 @@ catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "move the cho
 [[mutant]]
 id = 'files-ui: the choice is not focused after an arrow key'
 file = 'plugins/files-ui/src/ui/page.ts'
-find = 'Message.Picked({ path, type: to.type, focus: true })'
-replace = 'Message.Picked({ path, type: to.type, focus: false })'
+find = 'Message.Picked({ page, type: to.type, focus: true })'
+replace = 'Message.Picked({ page, type: to.type, focus: false })'
 catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "move the choice with the arrow keys and give the focus to the chosen one" }
 
 [[mutant]]
@@ -891,3 +891,38 @@ file = 'plugins/files-ui/src/ui/links.ts'
 find = 'else if (first === "~") parts.push(part);'
 replace = ''
 catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "reads a path, its line suffix, ~/, escapes and a base, and leaves a malformed escape as it is" }
+
+[[mutant]]
+id = 'files-ui: a line does not put the viewers that mark lines first'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'line !== undefined && viewer.lines === true ? 0 : 1'
+replace = '1'
+catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "show the source with the line marked when opened with a line, ahead of a view that cannot mark it, and that view when opened without one" }
+
+[[mutant]]
+id = 'files-ui: a viewer without lines is put first for a line'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'line !== undefined && viewer.lines === true ? 0 : 1'
+replace = 'line !== undefined && viewer.lines !== true ? 0 : 1'
+catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "keep the order among the viewers on each side of the line, and show a viewer that marks lines at order 0 ahead of the source" }
+
+[[mutant]]
+id = 'files-ui: a pick ignores the line of the page'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'JSON.stringify([path, line?.from, line?.to])'
+replace = 'path'
+catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "show the source for a line after a pick on the path alone, and keep a pick made at a line for that line, also when the file changes" }
+
+[[mutant]]
+id = 'files-ui: the built-in text view does not mark lines'
+file = 'plugins/files-ui/src/ui.ts'
+find = '      marking,'
+replace = '      order,'
+catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "show the source with the line marked when opened with a line, ahead of a view that cannot mark it, and that view when opened without one" }
+
+[[mutant]]
+id = 'files-ui: offer drops the lines option'
+file = 'plugins/files-ui/src/api.ts'
+find = '...(options?.lines === undefined ? {} : { lines: options.lines }),'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "keep the order among the viewers on each side of the line, and show a viewer that marks lines at order 0 ahead of the source" }

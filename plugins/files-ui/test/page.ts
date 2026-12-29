@@ -218,7 +218,7 @@ const keyOf = (type: string) => type.slice(type.lastIndexOf("/") + 1);
 // <plugin>/<key>, offered for the files when holds, which a one-line view of FileViewer.text draws.
 export const viewers = (
   plugin: string,
-  keys: ReadonlyArray<{ readonly key: string; readonly order?: number }>,
+  keys: ReadonlyArray<{ readonly key: string; readonly order?: number; readonly lines?: boolean }>,
   holds: (file: import("@usepico/files-ui/api").FileDescription) => boolean = () => true,
 ) => {
   const types = keys.map(({ key }) => `${plugin}/${key}`);
@@ -229,8 +229,11 @@ export const viewers = (
         FileView(type).toLayer(FileViewer.text((h, { text }) => h.p(`${keyOf(type)}: ${text}`))),
       )
       .reduce((merged, each) => Layer.merge(merged, each)) as never,
-    hooks: keys.map(({ key, order }) =>
-      FilesUi.offer(`${plugin}/${key}`, holds, order === undefined ? undefined : { order }),
+    hooks: keys.map(({ key, order, lines }) =>
+      FilesUi.offer(`${plugin}/${key}`, holds, {
+        ...(order === undefined ? {} : { order }),
+        ...(lines === undefined ? {} : { lines }),
+      }),
     ),
   });
 };

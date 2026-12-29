@@ -35,8 +35,11 @@ export const makeRenaming = ({
 
   return {
     field: () => renaming,
-    cancel: (space: string) => {
-      if (renaming?.space === space) renaming = undefined;
+    // Ends the rename in progress with the name typed so far, as leaving its field does, or only one of
+    // the Space given.
+    finish: (space?: string) => {
+      if (renaming !== undefined && (space === undefined || renaming.space === space))
+        end(renaming.field, renaming.field.value, false);
     },
     start: (id: string) => {
       const space = spaces().find((each) => each.id === id);

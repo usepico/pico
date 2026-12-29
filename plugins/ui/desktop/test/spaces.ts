@@ -154,7 +154,23 @@ export const showWith = (
       if (command !== undefined) Effect.runSyncWith(own)(command.run);
       return command !== undefined;
     };
-    return { container, requests, plugins, tabs, told, run, close: Scope.close(scope, Exit.void) };
+    // The same for a command that waits, such as the one that asks the main process to close the window.
+    const runAsync = (id: string) => {
+      const command = Effect.runSyncWith(own)(SubscriptionRef.get(shell)).find(
+        (each) => each.id === id,
+      );
+      return command === undefined ? Promise.resolve() : Effect.runPromiseWith(own)(command.run);
+    };
+    return {
+      container,
+      requests,
+      plugins,
+      tabs,
+      told,
+      run,
+      runAsync,
+      close: Scope.close(scope, Exit.void),
+    };
   });
 
 export const show = showWith((plugins) => Stream.make(plugins));

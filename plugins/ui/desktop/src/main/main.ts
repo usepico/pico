@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, protocol, shell } from "electron";
+import { app, BrowserWindow, dialog, Menu, protocol, shell } from "electron";
 import { start } from "./start.ts";
 
 // Electron emits ready only after the main module has finished evaluating, so awaiting it at the
@@ -7,6 +7,10 @@ void start(
   {
     app,
     protocol,
+    menu: {
+      current: () => Menu.getApplicationMenu(),
+      install: (template) => Menu.setApplicationMenu(Menu.buildFromTemplate(template)),
+    },
     openExternal: (url) => shell.openExternal(url),
     openWindow: (options) => new BrowserWindow(options),
     showOpenDialog: (window, options) => dialog.showOpenDialog(window, options),

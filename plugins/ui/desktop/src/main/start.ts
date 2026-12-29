@@ -2,9 +2,10 @@ import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import type * as Electron from "electron";
 import { homeFrom, launchOf } from "@usepico/ui-page/home";
-import { chooseFolderChannel, hasOverlayTitleBar } from "../bridge.ts";
+import { chooseFolderChannel, closeWindowChannel, hasOverlayTitleBar } from "../bridge.ts";
 import { pageUrl, pageWritten, scheme, writeLimit } from "../launch.ts";
 import { folderDialog, type ShowFolderDialog } from "./folder-dialog.ts";
+import { templateOf } from "./menu.ts";
 import { respond } from "./routes.ts";
 
 // The parts of Electron the main process uses, so a test can pass fakes.
@@ -17,6 +18,10 @@ export interface ElectronParts<W extends AppWindow> {
     readonly quit: () => void;
   };
   readonly protocol: Pick<Electron.Protocol, "registerSchemesAsPrivileged" | "handle">;
+  readonly menu: {
+    readonly current: () => Electron.Menu | null;
+    readonly install: (template: Array<Electron.MenuItemConstructorOptions>) => void;
+  };
   readonly openExternal: (url: string) => Promise<void>;
   readonly openWindow: (options: Electron.BrowserWindowConstructorOptions) => W;
   readonly showOpenDialog: (
@@ -97,7 +102,7 @@ const openOutside =
   };
 
 export const start = <W extends AppWindow>(
-  { app, protocol, openExternal, openWindow, showOpenDialog }: ElectronParts<W>,
+  { app, protocol, menu, openExternal, openWindow, showOpenDialog }: ElectronParts<W>,
   { argv, env, dir, platform }: Process,
 ) => {
   // A standard, secure scheme gives the page an origin of its own, which OPFS and module workers
@@ -142,6 +147,15 @@ export const start = <W extends AppWindow>(
       if (senderFrame !== window.webContents.mainFrame)
         throw new Error("only the page itself may ask for a folder");
       return chooseFolder();
+    });
+    // Electron's default menu holds Close Window on Command+W, which would close the window past a dialog
+    // or with pico/keys-ui off. Its close item moves to Shift+Command+W and still closes the window.
+    const base = menu.current();
+    if (base !== null) menu.install(templateOf(base, () => window.close()));
+    window.webContents.ipc.handle(closeWindowChannel, async ({ senderFrame }) => {
+      if (senderFrame !== window.webContents.mainFrame)
+        throw new Error("only the page itself may close the window");
+      window.close();
     });
     closeOncePageWritten(window);
     return window.loadURL(url);

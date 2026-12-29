@@ -21,6 +21,20 @@ export const focusOpened = (content: HTMLElement) =>
     );
   });
 
+// Puts the focus where a click on a tab a shortcut has just shown would: on the tab's title, which a click
+// focuses, and in the element with data-autofocus of its content when it has one, so that typing works.
+// Repeats until its Panel shows it.
+export const focusShown = (content: HTMLElement, title: () => HTMLElement | null) =>
+  Effect.sync(() => {
+    const target = content.querySelector<HTMLElement>("[data-autofocus]") ?? title();
+    target?.focus();
+    return target === null || document.activeElement === target;
+  }).pipe(
+    Effect.repeat({ until: (done) => done, schedule: Schedule.spaced("20 millis") }),
+    Effect.timeoutOption("2 seconds"),
+    Effect.asVoid,
+  );
+
 // What a tab's content had the focus on, to give it back once a tab that shows other props builds its
 // content again: the element by its label, or else the one that asks for the focus, with its selection.
 export const focusIn = (content: HTMLElement) => {

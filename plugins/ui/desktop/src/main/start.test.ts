@@ -6,6 +6,42 @@ type Parts = Parameters<typeof start>[0];
 
 // Electron's app, protocol and BrowserWindow as far as the main process uses them, recording what
 // the app was told in order, with "ready" where whenReady resolved, and each window's options.
+// The shape of Electron's default menu on a Mac that matters here: a role with a submenu, plain roles, a
+// separator and a submenu without a role.
+// Electron reports roles in lower case, and null for an item with none, as MenuItem's type does not say.
+const item = (init: object) => init as Electron.MenuItem;
+const defaultMenu = {
+  items: [
+    item({
+      role: "filemenu",
+      type: "submenu",
+      label: "File",
+      submenu: {
+        items: [item({ role: "close", type: "normal", label: "Close Window" })],
+      } as Electron.Menu,
+    }),
+    item({
+      role: "editmenu",
+      type: "submenu",
+      label: "Edit",
+      submenu: {
+        items: [
+          item({ role: "copy", type: "normal", label: "Copy" }),
+          item({ role: null, type: "separator", label: "" }),
+          item({
+            role: null,
+            type: "submenu",
+            label: "Speech",
+            submenu: {
+              items: [item({ role: "startspeaking", type: "normal", label: "Start" })],
+            } as Electron.Menu,
+          }),
+        ],
+      } as Electron.Menu,
+    }),
+  ],
+} as Electron.Menu;
+
 const fakeElectron = (switches: ReadonlyArray<string>) => {
   const events: Array<string> = [];
   const windows: Array<Electron.BrowserWindowConstructorOptions> = [];
@@ -13,6 +49,9 @@ const fakeElectron = (switches: ReadonlyArray<string>) => {
   const openHandlers: Array<(details: { readonly url: string }) => { readonly action: "deny" }> =
     [];
   const asks: Array<(event: { readonly senderFrame: unknown }) => Promise<unknown>> = [];
+  const closeAsks: Array<(event: { readonly senderFrame: unknown }) => Promise<unknown>> = [];
+  const closes: Array<string> = [];
+  const installed: Array<ReadonlyArray<Electron.MenuItemConstructorOptions>> = [];
   const dialogs: Array<{ window: unknown; options: Electron.OpenDialogOptions }> = [];
   const made: Array<unknown> = [];
   const dialogsLeft: Array<Promise<{ canceled: boolean; filePaths: Array<string> }>> = [];
@@ -29,6 +68,10 @@ const fakeElectron = (switches: ReadonlyArray<string>) => {
       quit: () => {},
     },
     protocol: { registerSchemesAsPrivileged: () => {}, handle: () => {} },
+    menu: {
+      current: () => defaultMenu,
+      install: (template) => void installed.push(template),
+    },
     openExternal: (url) => Promise.resolve(void opened.push(url)),
     openWindow: (options) => {
       windows.push(options);
@@ -41,11 +84,12 @@ const fakeElectron = (switches: ReadonlyArray<string>) => {
           ipc: {
             handle: (channel, ask) => {
               if (channel === "pico:choose-folder") asks.push(ask);
+              if (channel === "pico:close-window") closeAsks.push(ask);
             },
           },
         },
         on: () => {},
-        close: () => {},
+        close: () => void closes.push("close"),
         loadURL: (url) => Promise.resolve(void loaded.push(url)),
       } satisfies ReturnType<Parts["openWindow"]>;
       made.push(window);
@@ -69,6 +113,10 @@ const fakeElectron = (switches: ReadonlyArray<string>) => {
     dialogsLeft,
     // Asks for a folder as the page itself does, or as another frame.
     ask: (senderFrame: unknown = mainFrame) => asks[0]?.({ senderFrame }),
+    closes,
+    installed,
+    // Asks to close the window as the page itself does, or as another frame.
+    askClose: (senderFrame: unknown = mainFrame) => closeAsks[0]?.({ senderFrame }),
   };
 };
 
@@ -205,5 +253,65 @@ describe("the desktop app's main process", () => {
     );
     await expect(electron.ask({})).rejects.toThrow();
     expect(electron.dialogs).toHaveLength(3);
+  });
+
+  it("replaces the application menu with Electron's default, its close item on Shift+Command+W and nothing on Command+W", async () => {
+    const electron = fakeElectron([]);
+    await start(electron.parts, {
+      argv: [],
+      env: { PICO_HOME: "/homes/a" },
+      dir: "/app",
+      platform: "darwin",
+    });
+    expect(electron.installed).toStrictEqual([
+      [
+        {
+          role: "filemenu",
+          submenu: [
+            {
+              label: "Close Window",
+              accelerator: "CmdOrCtrl+Shift+W",
+              click: expect.any(Function),
+            },
+          ],
+        },
+        {
+          role: "editmenu",
+          submenu: [
+            { role: "copy" },
+            { type: "separator", label: "" },
+            { type: "submenu", label: "Speech", submenu: [{ role: "startspeaking" }] },
+          ],
+        },
+      ],
+    ]);
+  });
+
+  it("closes its window from the moved close item", async () => {
+    const electron = fakeElectron([]);
+    await start(electron.parts, {
+      argv: [],
+      env: { PICO_HOME: "/homes/a" },
+      dir: "/app",
+      platform: "darwin",
+    });
+    const [[file] = []] = electron.installed;
+    const [close] = (file?.submenu ?? []) as unknown as Array<{ click: () => void }>;
+    close?.click();
+    expect(electron.closes).toStrictEqual(["close"]);
+  });
+
+  it("closes its window when the page asks, and for no other frame", async () => {
+    const electron = fakeElectron([]);
+    await start(electron.parts, {
+      argv: [],
+      env: { PICO_HOME: "/homes/a" },
+      dir: "/app",
+      platform: "darwin",
+    });
+    await electron.askClose();
+    expect(electron.closes).toStrictEqual(["close"]);
+    await expect(electron.askClose({})).rejects.toThrow();
+    expect(electron.closes).toStrictEqual(["close"]);
   });
 });

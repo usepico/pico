@@ -106,11 +106,24 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => keysList(window).waitFor());
         expect(yield* groupsIn(window)).toStrictEqual(
           [
-            ["Everywhere", "Toggle sidebarCtrl+B", "Keyboard shortcutsCtrl+/"],
+            [
+              "Everywhere",
+              "Close tabCtrl+W",
+              "Close windowCtrl+Shift+W",
+              "Open a tabCtrl+T",
+              "Go to tabCtrl+1…9",
+              "Reopen closedCtrl+Shift+T",
+              "Toggle sidebarCtrl+B",
+              "Keyboard shortcutsCtrl+/",
+            ],
             ["Automations sidebar showing now", "Start automationCtrl+N"],
             ["Sessions sidebar", "New sessionCtrl+N"],
           ].map((group) =>
-            group.map((row) => row.replace("Ctrl+", process.platform === "darwin" ? "⌘" : "Ctrl+")),
+            group.map((row) =>
+              process.platform === "darwin"
+                ? row.replace(/Ctrl\+Shift\+(.)/u, "⇧⌘$1").replace("Ctrl+", "⌘")
+                : row,
+            ),
           ),
         );
         yield* press(window, "Escape");

@@ -45,6 +45,8 @@ export const firstFree = (titles: ReadonlyArray<string>) => {
 
 export const tabComponent = "tab";
 
+export const openTabCommand = "pico/ui/open-tab";
+
 export const tabOf = (panel: IDockviewPanel) => decodeTab(panel.params);
 
 // Panels sit 8 px apart, which is the gap between the Panels and the sidebar too.
@@ -54,6 +56,17 @@ const isPanel = (group: DockviewGroupPanel) => group.api.location.type === "grid
 
 // Its Panels alone: dockview counts the sidebar among its groups.
 const groupsOf = (space: Space) => space.api.groups.filter(isPanel);
+
+// What the Panel's close button does: a Space keeps at least one Panel.
+export const closePanel = (space: Space, group: DockviewGroupPanel) => {
+  const closes = groupsOf(space).length > 1;
+  if (closes) space.api.removeGroup(group);
+  return closes;
+};
+
+// The + button of a Panel, which opens its menu of tabs.
+export const addButtonOf = (group: DockviewGroupPanel) =>
+  group.element.querySelector<HTMLElement>(".pico-panel-add");
 
 // The Panels of space, most recently focused first, with what each tab shows and its identity.
 export const panelsOf = (space: Space) => {
@@ -149,6 +162,7 @@ export const makeSpace = ({
         add.append(icon("plus"));
         add.setAttribute("aria-label", "Open a tab");
         add.setAttribute("aria-haspopup", "menu");
+        add.dataset["command"] = openTabCommand;
         add.addEventListener("click", () => menu(space, group, add));
         return { element: add, init: () => {}, dispose: () => {} };
       },
@@ -156,9 +170,7 @@ export const makeSpace = ({
         const close = element("button", "pico-panel-close");
         close.append(icon("x"));
         close.setAttribute("aria-label", "Close Panel");
-        close.addEventListener("click", () => {
-          if (groupsOf(space).length > 1) space.api.removeGroup(group);
-        });
+        close.addEventListener("click", () => void closePanel(space, group));
         const shown = () => {
           close.hidden = groupsOf(space).length < 2;
         };

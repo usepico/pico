@@ -170,7 +170,7 @@ describe("a daemon whose plugins register tools", () => {
         yield* waitFor("the answer", () => provider.requests.length === 2);
         const names = toolNamesIn(provider.bodies[0]);
         expect(names).toContain("read");
-        expect(names).not.toContain("pico_files_read");
+        expect(names).not.toContain("pico_files_tools_read");
         expect(names).not.toContain("me_notes_note");
         expect(json(provider.bodies[1])).toContain("the answer is 42");
 

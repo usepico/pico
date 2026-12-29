@@ -223,7 +223,7 @@ describe("pico/conversation-ui's init handler", () => {
     });
   });
 
-  it("gives a run that ended Interrupted or Failed a run-end row, and keeps a notice, a kind it does not know, data its schemas reject and other plugins' rows as they were", () => {
+  it("gives a run that ended Interrupted or Failed a run-end row, and keeps a kind it does not know, data its schemas reject and other plugins' rows as they were", () => {
     const entries = [
       entry(1, 0, "run-end", { _tag: "Interrupted" }),
       entry(2, 0, "run-end", { _tag: "Failed", error: "the model is gone" }),
@@ -242,10 +242,31 @@ describe("pico/conversation-ui's init handler", () => {
     expect(foldRows([...seeds.slice(0, 4), theirs, ...seeds.slice(4)])).toStrictEqual([
       row("1", "pico/conversation-ui/run-end", [1], { end: "Interrupted" }),
       row("2", "pico/conversation-ui/run-end", [2], { end: "Failed", error: "the model is gone" }),
-      seeds[2],
+      row("3", "pico/conversation-ui/notice", [3], { from: "pico/jobs", text: "job done" }),
       seeds[3],
       theirs,
       seeds[4],
+    ]);
+  });
+
+  it("gives an input with a notice a notice row with the sending plugin and the text, as sent, between the rows around it and without the id or the time", () => {
+    const text = '\n"bun test" failed (acme/worker, job J)\n* 1 <b>\n\n  indented\n';
+    expect(
+      folded([
+        input(1, 0, "hi"),
+        entry(
+          2,
+          0,
+          "input",
+          { from: "acme/github-watch", text, notice: true },
+          "01KDVDNAZ9GMVY4WD7SY5WW002",
+        ),
+        input(3, 0, "bye"),
+      ]),
+    ).toStrictEqual([
+      row("1", "pico/conversation-ui/user", [1], { text: "hi" }),
+      row("2", "pico/conversation-ui/notice", [2], { from: "acme/github-watch", text }),
+      row("3", "pico/conversation-ui/user", [3], { text: "bye" }),
     ]);
   });
 

@@ -13,7 +13,8 @@ import { workedLabel } from "../duration.ts";
 import { textOf } from "../rows.ts";
 import { type IconName, icon } from "./icons.ts";
 import { modelSwitchView } from "./model-switch.ts";
-import { RowListView, textLine } from "./row-list.ts";
+import { Notice } from "./notice-row.ts";
+import { rowsOf, textLine } from "./row-list.ts";
 import { argumentOf } from "./tool-argument.ts";
 import styles from "./row-views.module.css";
 import { missingText, readsContent, StepsContent } from "./steps-content.ts";
@@ -240,7 +241,7 @@ const StepsView = Html.component({
             h.div
               .class(styles.steps)
               .children(
-                RowListView(h, { key: "steps", props: { rows: data.items } }),
+                rowsOf(h, "steps", data.items),
                 request?._tag === "Offline" &&
                   h.p
                     .class(styles.action)
@@ -303,5 +304,6 @@ export const rowViews = [
   RowView(rowTypes.thinking).toLayer(Thinking),
   RowView(rowTypes.toolCall).toLayer(ToolCallView),
   modelSwitchView,
+  RowView(rowTypes.notice).toLayer(Notice),
   RowView(rowTypes.runEnd).toLayer(RunEndView),
 ] as const;

@@ -61,7 +61,7 @@ const outsideOwnTypes = ({
 
 export const Rows = UiHook.define({
   description:
-    "The rows a conversation shows, oldest first. The value starts as one row of type pico/conversation-ui/entry for each transcript entry of the session, keyed by its seq, with the entry's kind, key, at and data as its data; pico/conversation-ui's own init handler turns inputs, model results, tool results and switches of the model into its user, assistant, steps, model-switch and run-end rows. The data of model results and tool results starts as pico/conversation-ui/outline sends it, so inside a steps row a thinking row has no text, a tool-call row no input, and its result only failed. Once the user opens that steps row, the hook runs again with its entries as pico/conversation-ui/details answers them: those fields are there, also when they are empty. A handler may keep, change or drop any row, and adds rows only of types under its own plugin name, such as acme/notes-ui/notes for acme/notes-ui; a handler that adds a row of another plugin's type, throws or returns rows the schema rejects is skipped. Each row shows by the RowView of its type, or as one line of text when no plugin provides one.",
+    "The rows a conversation shows, oldest first. The value starts as one row of type pico/conversation-ui/entry for each transcript entry of the session, keyed by its seq, with the entry's kind, key, at and data as its data; pico/conversation-ui's own init handler turns inputs, model results, tool results and switches of the model into its user, notice, assistant, steps, model-switch and run-end rows. A notice row has the sending plugin's name as from and the text. The data of model results and tool results starts as pico/conversation-ui/outline sends it, so inside a steps row a thinking row has no text, a tool-call row no input, and its result only failed. Once the user opens that steps row, the hook runs again with its entries as pico/conversation-ui/details answers them: those fields are there, also when they are empty. A handler may keep, change or drop any row, and adds rows only of types under its own plugin name, such as acme/notes-ui/notes for acme/notes-ui; a handler that adds a row of another plugin's type, throws or returns rows the schema rejects is skipped. Each row shows by the RowView of its type, or as one line of text when no plugin provides one.",
   value: Schema.Array(Row),
   onFailure: "skip",
   check: outsideOwnTypes,
@@ -113,6 +113,7 @@ export class NewWorkspace extends Feature.Service<NewWorkspace>()(
 export const rowTypes = {
   entry: "pico/conversation-ui/entry",
   user: "pico/conversation-ui/user",
+  notice: "pico/conversation-ui/notice",
   assistant: "pico/conversation-ui/assistant",
   steps: "pico/conversation-ui/steps",
   thinking: "pico/conversation-ui/thinking",
@@ -127,6 +128,7 @@ export const ConversationUi = UiPlugin.api("pico/conversation-ui", {
     NewWorkspace,
     RowList,
     RowView(rowTypes.user),
+    RowView(rowTypes.notice),
     RowView(rowTypes.assistant),
     RowView(rowTypes.steps),
     RowView(rowTypes.thinking),

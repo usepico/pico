@@ -12,7 +12,14 @@ id = "conversation-ui: a notice shows as the user's message"
 file = 'plugins/conversation-ui/src/rows.ts'
 find = 'entry.data.notice === true'
 replace = 'false'
-catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives a run that ended Interrupted or Failed a run-end row, and keeps a notice, a kind it does not know, data its schemas reject and other plugins' rows as they were" }
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives an input with a notice a notice row with the sending plugin and the text, as sent, between the rows around it and without the id or the time" }
+
+[[mutant]]
+id = 'conversation-ui: a notice row leaves out the sending plugin'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = 'Struct.pick(entry.data, ["from", "text"])'
+replace = 'Struct.pick(entry.data, ["text"])'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives an input with a notice a notice row with the sending plugin and the text, as sent, between the rows around it and without the id or the time" }
 
 [[mutant]]
 id = 'conversation-ui: a model result shows only its first text part'
@@ -108,7 +115,7 @@ id = 'conversation-ui: a run that ended Interrupted or Failed shows nothing'
 file = 'plugins/conversation-ui/src/rows.ts'
 find = 'if (entry.data._tag !== "Done")'
 replace = 'if (false)'
-catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives a run that ended Interrupted or Failed a run-end row, and keeps a notice, a kind it does not know, data its schemas reject and other plugins' rows as they were" }
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives a run that ended Interrupted or Failed a run-end row, and keeps a kind it does not know, data its schemas reject and other plugins' rows as they were" }
 
 [[mutant]]
 id = "conversation-ui: a row another plugin added goes"
@@ -116,7 +123,7 @@ file = 'plugins/conversation-ui/src/rows.ts'
 find = '''      shown(each, previousAt);
       continue;'''
 replace = '''      continue;'''
-catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives a run that ended Interrupted or Failed a run-end row, and keeps a notice, a kind it does not know, data its schemas reject and other plugins' rows as they were" }
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives a run that ended Interrupted or Failed a run-end row, and keeps a kind it does not know, data its schemas reject and other plugins' rows as they were" }
 
 [[mutant]]
 id = 'conversation-ui: a row nobody draws shows only its type'
@@ -198,7 +205,7 @@ catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'counts w
 [[mutant]]
 id = 'conversation-ui: the steps do not open'
 file = 'plugins/conversation-ui/src/ui/row-views.ts'
-find = 'RowListView(h, { key: "steps", props: { rows: data.items } })'
+find = 'rowsOf(h, "steps", data.items)'
 replace = 'null'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail with the whole tool result, and shows entries no plugin draws as one line" }
 
@@ -1618,3 +1625,81 @@ file = 'plugins/conversation-ui/src/ui.ts'
 find = '{ key: "Mod+L", command: focusMessage.id },'
 replace = '{ key: "Mod+L", command: focusMessage.id, sidebar: "pico/conversation-ui/row-list" },'
 catcher = { test = 'plugins/conversation-ui/src/focus-message.test.ts', title = "is named under its plugin and bound to Mod+L in every sidebar" }
+
+[[mutant]]
+id = 'conversation-ui: the lists of rows ignore the RowList a plugin replaced'
+file = 'plugins/conversation-ui/src/ui/row-list.ts'
+find = '  RowList.render(h, {'
+replace = '  RowListView(h, {'
+catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', harness = 'vitest-large', title = "draws a notice with the RowView a user plugin replaced it with, and the conversation and an opened steps row with its RowList, until that list throws, when pico's own list draws the conversation" }
+
+[[mutant]]
+id = 'conversation-ui: a list of rows that fails leaves nothing in its place'
+file = 'plugins/conversation-ui/src/ui/row-list.ts'
+find = 'fallback: () => RowListView(h, { key: `${key} fallback`, props: { rows } }),'
+replace = 'fallback: () => h.p("none"),'
+catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', harness = 'vitest-large', title = "draws a notice with the RowView a user plugin replaced it with, and the conversation and an opened steps row with its RowList, until that list throws, when pico's own list draws the conversation" }
+
+[[mutant]]
+id = 'conversation-ui: an opened steps row ignores the RowList a plugin replaced'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = 'rowsOf(h, "steps", data.items),'
+replace = 'h.ol.children(data.items.map((row) => RowView(row.type).render(h, { key: `${row.type} ${row.key}`, props: { row }, fallback: () => textLine(h, row) }))),'
+catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', harness = 'vitest-large', title = "draws a notice with the RowView a user plugin replaced it with, and the conversation and an opened steps row with its RowList, until that list throws, when pico's own list draws the conversation" }
+
+[[mutant]]
+id = 'conversation-ui: a notice of one line has a button'
+file = 'plugins/conversation-ui/src/ui/notice-row.ts'
+find = '''if (rest === undefined)'''
+replace = '''if (false)'''
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows a notice of one line, or of a first line and blank lines only, with no button, and a notice from another plugin like one from pico" }
+
+[[mutant]]
+id = 'conversation-ui: a notice starts at its first blank line'
+file = 'plugins/conversation-ui/src/ui/notice-row.ts'
+find = '''const start = lines.findIndex((line) => line.trim() !== "");'''
+replace = '''const start = 0;'''
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "starts at the first line that is not blank" }
+
+[[mutant]]
+id = 'conversation-ui: an opened notice loses its trailing newlines'
+file = 'plugins/conversation-ui/src/ui/notice-row.ts'
+find = '''rest: rest.trim() === "" ? undefined : rest'''
+replace = '''rest: rest.trim() === "" ? undefined : rest.trimEnd()'''
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the first line, opens and closes the rest exactly as sent, and tells a screen reader which" }
+
+[[mutant]]
+id = 'conversation-ui: a notice with only blank lines after its first opens an empty box'
+file = 'plugins/conversation-ui/src/ui/notice-row.ts'
+find = '''rest.trim() === ""'''
+replace = '''rest === ""'''
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows a notice of one line, or of a first line and blank lines only, with no button, and a notice from another plugin like one from pico" }
+
+[[mutant]]
+id = 'conversation-ui: a notice does not tell its state to a screen reader'
+file = 'plugins/conversation-ui/src/ui/notice-row.ts'
+find = '''model.open ? "true" : "false"'''
+replace = '''"false"'''
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the first line, opens and closes the rest exactly as sent, and tells a screen reader which" }
+
+[[mutant]]
+id = 'conversation-ui: an opened notice changes its text'
+file = 'plugins/conversation-ui/src/ui/notice-row.ts'
+find = '''h.pre.class(shared.block, styles.body).children(rest)'''
+replace = '''h.pre.class(shared.block, styles.body).children(rest.replace("\n\n", "\n"))'''
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the first line, opens and closes the rest exactly as sent, and tells a screen reader which" }
+
+[[mutant]]
+id = 'conversation-ui: no plugin draws a notice but a row of text'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = '''  RowView(rowTypes.notice).toLayer(Notice),
+'''
+replace = ''''''
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the first line, opens and closes the rest exactly as sent, and tells a screen reader which" }
+
+[[mutant]]
+id = 'conversation-ui: a first line of a notice that does not fit runs on without a cut'
+file = 'plugins/conversation-ui/src/ui/notice-row.module.css'
+find = 'text-overflow: ellipsis;'
+replace = 'text-overflow: clip;'
+catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', harness = 'vitest-large', title = "shows the notice of a job that failed as its first line, cut when it does not fit, and opens and closes the rest with the keyboard" }

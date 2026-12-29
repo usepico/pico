@@ -7,6 +7,7 @@ import { ActionName } from "@usepico/kernel-api";
 import { Composer } from "@usepico/composer-ui/api";
 import { ConversationUi, type Row, RowView } from "@usepico/conversation-ui/api";
 import { EntriesFailed, UiPlugin } from "@usepico/ui/client";
+import type { Element as DomElement } from "happy-dom";
 import {
   click,
   messageField,
@@ -494,4 +495,85 @@ describe("the conversation", () => {
         expect(messageField(element)).toBeNull();
       }).pipe(Effect.scoped),
   );
+
+  describe("a notice", () => {
+    const noticeFrom = (from: string, text: string, n: number) =>
+      entry(
+        s1,
+        "input",
+        { from, text, notice: true },
+        `01KDVDNAZ9GMVY4WD7SY5WN${String(n).padStart(3, "0")}`,
+        n,
+      );
+    const noticeRows = (element: DomElement) => [
+      ...element.querySelectorAll('li[data-type="pico/conversation-ui/notice"]'),
+    ];
+    const toggleOf = (row: DomElement) => row.querySelector("button");
+    const toggle = (button: DomElement | null) =>
+      (button as unknown as { click: () => void }).click();
+
+    it.effect(
+      "shows the first line, opens and closes the rest exactly as sent, and tells a screen reader which",
+      () =>
+        Effect.gen(function* () {
+          const daemon = yield* daemonDouble;
+          const text = "Trailing test\n* a\n\n# <tag>\n\n";
+          yield* daemon.commit([noticeFrom("pico/jobs", text, 1)]);
+          const { element } = yield* show(daemon, s1);
+          yield* settled(() => noticeRows(element).length === 1);
+          const [row] = noticeRows(element);
+          if (row === undefined) throw new Error("no notice row");
+          expect(toggleOf(row)?.textContent).toBe("Trailing test");
+          expect(toggleOf(row)?.getAttribute("aria-expanded")).toBe("false");
+          expect(row.querySelector("pre")).toBeNull();
+
+          toggle(toggleOf(row));
+          yield* settled(() => row.querySelector("pre") !== null);
+          expect(row.querySelector("pre")?.textContent).toBe("* a\n\n# <tag>\n\n");
+          expect(toggleOf(row)?.getAttribute("aria-expanded")).toBe("true");
+          expect(row.textContent).toContain("from pico/jobs");
+
+          toggle(toggleOf(row));
+          yield* settled(() => row.querySelector("pre") === null);
+          expect(toggleOf(row)?.getAttribute("aria-expanded")).toBe("false");
+        }).pipe(Effect.scoped),
+    );
+
+    it.effect(
+      "shows a notice of one line, or of a first line and blank lines only, with no button, and a notice from another plugin like one from pico",
+      () =>
+        Effect.gen(function* () {
+          const daemon = yield* daemonDouble;
+          yield* daemon.commit([
+            noticeFrom("acme/watch", "build 7 is green", 1),
+            noticeFrom("pico/jobs", "job failed\n  \n", 2),
+            noticeFrom("pico/jobs", "  \n\n", 3),
+          ]);
+          const { element } = yield* show(daemon, s1);
+          yield* settled(() => noticeRows(element).length === 3);
+          const rows = noticeRows(element);
+          expect(rows.map((row) => row.querySelectorAll("button").length)).toStrictEqual([0, 0, 0]);
+          expect(rows.map((row) => row.textContent)).toStrictEqual([
+            "build 7 is green from acme/watch",
+            "job failed from pico/jobs",
+            "Empty notice from pico/jobs",
+          ]);
+        }).pipe(Effect.scoped),
+    );
+
+    it.effect("starts at the first line that is not blank", () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        yield* daemon.commit([noticeFrom("acme/watch", "\n  tide ok\nnext", 1)]);
+        const { element } = yield* show(daemon, s1);
+        yield* settled(() => noticeRows(element).length === 1);
+        const [row] = noticeRows(element);
+        if (row === undefined) throw new Error("no notice row");
+        expect(toggleOf(row)?.textContent).toBe("  tide ok");
+        toggle(toggleOf(row));
+        yield* settled(() => row.querySelector("pre") !== null);
+        expect(row.querySelector("pre")?.textContent).toBe("next");
+      }).pipe(Effect.scoped),
+    );
+  });
 });

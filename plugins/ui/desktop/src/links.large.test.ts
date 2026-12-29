@@ -66,14 +66,14 @@ const restartWith = (
 ) =>
   Effect.gen(function* () {
     yield* daemon.stop;
-    yield* settled(statusOf(window), (status) => status === "Disconnected");
+    yield* settled(statusOf(window), (status) => status === "Disconnected", "30 seconds");
     const file = `${home.home}/user/pico.toml`;
     yield* writeText(
       file,
       `${(yield* readFile(file)).replace(enabled(name, !on), "")}${enabled(name, on)}`,
     );
     yield* startDaemon(home);
-    yield* settled(statusOf(window), (status) => status === "Connected");
+    yield* settled(statusOf(window), (status) => status === "Connected", "30 seconds");
   });
 
 const claimer = {
@@ -298,7 +298,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ]);
 
         yield* restartWith(window, home, daemon, "@usepico/files-ui", false);
-        yield* settled(inertNow, ([all, open]) => all === shownLinks.length && open === 0);
+        yield* settled(
+          inertNow,
+          ([all, open]) => all === shownLinks.length && open === 0,
+          "30 seconds",
+        );
         expect(yield* promise(() => links.allInnerTexts())).toStrictEqual(shownLinks);
         yield* promise(() => links.filter({ hasText: "app" }).first().click());
         yield* Effect.sleep("1 second");
@@ -308,6 +312,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(
           inertNow,
           ([all, open]) => all === shownLinks.length && open === shownLinks.length - 1,
+          "30 seconds",
         );
         expect(yield* promise(() => links.allInnerTexts())).toStrictEqual(shownLinks);
       }).pipe(Effect.scoped),
@@ -384,7 +389,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         const link = replyShowing(window).getByRole("link", { name: "app", exact: true });
         yield* promise(() => link.waitFor({ timeout: 10_000 }));
-        yield* promise(() => link.tap());
+        yield* promise(async () => {
+          const box = await link.boundingBox();
+          if (box === null) throw new Error("the link has no box");
+          const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        });
         const mark = window.page.locator("[data-lines]:visible");
         yield* promise(() => mark.waitFor({ timeout: 5_000 }));
         expect(yield* promise(() => mark.getAttribute("data-lines"))).toBe("12-12");

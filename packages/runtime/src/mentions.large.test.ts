@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { authFile, fakeAnthropic, said, serve } from "@usepico/pi/testing";
 import { seedSettings } from "@usepico/settings/testing";
 import { homeWith, built } from "../test/lifecycle-process.ts";
@@ -35,6 +36,8 @@ export default Plugin.define(Plugin.api("acme/tickets", {}), {
 });
 `,
 };
+
+const json = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
 const session = "01KDVDNA006WS0A7AS7VS1T4TR";
 
@@ -100,7 +103,7 @@ describe("a daemon with a user plugin that adds a mention type", () => {
         yield* waitFor("the second request", () => provider.requests.length === 2);
         expect(userTexts(provider.bodies[1])).toStrictEqual([wanted, "and now?"]);
         const read = yield* again.call("pico/transcript/read", { session });
-        expect(JSON.stringify(read)).toContain(JSON.stringify(text).slice(1, -1));
+        expect(json(read)).toContain(json(text).slice(1, -1));
       }).pipe(Effect.scoped),
     300_000,
   );

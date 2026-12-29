@@ -9,7 +9,7 @@ import * as Stream from "effect/Stream";
 import { Actions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { ModelsApi } from "@usepico/models/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { UsageApi } from "@usepico/usage/api";
+import { StatsApi } from "@usepico/stats/api";
 import { LoopApi } from "./api.ts";
 import { archivedRuns } from "./archived-runs.ts";
 import { awaitInput } from "./await-input.ts";
@@ -26,7 +26,7 @@ import { endOpenRun, newestArchiveSeq, openRunOf, sessionModel, stateOf } from "
 import { sentInput } from "./sent-input.ts";
 import { sessionGates } from "./session-gate.ts";
 import { sharedStates } from "./states.ts";
-import { usageOf } from "./usage.ts";
+import { inputsOf, requestsOf, runsOf, toolsOf } from "./stats.ts";
 
 export const loop = Plugin.define(LoopApi, {
   requires: [KernelApi, TranscriptApi, ModelsApi],
@@ -125,14 +125,22 @@ export const loop = Plugin.define(LoopApi, {
           Effect.ensuring(PubSub.publish(changed, session)),
         );
       yield* Hooks.on(
-        UsageApi.hooks.sources,
-        (all) => Effect.succeed([...all, LoopApi.actions.usage.name]),
-        {
-          stage: "extend",
-        },
+        StatsApi.hooks.sources,
+        (all) =>
+          Effect.succeed([
+            ...all,
+            { kind: "input", action: LoopApi.actions.inputs.name },
+            { kind: "run", action: LoopApi.actions.runs.name },
+            { kind: "request", action: LoopApi.actions.requests.name },
+            { kind: "tool", action: LoopApi.actions.tools.name },
+          ]),
+        { stage: "extend" },
       );
       return {
-        usage: { run: ({ after }) => usageOf(after) },
+        inputs: { run: ({ after }) => inputsOf(after) },
+        runs: { run: ({ after }) => runsOf(after) },
+        requests: { run: ({ after }) => requestsOf(after) },
+        tools: { run: ({ after }) => toolsOf(after) },
         states: { run: () => Deferred.await(states) },
         create: {
           run: ({ id, cwd, model }) =>

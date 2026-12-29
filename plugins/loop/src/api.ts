@@ -4,7 +4,7 @@ import { ImageRef } from "@usepico/images/api";
 import { Action, Hook, Plugin, PluginName } from "@usepico/kernel-api";
 import { Message, ModelRef, Reply, Tool, ToolCallId, ToolName } from "@usepico/models/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
-import { readUsage } from "@usepico/usage/api";
+import { readInputs, readRequests, readRuns, readTools } from "@usepico/stats/api";
 import { Answer, LoopEntry, ReplyImage, SessionModel } from "./entry.ts";
 import { InputId } from "./input-id.ts";
 
@@ -163,7 +163,10 @@ export const LoopApi = Plugin.api("pico/loop", {
       stream: true,
       output: Schema.Array(SessionState),
     }),
-    usage: readUsage,
+    inputs: readInputs,
+    runs: readRuns,
+    requests: readRequests,
+    tools: readTools,
     delete: Action.define({
       description:
         "Delete an archived session with all its entries, after the deleted hook lets each plugin delete what it keeps for the session. The delete goes on when its caller stops waiting, and a second delete of the session waits for it and answers the same. When a plugin's cleanup fails, the call fails naming the plugin and keeps the session; delete again to retry every cleanup, or turn that plugin off to delete without it. Answers NotArchived, deleting nothing, when the session is not archived.",

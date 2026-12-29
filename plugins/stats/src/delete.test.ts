@@ -25,7 +25,7 @@ import {
   tempDir,
   used,
   writeEntries,
-} from "../test/usage.ts";
+} from "../test/stats.ts";
 import { answer, fable } from "@usepico/models/testing";
 
 describe("deleting a session", () => {
@@ -106,7 +106,7 @@ describe("deleting a session", () => {
                 yield* Deferred.await(release);
                 yield* Effect.repeat(Effect.yieldNow, { times: 500 });
               }
-              if (value.call.action === "pico/completion/usage")
+              if (value.call.action === "pico/completion/requests")
                 yield* Deferred.succeed(release, undefined);
               return value;
             }),
@@ -157,7 +157,7 @@ describe("deleting a session", () => {
             return { failure, before, kept, deleted, rows: yield* report({ by: ["source"] }) };
           }),
         );
-        expect(seen.failure.message).toContain("pico/usage");
+        expect(seen.failure.message).toContain("pico/stats");
         expect(seen.kept.slice(0, seen.before.length)).toStrictEqual(seen.before);
         expect(seen.deleted).toStrictEqual({ _tag: "Deleted" });
         expect(seen.rows.rows.map(({ source: name, requests }) => [name, requests])).toStrictEqual([
@@ -167,12 +167,12 @@ describe("deleting a session", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("works with pico/usage off, and the other plugins stay on", () =>
+  it.effect("works with pico/stats off, and the other plugins stay on", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;
       const models = yield* scriptedModels;
       const deleted = yield* boot(
-        { dir, models, usage: false },
+        { dir, models, stats: false },
         Effect.gen(function* () {
           yield* create();
           yield* chatted(models, used(70, 7));

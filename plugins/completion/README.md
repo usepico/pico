@@ -8,5 +8,5 @@ Rules for other plugins:
 
 - A plugin that needs one reply from a model for a session calls `pico/completion/run`, not `pico/models/reply`, so the session records what the reply used. Only `pico/loop` sends requests of its own.
 - `runRefusingTools` of `@usepico/completion/api` is the call that answers every tool call of a reply as refused, with the caller's text, and asks once more.
-- `pico/completion/usage` is a source of `pico/usage`: it answers a record for each completion entry that holds usage.
+- `pico/completion/requests` is a source of `pico/stats`: it answers a record for each completion entry, a failed one with its error's tag and no usage.
 - A plugin that reads a session's entries leaves `completion` entries out of what it shows or sends to a model.

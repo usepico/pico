@@ -717,3 +717,24 @@ file = 'plugins/transcript/src/index.ts'
 find = 'head: { run: () => Effect.orDie(log.head) },'
 replace = 'head: { run: () => Effect.succeed(0 as never) },'
 catcher = { test = 'plugins/transcript/src/head.test.ts', title = "is 0 without entries, then the newest seq of any session, and does not go back when that session is deleted" }
+
+[[mutant]]
+id = "transcript: deleted-sessions lists the sessions that were not deleted"
+file = "plugins/transcript/src/sessions.ts"
+find = "FROM deleted_sessions ORDER BY id`"
+replace = "FROM deleted_sessions UNION ALL SELECT id, created_at FROM sessions ORDER BY id`"
+catcher = { test = "plugins/transcript/src/deleted-sessions.test.ts", title = "lists each deleted session once with the time its delete committed, and no session that was not deleted or never existed" }
+
+[[mutant]]
+id = "transcript: deleted-sessions answers no session"
+file = "plugins/transcript/src/index.ts"
+find = "\"deleted-sessions\": { run: () => Effect.orDie(stored.deleted) },"
+replace = "\"deleted-sessions\": { run: () => Effect.succeed([]) },"
+catcher = { test = "plugins/transcript/src/deleted-sessions.test.ts", title = "lists each deleted session once with the time its delete committed, and no session that was not deleted or never existed" }
+
+[[mutant]]
+id = "transcript: deleted-sessions answers the deletion time as text"
+file = "plugins/transcript/src/api.ts"
+find = "deletedAt: Schema.Int"
+replace = "deletedAt: Schema.String"
+catcher = { test = "plugins/transcript/src/deleted-sessions.test.ts", title = "lists each deleted session once with the time its delete committed, and no session that was not deleted or never existed" }

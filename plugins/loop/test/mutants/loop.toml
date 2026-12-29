@@ -2239,27 +2239,6 @@ replace = '''
 catcher = { test = 'plugins/loop/src/request/conversation.test.ts', title = 'keep the text of a call the run went on past when the run ends Done and a later input comes' }
 
 [[mutant]]
-id = "loop: a reply is recorded for another purpose"
-file = "plugins/loop/src/usage.ts"
-find = "purpose: \"chat\""
-replace = "purpose: \"model\""
-catcher = { test = "plugins/loop/src/usage.test.ts", title = "answers a record for each reply with usage, never one for a request that failed, however many failures come before it, and [] after the last" }
-
-[[mutant]]
-id = "loop: pico/loop is not a source of usage"
-file = "plugins/loop/src/index.ts"
-find = "[...all, LoopApi.actions.usage.name]"
-replace = "all"
-catcher = { test = "plugins/usage/src/report.test.ts", title = "reports by purpose every request made while pico/usage was off, with the exact counts, and the same again when asked again and after a restart" }
-
-[[mutant]]
-id = "loop: the usage read has another name"
-file = "plugins/loop/src/api.ts"
-find = "usage: readUsage,"
-replace = "usages: readUsage,"
-catcher = { test = "plugins/loop/src/usage.test.ts", title = "answers a record for each reply with usage, never one for a request that failed, however many failures come before it, and [] after the last" }
-
-[[mutant]]
 id = 'loop: a run that called wait-for-user asks the model again'
 file = 'plugins/loop/src/run/next-step.ts'
 find = 'run.waitsForUser ||'
@@ -2613,3 +2592,87 @@ file = 'plugins/loop/src/entry.ts'
 find = 'const StartedAt = Schema.optionalKey(Schema.Int);'
 replace = 'const StartedAt = Schema.Int;'
 catcher = { test = 'plugins/loop/src/run/started-at.test.ts', title = 'opens and runs, and sends the model the same whole request as one whose entries have it' }
+
+[[mutant]]
+id = "loop: a request that failed holds usage"
+file = "plugins/loop/src/stats.ts"
+find = "{ ...common, usage: null, error: result.error._tag }"
+replace = "{ ...common, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, error: result.error._tag }"
+catcher = { test = "plugins/loop/src/stats.test.ts", title = "answer one record per input, ended run, model result and tool result, with the entry's time, null where the entry has no start or action, and nothing for entries that are not those kinds" }
+
+[[mutant]]
+id = "loop: a request that failed holds no error"
+file = "plugins/loop/src/stats.ts"
+find = "usage: null, error: result.error._tag"
+replace = "usage: null, error: null"
+catcher = { test = "plugins/loop/src/stats.test.ts", title = "answer one record per input, ended run, model result and tool result, with the entry's time, null where the entry has no start or action, and nothing for entries that are not those kinds" }
+
+[[mutant]]
+id = "loop: a run's start is the first run-start of the session"
+file = "plugins/loop/src/stats.ts"
+find = "order: \"desc\","
+replace = "order: \"asc\","
+catcher = { test = "plugins/loop/src/stats.test.ts", title = "answer one record per input, ended run, model result and tool result, with the entry's time, null where the entry has no start or action, and nothing for entries that are not those kinds" }
+
+[[mutant]]
+id = "loop: a notice is recorded as a message"
+file = "plugins/loop/src/stats.ts"
+find = "notice: notice === true,"
+replace = "notice: false,"
+catcher = { test = "plugins/loop/src/stats.test.ts", title = "answer one record per input, ended run, model result and tool result, with the entry's time, null where the entry has no start or action, and nothing for entries that are not those kinds" }
+
+[[mutant]]
+id = "loop: a tool call that failed is recorded as run"
+file = "plugins/loop/src/stats.ts"
+find = "failed: result.failed,"
+replace = "failed: false,"
+catcher = { test = "plugins/loop/src/stats.test.ts", title = "answer one record per input, ended run, model result and tool result, with the entry's time, null where the entry has no start or action, and nothing for entries that are not those kinds" }
+
+[[mutant]]
+id = "loop: a tool call without an action is recorded with an empty one"
+file = "plugins/loop/src/stats.ts"
+find = "action: result.action ?? null,"
+replace = "action: result.action ?? \"\","
+catcher = { test = "plugins/loop/src/stats.test.ts", title = "answer one record per input, ended run, model result and tool result, with the entry's time, null where the entry has no start or action, and nothing for entries that are not those kinds" }
+
+[[mutant]]
+id = "loop: a request without a start is recorded as started at its end"
+file = "plugins/loop/src/stats.ts"
+find = "startedAt: result.startedAt ?? null,\n            at,\n            purpose"
+replace = "startedAt: result.startedAt ?? at,\n            at,\n            purpose"
+catcher = { test = "plugins/loop/src/stats.test.ts", title = "answer one record per input, ended run, model result and tool result, with the entry's time, null where the entry has no start or action, and nothing for entries that are not those kinds" }
+
+[[mutant]]
+id = "loop: pico/loop is not a source of inputs"
+file = "plugins/loop/src/index.ts"
+find = "            { kind: \"input\", action: LoopApi.actions.inputs.name },\n"
+replace = ""
+catcher = { test = "plugins/stats/src/records.test.ts", title = "holds one session, input, run, three request rows and one tool row for a run whose first request fails, whose second calls a tool and whose third replies, equal to the transcript's entries, and none of the text of the tool" }
+
+[[mutant]]
+id = "loop: pico/loop is not a source of runs"
+file = "plugins/loop/src/index.ts"
+find = "            { kind: \"run\", action: LoopApi.actions.runs.name },\n"
+replace = ""
+catcher = { test = "plugins/stats/src/records.test.ts", title = "holds one session, input, run, three request rows and one tool row for a run whose first request fails, whose second calls a tool and whose third replies, equal to the transcript's entries, and none of the text of the tool" }
+
+[[mutant]]
+id = "loop: pico/loop is not a source of requests"
+file = "plugins/loop/src/index.ts"
+find = "            { kind: \"request\", action: LoopApi.actions.requests.name },\n"
+replace = ""
+catcher = { test = "plugins/stats/src/records.test.ts", title = "holds one session, input, run, three request rows and one tool row for a run whose first request fails, whose second calls a tool and whose third replies, equal to the transcript's entries, and none of the text of the tool" }
+
+[[mutant]]
+id = "loop: pico/loop is not a source of tool calls"
+file = "plugins/loop/src/index.ts"
+find = "            { kind: \"tool\", action: LoopApi.actions.tools.name },\n"
+replace = ""
+catcher = { test = "plugins/stats/src/records.test.ts", title = "holds a row for each tool call, with null for what its entry lacks and none of its text" }
+
+[[mutant]]
+id = "loop: the read of tool calls answers another kind"
+file = "plugins/loop/src/api.ts"
+find = "tools: readTools,"
+replace = "tools: readRuns,"
+catcher = { test = "plugins/loop/src/stats.test.ts", title = "answer one record per input, ended run, model result and tool result, with the entry's time, null where the entry has no start or action, and nothing for entries that are not those kinds" }

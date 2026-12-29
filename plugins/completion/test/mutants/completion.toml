@@ -127,32 +127,11 @@ replace = 'error: Schema.Null,'
 catcher = { test = 'plugins/completion/src/run.test.ts', title = 'answers the same Error pico/models/reply answers and writes one completion entry with the purpose, the model and the error' }
 
 [[mutant]]
-id = "completion: the usage of a request is recorded for another purpose"
-file = "plugins/completion/src/index.ts"
-find = "return Option.isSome(counted) ? counted.value : undefined;"
-replace = "return Option.isSome(counted) ? { ...counted.value, purpose: \"completion\" } : undefined;"
-catcher = { test = "plugins/completion/src/usage.test.ts", title = "answers a record for each reply with its purpose, model and usage, none for a request that failed even after more failures than a page holds, and [] after the last" }
-
-[[mutant]]
-id = "completion: pico/completion is not a source of usage"
-file = "plugins/completion/src/index.ts"
-find = "[...all, CompletionApi.actions.usage.name]"
-replace = "all"
-catcher = { test = "plugins/usage/src/report.test.ts", title = "reports by purpose every request made while pico/usage was off, with the exact counts, and the same again when asked again and after a restart" }
-
-[[mutant]]
-id = "completion: the usage read has another name"
-file = "plugins/completion/src/api.ts"
-find = "usage: readUsage,"
-replace = "usages: readUsage,"
-catcher = { test = "plugins/completion/src/usage.test.ts", title = "answers a record for each reply with its purpose, model and usage, none for a request that failed even after more failures than a page holds, and [] after the last" }
-
-[[mutant]]
 id = "completion: the usage read does not wait for the writes already out"
 file = "plugins/completion/src/index.ts"
 find = "yield* Fiber.awaitAll([...writes]);"
 replace = ""
-catcher = { test = "plugins/usage/src/delete.test.ts", title = "counts an aside whose reply arrived and whose transcript write is still out when the delete begins" }
+catcher = { test = "plugins/stats/src/delete.test.ts", title = "counts an aside whose reply arrived and whose transcript write is still out when the delete begins" }
 
 [[mutant]]
 id = 'completion: the entry has no startedAt'
@@ -206,3 +185,31 @@ replace = '''
     startedAt: Schema.Int,
 '''
 catcher = { test = 'plugins/completion/src/run.test.ts', title = 'reads a completion entry written without startedAt, a reply or an error' }
+
+[[mutant]]
+id = "completion: a request is recorded for another purpose"
+file = "plugins/completion/src/index.ts"
+find = "purpose: entry.purpose,"
+replace = "purpose: \"completion\","
+catcher = { test = "plugins/completion/src/stats.test.ts", title = "answers a record for each request, replied or failed, with its purpose, model, usage or error tag and the session, and [] after the last" }
+
+[[mutant]]
+id = "completion: a request that failed holds no error"
+file = "plugins/completion/src/index.ts"
+find = "usage: null, error: entry.error._tag"
+replace = "usage: null, error: null"
+catcher = { test = "plugins/completion/src/stats.test.ts", title = "answers a record for each request, replied or failed, with its purpose, model, usage or error tag and the session, and [] after the last" }
+
+[[mutant]]
+id = "completion: a request that failed holds usage"
+file = "plugins/completion/src/index.ts"
+find = "{ ...common, usage: null, error: entry.error._tag }"
+replace = "{ ...common, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, error: entry.error._tag }"
+catcher = { test = "plugins/completion/src/stats.test.ts", title = "answers a record for each request, replied or failed, with its purpose, model, usage or error tag and the session, and [] after the last" }
+
+[[mutant]]
+id = "completion: pico/completion is not a source of requests"
+file = "plugins/completion/src/index.ts"
+find = "            { kind: \"request\", action: CompletionApi.actions.requests.name },\n"
+replace = ""
+catcher = { test = "plugins/stats/src/records.test.ts", title = "gives a home whose sessions existed before pico/stats ran all their records, and adds no row when read again or after a restart" }

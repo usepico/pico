@@ -1,9 +1,9 @@
 import { PluginName } from "@usepico/kernel-api";
 import { SessionId } from "@usepico/transcript/api";
-import type { Group, UsageApi } from "./api.ts";
+import type { Group, StatsApi } from "./api.ts";
 import { slotMs, type Sum } from "./store.ts";
 
-type Row = (typeof UsageApi.actions.report.output.Type)["rows"][number];
+type Row = (typeof StatsApi.actions.report.output.Type)["rows"][number];
 
 const order = [
   "day",

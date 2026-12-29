@@ -33,6 +33,11 @@ export const TranscriptApi = Plugin.api("pico/transcript", {
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Boolean,
     }),
+    "deleted-sessions": Action.define({
+      description:
+        "List the id and deletion time, in ms since the epoch, of every session that was deleted, ordered by id. A session is listed from the moment its delete commits, for ever. The ids are the ones was-deleted answers true for.",
+      output: Schema.Array(Schema.Struct({ id: SessionId, deletedAt: Schema.Int })),
+    }),
     session: Action.define({
       description:
         "Look up a session's id and working directory; null when no session has this id.",

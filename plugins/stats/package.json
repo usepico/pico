@@ -1,7 +1,7 @@
 {
-  "name": "@usepico/usage",
+  "name": "@usepico/stats",
   "private": true,
-  "description": "Counts what each model request used.",
+  "description": "Keeps records of what happened in pico.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
@@ -18,6 +18,9 @@
   "devDependencies": {
     "@usepico/aside": "workspace:*",
     "@usepico/completion": "workspace:*",
-    "@usepico/kernel": "workspace:*"
+    "@usepico/jobs": "workspace:*",
+    "@usepico/kernel": "workspace:*",
+    "@usepico/sessions": "workspace:*",
+    "@usepico/tools": "workspace:*"
   }
 }

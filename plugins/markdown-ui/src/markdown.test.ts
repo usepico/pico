@@ -91,7 +91,7 @@ const framesUi = UiPlugin.define(ImagesUi, {
 const notesUi = UiPlugin.define(UiPlugin.api("acme/notes-ui", {}), {
   hooks: [
     Links.on("final", (link) =>
-      link.target === null && !link.href.startsWith("tel:")
+      link.target === null && link.base !== null && !link.href.startsWith("tel:")
         ? {
             ...link,
             target: {
@@ -327,7 +327,7 @@ describe("Markdown", () => {
         Effect.gen(function* () {
           link.dispatchEvent(event);
           yield* settled(() => opened.length >= expected);
-          yield* Effect.yieldNow;
+          yield* settled(() => opened.length > expected);
           return opened.length;
         });
       return { link, opened, fire };

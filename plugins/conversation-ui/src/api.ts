@@ -75,7 +75,7 @@ export interface RowViewOf<T extends string> {
 
 const rowViewOf = <T extends string>(type: T) =>
   Feature.Service<RowViewOf<T>>()(`${type}/row-view`, {
-    props: Schema.Struct({ row: Row }),
+    props: Schema.Struct({ session: SessionId, row: Row }),
   });
 
 const rowViews = new Map<string, unknown>();
@@ -91,8 +91,63 @@ export const RowView = <const T extends string>(type: T): ReturnType<typeof rowV
 };
 
 export class RowList extends Feature.Service<RowList>()("pico/conversation-ui/row-list", {
-  props: Schema.Struct({ rows: Schema.Array(Row) }),
+  props: Schema.Struct({ session: SessionId, rows: Schema.Array(Row) }),
 }) {}
+
+export class RowFooter extends Feature.Service<RowFooter>()("pico/conversation-ui/row-footer", {
+  props: Schema.Struct({ session: SessionId, row: Row }),
+}) {}
+
+// A footer item's type is named like an action, <scope>/<plugin>/<name>, and belongs to that plugin.
+export const Footer = Schema.Struct({ type: ActionName });
+export type Footer = typeof Footer.Type;
+
+const outsideOwnItems = ({
+  plugin,
+  input,
+  output,
+}: UiHook.Ran<ReadonlyArray<Footer>>): string | undefined => {
+  const known = new Set(input.map(({ type }) => type));
+  const added = output.find(({ type }) => !known.has(type) && !type.startsWith(`${plugin}/`));
+  if (added !== undefined)
+    return `added an item of type ${added.type}, which is outside ${plugin}/`;
+  const repeated = output.find(({ type }, at) => output.findIndex((p) => p.type === type) !== at);
+  return repeated === undefined ? undefined : `lists the item type ${repeated.type} twice`;
+};
+
+export const Footers = UiHook.define({
+  description:
+    "The items of the footer under each assistant text, left to right. The value starts empty; pico/conversation-ui's own init handler puts its copy and time items in it. A handler may keep, reorder or drop any item, and adds items only of types under its own plugin name, such as acme/speech-ui/read-aloud for acme/speech-ui; a handler that adds an item of another plugin's type, lists a type twice, throws or returns items the schema rejects is skipped. The hook runs again when the UI plugins change, not once for each text. Each item shows by the FooterView of its type, which gets the session, seq, the seq of the reply's entry that all texts of one reply share, text, the Markdown source of that text, and at, when the reply was stored in milliseconds since the epoch. A FooterView that has nothing to show renders nothing and takes no room. A footer whose items all render nothing takes no room under its text.",
+  value: Schema.Array(Footer),
+  onFailure: "skip",
+  check: outsideOwnItems,
+});
+
+declare const FooterViewType: unique symbol;
+export interface FooterViewOf<T extends string> {
+  readonly [FooterViewType]: T;
+  readonly key: `feature/${T}/footer-view`;
+}
+
+const footerViewOf = <T extends string>(type: T) =>
+  Feature.Service<FooterViewOf<T>>()(`${type}/footer-view`, {
+    props: Schema.Struct({
+      session: SessionId,
+      seq: Seq,
+      text: Schema.String,
+      at: Schema.Finite,
+    }),
+  });
+
+const footerViews = new Map<string, unknown>();
+
+export const FooterView = <const T extends string>(type: T): ReturnType<typeof footerViewOf<T>> => {
+  const known = footerViews.get(type);
+  if (known !== undefined) return known as ReturnType<typeof footerViewOf<T>>;
+  const view = footerViewOf(type);
+  footerViews.set(type, view);
+  return view;
+};
 
 export class Conversation extends Feature.Service<Conversation>()(
   "pico/conversation-ui/conversation",
@@ -122,11 +177,19 @@ export const rowTypes = {
   runEnd: "pico/conversation-ui/run-end",
 } as const;
 
+export const footerTypes = {
+  copy: "pico/conversation-ui/copy",
+  time: "pico/conversation-ui/time",
+} as const;
+
 export const ConversationUi = UiPlugin.api("pico/conversation-ui", {
   features: [
     Conversation,
     NewWorkspace,
     RowList,
+    RowFooter,
+    FooterView(footerTypes.copy),
+    FooterView(footerTypes.time),
     RowView(rowTypes.user),
     RowView(rowTypes.notice),
     RowView(rowTypes.assistant),
@@ -136,5 +199,5 @@ export const ConversationUi = UiPlugin.api("pico/conversation-ui", {
     RowView(rowTypes.modelSwitch),
     RowView(rowTypes.runEnd),
   ],
-  hooks: { rows: Rows },
+  hooks: { rows: Rows, footer: Footers },
 });

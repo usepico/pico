@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
 import { ImageRef } from "@usepico/images/api";
 import { Image } from "@usepico/images-ui/api";
-import { Row } from "../api.ts";
+import { RowView, rowTypes } from "../api.ts";
 import { textLine } from "./row-list.ts";
 import styles from "./user-row.module.css";
 
@@ -20,7 +20,7 @@ const widthOf = ({ width, height }: ImageRef) => Math.min(width, (maxHeight * wi
 
 export const User = Html.component({
   name: "UserRow",
-  props: Schema.Struct({ row: Row }),
+  props: RowView(rowTypes.user).props,
   model: Schema.Struct({}),
   message: Schema.Never,
 }).make({

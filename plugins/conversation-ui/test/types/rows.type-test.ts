@@ -11,6 +11,7 @@ import {
   RowList,
   RowView,
 } from "@usepico/conversation-ui/api";
+import type { SessionId } from "@usepico/transcript/api";
 import { UiPlugin } from "@usepico/ui/client";
 import type { WorkspaceId } from "@usepico/workspaces/api";
 
@@ -30,7 +31,10 @@ export const withoutRowViews = UiPlugin.define(ConversationUi, {
 
 const Notes = RowView("acme/notes-ui/notes");
 const NotesUi = UiPlugin.api("acme/notes-ui", { features: [Notes] });
-declare const notesRow: Component.Mountable<{ readonly row: Row }, never>;
+declare const notesRow: Component.Mountable<
+  { readonly session: SessionId; readonly row: Row },
+  never
+>;
 const otherView = RowView("acme/notes-ui/other").toLayer(notesRow);
 
 export const wrongView = UiPlugin.define(NotesUi, {
@@ -50,8 +54,14 @@ const DigestView = Html.component({
   update: ($) => $.model,
   view: (h) =>
     h.div.children(
-      Notes.render(h, { props: { row: h.props.row }, fallback: () => h.p("…") }),
-      RowList.render(h, { props: { rows: [h.props.row] }, fallback: () => h.p("…") }),
+      Notes.render(h, {
+        props: { session: h.props.session, row: h.props.row },
+        fallback: () => h.p("…"),
+      }),
+      RowList.render(h, {
+        props: { session: h.props.session, rows: [h.props.row] },
+        fallback: () => h.p("…"),
+      }),
     ),
 });
 

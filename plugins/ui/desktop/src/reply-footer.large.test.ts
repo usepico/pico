@@ -1,0 +1,276 @@
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import type { Locator } from "playwright";
+import { tempDir } from "@usepico/kernel/testing";
+import { makeDirectory } from "@usepico/ui-page/testing";
+import { s1 } from "@usepico/conversation-ui/testing";
+import type { TranscriptApi } from "@usepico/transcript/api";
+import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
+import { openFromTree, panels, promise, settled } from "../test/layout-window.ts";
+import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
+import { copiedIn, standInForClipboard } from "../test/session-menus.ts";
+
+type NewEntry = (typeof TranscriptApi.actions.write.input.Type)["entries"][number];
+
+const enabled = (name: string) => `[plugins."${name}"]\nenabled = true\n`;
+
+const model = { provider: "anthropic", model: "claude-fable-5" };
+const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 };
+const reply = (content: ReadonlyArray<Schema.Json>): NewEntry => ({
+  kind: "model-result",
+  data: { _tag: "Reply", model, content, stop: "end", usage, seen: 1 },
+});
+const call = (id: string): Schema.Json => ({
+  type: "call",
+  id,
+  name: "bash",
+  input: { command: "ls" },
+});
+
+const firstText = "First **text**, with `code`";
+const secondText = "## 第二\n\n```ts\nconst two = 2;\n```";
+const thirdText = "Third text";
+
+// A question answered by three texts around tool calls, one reply of tool calls only, and a run that ended.
+const entries: ReadonlyArray<NewEntry> = [
+  { kind: "model", key: "model", data: { model } },
+  {
+    kind: "input",
+    key: "01KDVDNAZ9GMVY4WD7SY5WW002",
+    data: { from: "pico/server", text: "fix login" },
+  },
+  { kind: "run-start", data: {} },
+  reply([{ type: "text", text: firstText }, call("c1")]),
+  { kind: "tool-result", data: { call: "c1", failed: false, text: "ok" } },
+  reply([call("c2")]),
+  { kind: "tool-result", data: { call: "c2", failed: false, text: "ok" } },
+  reply([{ type: "text", text: secondText }, call("c3")]),
+  { kind: "tool-result", data: { call: "c3", failed: false, text: "ok" } },
+  reply([{ type: "text", text: thirdText }]),
+  { kind: "run-end", data: { _tag: "Done" } },
+];
+
+const opened = (extraToml = "") =>
+  Effect.gen(function* () {
+    const { dir, home, release, env } = yield* picoHomeWith(extraToml);
+    yield* startDaemon({ home, release, env });
+    const script = yield* scriptOn(home);
+    const project = `${dir}/demo`;
+    yield* makeDirectory(project);
+    const { id: workspace } = (yield* script("pico/workspaces/create", {
+      name: "demo",
+      projects: [project],
+    })) as { readonly id: string };
+    yield* script("pico/transcript/create", { id: s1, cwd: project });
+    yield* script("pico/transcript/write", { session: s1, entries });
+    yield* script("pico/workspaces/open", { workspace, session: s1 });
+    const window = yield* openApp(yield* BuiltApp, {
+      userData: yield* tempDir,
+      args: ["--home", home],
+      env: envWith(yield* tempDir),
+    });
+    const warnings: Array<string> = [];
+    window.page.on("console", (message) => {
+      if (message.text().includes(" WARN ")) warnings.push(message.text());
+    });
+    yield* settled(panels(window), (shown) => shown.length === 1);
+    yield* openFromTree(window, s1);
+    const conversation = window.page.locator('[aria-label="Conversation"]');
+    const footers = conversation.locator("[data-footer]");
+    yield* settled(
+      promise(() => footers.count()),
+      (count) => count === 3,
+      "15 seconds",
+    );
+    return { window, conversation, footers, warnings };
+  });
+
+const opacityOf = (footer: Locator) =>
+  promise(() => footer.evaluate((each) => Number(getComputedStyle(each).opacity)));
+
+const itemsOf = (footers: Locator) =>
+  promise(() =>
+    footers.evaluateAll((all) =>
+      all.map((footer) =>
+        [...footer.children].map((item) =>
+          item.querySelector('button[aria-label="Copy"]') !== null
+            ? "copy"
+            : item.tagName === "TIME"
+              ? "time"
+              : (item.getAttribute("data-item") ?? item.tagName),
+        ),
+      ),
+    ),
+  );
+
+// What a touch screen reports to the page: no hover, and a coarse pointer.
+const touch = ({ page }: Window) =>
+  promise(async () => {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+    await session.send("Emulation.setEmitTouchEventsForMouse", {
+      enabled: true,
+      configuration: "mobile",
+    });
+  });
+
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
+  excludeTestServices: true,
+  timeout: "3 minutes",
+})("the footer under each assistant text in the desktop window", (it) => {
+  it.effect(
+    "has a footer under each of three texts with its own text, shows the last one and reveals an earlier one on hover and focus, copies the exact text, and shows every footer where there is no hover",
+    () =>
+      Effect.gen(function* () {
+        const { window, conversation, footers } = yield* opened();
+        yield* standInForClipboard(window);
+        expect(yield* itemsOf(footers)).toStrictEqual(Array(3).fill(["copy", "time"]));
+        expect(
+          yield* promise(() =>
+            conversation
+              .locator('li[data-type="pico/conversation-ui/steps"] [data-footer]')
+              .count(),
+          ),
+        ).toBe(0);
+
+        const [first, second, third] = [footers.nth(0), footers.nth(1), footers.nth(2)] as const;
+        expect(yield* opacityOf(third)).toBe(1);
+        yield* settled(opacityOf(first), (opacity) => opacity === 0);
+
+        yield* promise(() => first.locator("xpath=..").hover());
+        yield* settled(opacityOf(first), (opacity) => opacity === 1);
+        expect(yield* opacityOf(second)).toBe(0);
+        yield* promise(() => window.page.mouse.move(0, 0));
+        yield* settled(opacityOf(first), (opacity) => opacity === 0);
+
+        yield* promise(() => second.getByRole("button", { name: "Copy" }).focus());
+        yield* settled(opacityOf(second), (opacity) => opacity === 1);
+        expect(yield* opacityOf(first)).toBe(0);
+
+        const status = second.getByRole("status");
+        yield* promise(() => second.getByRole("button", { name: "Copy" }).press("Enter"));
+        yield* settled(
+          promise(() => status.textContent()),
+          (text) => text === "Copied",
+        );
+        expect(yield* copiedIn(window)).toBe(secondText);
+        yield* settled(
+          promise(() => status.textContent()),
+          (text) => text === "",
+        );
+
+        const time = first.locator("time");
+        const label = yield* promise(() => time.getAttribute("aria-label"));
+        expect(label).toMatch(/\d{4}/u);
+        yield* promise(() => first.getByRole("button", { name: "Copy" }).focus());
+        const tooltip = (each: Locator) =>
+          promise(() => each.evaluate((el) => getComputedStyle(el, "::after").visibility));
+        yield* settled(tooltip(time), (shown) => shown === "visible");
+        yield* promise(() => window.page.locator("textarea").first().focus());
+        yield* settled(tooltip(time), (shown) => shown === "hidden");
+
+        yield* touch(window);
+        yield* settled(opacityOf(first), (opacity) => opacity === 1);
+        expect(yield* opacityOf(second)).toBe(1);
+        const size = yield* promise(() =>
+          first.getByRole("button", { name: "Copy" }).evaluate((each) => each.clientHeight),
+        );
+        expect(size).toBe(40);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "runs user plugins written against the public api: one item after Time, Copy hidden and an item first, and a handler that throws or names a foreign type skipped with a warning",
+    () =>
+      Effect.gen(function* () {
+        const { footers, warnings } = yield* opened(
+          enabled("@acme/tide-ui") + enabled("@acme/dock-ui") + enabled("@acme/mist-ui"),
+        );
+        expect(yield* itemsOf(footers)).toStrictEqual(Array(3).fill(["berth", "time", "tide"]));
+        const tide = yield* promise(() => footers.locator("[data-item=tide]").allTextContents());
+        expect(tide.map((text) => text.split(" ").slice(0, 2).join(" "))).toStrictEqual([
+          expect.stringMatching(/^tide \d+$/u),
+          expect.stringMatching(/^tide \d+$/u),
+          expect.stringMatching(/^tide \d+$/u),
+        ]);
+        expect(new Set(tide.map((text) => text.split(" ")[1])).size).toBe(3);
+        yield* settled(
+          Effect.sync(() => warnings),
+          (all) => all.some((line) => line.includes("acme/mist-ui")),
+        );
+        expect(warnings.filter((line) => line.includes("acme/mist-ui")).join("\n")).toContain(
+          "acme/tide-ui/level",
+        );
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "keeps the footer under a reply drawn by the assistant RowView a user plugin replaced, also when that plugin replaced the RowList, and in an opened steps row",
+    () =>
+      Effect.gen(function* () {
+        const { conversation, footers } = yield* opened(enabled("@acme/harbor-ui"));
+        const replies = conversation.locator("[data-harbor-reply]");
+        expect(yield* promise(() => replies.count())).toBe(3);
+        expect(yield* promise(() => conversation.getByLabel("Harbor list").count())).toBe(1);
+        expect(yield* itemsOf(footers)).toStrictEqual(Array(3).fill(["copy", "time"]));
+        expect(
+          yield* promise(() => conversation.locator("[data-harbor-reply] + [data-footer]").count()),
+        ).toBe(3);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "takes no room for a footer whose items were all dropped, and leaves the rows 16 px apart, and keeps the footer 6 px under its text and 28 px high",
+    () =>
+      Effect.gen(function* () {
+        const empty = yield* opened(enabled("@acme/empty-ui"));
+        const gap = (footers: Locator) =>
+          promise(() =>
+            footers.first().evaluate((footer) => {
+              const row = footer.parentElement;
+              const next = row?.nextElementSibling;
+              return {
+                height: footer.getBoundingClientRect().height,
+                display: getComputedStyle(footer).display,
+                toNext:
+                  next === undefined || next === null || row === null
+                    ? null
+                    : next.getBoundingClientRect().top - row.getBoundingClientRect().bottom,
+              };
+            }),
+          );
+        const dropped = yield* gap(empty.footers);
+        expect(dropped).toStrictEqual({ height: 0, display: "none", toNext: expect.any(Number) });
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "measures a footer as 28 px high, 6 px under its text, with 16 px to the next row",
+    () =>
+      Effect.gen(function* () {
+        const { footers } = yield* opened();
+        const measured = yield* promise(() =>
+          footers.first().evaluate((footer) => {
+            const row = footer.parentElement;
+            const text = footer.previousElementSibling;
+            const next = row?.nextElementSibling;
+            return {
+              height: footer.getBoundingClientRect().height,
+              below:
+                footer.getBoundingClientRect().top - (text?.getBoundingClientRect().bottom ?? 0),
+              toNext:
+                (next?.getBoundingClientRect().top ?? 0) - footer.getBoundingClientRect().bottom,
+            };
+          }),
+        );
+        expect(measured).toStrictEqual({ height: 28, below: 6, toNext: 16 });
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+});

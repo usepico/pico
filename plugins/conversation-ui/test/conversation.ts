@@ -403,7 +403,9 @@ const textsOf = (element: DomElement): string =>
     .flatMap((node) => {
       if (node.nodeType === 3) return [node.textContent ?? ""];
       const child = node as DomElement;
-      return child.tagName.toLowerCase() === "svg" ? [] : [textsOf(child)];
+      return child.tagName.toLowerCase() === "svg" || child.hasAttribute("data-footer")
+        ? []
+        : [textsOf(child)];
     })
     .filter((text) => text !== "")
     .join(" ");

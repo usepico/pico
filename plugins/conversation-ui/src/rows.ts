@@ -79,7 +79,8 @@ const row = (type: string, key: string, seqs: ReadonlyArray<Seq>, data: Schema.J
 // pico/conversation-ui's init handler of the rows hook: it turns the seed rows of pico/loop's
 // entries into its own rows and keeps every other row in place. An input is a user row, or a notice
 // row when it carries a notice from a plugin; each text part of a model result is an
-// assistant row, and its thinking and tool call parts, with each tool call's result, join the
+// assistant row with the time of the result and whether it is the last text of a run that has
+// ended, and its thinking and tool call parts, with each tool call's result, join the
 // steps row of the work since the last row it did not fold. A switch of the model gets a
 // model-switch row; the model entry pico/loop/create writes is no switch, and only it has a key. A
 // run that ended Interrupted or Failed gets a run-end row, and so does the newest run that ended
@@ -94,6 +95,7 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
   let previousAt: number | undefined;
   let turn = noTurn;
   let waitingRow: Row | undefined;
+  let lastText: { readonly row: Row; readonly data: Record<string, Schema.Json> } | undefined;
   const waiting = new Map<string, Array<Call>>();
   const close = (at: number | undefined) => {
     if (open !== undefined && at !== undefined) open.closedAt = at;
@@ -147,9 +149,12 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
         const pictures = entry.data.images === undefined ? {} : { images: entry.data.images };
         entry.data.content.forEach((part, index) => {
           const key = `${each.key}:${index}`;
-          if (part.type === "text")
-            shown(row(rowTypes.assistant, key, each.seqs, { text: part.text, ...pictures }), at);
-          else if (part.type === "thinking")
+          if (part.type === "text") {
+            const data = { text: part.text, ...pictures, at };
+            const text = row(rowTypes.assistant, key, each.seqs, { ...data, last: false });
+            lastText = { row: text, data };
+            shown(text, at);
+          } else if (part.type === "thinking")
             step(at, seq, row(rowTypes.thinking, key, each.seqs, Struct.omit(part, ["type"])));
           else {
             const call = step(
@@ -181,6 +186,14 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
       }
     } else if (entry.kind === "run-end") {
       close(at);
+      if (lastText !== undefined) {
+        const { row: text, data } = lastText;
+        out[out.indexOf(text)] = row(rowTypes.assistant, text.key, text.seqs, {
+          ...data,
+          last: true,
+        });
+        lastText = undefined;
+      }
       if (entry.data._tag === "WaitingForUser") {
         if (turn.waiting === seq) {
           if (waitingRow !== undefined) out.splice(out.indexOf(waitingRow), 1);

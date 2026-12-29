@@ -2,7 +2,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
-import { Row } from "../../api.ts";
+import { RowView, rowTypes } from "../../api.ts";
 import { icon } from "../icons.ts";
 import { textLine } from "../row-list.ts";
 import shared from "../row-views.module.css";
@@ -24,7 +24,7 @@ const split = (text: string) => {
 
 export const Notice = Html.component({
   name: "NoticeRow",
-  props: Schema.Struct({ row: Row }),
+  props: RowView(rowTypes.notice).props,
   model: Schema.Struct({ open: Schema.Boolean }),
   message: ToggleMessage,
 }).make({

@@ -133,7 +133,9 @@ describe("the conversation", () => {
         expect(steps()).toStrictEqual(["Thinking", "bash"]);
 
         clickText(element, "bash");
-        yield* settled(() => element.querySelector('[aria-label="Result"]') !== null);
+        yield* settled(
+          () => element.querySelector('[aria-label="Input"]')?.textContent !== "Not loaded",
+        );
         expect(element.querySelector('[aria-label="Input"]')?.textContent).toBe(
           '{\n  "command": "ls"\n}',
         );

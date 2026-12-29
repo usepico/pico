@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
 import * as Client from "@usepico/ui/client";
 
-it("gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Tabs, isBlank, isMod, isSending, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under", () => {
+it("gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under", () => {
   expect(Object.keys(Client).toSorted()).toStrictEqual([
     "Daemon",
     "Draft",
@@ -16,6 +16,7 @@ it("gives a plugin's front-end code Daemon, Drafts with what they hold, Entries 
     "FirstOpen",
     "FolderDialog",
     "Layout",
+    "Links",
     "Tabs",
     "Theme",
     "UiHook",

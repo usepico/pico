@@ -208,6 +208,7 @@ export const daemonDouble = Effect.gen(function* () {
     });
   const unread = yield* SubscriptionRef.make<ReadonlyArray<UnreadRow> | DaemonFailed>([]);
   const sessions = yield* SubscriptionRef.make(0);
+  let listed: ReadonlyArray<{ readonly id: SessionId; readonly cwd: string }> = [];
   const reading = yield* Latch.make(true);
   const firstList = yield* Latch.make(true);
   const reads: Array<UnreadInput> = [];
@@ -243,7 +244,7 @@ export const daemonDouble = Effect.gen(function* () {
           : action.name === "pico/transcript/sessions"
             ? Stream.unwrap(
                 firstList.whenOpen(
-                  Effect.succeed(SubscriptionRef.changes(sessions).pipe(Stream.map(() => []))),
+                  Effect.succeed(SubscriptionRef.changes(sessions).pipe(Stream.map(() => listed))),
                 ),
               )
             : Stream.die(`the double answers no ${action.name}`);
@@ -262,6 +263,12 @@ export const daemonDouble = Effect.gen(function* () {
     reading,
     // pico/transcript/sessions sends its first list once the latch is open.
     firstList,
+    // pico/transcript/sessions lists these sessions from now on, and sends the list now.
+    list: (now: typeof listed) =>
+      Effect.andThen(
+        Effect.sync(() => void (listed = now)),
+        SubscriptionRef.update(sessions, (n) => n + 1),
+      ),
     // A new connection: pico/transcript/sessions lists anew, as it does at each connection.
     connect: SubscriptionRef.update(sessions, (n) => n + 1),
     // What pico/unread/read fails with, or null while it answers.

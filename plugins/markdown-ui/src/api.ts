@@ -135,6 +135,7 @@ export class Markdown extends Feature.Service<Markdown>()("pico/markdown-ui/mark
   props: Schema.Struct({
     text: Schema.String,
     images: Schema.optionalKey(Schema.Array(MarkdownImage)),
+    base: Schema.optionalKey(Schema.String),
   }),
 }) {}
 

@@ -195,10 +195,12 @@ catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'v
 [[mutant]]
 id = 'markdown-ui: a web link shows the default cursor'
 file = 'plugins/markdown-ui/src/ui/markdown.module.css'
-find = '''.web {
+find = '''.web,
+.opens {
   cursor: pointer;
 }'''
-replace = '''.web {
+replace = '''.web,
+.opens {
 }'''
 catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "opens a web or mail link once in the system's app on a click, a middle click and a click with the command key, without leaving the page or opening a window; shows any other link's target and opens nothing for it; lets the page's window.open reach only a web URL; and draws links in --primary, light and dark" }
 
@@ -256,24 +258,24 @@ replace = '(text) => text'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'parses a text again when it comes with other images' }
 
 [[mutant]]
-id = 'markdown-ui: an image shows nothing while images-ui is off'
+id = 'markdown-ui: an image shows no text in its link while images-ui is off'
 file = 'plugins/markdown-ui/src/ui/blocks.ts'
-find = 'fallback: () => (inLink ? h.span : linkTo(h, each.href)).children(each.alt),'
-replace = 'fallback: () => null,'
+find = 'children: [{ kind: "text", text: each.alt }]'
+replace = 'children: []'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'shows an image with a reference as the link it was, and one inside a link as its alt text, while no plugin provides Image' }
 
 [[mutant]]
 id = 'markdown-ui: an image in a link is a link in a link while images-ui is off'
 file = 'plugins/markdown-ui/src/ui/blocks.ts'
-find = '(inLink ? h.span : linkTo(h, each.href))'
-replace = 'linkTo(h, each.href)'
+find = 'if (inLink) return h.span.children(each.alt);'
+replace = 'if (false) return h.span.children(each.alt);'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'shows an image with a reference as the link it was, and one inside a link as its alt text, while no plugin provides Image' }
 
 [[mutant]]
 id = 'markdown-ui: images in two inline elements share a key'
 file = 'plugins/markdown-ui/src/ui/blocks.ts'
-find = 'const at = { key: `${key} ${index}`, inLink };'
-replace = 'const at = { key: `image ${index}`, inLink };'
+find = 'const at = { key: `${key} ${index}`, inLink, base };'
+replace = 'const at = { key: `image ${index}`, inLink, base };'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'draws one image in each of several places of a block, however deep' }
 
 [[mutant]]
@@ -330,3 +332,68 @@ find = '''  position: relative;
   min-height: 1lh;'''
 replace = '''  position: relative;'''
 catcher = { test = 'plugins/ui/desktop/src/look-details.large.test.ts', harness = 'vitest-large', title = "gives a bullet item that has no text yet the height of one line" }
+
+[[mutant]]
+id = 'markdown-ui links: a click with Mod opens in the place of a tab'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'isMod({ ctrl, meta }) ? ("beside" as const) : ctrl ? undefined : ("reuse" as const)'
+replace = '"reuse" as const'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click in place, a click or Enter with Control beside, on a platform where Control is Mod" }
+
+[[mutant]]
+id = 'markdown-ui links: a Control+click on a Mac opens'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'isMod({ ctrl, meta }) ? ("beside" as const) : ctrl ? undefined : ("reuse" as const)'
+replace = 'isMod({ ctrl, meta }) ? ("beside" as const) : ("reuse" as const)'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click with Command beside on a Mac, and opens nothing for Control+click or a key other than Enter" }
+
+[[mutant]]
+id = 'markdown-ui links: any key opens a claimed link'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'press.key === "Enter" && !press.composing'
+replace = '!press.composing'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click with Command beside on a Mac, and opens nothing for Control+click or a key other than Enter" }
+
+[[mutant]]
+id = 'markdown-ui links: a right or middle click opens'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'click.button === 0 ? placeOf(click) : undefined'
+replace = 'placeOf(click)'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click with Command beside on a Mac, and opens nothing for Control+click or a key other than Enter" }
+
+[[mutant]]
+id = 'markdown-ui links: the blocks do not know the base'
+file = 'plugins/markdown-ui/src/ui/link-base.ts'
+find = 'value: ({ props }) => ({ base: props.base }),'
+replace = 'value: () => ({ base: null }),'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "gives a handler the href and the base the text has" }
+
+[[mutant]]
+id = 'markdown-ui links: a table cell does not know the base'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = '{ key: `image ${row} ${column}`, inLink: false, base }'
+replace = '{ key: `image ${row} ${column}`, inLink: false, base: null }'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "gives the base to links in a list item, a table cell, a blockquote and the fallback link of an image" }
+
+[[mutant]]
+id = 'markdown-ui links: a web link runs the hook'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = '''return webHref(each.href) === undefined
+          ? PathLink('''
+replace = '''return true
+          ? PathLink('''
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "makes a link a handler claims clickable and keyboard operable, and leaves an unclaimed one inert" }
+
+[[mutant]]
+id = 'markdown-ui links: Markdown takes no base'
+file = 'plugins/markdown-ui/src/api.ts'
+find = 'base: Schema.optionalKey(Schema.String),'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/links.test.ts', title = "gives the links of a reply the working directory of its session as their base once pico lists the session, without holding the rows back until then" }
+
+[[mutant]]
+id = 'markdown-ui links: the base is not given to the blocks'
+file = 'plugins/markdown-ui/src/ui/markdown.ts'
+find = 'props: { base: h.props.base ?? null },'
+replace = 'props: { base: null },'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "gives a handler the href and the base the text has" }

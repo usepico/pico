@@ -401,13 +401,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         yield* appearance(window, "light");
         yield* openS1(window);
-        const inert = [
-          "./docs/x.md",
-          "src/app.ts:12",
-          "file:///etc/hosts",
-          "javascript:alert(1)",
-          "data:text/html,hi",
-        ];
+        const inert = ["file:///etc/hosts", "javascript:alert(1)", "data:text/html,hi"];
         yield* send(
           [
             "Links: [docs](https://example.com/a?b=1) [mail](mailto:a@example.com)",
@@ -415,7 +409,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ].join(" "),
         );
         const reply = replyShowing(window, "Links:");
-        yield* shown(window, "Links:", "a >> nth=6");
+        yield* shown(window, "Links:", "a >> nth=4");
         const url = window.page.url();
         const stillHere = Effect.gen(function* () {
           expect(window.page.url()).toBe(url);

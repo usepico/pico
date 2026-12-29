@@ -2,11 +2,12 @@
 
 Shows a person a file or a folder in a page, and follows the path as it changes on disk, in views that other plugins offer.
 
-Owns: the Feature `pico/files-ui/file-page`, which any plugin opens with `Layout.open(FilePage, { path, line? })`; the Feature `FileView(type)`, one view of a file, with props `{ file, line? }`; the hook `pico/files-ui/viewers`; the helpers `FilesUi.offer` and `FileViewer`; the actions `watch`, `list` and `read`; the views `pico/files-ui/directory`, `pico/files-ui/text` and `pico/files-ui/image`.
+Owns: the Feature `pico/files-ui/file-page`, which any plugin opens with `Layout.open(FilePage, { path, line? })`; the Feature `FileView(type)`, one view of a file, with props `{ file, line? }`; the hook `pico/files-ui/viewers`; the helpers `FilesUi.offer` and `FileViewer`; the claim of path links through `pico/ui/links`, which opens a path in a FilePage at its line; the actions `watch`, `list` and `read`; the views `pico/files-ui/directory`, `pico/files-ui/text` and `pico/files-ui/image`.
 
 Rules for other plugins:
 
 - A plugin that offers a view or opens a page requires `FilesUiApi`, so that turning pico/files-ui off turns it off too.
+- A link whose href is a path, with an optional `:12`, `:62-72` or `:12:5` line suffix (the column is ignored), is claimed in the `final` stage of `pico/ui/links`, so a plugin that claims a form of its own in an earlier stage wins. A relative path needs the base the link is shown with, and `~/` and absolute paths do not; a link with another scheme, `tel:`, `sms:`, a bare `#part` or a leading `//` is not claimed. A name with a number, such as `Makefile:12` or `acme:42`, stays a path, so `acme:42` that no plugin claims opens a page that says the file is missing.
 - A view reads a file only through `FileViewer.text` or `FileViewer.directory`, or through `read`, `watch` and `list` of this plugin. The page hands it a new `file` whenever the file changes, so a view that keys its reads on the file's path and version follows the disk.
 - A path is absolute or starts with `~/`, which the daemon expands. The page shows it as given and follows symbolic links.
 - The page owns the path bar and the switcher; the area below belongs to the view, which keeps its own sorting and toggles.

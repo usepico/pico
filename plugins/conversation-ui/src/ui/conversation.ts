@@ -11,7 +11,7 @@ import * as Html from "effect/ui/html/Html";
 import { Composer } from "@usepico/composer-ui/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
 import { Mark } from "@usepico/unread/api";
-import { Drafts, EntriesFailed, Layout } from "@usepico/ui/client";
+import { Daemon, Drafts, EntriesFailed, Layout } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import { Conversation, ConversationUi, NewWorkspace, Row } from "../api.ts";
 import { seedRows } from "../rows.ts";
@@ -21,7 +21,7 @@ import { HeldEntries } from "./held-entries.ts";
 import { Ask, answerOf, askOf, decided, endedAs } from "./new-page/ask.ts";
 import { Choose, NewHeading, WorkspaceChoice } from "./new-page/new-page.ts";
 import { Page, PageOf } from "./page.ts";
-import { Workspaces } from "./workspaces.ts";
+import { Workspaces, withCwd } from "./workspaces.ts";
 import { KeepInPlace, SlideOnSend } from "./motion.ts";
 import { Listed, Newest, Read, WatchSight } from "../seen/ui.ts";
 import { rowsOf } from "./row-list.ts";
@@ -33,13 +33,16 @@ class Rows extends Query.StreamService<Rows>()("pico/conversation-ui/Rows", {
 }) {}
 
 // The session's entries as seed rows, run through the rows hook each time entries arrive, each time
-// the content of a steps row does, and each time the UI plugins change.
+// the content of a steps row does, and each time the UI plugins change. Once the hook has run, each
+// assistant row gets the session's working directory as the base of its links, null until pico lists the
+// session, which a draft's session first is once its first message is sent.
 export const rows = Rows.toLayer(
   Effect.gen(function* () {
     const held = yield* HeldEntries;
+    const daemon = yield* Daemon;
     const runRows = yield* ConversationUi.hooks.rows.runner;
     return ({ session }: { readonly session: SessionId }) =>
-      runRows(Stream.map(held.of(session), seedRows));
+      withCwd(daemon, session, runRows(Stream.map(held.of(session), seedRows)));
   }),
 );
 

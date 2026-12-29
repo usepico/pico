@@ -76,6 +76,19 @@ describe("addUsage", () => {
       ),
     ).toStrictEqual({ input: 11, output: 22, cacheRead: 33, cacheWrite: 44 });
   });
+
+  const counts = { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 };
+
+  it.each([
+    ["both sides have one", { ...counts, cost: 0.25 }, { ...counts, cost: 0.5 }, 0.75],
+    ["only the first has one", { ...counts, cost: 0.25 }, counts, undefined],
+    ["only the second has one", counts, { ...counts, cost: 0.5 }, undefined],
+    ["neither has one", counts, counts, undefined],
+  ] as const)("gives the sum a cost only when both sides have one: %s", (_name, a, b, cost) => {
+    const sum = addUsage(a, b);
+    expect(sum.cost).toBe(cost);
+    expect("cost" in sum).toBe(cost !== undefined);
+  });
 });
 
 describe("Usage", () => {
@@ -87,6 +100,18 @@ describe("Usage", () => {
     expect(description).toMatch(/the three add up to the tokens the request sent/u);
     expect(description).toMatch(/output is the whole output, thinking included/u);
     expect(description).toMatch(/A count the provider did not report is 0/u);
+  });
+
+  it("says in its JSON Schema what cost measures, and when it is absent", () => {
+    const { description } = Schema.toJsonSchemaDocument(Usage).schema;
+    expect(description).toMatch(/cost is the estimated price of the request in US dollars/u);
+    expect(description).toMatch(
+      /priced from list prices when the request was made, or the charge the provider reported with the reply/u,
+    );
+    expect(description).toMatch(/an estimate, not a bill/u);
+    expect(description).toMatch(/absent when the price is unknown/u);
+    expect(description).toMatch(/replies stored before pico recorded it/u);
+    expect(description).toMatch(/Tokens of a kind the list has no price for add nothing/u);
   });
 });
 

@@ -6,7 +6,6 @@ asset="pico-$version-darwin-arm64.tar.gz"
 tmp=
 home=
 stopped=
-saved=
 finished=
 
 fail() {
@@ -18,11 +17,9 @@ finish() {
   code=$?
   trap : HUP INT TERM
   if [ -z "$finished" ]; then
-    if [ -n "$saved" ]; then
-      for name in pico pico-launcher; do
-        if [ -f "$tmp/old/$name" ]; then mv -f "$tmp/old/$name" "$home/bin/$name"; fi
-      done
-    fi
+    for name in pico pico-launcher; do
+      if [ -f "$tmp/old/$name" ]; then mv -f "$tmp/old/$name" "$home/bin/$name"; fi
+    done
     if [ -n "$stopped" ]; then
       echo "starting pico again" >&2
       "$home/bin/pico" --home "$home" start >&2 || echo "error: could not start it; run: pico --home $home start" >&2
@@ -67,12 +64,6 @@ main() {
   esac
   base=${PICO_RELEASE_URL:-https://github.com/$repo/releases/download/$version}
 
-  if [ "$(running_version)" = "$version" ]; then
-    echo "pico $version is already running in $home"
-    report
-    return
-  fi
-
   trap finish EXIT
   trap 'exit 129' HUP
   trap 'exit 130' INT
@@ -88,15 +79,15 @@ main() {
   fi
   tar -xzf "$tmp/$asset" -C "$tmp" || fail "could not unpack $asset"
 
-  if [ -n "$(running_version)" ]; then
+  running=$(running_version)
+  if [ -n "$running" ] && [ "$running" != "$version" ]; then
     echo "stopping pico"
     stopped=1
     "$home/bin/pico" --home "$home" stop || fail "could not stop pico"
   fi
   mkdir -p "$home/bin" "$tmp/old" || fail "could not create $home/bin"
-  saved=1
   for name in pico pico-launcher; do
-    if [ -f "$home/bin/$name" ]; then mv -f "$home/bin/$name" "$tmp/old/$name" || fail "could not move $home/bin/$name aside"; fi
+    if [ -f "$home/bin/$name" ]; then cp -p "$home/bin/$name" "$tmp/old/$name" || fail "could not copy $home/bin/$name"; fi
   done
   for name in pico pico-launcher; do
     mv -f "$tmp/bin/$name" "$home/bin/$name" || fail "could not install $home/bin/$name"

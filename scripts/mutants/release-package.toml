@@ -155,14 +155,14 @@ catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > star
 [[mutant]]
 id = "install: the old binaries are not put back"
 file = 'scripts/release/install.sh'
-find = '        if [ -f "$tmp/old/$name" ]; then mv -f "$tmp/old/$name" "$home/bin/$name"; fi'
-replace = '        true'
+find = '      if [ -f "$tmp/old/$name" ]; then mv -f "$tmp/old/$name" "$home/bin/$name"; fi'
+replace = '      true'
 catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > puts the old binaries back and starts pico again when the new pico cannot run" }
 
 [[mutant]]
 id = "install: the old binaries are not set aside"
 file = 'scripts/release/install.sh'
-find = '    if [ -f "$home/bin/$name" ]; then mv -f "$home/bin/$name" "$tmp/old/$name" || fail "could not move $home/bin/$name aside"; fi'
+find = '    if [ -f "$home/bin/$name" ]; then cp -p "$home/bin/$name" "$tmp/old/$name" || fail "could not copy $home/bin/$name"; fi'
 replace = '    true'
 catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > puts the old binaries back and starts pico again when the new pico cannot run" }
 
@@ -198,11 +198,25 @@ replace = ''
 catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > replaces a running version, leaving the daemon running the new one" }
 
 [[mutant]]
-id = "install: the version that already runs is installed again"
+id = "install: a run exits early when the version already runs"
 file = 'scripts/release/install.sh'
-find = '  if [ "$(running_version)" = "$version" ]; then'
-replace = '  if false; then'
-catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > says so and leaves the daemon alone when the running version is already the one it installs" }
+find = '  trap finish EXIT'
+replace = '  if [ "$(running_version)" = "$version" ]; then return; fi; trap finish EXIT'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > ends with the new binaries when it is run again after an interrupted upgrade" }
+
+[[mutant]]
+id = "install: the running version is stopped and started again"
+file = 'scripts/release/install.sh'
+find = '[ -n "$running" ] && [ "$running" != "$version" ]'
+replace = '[ -n "$running" ]'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > leaves a daemon that already runs the version running when it is run again" }
+
+[[mutant]]
+id = "install: a repeat does not wait through pico start"
+file = 'scripts/release/install.sh'
+find = '  "$home/bin/pico" --home "$home" start || fail "pico did not start"'
+replace = '  [ -n "$(running_version)" ] || "$home/bin/pico" --home "$home" start || fail "pico did not start"'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > waits through pico start for a daemon that is not ready yet when it is run again" }
 
 [[mutant]]
 id = "install: a failure exits zero"

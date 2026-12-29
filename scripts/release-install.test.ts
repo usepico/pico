@@ -55,6 +55,10 @@ case $cmd in
     fi
     version=$(sed -n 's/.*"version":"\\([^"]*\\)".*/\\1/p' "$release/release.json")
     mkdir -p "$home/versions" "$state"
+    if [ "$version" = "$(cat "$state/current" 2>/dev/null)" ] || [ "$version" = "$(cat "$state/staged" 2>/dev/null)" ]; then
+      echo "already current or staged"
+      exit 0
+    fi
     mv "$release" "$home/versions/$version"
     if [ -s "$state/current" ]; then echo "$version" > "$state/staged"; else echo "$version" > "$state/current"; fi
     ;;
@@ -69,9 +73,16 @@ case $3 in
   start)
     mkdir -p "$state"
     if [ -s "$state/running" ]; then
+      if [ -f "$state/starting" ]; then sleep 1; rm "$state/starting"; fi
       echo "pico is already running"
     elif [ -s "$state/staged" ]; then
       staged=$(cat "$state/staged")
+      if [ -f "$home/versions/$staged/hang-start" ]; then
+        rm "$home/versions/$staged/hang-start"
+        touch "$home/hung-start"
+        sleep 2
+        exit 1
+      fi
       if [ -f "$home/versions/$staged/fail-trial" ]; then
         rm "$state/staged"
         cp "$state/current" "$state/running"
@@ -312,18 +323,52 @@ describe("install.sh", () => {
     expect(leftovers(home)).toEqual([]);
   });
 
-  it("says so and leaves the daemon alone when the running version is already the one it installs", () => {
+  it("ends with the new binaries when it is run again after an interrupted upgrade", async () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const second = packaged("2026.1229.1", ["hang-start"]);
+    const child = Bun.spawn(["/bin/sh"], {
+      stdin: Buffer.from(readFileSync(join(second.out, "install.sh"))),
+      env: { PICO_RELEASE_URL: `file://${second.out}`, ...env },
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    for (let wait = 0; wait < 1000 && !existsSync(join(home, "hung-start")); wait++) await Bun.sleep(10);
+    child.kill("SIGTERM");
+    expect(await child.exited).toBe(143);
+    expect(readFileSync(join(home, "bin", "pico"), "utf8")).toContain("# 2026.1229.0");
+    expect(state(home, "running")).toBe("2026.1229.1");
+    const stops = state(home, "stops");
+    const run = install(second, env);
+    expect(run.code).toBe(0);
+    expect(readFileSync(join(home, "bin", "pico"), "utf8")).toContain("# 2026.1229.1");
+    expect(readFileSync(join(home, "bin", "pico-launcher"), "utf8")).toContain("# 2026.1229.1");
+    expect(state(home, "running")).toBe("2026.1229.1");
+    expect(state(home, "stops")).toBe(stops);
+    expect(leftovers(home)).toEqual([]);
+  });
+
+  it("leaves a daemon that already runs the version running when it is run again", () => {
     const first = packaged("2026.1229.0");
     const { home, env } = setup();
     expect(install(first, env).code).toBe(0);
-    rmSync(join(first.out, first.archive.split("/").at(-1) ?? ""));
     const run = install(first, env);
     expect(run.code).toBe(0);
-    expect(run.stdout).toContain(`pico 2026.1229.0 is already running in ${home}`);
-    expect(run.stdout).toContain(`  export PATH='${home}/bin':"$PATH"\n`);
+    expect(run.stdout).toContain(`pico 2026.1229.0 is running in ${home}`);
     expect(state(home, "stops")).toBe("");
     expect(state(home, "running")).toBe("2026.1229.0");
     expect(leftovers(home)).toEqual([]);
+  });
+
+  it("waits through pico start for a daemon that is not ready yet when it is run again", () => {
+    const first = packaged("2026.1229.0");
+    const { home, env } = setup();
+    expect(install(first, env).code).toBe(0);
+    writeFileSync(join(home, "state", "starting"), "");
+    const run = install(first, env);
+    expect(run.code).toBe(0);
+    expect(existsSync(join(home, "state", "starting"))).toBe(false);
+    expect(state(home, "stops")).toBe("");
   });
 
   it("stops without touching the home when this is not macOS on Apple silicon", () => {

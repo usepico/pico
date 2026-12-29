@@ -336,6 +336,9 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
         context,
       ),
       layer: workspacesUi.features.pipe(Layer.provide(services)),
+      // What a source of the search box sends to a query, as far as it has when the effect that reads it ends.
+      searchStream: (type: string, query: string) =>
+        Option.getOrThrow(Context.getOption(featureContext, PaletteSource(type))).search(query),
       // What a source of the search box answers first to a query.
       searched: (type: string, query: string) =>
         Stream.runHead(

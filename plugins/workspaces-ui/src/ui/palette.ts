@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -8,7 +9,8 @@ import * as Query from "effect/ui/Query";
 import { LoopApi } from "@usepico/loop/api";
 import { matchItems, PaletteSource } from "@usepico/palette-ui/api";
 import { SessionId } from "@usepico/transcript/api";
-import { Daemon, Tabs, UiPlugin } from "@usepico/ui/client";
+import { WorkspacesApi } from "@usepico/workspaces/api";
+import { Daemon, type Drafts, Tabs, UiPlugin } from "@usepico/ui/client";
 import { sessionsType, workspacesType } from "../api.ts";
 import { conversationOf, currentOf, Members, newSession } from "../new-session.ts";
 import { recentCount, searchedCount, sessionRows } from "../palette.ts";
@@ -21,6 +23,28 @@ const Uses = Schema.Array(
 );
 
 const usedWithin = "150 millis";
+const notConnected = "pico is not connected.";
+const awayAfter = "100 millis";
+
+// A query that was never answered sends nothing while pico is away, so a window that starts then and holds
+// no list would wait for ever. A call, made when the list has not come after a moment, says at once that
+// pico is not there.
+const awayWithout = <R>(peek: Effect.Effect<AsyncResult.AsyncResult<unknown, unknown>, never, R>) =>
+  Stream.unwrap(
+    Effect.flatMap(
+      Effect.andThen(Effect.sleep(awayAfter), peek),
+      (held): Effect.Effect<Stream.Stream<never, UiPlugin.CommandFailed>, never, Daemon> =>
+        Option.isSome(AsyncResult.value(held))
+          ? Effect.succeed(Stream.empty)
+          : Effect.flatMap(Daemon, (daemon) =>
+              Effect.map(Effect.result(daemon.call(WorkspacesApi.actions.list, {})), (probe) =>
+                Result.isFailure(probe) && probe.failure._tag === "Offline"
+                  ? Stream.fail(new UiPlugin.CommandFailed({ message: notConnected }))
+                  : Stream.empty,
+              ),
+            ),
+    ),
+  );
 
 class Used extends Query.StreamService<Used>()("pico/workspaces-ui/Used", {
   success: Uses,
@@ -64,11 +88,14 @@ const sessions = PaletteSource(sessionsType).toLayer({
   search: (query) =>
     Stream.unwrap(
       Effect.map(Tabs, (tabs) =>
-        Stream.zipLatestAll(
-          Lists.changes({}).pipe(Stream.flatMap(valueOf)),
-          DraftRows.changes({}).pipe(Stream.flatMap(valueOf)),
-          Archived.changes({}).pipe(Stream.flatMap(valueOf)),
-          Used.changes({}).pipe(Stream.flatMap(valueOf)),
+        Stream.merge(
+          Stream.zipLatestAll(
+            Lists.changes({}).pipe(Stream.flatMap(valueOf)),
+            DraftRows.changes({}).pipe(Stream.flatMap(valueOf)),
+            Archived.changes({}).pipe(Stream.flatMap(valueOf)),
+            Used.changes({}).pipe(Stream.flatMap(valueOf)),
+          ),
+          awayWithout(Lists.peek({})),
         ).pipe(
           Stream.mapEffect(([lists, drafts, archived, uses]) =>
             Effect.gen(function* () {
@@ -100,12 +127,16 @@ const sessions = PaletteSource(sessionsType).toLayer({
     ),
 });
 
-const workspaces = PaletteSource(workspacesType).toLayer({
+const workspaces = PaletteSource(workspacesType).toLayer<
+  Daemon | Drafts | Members | Query.Cache | Tabs
+>({
   search: (query) =>
     query.trim() === ""
       ? Stream.make([])
-      : Members.changes({}).pipe(
-          Stream.flatMap(valueOf),
+      : Stream.merge(
+          Members.changes({}).pipe(Stream.flatMap(valueOf)),
+          awayWithout(Members.peek({})),
+        ).pipe(
           Stream.map((open) =>
             matchItems(
               query,

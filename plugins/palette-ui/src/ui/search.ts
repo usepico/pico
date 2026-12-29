@@ -18,9 +18,9 @@ export const Row = Schema.Struct({
 export type Row = typeof Row.Type;
 
 const silentFor = "10 seconds";
+const retryAfter = "1 second";
 
-export const heldKey = (query: string, type: string, id: string) =>
-  `${query}\u0000${type}\u0000${id}`;
+export const heldKey = (seq: number, id: string) => `${seq}\u0000${id}`;
 
 const pluginOf = (type: string) => type.slice(0, Math.max(0, type.lastIndexOf("/")));
 
@@ -65,12 +65,17 @@ const rowsOf = (
   return { rows, repeated };
 };
 
-export type Answer =
+type Answer =
   | { readonly _tag: "Rows"; readonly rows: ReadonlyArray<Row> }
   | { readonly _tag: "Failed"; readonly text: string };
 
 const warn = (plugin: string, message: string) =>
   Effect.logWarning(`${plugin}: ${message}`).pipe(Effect.annotateLogs({ plugin }));
+
+export interface Numbered {
+  readonly seq: number;
+  readonly answer: Answer;
+}
 
 const answers = (
   source: Source,
@@ -78,11 +83,11 @@ const answers = (
     readonly search: (query: string) => Stream.Stream<ReadonlyArray<Item>, UiPlugin.CommandFailed>;
   },
   query: string,
-  { runs: held, silent }: Context.Service.Shape<typeof Holding>,
-): Stream.Stream<Answer> =>
+  { runs: held, silent, answer: next }: Context.Service.Shape<typeof Holding>,
+): Stream.Stream<Numbered> =>
   Stream.suspend(() => {
     const plugin = pluginOf(source.type);
-    const failed = (text: string): Answer => ({ _tag: "Failed", text });
+    const failed = (text: string): Numbered => ({ seq: next(), answer: { _tag: "Failed", text } });
     let answered = false;
     const watchdog = Effect.sleep(silentFor).pipe(
       Effect.andThen(
@@ -95,56 +100,60 @@ const answers = (
       Stream.fromEffect,
       Stream.drain,
     );
-    const main = service.search(query).pipe(
-      Stream.mapEffect((items) => {
-        const checked = rowsOf(items);
-        if ("problem" in checked) {
+    const attempt = (): Stream.Stream<Numbered> =>
+      service.search(query).pipe(
+        Stream.mapEffect((items) => {
+          const checked = rowsOf(items);
+          if ("problem" in checked) {
+            answered = true;
+            return Effect.as(
+              warn(plugin, `${source.type} sent ${checked.problem}`),
+              failed(`${source.title} could not be searched.`),
+            );
+          }
+          const seq = next();
+          for (const { row, item } of checked.rows)
+            held.set(heldKey(seq, row.id), { label: row.label, item });
           answered = true;
           return Effect.as(
-            warn(plugin, `${source.type} sent ${checked.problem}`),
-            failed(`${source.title} could not be searched.`),
+            Effect.forEach(
+              checked.repeated,
+              (id) =>
+                warn(
+                  plugin,
+                  `${source.type} sent the id ${id} more than once, and only its first item shows`,
+                ),
+              { discard: true },
+            ),
+            { seq, answer: { _tag: "Rows", rows: checked.rows.map(({ row }) => row) } } as Numbered,
           );
-        }
-        for (const { row, item } of checked.rows)
-          held.set(heldKey(query, source.type, row.id), { label: row.label, item });
-        answered = true;
-        return Effect.as(
-          Effect.forEach(
-            checked.repeated,
-            (id) =>
-              warn(
-                plugin,
-                `${source.type} sent the id ${id} more than once, and only its first item shows`,
-              ),
-            { discard: true },
-          ),
-          { _tag: "Rows", rows: checked.rows.map(({ row }) => row) } as Answer,
-        );
-      }),
-      Stream.catchCause((cause) => {
-        answered = true;
-        const text = Option.match(Cause.findErrorOption(cause), {
-          onSome: (error) => (error instanceof UiPlugin.CommandFailed ? error.message : undefined),
-          onNone: () => undefined,
-        });
-        return Stream.fromEffect(
-          Effect.as(
-            text === undefined
-              ? warn(plugin, `${source.type} could not search: ${Cause.pretty(cause)}`)
-              : Effect.void,
-            failed(text ?? `${source.title} could not be searched.`),
-          ),
-        );
-      }),
+        }),
+        Stream.catchCause((cause) => {
+          answered = true;
+          const error = Option.getOrUndefined(Cause.findErrorOption(cause));
+          if (error instanceof UiPlugin.CommandFailed)
+            return Stream.concat(
+              Stream.make(failed(error.message)),
+              Stream.unwrap(Effect.as(Effect.sleep(retryAfter), attempt())),
+            );
+          return Stream.fromEffect(
+            Effect.as(
+              warn(plugin, `${source.type} could not search: ${Cause.pretty(cause)}`),
+              failed(`${source.title} could not be searched.`),
+            ),
+          );
+        }),
+      );
+    const main = attempt().pipe(
       Stream.concat(
         Stream.suspend(() =>
           answered
             ? Stream.empty
             : Stream.fromEffect(
                 Effect.as(warn(plugin, `${source.type} ended without an answer`), {
-                  _tag: "Rows",
-                  rows: [],
-                } as Answer),
+                  seq: next(),
+                  answer: { _tag: "Rows", rows: [] },
+                } as Numbered),
               ),
         ),
       ),
@@ -165,8 +174,9 @@ export const searching = (
           Option.match(Context.getOption(context, PaletteSource(source.type)), {
             onNone: () => [],
             onSome: (service) => [
-              Stream.map(answers(source, service, query, held), (answer) => ({
+              Stream.map(answers(source, service, query, held), ({ seq, answer }) => ({
                 type: source.type,
+                seq,
                 answer,
               })),
             ],

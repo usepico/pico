@@ -23,11 +23,14 @@ export const Message = UiSchema.TaggedEnum({
   Closed: {},
   Typed: { query: Schema.String },
   Answered: {
-    query: Schema.String,
-    answers: Schema.Array(Schema.Struct({ type: Schema.String, answer: Answered })),
+    search: Schema.Int,
+    answers: Schema.Array(
+      Schema.Struct({ type: Schema.String, seq: Schema.Int, answer: Answered }),
+    ),
   },
   Waited: {},
-  Picked: { type: Schema.String, id: Schema.String },
+  Picked: { seq: Schema.Int, type: Schema.String, id: Schema.String },
+  Moved: {},
   NoticeEnded: {},
   Ran: { opened: Schema.NullOr(Opened), problem: Schema.NullOr(Schema.String) },
 });

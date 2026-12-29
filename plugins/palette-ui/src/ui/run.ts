@@ -7,7 +7,7 @@ import { Message } from "./message.ts";
 import { heldKey } from "./search.ts";
 
 export class Run extends Command.Service<Run>()("pico/palette-ui/Run", {
-  args: { query: Schema.String, type: Schema.String, id: Schema.String },
+  args: { seq: Schema.Int, id: Schema.String },
   success: Message,
 }) {}
 
@@ -15,8 +15,8 @@ export const runs = Layer.mergeAll(
   Run.toLayer(
     Effect.gen(function* () {
       const { runs: held } = yield* Holding;
-      return ({ query, type, id }) => {
-        const found = held.get(heldKey(query, type, id));
+      return ({ seq, id }) => {
+        const found = held.get(heldKey(seq, id));
         if (found === undefined)
           return Effect.succeed(Message.Ran({ opened: null, problem: null }));
         return found.item.run.pipe(

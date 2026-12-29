@@ -129,6 +129,55 @@ describe("the Sessions source of the search box", () => {
     }),
   );
 
+  it.effect("says pico is not connected while pico is away and the window holds no list", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      yield* double.set.quiet(true);
+      double.answer("pico/workspaces/list", () =>
+        Effect.fail({ _tag: "Offline", reason: "not connected to pico/server yet" }),
+      );
+      for (const [type, query] of [
+        [sessionsType, ""],
+        [sessionsType, "title"],
+        [workspacesType, "harbor"],
+      ] as const) {
+        const found = yield* Effect.forkScoped(Effect.flip(double.searched(type, query)));
+        yield* settled(() => false, 60);
+        const failure = yield* Fiber.join(found);
+        expect(failure.message, `${type} ${query}`).toBe("pico is not connected.");
+      }
+    }),
+  );
+
+  it.effect("answers from the lists it holds while pico is away, with no such line", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const { set } = double;
+      const [a] = ids(1) as [ReturnType<typeof sessionId>];
+      yield* set.workspaces([harbor]);
+      yield* set.members(harbor.id, [a]);
+      yield* set.titles([titled(a)]);
+      yield* double.searched(sessionsType, "title");
+      yield* double.set.quiet(true);
+      double.answer("pico/workspaces/list", () =>
+        Effect.fail({ _tag: "Offline", reason: "not connected to pico/server yet" }),
+      );
+      const sent: Array<ReadonlyArray<string>> = [];
+      let ended = false;
+      yield* Effect.forkScoped(
+        Stream.runForEach(double.searchStream(sessionsType, "title"), (items) =>
+          Effect.sync(() => void sent.push(items.map(({ label }) => label))),
+        ).pipe(
+          Effect.exit,
+          Effect.tap(() => Effect.sync(() => void (ended = true))),
+        ),
+      );
+      yield* settled(() => false, 60);
+      expect(sent).toStrictEqual([["Title 1"]]);
+      expect(ended).toBe(false);
+    }),
+  );
+
   it.effect("finds sessions by the words typed, 20 at most, with the workspace beside each", () =>
     Effect.gen(function* () {
       const double = yield* daemonDouble;

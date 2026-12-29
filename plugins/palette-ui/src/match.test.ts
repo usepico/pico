@@ -82,4 +82,13 @@ describe("matchItems", () => {
     expect(matchItems("b", [{ label: "😀ab" }])[0]?.marks).toStrictEqual([[3, 4]]);
     expect(matchItems("e", [{ label: "cafe\u0301" }])[0]?.marks).toStrictEqual([[3, 5]]);
   });
+
+  it("takes a character outside the basic plane as one character when it looks for the start of a word", () => {
+    const labels = matchItems("b", [
+      { label: "ab" },
+      { label: "\u{10400}b" },
+      { label: "a b" },
+    ]).map(({ label }) => label);
+    expect(labels).toStrictEqual(["a b", "ab", "\u{10400}b"]);
+  });
 });

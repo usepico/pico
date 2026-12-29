@@ -21,8 +21,14 @@ const plain = (s: string) => {
   return { text, from, to };
 };
 
+const isLow = (text: string, at: number) =>
+  /[\uDC00-\uDFFF]/u.test(text[at] ?? "") && /[\uD800-\uDBFF]/u.test(text[at - 1] ?? "");
+
 const isWordStart = (text: string, at: number) =>
-  at === 0 || /[^\p{L}\p{N}]/u.test(text[at - 1] ?? "");
+  at === 0 ||
+  /[^\p{L}\p{N}]/u.test(
+    String.fromCodePoint(text.codePointAt(isLow(text, at - 1) ? at - 2 : at - 1) ?? 0),
+  );
 
 const wordsOf = (query: string) =>
   plain(query)

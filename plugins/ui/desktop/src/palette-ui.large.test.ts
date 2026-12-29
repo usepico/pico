@@ -2,7 +2,7 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
-import { BuiltApp } from "../test/electron.ts";
+import { BuiltApp, type Window } from "../test/electron.ts";
 import { mod, press } from "../test/keys-home.ts";
 import { quit } from "../test/electron.ts";
 import {
@@ -27,6 +27,14 @@ import { FirstParty } from "../test/pico.ts";
 
 const [layoutId] = sessions.layout;
 
+const inMessage = ({ page }: Window, id: string) =>
+  page.evaluate(
+    (session) =>
+      document.activeElement?.matches("textarea") === true &&
+      document.activeElement.closest(`section[aria-label="Session ${session}"]`) !== null,
+    id,
+  );
+
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
   timeout: "4 minutes",
@@ -42,6 +50,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* pickSidebar(window, "Sessions");
         yield* press(window, mod("n"));
         yield* promise(() => newPage(window).field.fill("half a sentence"));
+        const cdp = yield* promise(() => page.context().newCDPSession(page));
+        yield* promise(() => cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 }));
         yield* press(window, mod("k"));
         yield* promise(() => boxOf(window).waitFor());
         expect(
@@ -54,6 +64,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const groups = yield* rowsOf(window);
         expect(groups.map(({ group }) => group)).toStrictEqual(["Sessions", "Commands", "Pages"]);
         expect(groups[0]?.rows[0]?.selected).toBe(true);
+        expect(groups[1]?.rows.map(({ text }) => text)).toStrictEqual(
+          expect.arrayContaining([expect.stringContaining("Focus message field")]),
+        );
+        expect(groups.flatMap(({ rows }) => rows.filter(({ selected }) => selected))).toHaveLength(
+          1,
+        );
         expect(groups[0]?.rows.map(({ text }) => text)).toStrictEqual(
           expect.arrayContaining([expect.stringContaining("Fix flaky layout test")]),
         );
@@ -98,16 +114,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(spaces(window), (shown) => shown[0]?.endsWith("*") === true);
         expect(yield* promise(() => section.count())).toBe(1);
         yield* settled(
-          promise(() =>
-            page.evaluate(
-              (id) =>
-                document.activeElement?.closest(".dv-tab") != null ||
-                document.activeElement?.closest(`[aria-label="Session ${id}"]`) != null,
-              layoutId,
-            ),
-          ),
+          promise(() => inMessage(window, layoutId)),
           (focused) => focused,
         );
+        yield* promise(() => page.keyboard.type("typed after the choice"));
+        expect(
+          yield* promise(() => section.getByRole("textbox", { name: "Message" }).inputValue()),
+        ).toBe("typed after the choice");
 
         const toggle = page.getByRole("button", { name: "Toggle sidebar" });
         const before = yield* promise(() => toggle.getAttribute("aria-pressed"));
@@ -199,6 +212,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(rowsOf(cold), (shown) =>
           shown.some(({ group, rows }) => group === "Pages" && rows.length > 0),
         );
+        yield* quit(cold);
+
+        const bare = yield* launchWithBox(home.home, yield* tempDir);
+        yield* press(bare, mod("k"));
+        yield* promise(() => bare.page.getByRole("combobox", { name: "Search" }).fill("layout"));
+        yield* promise(() => boxOf(bare).getByText("pico is not connected.").first().waitFor());
+        expect(yield* promise(() => boxOf(bare).getByText("Loading…").count())).toBe(0);
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -283,16 +303,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const section = page.locator(`section[aria-label="Session ${layoutId}"]`);
         yield* promise(() => section.waitFor());
         yield* settled(
-          promise(() =>
-            page.evaluate(
-              (id) =>
-                document.activeElement?.closest(`.dv-tab, section[aria-label="Session ${id}"]`) !=
-                null,
-              layoutId,
-            ),
-          ),
+          promise(() => inMessage(window, layoutId)),
           (focused) => focused,
         );
+        yield* promise(() => page.keyboard.type("typed at once"));
+        expect(
+          yield* promise(() => section.getByRole("textbox", { name: "Message" }).inputValue()),
+        ).toBe("typed at once");
 
         yield* promise(() => page.locator(".dv-tab").first().focus());
         yield* press(window, mod("k"));

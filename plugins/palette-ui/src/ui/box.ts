@@ -12,6 +12,7 @@ import { Holding } from "./holding.ts";
 import { listing } from "./listing.ts";
 import { Answered, Message } from "./message.ts";
 import { opens } from "./open.ts";
+import { groupsOf, pickedOf, pieces, valueOf } from "./groups.ts";
 import { Run, runs } from "./run.ts";
 import { type Row, searching } from "./search.ts";
 import styles from "./palette.module.css";
@@ -20,36 +21,23 @@ const waitFor = "200 millis";
 const noticeFor = "3 seconds";
 const batchFor = "8 millis";
 
-type Shown =
-  | { readonly _tag: "Nothing" }
-  | { readonly _tag: "Line"; readonly text: string }
-  | { readonly _tag: "Rows"; readonly rows: ReadonlyArray<Row>; readonly live: boolean };
-
-const valueOf = (type: string, id: string) => `${type}\u0000${id}`;
-
-const pieces = <Msg>(h: Html.H<Msg>, { label, marks }: Row) => {
-  const cuts = marks.flatMap(([start, end]) => [start, end]);
-  const bounds = [0, ...cuts, label.length];
-  return bounds.slice(0, -1).flatMap((start, at) => {
-    const text = label.slice(start, bounds[at + 1]);
-    return text === "" ? [] : [at % 2 === 1 ? h.mark.children(text) : text];
-  });
-};
-
 export const BoxView = Html.component({
   name: "PaletteBox",
   props: PaletteBox.props,
   model: Schema.Struct({
     open: Schema.Boolean,
     query: Schema.String,
+    search: Schema.Int,
+    pin: Schema.Int,
+    moved: Schema.Boolean,
     sources: Schema.Array(Source),
     answers: Schema.Record(
       Schema.String,
-      Schema.Struct({ query: Schema.String, answer: Answered }),
+      Schema.Struct({ search: Schema.Int, seq: Schema.Int, answer: Answered }),
     ),
     waited: Schema.Boolean,
     picked: Schema.NullOr(
-      Schema.Struct({ type: Schema.String, id: Schema.String, query: Schema.String }),
+      Schema.Struct({ type: Schema.String, id: Schema.String, seq: Schema.Int }),
     ),
     notice: Schema.NullOr(Schema.String),
     notices: Schema.Int,
@@ -60,6 +48,9 @@ export const BoxView = Html.component({
     init: () => ({
       open: false,
       query: "",
+      search: 0,
+      pin: 0,
+      moved: false,
       sources: [],
       answers: {},
       waited: false,
@@ -75,6 +66,8 @@ export const BoxView = Html.component({
           : $.evolve({
               open: () => true,
               query: () => "",
+              search: (n) => n + 1,
+              moved: () => false,
               answers: () => ({}),
               waited: () => false,
               picked: () => null,
@@ -83,22 +76,36 @@ export const BoxView = Html.component({
       Closed: ($) => {
         const { picked } = $.model;
         const closed = $.evolve({ open: () => false, picked: () => null });
-        return picked === null ? closed : closed.run(Run.make(picked));
+        return picked === null ? closed : closed.run(Run.make({ seq: picked.seq, id: picked.id }));
       },
-      Typed: ($, { query }) => $.evolve({ query: () => query, waited: () => false }),
-      Answered: ($, { query, answers }) =>
-        query === $.model.query
+      Typed: ($, { query }) =>
+        $.evolve({
+          query: () => query,
+          search: (n) => n + 1,
+          moved: () => false,
+          waited: () => false,
+        }),
+      Answered: ($, { search, answers }) => {
+        const { moved } = $.model;
+        return search === $.model.search
           ? $.evolve({
+              pin: (n) => (moved ? n : n + 1),
               answers: (all) => ({
                 ...all,
-                ...Object.fromEntries(answers.map(({ type, answer }) => [type, { query, answer }])),
+                ...Object.fromEntries(
+                  answers.map(({ type, seq, answer }) => [type, { search, seq, answer }]),
+                ),
               }),
             })
-          : $.model,
+          : $.model;
+      },
+      Moved: ($) => $.evolve({ moved: () => true }),
       NoticeEnded: ($) => $.evolve({ notice: () => null }),
       Waited: ($) => $.evolve({ waited: () => true }),
-      Picked: ($, { type, id }) =>
-        $.evolve({ open: () => false, picked: () => ({ type, id, query: $.model.query }) }),
+      Picked: ($, { seq, type, id }) =>
+        $.model.answers[type]?.search !== $.model.search
+          ? $.model
+          : $.evolve({ open: () => false, picked: () => ({ type, id, seq }) }),
       Ran: ($, { opened, problem }) =>
         problem !== null
           ? $.evolve({ notice: () => problem, notices: (n) => n + 1 })
@@ -112,7 +119,7 @@ export const BoxView = Html.component({
       model.open
         ? Subscription.make(
             "search",
-            [model.query, model.sources.map(({ type }) => type).join(" ")],
+            [model.search, model.sources.map(({ type }) => type).join(" ")],
             () =>
               Stream.unwrap(
                 Effect.gen(function* () {
@@ -120,14 +127,14 @@ export const BoxView = Html.component({
                   held.runs.clear();
                   return searching(model.sources, model.query, held).pipe(
                     Stream.groupedWithin(Math.max(1, model.sources.length), batchFor),
-                    Stream.map((answers) => Message.Answered({ query: model.query, answers })),
+                    Stream.map((answers) => Message.Answered({ search: model.search, answers })),
                   );
                 }),
               ),
           )
         : null,
       model.open
-        ? Subscription.make("waiting", model.query, () =>
+        ? Subscription.make("waiting", model.search, () =>
             Stream.fromEffect(Effect.sleep(waitFor).pipe(Effect.as(Message.Waited()))),
           )
         : null,
@@ -138,37 +145,7 @@ export const BoxView = Html.component({
           ),
     ],
     view: (h, model) => {
-      const groups = model.sources.map((source) => {
-        const held = model.answers[source.type];
-        const fresh = held?.query === model.query;
-        const answer = held?.answer;
-        const rows = answer?._tag === "Rows" ? answer.rows : [];
-        const shown: Shown =
-          fresh || (held !== undefined && !model.waited)
-            ? answer?._tag === "Failed"
-              ? { _tag: "Line", text: answer.text }
-              : rows.length === 0
-                ? { _tag: "Nothing" }
-                : { _tag: "Rows", rows, live: fresh }
-            : model.waited
-              ? { _tag: "Line", text: "Loading…" }
-              : { _tag: "Nothing" };
-        return { source, shown, fresh };
-      });
-      const items = groups.flatMap(({ source, shown }) =>
-        shown._tag === "Rows" && shown.live
-          ? shown.rows.map(({ id }) => {
-              const value = valueOf(source.type, id);
-              return { value, label: value, group: source.type };
-            })
-          : [],
-      );
-      const lit =
-        items.length === 0
-          ? groups.find(({ shown }) => shown._tag === "Rows")?.source.type
-          : undefined;
-      const noMatch =
-        groups.every(({ fresh }) => fresh) && items.length === 0 && model.query.trim() !== "";
+      const { groups, items, lit, noMatch } = groupsOf(model);
       const content = (source: Source, row: Row) => [
         h.span.class(styles.label).children(...pieces(h, row)),
         row.detail !== undefined && h.span.class(styles.detail).children(row.detail),
@@ -204,10 +181,9 @@ export const BoxView = Html.component({
                   if (reason === "input-change" || reason === "input-clear")
                     return Message.Typed({ query: value });
                   if (reason !== "item-press") return undefined;
-                  const at = value.indexOf("\u0000");
-                  return Message.Picked({ type: value.slice(0, at), id: value.slice(at + 1) });
+                  return Message.Picked(pickedOf(value));
                 },
-                Highlighted: () => undefined,
+                Highlighted: () => Message.Moved(),
                 Settled: () => undefined,
               },
               view: (ac) =>
@@ -224,7 +200,7 @@ export const BoxView = Html.component({
                     ),
                   ),
                   ac.list(h.div.class(styles.list)).children(
-                    ...groups.map(({ source, shown }) => {
+                    ...groups.map(({ source, shown, seq }) => {
                       if (shown._tag === "Nothing") return false;
                       if (shown._tag === "Line")
                         return h.div
@@ -266,7 +242,7 @@ export const BoxView = Html.component({
                             ac
                               .item({
                                 element: h.div.key(row.id).class(styles.row),
-                                value: valueOf(source.type, row.id),
+                                value: valueOf(model.pin, seq, source.type, row.id),
                               })
                               .children(...content(source, row)),
                           ),

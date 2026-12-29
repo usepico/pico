@@ -7,7 +7,11 @@ export class Holding extends Context.Service<
   {
     readonly runs: Map<string, { readonly label: string; readonly item: Item }>;
     readonly silent: Set<string>;
+    readonly answer: () => number;
   }
 >()("pico/palette-ui/Holding") {}
 
-export const holding = Layer.sync(Holding, () => ({ runs: new Map(), silent: new Set<string>() }));
+export const holding = Layer.sync(Holding, () => {
+  let answers = 0;
+  return { runs: new Map(), silent: new Set<string>(), answer: () => ++answers };
+});

@@ -1212,3 +1212,17 @@ file = 'plugins/workspaces-ui/src/ui/palette.ts'
 find = 'idleTimeToLive: "2 seconds",'
 replace = 'idleTimeToLive: "0 seconds",'
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "asks pico for the state of the loops once over the letters of one query" }
+
+[[mutant]]
+id = "workspaces-ui: a window with no list says nothing while pico is away"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = 'Result.isFailure(probe) && probe.failure._tag === "Offline"'
+replace = 'false'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "says pico is not connected while pico is away and the window holds no list" }
+
+[[mutant]]
+id = "workspaces-ui: a window that holds a list says pico is not connected"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = 'Option.isSome(AsyncResult.value(held))'
+replace = 'false'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers from the lists it holds while pico is away, with no such line" }

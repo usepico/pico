@@ -1,0 +1,64 @@
+select = ['plugins/markdown-preview/**', '!plugins/markdown-preview/test/mutants/**']
+
+[[mutant]]
+id = 'markdown-preview: a name in capitals is not markdown'
+file = 'plugins/markdown-preview/src/paths.ts'
+find = '/\.(?:md|markdown)$/iu'
+replace = '/\.(?:md|markdown)$/u'
+catcher = { test = 'plugins/markdown-preview/src/paths.test.ts', title = "takes a name ending in .md or .markdown, in any case, as markdown, and no other" }
+
+[[mutant]]
+id = 'markdown-preview: a name that only contains .md is markdown'
+file = 'plugins/markdown-preview/src/paths.ts'
+find = '/\.(?:md|markdown)$/iu'
+replace = '/\.(?:md|markdown)/iu'
+catcher = { test = 'plugins/markdown-preview/src/paths.test.ts', title = "takes a name ending in .md or .markdown, in any case, as markdown, and no other" }
+
+[[mutant]]
+id = 'markdown-preview: .markdown is not markdown'
+file = 'plugins/markdown-preview/src/paths.ts'
+find = '/\.(?:md|markdown)$/iu'
+replace = '/\.(?:md)$/iu'
+catcher = { test = 'plugins/markdown-preview/src/paths.test.ts', title = "takes a name ending in .md or .markdown, in any case, as markdown, and no other" }
+
+[[mutant]]
+id = 'markdown-preview: a file in the root has no folder'
+file = 'plugins/markdown-preview/src/paths.ts'
+find = ' || "/"'
+replace = ''
+catcher = { test = 'plugins/markdown-preview/src/paths.test.ts', title = "names the folder of a file, which is / for a file in the root and ~ for one in the home" }
+
+[[mutant]]
+id = 'markdown-preview: the preview does not need pico/markdown-ui'
+file = 'plugins/markdown-preview/src/index.ts'
+find = 'requires: [UiApi, FilesUiApi, MarkdownUiApi]'
+replace = 'requires: [UiApi, FilesUiApi]'
+catcher = { test = 'plugins/markdown-preview/src/requires.test.ts', title = "is on beside pico/ui, pico/files-ui and pico/markdown-ui, and off without either of the last two" }
+
+[[mutant]]
+id = 'markdown-preview: the preview does not need pico/files-ui'
+file = 'plugins/markdown-preview/src/index.ts'
+find = 'requires: [UiApi, FilesUiApi, MarkdownUiApi]'
+replace = 'requires: [UiApi, MarkdownUiApi]'
+catcher = { test = 'plugins/markdown-preview/src/requires.test.ts', title = "is on beside pico/ui, pico/files-ui and pico/markdown-ui, and off without either of the last two" }
+
+[[mutant]]
+id = 'markdown-preview: every text file is offered the preview'
+file = 'plugins/markdown-preview/src/ui.ts'
+find = 'file.content === "text" && isMarkdown(file.path)'
+replace = 'file.content === "text"'
+catcher = { test = 'plugins/ui/desktop/src/markdown-preview.large.test.ts', harness = 'vitest-large', title = "open a markdown file rendered with a switcher to its source and back, give other names no preview, and follow the file on disk keeping the scroll place" }
+
+[[mutant]]
+id = 'markdown-preview: a relative link reads from no folder'
+file = 'plugins/markdown-preview/src/ui.ts'
+find = 'props: { text, base: folderOf(file.path) }'
+replace = 'props: { text }'
+catcher = { test = 'plugins/ui/desktop/src/markdown-preview.large.test.ts', harness = 'vitest-large', title = "open a relative link of a markdown file from the file's own folder, in the place of the open page with a click and beside it with Mod, also in a file of the home" }
+
+[[mutant]]
+id = 'markdown-preview: the plugin has another name than its view'
+file = 'plugins/markdown-preview/src/api.ts'
+find = 'UiPlugin.api("pico/markdown-preview", {'
+replace = 'UiPlugin.api("pico/markdown-previews", {'
+catcher = { test = 'plugins/ui/desktop/src/markdown-preview.large.test.ts', harness = 'vitest-large', title = "open a markdown file rendered with a switcher to its source and back, give other names no preview, and follow the file on disk keeping the scroll place" }

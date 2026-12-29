@@ -1,0 +1,20 @@
+.column {
+  box-sizing: border-box;
+  max-width: calc(68ch + 48px);
+  margin: 0 auto;
+  padding: 14px 24px 40px;
+  font-size: 15.5px;
+}
+
+.source {
+  margin: 0;
+  font: 12.5px / 1.6 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@container pane (max-width: 520px) {
+  .column {
+    padding-inline: 18px;
+  }
+}

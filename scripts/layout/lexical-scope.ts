@@ -34,3 +34,4 @@ const bindsInside = (scope: Node, name: string): boolean => {
 
 export const shadowed = (name: string, ancestors: TraversalAncestors): boolean =>
   ancestors.some(({ node }) => bindsInside(node, name));
+// temp A

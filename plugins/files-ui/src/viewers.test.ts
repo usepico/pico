@@ -229,4 +229,22 @@ describe("the viewers of a FilePage", () => {
         yield* settled(() => checked(element) === "pico/files-ui");
       }),
   );
+
+  it.effect("show a view without lines for a binary file opened with a line", () =>
+    Effect.gen(function* () {
+      const world = yield* disk;
+      const base = found(csv, 3);
+      yield* world.state(csv, {
+        ...base,
+        file: { ...(base as { file: object }).file, content: "binary" },
+      } as never);
+      const { element } = yield* show({ path: csv, line: { from: 2, to: 2 } }, world, [
+        viewers("acme/csv-ui", [{ key: "columns" }], isCsv),
+      ]);
+      yield* settled(
+        () => element.querySelector("p")?.textContent?.startsWith("columns:") === true,
+      );
+      expect(labels(element)).toStrictEqual([]);
+    }),
+  );
 });

@@ -876,13 +876,6 @@ replace = '''
 catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "applies the card color and the token of acme/solarized-ui, skips the handler of acme/token-thief-ui that adds --glow with a warning naming it, and brings back the default card once acme/solarized-ui is off and pico restarts" }
 
 [[mutant]]
-id = 'composer-ui: an icon is announced to assistive technology'
-file = 'plugins/composer-ui/src/ui/icons.ts'
-find = '"aria-hidden": "true",'
-replace = '"aria-hidden": "false",'
-catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'draws a plus to attach images and an arrow in Send, whose name stays Send' }
-
-[[mutant]]
 id = 'composer-ui: Send is named by nothing'
 file = 'plugins/composer-ui/src/ui/composer.ts'
 find = 'h.span.class(styles.hidden).children(button)'
@@ -1101,9 +1094,9 @@ catcher = { test = 'plugins/ui/desktop/src/stop.large.test.ts', harness = 'vites
 
 [[mutant]]
 id = 'composer-ui: Stop is drawn as the arrow of Send'
-file = 'plugins/composer-ui/src/ui/icons.ts'
-find = 'stop: ["M7.5 7.5h9v9h-9z"],'
-replace = 'stop: ["m5 12 7-7 7 7", "M12 19V5"],'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'icon(h, button === "Send" ? "arrow-up" : "stop", styles.icon),'
+replace = 'icon(h, "arrow-up", styles.icon),'
 catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'replaces Send while a run is open and the field is empty, and turns back to Send with text or an image, or once the run ended' }
 
 [[mutant]]
@@ -1294,3 +1287,10 @@ file = 'plugins/composer-ui/src/ui/panels.ts'
 find = 'Stream.succeed<ReadonlyArray<Control>>([])'
 replace = 'Stream.succeed<ReadonlyArray<Control>>([{ type: "acme/composer-ui/none" as never }])'
 catcher = { test = 'plugins/composer-ui/src/controls.test.ts', title = "starts the hook's value empty for the first handler" }
+
+[[mutant]]
+id = 'composer-ui: the send arrow is as light as other icons'
+file = 'plugins/composer-ui/src/ui/composer.module.css'
+find = '--icon-stroke-scale: 1.3;'
+replace = '--icon-stroke-scale: 1;'
+catcher = { test = 'plugins/ui/desktop/src/icons.large.test.ts', harness = 'vitest-large', title = "draws every icon through a <use> of the window's symbols, hidden from assistive technology, with the default stroke width and a scaled one for the send arrow" }

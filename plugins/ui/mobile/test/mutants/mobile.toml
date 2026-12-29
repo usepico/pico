@@ -1126,3 +1126,17 @@ file = 'plugins/ui/mobile/src/page/stack/pages.ts'
 find = 'sidebar: null,'
 replace = 'sidebar: { feature: "none", props: {} },'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "tells the plugins of the pages as they are now, also when the user goes back while one is busy with an earlier value" }
+
+[[mutant]]
+id = "phone bar: the menu button draws no icon of the shared set"
+file = 'plugins/ui/mobile/src/page/stack/bar.ts'
+find = 'button("Open a page", "menu")'
+replace = 'button("Open a page", "plus")'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "starts on the session list with the menu, pushes the page a plugin offers there, and goes back to the list, which kept its element" }
+
+[[mutant]]
+id = 'phone: the icons do not follow the plugins'
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = 'Layer.effectDiscard(showIcons),'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "draws the icons of the plugins that change them" }

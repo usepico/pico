@@ -115,6 +115,9 @@ describe("the switch for the crons on the page of an automation", () => {
       Effect.gen(function* () {
         const { page } = yield* open({ crons: null, cronsOn: true, next: null });
         expect(page.text()).toContain("The schedule could not be read, or is not known yet");
+        expect(page.all("svg > use").map((use) => use.getAttribute("href"))).toContain(
+          "#pico-icon-clock",
+        );
         expect(switchOf(page)).toBeDefined();
       }).pipe(Effect.scoped),
   );

@@ -6,6 +6,7 @@ import type { Placed } from "./loaded.ts";
 export interface Ruled<A> {
   readonly name: string;
   readonly value: Schema.Codec<A, unknown>;
+  readonly defaults?: A | undefined;
   readonly check?: ((ran: Ran<A>) => string | undefined) | undefined;
 }
 
@@ -72,6 +73,8 @@ const whyNot = <A>(
   const output = decoded(returned);
   if (Result.isFailure(output))
     return `it returned a value that does not match the hook's value schema: ${output.failure.message}`;
-  const broken = hook.check?.({ plugin: handler.plugin, input, output: output.success });
-  return broken === undefined ? { value: output.success } : `it ${broken}`;
+  const kept =
+    hook.defaults === undefined ? output.success : ({ ...hook.defaults, ...output.success } as A);
+  const broken = hook.check?.({ plugin: handler.plugin, input, output: kept });
+  return broken === undefined ? { value: kept } : `it ${broken}`;
 };

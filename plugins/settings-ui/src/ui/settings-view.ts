@@ -1,6 +1,6 @@
 import { type Entry, draftFor, isChangedEntry } from "./derive.ts";
 import { controlView, idsOf } from "./fields.ts";
-import { icon } from "./icons.ts";
+import { icon } from "@usepico/ui/client";
 import { type Asks, type H, SettingsMessage, type SettingsModel } from "./state.ts";
 import { undo } from "./bar-view.ts";
 import { equal, read } from "./model/draft.ts";
@@ -14,7 +14,7 @@ type Mine = H<typeof SettingsMessage.Type>;
 
 export const findBox = <Msg>(h: H<Msg>, ask: Asks<Msg>, text: string, label: string) =>
   h.div.class(styles.find).children(
-    icon(h, "search"),
+    icon(h, "search", styles.icon),
     h.input
       .class(styles.input)
       .attrs({
@@ -76,7 +76,7 @@ const row = (h: Mine, model: SettingsModel, entry: Entry) => {
                   title: `Undo, was ${was}`,
                 })
                 .on("click", SettingsMessage.Undone({ key }))
-                .children(icon(h, "undo"), h.s.children(was))
+                .children(icon(h, "undo-2", styles.icon), h.s.children(was))
             : differsFromDefault &&
                 h.button
                   .class(styles.text)

@@ -12,7 +12,7 @@ import { ModelPicker, ModelPickerEvent } from "../api.ts";
 import { effortLabel, modelLabel, ReadyModels, readyModels } from "../ready-models.ts";
 import { Reread, Switch } from "./commands.ts";
 import { CurrentModel, currentModel } from "./current-model.ts";
-import { icon } from "./icons.ts";
+import { icon } from "@usepico/ui/client";
 import styles from "./model-picker.module.css";
 import { chosen, freshMenu, leveled, listed, moved, pointed, searched } from "./menu.ts";
 import { Message, Open, openPicker } from "./open-picker.ts";
@@ -118,7 +118,7 @@ export const ModelPickerView = Html.component({
                 current.model?.effort !== undefined &&
                   h.em.class(styles.effort).children(effortLabel(current.model.effort)),
               ),
-            icon(h, "chevron-down"),
+            icon(h, "chevron-down", styles.icon),
           ),
         picker !== undefined &&
           popup(

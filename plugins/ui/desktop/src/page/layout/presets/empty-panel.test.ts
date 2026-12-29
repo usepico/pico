@@ -47,6 +47,9 @@ describe("the buttons of an empty Panel", () => {
         expect(
           buttons().map((button) => button.querySelector("svg")?.getAttribute("aria-hidden")),
         ).toStrictEqual(["true", "true"]);
+        expect(
+          buttons().map((button) => button.querySelector("use")?.getAttribute("href")),
+        ).toStrictEqual(["#pico-icon-square-pen", "#pico-icon-plus"]);
         buttons()[0]?.click();
         yield* settled(() => shownIn(container).panels[0]?.length === 1);
         expect(shownIn(container).panels).toStrictEqual([[todoList]]);

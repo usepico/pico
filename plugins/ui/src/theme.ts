@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { bind, define, type Ran } from "./hook.ts";
+import { addedOutsideOwnPrefix, bind, define, type Ran } from "./hook.ts";
 
 const TokenName = Schema.String.check(
   Schema.isPattern(/^(?!--)[-\w\u{80}-\u{10FFFF}]+$/u, {
@@ -50,18 +50,16 @@ const defaults: Tokens = {
   "syntax-variable": { light: "#116329", dark: "#7ee787" },
   "syntax-punctuation": { light: "#57606a", dark: "#b8b8b8" },
   radius: same("0.5rem"),
+  "icon-stroke": same("1.7"),
   "font-sans": same('Onest, system-ui, -apple-system, "Segoe UI", sans-serif'),
   "font-mono": same('"Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace'),
 };
 
-const outsideOwnPrefix = ({ plugin, input, output }: Ran<Tokens>): string | undefined => {
-  const prefix = `${plugin.replaceAll("/", "-")}-`;
-  const added = Object.keys(output).find(
-    (name) => !Object.hasOwn(input, name) && !name.startsWith(prefix),
-  );
+const outsideOwnPrefix = (ran: Ran<Tokens>): string | undefined => {
+  const added = addedOutsideOwnPrefix(ran);
   return added === undefined
     ? undefined
-    : `added the token --${added}, which is outside --${prefix}`;
+    : `added the token --${added.name}, which is outside --${added.prefix}`;
 };
 
 export const Theme = {
@@ -70,9 +68,10 @@ export const Theme = {
     "theme",
     define({
       description:
-        "The theme the desktop window writes on its :root as CSS custom properties: each token by its custom property name without the leading --, in letters, digits, -, _ and non-ASCII characters, such as card for --card, with its value in the light and in the dark appearance. The value starts as pico/ui's defaults, Theme.defaults: the colors sidebar, background, foreground, card, card-foreground, popover, popover-foreground, muted, muted-foreground, border, input, primary, primary-foreground, secondary, secondary-foreground, accent, accent-foreground, destructive, ring, chart-1 to chart-5 and syntax-keyword, syntax-string, syntax-comment, syntax-function, syntax-number, syntax-type, syntax-variable and syntax-punctuation, and radius, font-sans and font-mono. sidebar is the canvas behind the window's Panels and under its sidebar, background is the color of a Panel, and a Panel's corners are radius plus 4px. A handler may change the values of any token, and adds tokens only under its own plugin name with / as -, such as acme-solarized-ui-glow for acme/solarized-ui; a handler that adds another token, throws or returns a value the schema rejects is skipped. A default token that the value leaves out keeps its default. The window writes a token whose light and dark values differ as light-dark(light, dark), which follows the system appearance and works only for colors, so a token that is not a color keeps one value for both.",
+        "The theme the desktop window writes on its :root as CSS custom properties: each token by its custom property name without the leading --, in letters, digits, -, _ and non-ASCII characters, such as card for --card, with its value in the light and in the dark appearance. The value starts as pico/ui's defaults, Theme.defaults: the colors sidebar, background, foreground, card, card-foreground, popover, popover-foreground, muted, muted-foreground, border, input, primary, primary-foreground, secondary, secondary-foreground, accent, accent-foreground, destructive, ring, chart-1 to chart-5 and syntax-keyword, syntax-string, syntax-comment, syntax-function, syntax-number, syntax-type, syntax-variable and syntax-punctuation, radius, font-sans and font-mono, and icon-stroke, the stroke width of every icon in the 24 px drawing, a number such as 1.7 (see pico/ui/icons). sidebar is the canvas behind the window's Panels and under its sidebar, background is the color of a Panel, and a Panel's corners are radius plus 4px. A handler may change the values of any token, and adds tokens only under its own plugin name with / as -, such as acme-solarized-ui-glow for acme/solarized-ui; a handler that adds another token, throws or returns a value the schema rejects is skipped. A default token that the value leaves out keeps its default. The window writes a token whose light and dark values differ as light-dark(light, dark), which follows the system appearance and works only for colors, so a token that is not a color keeps one value for both, as radius and icon-stroke do.",
       value: Tokens,
       onFailure: "skip",
+      defaults,
       check: outsideOwnPrefix,
     }),
   ),

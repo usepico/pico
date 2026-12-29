@@ -1,6 +1,6 @@
 import { Control as ControlFeature } from "../api.ts";
 import type { Entry } from "./derive.ts";
-import { icon } from "./icons.ts";
+import { icon } from "@usepico/ui/client";
 import type { Scalar } from "./model/control.ts";
 import type { Draft, Problem, ScalarDraft } from "./model/draft.ts";
 import { type H as Hook, SettingsMessage as Message } from "./state.ts";
@@ -166,7 +166,7 @@ const removeButton = (h: H, key: string, id: number, what: string) =>
     .class(styles.iconButton)
     .attrs({ type: "button", "aria-label": `Remove ${what}` })
     .on("click", Message.Removed({ key, id }))
-    .children(icon(h, "x"));
+    .children(icon(h, "x", styles.icon));
 
 const hasProblem = (
   problems: ReadonlyArray<Problem>,

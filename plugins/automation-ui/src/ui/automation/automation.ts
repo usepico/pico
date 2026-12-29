@@ -21,7 +21,7 @@ import { Handover } from "../handover.ts";
 import { pluginOf, shortName } from "../names.ts";
 import { PlaceExecution } from "../open.ts";
 import type { Overview } from "../runs.ts";
-import { icon } from "../icons.ts";
+import { icon } from "@usepico/ui/client";
 import { noneShown, Shown, shownTabs } from "../shown.ts";
 import { until, when } from "../time.ts";
 
@@ -154,7 +154,7 @@ export const AutomationView = Html.component({
                     "aria-disabled": isConnected(link) ? "false" : "true",
                   })
                   .on("click", Message.OpenedForm())
-                  .children(icon(h, "play"), "Start"),
+                  .children(icon(h, "play", styles.icon), "Start"),
               ),
           ),
           Option.isSome(registered) &&
@@ -209,16 +209,19 @@ const schedule = (h: H, { overview, now, connected, failed }: Schedule) => {
       .class(styles.meta)
       .children(
         h.span.children(
-          icon(h, "zap"),
+          icon(h, "zap", styles.icon),
           "Starts when a session, another automation or you ask for it",
         ),
       );
   return h.div.class(styles.meta).children(
     crons === null
-      ? h.span.children(icon(h, "clock"), "The schedule could not be read, or is not known yet")
+      ? h.span.children(
+          icon(h, "clock", styles.icon),
+          "The schedule could not be read, or is not known yet",
+        )
       : [
           h.span.children(
-            icon(h, "clock"),
+            icon(h, "clock", styles.icon),
             crons.flatMap((cron, nth) => [nth > 0 && "and", h.code.children(cron)]),
           ),
           !cronsOn

@@ -229,12 +229,7 @@
 }
 
 .send .icon {
-  stroke-width: 2.2;
-}
-
-.send[data-stop] .icon {
-  fill: currentColor;
-  stroke-width: 2;
+  --icon-stroke-scale: 1.3;
 }
 
 .send:active:enabled:not([aria-disabled]) {

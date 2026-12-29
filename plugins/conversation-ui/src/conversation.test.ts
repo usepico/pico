@@ -230,23 +230,21 @@ describe("the conversation", () => {
         clickText(element, "Worked for 6s");
         yield* settled(() => element.querySelectorAll("[data-kind]").length === 9);
         const drawn = [...element.querySelectorAll("[data-kind]")].map((button) =>
-          [...(button.querySelector("svg")?.querySelectorAll("path") ?? [])]
-            .map((path) => path.getAttribute("d"))
-            .join(" "),
+          button.querySelector("svg > use")?.getAttribute("href"),
         );
-        const [thinking, bash, read, edit, write, fetch, unknown, ...inherited] = drawn;
-        expect(new Set([thinking, bash, read, edit, write, fetch, unknown]).size).toBe(7);
-        expect(inherited).toStrictEqual([unknown, unknown]);
-        expect(unknown).toContain("M14.7 6.3");
-        expect(
+        expect(drawn).toStrictEqual(
           [
-            [bash, "M12 19h8"],
-            [read, "M10 9H8"],
-            [edit, "M21.174 6.812"],
-            [write, "M9 15h6"],
-            [fetch, "M2 12h20"],
-          ].map(([shape, mark]) => shape?.includes(mark ?? "")),
-        ).toStrictEqual([true, true, true, true, true]);
+            "sparkle",
+            "terminal",
+            "file-text",
+            "pencil-line",
+            "file-plus",
+            "globe",
+            "wrench",
+            "wrench",
+            "wrench",
+          ].map((name) => `#pico-icon-${name}`),
+        );
         const icons = [...element.querySelectorAll("button svg")];
         expect(icons.length).toBeGreaterThan(7);
         expect(icons.map((icon) => icon.getAttribute("aria-hidden"))).toStrictEqual(
@@ -511,8 +509,7 @@ describe("the conversation", () => {
       ...element.querySelectorAll('li[data-type="pico/conversation-ui/notice"]'),
     ];
     const toggleOf = (row: DomElement) => row.querySelector("button");
-    const bellPaths = (row: DomElement) =>
-      row.querySelector("svg")?.querySelectorAll("path").length;
+    const bellOf = (row: DomElement) => row.querySelector("svg > use")?.getAttribute("href");
     const toggle = (button: DomElement | null) =>
       (button as unknown as { click: () => void }).click();
 
@@ -530,7 +527,7 @@ describe("the conversation", () => {
           expect(toggleOf(row)?.textContent).toBe("Trailing test");
           expect(toggleOf(row)?.getAttribute("aria-expanded")).toBe("false");
           expect(row.querySelector("pre")).toBeNull();
-          expect(bellPaths(row)).toBe(2);
+          expect(bellOf(row)).toBe("#pico-icon-bell");
 
           toggle(toggleOf(row));
           yield* settled(() => row.querySelector("pre") !== null);
@@ -558,7 +555,7 @@ describe("the conversation", () => {
           yield* settled(() => noticeRows(element).length === 3);
           const rows = noticeRows(element);
           expect(rows.map((row) => row.querySelectorAll("button").length)).toStrictEqual([0, 0, 0]);
-          expect(rows.map(bellPaths)).toStrictEqual([2, 2, 2]);
+          expect(rows.map(bellOf)).toStrictEqual(rows.map(() => "#pico-icon-bell"));
           expect(rows.map((row) => row.textContent)).toStrictEqual([
             "build 7 is green from acme/watch",
             "job failed from pico/jobs",

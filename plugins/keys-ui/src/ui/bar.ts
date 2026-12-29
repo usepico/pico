@@ -9,7 +9,7 @@ import * as Component from "effect/ui/Component";
 import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
-import { Tabs, UiPlugin } from "@usepico/ui/client";
+import { icon, Tabs, UiPlugin } from "@usepico/ui/client";
 import { KeysBar } from "../api.ts";
 import { systemNow } from "../keys.ts";
 import { commandOf, groupsOf, hintOf, type Known } from "../view.ts";
@@ -130,34 +130,6 @@ const keys = Stream.unwrap(
   }),
 );
 
-type H = Html.H<typeof Message.Type>;
-
-const keyboard = (h: H) =>
-  h.svg
-    .class(styles.icon)
-    .attrs({
-      viewBox: "0 0 24 24",
-      fill: "none",
-      stroke: "currentColor",
-      "stroke-width": "1.7",
-      "stroke-linecap": "round",
-      "stroke-linejoin": "round",
-      "aria-hidden": "true",
-    })
-    .children(
-      h.rect.attrs({ width: "20", height: "16", x: "2", y: "4", rx: "2" }),
-      ...[
-        "M6 8h.01",
-        "M10 8h.01",
-        "M14 8h.01",
-        "M18 8h.01",
-        "M8 12h.01",
-        "M12 12h.01",
-        "M16 12h.01",
-        "M7 16h10",
-      ].map((d) => h.path.key(d).attr("d", d)),
-    );
-
 export const KeysView = Html.component({
   name: "Keys",
   props: KeysBar.props,
@@ -208,7 +180,7 @@ export const KeysView = Html.component({
             "data-command": showKeys.id,
           })
           .on("click", Message.Opened())
-          .children(keyboard(h)),
+          .children(icon(h, "keyboard", styles.icon)),
         noticeLine(h, model.notice),
         h.dialog
           .modal(model.open)

@@ -8,7 +8,7 @@ import type { Mark } from "@usepico/unread/api";
 import { isMod } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import type { DraftNode, SessionGroup, SessionNode } from "../tree.ts";
-import { icon } from "./icons.ts";
+import { icon } from "@usepico/ui/client";
 import { Choice, Target } from "./row-menu.ts";
 import { Notice, Undo } from "./notice.ts";
 import styles from "./tree.module.css";
@@ -149,7 +149,7 @@ const draftItem = (
           .class(styles.discard)
           .attrs({ type: "button", "aria-label": `Discard draft ${name}` })
           .on("click", TreeMessage.ClickedDiscard({ session: id }))
-          .children(icon(h, "x")),
+          .children(icon(h, "x", styles.icon)),
     );
 };
 
@@ -171,7 +171,10 @@ export const groupSection = (
       (isWorkspace(key) ? trigger({ _tag: "Workspace", id: key }) : h.div).children(
         h.h2
           .class(styles.heading)
-          .children(icon(h, "folder"), h.span.class(styles.headingName).children(name)),
+          .children(
+            icon(h, "folder", styles.icon),
+            h.span.class(styles.headingName).children(name),
+          ),
       ),
       drafts.length + sessions.length === 0
         ? h.p.class(styles.note).children("No sessions")

@@ -1,5 +1,5 @@
 import type * as View from "effect/ui/View";
-import { icon } from "./icons.ts";
+import { icon } from "@usepico/ui/client";
 import type { Asks, Base, H } from "./state.ts";
 import { type Bar, changesOf, mainOf, textOf } from "./model/bar.ts";
 import styles from "./settings.module.css";
@@ -9,7 +9,7 @@ export const undo = <Msg>(h: H<Msg>, name: string, message: Msg) =>
     .class(styles.iconButton)
     .attrs({ type: "button", "aria-label": `Undo ${name}` })
     .on("click", message)
-    .children(icon(h, "x"));
+    .children(icon(h, "x", styles.icon));
 
 type Items<Msg> = ReadonlyArray<View.Input<Msg, never>>;
 

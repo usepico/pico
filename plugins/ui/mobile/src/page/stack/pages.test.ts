@@ -29,6 +29,12 @@ describe("the phone's stack of pages", () => {
       Effect.gen(function* () {
         const phone = yield* show;
         expect([phone.title(), phone.button("Back")]).toStrictEqual(["Sessions", undefined]);
+        expect(
+          phone
+            .button("Open a page")
+            ?.querySelector("svg[aria-hidden=true] > use")
+            ?.getAttribute("href"),
+        ).toBe("#pico-icon-menu");
         const [home] = phone.shown();
         phone.button("Open a page")?.click();
         yield* settled(() => phone.button("acme/todo/list") !== undefined);
@@ -41,6 +47,9 @@ describe("the phone's stack of pages", () => {
           undefined,
         ]);
         expect(phone.inView()).toStrictEqual([phone.shown()[1]]);
+        expect(
+          phone.button("Back")?.querySelector("svg[aria-hidden=true] > use")?.getAttribute("href"),
+        ).toBe("#pico-icon-chevron-left");
 
         phone.button("Back")?.click();
         phone.endSlides();

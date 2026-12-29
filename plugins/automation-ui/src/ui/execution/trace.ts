@@ -4,7 +4,7 @@ import { mark, words } from "../marks.ts";
 import { shortName } from "../names.ts";
 import { placeOf } from "../open.ts";
 import { nameOf } from "../runs.ts";
-import { icon } from "../icons.ts";
+import { icon } from "@usepico/ui/client";
 import { length, logged } from "../time.ts";
 import { type H, Message, type Model, Pointed, type State } from "./message.ts";
 import { scaleOf, type Scale, ticksOf } from "./scale.ts";
@@ -106,7 +106,7 @@ const traceRow = (h: H, row: TraceRow, scale: Scale, only: string | null, now: n
         h.span
           .class(styles.name)
           .children(row.name, child !== null && h.small.children(` ${nameOf(child, now)}`)),
-        child !== null && icon(h, "arrow-up-right"),
+        child !== null && icon(h, "arrow-up-right", styles.icon),
         attempts !== null && h.span.class(styles.attempts).children(`×${row.bars.length}`),
         h.span
           .class(styles.times)

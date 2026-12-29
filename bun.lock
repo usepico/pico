@@ -1181,6 +1181,22 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/db-skin-ui": {
+      "name": "@acme/db-skin-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/db-ui": {
+      "name": "@acme/db-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/drafts-ui": {
       "name": "@acme/drafts-ui",
       "dependencies": {
@@ -1219,6 +1235,14 @@
       "name": "@acme/harbor-ui",
       "dependencies": {
         "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/icon-thief-ui": {
+      "name": "@acme/icon-thief-ui",
+      "dependencies": {
         "@usepico/kernel-api": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
@@ -1337,6 +1361,14 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/swap-icons-ui": {
+      "name": "@acme/swap-icons-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/swatch-a-ui": {
       "name": "@acme/swatch-a-ui",
       "dependencies": {
@@ -1357,6 +1389,14 @@
       "name": "@acme/thief-ui",
       "dependencies": {
         "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/thin-icons-ui": {
+      "name": "@acme/thin-icons-ui",
+      "dependencies": {
         "@usepico/kernel-api": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
@@ -1500,6 +1540,10 @@
 
     "@acme/crashing-row-ui": ["@acme/crashing-row-ui@workspace:plugins/ui/test/fixtures/crashing-row-ui"],
 
+    "@acme/db-skin-ui": ["@acme/db-skin-ui@workspace:plugins/ui/test/fixtures/db-skin-ui"],
+
+    "@acme/db-ui": ["@acme/db-ui@workspace:plugins/ui/test/fixtures/db-ui"],
+
     "@acme/drafts-ui": ["@acme/drafts-ui@workspace:plugins/ui/test/fixtures/drafts-ui"],
 
     "@acme/fallback-ui": ["@acme/fallback-ui@workspace:plugins/ui/test/fixtures/fallback-ui"],
@@ -1509,6 +1553,8 @@
     "@acme/first-open-ui": ["@acme/first-open-ui@workspace:plugins/ui/test/fixtures/first-open-ui"],
 
     "@acme/harbor-ui": ["@acme/harbor-ui@workspace:plugins/ui/test/fixtures/harbor-ui"],
+
+    "@acme/icon-thief-ui": ["@acme/icon-thief-ui@workspace:plugins/ui/test/fixtures/icon-thief-ui"],
 
     "@acme/liar-ui": ["@acme/liar-ui@workspace:plugins/ui/test/fixtures/liar-ui"],
 
@@ -1536,11 +1582,15 @@
 
     "@acme/squatter-ui": ["@acme/squatter-ui@workspace:plugins/ui/test/fixtures/squatter-ui"],
 
+    "@acme/swap-icons-ui": ["@acme/swap-icons-ui@workspace:plugins/ui/test/fixtures/swap-icons-ui"],
+
     "@acme/swatch-a-ui": ["@acme/swatch-a-ui@workspace:plugins/ui/test/fixtures/swatch-a-ui"],
 
     "@acme/swatch-b-ui": ["@acme/swatch-b-ui@workspace:plugins/ui/test/fixtures/swatch-b-ui"],
 
     "@acme/thief-ui": ["@acme/thief-ui@workspace:plugins/ui/test/fixtures/thief-ui"],
+
+    "@acme/thin-icons-ui": ["@acme/thin-icons-ui@workspace:plugins/ui/test/fixtures/thin-icons-ui"],
 
     "@acme/todo": ["@acme/todo@workspace:plugins/ui/test/fixtures/todo"],
 

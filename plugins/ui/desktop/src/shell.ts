@@ -1,5 +1,6 @@
 import type { Shell } from "@usepico/page-build/shell";
 import { wasm, worker } from "@usepico/ui-page/device-db-files";
+import { iconStyles } from "@usepico/ui-page/icon-styles";
 
 const contentSecurityPolicy = [
   "default-src 'none'",
@@ -28,7 +29,8 @@ const styles = (id: string) => `
   [data-title-bar="overlay"] .pico-bar { padding-left: max(16px, env(titlebar-area-x, 16px)); -webkit-app-region: drag; }
   [data-title-bar="overlay"] :is(.pico-sidebar-toggle, .pico-space-chips, .pico-space-add, .pico-space-more, .pico-connection-line) { -webkit-app-region: no-drag; }
   .pico-spaces { min-width: 0; display: flex; gap: 2px; align-items: center; padding-right: 40px; }
-  .pico-icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; display: block; }
+  ${iconStyles}
+  .pico-window-icon { flex: none; display: block; }
   .pico-sidebar-toggle, .pico-space-add, .pico-space-more, .pico-panel-add, .pico-panel-close, .pico-space-close { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: calc(var(--radius) - 1px); background: none; color: var(--muted-foreground); cursor: pointer; transition: background-color 0.16s var(--pico-ease), color 0.16s var(--pico-ease), transform 0.16s var(--pico-ease); }
   .pico-sidebar-toggle:hover, .pico-space-add:hover, .pico-space-more:hover, .pico-panel-add:hover, .pico-panel-close:hover, .pico-space-close:hover { background: var(--pico-hover); color: var(--foreground); }
   .pico-sidebar-toggle:active, .pico-space-add:active, .pico-space-more:active, .pico-panel-add:active { transform: scale(0.96); }
@@ -40,7 +42,7 @@ const styles = (id: string) => `
   .pico-space:has(.pico-space-close) .pico-space-title { padding-right: 28px; }
   .pico-space-title { height: 100%; padding: 0 12px; border: 0; background: none; border-radius: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
   .pico-space-close { position: absolute; right: 2px; top: 4px; width: 20px; height: 20px; border-radius: calc(var(--radius) - 3px); background: color-mix(in oklab, var(--foreground) 9%, var(--sidebar)); opacity: 0; pointer-events: none; }
-  .pico-space-close .pico-icon { width: 13px; height: 13px; }
+  .pico-space-close .pico-window-icon { width: 13px; height: 13px; }
   .pico-space:hover .pico-space-close, .pico-space:has(:focus-visible) .pico-space-close { opacity: 1; pointer-events: auto; }
   .pico-space:has(.pico-space-close) .pico-space-rename { padding-right: 28px; }
   .pico-space-rename { box-sizing: content-box; height: 100%; min-width: 6ch; max-width: 40ch; padding: 0 12px; border: 0; border-radius: inherit; background: none; color: var(--foreground); font: inherit; outline: 2px solid var(--foreground); outline-offset: -2px; }
@@ -138,13 +140,12 @@ const styles = (id: string) => `
   .pico-docks .dv-default-tab { gap: 7px; }
   .pico-docks .dv-default-tab-content { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .pico-docks .dv-default-tab-action { position: relative; width: 20px; height: 20px; margin-right: -4px; display: grid; place-items: center; border-radius: calc(var(--radius) - 3px); }
-  .pico-docks .dv-default-tab-action .dv-svg { width: 15.1667px; height: 15.1667px; overflow: visible; opacity: 0; transition: opacity 0.16s; }
-  .pico-docks .dv-tab:hover .dv-default-tab-action .dv-svg, .pico-docks .dv-tab:focus-visible .dv-default-tab-action .dv-svg, .pico-docks .dv-tab:has(:focus-visible) .dv-default-tab-action .dv-svg { opacity: 1; }
+  .pico-docks .dv-default-tab-action .pico-icon { width: 13px; height: 13px; margin: 0 2.1667px 2.1667px 0; overflow: visible; opacity: 0; transition: opacity 0.16s; }
+  .pico-docks .dv-tab:hover .dv-default-tab-action .pico-icon, .pico-docks .dv-tab:focus-visible .dv-default-tab-action .pico-icon, .pico-docks .dv-tab:has(:focus-visible) .dv-default-tab-action .pico-icon { opacity: 1; }
   .pico-docks .dv-default-tab[data-unsaved] .dv-default-tab-action { visibility: visible; }
-  .pico-docks .dv-default-tab[data-unsaved] .dv-default-tab-action .dv-svg { transition: none; }
+  .pico-docks .dv-default-tab[data-unsaved] .dv-default-tab-action .pico-icon { transition: none; }
   .pico-docks .dv-default-tab[data-unsaved] .dv-default-tab-action::after { content: ""; position: absolute; inset: 0; margin: auto; box-sizing: border-box; width: 8px; height: 8px; border: 4px solid; border-radius: 50%; }
   .pico-docks .dv-tab:is(:hover, :focus-visible, :has(:focus-visible)) .dv-default-tab[data-unsaved] .dv-default-tab-action::after { display: none; }
-  .pico-docks .dv-default-tab-action .dv-svg path { d: path("M18 6 6 18M6 6l12 12"); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   .pico-docks .dv-view:not(.visible) + .dv-view::before { content: none; }
   .pico-docks .dv-drop-target-anchor { border-radius: var(--pico-panel-radius); }
   .pico-docks .dv-drop-target-dropzone { border-radius: var(--pico-panel-radius); overflow: hidden; }
@@ -164,7 +165,7 @@ const styles = (id: string) => `
   button.pico-sidebar-name { cursor: pointer; transition: background-color 0.16s; }
   button.pico-sidebar-name:hover, button.pico-sidebar-name[aria-expanded="true"] { background: var(--pico-hover); }
   .pico-sidebar-name > span { overflow: hidden; text-overflow: ellipsis; }
-  .pico-sidebar-name .pico-icon { width: 14px; height: 14px; color: var(--muted-foreground); }
+  .pico-sidebar-name .pico-window-icon { width: 14px; height: 14px; color: var(--muted-foreground); }
   .pico-tab { height: 100%; overflow: auto; padding: 8px 12px; }
   :is(.pico-sidebar-head *, .pico-menu *, .pico-panel-add, .pico-panel-close):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   .pico-bar *:focus-visible { outline: 2px solid var(--foreground); outline-offset: -2px; }
@@ -172,7 +173,8 @@ const styles = (id: string) => `
   .pico-menu:popover-open { animation: pico-pop 0.16s var(--pico-ease); }
   @keyframes pico-pop { from { opacity: 0; scale: 0.97; } }
   .pico-menu-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; border: 0; background: none; min-height: 32px; padding: 6px 9px; line-height: 20px; border-radius: var(--radius); cursor: pointer; }
-  .pico-menu-item .pico-icon { width: 14px; height: 14px; }
+  .pico-menu-item .pico-window-icon { width: 14px; height: 14px; }
+
   .pico-menu-item:has(.pico-picture) { justify-content: flex-start; gap: 12px; }
   .pico-menu-item .pico-picture { width: 84px; flex: none; margin: 0; border-radius: 6px; }
   .pico-menu-item .pico-picture-frame { inset: 4px; }

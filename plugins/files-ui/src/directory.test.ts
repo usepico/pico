@@ -176,6 +176,9 @@ describe("the folder view", () => {
         ).toStrictEqual(["7 B", "1.5 kB", "15 kB", "1.5 MB", "15 MB", "2.5 GB"]);
         const icons = [...element.querySelectorAll("svg")];
         expect(icons.length).toBe(7);
+        expect(icons.map((icon) => icon.querySelector("use")?.getAttribute("href"))).toContain(
+          "#pico-icon-chevron-up",
+        );
         expect(icons.every((icon) => icon.getAttribute("aria-hidden") === "true")).toBe(true);
       }),
   );

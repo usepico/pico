@@ -7,7 +7,7 @@ import * as Menu from "effect/ui/kit/Menu";
 import { SessionId } from "@usepico/transcript/api";
 import { Drafts } from "@usepico/ui/client";
 import { type Workspace, WorkspaceId } from "@usepico/workspaces/api";
-import { icon } from "../icons.ts";
+import { icon } from "@usepico/ui/client";
 import styles from "./new-page.module.css";
 import { Workspaces } from "../workspaces.ts";
 

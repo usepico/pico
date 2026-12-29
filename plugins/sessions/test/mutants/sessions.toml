@@ -1106,3 +1106,14 @@ replace = '''
                   )
                     return { _tag: "Orphaned" } as const;'''
 catcher = { test = 'plugins/sessions/src/orphan.test.ts', title = "fails spawn with the no-parent message and sends no prompt when pico/jobs refuses the start because the parent's delete began" }
+
+[[mutant]]
+id = 'sessions: a prompt refused by a child deleted after its job was accepted still counts as delivered'
+file = 'plugins/sessions/src/delivery.ts'
+find = '''
+        yield* cancelled(parent, child, deletingReport(child));
+        return false;'''
+replace = '''
+        yield* cancelled(parent, child, deletingReport(child));
+        return true;'''
+catcher = { test = 'plugins/sessions/src/orphan.test.ts', title = "fails spawn with the no-parent message and leaves nothing when the parent's delete deletes the child after the job was accepted and before the prompt is sent" }

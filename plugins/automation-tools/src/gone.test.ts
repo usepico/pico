@@ -63,7 +63,7 @@ describe("an automation for a session that is gone", () => {
           }),
         );
         expect(seen).toStrictEqual({
-          failure: `session ${S1} does not exist or is being deleted, so the execution was interrupted`,
+          failure: `session ${S1} does not exist or is being deleted, so the execution has no session to report to; it was interrupted unless it had already ended`,
           jobs: [],
           running: [],
         });

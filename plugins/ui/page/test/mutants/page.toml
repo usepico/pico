@@ -2514,6 +2514,6 @@ catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "give
 [[mutant]]
 id = "page: a plugin's tabs are not listed"
 file = 'plugins/ui/page/src/menu.ts'
-find = '(plugin._tag === "Loaded" ? offered(plugin.tabs) : [])'
+find = '(plugin._tag === "Loaded" ? offeredTabs(plugin.tabs) : [])'
 replace = '[]'
 catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "gives every plugin the Features of the tabs that plugins list, each with the props it opens with and its name for a title" }

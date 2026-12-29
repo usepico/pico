@@ -2624,7 +2624,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 
 [[mutant]]
 id = "desktop reveal: only the current Space is searched"
-file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
 find = 'return here !== undefined && shows(here) ? here : (spaces.find(shows) ?? here);'
 replace = 'return here;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "shows the Space and tab that already hold what a reveal asks for, and else opens it in the current Space as a tab" }

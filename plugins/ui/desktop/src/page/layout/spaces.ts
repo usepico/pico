@@ -9,10 +9,11 @@ import { element } from "@usepico/ui-page/element";
 import { type OpenRequest, Plugins, tellTabs } from "@usepico/ui-page/front-end";
 import { makeMenu } from "@usepico/ui-page/menu";
 import { makeTabRoots } from "@usepico/ui-page/roots";
-import { identityOf, type Tab } from "@usepico/ui-page/tab";
+import type { Tab } from "@usepico/ui-page/tab";
 import { makeTabTitles } from "@usepico/ui-page/titles";
 import { LayoutStore, makeIds, type Saved } from "../service/layout-store.ts";
 import { makeBarSlot } from "./bar.ts";
+import { openRequest } from "./open.ts";
 import { followDrafts } from "./follow.ts";
 import { makeMarks } from "./marks.ts";
 import { makeOpening } from "./opening.ts";
@@ -68,15 +69,6 @@ export const showLayout = (
     const barSlot = makeBarSlot(roots, () => dropClosedTabs());
 
     const currentSpace = () => spaces.find((space) => space.id === current);
-
-    const spaceShowing = (tab: Tab) => {
-      const shows = (space: Space) =>
-        panelsOf(space)?.some((panel) =>
-          panel.tabs.some((each) => each.identity === identityOf(tab)),
-        ) === true;
-      const here = currentSpace();
-      return here !== undefined && shows(here) ? here : (spaces.find(shows) ?? here);
-    };
 
     const spaceOfTab = (id: string) => spaces.find((space) => space.api.getPanel(id) !== undefined);
 
@@ -305,10 +297,7 @@ export const showLayout = (
 
     yield* Effect.forkScoped(
       Effect.forever(
-        Effect.flatMap(Queue.take(requests), (request) => {
-          const space = request.where === "reveal" ? spaceShowing(request) : currentSpace();
-          return space === undefined ? Effect.void : open(space, request);
-        }),
+        Queue.take(requests).pipe(Effect.flatMap(openRequest(() => spaces, currentSpace, open))),
       ),
     );
     yield* Effect.forkScoped(

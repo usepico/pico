@@ -1,5 +1,8 @@
 import type { ShownTab } from "@usepico/ui/client";
 import type { OpenRequest } from "@usepico/ui-page/front-end";
+import { identityOf, type Tab } from "@usepico/ui-page/tab";
+import * as Effect from "effect/Effect";
+import { panelsOf, type Space } from "./space.ts";
 
 export interface PanelState {
   readonly id: string;
@@ -96,3 +99,23 @@ export const decide = (
       return { _tag: "Add", panel: request.into ?? panels[0].id };
   }
 };
+
+const spaceShowing = (spaces: ReadonlyArray<Space>, here: Space | undefined, tab: Tab) => {
+  const shows = (space: Space) =>
+    panelsOf(space)?.some((panel) =>
+      panel.tabs.some((each) => each.identity === identityOf(tab)),
+    ) === true;
+  return here !== undefined && shows(here) ? here : (spaces.find(shows) ?? here);
+};
+
+export const openRequest =
+  <E, R>(
+    spaces: () => ReadonlyArray<Space>,
+    current: () => Space | undefined,
+    open: (space: Space, request: OpenRequest) => Effect.Effect<void, E, R>,
+  ) =>
+  (request: OpenRequest) => {
+    const space =
+      request.where === "reveal" ? spaceShowing(spaces(), current(), request) : current();
+    return space === undefined ? Effect.void : open(space, request);
+  };

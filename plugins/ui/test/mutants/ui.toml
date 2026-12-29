@@ -258,7 +258,7 @@ catcher = { test = 'plugins/ui/src/drafts.test.ts', title = 'is of its first mes
 
 [[mutant]]
 id = "ui plugin: a title gets the props as the tab holds them"
-file = 'plugins/ui/src/tab-labels.ts'
+file = 'plugins/ui/src/tabs/tab-labels.ts'
 find = '''
       ? of
       : (props) => Stream.unwrap(Effect.map(Schema.decodeUnknownEffect(feature.props)(props), of)),
@@ -271,7 +271,7 @@ catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'is the newest 
 
 [[mutant]]
 id = "ui plugin: a mark gets the props as the tab holds them"
-file = 'plugins/ui/src/tab-labels.ts'
+file = 'plugins/ui/src/tabs/tab-labels.ts'
 find = 'of: (props) => Stream.unwrap(Effect.map(Schema.decodeUnknownEffect(feature.props)(props), of)),'
 replace = 'of: (props) => Stream.unwrap(Effect.map(Effect.succeed(props as Props), of)),'
 catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "is the newest of the stream its plugin makes from the decoded props of each tab, and null for a tab whose plugin gives none or whose props it cannot decode" }

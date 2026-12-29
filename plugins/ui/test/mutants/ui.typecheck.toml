@@ -186,7 +186,7 @@ catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'ty
 
 [[mutant]]
 id = "ui client: a title is made of any props"
-file = 'plugins/ui/src/tab-labels.ts'
+file = 'plugins/ui/src/tabs/tab-labels.ts'
 find = 'type Named<Props> = string | ((props: Props) => Titles);'
 replace = 'type Named<Props> = string | ((props: any) => Titles);'
 catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
@@ -204,7 +204,7 @@ catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'ty
 
 [[mutant]]
 id = "ui client: a mark is made of any props"
-file = 'plugins/ui/src/tab-labels.ts'
+file = 'plugins/ui/src/tabs/tab-labels.ts'
 find = 'of: (props: Props) => Marks,'
 replace = 'of: (props: any) => Marks,'
 catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
@@ -213,7 +213,7 @@ catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'ty
 
 [[mutant]]
 id = "ui client: a mark may be any text"
-file = 'plugins/ui/src/tab-labels.ts'
+file = 'plugins/ui/src/tabs/tab-labels.ts'
 find = 'export type Unsaved = "unsaved";'
 replace = 'export type Unsaved = string;'
 catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [

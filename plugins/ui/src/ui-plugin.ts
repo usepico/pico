@@ -15,9 +15,9 @@ import type { Preset } from "./presets/preset.ts";
 import type { Layout } from "./tabs/layout.ts";
 import type { Loaded } from "./loaded.ts";
 import type { ShownTab, Tabs } from "./tabs/tabs.ts";
-import type { Mark, Title } from "./tab-labels.ts";
+import type { Mark, Title } from "./tabs/tab-labels.ts";
 
-export { type Mark, mark, type Title, title, type Unsaved } from "./tab-labels.ts";
+export { type Mark, mark, type Title, title, type Unsaved } from "./tabs/tab-labels.ts";
 export { type Command, CommandFailed, type Opened, type Ready } from "./command/command.ts";
 export { type Contributions, Loaded } from "./loaded.ts";
 export { type PanelTree, type Preset, preset, type Size } from "./presets/preset.ts";

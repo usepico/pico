@@ -222,7 +222,7 @@ id = "keys-ui: a key without Mod is taken in a text field"
 file = 'plugins/keys-ui/src/view.ts'
 find = '(!typing || takenInField(chord)),'
 replace = 'true,'
-catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "is none for a key typed in a text field unless it has Mod or Control" }
+catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "is none for a key typed in a text field unless it has Mod" }
 
 [[mutant]]
 id = "keys-ui: a binding for another sidebar holds"

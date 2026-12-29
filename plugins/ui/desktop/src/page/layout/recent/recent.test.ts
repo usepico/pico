@@ -363,13 +363,20 @@ describe("the order of recently used tabs", () => {
         first.run("pico/ui/go-to-tab-1");
         first.run("pico/ui/go-to-tab-2");
         first.run("pico/ui/go-to-tab-3");
-        yield* stored((json) => json.includes('"activeView":"tab-3"'));
+        yield* inSpace(first, "Dee");
+        yield* stored(
+          (json) =>
+            json.includes('"activeView":"tab-3"') &&
+            json.includes("Space 2") &&
+            json.includes("tab-4"),
+        );
         holdControl();
         next(first);
         previous(first);
         yield* TestClock.adjust("200 millis");
         expect(listed(first.container)).toStrictEqual([
-          "Space 1: Hello Cy *",
+          "Space 2: Hello Dee *",
+          "Space 1: Hello Cy",
           "Space 1: Hello Bob",
           "Space 1: Hello Ada",
         ]);
@@ -381,8 +388,9 @@ describe("the order of recently used tabs", () => {
         next(second);
         yield* TestClock.adjust("200 millis");
         expect(listed(second.container)).toStrictEqual([
-          "Space 1: Hello Cy",
-          "Space 1: Hello Ada *",
+          "Space 2: Hello Dee",
+          "Space 1: Hello Cy *",
+          "Space 1: Hello Ada",
           "Space 1: Hello Bob",
         ]);
         releaseControl();

@@ -235,6 +235,8 @@ describe("a press matching a key", () => {
     const [mod, ctrl] = [chord("Mod+N", "mac"), chord("Ctrl+N", "mac")];
     expect(matches(mod, press({ key: "n", metaKey: true }))).toBe(true);
     expect(matches(mod, press({ key: "n", ctrlKey: true }))).toBe(false);
+    expect(matches(mod, press({ key: "n", metaKey: true, ctrlKey: true }))).toBe(false);
+    expect(matches(ctrl, press({ key: "n" }))).toBe(false);
     expect(matches(ctrl, press({ key: "n", ctrlKey: true }))).toBe(true);
     expect(matches(ctrl, press({ key: "n", metaKey: true }))).toBe(false);
     expect(matches(ctrl, press({ key: "n", ctrlKey: true, metaKey: true }))).toBe(false);

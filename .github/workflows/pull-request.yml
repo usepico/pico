@@ -81,4 +81,15 @@ jobs:
         with:
           rust: true
           display: true
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/catchwire
+          key: mutants-${{ github.event.pull_request.number }}-${{ hashFiles('.github/actions/setup/action.yml') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: mutants-${{ github.event.pull_request.number }}-${{ hashFiles('.github/actions/setup/action.yml') }}-
       - run: bun run mutate changed --direct HEAD^1
+      # A cache is immutable, so each run saves under its own key; a failed run saves too, because its caught verdicts stay valid.
+      - if: ${{ !cancelled() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/catchwire
+          key: mutants-${{ github.event.pull_request.number }}-${{ hashFiles('.github/actions/setup/action.yml') }}-${{ github.run_id }}-${{ github.run_attempt }}

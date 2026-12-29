@@ -38,7 +38,7 @@ const shareOf = (own: Limits, across: boolean) => (across ? own.widthShare : own
 // dockview keeps a Panel's size as a part of its row or column, but only as the limits left it, so a
 // share a limit once cut down is lost on the next resize. Each Panel that asks for a share is set to that
 // share of its row or column again, within its limits.
-export const settleShares = (space: Space) => {
+const settleShares = (space: Space) => {
   const groups = new Map(space.api.groups.map((group) => [group.id, group]));
   for (const { id, across, total } of askingIn(space.api.toJSON(), space.limits)) {
     const own = space.limits[id];
@@ -52,6 +52,12 @@ export const settleShares = (space: Space) => {
     );
     group.api.setSize(across ? { width: size } : { height: size });
   }
+};
+
+// Lays a Space out at the size of its element, which is what it has once it is shown, and sets its shares.
+export const fitSpace = (space: Space) => {
+  space.api.layout(space.element.clientWidth, space.element.clientHeight, true);
+  settleShares(space);
 };
 
 // Keeps the shares of a Space: they are set again after each change of size, and a sash the user drags

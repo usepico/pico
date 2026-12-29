@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schedule from "effect/Schedule";
 import { tempDir } from "@usepico/kernel/testing";
 import { kept } from "../test/drafts.ts";
 import { BuiltApp, quit, shownOnLinux } from "../test/electron.ts";
@@ -43,6 +44,50 @@ const emptyDock =
   '{"grid":{"root":{"type":"branch","data":[{"type":"leaf","data":{"views":[],"id":"1"},"size":100}],"size":100},"width":100,"height":100,"orientation":"HORIZONTAL"},"panels":{},"activeGroup":"1"}';
 
 const draftCount = (window: Window) => Effect.map(kept(window), ({ drafts }) => drafts.length);
+
+const startsFromHandler = (late: boolean) =>
+  Effect.gen(function* () {
+    const toml = '[plugins."@acme/first-open-ui"]\nenabled = true\n';
+    for (const [named, expected] of [
+      ['"pico/automation-ui/automations"', "Automations"],
+      ["null", undefined],
+      ['"acme/nobody/offers"', undefined],
+    ] as const) {
+      const home = yield* picoHomeWith(toml);
+      yield* changeUi(
+        home.home,
+        "first-open-ui",
+        (source) =>
+          `${late ? "await new Promise((resolve) => setTimeout(resolve, 2000));\n" : ""}${source.replace('"pico/automation-ui/automations"', named)}`,
+      );
+      yield* startDaemon(home);
+      const window = yield* launch(home.home, yield* tempDir);
+      if (expected === undefined) {
+        yield* settledSlowly(
+          emptyPanels(window),
+          ([page]) => page?.includes("Start from a layout") ?? false,
+        );
+        expect(yield* sidebarShown(window)).toStrictEqual([]);
+      } else {
+        yield* settledSlowly(
+          emptyPanels(window),
+          ([page]) => page?.includes(`Open something from ${expected}`) ?? false,
+        );
+        expect(yield* sidebarShown(window)).toStrictEqual([expected]);
+      }
+      expect(yield* draftCount(window)).toBe(0);
+      yield* quit(window);
+    }
+  }).pipe(Effect.scoped);
+
+const settledSlowly = <A>(read: Effect.Effect<A>, check: (value: A) => boolean) =>
+  read.pipe(
+    Effect.repeat({ schedule: Schedule.spaced("100 millis"), until: check }),
+    Effect.timeoutOrElse({
+      duration: "20 seconds",
+      orElse: () => Effect.flatMap(read, (last) => Effect.die(`still ${JSON.stringify(last)}`)),
+    }),
+  );
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
   excludeTestServices: true,
@@ -184,44 +229,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
 
   it.effect(
     "starts from the preset a user plugin's first-open handler names, and from the blank page when it names none or an id nobody offers",
-    () =>
-      Effect.gen(function* () {
-        const toml = '[plugins."@acme/first-open-ui"]\nenabled = true\n';
-        for (const [named, expected] of [
-          ['"pico/automation-ui/automations"', "Automations"],
-          ["null", undefined],
-          ['"acme/nobody/offers"', undefined],
-        ] as const) {
-          const home = yield* picoHomeWith(toml);
-          // The handler's module loads 3 seconds late, after the Chat preset of pico/workspaces-ui has loaded.
-          yield* changeUi(
-            home.home,
-            "first-open-ui",
-            (source) =>
-              `await new Promise((resolve) => setTimeout(resolve, 3000));\n${source.replace(
-                '"pico/automation-ui/automations"',
-                named,
-              )}`,
-          );
-          yield* startDaemon(home);
-          const window = yield* launch(home.home, yield* tempDir);
-          if (expected === undefined) {
-            yield* settled(
-              emptyPanels(window),
-              ([page]) => page?.includes("Start from a layout") ?? false,
-            );
-            expect(yield* sidebarShown(window)).toStrictEqual([]);
-          } else {
-            yield* settled(
-              emptyPanels(window),
-              ([page]) => page?.includes(`Open something from ${expected}`) ?? false,
-            );
-            expect(yield* sidebarShown(window)).toStrictEqual([expected]);
-          }
-          expect(yield* draftCount(window)).toBe(0);
-          yield* quit(window);
-        }
-      }).pipe(Effect.scoped),
+    () => startsFromHandler(false),
+    180_000,
+  );
+
+  it.effect(
+    "waits for a user plugin's first-open handler that loads after the Chat preset has, and starts from what it names",
+    () => startsFromHandler(true),
     180_000,
   );
 });

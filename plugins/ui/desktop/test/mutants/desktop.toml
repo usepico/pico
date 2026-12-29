@@ -2300,4 +2300,4 @@ id = 'desktop presets: a user plugin that loads late does not change the first o
 file = 'plugins/ui/desktop/src/page/layout/presets/first-open.ts'
 find = 'if (stillLoading(plugins)) return { _tag: "Waiting" };'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/first-open.large.test.ts', harness = 'vitest-large', title = "starts from the preset a user plugin's first-open handler names, and from the blank page when it names none or an id nobody offers" }
+catcher = { test = 'plugins/ui/desktop/src/first-open.large.test.ts', harness = 'vitest-large', title = "waits for a user plugin's first-open handler that loads after the Chat preset has, and starts from what it names" }

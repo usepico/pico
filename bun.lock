@@ -373,6 +373,7 @@
         "@usepico/images": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
+        "@usepico/mentions": "workspace:*",
         "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "effect": "catalog:",
@@ -381,6 +382,19 @@
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/pi-providers": "workspace:*",
+      },
+    },
+    "plugins/files-ui": {
+      "name": "@usepico/files-ui",
+      "dependencies": {
+        "@usepico/images": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
       },
     },
     "plugins/fold": {
@@ -544,6 +558,30 @@
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
         "happy-dom": "catalog:",
+      },
+    },
+    "plugins/mentions": {
+      "name": "@usepico/mentions",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@usepico/aside": "workspace:*",
+        "@usepico/compaction": "workspace:*",
+        "@usepico/completion": "workspace:*",
+        "@usepico/files-tools": "workspace:*",
+        "@usepico/fold": "workspace:*",
+        "@usepico/images": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/pi-providers": "workspace:*",
+        "@usepico/rewind": "workspace:*",
+        "@usepico/skills": "workspace:*",
+        "@usepico/tools": "workspace:*",
+        "@usepico/transcript": "workspace:*",
       },
     },
     "plugins/mermaid-ui": {
@@ -850,6 +888,7 @@
         "@effect/platform-bun": "catalog:",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
+        "@usepico/mentions": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -2022,6 +2061,8 @@
 
     "@usepico/files-tools": ["@usepico/files-tools@workspace:plugins/files-tools"],
 
+    "@usepico/files-ui": ["@usepico/files-ui@workspace:plugins/files-ui"],
+
     "@usepico/fold": ["@usepico/fold@workspace:plugins/fold"],
 
     "@usepico/fts": ["@usepico/fts@workspace:packages/fts"],
@@ -2049,6 +2090,8 @@
     "@usepico/loop": ["@usepico/loop@workspace:plugins/loop"],
 
     "@usepico/markdown-ui": ["@usepico/markdown-ui@workspace:plugins/markdown-ui"],
+
+    "@usepico/mentions": ["@usepico/mentions@workspace:plugins/mentions"],
 
     "@usepico/mermaid-ui": ["@usepico/mermaid-ui@workspace:plugins/mermaid-ui"],
 

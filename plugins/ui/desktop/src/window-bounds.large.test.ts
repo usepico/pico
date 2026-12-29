@@ -63,7 +63,7 @@ const within = (actual: Bounds, expected: Bounds) => expect(near(actual, expecte
 // On Linux, Electron loses a move or resize made within 200 ms before the close.
 const saveDelayMs = 500;
 
-const target: Bounds = { x: 80, y: 60, width: 1240, height: 700 };
+const target: Bounds = { x: 80, y: 60, width: 900, height: 600 };
 const firstStart: Bounds = { x: 0, y: 0, width: 1024, height: 680 };
 
 const savedOn = (area: Bounds) => ({
@@ -201,11 +201,11 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
           const before = yield* savedAt(home, userData, target);
           within((yield* reopened(home, userData)).bounds, before);
           const damages: ReadonlyArray<Record<string, unknown>> = [
-            { left: "80", top: "60", right: "1320", bottom: "760" },
+            { left: "80", top: "60", right: "980", bottom: "660" },
             { left: 80, top: 60, right: 80, bottom: 60 },
             { left: 80, top: 60, right: 40, bottom: 20 },
             { left: -1e12, top: -1e12, right: 1e12, bottom: 1e12 },
-            { left: 80.5, top: 60, right: 1320, bottom: 760 },
+            { left: 80.5, top: 60, right: 980, bottom: 660 },
             { left: null, top: [], right: {}, bottom: true },
           ];
           for (const damage of damages) {

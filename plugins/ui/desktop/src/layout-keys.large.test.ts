@@ -15,6 +15,7 @@ import {
   openTab,
   plus,
   press,
+  pressToClose,
   show,
   tabHeader,
 } from "../test/keys-home.ts";
@@ -170,7 +171,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.getByRole("button", { name: "Reopen", exact: true }).waitFor());
         expect(yield* spaces(window)).toStrictEqual(["Space 1 *"]);
         const gone = closed(window);
-        yield* press(window, mod("w"));
+        yield* pressToClose(window, mod("w"));
         yield* gone;
       }).pipe(Effect.scoped),
     240_000,
@@ -280,8 +281,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             yield* promise(() => message(window).fill("unsent harbor note"));
             yield* promise(() => window.page.waitForTimeout(500));
             const gone = closed(window);
-            yield* press(window, mod("Shift+w"));
-            yield* clickMenuItem(window, "CmdOrCtrl+Shift+W").pipe(Effect.ignore);
+            yield* pressToClose(window, mod("Shift+w"));
+            yield* clickMenuItem(window, "CmdOrCtrl+Shift+W").pipe(Effect.ignoreCause);
             yield* gone;
           }),
         );

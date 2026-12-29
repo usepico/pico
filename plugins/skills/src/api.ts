@@ -1,7 +1,8 @@
 import * as Schema from "effect/Schema";
 import { Hook, Plugin } from "@usepico/kernel-api";
+import { absolute } from "./absolute.ts";
 
-const absolute = process.platform === "win32" ? /^(?:[A-Za-z]:[\\/]|\\\\)/u : /^\//u;
+export const skillMention = "pico/skills/skill";
 
 const Folder = Schema.String.check(
   Schema.isPattern(absolute, {

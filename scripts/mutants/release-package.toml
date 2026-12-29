@@ -350,3 +350,23 @@ replace = '''
           persist-credentials: true
       - uses: ./.github/actions/setup'''
 catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > pins every action by commit, keeps no credentials from checkout, and passes GitHub values to scripts only through env" }
+
+[[mutant]]
+id = "release version: the tags are not read"
+file = 'scripts/release-version.ts'
+find = 'readFileSync(0, "utf8")'
+replace = '""'
+catcher = { test = 'scripts/release/published.test.ts', title = "release-version.ts > prints the version after the highest N among the tags on standard input, for today's UTC date" }
+
+[[mutant]]
+id = "release: the recorded commit is a short name"
+file = 'scripts/release/version.ts'
+find = '''
+  git(root, ["rev-parse", "HEAD"]).toString().trim();
+
+export'''
+replace = '''
+  git(root, ["rev-parse", "HEAD"]).toString().trim().slice(0, 12);
+
+export'''
+catcher = { test = 'scripts/release.test.ts', title = "writeRelease > names a build given a published version by it and records the full commit, and refuses a name that is no published version" }

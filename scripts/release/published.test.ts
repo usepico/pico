@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { publishedVersion, publishedVersionPattern } from "./published.ts";
 
@@ -45,5 +46,17 @@ describe("publishedVersionPattern", () => {
     expect(publishedVersionPattern.test("2027.112.01")).toBe(false);
     expect(publishedVersionPattern.test("f28009b90c7f")).toBe(false);
     expect(publishedVersionPattern.test("2026.1229.0-dirty-abc")).toBe(false);
+  });
+});
+
+describe("release-version.ts", () => {
+  it("prints the version after the highest N among the tags on standard input, for today's UTC date", () => {
+    const today = new Date();
+    const day = `${today.getUTCFullYear()}.${(today.getUTCMonth() + 1) * 100 + today.getUTCDate()}`;
+    const run = Bun.spawnSync(["bun", join(import.meta.dirname, "..", "release-version.ts")], {
+      stdin: Buffer.from(`${day}.0\n${day}.3\n2020.101.9\nnightly\n`),
+    });
+    expect(run.exitCode).toBe(0);
+    expect(run.stdout.toString()).toBe(`${day}.4\n`);
   });
 });

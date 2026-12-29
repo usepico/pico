@@ -252,17 +252,38 @@ describe("the form for a new workspace", () => {
   );
 
   it.effect(
+    "names the workspace after the last folder of a Windows path, split on either slash, and splits a POSIX path only on /",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* form([]);
+        const nameFor = (folder: string) =>
+          Effect.gen(function* () {
+            window.type("Name", "");
+            window.type("Folder (optional)", folder);
+            yield* settled(() => window.fields()[1] !== "");
+            return window.fields()[1];
+          });
+        expect(yield* nameFor("C:\\Users\\me\\demo")).toBe("demo");
+        expect(yield* nameFor("D:/work/site/")).toBe("site");
+        expect(yield* nameFor("\\\\server\\share\\app")).toBe("app");
+        expect(yield* nameFor("/a/b\\c")).toBe("b\\c");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "names each wrong field and asks pico for nothing, and takes a name without a folder",
     () =>
       Effect.gen(function* () {
         const window = yield* form([shop.id]);
         const { alerts, created } = window;
-        for (const folder of ["demo", "~/demo", "C:\\Users\\me\\demo"]) {
+        for (const folder of ["demo", "~/demo", "./demo", "C:demo"]) {
           window.type("Folder (optional)", folder);
           window.type("Name", "demo");
           window.create();
           yield* settled(() => alerts().length > 0);
-          expect(alerts()).toStrictEqual(["Enter the full path, such as /Users/me/app."]);
+          expect(alerts()).toStrictEqual([
+            "Enter the full path, such as /Users/me/app or C:\\Users\\me\\app.",
+          ]);
           window.type("Folder (optional)", "/a");
           yield* settled(() => alerts().length === 0);
         }

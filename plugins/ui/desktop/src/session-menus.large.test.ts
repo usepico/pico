@@ -170,7 +170,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => field.fill("relay"));
         yield* promise(() => folder.getByRole("button", { name: "Save" }).click());
         yield* promise(() =>
-          folder.getByText("Enter the full path, such as /Users/me/app.").waitFor(),
+          folder
+            .getByText("Enter the full path, such as /Users/me/app or C:\\Users\\me\\app.")
+            .waitFor(),
+        );
+        yield* promise(() => field.fill("C:\\Users\\me\\relay"));
+        yield* promise(() => folder.getByRole("button", { name: "Save" }).click());
+        yield* promise(() =>
+          folder
+            .getByText(
+              /could not be changed: .*Expected an absolute path, such as \/Users\/me\/app\b(?! or)/u,
+            )
+            .waitFor(),
         );
         yield* promise(() => field.fill(`${home.dir}/relay`));
         yield* promise(() => folder.getByRole("button", { name: "Save" }).click());

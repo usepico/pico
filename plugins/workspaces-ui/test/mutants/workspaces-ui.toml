@@ -1098,3 +1098,10 @@ find = '''  sidebar: SessionTree,
   panels: { panel: "main" },'''
 replace = '  panels: { panel: "main" },'
 catcher = { test = 'plugins/ui/desktop/src/first-open.large.test.ts', harness = 'vitest-large', title = 'shows Space 1 with the Sessions sidebar and one new chat with no click and no workspace, again after a quit with no second chat, and an empty Panel again once its tabs were closed' }
+
+[[mutant]]
+id = 'workspaces-ui: the Change folder error leaves out the Windows example'
+file = 'plugins/workspaces-ui/src/ui/edit-workspace.ts'
+find = 'such as /Users/me/app or C:\\Users\\me\\app.'
+replace = 'such as /Users/me/app.'
+catcher = { test = 'plugins/workspaces-ui/src/workspace-menus.test.ts', title = 'changes the folder to a full path, refuses a path that is not, gives a workspace without a folder one, and takes a folder out when its field is emptied' }

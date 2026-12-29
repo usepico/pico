@@ -1745,3 +1745,24 @@ file = 'plugins/conversation-ui/src/ui/workspaces.ts'
 find = 'listed.find(({ id }) => id === session)?.cwd ?? null'
 replace = 'listed[0]?.cwd ?? null'
 catcher = { test = 'plugins/conversation-ui/src/links.test.ts', title = "gives the links of a reply the working directory of its session as their base once pico lists the session, without holding the rows back until then" }
+
+[[mutant]]
+id = 'conversation-ui: a Windows path is named after the whole path'
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = '.split(isWindowsPath(path) ? /[\\/]/u : "/")'
+replace = '.split("/")'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'names the workspace after the last folder of a Windows path, split on either slash, and splits a POSIX path only on /' }
+
+[[mutant]]
+id = 'conversation-ui: a POSIX path is split on a backslash too'
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = '.split(isWindowsPath(path) ? /[\\/]/u : "/")'
+replace = '.split(/[\\/]/u)'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'names the workspace after the last folder of a Windows path, split on either slash, and splits a POSIX path only on /' }
+
+[[mutant]]
+id = 'conversation-ui: a Windows path is split only on a backslash'
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = '.split(isWindowsPath(path) ? /[\\/]/u : "/")'
+replace = '.split(isWindowsPath(path) ? "\\" : "/")'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'names the workspace after the last folder of a Windows path, split on either slash, and splits a POSIX path only on /' }

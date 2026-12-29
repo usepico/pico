@@ -205,7 +205,7 @@ const viewOver = (dialog: FolderDialog | null) => {
         const [id, problemId] = [h.id(`folder-${at}`), h.id(`folder-problem-${at}`)];
         const typed = input(id, wrong, problemId)
           .attrs({
-            placeholder: "/Users/me/app",
+            placeholder: "Full path",
             autocapitalize: "none",
             autocorrect: "off",
             spellcheck: "false",
@@ -227,7 +227,10 @@ const viewOver = (dialog: FolderDialog | null) => {
                   .on("click", Message.PressedChoose({ at }))
                   .children("Choose folder…"),
             ),
-          problem(problemId, wrong && "Enter the full path, such as /Users/me/app."),
+          problem(
+            problemId,
+            wrong && "Enter the full path, such as /Users/me/app or C:\\Users\\me\\app.",
+          ),
         ];
       });
       return Dialog.Dialog(h, {

@@ -4,6 +4,8 @@ import { Action, Plugin } from "@usepico/kernel-api";
 import { SessionId } from "@usepico/transcript/api";
 import { absoluteProject } from "./project.ts";
 
+export { isWindowsPath } from "./project.ts";
+
 export const WorkspaceId = Schema.String.check(
   Schema.isPattern(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/u, {
     expected: "a ULID, 26 uppercase Crockford base32 characters starting with 0-7",
@@ -28,8 +30,8 @@ const Name = Schema.String.annotate({
   ),
 );
 
-// A browser, where a plugin's ./ui imports this API, has no process.
-const Project = absoluteProject(typeof process === "undefined" ? "" : process.platform);
+// A browser, where a plugin's ./ui imports this API, has no process and so no platform to check against.
+const Project = absoluteProject(typeof process === "undefined" ? undefined : process.platform);
 
 const Projects = Schema.Array(Project)
   .annotate({

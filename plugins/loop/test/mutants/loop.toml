@@ -2626,21 +2626,21 @@ id = "loop: pico/loop is not a source of inputs"
 file = "plugins/loop/src/index.ts"
 find = "            { kind: \"input\", action: LoopApi.actions.inputs.name },\n"
 replace = ""
-catcher = { test = "plugins/stats/src/records.test.ts", title = "holds one session, input, run and two request rows for a run whose first request fails and whose second replies, equal to the transcript's entries" }
+catcher = { test = "plugins/stats/src/records.test.ts", title = "holds one session, input, run, three request rows and one tool row for a run whose first request fails, whose second calls a tool and whose third replies, equal to the transcript's entries, and none of the text of the tool" }
 
 [[mutant]]
 id = "loop: pico/loop is not a source of runs"
 file = "plugins/loop/src/index.ts"
 find = "            { kind: \"run\", action: LoopApi.actions.runs.name },\n"
 replace = ""
-catcher = { test = "plugins/stats/src/records.test.ts", title = "holds one session, input, run and two request rows for a run whose first request fails and whose second replies, equal to the transcript's entries" }
+catcher = { test = "plugins/stats/src/records.test.ts", title = "holds one session, input, run, three request rows and one tool row for a run whose first request fails, whose second calls a tool and whose third replies, equal to the transcript's entries, and none of the text of the tool" }
 
 [[mutant]]
 id = "loop: pico/loop is not a source of requests"
 file = "plugins/loop/src/index.ts"
 find = "            { kind: \"request\", action: LoopApi.actions.requests.name },\n"
 replace = ""
-catcher = { test = "plugins/stats/src/records.test.ts", title = "holds one session, input, run and two request rows for a run whose first request fails and whose second replies, equal to the transcript's entries" }
+catcher = { test = "plugins/stats/src/records.test.ts", title = "holds one session, input, run, three request rows and one tool row for a run whose first request fails, whose second calls a tool and whose third replies, equal to the transcript's entries, and none of the text of the tool" }
 
 [[mutant]]
 id = "loop: pico/loop is not a source of tool calls"

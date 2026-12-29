@@ -10,7 +10,7 @@ import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { Tabs, UiPlugin } from "@usepico/ui/client";
-import { baseBindings, KeysBar, KeysUi } from "../api.ts";
+import { KeysBar } from "../api.ts";
 import { systemNow } from "../keys.ts";
 import { commandOf, groupsOf, hintOf, type Known } from "../view.ts";
 import { knownKeys } from "./known.ts";

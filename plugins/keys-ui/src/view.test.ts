@@ -3,7 +3,13 @@ import { describe, expect, it } from "@effect/vitest";
 import { afterEach } from "vitest";
 import type { Binding } from "./api.ts";
 import type { System } from "@usepico/keys-ui/keys";
-import { commandOf as commandOn, groupsOf, hintOf, keysOf, type Known } from "@usepico/keys-ui/view";
+import {
+  commandOf as commandOn,
+  groupsOf,
+  hintOf,
+  keysOf,
+  type Known,
+} from "@usepico/keys-ui/view";
 
 const known = (bindings: ReadonlyArray<Binding>): Known => ({
   bindings,
@@ -74,6 +80,24 @@ describe("the command a press runs", () => {
     expect(commandOf(bound, null, press({ key: "k", altKey: true }))).toBe("acme/a/go");
     expect(commandOf(bound, "acme/a/list", press({ key: "n", ctrlKey: true }))).toBeUndefined();
     expect(commandOf(bound, null, press({ key: "x", ctrlKey: true }))).toBeUndefined();
+  });
+
+  it("leaves Ctrl+Tab to nobody while a modal dialog names another command, as the search box does", () => {
+    const keys = known([
+      { key: "Mod+K", command: "acme/a/go" },
+      { key: "Ctrl+Tab", command: "acme/a/new" },
+      { key: "Ctrl+Shift+Tab", command: "acme/a/new" },
+    ]);
+    const tab = (shiftKey: boolean) => press({ key: "Tab", ctrlKey: true, shiftKey });
+    expect(commandOf(keys, null, tab(false))).toBe("acme/a/new");
+    expect(commandOf(keys, null, tab(true))).toBe("acme/a/new");
+    const dialog = document.createElement("dialog");
+    dialog.setAttribute("open", "");
+    dialog.dataset["command"] = "acme/a/go";
+    document.body.append(dialog);
+    expect(commandOf(keys, null, tab(false))).toBeUndefined();
+    expect(commandOf(keys, null, tab(true))).toBeUndefined();
+    expect(commandOf(keys, null, press({ key: "k", ctrlKey: true }))).toBe("acme/a/go");
   });
 
   it("takes a command's key only when every modal dialog that is open names that command, whichever is on top", () => {

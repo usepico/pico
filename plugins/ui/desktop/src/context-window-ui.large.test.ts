@@ -104,6 +104,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* promise(() => page.getByRole("textbox", { name: "Message" }).waitFor());
         expect(yield* promise(() => meterOf(window).count())).toBe(0);
+        yield* promise(() => page.locator("button[aria-label^='Model:']").waitFor());
         const bare = yield* rowItems(window);
 
         const first = yield* sending(1, filling({ input: 4_000, cacheRead: 60_000 }));

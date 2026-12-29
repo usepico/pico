@@ -4,10 +4,10 @@ export const keyOf = (type: string, id: string) => JSON.stringify([type, id]);
 
 export const ownerOf = (type: string) => type.split("/", 2).join("/");
 
-// A body loses the "<" of a sequence that would open or close a mention tag. The name attribute
-// escapes "&", quote and "<" instead.
-const tagStart = /<(?=\s*\/?\s*mention(?:[\s/>]|$))/giu;
-const neutralized = (text: string) => text.replace(tagStart, "&lt;");
+// A body loses the "<" of a closing mention tag only: an opening tag cannot end the block, and a
+// path may hold one. The name attribute escapes "&", quote and "<" instead.
+const closingTagStart = /<(?=\s*\/\s*mention(?:[\s/>]|$))/giu;
+const neutralized = (text: string) => text.replace(closingTagStart, "&lt;");
 const attribute = (text: string) =>
   text
     .replace(/&/gu, "&amp;")

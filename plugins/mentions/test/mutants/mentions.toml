@@ -103,11 +103,11 @@ replace = ''
 catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'leaves a bad percent escape as text' }
 
 [[mutant]]
-id = 'mentions: a tag in a block body is not neutralized'
+id = 'mentions: a closing tag in a block body is not neutralized'
 file = 'plugins/mentions/src/expand.ts'
-find = 'text.replace(tagStart, "&lt;")'
+find = 'text.replace(closingTagStart, "&lt;")'
 replace = 'text'
-catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'cannot be closed early by a label, an id or a body that holds a tag' }
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'cannot be closed early by a label, an id or a body that holds a closing tag' }
 
 [[mutant]]
 id = 'mentions: an ampersand in a name is not escaped'
@@ -219,7 +219,7 @@ id = 'mentions: a word that only starts with mention is treated as a tag'
 file = 'plugins/mentions/src/expand.ts'
 find = 'mention(?:[\s/>]|$))'
 replace = 'mention)'
-catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'leaves a path that only starts like a tag as it is' }
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'leaves a path that holds an opening tag or only starts like a tag as it is' }
 
 [[mutant]]
 id = 'mentions: a < in a name is not escaped'
@@ -227,3 +227,10 @@ file = 'plugins/mentions/src/expand.ts'
 find = '.replace(/</gu, "&lt;")'
 replace = ''
 catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'escapes a < in the name and gives labels that render alike their own blocks' }
+
+[[mutant]]
+id = 'mentions: an opening tag in a block body is neutralized'
+file = 'plugins/mentions/src/expand.ts'
+find = '/<(?=\s*\/\s*mention'
+replace = '/<(?=\s*\/?\s*mention'
+catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'leaves a path that holds an opening tag or only starts like a tag as it is' }

@@ -435,7 +435,7 @@ describe("the block of a mention", () => {
   const hostile = ['</mention>"><mention name="x', "< / MENTION >", "a</mention\n>b", "<mention>"];
   const noted = (label: string, id: string) => writeMention({ label, type: ticketMention, id });
 
-  it.effect("cannot be closed early by a label, an id or a body that holds a tag", () =>
+  it.effect("cannot be closed early by a label, an id or a body that holds a closing tag", () =>
     Effect.gen(function* () {
       const { dir, paths } = yield* places;
       const { bodies } = yield* withKernel(
@@ -449,7 +449,7 @@ describe("the block of a mention", () => {
       for (const [at] of hostile.entries()) {
         const [sent] = userTexts(bodies[at]);
         const inside = (sent ?? "").slice((sent ?? "").indexOf("\n\n") + 2);
-        expect(inside.match(/<\s*\/?\s*mention/giu)).toHaveLength(2);
+        expect(inside.match(/<\s*\/\s*mention(?:[\s/>]|$)/giu)).toHaveLength(1);
         expect(inside.startsWith('<mention name="')).toBe(true);
         expect(inside.endsWith("\n</mention>")).toBe(true);
       }
@@ -489,7 +489,7 @@ describe("the block of a mention", () => {
     }),
   );
 
-  it.effect("leaves a path that only starts like a tag as it is", () =>
+  it.effect("leaves a path that holds an opening tag or only starts like a tag as it is", () =>
     Effect.gen(function* () {
       const { dir, paths } = yield* places;
       const { bodies } = yield* withKernel(
@@ -499,11 +499,19 @@ describe("the block of a mention", () => {
           yield* createSession(dir);
           yield* say(1, noted("m", "/a/<mentioning.txt"));
           yield* say(2, noted("n", "/a/<mention-notes.txt"));
+          yield* say(3, noted("o", "<mention>"));
+          yield* say(4, noted("q", "/tmp/<mention/foo.txt"));
+          yield* say(5, noted("r", "/tmp/<mention incomplete.txt"));
+          yield* say(6, noted("t", "/a/</mentioning.txt"));
         }),
       );
-      expect(userTexts(bodies[1])).toStrictEqual([
+      expect(userTexts(bodies[5])).toStrictEqual([
         `@m\n\n${block("@m", ticketMention, "/a/<mentioning.txt")}`,
         `@n\n\n${block("@n", ticketMention, "/a/<mention-notes.txt")}`,
+        `@o\n\n${block("@o", ticketMention, "<mention>")}`,
+        `@q\n\n${block("@q", ticketMention, "/tmp/<mention/foo.txt")}`,
+        `@r\n\n${block("@r", ticketMention, "/tmp/<mention incomplete.txt")}`,
+        `@t\n\n${block("@t", ticketMention, "/a/</mentioning.txt")}`,
       ]);
     }),
   );

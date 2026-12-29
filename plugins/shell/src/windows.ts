@@ -1,5 +1,3 @@
-// Windows support is unverified: no test runs these scripts on Windows.
-
 export const windowsShell = (onPath: (name: string) => string | null) =>
   onPath("pwsh") ?? "powershell.exe";
 

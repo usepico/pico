@@ -17,50 +17,50 @@ catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = 'answer
 [[mutant]]
 id = 'workspaces: a relative project path passes'
 file = 'plugins/workspaces/src/project.ts'
-find = ': Schema.isPattern(/^\//u, {'
-replace = ': Schema.isPattern(/^/u, {'
+find = 'const posixPath = /^\//u;'
+replace = 'const posixPath = /^/u;'
 catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = 'answer a new ULID per created workspace and store names trimmed' }
 
 [[mutant]]
 id = 'workspaces: a Windows drive path is absolute on macOS and Linux'
 file = 'plugins/workspaces/src/project.ts'
-find = ': Schema.isPattern(/^\//u, {'
-replace = ': Schema.isPattern(/^(?:\/|[A-Za-z]:[\\/]|\\\\)/u, {'
+find = 'const posixPath = /^\//u;'
+replace = 'const posixPath = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/u;'
 catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on macOS and Linux only a path starting with /, and on Windows only a drive path or a UNC path' }
 
 [[mutant]]
 id = 'workspaces: a path starting with / is absolute on Windows'
 file = 'plugins/workspaces/src/project.ts'
-find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|[\\/]{2})/u, {'
-replace = '? Schema.isPattern(/^(?:\/|[A-Za-z]:[\\/]|[\\/]{2})/u, {'
+find = 'const windowsPath = /^(?:[A-Za-z]:[\\/]|[\\/]{2})/u;'
+replace = 'const windowsPath = /^(?:\/|[A-Za-z]:[\\/]|[\\/]{2})/u;'
 catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on macOS and Linux only a path starting with /, and on Windows only a drive path or a UNC path' }
 
 [[mutant]]
 id = 'workspaces: a drive path is not absolute on Windows'
 file = 'plugins/workspaces/src/project.ts'
-find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|[\\/]{2})/u, {'
-replace = '? Schema.isPattern(/^(?:[\\/]{2})/u, {'
+find = 'const windowsPath = /^(?:[A-Za-z]:[\\/]|[\\/]{2})/u;'
+replace = 'const windowsPath = /^(?:[\\/]{2})/u;'
 catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on macOS and Linux only a path starting with /, and on Windows only a drive path or a UNC path' }
 
 [[mutant]]
 id = 'workspaces: a UNC path is not absolute on Windows'
 file = 'plugins/workspaces/src/project.ts'
-find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|[\\/]{2})/u, {'
-replace = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/])/u, {'
+find = 'const windowsPath = /^(?:[A-Za-z]:[\\/]|[\\/]{2})/u;'
+replace = 'const windowsPath = /^(?:[A-Za-z]:[\\/])/u;'
 catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on macOS and Linux only a path starting with /, and on Windows only a drive path or a UNC path' }
 
 [[mutant]]
 id = 'workspaces: a UNC path with forward slashes is not absolute on Windows'
 file = 'plugins/workspaces/src/project.ts'
-find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|[\\/]{2})/u, {'
-replace = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|\\\\)/u, {'
+find = 'const windowsPath = /^(?:[A-Za-z]:[\\/]|[\\/]{2})/u;'
+replace = 'const windowsPath = /^(?:[A-Za-z]:[\\/]|\\\\)/u;'
 catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on macOS and Linux only a path starting with /, and on Windows only a drive path or a UNC path' }
 
 [[mutant]]
 id = 'workspaces: a drive letter without a separator is absolute on Windows'
 file = 'plugins/workspaces/src/project.ts'
-find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|[\\/]{2})/u, {'
-replace = '? Schema.isPattern(/^(?:[A-Za-z]:|[\\/]{2})/u, {'
+find = 'const windowsPath = /^(?:[A-Za-z]:[\\/]|[\\/]{2})/u;'
+replace = 'const windowsPath = /^(?:[A-Za-z]:|[\\/]{2})/u;'
 catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on macOS and Linux only a path starting with /, and on Windows only a drive path or a UNC path' }
 
 [[mutant]]
@@ -615,22 +615,22 @@ catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness
 [[mutant]]
 id = 'workspaces: a page refuses a Windows drive path'
 file = 'plugins/workspaces/src/project.ts'
-find = '? Schema.isPattern(/^(?:\/|[A-Za-z]:[\\/]|[\\/]{2})/u, {'
-replace = '? Schema.isPattern(/^(?:\/|[\\/]{2})/u, {'
+find = 'const eitherPath = new RegExp(`${posixPath.source}|${windowsPath.source}`, "u");'
+replace = 'const eitherPath = /^(?:\/|[\\/]{2})/u;'
 catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes in a page, which has no platform, a path starting with / or a drive path or a UNC path, and nothing relative' }
 
 [[mutant]]
 id = 'workspaces: a page refuses a path starting with /'
 file = 'plugins/workspaces/src/project.ts'
-find = '? Schema.isPattern(/^(?:\/|[A-Za-z]:[\\/]|[\\/]{2})/u, {'
-replace = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|[\\/]{2})/u, {'
+find = 'const eitherPath = new RegExp(`${posixPath.source}|${windowsPath.source}`, "u");'
+replace = 'const eitherPath = /^(?:[A-Za-z]:[\\/]|[\\/]{2})/u;'
 catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes in a page, which has no platform, a path starting with / or a drive path or a UNC path, and nothing relative' }
 
 [[mutant]]
 id = 'workspaces: a page takes a relative path'
 file = 'plugins/workspaces/src/project.ts'
-find = '? Schema.isPattern(/^(?:\/|[A-Za-z]:[\\/]|[\\/]{2})/u, {'
-replace = '? Schema.isPattern(/^/u, {'
+find = 'const eitherPath = new RegExp(`${posixPath.source}|${windowsPath.source}`, "u");'
+replace = 'const eitherPath = /^/u;'
 catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes in a page, which has no platform, a path starting with / or a drive path or a UNC path, and nothing relative' }
 
 [[mutant]]

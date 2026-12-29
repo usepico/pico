@@ -2,7 +2,8 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
 import { absoluteProject, isWindowsPath } from "@usepico/workspaces/project";
 
-const absolute = (platform: string | undefined, path: string) => Schema.is(absoluteProject(platform))(path);
+const absolute = (platform: string | undefined, path: string) =>
+  Schema.is(absoluteProject(platform))(path);
 
 describe("absoluteProject", () => {
   it("takes on macOS and Linux only a path starting with /, and on Windows only a drive path or a UNC path", () => {

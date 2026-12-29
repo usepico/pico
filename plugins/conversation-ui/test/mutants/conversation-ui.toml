@@ -1726,7 +1726,6 @@ replace = '  bell: [],'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows a notice of one line, or of a first line and blank lines only, with no button, and a notice from another plugin like one from pico" }
 
 [[mutant]]
-<<<<<<< HEAD
 id = 'conversation-ui: an assistant row gets no base'
 file = 'plugins/conversation-ui/src/rows.ts'
 find = '{ ...row, data: { ...fields, base } }'
@@ -1746,7 +1745,8 @@ file = 'plugins/conversation-ui/src/ui/workspaces.ts'
 find = 'listed.find(({ id }) => id === session)?.cwd ?? null'
 replace = 'listed[0]?.cwd ?? null'
 catcher = { test = 'plugins/conversation-ui/src/links.test.ts', title = "gives the links of a reply the working directory of its session as their base once pico lists the session, without holding the rows back until then" }
-=======
+
+[[mutant]]
 id = 'conversation-ui: a Windows path is named after the whole path'
 file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
 find = '.split(isWindowsPath(path) ? /[\\/]/u : "/")'
@@ -1766,4 +1766,3 @@ file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
 find = '.split(isWindowsPath(path) ? /[\\/]/u : "/")'
 replace = '.split(isWindowsPath(path) ? "\\" : "/")'
 catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'names the workspace after the last folder of a Windows path, split on either slash, and splits a POSIX path only on /' }
->>>>>>> c721116d (fix(workspaces): a project folder can be a Windows path in the UI)

@@ -660,7 +660,7 @@ fn exit_0_64_and_78_end_the_launcher_with_the_same_code() {
         let exited = SystemTime::now();
         let log = sandbox.log();
         let lingered = exited.duration_since(log[1].at).unwrap();
-        assert!(lingered < Duration::from_millis(30000), "{lingered:?}");
+        assert!(lingered < Duration::from_millis(900), "{lingered:?}");
         let events: Vec<_> = log
             .iter()
             .map(|line| (line.event.clone(), line.ended.clone()))
@@ -757,9 +757,9 @@ fn a_grandchild_holding_the_daemon_s_output_does_not_hold_the_launcher() {
 #[test]
 fn exit_3_respawns_at_once_while_a_grandchild_holds_the_old_output() {
     let sandbox = Sandbox::new("restart-grandchild");
-    sandbox.install("v1", &["ready orphan exit=3", "ready"]);
+    sandbox.install("v1", &["ready heartbeat exit=3", "ready"]);
     sandbox.set_current("v1");
-    let _launcher = sandbox.launch(&["--backoff-ms", "60000"]);
+    let _launcher = sandbox.launch(&["--backoff-ms", "60000", "--stop-grace-ms", "60000"]);
 
     let log = sandbox.wait_log("the respawn", |log| Sandbox::spawns(log).len() == 2);
     assert!(sandbox.events("v1").contains("grandchild pid="));
@@ -771,10 +771,22 @@ fn a_grandchild_holding_the_old_output_adds_nothing_to_the_uptime() {
     let sandbox = Sandbox::new("uptime-grandchild");
     sandbox.install(
         "v1",
-        &["exit=1", "exit=1", "ready sleep=100 orphan exit=1", "ready"],
+        &[
+            "exit=1",
+            "exit=1",
+            "ready sleep=100 heartbeat exit=1",
+            "ready",
+        ],
     );
     sandbox.set_current("v1");
-    let launcher = sandbox.launch(&["--backoff-ms", "200", "--stable-ms", "5000"]);
+    let launcher = sandbox.launch(&[
+        "--backoff-ms",
+        "200",
+        "--stable-ms",
+        "5000",
+        "--stop-grace-ms",
+        "8000",
+    ]);
 
     let log = sandbox.wait_log("four spawns", |log| Sandbox::spawns(log).len() == 4);
     assert!(sandbox.events("v1").contains("grandchild pid="));

@@ -7,11 +7,10 @@ use std::{
         atomic::{AtomicUsize, Ordering},
         mpsc::{self, Receiver, Sender, SyncSender},
     },
-    thread,
     time::{Duration, Instant},
 };
 
-use crate::{launcher::Event, release};
+use crate::{launcher::Event, release, signals};
 
 pub use platform::contain;
 
@@ -43,7 +42,7 @@ impl Output {
     pub fn new() -> Self {
         let (moved, progress) = mpsc::sync_channel(1);
         let (queue, queued) = mpsc::sync_channel::<(Forwarder, String)>(NOTES_QUEUED);
-        thread::spawn(move || {
+        signals::spawn(move || {
             for (forwarder, note) in queued {
                 forwarder.write(io::stderr().lock(), note.as_bytes());
             }
@@ -154,7 +153,7 @@ impl Daemon {
         if let Some(stdout) = child.stdout.take() {
             let events = events.clone();
             let forwarder = output.forwarder();
-            thread::spawn(move || {
+            signals::spawn(move || {
                 let mut ready = false;
                 forward(stdout, |piece, line_start| {
                     if line_start && !ready && is_ready_line(piece) {
@@ -170,7 +169,7 @@ impl Daemon {
         }
         if let Some(stderr) = child.stderr.take() {
             let forwarder = output.forwarder();
-            thread::spawn(move || {
+            signals::spawn(move || {
                 forward(stderr, |piece, _| {
                     forwarder.write(io::stderr().lock(), piece)
                 });
@@ -178,7 +177,7 @@ impl Daemon {
         }
         let wait = platform::exit_waiter(&child);
         let events = events.clone();
-        thread::spawn(move || {
+        signals::spawn(move || {
             wait();
             let _ = events.send(Event::Exited {
                 launch,

@@ -38,7 +38,7 @@ pub fn forward_stops(events: Sender<Event>) -> io::Result<()> {
             return Err(io::Error::last_os_error());
         }
     }
-    std::thread::spawn(move || {
+    spawn(move || {
         let mut byte = [0u8];
         loop {
             match reader.read(&mut byte) {
@@ -88,4 +88,52 @@ pub fn forward_stops(events: Sender<Event>) -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     Ok(())
+}
+
+// Every thread the running launcher starts goes through here. The kernel may run a signal handler
+// on any thread that does not block the signal, and the main thread must run on_stop before its
+// next user code, or it can see the daemon's exit while STOP_REQUESTED is still false. The mask is
+// set in the parent because a mask set inside the new thread leaves a window at its start.
+pub fn spawn(f: impl FnOnce() + Send + 'static) -> std::thread::JoinHandle<()> {
+    #[cfg(unix)]
+    // SAFETY: the sets are plain data that the libc calls fill in, and pthread_sigmask only
+    // changes the calling thread's mask.
+    unsafe {
+        let mut stops: libc::sigset_t = std::mem::zeroed();
+        let mut before: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut stops);
+        libc::sigaddset(&mut stops, libc::SIGTERM);
+        libc::sigaddset(&mut stops, libc::SIGINT);
+        libc::pthread_sigmask(libc::SIG_BLOCK, &stops, &mut before);
+        let handle = std::thread::spawn(f);
+        libc::pthread_sigmask(libc::SIG_SETMASK, &before, std::ptr::null_mut());
+        handle
+    }
+    #[cfg(not(unix))]
+    std::thread::spawn(f)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::sync::mpsc;
+
+    use super::*;
+
+    fn stops_blocked_here() -> [bool; 2] {
+        // SAFETY: with a null set, pthread_sigmask only reads the calling thread's mask into `now`.
+        unsafe {
+            let mut now: libc::sigset_t = std::mem::zeroed();
+            libc::pthread_sigmask(libc::SIG_BLOCK, std::ptr::null(), &mut now);
+            [libc::SIGTERM, libc::SIGINT].map(|signal| libc::sigismember(&now, signal) == 1)
+        }
+    }
+
+    #[test]
+    fn a_spawned_thread_blocks_both_stops_and_the_caller_keeps_its_mask() {
+        let before = stops_blocked_here();
+        let (sender, seen) = mpsc::channel();
+        spawn(move || sender.send(stops_blocked_here()).unwrap());
+        assert_eq!(seen.recv().unwrap(), [true, true]);
+        assert_eq!(stops_blocked_here(), before);
+    }
 }

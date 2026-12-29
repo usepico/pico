@@ -1703,3 +1703,24 @@ file = 'plugins/conversation-ui/src/ui/notice/notice-row.module.css'
 find = 'text-overflow: ellipsis;'
 replace = 'text-overflow: clip;'
 catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', harness = 'vitest-large', title = "shows the notice of a job that failed as its first line, cut when it does not fit, and opens and closes the rest with the keyboard" }
+
+[[mutant]]
+id = 'conversation-ui: the notice row has another type name'
+file = 'plugins/conversation-ui/src/api.ts'
+find = '  notice: "pico/conversation-ui/notice",'
+replace = '  notice: "pico/conversation-ui/note",'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives an input with a notice a notice row with the sending plugin and the text, as sent, between the rows around it and without the id or the time" }
+
+[[mutant]]
+id = 'conversation-ui: pico does not provide its own RowList'
+file = 'plugins/conversation-ui/src/ui.ts'
+find = 'RowList.toLayer(RowListView),'
+replace = 'Layer.empty,'
+catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', harness = 'vitest-large', title = "draws a notice with the RowView a user plugin replaced it with, and the conversation and an opened steps row with its RowList, until that list throws, when pico's own list draws the conversation" }
+
+[[mutant]]
+id = 'conversation-ui: the bell is drawn with no shape'
+file = 'plugins/conversation-ui/src/ui/icons.ts'
+find = '  bell: ["M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9", "M10.3 21a2 2 0 0 0 3.4 0"],'
+replace = '  bell: [],'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows a notice of one line, or of a first line and blank lines only, with no button, and a notice from another plugin like one from pico" }

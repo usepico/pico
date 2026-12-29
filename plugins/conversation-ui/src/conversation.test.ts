@@ -509,6 +509,8 @@ describe("the conversation", () => {
       ...element.querySelectorAll('li[data-type="pico/conversation-ui/notice"]'),
     ];
     const toggleOf = (row: DomElement) => row.querySelector("button");
+    const bellPaths = (row: DomElement) =>
+      row.querySelector("svg")?.querySelectorAll("path").length;
     const toggle = (button: DomElement | null) =>
       (button as unknown as { click: () => void }).click();
 
@@ -526,6 +528,7 @@ describe("the conversation", () => {
           expect(toggleOf(row)?.textContent).toBe("Trailing test");
           expect(toggleOf(row)?.getAttribute("aria-expanded")).toBe("false");
           expect(row.querySelector("pre")).toBeNull();
+          expect(bellPaths(row)).toBe(2);
 
           toggle(toggleOf(row));
           yield* settled(() => row.querySelector("pre") !== null);
@@ -553,6 +556,7 @@ describe("the conversation", () => {
           yield* settled(() => noticeRows(element).length === 3);
           const rows = noticeRows(element);
           expect(rows.map((row) => row.querySelectorAll("button").length)).toStrictEqual([0, 0, 0]);
+          expect(rows.map(bellPaths)).toStrictEqual([2, 2, 2]);
           expect(rows.map((row) => row.textContent)).toStrictEqual([
             "build 7 is green from acme/watch",
             "job failed from pico/jobs",

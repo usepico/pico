@@ -33,7 +33,7 @@ id = "stats: a source that answers anything is read as records"
 file = "plugins/stats/src/index.ts"
 find = "if (records._tag === \"Failure\")"
 replace = "if (false)"
-catcher = { test = "plugins/stats/src/pull.test.ts", title = "names a source whose read answers something that is not usage records" }
+catcher = { test = "plugins/stats/src/pull.test.ts", title = "names a source whose read answers something that is not request records" }
 
 [[mutant]]
 id = "stats: a source that fails is not named"
@@ -103,7 +103,7 @@ id = "stats: a range with no request answers a row of zeros"
 file = "plugins/stats/src/store.ts"
 find = "HAVING count(*) > 0"
 replace = ""
-catcher = { test = "plugins/stats/src/pull.test.ts", title = "names a source whose read answers something that is not usage records" }
+catcher = { test = "plugins/stats/src/pull.test.ts", title = "names a source whose read answers something that is not request records" }
 
 [[mutant]]
 id = "stats: the slots of one day are not added up"
@@ -204,13 +204,6 @@ replace = "[[session, pairs] as const],"
 catcher = { test = "plugins/stats/src/completeness.test.ts", title = "is the time of a delete when an entry was written after the read and before the transcript deleted the session, and null when none was" }
 
 [[mutant]]
-id = "stats: a write after the read does not mark the session"
-file = "plugins/stats/src/index.ts"
-find = "if (!watch.dirty && (yield* lastOf(session)) === before) {"
-replace = "if ((yield* lastOf(session)) === before) {"
-catcher = { test = "plugins/stats/src/completeness.test.ts", title = "is the time of a delete when an entry was written after the read and before the transcript deleted the session, and null when none was" }
-
-[[mutant]]
 id = "stats: the newest entry is not compared after the read"
 file = "plugins/stats/src/index.ts"
 find = "if (!watch.dirty && (yield* lastOf(session)) === before) {"
@@ -250,4 +243,4 @@ id = "stats: a delete is witnessed for another kind of the same source"
 file = "plugins/stats/src/migrations/0001-stats.ts"
 find = "WHERE w.session = d.session AND w.source = s.source AND w.kind = s.kind"
 replace = "WHERE w.session = d.session AND w.source = s.source"
-catcher = { test = "plugins/stats/src/completeness.test.ts", title = "is the time of a delete made while only pico/completion was off, for request alone" }
+catcher = { test = "plugins/stats/src/completeness.test.ts", title = "is the time of a delete made before a source listed a kind, for that kind alone" }

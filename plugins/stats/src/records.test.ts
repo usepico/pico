@@ -1,8 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
-import { Actions, Hooks, Plugin } from "@usepico/kernel-api";
-import { readRequests, readTools, StatsApi } from "@usepico/stats/api";
+import { Actions } from "@usepico/kernel-api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import { LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
@@ -10,6 +9,7 @@ import { answer } from "@usepico/models/testing";
 import { InputId } from "@usepico/loop/api";
 import {
   archived,
+  audit,
   boot,
   chatted,
   completed,
@@ -223,54 +223,9 @@ describe("the records of a chat", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const models = yield* scriptedModels;
-        const Api = Plugin.api("acme/audit", {
-          actions: { requests: readRequests, tools: readTools },
-        });
-        const listing = (withTools: boolean) =>
-          Plugin.define(Api, {
-            setup: () =>
-              Effect.gen(function* () {
-                yield* Hooks.on(
-                  StatsApi.hooks.sources,
-                  (all) =>
-                    Effect.succeed([
-                      ...all,
-                      { kind: "request", action: Api.actions.requests.name },
-                      ...(withTools
-                        ? [{ kind: "tool", action: Api.actions.tools.name } as const]
-                        : []),
-                    ]),
-                  { stage: "extend" },
-                );
-                const after = (id: string | null) => Number(id ?? 0);
-                return {
-                  requests: {
-                    run: ({ after: id }) =>
-                      Effect.succeed(
-                        [1, 2].filter((n) => n > after(id)).map((n) => record(String(n))),
-                      ),
-                  },
-                  tools: {
-                    run: ({ after: id }) =>
-                      Effect.succeed(
-                        [1, 2]
-                          .filter((n) => n > after(id))
-                          .map((n) => ({
-                            id: String(n),
-                            session: S1,
-                            startedAt: null,
-                            at: 1_000,
-                            action: null,
-                            failed: false,
-                          })),
-                      ),
-                  },
-                };
-              }),
-          });
-        yield* boot({ dir, models, sources: [["acme-audit", listing(false)]] }, report());
+        yield* boot({ dir, models, sources: [["acme-audit", audit(false)]] }, report());
         expect(rowsOf(dir, "SELECT count(*) AS n FROM tools")).toStrictEqual([{ n: 0 }]);
-        yield* boot({ dir, models, sources: [["acme-audit", listing(true)]] }, report());
+        yield* boot({ dir, models, sources: [["acme-audit", audit(true)]] }, report());
         expect(rowsOf(dir, "SELECT id FROM tools ORDER BY id")).toStrictEqual([
           { id: "1" },
           { id: "2" },

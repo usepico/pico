@@ -9,6 +9,7 @@ import { SessionsApi } from "@usepico/sessions/api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import {
   archived,
+  audit,
   boot,
   chatted,
   create,
@@ -215,19 +216,21 @@ describe("complete since", () => {
                   )
                 : Effect.void,
             );
-            yield* boot(
+            const passes = yield* boot(
               { dir, models, sources: [images.mount] },
               Effect.gen(function* () {
                 yield* chat(models);
                 writes = 0;
+                const before = images.reads.length;
                 yield* deleteAt(D);
                 yield* eventually(dir, "SELECT session FROM deletions", 1);
+                return images.reads.length - before;
               }),
             );
-            return since(dir);
+            return { passes, since: since(dir) };
           });
-        expect(yield* outcome(false)).toStrictEqual(allNull);
-        expect(yield* outcome(true)).toStrictEqual(allSince(D));
+        expect(yield* outcome(false)).toStrictEqual({ passes: 2, since: allNull });
+        expect(yield* outcome(true)).toStrictEqual({ passes: 3, since: allSince(D) });
       }).pipe(Effect.scoped),
   );
 
@@ -275,7 +278,7 @@ describe("complete since", () => {
         const models = yield* scriptedModels;
         const gate = yield* Deferred.make<void>();
         const written = yield* Deferred.make<void>();
-        const Late = Plugin.api("acme/late", {});
+        const Late = Plugin.api("zeta/late", {});
         const late = Plugin.define(Late, {
           requires: [KernelApi],
           setup: () =>
@@ -298,7 +301,7 @@ describe("complete since", () => {
             : Effect.void,
         );
         const reads = yield* boot(
-          { dir, models, sources: [images.mount, ["acme-late", late]] },
+          { dir, models, sources: [images.mount, ["zeta-late", late]] },
           Effect.gen(function* () {
             yield* chat(models);
             const before = images.reads.length;
@@ -322,5 +325,23 @@ describe("complete since", () => {
         expect(reads).toBe(2);
         expect(since(dir)).toStrictEqual(allNull);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("is the time of a delete made before a source listed a kind, for that kind alone", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const models = yield* scriptedModels;
+      yield* boot(
+        { dir, models, sources: [["acme-audit", audit(false)]] },
+        Effect.gen(function* () {
+          yield* chat(models);
+          yield* deleteAt(D);
+          yield* eventually(dir, "SELECT session FROM deletions", 1);
+        }),
+      );
+      expect(since(dir)).toStrictEqual(allNull);
+      yield* boot({ dir, models, sources: [["acme-audit", audit(true)]] }, report());
+      expect(since(dir)).toStrictEqual({ ...allNull, tool: D });
+    }).pipe(Effect.scoped),
   );
 });

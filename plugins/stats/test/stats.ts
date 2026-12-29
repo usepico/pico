@@ -20,7 +20,7 @@ import { answer, fable, type ReplyOutput, scriptedModels, text } from "@usepico/
 import { transcript } from "@usepico/transcript";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { stats } from "@usepico/stats";
-import { readRequests, StatsApi, type RequestRecord } from "@usepico/stats/api";
+import { readRequests, readTools, StatsApi, type RequestRecord } from "@usepico/stats/api";
 
 export { tempDir, untilSleeping } from "@usepico/kernel/testing";
 export { fable, scriptedModels } from "@usepico/models/testing";
@@ -191,6 +191,49 @@ export const source = (
   });
   return { mount: [name.replace("/", "-"), definition], reads, broken };
 };
+
+const AuditApi = Plugin.api("acme/audit", {
+  actions: { requests: readRequests, tools: readTools },
+});
+
+// A source of two kinds with ids "1" and "2" each, that lists its tool kind only when withTools is set.
+export const audit = (withTools: boolean) =>
+  Plugin.define(AuditApi, {
+    setup: () =>
+      Effect.gen(function* () {
+        yield* Hooks.on(
+          StatsApi.hooks.sources,
+          (all) =>
+            Effect.succeed([
+              ...all,
+              { kind: "request", action: AuditApi.actions.requests.name },
+              ...(withTools
+                ? [{ kind: "tool", action: AuditApi.actions.tools.name } as const]
+                : []),
+            ]),
+          { stage: "extend" },
+        );
+        const unread = (id: string | null) => [1, 2].filter((n) => n > Number(id ?? 0));
+        return {
+          requests: {
+            run: ({ after }) => Effect.succeed(unread(after).map((n) => record(String(n)))),
+          },
+          tools: {
+            run: ({ after }) =>
+              Effect.succeed(
+                unread(after).map((n) => ({
+                  id: String(n),
+                  session: S1,
+                  startedAt: null,
+                  at: 1_000,
+                  action: null,
+                  failed: false,
+                })),
+              ),
+          },
+        };
+      }),
+  });
 
 export const record = (id: string, at = 1_000, input = 1): RequestRecord => ({
   id,

@@ -8,6 +8,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
+throw 'smoke: deliberate failure'
 $bun = (Get-Command bun).Source
 $pwshExe = (Get-Command pwsh).Source
 $system = [Environment]::GetFolderPath('System')

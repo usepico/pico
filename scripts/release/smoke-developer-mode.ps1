@@ -43,11 +43,15 @@ try {
 
   $install = @"
 `$ErrorActionPreference = 'Continue'
-`$env:PICO_HOME = Join-Path `$env:USERPROFILE 'pico home'
+`$profileDir = [Environment]::GetFolderPath('UserProfile')
+`$env:USERPROFILE = `$profileDir
+`$env:TEMP = `$env:TMP = Join-Path `$profileDir 'AppData\Local\Temp'
+New-Item -ItemType Directory -Force -Path `$env:TEMP | Out-Null
+`$env:PICO_HOME = Join-Path `$profileDir 'pico home'
 `$env:PICO_RELEASE_URL = ([Uri]'$share\package').AbsoluteUri
 `$elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 try { Get-Content -Raw -LiteralPath '$share\package\install.ps1' | iex; `$r = 'installed' } catch { `$r = 'refused: ' + `$_.Exception.Message }
-`$lines = @("user=`$env:USERNAME", "elevated=`$elevated", `$r, "home=`$(Test-Path `$env:PICO_HOME)")
+`$lines = @("user=`$([Environment]::UserName)", "elevated=`$elevated", `$r, "home=`$(Test-Path `$env:PICO_HOME)")
 if (`$r -eq 'installed') {
   `$lines += (& (Join-Path `$env:PICO_HOME 'bin\pico.exe') --home `$env:PICO_HOME status 2>&1 | ForEach-Object { "`$_" })
   & (Join-Path `$env:PICO_HOME 'bin\pico.exe') --home `$env:PICO_HOME stop

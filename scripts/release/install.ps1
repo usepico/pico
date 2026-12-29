@@ -59,12 +59,12 @@
 
     $probe = Join-Path ([IO.Path]::GetTempPath()) ('pico-link-' + [IO.Path]::GetRandomFileName())
     New-Item -ItemType Directory -Path "$probe-target" -ErrorAction SilentlyContinue | Out-Null
-    $null = & cmd.exe /d /c mklink /D $probe "$probe-target" 2>&1
+    $made = (& cmd.exe /d /c mklink /D $probe "$probe-target" 2>&1 | ForEach-Object { "$_" }) -join ' '
     $linked = $LASTEXITCODE -eq 0
     if (Test-Path -LiteralPath $probe) { [IO.Directory]::Delete($probe) }
     if (Test-Path -LiteralPath "$probe-target") { [IO.Directory]::Delete("$probe-target") }
     if (-not $linked) {
-      Fail 'could not create a symbolic link, which pico needs. Turn on Developer Mode in Settings > System > For developers (Windows 10: Settings > Update & Security > For developers), then run this again'
+      Fail ('could not create a symbolic link, which pico needs. Turn on Developer Mode in Settings > System > For developers (Windows 10: Settings > Update & Security > For developers), then run this again (mklink said: ' + $made + ')')
     }
 
     New-Item -ItemType Directory -Path $home_ -Force -ErrorAction Stop | Out-Null

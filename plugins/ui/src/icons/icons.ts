@@ -8,29 +8,51 @@ const IconName = Schema.String.check(
   }),
 );
 
-const token = /[A-Za-z]|[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g;
+const numbersOf: Record<string, number> = {
+  M: 2,
+  L: 2,
+  T: 2,
+  H: 1,
+  V: 1,
+  C: 6,
+  S: 4,
+  Q: 4,
+  A: 7,
+  Z: 0,
+};
 
-const isNumber = (each: string | undefined) => each !== undefined && !/^[A-Za-z]/.test(each);
+const spaces = /[\s,]*/y;
+const number = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y;
+const flag = /[01]/y;
 
-// A path draws when it starts with a move and numbers, every command but Z has numbers, and a
-// line-like command follows, or the move itself has more than one pair, which the rest of the pairs
-// draw as lines.
+const readAt = (pattern: RegExp, data: string, at: number): number => {
+  pattern.lastIndex = at;
+  return pattern.test(data) ? pattern.lastIndex : -1;
+};
+
+// A path draws when it starts with a move, every command has whole groups of numbers (an arc's two
+// flags may be written without a separator, as in a1 1 0 01.5.5), and a command other than a move,
+// or a second pair after the move, makes a line.
 const draws = (data: string): boolean => {
-  if (data.replace(token, "").replace(/[\s,]/g, "") !== "") return false;
-  const tokens = data.match(token) ?? [];
-  const startsWithMove = /^[Mm]$/.test(tokens[0] ?? "") && isNumber(tokens[1]);
-  const linesFollow =
-    tokens.some((each) => /^[LlHhVvCcSsQqTtAa]$/.test(each)) || isNumber(tokens[3]);
-  return (
-    startsWithMove &&
-    linesFollow &&
-    tokens.every(
-      (each, at) =>
-        isNumber(each) ||
-        (/^[MmLlHhVvCcSsQqTtAa]$/.test(each) && isNumber(tokens[at + 1])) ||
-        /^[Zz]$/.test(each),
-    )
-  );
+  let at = readAt(spaces, data, 0);
+  let lines = false;
+  if (!/^[Mm]/.test(data.slice(at))) return false;
+  while (at < data.length) {
+    const command = (data[at] ?? "").toUpperCase();
+    const count = numbersOf[command];
+    if (count === undefined) return false;
+    at = readAt(spaces, data, at + 1);
+    for (let group = 0; count > 0 && (group === 0 || /[\d.+-]/.test(data[at] ?? "")); group++) {
+      lines ||= command !== "M" || group > 0;
+      for (let index = 0; index < count; index++) {
+        const isFlag = command === "A" && (index === 3 || index === 4);
+        at = readAt(isFlag ? flag : number, data, at);
+        if (at < 0) return false;
+        at = readAt(spaces, data, at);
+      }
+    }
+  }
+  return lines;
 };
 
 const PathData = Schema.String.check(

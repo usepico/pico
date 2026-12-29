@@ -116,7 +116,7 @@ describe("the icons hook", () => {
   );
 
   it.effect(
-    "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without numbers or holds markup",
+    "takes path data that starts with a move and draws, in Lucide's compact forms too, and skips a handler whose path data is empty, only a move, a command without whole groups of numbers or holds markup",
     () =>
       Effect.gen(function* () {
         const cases: ReadonlyArray<readonly [string, boolean]> = [
@@ -124,6 +124,11 @@ describe("the icons hook", () => {
           ["m5 12 7-7 7 7", true],
           ["M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", true],
           ["M2 12a1 1 0 0 1 1.5.5", true],
+          ["M2 12a1 1 0 01.5.5", true],
+          ["M2 12a1 1 0 01.5.5 1 1 0 11-1 1", true],
+          ["M0 0L5 5 6 6", true],
+          ["M0 0C1 1 2 2 3 3", true],
+          ["M0 0C1 1 2 2 3 3 4 4 5 5 6 6", true],
           ["M12 16h.01", true],
           ["M32 48h64l32 32h96v128H32z", true],
           ["M0 0 5 5", true],
@@ -131,6 +136,15 @@ describe("the icons hook", () => {
           ["ZZZ", false],
           ["M0 0", false],
           ["M0 0L", false],
+          ["M0 0L5", false],
+          ["M0 0L5 5 6", false],
+          ["M0 0C1 1", false],
+          ["M0 0C1 1 2 2 3 3 4", false],
+          ["M0 0H", false],
+          ["M0 0A1 1 0 2 0 5 5", false],
+          ["M0 0A1 1 0 0 0 5", false],
+          ["M0 0Q1 1 2", false],
+          ["M0 0 5", false],
           ["M0 0Z", false],
           ["L5 5", false],
           ["M5 12h14 x", false],

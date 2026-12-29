@@ -7,6 +7,7 @@ import {
   focused,
   homeWithAutomations,
   keysButton,
+  keysList,
   keysPlugin,
   launchWithKeys,
   message,
@@ -147,6 +148,61 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(rows(window), (list) => list.length === 0);
         yield* release(window, "Control");
         yield* promise(() => page.waitForTimeout(300));
+        expect(yield* show(window)).toBe("Automations, Settings *, New session");
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "leaves the focus in the message field after Escape and the release of Control",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithAutomations();
+        const window = yield* launchWithKeys(home.home, yield* tempDir);
+        const { page } = window;
+        yield* tabsOpened(window);
+        yield* promise(() => message(window).click());
+        yield* promise(() => page.keyboard.type("a"));
+        yield* hold(window, "Control");
+        yield* press(window, "Tab");
+        yield* settled(rows(window), (list) => list.length === 3);
+        yield* press(window, "Escape");
+        yield* settled(rows(window), (list) => list.length === 0);
+        yield* release(window, "Control");
+        yield* promise(() => page.waitForTimeout(300));
+        expect(yield* show(window)).toBe("Automations, Settings, a *");
+        expect(yield* focused(window)).toBe("textarea Message");
+        yield* promise(() => page.keyboard.type("b"));
+        expect(yield* promise(() => message(window).inputValue())).toBe("ab");
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "ends the hold when the window loses the focus, and does nothing while the shortcut list is open",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithAutomations();
+        const window = yield* launchWithKeys(home.home, yield* tempDir);
+        const { page } = window;
+        yield* tabsOpened(window);
+
+        yield* hold(window, "Control");
+        yield* press(window, "Tab");
+        yield* settled(rows(window), (list) => list.length === 3);
+        yield* promise(() => page.evaluate(() => globalThis.dispatchEvent(new Event("blur"))));
+        yield* settled(rows(window), (list) => list.length === 0);
+        yield* release(window, "Control");
+        yield* promise(() => page.waitForTimeout(300));
+        expect(yield* show(window)).toBe("Automations, Settings, New session *");
+        yield* press(window, "Control+Tab");
+        yield* settled(show(window), (tabs) => tabs === "Automations, Settings *, New session");
+
+        yield* promise(() => keysButton(window).click());
+        yield* promise(() => keysList(window).waitFor());
+        yield* press(window, "Control+Tab");
+        yield* promise(() => page.waitForTimeout(300));
+        expect(yield* promise(() => page.locator(".pico-recent:not([hidden])").count())).toBe(0);
         expect(yield* show(window)).toBe("Automations, Settings *, New session");
       }).pipe(Effect.scoped),
     240_000,

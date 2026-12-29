@@ -257,9 +257,12 @@ describe("the list of the switcher while Control is held", () => {
         const window = yield* show;
         const { container } = window;
         yield* withTabs(window, "Ada", "Bob");
-        const field = container.querySelector<HTMLInputElement>(
-          '.pico-tab[data-tab] input[aria-label="Greeting"]',
-        );
+        const field = [...container.querySelectorAll<HTMLElement>(".pico-tab[data-tab]")]
+          .find((tab) => tab.textContent === "Hello Bob")
+          ?.querySelector<HTMLInputElement>('input[aria-label="Greeting"]');
+        expect(field).toBeTruthy();
+        field?.focus();
+        expect(document.activeElement).toBe(field);
         const seen: Array<string> = [];
         document.addEventListener("keydown", (event) => seen.push(event.key));
         holdControl();
@@ -272,7 +275,7 @@ describe("the list of the switcher while Control is held", () => {
         expect(seen).toStrictEqual(["Control"]);
         releaseControl();
         expect(shownTab(container)).toBe("Hello Bob");
-        expect(field).not.toBeNull();
+        expect(document.activeElement).toBe(field);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

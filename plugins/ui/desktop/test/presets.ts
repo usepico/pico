@@ -104,6 +104,10 @@ export const sidebarShown = ({ page }: Window) =>
       .allInnerTexts(),
   );
 
+// Waits for the sidebar the current Space shows to have this name, since the name reads as empty until the page has positioned the sidebar.
+export const sidebarIs = (window: Window, names: ReadonlyArray<string>) =>
+  settled(sidebarShown(window), (shown) => shown.join() === names.join());
+
 type Page = typeof globalThis & {
   readonly hooks: {
     readonly storedLayout: () => Promise<string | undefined>;

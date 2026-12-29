@@ -18,6 +18,7 @@ import {
   emptyPanels,
   newBlankSpace,
   setStoredLayout,
+  sidebarIs,
   sidebarShown,
   storedLayout,
 } from "../test/presets.ts";
@@ -36,7 +37,7 @@ const showsChat = (window: Window) =>
       (shown) => shown.length === 1 && shown[0]?.[0] === "New session *",
     );
     expect(yield* spaces(window)).toStrictEqual(["Space 1 *"]);
-    expect(yield* sidebarShown(window)).toStrictEqual(["Sessions"]);
+    yield* sidebarIs(window, ["Sessions"]);
     yield* promise(() => window.page.getByRole("button", { name: "Choose a workspace" }).waitFor());
   });
 
@@ -73,7 +74,7 @@ const startsFromHandler = (late: boolean) =>
           emptyPanels(window),
           ([page]) => page?.includes(`Open something from ${expected}`) ?? false,
         );
-        expect(yield* sidebarShown(window)).toStrictEqual([expected]);
+        yield* sidebarIs(window, [expected]);
       }
       expect(yield* draftCount(window)).toBe(0);
       yield* quit(window);
@@ -123,7 +124,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
         const third = yield* launch(home.home, userData);
         yield* settled(emptyPanels(third), (shown) => shown.length === 1);
         expect(yield* panels(third)).toStrictEqual([[]]);
-        expect(yield* sidebarShown(third)).toStrictEqual(["Sessions"]);
+        yield* sidebarIs(third, ["Sessions"]);
         expect(yield* emptyPanels(third)).toStrictEqual([
           expect.stringContaining("Open something from Sessions on the left"),
         ]);

@@ -265,7 +265,7 @@ export const ConversationView = Html.component({
             h.div
               .class(styles.column)
               .onMount(WatchSight().pipe(Mount.map((seen) => ConversationMessage.Saw({ seen }))))
-              .children(rowsOf(h, "rows", value)),
+              .children(rowsOf(h, "rows", session, value)),
         }),
     });
     return h.section

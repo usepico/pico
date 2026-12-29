@@ -24,15 +24,15 @@ catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives an
 [[mutant]]
 id = 'conversation-ui: a model result shows only its first text part'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = '            shown(row(rowTypes.assistant, key, each.seqs, { text: part.text, ...pictures }), at);'
-replace = '            index === 0 && shown(row(rowTypes.assistant, key, each.seqs, { text: part.text, ...pictures }), at);'
+find = '            shown(text, at);'
+replace = '            index === 0 && shown(text, at);'
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'splits a model result into its parts in order, so text between tool calls shows and each run of steps is a row of its own' }
 
 [[mutant]]
 id = 'conversation-ui: text does not end the steps before it'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = '            shown(row(rowTypes.assistant, key, each.seqs, { text: part.text, ...pictures }), at);'
-replace = '            out.push(row(rowTypes.assistant, key, each.seqs, { text: part.text }));'
+find = '            shown(text, at);'
+replace = '            out.push(text);'
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'splits a model result into its parts in order, so text between tool calls shows and each run of steps is a row of its own' }
 
 [[mutant]]
@@ -205,7 +205,7 @@ catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'counts w
 [[mutant]]
 id = 'conversation-ui: the steps do not open'
 file = 'plugins/conversation-ui/src/ui/row-views.ts'
-find = 'rowsOf(h, "steps", data.items)'
+find = 'rowsOf(h, "steps", h.props.session, data.items)'
 replace = 'null'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail with the whole tool result, and shows entries no plugin draws as one line" }
 
@@ -1629,15 +1629,15 @@ catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', ha
 [[mutant]]
 id = 'conversation-ui: a list of rows that fails leaves nothing in its place'
 file = 'plugins/conversation-ui/src/ui/row-list.ts'
-find = 'fallback: () => RowListView(h, { key: `${key} fallback`, props: { rows } }),'
+find = 'fallback: () => RowListView(h, { key: `${key} fallback`, props: { session, rows } }),'
 replace = 'fallback: () => h.p("none"),'
 catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', harness = 'vitest-large', title = "draws a notice with the RowView a user plugin replaced it with, and the conversation and an opened steps row with its RowList, until that list throws, when pico's own list draws the conversation" }
 
 [[mutant]]
 id = 'conversation-ui: an opened steps row ignores the RowList a plugin replaced'
 file = 'plugins/conversation-ui/src/ui/row-views.ts'
-find = 'rowsOf(h, "steps", data.items),'
-replace = 'h.ol.children(data.items.map((row) => RowView(row.type).render(h, { key: `${row.type} ${row.key}`, props: { row }, fallback: () => textLine(h, row) }))),'
+find = 'rowsOf(h, "steps", h.props.session, data.items),'
+replace = 'h.ol.children(data.items.map((row) => RowView(row.type).render(h, { key: `${row.type} ${row.key}`, props: { session: h.props.session, row }, fallback: () => textLine(h, row) }))),'
 catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', harness = 'vitest-large', title = "draws a notice with the RowView a user plugin replaced it with, and the conversation and an opened steps row with its RowList, until that list throws, when pico's own list draws the conversation" }
 
 [[mutant]]
@@ -1759,3 +1759,396 @@ file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
 find = '.split(isWindowsPath(path) ? /[\\/]/u : "/")'
 replace = '.split(isWindowsPath(path) ? "\\" : "/")'
 catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'names the workspace after the last folder of a Windows path, split on either slash, and splits a POSIX path only on /' }
+
+[[mutant]]
+id = 'conversation-ui: an assistant row has a zero time'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = 'const data = { text: part.text, ...pictures, at };'
+replace = 'const data = { text: part.text, ...pictures, at: 0 };'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives each text the time of its own reply, and marks only the last text of a run that has ended" }
+
+[[mutant]]
+id = 'conversation-ui: a text is last while its run goes on'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = '{ ...data, last: false }'
+replace = '{ ...data, last: true }'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives each text the time of its own reply, and marks only the last text of a run that has ended" }
+
+[[mutant]]
+id = 'conversation-ui: a run end marks no text as last'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = '''          last: true,
+'''
+replace = '''          last: false,
+'''
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives each text the time of its own reply, and marks only the last text of a run that has ended" }
+
+[[mutant]]
+id = 'conversation-ui: a run end marks the first text of the run as last'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = '            lastText = { row: text, data };'
+replace = '            lastText ??= { row: text, data };'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives each text the time of its own reply, and marks only the last text of a run that has ended" }
+
+[[mutant]]
+id = 'conversation-ui: a footer handler may add an item of another plugin'
+file = 'plugins/conversation-ui/src/api.ts'
+find = '!known.has(type) && !type.startsWith(`${plugin}/`)'
+replace = '!known.has(type) && false'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "skips a handler that throws and one that adds an item of another plugin's type, with a warning that names the plugin, and keeps the rest" }
+
+[[mutant]]
+id = 'conversation-ui: the footer hook does not start with Copy'
+file = 'plugins/conversation-ui/src/ui.ts'
+find = '''      { type: ActionName.make(footerTypes.copy) },
+'''
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "shows a footer with Copy and the time under each text of a run, with its own time, and none under a reply of tool calls only" }
+
+[[mutant]]
+id = 'conversation-ui: the footer hook does not start with Time'
+file = 'plugins/conversation-ui/src/ui.ts'
+find = '''      { type: ActionName.make(footerTypes.time) },
+'''
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "shows a footer with Copy and the time under each text of a run, with its own time, and none under a reply of tool calls only" }
+
+[[mutant]]
+id = 'conversation-ui: the footer lists its items in reverse'
+file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
+find = '        items.map(({ type }) =>'
+replace = '        [...items].reverse().map(({ type }) =>'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "lets a plugin add an item after Time, which gets the session, the reply's seq, the text and the time" }
+
+[[mutant]]
+id = 'conversation-ui: a footer item gets no text'
+file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
+find = 'props: { session, seq, text: source, at },'
+replace = 'props: { session, seq, text: "", at },'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "lets a plugin add an item after Time, which gets the session, the reply's seq, the text and the time" }
+
+[[mutant]]
+id = 'conversation-ui: a footer item gets no time'
+file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
+find = 'props: { session, seq, text: source, at },'
+replace = 'props: { session, seq, text: source, at: 0 },'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "lets a plugin add an item after Time, which gets the session, the reply's seq, the text and the time" }
+
+[[mutant]]
+id = 'conversation-ui: a footer item gets the wrong seq'
+file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
+find = 'props: { session, seq, text: source, at },'
+replace = 'props: { session, seq: row.seqs.length, text: source, at },'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "lets a plugin add an item after Time, which gets the session, the reply's seq, the text and the time" }
+
+[[mutant]]
+id = 'conversation-ui: a footer is under a row of any type'
+file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
+find = 'row.type === rowTypes.assistant ? decodeText(row.data) : Option.none()'
+replace = 'decodeText(row.data)'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "draws no footer under a row of another plugin's type whose data has a text and a time" }
+
+[[mutant]]
+id = 'conversation-ui: a footer is marked last whatever its run'
+file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
+find = 'last ? "last" : "earlier"'
+replace = '"last"'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "marks no footer as the last while the run goes on, and keeps the rows above a new footer where they were" }
+
+[[mutant]]
+id = 'conversation-ui: a footer is drawn under no row'
+file = 'plugins/conversation-ui/src/ui/row-list.ts'
+find = '            RowFooter.render(h, {'
+replace = '''            false &&
+              RowFooter.render(h, {'''
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "shows a footer with Copy and the time under each text of a run, with its own time, and none under a reply of tool calls only" }
+
+[[mutant]]
+id = 'conversation-ui: copy writes the text trimmed'
+file = 'plugins/conversation-ui/src/ui/footer/copy.ts'
+find = 'navigator.clipboard.writeText(text)'
+replace = 'navigator.clipboard.writeText(text.trim())'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "puts the exact Markdown source of the text on the clipboard, and confirms for a moment" }
+
+[[mutant]]
+id = 'conversation-ui: copy confirms before the clipboard answers'
+file = 'plugins/conversation-ui/src/ui/footer/copy.ts'
+find = 'onFailure: (reason) => Message.Refused({ press, reason }),'
+replace = 'onFailure: () => Message.Copied({ press }),'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "says so in an alert instead of confirming when the clipboard refuses" }
+
+[[mutant]]
+id = 'conversation-ui: copy never goes back to its icon'
+file = 'plugins/conversation-ui/src/ui/footer/copy.ts'
+find = 'Settled: ($) => $.evolve({ outcome: { _tag: "Idle" } }),'
+replace = 'Settled: ($) => $.model,'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "puts the exact Markdown source of the text on the clipboard, and confirms for a moment" }
+
+[[mutant]]
+id = 'conversation-ui: copy goes back at once'
+file = 'plugins/conversation-ui/src/ui/footer/copy.ts'
+find = 'const confirmedFor = "1500 millis";'
+replace = 'const confirmedFor = "1 millis";'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "puts the exact Markdown source of the text on the clipboard, and confirms for a moment" }
+
+[[mutant]]
+id = 'conversation-ui: copy keeps no live region for the confirmation'
+file = 'plugins/conversation-ui/src/ui/footer/copy.ts'
+find = '.attr("role", "status")'
+replace = '.attr("role", "note")'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "puts the exact Markdown source of the text on the clipboard, and confirms for a moment" }
+
+[[mutant]]
+id = 'conversation-ui: copy refusal is not an alert'
+file = 'plugins/conversation-ui/src/ui/footer/copy.ts'
+find = '.attr("role", "alert")'
+replace = '.attr("role", "note")'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "says so in an alert instead of confirming when the clipboard refuses" }
+
+[[mutant]]
+id = 'conversation-ui: copy copies the first text of the reply'
+file = 'plugins/conversation-ui/src/ui/footer/copy.ts'
+find = 'CopyText.make({ text: $.props.text })'
+replace = 'CopyText.make({ text: "" })'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "copies the text under which Copy was pressed, not another of the same reply" }
+
+[[mutant]]
+id = 'conversation-ui: the time has no full date and time'
+file = 'plugins/conversation-ui/src/ui/footer/time.ts'
+find = '"aria-label": full,'
+replace = '"aria-label": "",'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "writes the time in the user's zone, with the full date and time in its label and data-full, and no tab stop of its own" }
+
+[[mutant]]
+id = 'conversation-ui: the time is not in ISO form'
+file = 'plugins/conversation-ui/src/ui/footer/time.ts'
+find = 'datetime: DateTime.formatIso(DateTime.makeUnsafe(at)),'
+replace = 'datetime: String(at),'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "writes the time in the user's zone, with the full date and time in its label and data-full, and no tab stop of its own" }
+
+[[mutant]]
+id = 'conversation-ui: the day changes only once a minute'
+file = 'plugins/conversation-ui/src/ui/footer/time.ts'
+find = 'Math.min(minute, userClock.untilNextDay(now))'
+replace = 'minute'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "turns `today` into `Yesterday` at midnight, in every footer at once" }
+
+[[mutant]]
+id = 'conversation-ui: yesterday has no word'
+file = 'plugins/conversation-ui/src/ui/footer/clock.ts'
+find = 'if (days === -1) return `Yesterday ${clock.format(at)}`;'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/footer-clock.test.ts', title = "is the time of the day today, with `Yesterday` the day before, and the date before that" }
+
+[[mutant]]
+id = 'conversation-ui: an older time shows no date'
+file = 'plugins/conversation-ui/src/ui/footer/clock.ts'
+find = 'if (days === 0) return clock.format(at);'
+replace = 'if (days <= 0) return clock.format(at);'
+catcher = { test = 'plugins/conversation-ui/src/footer-clock.test.ts', title = "is the time of the day today, with `Yesterday` the day before, and the date before that" }
+
+[[mutant]]
+id = 'conversation-ui: a time of another year shows no year'
+file = 'plugins/conversation-ui/src/ui/footer/clock.ts'
+find = '(partsOf(at).year === partsOf(now).year ? monthAndDay : withYear)'
+replace = 'monthAndDay'
+catcher = { test = 'plugins/conversation-ui/src/footer-clock.test.ts', title = "adds the year when it is not this year's" }
+
+[[mutant]]
+id = 'conversation-ui: the day is counted in UTC'
+file = 'plugins/conversation-ui/src/ui/footer/clock.ts'
+find = '''  const calendar = new Intl.DateTimeFormat("en-US", {
+    ...zone,'''
+replace = '  const calendar = new Intl.DateTimeFormat("en-US", {'
+catcher = { test = 'plugins/conversation-ui/src/footer-clock.test.ts', title = "counts the day in the time zone, not in UTC" }
+
+[[mutant]]
+id = 'conversation-ui: the full time has no seconds'
+file = 'plugins/conversation-ui/src/ui/footer/clock.ts'
+find = 'timeStyle: "medium"'
+replace = 'timeStyle: "short"'
+catcher = { test = 'plugins/conversation-ui/src/footer-clock.test.ts', title = "gives the full date and time with seconds" }
+
+[[mutant]]
+id = 'conversation-ui: the time left in the day ignores the seconds'
+file = 'plugins/conversation-ui/src/ui/footer/clock.ts'
+find = '+ (parts["second"] ?? 0)'
+replace = '+ 0'
+catcher = { test = 'plugins/conversation-ui/src/footer-clock.test.ts', title = "counts to local midnight" }
+
+[[mutant]]
+id = 'conversation-ui: an earlier footer is always shown'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = '''.footer[data-footer="earlier"] {
+  opacity: 0;'''
+replace = '''.footer[data-footer="earlier"] {
+  opacity: 1;'''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "has a footer under each of three texts with its own text, shows the last one and reveals an earlier one on hover and focus, copies the exact text, and shows every footer where there is no hover" }
+
+[[mutant]]
+id = 'conversation-ui: hover does not show an earlier footer'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = ''':hover > .footer[data-footer],
+'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "has a footer under each of three texts with its own text, shows the last one and reveals an earlier one on hover and focus, copies the exact text, and shows every footer where there is no hover" }
+
+[[mutant]]
+id = 'conversation-ui: a mouse focus keeps an earlier footer shown'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = '''.footer[data-footer]:has(:focus-visible, [role="alert"])'''
+replace = '''.footer[data-footer]:has(:focus, [role="alert"])'''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "after a mouse click on Copy hides the earlier footer and the full time again once the pointer leaves, and keeps the footer while an alert is in it" }
+
+[[mutant]]
+id = 'conversation-ui: a keyboard focus does not show an earlier footer'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = '''.footer[data-footer]:has(:focus-visible, [role="alert"])'''
+replace = '''.footer[data-footer]:has([role="alert"])'''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "has a footer under each of three texts with its own text, shows the last one and reveals an earlier one on hover and focus, copies the exact text, and shows every footer where there is no hover" }
+
+[[mutant]]
+id = 'conversation-ui: an alert does not keep an earlier footer shown'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = ''':has(:focus-visible, [role="alert"])'''
+replace = ''':has(:focus-visible)'''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "after a mouse click on Copy hides the earlier footer and the full time again once the pointer leaves, and keeps the footer while an alert is in it" }
+
+[[mutant]]
+id = 'conversation-ui: an earlier footer shows only for a list item that is hovered'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = ''':hover > .footer[data-footer],
+'''
+replace = '''li:hover > .footer[data-footer],
+'''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "hides and reveals the footers of a list a user plugin draws itself, which renders RowFooter in its own element" }
+
+[[mutant]]
+id = 'conversation-ui: an earlier footer stays hidden where there is no hover'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = '''@media (hover: none) {
+  .footer[data-footer] {
+    opacity: 1;'''
+replace = '''@media (hover: none) {
+  .footer[data-footer] {
+    opacity: 0;'''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "has a footer under each of three texts with its own text, shows the last one and reveals an earlier one on hover and focus, copies the exact text, and shows every footer where there is no hover" }
+
+[[mutant]]
+id = 'conversation-ui: an empty footer keeps its room'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = '''.footer:not([data-pending]):not(:has(> :not(span:empty))) {
+  display: none;'''
+replace = '''.footer:not([data-pending]):not(:has(> :not(span:empty))) {
+  display: flex;'''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "takes no room for a footer whose items were all dropped, and leaves the rows 16 px apart, and keeps the footer 6 px under its text and 28 px high" }
+
+[[mutant]]
+id = 'conversation-ui: the footer is 4 px under its text'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = 'margin: 6px 0 0 -7px;'
+replace = 'margin: 4px 0 0 -7px;'
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "measures a footer as 28 px high, 6 px under its text, with 16 px to the next row" }
+
+[[mutant]]
+id = 'conversation-ui: an item is 32 px high'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = '''  height: 28px;
+  min-width: 28px;'''
+replace = '''  height: 32px;
+  min-width: 28px;'''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "measures a footer as 28 px high, 6 px under its text, with 16 px to the next row" }
+
+[[mutant]]
+id = 'conversation-ui: an item is 28 px high on touch'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = '''    height: 40px;
+    min-width: 40px;'''
+replace = '''    height: 28px;
+    min-width: 40px;'''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "has a footer under each of three texts with its own text, shows the last one and reveals an earlier one on hover and focus, copies the exact text, and shows every footer where there is no hover" }
+
+[[mutant]]
+id = 'conversation-ui: the full time shows on hover only'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = '''.time:hover::after,
+.footer:has(:focus-visible) .time::after {'''
+replace = '''.time:hover::after {'''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "has a footer under each of three texts with its own text, shows the last one and reveals an earlier one on hover and focus, copies the exact text, and shows every footer where there is no hover" }
+
+[[mutant]]
+id = 'conversation-ui: the full time shows after a mouse click'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = '''.footer:has(:focus-visible) .time::after {'''
+replace = '''.footer:has(:focus) .time::after {'''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "after a mouse click on Copy hides the earlier footer and the full time again once the pointer leaves, and keeps the footer while an alert is in it" }
+
+[[mutant]]
+id = 'conversation-ui: the full time is not kept within the footer'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = '''  max-width: 100%;
+  margin-top: 2px;'''
+replace = '''  margin-top: 2px;'''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "shows the full time inside a 460 px window without a horizontal scrollbar" }
+
+[[mutant]]
+id = 'conversation-ui: Copy shows the check mark before it is pressed'
+file = 'plugins/conversation-ui/src/ui/footer/copy.ts'
+find = '''outcome._tag === "Copied" ? "check" : "copy"'''
+replace = '''"check"'''
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "shows a footer with Copy and the time under each text of a run, with its own time, and none under a reply of tool calls only" }
+
+[[mutant]]
+id = 'conversation-ui: the text of a run that never ended is marked last by a later run'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = '''    } else if (entry.kind === "run-start") {
+      lastText = undefined;
+'''
+replace = '''    } else if (entry.kind === "run-start") {
+'''
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "does not mark the text of a run that never ended when a later run of tool calls ends" }
+
+[[mutant]]
+id = 'conversation-ui: an empty button is nothing to show'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = ''':not(span:empty)'''
+replace = ''':not(:empty)'''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "keeps a footer whose only item is a labelled button with no children" }
+
+[[mutant]]
+id = 'conversation-ui: an expanded footer is under a footer a later hover shows'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = '''  z-index: 2;'''
+replace = '''  z-index: 1;'''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "keeps an expanded panel above a later row, an opened steps row and a later hovered footer" }
+
+[[mutant]]
+id = 'conversation-ui: an expanded footer has no z-index'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = '''  z-index: 2;
+'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "keeps an expanded panel above a later row, an opened steps row and a later hovered footer" }
+
+[[mutant]]
+id = 'conversation-ui: a footer is never pending'
+file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
+find = '''AsyncResult.isInitial(h.queries.items) ? "" : undefined'''
+replace = '''undefined'''
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "marks a footer as pending until the hook's list has arrived, so that it is never there without items and without the mark" }
+
+[[mutant]]
+id = 'conversation-ui: a late Copied replaces the latest answer'
+file = 'plugins/conversation-ui/src/ui/footer/copy.ts'
+find = '''Copied: ($, { press }) =>
+      press === $.model.presses ?'''
+replace = '''Copied: ($, { press }) =>
+      press >= 0 ?'''
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "shows the answer of the latest press only, not an earlier press that settles late" }
+
+[[mutant]]
+id = 'conversation-ui: a press leaves the old outcome shown while its write is pending'
+file = 'plugins/conversation-ui/src/ui/footer/copy.ts'
+find = 'return $.evolve({ presses: press, outcome: { _tag: "Idle" } }).run('
+replace = 'return $.evolve({ presses: press }).run('
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "clears Copied while a second press waits for its write, then confirms for the full time from the second success" }

@@ -1,11 +1,15 @@
 import * as Layer from "effect/Layer";
+import { ActionName } from "@usepico/kernel-api";
 import { KeysUi } from "@usepico/keys-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
-import { Conversation, ConversationUi, RowList } from "./api.ts";
+import { Conversation, ConversationUi, footerTypes, RowFooter, RowList } from "./api.ts";
 import { foldRows } from "./rows.ts";
 import { ConversationView, restore, rows } from "./ui/conversation.ts";
 import { focusMessage } from "./ui/focus-message.ts";
 import { HeldEntries } from "./ui/held-entries.ts";
+import { copyView } from "./ui/footer/copy.ts";
+import { footerList, RowFooterView } from "./ui/footer/footer.ts";
+import { timeView } from "./ui/footer/time.ts";
 import { choose } from "./ui/new-page/new-page.ts";
 import { newWorkspace } from "./ui/new-workspace.ts";
 import { pages } from "./ui/page.ts";
@@ -24,8 +28,11 @@ export default UiPlugin.define(ConversationUi, {
         Layer.provide(seen),
       ),
       ...rowViews,
+      copyView,
+      timeView,
     ),
   ).pipe(
+    Layer.provideMerge(RowFooter.toLayer(RowFooterView).pipe(Layer.provide(footerList))),
     Layer.provideMerge(Layer.provideMerge(rows, HeldEntries.layer)),
     Layer.merge(newWorkspace.pipe(Layer.provide(workspaces))),
   ),
@@ -33,6 +40,11 @@ export default UiPlugin.define(ConversationUi, {
   titles: [UiPlugin.title(Conversation, conversationTitle)],
   hooks: [
     ConversationUi.hooks.rows.on("init", foldRows),
+    ConversationUi.hooks.footer.on("init", (items) => [
+      ...items,
+      { type: ActionName.make(footerTypes.copy) },
+      { type: ActionName.make(footerTypes.time) },
+    ]),
     KeysUi.hooks.bindings.on("extend", (all) => [
       ...all,
       { key: "Mod+L", command: focusMessage.id },

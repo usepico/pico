@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
+    "./clock": "./src/ui/footer/clock.ts",
     "./duration": "./src/duration.ts",
     "./outline": "./src/outline.ts",
     "./rows": "./src/rows.ts",

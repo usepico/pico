@@ -106,7 +106,12 @@ const rowsShown = (window: Window, session: string) =>
       rowsOf(window, session).evaluateAll((rows) =>
         rows.map((row) => ({
           type: row.getAttribute("data-type") ?? "",
-          text: (row as HTMLElement).innerText.replaceAll(/\s+/gu, " ").trim(),
+          text: [...row.children]
+            .filter((part) => !part.hasAttribute("data-footer"))
+            .map((part) => (part as HTMLElement).innerText)
+            .join(" ")
+            .replaceAll(/\s+/gu, " ")
+            .trim(),
         })),
       ),
     ),

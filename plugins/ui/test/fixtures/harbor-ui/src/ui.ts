@@ -5,6 +5,7 @@ import { RowList, RowView, rowTypes } from "@usepico/conversation-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
 
 const Notice = RowView(rowTypes.notice);
+const Assistant = RowView(rowTypes.assistant);
 const Original = UiPlugin.original(RowList);
 
 const HarborNotice = Html.component({
@@ -16,6 +17,17 @@ const HarborNotice = Html.component({
   init: () => ({}),
   update: ($) => $.model,
   view: (h) => h.p.children(`harbor notice ${JSON.stringify(h.props.row.data)}`),
+});
+
+const HarborReply = Html.component({
+  name: "HarborReply",
+  props: Assistant.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) => h.p.attr("data-harbor-reply", "").children(`harbor reply ${h.props.session}`),
 });
 
 const HarborList = Html.component({
@@ -40,5 +52,9 @@ const HarborList = Html.component({
 });
 
 export default UiPlugin.define(UiPlugin.api("acme/harbor-ui", {}), {
-  replaces: Layer.merge(Notice.toLayer(HarborNotice), RowList.toLayer(HarborList)),
+  replaces: Layer.mergeAll(
+    Notice.toLayer(HarborNotice),
+    Assistant.toLayer(HarborReply),
+    RowList.toLayer(HarborList),
+  ),
 });

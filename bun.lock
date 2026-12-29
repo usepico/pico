@@ -1197,11 +1197,29 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/dock-ui": {
+      "name": "@acme/dock-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/drafts-ui": {
       "name": "@acme/drafts-ui",
       "dependencies": {
         "@usepico/kernel-api": "workspace:*",
         "@usepico/transcript": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/empty-ui": {
+      "name": "@acme/empty-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
       },
@@ -1257,6 +1275,24 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/mark-ui": {
+      "name": "@acme/mark-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/mist-ui": {
+      "name": "@acme/mist-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/model-ui": {
       "name": "@acme/model-ui",
       "dependencies": {
@@ -1277,9 +1313,27 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/panel-ui": {
+      "name": "@acme/panel-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/picker-ui": {
       "name": "@acme/picker-ui",
       "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/quay-ui": {
+      "name": "@acme/quay-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
@@ -1397,6 +1451,15 @@
     "plugins/ui/test/fixtures/thin-icons-ui": {
       "name": "@acme/thin-icons-ui",
       "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/tide-ui": {
+      "name": "@acme/tide-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
@@ -1544,7 +1607,11 @@
 
     "@acme/db-ui": ["@acme/db-ui@workspace:plugins/ui/test/fixtures/db-ui"],
 
+    "@acme/dock-ui": ["@acme/dock-ui@workspace:plugins/ui/test/fixtures/dock-ui"],
+
     "@acme/drafts-ui": ["@acme/drafts-ui@workspace:plugins/ui/test/fixtures/drafts-ui"],
+
+    "@acme/empty-ui": ["@acme/empty-ui@workspace:plugins/ui/test/fixtures/empty-ui"],
 
     "@acme/fallback-ui": ["@acme/fallback-ui@workspace:plugins/ui/test/fixtures/fallback-ui"],
 
@@ -1558,11 +1625,19 @@
 
     "@acme/liar-ui": ["@acme/liar-ui@workspace:plugins/ui/test/fixtures/liar-ui"],
 
+    "@acme/mark-ui": ["@acme/mark-ui@workspace:plugins/ui/test/fixtures/mark-ui"],
+
+    "@acme/mist-ui": ["@acme/mist-ui@workspace:plugins/ui/test/fixtures/mist-ui"],
+
     "@acme/model-ui": ["@acme/model-ui@workspace:plugins/ui/test/fixtures/model-ui"],
 
     "@acme/notes-ui": ["@acme/notes-ui@workspace:plugins/ui/test/fixtures/notes-ui"],
 
+    "@acme/panel-ui": ["@acme/panel-ui@workspace:plugins/ui/test/fixtures/panel-ui"],
+
     "@acme/picker-ui": ["@acme/picker-ui@workspace:plugins/ui/test/fixtures/picker-ui"],
+
+    "@acme/quay-ui": ["@acme/quay-ui@workspace:plugins/ui/test/fixtures/quay-ui"],
 
     "@acme/read-only-ui": ["@acme/read-only-ui@workspace:plugins/ui/test/fixtures/read-only-ui"],
 
@@ -1591,6 +1666,8 @@
     "@acme/thief-ui": ["@acme/thief-ui@workspace:plugins/ui/test/fixtures/thief-ui"],
 
     "@acme/thin-icons-ui": ["@acme/thin-icons-ui@workspace:plugins/ui/test/fixtures/thin-icons-ui"],
+
+    "@acme/tide-ui": ["@acme/tide-ui@workspace:plugins/ui/test/fixtures/tide-ui"],
 
     "@acme/todo": ["@acme/todo@workspace:plugins/ui/test/fixtures/todo"],
 

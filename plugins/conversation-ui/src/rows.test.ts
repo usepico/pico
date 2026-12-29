@@ -88,7 +88,7 @@ describe("pico/conversation-ui's init handler", () => {
         openedAt: 3000,
         closedAt: 9000,
       }),
-      row("6:0", "pico/conversation-ui/assistant", [6], { text: "Fixed." }),
+      row("6:0", "pico/conversation-ui/assistant", [6], { text: "Fixed.", at: 9000, last: true }),
     ]);
   });
 
@@ -140,7 +140,7 @@ describe("pico/conversation-ui's init handler", () => {
         openedAt: 1000,
         closedAt: 4000,
       }),
-      row("4:0", "pico/conversation-ui/assistant", [4], { text: "Done" }),
+      row("4:0", "pico/conversation-ui/assistant", [4], { text: "Done", at: 4000, last: false }),
     ];
     const outline = entries.map(outlined);
     expect(folded(outline)).toStrictEqual(
@@ -205,9 +205,83 @@ describe("pico/conversation-ui's init handler", () => {
           type === "pico/conversation-ui/assistant" ? [data] : [],
         ),
       ).toStrictEqual([
-        { text: "First", images },
-        { text: "![](/a.png)", images },
+        { text: "First", images, at: 2000, last: false },
+        { text: "![](/a.png)", images, at: 2000, last: false },
       ]);
+  });
+
+  it("gives each text the time of its own reply, and marks only the last text of a run that has ended", () => {
+    const run = (end: Schema.Json | null) => [
+      input(1, 1000, "go"),
+      entry(2, 1500, "run-start", {}),
+      reply(3, 2000, [{ type: "text", text: "Looking" }]),
+      reply(4, 3000, [{ type: "call", id: "c", name: "bash", input: {} }]),
+      entry(5, 3500, "tool-result", { call: "c", failed: false, text: "ok" }),
+      reply(6, 4000, [
+        { type: "text", text: "Almost" },
+        { type: "call", id: "d", name: "bash", input: {} },
+      ]),
+      entry(7, 4500, "tool-result", { call: "d", failed: false, text: "ok" }),
+      reply(8, 5000, [{ type: "text", text: "Done" }]),
+      ...(end === null ? [] : [entry(9, 5500, "run-end", end)]),
+    ];
+    const texts = (entries: ReadonlyArray<Entry>) =>
+      folded(entries).flatMap(({ type, data }) =>
+        type === "pico/conversation-ui/assistant"
+          ? [[(data as { at: number }).at, (data as { last: boolean }).last]]
+          : [],
+      );
+    expect(texts(run({ _tag: "Done" }))).toStrictEqual([
+      [2000, false],
+      [4000, false],
+      [5000, true],
+    ]);
+    expect(texts(run(null))).toStrictEqual([
+      [2000, false],
+      [4000, false],
+      [5000, false],
+    ]);
+    for (const end of [
+      { _tag: "WaitingForUser" },
+      { _tag: "Interrupted" },
+      { _tag: "Failed", error: "x" },
+    ])
+      expect(texts(run(end)).map(([, last]) => last)).toStrictEqual([false, false, true]);
+  });
+
+  it("marks the last text of each run that has ended, and none for a run of tool calls only", () => {
+    const entries = [
+      input(1, 1000, "first"),
+      reply(2, 2000, [{ type: "text", text: "One" }]),
+      entry(3, 2100, "run-end", { _tag: "Done" }),
+      input(4, 3000, "second"),
+      reply(5, 4000, [{ type: "call", id: "c", name: "bash", input: {} }]),
+      entry(6, 4100, "tool-result", { call: "c", failed: false, text: "ok" }),
+      entry(7, 4200, "run-end", { _tag: "Done" }),
+      input(8, 5000, "third"),
+      reply(9, 6000, [{ type: "text", text: "Three" }]),
+    ];
+    const lasts = folded(entries).flatMap(({ type, data }) =>
+      type === "pico/conversation-ui/assistant" ? [(data as { last: boolean }).last] : [],
+    );
+    expect(lasts).toStrictEqual([true, false]);
+  });
+
+  it("does not mark the text of a run that never ended when a later run of tool calls ends", () => {
+    const entries = [
+      input(1, 1000, "first"),
+      entry(2, 1100, "run-start", {}),
+      reply(3, 2000, [{ type: "text", text: "Lost" }]),
+      input(4, 3000, "second"),
+      entry(5, 3100, "run-start", {}),
+      reply(6, 4000, [{ type: "call", id: "c", name: "bash", input: {} }]),
+      entry(7, 4100, "tool-result", { call: "c", failed: false, text: "ok" }),
+      entry(8, 4200, "run-end", { _tag: "Done" }),
+    ];
+    const lasts = folded(entries).flatMap(({ type, data }) =>
+      type === "pico/conversation-ui/assistant" ? [(data as { last: boolean }).last] : [],
+    );
+    expect(lasts).toStrictEqual([false]);
   });
 
   it("leaves the steps open while no reply, next input or run-end follows them, and closes them at the input or run-end that does", () => {

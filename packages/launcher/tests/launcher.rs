@@ -53,6 +53,19 @@ fn wait_for<T>(what: &str, timeout: Duration, mut found: impl FnMut() -> Option<
     }
 }
 
+fn thread_cpu_time() -> Duration {
+    let mut now = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: clock_gettime only writes the timespec it is given.
+    assert_eq!(
+        unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut now) },
+        0
+    );
+    Duration::new(now.tv_sec as u64, now.tv_nsec as u32)
+}
+
 const WAIT: Duration = Duration::from_secs(10);
 
 #[derive(Debug)]
@@ -202,13 +215,15 @@ impl Sandbox {
         });
     }
 
-    // Files for 100 ms. Deleting them takes a fraction of that on any filesystem, many times as long as a spawn.
+    // Files for 400 ms of this thread's CPU time, not of wall time, so that a loaded machine
+    // makes as many. Deleting them takes a fraction of that on any filesystem, many times as long
+    // as a spawn.
     fn fill(&self, version: &str) {
         let packages = self.version_dir(version).join("packages");
         fs::create_dir(&packages).unwrap();
-        let until = Instant::now() + Duration::from_millis(100);
+        let until = thread_cpu_time() + Duration::from_millis(400);
         for n in 0.. {
-            if Instant::now() >= until {
+            if thread_cpu_time() >= until {
                 break;
             }
             File::create(packages.join(n.to_string())).unwrap();

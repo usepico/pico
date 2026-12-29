@@ -3,7 +3,14 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { seedSettings } from "@usepico/settings/testing";
-import { authFile, called, fakeAnthropic, type Reply, said, serve } from "@usepico/pi/testing";
+import {
+  authFile,
+  called,
+  fakeAnthropic,
+  type Reply,
+  said,
+  serve,
+} from "@usepico/pi-providers/testing";
 import { built, homeWith, launchLog, withoutPids } from "../test/lifecycle-process.ts";
 import {
   clientOf,
@@ -168,7 +175,9 @@ describe("a start that a plugin refuses", () => {
         const { home, run, status } = yield* homeWith(built, "plain", shared());
         yield* written(home, { notes: reporting(false) });
         const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
-        yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
+        yield* seedSettings(`${home}/data/@usepico/settings`, {
+          "pico/pi-providers/authFile": auth,
+        });
         yield* writeFile(`${root}/fact.txt`, "the answer is 42\n");
         const replies: Array<Reply> = [[called("toolu_1", "read", { path: `${root}/fact.txt` })]];
         const provider = fakeAnthropic(replies);

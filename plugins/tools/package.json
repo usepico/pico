@@ -18,6 +18,6 @@
   },
   "devDependencies": {
     "@usepico/kernel": "workspace:*",
-    "@usepico/pi": "workspace:*"
+    "@usepico/pi-providers": "workspace:*"
   }
 }

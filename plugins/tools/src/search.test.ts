@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { called, said } from "@usepico/pi/testing";
+import { called, said } from "@usepico/pi-providers/testing";
 import {
   ask,
   KitApi,

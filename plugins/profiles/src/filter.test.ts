@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { filesTools } from "@usepico/files-tools";
 import { Hooks, Plugin } from "@usepico/kernel-api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
-import { called, said, systemIn, toolNamesIn } from "@usepico/pi/testing";
+import { called, said, systemIn, toolNamesIn } from "@usepico/pi-providers/testing";
 import {
   assign,
   tempDir,

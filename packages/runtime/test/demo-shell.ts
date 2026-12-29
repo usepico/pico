@@ -11,7 +11,7 @@ import * as Formatter from "effect/Formatter";
 import * as Schema from "effect/Schema";
 import * as Host from "@usepico/host";
 import { seedSettings } from "@usepico/settings/testing";
-import { authFile, fakeAnthropic, runCommands, serve } from "@usepico/pi/testing";
+import { authFile, fakeAnthropic, runCommands, serve } from "@usepico/pi-providers/testing";
 import { clientOf, created, finished } from "./runtime-process.ts";
 
 const [home = "", work = ""] = process.argv.slice(2);
@@ -49,7 +49,7 @@ const main = Effect.gen(function* () {
   );
   const say = (text: string) => Effect.flatMap(at, (time) => Console.log(`${time} ${shown(text)}`));
   const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
-  yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
+  yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi-providers/authFile": auth });
   const env = { ANTHROPIC_BASE_URL: yield* serve(fakeAnthropic(runCommands)) };
   const pico = (command: string) =>
     Effect.gen(function* () {

@@ -3,7 +3,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Action, ActionFailed, Hooks, Plugin } from "@usepico/kernel-api";
-import { called, resultsIn, said } from "@usepico/pi/testing";
+import { called, resultsIn, said } from "@usepico/pi-providers/testing";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { tempDir } from "@usepico/kernel/testing";
 import {

@@ -1,4 +1,4 @@
-// Runs pico/profiles on a real kernel with the real pico/transcript, pico/models and pico/pi, whose
+// Runs pico/profiles on a real kernel with the real pico/transcript, pico/models and pico/pi-providers, whose
 // requests a fetch double of Anthropic's endpoint answers, pico/loop and pico/tools, beside test
 // plugins that register tools or define profiles, and a test plugin that calls the loop's and
 // profiles' actions.
@@ -13,7 +13,7 @@ import { InputId, LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
 import { models } from "@usepico/models";
 import { fable } from "@usepico/models/testing";
-import { anthropicPi, fakeAnthropic, type Reply } from "@usepico/pi/testing";
+import { anthropicPiProviders, fakeAnthropic, type Reply } from "@usepico/pi-providers/testing";
 import { profiles } from "@usepico/profiles";
 import { type Profile, ProfilesApi } from "@usepico/profiles/api";
 import { tools } from "@usepico/tools";
@@ -159,13 +159,13 @@ export const withKernel = <A>(
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
     const requests: Array<Request> = [];
-    const pi = yield* anthropicPi(fake, dir);
+    const piProviders = yield* anthropicPiProviders(fake, dir);
     const result = yield* boot(
       [
         ["transcript", transcript],
         ["images", images],
         ["models", models],
-        ...pi.mounts,
+        ...piProviders.mounts,
         ["loop", loop],
         ["tools", tools],
         ...profilesWith(defined),

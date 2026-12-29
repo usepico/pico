@@ -21,7 +21,7 @@ import {
   writeFile,
 } from "../test/runtime-process.ts";
 import { picoRows, report } from "../test/first-party.ts";
-import { authFile, CODEX_CLIENT_VERSION } from "@usepico/pi/testing";
+import { authFile, CODEX_CLIENT_VERSION } from "@usepico/pi-providers/testing";
 
 const started = (root: string, home: string) =>
   Effect.gen(function* () {
@@ -124,7 +124,9 @@ describe("pico-runtime daemon", () => {
         const root = yield* tempDir;
         const home = `${root}/home`;
         const auth = yield* authFile(`${root}/auth/agent.db`, "key-1", "openai-codex");
-        yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
+        yield* seedSettings(`${home}/data/@usepico/settings`, {
+          "pico/pi-providers/authFile": auth,
+        });
         const daemon = yield* spawned({
           args: ["--home", home, "daemon"],
           root,
@@ -314,7 +316,7 @@ describe("pico-runtime daemon", () => {
           [
             '[plugins."@usepico/relay"]',
             'url = "wss://x"',
-            '[plugins."@usepico/pi"]',
+            '[plugins."@usepico/pi-providers"]',
             "authFile = 3",
             '[plugins."@usepico/jobs"]',
             "enabled = true",
@@ -328,7 +330,7 @@ describe("pico-runtime daemon", () => {
           ...picoRows(),
           'warning: [plugins."@acme/gone"] matches no plugin',
           'warning: [plugins."@usepico/relay"] unknown key url: a plugin\'s table takes only enabled',
-          'warning: [plugins."@usepico/pi"] unknown key authFile: a plugin\'s table takes only enabled',
+          'warning: [plugins."@usepico/pi-providers"] unknown key authFile: a plugin\'s table takes only enabled',
           "pico-daemon ready",
           "",
         ]);

@@ -11,7 +11,7 @@ import {
   plain,
   quarters,
 } from "@usepico/images/testing";
-import { called, imagesIn, resultsIn, said, toolSchemasIn } from "@usepico/pi/testing";
+import { called, imagesIn, resultsIn, said, toolSchemasIn } from "@usepico/pi-providers/testing";
 import {
   ask,
   askAndWait,

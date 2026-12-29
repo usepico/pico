@@ -1,4 +1,4 @@
-// Runs pico/repl on a real kernel with the real pico/transcript, pico/models and pico/pi, whose
+// Runs pico/repl on a real kernel with the real pico/transcript, pico/models and pico/pi-providers, whose
 // requests a fetch double of Anthropic's endpoint answers, pico/loop and pico/tools, beside
 // acme/probe, whose tools the cells call, and test/ui, which runs the test's script. Each cell runs
 // in a real Bun process.
@@ -15,7 +15,7 @@ import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { models } from "@usepico/models";
 import { fable } from "@usepico/models/testing";
-import { anthropicPi, fakeAnthropic, type Reply } from "@usepico/pi/testing";
+import { anthropicPiProviders, fakeAnthropic, type Reply } from "@usepico/pi-providers/testing";
 import { repl } from "@usepico/repl";
 import { ReplApi } from "@usepico/repl/api";
 import { tools } from "@usepico/tools";
@@ -188,13 +188,13 @@ export const withKernel = <A>(
 ) =>
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
-    const pi = yield* anthropicPi(fake, dir);
+    const piProviders = yield* anthropicPiProviders(fake, dir);
     const result = yield* boot(
       [
         ["transcript", transcript],
         ["images", images],
         ["models", models],
-        ...pi.mounts,
+        ...piProviders.mounts,
         ["loop", loop],
         ["tools", tools],
         ["repl", repl],

@@ -24,7 +24,7 @@
     "@usepico/images": "workspace:*",
     "@usepico/kernel": "workspace:*",
     "@usepico/models": "workspace:*",
-    "@usepico/pi": "workspace:*",
+    "@usepico/pi-providers": "workspace:*",
     "@usepico/tools": "workspace:*"
   }
 }

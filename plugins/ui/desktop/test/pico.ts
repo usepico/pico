@@ -17,7 +17,7 @@ import {
   type Reply,
   said,
   serve,
-} from "@usepico/pi/testing";
+} from "@usepico/pi-providers/testing";
 import { connectWith } from "@usepico/server/protocol";
 import { EndpointJson, readFile, writeFile } from "@usepico/ui-page/testing";
 import { exists } from "./daemon.ts";
@@ -139,7 +139,7 @@ const scripted = (body: unknown, at: number): Reply => {
   return [said(text === "" ? toolDone : replyTo(text))];
 };
 
-// A home of the release, whose pico/pi calls the fake through the login file saved for it, with
+// A home of the release, whose pico/pi-providers calls the fake through the login file saved for it, with
 // extraToml as pico.toml and each fixture that extraToml names in user/plugins/. requests holds what
 // the fake was asked, and titleRequests the requests for a session's title.
 export const picoHomeWith = (extraToml = "") =>
@@ -158,7 +158,7 @@ export const picoHomeWith = (extraToml = "") =>
         yield* fs.copy(`${fixtures}/${folder}/${each}`, `${home}/user/plugins/${folder}/${each}`);
     }
     yield* writeFile(`${home}/user/pico.toml`, extraToml);
-    yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
+    yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi-providers/authFile": auth });
     return {
       dir,
       home,

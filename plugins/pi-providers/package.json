@@ -1,0 +1,29 @@
+{
+  "name": "@usepico/pi-providers",
+  "private": true,
+  "description": "Connects the model providers of pi, with the logins you already have.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./testing": "./src/testing/index.ts"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@oh-my-pi/pi-ai": "catalog:",
+    "@oh-my-pi/pi-catalog": "catalog:",
+    "@oh-my-pi/pi-utils": "catalog:",
+    "@usepico/images": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/models": "workspace:*",
+    "@usepico/settings": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/fold": "workspace:*",
+    "@usepico/kernel": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/tools": "workspace:*",
+    "@usepico/transcript": "workspace:*"
+  }
+}

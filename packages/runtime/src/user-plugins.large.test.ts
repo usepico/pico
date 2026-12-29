@@ -3,7 +3,13 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 import { seedSettings } from "@usepico/settings/testing";
-import { authFile, called as calling, fakeAnthropic, said, serve } from "@usepico/pi/testing";
+import {
+  authFile,
+  called as calling,
+  fakeAnthropic,
+  said,
+  serve,
+} from "@usepico/pi-providers/testing";
 import { row } from "../test/first-party.ts";
 import { runtimeOf, sharedRelease } from "../test/release.ts";
 import {
@@ -264,7 +270,9 @@ describe("a user's plugins in user/plugins/", () => {
         const home = `${root}/home`;
         yield* written(home, { notes });
         const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
-        yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
+        yield* seedSettings(`${home}/data/@usepico/settings`, {
+          "pico/pi-providers/authFile": auth,
+        });
         const provider = fakeAnthropic([
           [calling("toolu_1", "count_sessions", {})],
           [said("There is one.")],

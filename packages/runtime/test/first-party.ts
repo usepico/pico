@@ -34,7 +34,7 @@ const plugins = [
   "mermaid-ui",
   "models",
   "models-ui",
-  "pi",
+  "pi-providers",
   "profiles",
   "relay",
   "relay-ui",

@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import { seedSettings } from "@usepico/settings/testing";
-import { authFile, fakeAnthropic, said, serve, systemIn } from "@usepico/pi/testing";
+import { authFile, fakeAnthropic, said, serve, systemIn } from "@usepico/pi-providers/testing";
 import { built, homeWith } from "../test/lifecycle-process.ts";
 import { sharedRelease } from "../test/release.ts";
 import { clientOf, created, fileText, tempDir, writeFile } from "../test/runtime-process.ts";
@@ -41,7 +41,9 @@ describe("the skill write-plugin in a release", () => {
       Effect.gen(function* () {
         const { home, root, run, status } = yield* homeWith(built, "plain", shared());
         const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
-        yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
+        yield* seedSettings(`${home}/data/@usepico/settings`, {
+          "pico/pi-providers/authFile": auth,
+        });
         const provider = fakeAnthropic(() => [said("ok")]);
         const env = { ANTHROPIC_BASE_URL: yield* serve(provider) };
         const release = `${home}/versions/${status().current}`;

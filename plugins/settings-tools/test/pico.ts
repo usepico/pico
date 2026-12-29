@@ -1,4 +1,4 @@
-// Runs pico/settings-tools on a real kernel with the real pico/transcript, pico/models, pico/pi,
+// Runs pico/settings-tools on a real kernel with the real pico/transcript, pico/models, pico/pi-providers,
 // whose requests a fetch double of Anthropic's endpoint answers, pico/loop, pico/tools,
 // pico/profiles and pico/settings, beside acme/dial, a plugin that declares settings.
 import * as Deferred from "effect/Deferred";
@@ -12,7 +12,13 @@ import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { models } from "@usepico/models";
 import { fable } from "@usepico/models/testing";
-import { anthropicPi, called, fakeAnthropic, type Reply, said } from "@usepico/pi/testing";
+import {
+  anthropicPiProviders,
+  called,
+  fakeAnthropic,
+  type Reply,
+  said,
+} from "@usepico/pi-providers/testing";
 import { profiles } from "@usepico/profiles";
 import { type Profile, ProfilesApi } from "@usepico/profiles/api";
 import { makeSettings } from "@usepico/settings";
@@ -129,7 +135,7 @@ export const withKernel = <A>(
 ) =>
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
-    const pi = yield* anthropicPi(fake, dir);
+    const piProviders = yield* anthropicPiProviders(fake, dir);
     const hung = yield* Deferred.make<void>();
     if (Object.keys(seed).length > 0) yield* seedSettings(`${dir}/settings`, seed);
     const defining = Plugin.define(Plugin.api("acme/defining", {}), {
@@ -143,7 +149,7 @@ export const withKernel = <A>(
       ["transcript", transcript],
       ["images", images],
       ["models", models],
-      ...pi.mounts.map(([name, definition]) => {
+      ...piProviders.mounts.map(([name, definition]) => {
         if (name !== "settings") return [name, definition] as const;
         const own = makeSettings(keychain);
         const failing = down

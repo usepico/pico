@@ -9,7 +9,7 @@ import type { Script } from "@usepico/kernel/testing";
 import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { fable } from "@usepico/models/testing";
-import { called, said, toolNamesIn } from "@usepico/pi/testing";
+import { called, said, toolNamesIn } from "@usepico/pi-providers/testing";
 import { ProfilesApi } from "@usepico/profiles/api";
 import { ToolsApi } from "@usepico/tools/api";
 import type { SessionId } from "@usepico/transcript/api";

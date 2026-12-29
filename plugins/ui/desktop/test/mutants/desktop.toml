@@ -2383,6 +2383,7 @@ find = '''          sized = now;
 replace = '          sized = now;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.test.ts', title = "takes the outline of a hovered layout away when the Space changes size" }
 
+[[mutant]]
 id = "desktop focus: a tab opened with focus asked is focused as one a click opened"
 file = 'plugins/ui/desktop/src/page/layout/opening.ts'
 find = 'run(pull ? focusShown(content, title, true) : focusOpened(content));'

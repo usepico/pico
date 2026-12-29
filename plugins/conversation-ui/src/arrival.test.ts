@@ -6,7 +6,7 @@ import { settled } from "@usepico/composer-ui/testing";
 import { ConversationUi } from "@usepico/conversation-ui/api";
 import { s1 } from "@usepico/conversation-ui/testing";
 import { UiPlugin } from "@usepico/ui/client";
-import { daemonDouble, entry, reply, said, show } from "../test/conversation.ts";
+import { daemonDouble, entry, said, show } from "../test/conversation.ts";
 
 const stood = new Map<HTMLElement, number>();
 

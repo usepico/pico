@@ -7,7 +7,7 @@ import { homeWithSessions, sessions } from "./palette-home.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
 export const longSession = "01KDVDNA006WS0A7AS7VS1T4S4";
-export const childSession = "01KDVDNA006WS0A7AS7VS1T4S5";
+const childSession = "01KDVDNA006WS0A7AS7VS1T4S5";
 
 const reply = (text: string) => ({
   kind: "model-result",

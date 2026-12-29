@@ -383,3 +383,17 @@ find = '''return webHref(each.href) === undefined
 replace = '''return true
           ? PathLink('''
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "makes a link a handler claims clickable and keyboard operable, and leaves an unclaimed one inert" }
+
+[[mutant]]
+id = 'markdown-ui links: Markdown takes no base'
+file = 'plugins/markdown-ui/src/api.ts'
+find = 'base: Schema.optionalKey(Schema.String),'
+replace = ''
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "gives a handler the href and the base the text has" }
+
+[[mutant]]
+id = 'markdown-ui links: the base is not given to the blocks'
+file = 'plugins/markdown-ui/src/ui/markdown.ts'
+find = 'props: { base: h.props.base ?? null },'
+replace = 'props: { base: null },'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "gives a handler the href and the base the text has" }

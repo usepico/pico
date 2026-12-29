@@ -863,3 +863,10 @@ file = 'plugins/files-ui/src/ui/links.ts'
 find = 'Links.on("final"'
 replace = 'Links.on("filter"'
 catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "claims a path for the file page in the final stage, and leaves a link another plugin claimed with that plugin" }
+
+[[mutant]]
+id = 'files-ui links: the claim of paths is not registered'
+file = 'plugins/files-ui/src/ui.ts'
+find = 'claimPaths,'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "reads a path, its line suffix, ~/, escapes and a base, and leaves a malformed escape as it is" }

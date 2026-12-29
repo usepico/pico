@@ -1730,3 +1730,17 @@ file = 'plugins/conversation-ui/src/rows.ts'
 find = '{ ...row, data: { ...fields, base } }'
 replace = 'row'
 catcher = { test = 'plugins/conversation-ui/src/links.test.ts', title = "gives the links of a reply the working directory of its session as their base once pico lists the session, without holding the rows back until then" }
+
+[[mutant]]
+id = 'conversation-ui: the rows come without the working directory of their session'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'withCwd(daemon, session, runRows(Stream.map(held.of(session), seedRows)))'
+replace = 'runRows(Stream.map(held.of(session), seedRows))'
+catcher = { test = 'plugins/conversation-ui/src/links.test.ts', title = "gives the links of a reply the working directory of its session as their base once pico lists the session, without holding the rows back until then" }
+
+[[mutant]]
+id = 'conversation-ui: the working directory is the one of the first session listed'
+file = 'plugins/conversation-ui/src/ui/workspaces.ts'
+find = 'listed.find(({ id }) => id === session)?.cwd ?? null'
+replace = 'listed[0]?.cwd ?? null'
+catcher = { test = 'plugins/conversation-ui/src/links.test.ts', title = "gives the links of a reply the working directory of its session as their base once pico lists the session, without holding the rows back until then" }

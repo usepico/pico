@@ -180,8 +180,8 @@ export const KeysView = Html.component({
             "data-command": showKeys.id,
           })
           .on("click", Message.Opened())
-import { icon, Tabs, UiPlugin } from "@usepico/ui/client";
-import { KeysBar } from "../api.ts";
+          .children(icon(h, "keyboard", styles.icon)),
+        noticeLine(h, model.notice),
         h.dialog
           .modal(model.open)
           .class(styles.sheet)

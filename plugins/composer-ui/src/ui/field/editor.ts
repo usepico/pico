@@ -20,8 +20,19 @@ export const MessageField = Html.customElement({
   },
 });
 
+// Enter is decided in the DOM event, before ProseMirror has read the selection the browser made in the same
+// task, so the break goes where the browser's selection is.
 const newline = (view: EditorView) => {
-  const tr = view.state.tr.deleteSelection();
+  const range = view.root.getSelection();
+  const tr = view.state.tr;
+  if (range?.anchorNode && range.focusNode && view.dom.contains(range.anchorNode))
+    tr.setSelection(
+      TextSelection.between(
+        tr.doc.resolve(view.posAtDOM(range.anchorNode, range.anchorOffset)),
+        tr.doc.resolve(view.posAtDOM(range.focusNode, range.focusOffset)),
+      ),
+    );
+  tr.deleteSelection();
   view.dispatch(tr.split(tr.selection.from).scrollIntoView());
 };
 
@@ -146,7 +157,6 @@ export const MessageEditor = Mount.make(
                     if (event.key === "Escape" || leftToPage(event)) return true;
                     if (editor.composing || event.isComposing || event.keyCode === 229)
                       return false;
-                    if (deleteKey(editor, event)) return true;
                     if (event.key !== "Enter") return false;
                     event.preventDefault();
                     if (event.shiftKey) newline(editor);

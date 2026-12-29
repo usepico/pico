@@ -1498,3 +1498,10 @@ file = 'plugins/composer-ui/src/ui/field/editor.ts'
 find = '(onMac() && /^y$/iu.test(event.key))'
 replace = 'false'
 catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "undoes with Mod+Z, redoes with Mod+Shift+Z, and leaves to the page Mod+Y on MacIntel" }
+
+[[mutant]]
+id = 'composer-ui: Shift+Enter breaks the line at the editor state, not the browser selection'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (range?.anchorNode && range.focusNode && view.dom.contains(range.anchorNode))'
+replace = 'if (false)'
+catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "breaks the line and deletes where the browser's selection is, also when a key comes in the task that set it" }

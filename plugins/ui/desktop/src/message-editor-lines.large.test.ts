@@ -269,4 +269,55 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }).pipe(Effect.scoped),
     180_000,
   );
+  it.effect(
+    "breaks the line and deletes where the browser's selection is, also when a key comes in the task that set it",
+    () =>
+      Effect.gen(function* () {
+        const { window, field } = yield* opened;
+        const { page } = window;
+        const typeHello = () =>
+          promise(async () => {
+            await field.click();
+            await page.keyboard.press("ControlOrMeta+a");
+            await page.keyboard.press("Backspace");
+            await page.keyboard.type("hello world");
+          });
+        const keyIn = (from: number, to: number, key: string, shiftKey: boolean) =>
+          promise(() =>
+            field.evaluate(
+              (element, [a, b, name, shift]) => {
+                const text = element.querySelector("p")?.firstChild as Text;
+                getSelection()?.setBaseAndExtent(text, a as number, text, b as number);
+                element.dispatchEvent(
+                  new KeyboardEvent("keydown", {
+                    key: name as string,
+                    shiftKey: shift as boolean,
+                    bubbles: true,
+                    cancelable: true,
+                  }),
+                );
+                return [...element.querySelectorAll("p")]
+                  .map((line) => line.textContent)
+                  .join("\n");
+              },
+              [from, to, key, shiftKey] as const,
+            ),
+          );
+        yield* typeHello();
+        expect(yield* keyIn(5, 5, "Enter", true)).toBe("hello\n world");
+        yield* typeHello();
+        expect(yield* keyIn(0, 5, "Enter", true)).toBe("\n world");
+        yield* typeHello();
+        expect(yield* keyIn(0, 5, "Backspace", false)).toBe(" world");
+        yield* typeHello();
+        yield* promise(async () => {
+          await page.keyboard.press("Shift+Enter");
+          await page.keyboard.type("x");
+          await page.keyboard.press("Home");
+          await page.keyboard.press("Shift+Enter");
+        });
+        expect(yield* promise(() => field.evaluate((e) => e.textContent))).toBe("hello worldx");
+      }).pipe(Effect.scoped),
+    180_000,
+  );
 });

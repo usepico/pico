@@ -1702,6 +1702,13 @@ replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "keep the name typed for a Space that closes" }
 
 [[mutant]]
+id = 'desktop keys: a tab shown by key takes the focus back from a tab the person clicked'
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'ours === null ? active === before || active === document.body : active === ours'
+replace = 'active === before || active === document.body || active === ours'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus on the title of a tab whose content is still loading and then in its field, unless the person moved the focus or it is already inside" }
+
+[[mutant]]
 id = 'desktop keys: a tab shown by key takes no focus into its field'
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
 find = 'const target = field ?? title();'
@@ -1800,7 +1807,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title 
 [[mutant]]
 id = 'desktop keys: the focus is taken from a person who moved it while the content loads'
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = 'if (active !== before && active !== document.body && active !== ours) return true;'
+find = 'if (!mine) return true;'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus on the title of a tab whose content is still loading and then in its field, unless the person moved the focus or it is already inside" }
 
@@ -1837,9 +1844,9 @@ catcher = { test = 'plugins/ui/desktop/src/layout-keys.large.test.ts', harness =
 [[mutant]]
 id = 'desktop layout: a Space closed during its rename keeps its old name'
 file = 'plugins/ui/desktop/src/page/layout/rename.ts'
-find = '(space === undefined || renaming.space === space)'
-replace = 'space === undefined'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "keep the name typed for a Space that closes" }
+find = 'renaming?.space === space'
+replace = 'renaming !== undefined'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "leave the rename of a Space going when another Space closes" }
 
 [[mutant]]
 id = 'desktop main: the close channel is the folder dialog'

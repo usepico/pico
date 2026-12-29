@@ -32,7 +32,8 @@ export const focusShown = (content: HTMLElement, title: () => HTMLElement | null
     let ours: Element | null = null;
     return Effect.sync(() => {
       const active = document.activeElement;
-      if (active !== before && active !== document.body && active !== ours) return true;
+      const mine = ours === null ? active === before || active === document.body : active === ours;
+      if (!mine) return true;
       const field = content.querySelector<HTMLElement>("[data-autofocus]");
       const target = field ?? title();
       target?.focus();

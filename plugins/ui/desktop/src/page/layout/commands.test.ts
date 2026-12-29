@@ -260,6 +260,19 @@ describe("the commands of tabs, Panels and the window", () => {
         run("pico/ui/go-to-tab-2");
         yield* TestClock.adjust("100 millis");
         expect(document.activeElement).toBe(inside);
+
+        // A person who clicks the tab the key left keeps the focus there, though it was there before the key.
+        const ada2 = loading("Ada");
+        title("Bob").focus();
+        run("pico/ui/go-to-tab-1");
+        yield* TestClock.adjust("10 millis");
+        expect(document.activeElement).toBe(title("Ada"));
+        title("Bob").focus();
+        yield* TestClock.adjust("100 millis");
+        expect(document.activeElement).toBe(title("Bob"));
+        loaded(ada2);
+        yield* TestClock.adjust("100 millis");
+        expect(document.activeElement).toBe(title("Bob"));
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
@@ -302,6 +315,21 @@ describe("the commands of tabs, Panels and the window", () => {
       run("pico/ui/close-tab");
       yield* settled(() => shownIn(container).spaces.length === 1);
       expect(noticeIn(container)).toContain("Closed harbor");
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("leave the rename of a Space going when another Space closes", () =>
+    Effect.gen(function* () {
+      const { container } = yield* show;
+      container.querySelector<HTMLElement>('[aria-label="New Space"]')?.click();
+      yield* settled(() => shownIn(container).spaces.length === 2);
+      chipOf(container, "Space 2")
+        .querySelector(".pico-space-title")
+        ?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      expect(container.querySelector(".pico-space-rename")).not.toBeNull();
+      middleClick(chipOf(container, "Space 1"));
+      yield* settled(() => shownIn(container).spaces.length === 1);
+      expect(container.querySelector(".pico-space-rename")).not.toBeNull();
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });

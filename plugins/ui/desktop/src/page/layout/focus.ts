@@ -1,6 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 
+const contentLoads = "10 seconds";
+
 // Moves the focus to the element with data-autofocus in the content of the tab a person has just opened,
 // unless the person types in a field or moves the focus meanwhile. The content may still have to load, and
 // an element takes no focus until dockview has shown its Panel.
@@ -16,7 +18,7 @@ export const focusOpened = (content: HTMLElement) =>
       return field !== null && document.activeElement === field;
     }).pipe(
       Effect.repeat({ until: (done) => done, schedule: Schedule.spaced("20 millis") }),
-      Effect.timeoutOption("10 seconds"),
+      Effect.timeoutOption(contentLoads),
       Effect.asVoid,
     );
   });
@@ -41,7 +43,7 @@ export const focusShown = (content: HTMLElement, title: () => HTMLElement | null
       return target === null || (field !== null && document.activeElement === field);
     }).pipe(
       Effect.repeat({ until: (done) => done, schedule: Schedule.spaced("20 millis") }),
-      Effect.timeoutOption("2 seconds"),
+      Effect.timeoutOption(contentLoads),
       Effect.asVoid,
     );
   });

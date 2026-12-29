@@ -13,7 +13,7 @@ import * as UiSchema from "effect/ui/UiSchema";
 import type * as View from "effect/ui/View";
 import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
-import { Daemon, type UiPlugin } from "@usepico/ui/client";
+import { Daemon } from "@usepico/ui/client";
 import { FilesUiApi } from "./actions.ts";
 import { type Entry, FileViewProps, type Line, Listing } from "./schemas.ts";
 import { basename } from "./ui/names.ts";
@@ -99,9 +99,9 @@ const keyOf = (line: Line | undefined) => (line === undefined ? "" : `${line.fro
 const note = <Msg>(h: Html.H<Msg>, role: "status" | "alert", text: string) =>
   h.p.class(styles.notice).attr("role", role).children(text);
 
-type ViewOf<Shown> = <Msg>(h: Html.H<Msg>, shown: Shown) => View.Content<Msg, UiPlugin.Services>;
+type ViewOf<Shown, R> = <Msg>(h: Html.H<Msg>, shown: Shown) => View.Content<Msg, R>;
 
-const text = (view: ViewOf<TextShown>) =>
+const text = <R = never>(view: ViewOf<TextShown, R>) =>
   Html.component({
     name: "FileText",
     props: FileViewProps,
@@ -187,7 +187,7 @@ const DirectoryMessage = UiSchema.TaggedEnum({
   Saw: { listing: Schema.Union([Listing, Offline]) },
 });
 
-const directory = (view: ViewOf<DirectoryShown>) =>
+const directory = <R = never>(view: ViewOf<DirectoryShown, R>) =>
   Html.component({
     name: "FileDirectory",
     props: FileViewProps,

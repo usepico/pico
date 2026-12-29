@@ -1,0 +1,32 @@
+{
+  "name": "@usepico/mentions",
+  "private": true,
+  "description": "Shows the model what a mention in a message stands for.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./marker": "./src/marker.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@usepico/aside": "workspace:*",
+    "@usepico/compaction": "workspace:*",
+    "@usepico/completion": "workspace:*",
+    "@usepico/files-tools": "workspace:*",
+    "@usepico/fold": "workspace:*",
+    "@usepico/images": "workspace:*",
+    "@usepico/kernel": "workspace:*",
+    "@usepico/models": "workspace:*",
+    "@usepico/pi": "workspace:*",
+    "@usepico/rewind": "workspace:*",
+    "@usepico/skills": "workspace:*",
+    "@usepico/tools": "workspace:*",
+    "@usepico/transcript": "workspace:*"
+  }
+}

@@ -42,7 +42,9 @@ it.effect(
         label: "Overview",
         note: "The list on the left",
         sidebar: TodoUi.default.sidebars[0] ?? (undefined as never),
-        panels: { row: [{ panel: "main" }, { panel: "side", share: 0.3, min: 320, max: 480 }] },
+        panels: {
+          row: [{ panel: "main" }, { panel: "side", share: 0.3, min: 320, max: 480 }],
+        },
         tabs: Effect.gen(function* () {
           yield* Effect.addFinalizer((exit) =>
             Effect.sync(() => void events.push(Exit.isSuccess(exit) ? "kept" : "undone")),
@@ -178,7 +180,7 @@ it.effect("firstOpenIn gives the first-open hook's value over one list of plugin
 );
 
 it("a plugin whose code is still loading may hold more presets, and one that failed for good does not", () => {
-  const broken = (loading: boolean): Plugin => ({
+  const broken = (loading: false | "brief" | "slow"): Plugin => ({
     _tag: "Broken",
     plugin: "acme/slow",
     problem: "it is not here",
@@ -186,5 +188,6 @@ it("a plugin whose code is still loading may hold more presets, and one that fai
   });
   expect(stillLoading([])).toBe(false);
   expect(stillLoading([broken(false), handled(null)])).toBe(false);
-  expect(stillLoading([handled(null), broken(true)])).toBe(true);
+  expect(stillLoading([handled(null), broken("slow")])).toBe(true);
+  expect(stillLoading([handled(null), broken("brief")])).toBe(true);
 });

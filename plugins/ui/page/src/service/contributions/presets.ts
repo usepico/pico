@@ -62,7 +62,7 @@ export const presetsOf = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<ReadyPr
 
 // Whether a plugin of the list has not finished loading, so that a later list may hold more presets.
 export const stillLoading = (plugins: ReadonlyArray<Plugin>) =>
-  plugins.some((plugin) => plugin._tag === "Broken" && plugin.loading);
+  plugins.some((plugin) => plugin._tag === "Broken" && plugin.loading !== false);
 
 // The value of the pico/ui/first-open hook over this list of plugins alone.
 export const firstOpenIn = (plugins: ReadonlyArray<Plugin>) =>

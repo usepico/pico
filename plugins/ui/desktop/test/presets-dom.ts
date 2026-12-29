@@ -1,7 +1,9 @@
 // What the layout tests read of the blank page and the layouts a Space can start from, in a happy-dom document.
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Stream from "effect/Stream";
+import { vi } from "@effect/vitest";
 import type { Plugin, ReadyPreset } from "@usepico/ui-page/front-end";
 import { aPreset, layoutKey, offering } from "./spaces.ts";
 
@@ -50,3 +52,40 @@ export const sideBeside = aPreset("beside", {
 
 export const listing = (presets: ReadonlyArray<ReadyPreset>) => (plugins: ReadonlyArray<Plugin>) =>
   Stream.make(offering(presets, [], plugins));
+
+// The window's resize observers of the Spaces' area, which happy-dom never calls, and their end with the test.
+export const resizing = Effect.gen(function* () {
+  const observers: Array<() => void> = [];
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      readonly callback: () => void;
+      constructor(callback: () => void) {
+        this.callback = callback;
+      }
+      observe(element: Element) {
+        if (element.classList.contains("pico-docks")) observers.push(this.callback);
+      }
+      disconnect() {}
+      unobserve() {}
+    },
+  );
+  yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllGlobals()));
+  return observers;
+});
+
+// A first list of plugins, and the list that follows once the returned effect has run.
+export const updating = (first: (plugins: ReadonlyArray<Plugin>) => ReadonlyArray<Plugin>) =>
+  Effect.gen(function* () {
+    const gate = yield* Deferred.make<void>();
+    return {
+      update: Deferred.succeed(gate, undefined),
+      lists:
+        (next: (plugins: ReadonlyArray<Plugin>) => ReadonlyArray<Plugin>) =>
+        (plugins: ReadonlyArray<Plugin>) =>
+          Stream.concat(
+            Stream.make(first(plugins)),
+            Stream.fromEffect(Effect.as(Deferred.await(gate), next(plugins))),
+          ),
+    };
+  });

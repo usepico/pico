@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
@@ -33,6 +33,7 @@ import {
   withChat,
   sideBeside,
   listing,
+  resizing,
 } from "../../../../test/presets-dom.ts";
 
 describe("the + of the Space strip", () => {
@@ -298,66 +299,6 @@ describe("a blank Space", () => {
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });
-
-describe("the buttons of an empty Panel", () => {
-  it.effect(
-    "start what the plugins' openers make in that Panel, with an icon drawn in the color of the button",
-    () =>
-      Effect.gen(function* () {
-        const opener = {
-          label: "New list",
-          open: () => Effect.succeed({ feature: todoList, props: {} }),
-        };
-        const { container } = yield* showWith((plugins) =>
-          Stream.make(offering([], [], plugins, Stream.make([opener]))),
-        );
-        const buttons = () => [
-          ...container.querySelectorAll<HTMLElement>(
-            ".pico-space-dock:not([hidden]) .pico-empty-action",
-          ),
-        ];
-        yield* settled(() => buttons().some((button) => button.textContent === "New list"));
-        expect(buttons().map((button) => button.textContent)).toStrictEqual(["New list", "Open…"]);
-        expect(
-          buttons().map((button) => button.querySelector("svg")?.getAttribute("aria-hidden")),
-        ).toStrictEqual(["true", "true"]);
-        buttons()[0]?.click();
-        yield* settled(() => shownIn(container).panels[0]?.length === 1);
-        expect(shownIn(container).panels).toStrictEqual([[todoList]]);
-      }).pipe(Effect.provide(deviceStore), Effect.scoped),
-  );
-
-  it.effect(
-    "hide the sidebar of a Space for a layout with none, and keep its sidebar for one with a sidebar",
-    () =>
-      Effect.gen(function* () {
-        const { container, run } = yield* showWith(listing([withChat, sideBeside]));
-        yield* settled(
-          () =>
-            container.querySelector<HTMLElement>('[aria-label="Toggle sidebar"]')?.hidden === false,
-        );
-        run("pico/ui/toggle-sidebar");
-        pick(container, hello);
-        yield* settled(() => sidebarName(container) === hello);
-        click(container, '[aria-label="New Space"]');
-        yield* settled(() => named(container, "Beside") !== undefined);
-        expect(sidebarName(container)).toBe(hello);
-        named(container, "Beside")?.click();
-        yield* settled(() => shownIn(container).panels.length === 2);
-        expect(sidebarName(container)).toBeNull();
-        expect(
-          container.querySelector('[aria-label="Toggle sidebar"]')?.getAttribute("aria-pressed"),
-        ).toBe("false");
-
-        click(container, '[aria-label="New Space"]');
-        yield* settled(() => named(container, "Chat") !== undefined);
-        named(container, "Chat")?.click();
-        yield* settled(() => shownIn(container).panels[0]?.length === 1);
-        expect(sidebarName(container)).toBe(todoList);
-      }).pipe(Effect.provide(deviceStore), Effect.scoped),
-  );
-});
-
 describe("the chevron beside the +", () => {
   it.effect(
     "opens a menu of Blank and each preset on a click, and makes one new Space with the one chosen",
@@ -492,22 +433,7 @@ describe("an empty Panel that is not in a blank Space", () => {
     "draws the pictures again after the Space changes size, as the proportions the Panels have there, and keeps the typed name and its focus",
     () =>
       Effect.gen(function* () {
-        const observers: Array<() => void> = [];
-        vi.stubGlobal(
-          "ResizeObserver",
-          class {
-            readonly callback: () => void;
-            constructor(callback: () => void) {
-              this.callback = callback;
-            }
-            observe(element: Element) {
-              if (element.classList.contains("pico-docks")) observers.push(this.callback);
-            }
-            disconnect() {}
-            unobserve() {}
-          },
-        );
-        yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllGlobals()));
+        const observers = yield* resizing;
         const { container } = yield* showWith(listing([sideBeside]));
         click(container, '[aria-label="New Space"]');
         yield* settled(() => named(container, "Beside") !== undefined);

@@ -454,8 +454,8 @@ catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "publi
 [[mutant]]
 id = 'page plugins: a list without the plugins still loading is published first'
 file = 'plugins/ui/page/src/service/plugins.ts'
-find = 'if (leaving.length > 0) yield* SubscriptionRef.set(state, kept);'
-replace = 'yield* SubscriptionRef.set(state, kept);'
+find = 'if (leaving.length > 0) yield* publish("is loading", "brief");'
+replace = 'yield* publish("is loading", "brief");'
 catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "publishes no list before the first one pico/server or the device store gives, so a tab never shows its plugin as missing while the window starts" }
 
 [[mutant]]
@@ -1001,8 +1001,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 [[mutant]]
 id = 'page menu: the + menu hides why a plugin offers no tabs'
 file = 'plugins/ui/page/src/menu.ts'
-find = '? [{ _tag: "Note", tone: "problem", text: plugin.problem }]'
-replace = '? []'
+find = ': [{ _tag: "Note", tone: "problem", text: plugin.problem }]'
+replace = ': []'
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
 
 [[mutant]]
@@ -2061,7 +2061,7 @@ catcher = { test = 'plugins/ui/page/src/service/plugins-loading.test.ts', title 
 [[mutant]]
 id = "page plugins: the others wait for a plugin that never finishes loading"
 file = 'plugins/ui/page/src/service/plugins.ts'
-find = 'yield* publish("is still loading", true);'
+find = 'yield* publish("is still loading", "slow");'
 replace = ''
 catcher = { test = 'plugins/ui/page/src/service/plugins-loading.test.ts', title = "shows the other plugins half a second later, once and for all, beside a plugin whose module never finishes loading, names that one after 10 seconds, and runs its next version as soon as it is listed" }
 
@@ -2455,7 +2455,7 @@ catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = "a pre
 [[mutant]]
 id = 'page presets: a plugin that failed for good is still loading'
 file = 'plugins/ui/page/src/service/contributions/presets.ts'
-find = 'plugin._tag === "Broken" && plugin.loading'
+find = 'plugin._tag === "Broken" && plugin.loading !== false'
 replace = 'plugin._tag === "Broken"'
 catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = 'a plugin whose code is still loading may hold more presets, and one that failed for good does not' }
 
@@ -2473,3 +2473,24 @@ find = '''          row.press?.();
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/presets.large.test.ts', harness = 'vitest-large', title = "grows the picture of a chosen layout into its sidebar and Panels over about half a second, and not at all for a person who asks for less motion" }
+
+[[mutant]]
+id = "page plugins: a replaced plugin is not listed as loading while its code loads"
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'if (leaving.length > 0) yield* publish("is loading", "brief");'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "lists a plugin that replaces an old one as loading, without a note to tell, until its code answers" }
+
+[[mutant]]
+id = "page menu: a plugin just replaced is told as a problem"
+file = 'plugins/ui/page/src/menu.ts'
+find = 'plugin.loading === "brief"'
+replace = 'false'
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "lists a plugin that replaces an old one as loading, without a note to tell, until its code answers" }
+
+[[mutant]]
+id = "page presets: a plugin just replaced is not still loading"
+file = 'plugins/ui/page/src/service/contributions/presets.ts'
+find = 'plugin._tag === "Broken" && plugin.loading !== false'
+replace = 'plugin._tag === "Broken" && plugin.loading === "slow"'
+catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = "a plugin whose code is still loading may hold more presets, and one that failed for good does not" }

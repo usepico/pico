@@ -111,9 +111,10 @@ export const makeEmptyPanels = (host: EmptyPanelHost) => {
       text.append(element("span", "pico-preset-label", preset.label));
       if (preset.note !== undefined) text.append(element("span", "pico-preset-note", preset.note));
       card.append(picture, text);
+      const latest = () => host.presets().find((each) => each.id === preset.id) ?? preset;
       const show = () => {
         hideOutline();
-        outlined = outlineOf(layoutOf(preset), areaOf(host.docks));
+        outlined = outlineOf(layoutOf(latest()), areaOf(host.docks));
         host.docks.append(outlined);
       };
       card.addEventListener("pointerenter", show);
@@ -122,7 +123,7 @@ export const makeEmptyPanels = (host: EmptyPanelHost) => {
       card.addEventListener("blur", hideOutline);
       card.addEventListener("click", () => {
         hideOutline();
-        host.choose(space, preset, card.querySelector<HTMLElement>(".pico-picture") ?? picture);
+        host.choose(space, latest(), card.querySelector<HTMLElement>(".pico-picture") ?? picture);
       });
       return card;
     };
@@ -140,7 +141,13 @@ export const makeEmptyPanels = (host: EmptyPanelHost) => {
       root.toggleAttribute("data-pending", blank && host.pending());
       const next = JSON.stringify([
         blank,
-        presets.map(({ id, label, note }) => [id, label, note]),
+        presets.map(({ id, label, note, sidebar, panels }) => [
+          id,
+          label,
+          note,
+          sidebar !== null,
+          panels,
+        ]),
         openers.map(({ label }) => label),
         reopen,
         sidebar,
@@ -151,6 +158,7 @@ export const makeEmptyPanels = (host: EmptyPanelHost) => {
         if (title !== undefined && document.activeElement !== title) title.value = space.title;
         if (now !== sized) {
           sized = now;
+          hideOutline();
           for (const { card, layout } of cards)
             card.querySelector(".pico-picture")?.replaceWith(pictureOf(layout, area));
         }
@@ -209,9 +217,10 @@ export const makeEmptyPanels = (host: EmptyPanelHost) => {
       }
       if (focused !== undefined)
         root.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)?.focus();
-      if (typed !== undefined && title !== undefined) {
-        title.value = typed.text;
-        title.setSelectionRange(typed.from, typed.to);
+      const field = root.querySelector<HTMLInputElement>('[data-key="title"]');
+      if (typed !== undefined && field !== null) {
+        field.value = typed.text;
+        field.setSelectionRange(typed.from, typed.to);
       }
     };
 
@@ -231,6 +240,6 @@ export const makeEmptyPanels = (host: EmptyPanelHost) => {
   };
 
   const refresh = () => live.forEach((render) => render());
-  if (typeof ResizeObserver === "function") new ResizeObserver(refresh).observe(host.docks);
+  new ResizeObserver(refresh).observe(host.docks);
   return { watermark, refresh, hideOutline };
 };

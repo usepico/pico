@@ -2139,7 +2139,7 @@ id = 'desktop plugin lists: the openers do not reach the empty Panels'
 file = 'plugins/ui/desktop/src/page/layout/plugin-lists.ts'
 find = 'presets.offerOpeners(offer.openers);'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = "start what the plugins' openers make in that Panel, with an icon drawn in the color of the button" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.test.ts', title = "start what the plugins' openers make in that Panel, with an icon drawn in the color of the button" }
 
 [[mutant]]
 id = 'desktop plugin lists: the presets do not reach the blank page'
@@ -2174,7 +2174,7 @@ id = 'desktop sidebar: a layout with no sidebar leaves the Space its own'
 file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar-controls.ts'
 find = 'if (tab === null) setHidden(space, true);'
 replace = 'if (tab === null) return;'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'hide the sidebar of a Space for a layout with none, and keep its sidebar for one with a sidebar' }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.test.ts', title = 'hide the sidebar of a Space for a layout with none, and keep its sidebar for one with a sidebar' }
 
 [[mutant]]
 id = 'desktop sidebar: a Space made from another shows its sidebar though that hid it'
@@ -2223,7 +2223,7 @@ id = 'page icons: the new session button has no icon'
 file = 'plugins/ui/page/src/icons.ts'
 find = '"square-pen": ['
 replace = '"square-pencil": ['
-catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = "start what the plugins' openers make in that Panel, with an icon drawn in the color of the button" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.test.ts', title = "start what the plugins' openers make in that Panel, with an icon drawn in the color of the button" }
 
 [[mutant]]
 id = 'page plugin source: a listed code is no code'
@@ -2327,8 +2327,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.t
 [[mutant]]
 id = "desktop presets: a page drawn again loses the text typed in the name field"
 file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
-find = '        title.value = typed.text;'
-replace = '        title.value = space.title;'
+find = '        field.value = typed.text;'
+replace = '        field.value = space.title;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "keeps the text typed in the Space's name field when the list of plugins changes what the page offers" }
 
 [[mutant]]
@@ -2355,3 +2355,28 @@ find = '''          press: () => {
           },'''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/presets.large.test.ts', harness = 'vitest-large', title = "grows the picture of a chosen layout into its sidebar and Panels over about half a second, and not at all for a person who asks for less motion" }
+
+[[mutant]]
+id = "desktop presets: a layout button chooses the preset it was drawn from, not the one the plugin has now"
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = 'host.choose(space, latest(),'
+replace = 'host.choose(space, preset,'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.test.ts', title = "choose the preset as it is now, after a plugin update that changed only the tabs it lays out" }
+
+[[mutant]]
+id = "desktop presets: the picture of a layout stays when only its Panels changed"
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = '''          sidebar !== null,
+          panels,
+        ]),'''
+replace = '''          sidebar !== null,
+        ]),'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.test.ts', title = "draw and choose the layout of a preset as it is now, after a plugin update that kept its id, label and note" }
+
+[[mutant]]
+id = "desktop presets: the outline of a hovered layout stays when the Space changes size"
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = '''          sized = now;
+          hideOutline();'''
+replace = '          sized = now;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.test.ts', title = "takes the outline of a hovered layout away when the Space changes size" }

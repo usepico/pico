@@ -76,7 +76,7 @@ describe("the first open", () => {
             _tag: "Broken",
             plugin: "acme/slow",
             problem: "is still loading",
-            loading: true,
+            loading: "slow",
           };
           yield* Queue.offer(lists, [...offering([withChat], hooks, plugins), loading]);
           yield* idle;
@@ -102,7 +102,7 @@ describe("the first open", () => {
           _tag: "Broken",
           plugin: "acme/slow",
           problem: "is still loading",
-          loading: true,
+          loading: "slow",
         };
         yield* Queue.offer(lists, [
           ...offering([withChat], firstOpen("acme/todo/chat"), plugins),
@@ -176,7 +176,7 @@ describe("the first open", () => {
           _tag: "Broken",
           plugin: "acme/slow",
           problem: "is still loading",
-          loading: true,
+          loading: "slow",
         };
         yield* Queue.offer(lists, [
           ...offering([broken, withChat], firstOpen("acme/todo/chat"), plugins),
@@ -332,7 +332,7 @@ describe("the first open", () => {
   const slowList = (plugins: ReadonlyArray<Plugin>) =>
     [
       ...offering([withChat], firstOpen("acme/todo/chat"), plugins),
-      { _tag: "Broken", plugin: "acme/slow", problem: "is still loading", loading: true },
+      { _tag: "Broken", plugin: "acme/slow", problem: "is still loading", loading: "slow" },
     ] satisfies ReadonlyArray<Plugin>;
 
   it.effect(

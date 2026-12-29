@@ -87,7 +87,7 @@ export const offersOf = <E, R>(lists: Stream.Stream<ReadonlyArray<Plugin>, E, R>
 
 // What the window says about the Features it chose, then each opener, then each Feature a plugin offers
 // as a tab, in plugin list order, and why a plugin whose ui module did not load offers none.
-const tabRows = (
+export const tabRows = (
   { plugins, openers }: Offer,
   choose: (open: UiPlugin.Opener["open"]) => void,
 ): ReadonlyArray<Row> => {
@@ -100,9 +100,14 @@ const tabRows = (
     ...openers.map(item),
     ...plugins.flatMap((plugin): ReadonlyArray<Row> =>
       plugin._tag === "Broken"
-        ? [{ _tag: "Note", tone: "problem", text: plugin.problem }]
+        ? plugin.loading === "brief"
+          ? []
+          : [{ _tag: "Note", tone: "problem", text: plugin.problem }]
         : offeredTabs(plugin.tabs).map((tab) =>
-            item({ label: nameOf(plugins, tab.feature), open: () => Effect.succeed(tab) }),
+            item({
+              label: nameOf(plugins, tab.feature),
+              open: () => Effect.succeed(tab),
+            }),
           ),
     ),
   ];

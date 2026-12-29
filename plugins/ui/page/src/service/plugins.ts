@@ -64,12 +64,13 @@ export type Plugin =
       // left the list, when its layer is closing.
       readonly hold: Effect.Effect<boolean, never, Scope.Scope>;
     }
-  // loading is true while the plugin's code is still loading, and false once it has failed for good.
+  // loading is "brief" while the code of a plugin that was just replaced loads, "slow" once that took
+  // over half a second, and false once the plugin has failed for good. Only "slow" is worth telling.
   | {
       readonly _tag: "Broken";
       readonly plugin: string;
       readonly problem: string;
-      readonly loading: boolean;
+      readonly loading: false | "brief" | "slow";
     };
 
 // Each load of a plugin gets a query cache of its own: a cache keeps the first definition of each
@@ -266,8 +267,7 @@ export class Plugins extends Context.Service<
                 );
               }),
             );
-            if (leaving.length > 0) yield* SubscriptionRef.set(state, kept);
-            const publish = (late: string, loading: boolean) =>
+            const publish = (late: string, loading: false | "brief" | "slow") =>
               SubscriptionRef.set(
                 state,
                 listed.map((each) =>
@@ -281,6 +281,7 @@ export class Plugins extends Context.Service<
                       }),
                 ),
               );
+            if (leaving.length > 0) yield* publish("is loading", "brief");
             yield* Effect.scoped(
               Effect.gen(function* () {
                 const loading = yield* Effect.forEach(
@@ -291,7 +292,7 @@ export class Plugins extends Context.Service<
                 ).pipe(Effect.forkScoped);
                 const all = Fiber.await(loading);
                 if (Option.isSome(yield* Effect.timeoutOption(all, together))) return;
-                yield* publish("is still loading", true);
+                yield* publish("is still loading", "slow");
                 yield* Effect.timeoutOption(all, Duration.subtract(limit, together));
               }),
             );

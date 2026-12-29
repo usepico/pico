@@ -45,11 +45,12 @@
 }
 
 @keyframes arrived {
-  from {
+  0%,
+  45% {
     background-color: color-mix(in oklab, var(--primary) 13%, transparent);
   }
 
-  to {
+  100% {
     background-color: transparent;
   }
 }

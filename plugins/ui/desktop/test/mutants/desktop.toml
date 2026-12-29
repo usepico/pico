@@ -2431,3 +2431,17 @@ file = 'plugins/ui/desktop/src/page/layout/focus.ts'
 find = 'withNobody(active) && (ours === null || inField)'
 replace = 'withNobody(active)'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "leave the focus on the page where a person puts it after the title of a tab with no field has it" }
+
+[[mutant]]
+id = "desktop presets: the button of an opener starts the opener it was drawn with"
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = 'host.openers().find((each) => each.label === label)'
+replace = 'openers.find((each) => each.label === label)'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.test.ts', title = "start what the latest opener list of a plugin makes, when it emits the same label again with another tab" }
+
+[[mutant]]
+id = "desktop presets: a layout the person chose does not give its first tab the focus"
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = 'if (!auto && id !== undefined) host.focusTab(id);'
+replace = 'if (auto && id !== undefined) host.focusTab(id);'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = "puts the focus in the field of the tab the person's choice opened, and in none for a choice that opens no tab" }

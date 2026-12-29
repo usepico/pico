@@ -111,6 +111,29 @@ describe("the buttons of an empty Panel", () => {
   );
 
   it.effect(
+    "start what the latest opener list of a plugin makes, when it emits the same label again with another tab",
+    () =>
+      Effect.gen(function* () {
+        const opener = (feature: string) => ({
+          label: "New",
+          open: () => Effect.succeed({ feature, props: {} }),
+        });
+        const { container } = yield* showWith((plugins) =>
+          Stream.make(offering([], [], plugins, Stream.make([opener(todoList)], [opener(hello)]))),
+        );
+        const start = () =>
+          container.querySelector<HTMLElement>(
+            '.pico-space-dock:not([hidden]) [data-key="open New"]',
+          );
+        yield* settled(() => start() !== null);
+        yield* idle;
+        start()?.click();
+        yield* settled(() => shownIn(container).panels[0]?.length === 1);
+        expect(shownIn(container).panels).toStrictEqual([[hello]]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
     "draw and choose the layout of a preset as it is now, after a plugin update that kept its id, label and note",
     () =>
       Effect.gen(function* () {

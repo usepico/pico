@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import { FirstOpen } from "@usepico/ui/client";
 import { PresetFailed } from "@usepico/ui-page/front-end";
 import {
@@ -155,6 +156,45 @@ describe("the layout chosen on a blank Space's page", () => {
         yield* stored((json) => json.includes("acme/todo/list") && !json.includes('"blank":true'));
         expect(runs).toBe(1);
         expect(exits).toStrictEqual(["success"]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "puts the focus in the field of the tab the person's choice opened, and in none for a choice that opens no tab",
+    () =>
+      Effect.gen(function* () {
+        const activation = (isActive: boolean) =>
+          Object.assign(navigator, { userActivation: { isActive } });
+        yield* Effect.addFinalizer(() => Effect.sync(() => activation(false)));
+        const greeting = aPreset("greet", {
+          label: "Greet",
+          tabs: Effect.succeed({
+            main: [{ feature: hello, props: { name: "Ada", times: "1" } }],
+          }),
+        });
+        const nothing = aPreset("nothing", { label: "Nothing", tabs: Effect.succeed({}) });
+        const { container } = yield* showWith(listing([greeting, nothing]));
+        activation(true);
+        click(container, '[aria-label="New Space"]');
+        yield* settled(() => named(container, "Nothing") !== undefined);
+        const away = document.createElement("button");
+        document.body.append(away);
+        away.focus();
+        named(container, "Nothing")?.click();
+        yield* Effect.andThen(Effect.yieldNow, TestClock.adjust("20 millis")).pipe(
+          Effect.repeat({ times: 50 }),
+        );
+        expect(document.activeElement).toBe(away);
+
+        click(container, '[aria-label="New Space"]');
+        yield* settled(() => named(container, "Greet") !== undefined);
+        away.focus();
+        named(container, "Greet")?.click();
+        yield* settled(() => document.body.textContent?.includes("Hello Ada") === true);
+        yield* Effect.andThen(Effect.yieldNow, TestClock.adjust("20 millis")).pipe(
+          Effect.repeat({ times: 50 }),
+        );
+        expect(document.activeElement?.getAttribute("aria-label")).toBe("Greeting");
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

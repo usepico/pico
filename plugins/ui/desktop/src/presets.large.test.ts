@@ -2,7 +2,7 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
-import { BuiltApp, quit, shownOnLinux } from "../test/electron.ts";
+import { BuiltApp, quit, shownOnLinux, type Window } from "../test/electron.ts";
 import { kept } from "../test/drafts.ts";
 import { keysButton, mod, press } from "../test/keys-home.ts";
 import { launch, panels, promise, settled, showsPanels, spaces } from "../test/layout-window.ts";
@@ -26,6 +26,20 @@ const enabled = (name: string) => `[plugins."${name}"]\nenabled = true\n`;
 const gap = 8;
 const near = (width: number | undefined, expected: number) =>
   Math.abs((width ?? 0) - expected) <= gap;
+
+const typesInChat = (window: Window) =>
+  Effect.gen(function* () {
+    yield* settled(
+      promise(() => window.page.evaluate(() => document.activeElement?.tagName)),
+      (tag) => tag === "TEXTAREA",
+    );
+    yield* promise(() => window.page.keyboard.type("hello"));
+    expect(
+      yield* promise(() =>
+        window.page.locator(".pico-space-dock:not([hidden]) textarea").first().inputValue(),
+      ),
+    ).toBe("hello");
+  });
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
   excludeTestServices: true,
@@ -114,6 +128,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
         yield* choose("Chat", 2);
         yield* settled(panels(window), (shown) => shown[0]?.[0] === "New session *");
         yield* sidebarIs(window, ["Sessions"]);
+        yield* typesInChat(window);
         expect(yield* spaces(window)).toStrictEqual(["Space 1", "Space 2", "Space 3 *"]);
         yield* Effect.sleep("1 second");
         expect(yield* panels(window)).toStrictEqual([["New session *"]]);
@@ -153,6 +168,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
         yield* settled(growing(), (boxes) => boxes === 0);
         yield* settled(panels(window), (shown) => shown[0]?.[0] === "New session *");
         yield* sidebarIs(window, ["Sessions"]);
+
+        yield* newSpaceFrom(window, "Chat");
+        yield* settled(panels(window), (shown) => shown[0]?.[0] === "New session *");
+        yield* typesInChat(window);
 
         // The chevron's menu closes before its row's layout is made, and the layout still grows from the picture.
         yield* newSpaceFrom(window, "Automations");

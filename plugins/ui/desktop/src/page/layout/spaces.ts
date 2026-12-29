@@ -126,7 +126,7 @@ export const showLayout = (
       notice,
     });
 
-    const { moveTab, open, dropClosedTabs } = makeOpening({
+    const { moveTab, open, dropClosedTabs, focusTab } = makeOpening({
       spaces: () => spaces,
       spaceOfTab,
       held: barSlot.has,
@@ -206,6 +206,7 @@ export const showLayout = (
       renaming,
       reopening,
       open,
+      focusTab: (id) => focusTab(id, false),
     });
 
     const stripActions = (): StripActions => ({

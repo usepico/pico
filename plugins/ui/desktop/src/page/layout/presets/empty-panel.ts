@@ -53,10 +53,13 @@ export const makeEmptyPanels = (host: EmptyPanelHost) => {
       reopen: string | undefined,
     ) => {
       const row = element("div", "pico-empty-actions");
-      for (const { label, open } of openers) {
+      for (const { label } of openers) {
         const start = button(label, "square-pen");
         start.dataset["key"] = `open ${label}`;
-        start.addEventListener("click", () => host.start(space, group, open));
+        start.addEventListener("click", () => {
+          const now = host.openers().find((each) => each.label === label);
+          if (now !== undefined) host.start(space, group, now.open);
+        });
         row.append(start);
       }
       const more = button("Open…", "plus");

@@ -54,6 +54,7 @@ export const makePresets = (host: {
     readonly reopenNewest: () => void;
   };
   readonly open: (space: Space, request: OpenRequest, into: string) => Effect.Effect<void>;
+  readonly focusTab: (id: string) => void;
 }) => {
   let presets: ReadonlyArray<ReadyPreset> = [];
   let openers: ReadonlyArray<UiPlugin.Opener> = [];
@@ -114,6 +115,7 @@ export const makePresets = (host: {
     preset: ReadyPreset,
     tabs: Parameters<typeof layOut>[2],
     from: ReadonlyMap<string, DOMRect>,
+    auto: boolean,
   ) => {
     host.sidebars.setTo(space, preset.sidebar);
     const wide = space.element.clientWidth;
@@ -143,6 +145,9 @@ export const makePresets = (host: {
       });
     host.changed();
     grow(space.element, growths);
+    const shown = (panelsOf(space) ?? []).find(({ tabs }) => tabs.length > 0);
+    const id = shown?.active ?? shown?.tabs[0]?.id;
+    if (!auto && id !== undefined) host.focusTab(id);
   };
 
   const stopFirstOpen = () => {
@@ -184,7 +189,7 @@ export const makePresets = (host: {
         Effect.flatMap(preset.tabs, (tabs) =>
           Effect.suspend(() =>
             finish() && host.spaces().includes(space)
-              ? Effect.sync(() => applied(space, preset, tabs, from))
+              ? Effect.sync(() => applied(space, preset, tabs, from, auto))
               : Effect.interrupt,
           ),
         ),

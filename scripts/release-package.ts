@@ -13,8 +13,6 @@ export interface Packaged {
   readonly sha256: string;
 }
 
-// Packs bin/ (the launcher's two binaries) and release/ from stage into out, beside the archive's sha256
-// and the install.sh that installs exactly that archive.
 export const packageRelease = (options: {
   readonly stage: string;
   readonly binaries: string;

@@ -96,11 +96,6 @@ jobs:
           pattern: release-*
           merge-multiple: true
           path: dist
-      - shell: bash
-        run: |
-          # A draft has no tag until it is published, so a failed upload leaves neither.
-          trap 'id=$(gh api "repos/$GH_REPO/releases" --paginate --jq ".[] | select(.draft and .tag_name == env.VERSION) | .id"); [ -z "$id" ] || gh api --method DELETE "repos/$GH_REPO/releases/$id"' ERR
-          gh release create "$VERSION" --draft --prerelease --latest=false --target "$SHA" --title "$VERSION" \
-            --notes "Install or upgrade on macOS (Apple silicon): \`curl -fsSL https://github.com/$GH_REPO/releases/download/$VERSION/install.sh | sh\`"
-          gh release upload "$VERSION" dist/*
-          gh release edit "$VERSION" --draft=false
+      - run: >-
+          gh release create "$VERSION" dist/* --prerelease --latest=false --target "$SHA"
+          --title "$VERSION" --notes "Install or upgrade on macOS (Apple silicon): \`curl -fsSL https://github.com/$GH_REPO/releases/download/$VERSION/install.sh | sh\`"

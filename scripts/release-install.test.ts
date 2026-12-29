@@ -34,16 +34,23 @@ case $cmd in
   status)
     current=$(cat "$state/current" 2>/dev/null)
     running=$(cat "$state/running" 2>/dev/null)
+    staged=null
+    [ -s "$state/staged" ] && staged="{\\"version\\":\\"$(cat "$state/staged")\\",\\"attempts\\":0}"
     if [ -n "$running" ]; then
-      printf '{"current":"%s","previous":null,"staged":null,"running":"%s","launcher":{"pid":1},"exited":null}\\n' "$current" "$running"
+      printf '{"current":"%s","previous":null,"staged":%s,"running":"%s","launcher":{"pid":1},"exited":null}\\n' "$current" "$staged" "$running"
     else
-      printf '{"current":"%s","previous":null,"staged":null,"running":null,"launcher":null,"exited":null}\\n' "$current"
+      printf '{"current":"%s","previous":null,"staged":%s,"running":null,"launcher":null,"exited":null}\\n' "$current" "$staged"
     fi
     ;;
   stage)
     release=$4
     if [ -f "$release/refuse-stage" ]; then
       echo "pico-launcher: refused to stage" >&2
+      exit 1
+    fi
+    if [ -f "$release/hang-stage" ]; then
+      touch "$home/hung"
+      sleep 2
       exit 1
     fi
     version=$(sed -n 's/.*"version":"\\([^"]*\\)".*/\\1/p' "$release/release.json")
@@ -65,11 +72,10 @@ case $3 in
       echo "pico is already running"
     elif [ -s "$state/staged" ]; then
       staged=$(cat "$state/staged")
-      rm "$state/staged"
       if [ -f "$home/versions/$staged/fail-trial" ]; then
+        rm "$state/staged"
         cp "$state/current" "$state/running"
       else
-        echo "$staged" > "$state/current"
         echo "$staged" > "$state/running"
       fi
     else
@@ -78,6 +84,7 @@ case $3 in
     echo "pico is running"
     ;;
   stop)
+    echo stop >> "$state/stops"
     rm -f "$state/running"
     echo "pico stopped"
     ;;
@@ -109,12 +116,14 @@ const stubsIn = (dir: string) => {
   return { uname: join(dir, "uname-bin"), curl: join(dir, "curl-bin") };
 };
 
-// A package whose pico and pico-launcher are stubs that keep their state in the home, as the real ones do
-// in launch.json: the release inside names itself by the version, and its markers make the stubs fail.
-const packaged = (version: string, markers: ReadonlyArray<string> = []) => {
+const packaged = (
+  version: string,
+  markers: ReadonlyArray<string> = [],
+  pico = `${picoStub}# ${version}\n`,
+) => {
   const root = tempDir();
   mkdirSync(join(root, "binaries"));
-  written(join(root, "binaries", "pico"), `${picoStub}# ${version}\n`);
+  written(join(root, "binaries", "pico"), pico);
   written(join(root, "binaries", "pico-launcher"), `${launcherStub}# ${version}\n`);
   const release = join(root, "stage", "release");
   mkdirSync(release, { recursive: true });
@@ -230,7 +239,6 @@ describe("install.sh", () => {
     const run = install(packaged("2026.1229.1"), env);
     expect(run.code).toBe(0);
     expect(state(home, "running")).toBe("2026.1229.1");
-    expect(state(home, "current")).toBe("2026.1229.1");
     expect(readFileSync(join(home, "bin", "pico"), "utf8")).toContain("# 2026.1229.1");
     expect(leftovers(home)).toEqual([]);
   });
@@ -267,7 +275,53 @@ describe("install.sh", () => {
     const run = install(packaged("2026.1229.1", ["refuse-stage"]), env);
     expect(run.code).not.toBe(0);
     expect(run.stderr).toContain("error: could not stage 2026.1229.1");
-    expect(run.stderr).toContain("starting the previous version again");
+    expect(run.stderr).toContain("starting pico again");
+    expect(state(home, "running")).toBe("2026.1229.0");
+    expect(leftovers(home)).toEqual([]);
+  });
+
+  it("puts the old binaries back and starts pico again when the new pico cannot run", () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const run = install(packaged("2026.1229.1", [], "#!/bin/sh\nexit 1\n"), env);
+    expect(run.code).not.toBe(0);
+    expect(run.stderr).toContain("error: pico did not start");
+    expect(state(home, "running")).not.toBe("");
+    expect(readFileSync(join(home, "bin", "pico"), "utf8")).toContain("# 2026.1229.0");
+    expect(leftovers(home)).toEqual([]);
+  });
+
+  it("starts pico again when it is terminated after pico was stopped, and still exits with the signal's code", async () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const second = packaged("2026.1229.1", ["hang-stage"]);
+    const child = Bun.spawn(["/bin/sh"], {
+      stdin: Buffer.from(readFileSync(join(second.out, "install.sh"))),
+      env: { PICO_RELEASE_URL: `file://${second.out}`, ...env },
+      stdout: "ignore",
+      stderr: "pipe",
+    });
+    for (let wait = 0; wait < 1000 && !existsSync(join(home, "hung")); wait++) await Bun.sleep(10);
+    expect(existsSync(join(home, "hung"))).toBe(true);
+    expect(state(home, "running")).toBe("");
+    child.kill("SIGTERM");
+    expect(await child.exited).toBe(143);
+    expect(await new Response(child.stderr).text()).toContain("starting pico again");
+    expect(state(home, "running")).toBe("2026.1229.0");
+    expect(readFileSync(join(home, "bin", "pico"), "utf8")).toContain("# 2026.1229.0");
+    expect(leftovers(home)).toEqual([]);
+  });
+
+  it("says so and leaves the daemon alone when the running version is already the one it installs", () => {
+    const first = packaged("2026.1229.0");
+    const { home, env } = setup();
+    expect(install(first, env).code).toBe(0);
+    rmSync(join(first.out, first.archive.split("/").at(-1) ?? ""));
+    const run = install(first, env);
+    expect(run.code).toBe(0);
+    expect(run.stdout).toContain(`pico 2026.1229.0 is already running in ${home}`);
+    expect(run.stdout).toContain(`  export PATH='${home}/bin':"$PATH"\n`);
+    expect(state(home, "stops")).toBe("");
     expect(state(home, "running")).toBe("2026.1229.0");
     expect(leftovers(home)).toEqual([]);
   });

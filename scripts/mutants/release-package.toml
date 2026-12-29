@@ -29,7 +29,7 @@ catcher = { test = 'scripts/release/published.test.ts', title = "publishedVersio
 [[mutant]]
 id = "release version: another day's tag counts"
 file = 'scripts/release/published.ts'
-find = 'prefix === day'
+find = 'prefix === date'
 replace = 'true'
 catcher = { test = 'scripts/release/published.test.ts', title = "publishedVersion > is one past the highest N tagged that day, never refilling a gap, and ignores other days and other tags" }
 
@@ -146,11 +146,61 @@ replace = 'if false; then'
 catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > exits non-zero and leaves the previous version running when the new one fails its trial" }
 
 [[mutant]]
-id = "install: the previous version is not started after a failure"
+id = "install: pico is not started again after a failure"
 file = 'scripts/release/install.sh'
-find = '  if [ -n "$stopped" ]; then'
-replace = '  if false; then'
+find = '    if [ -n "$stopped" ]; then'
+replace = '    if false; then'
 catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > starts the previous version again and exits non-zero when it fails after stopping pico" }
+
+[[mutant]]
+id = "install: the old binaries are not put back"
+file = 'scripts/release/install.sh'
+find = '        if [ -f "$tmp/old/$name" ]; then mv -f "$tmp/old/$name" "$home/bin/$name"; fi'
+replace = '        true'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > puts the old binaries back and starts pico again when the new pico cannot run" }
+
+[[mutant]]
+id = "install: the old binaries are not set aside"
+file = 'scripts/release/install.sh'
+find = '    if [ -f "$home/bin/$name" ]; then mv -f "$home/bin/$name" "$tmp/old/$name" || fail "could not move $home/bin/$name aside"; fi'
+replace = '    true'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > puts the old binaries back and starts pico again when the new pico cannot run" }
+
+[[mutant]]
+id = "install: a terminated run does not start pico again"
+file = 'scripts/release/install.sh'
+find = '''
+  trap 'exit 143' TERM
+'''
+replace = ''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > starts pico again when it is terminated after pico was stopped, and still exits with the signal's code" }
+
+[[mutant]]
+id = "install: the exit code of a failed run is lost"
+file = 'scripts/release/install.sh'
+find = '''
+  code=$?
+'''
+replace = '''
+  code=0
+'''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > starts pico again when it is terminated after pico was stopped, and still exits with the signal's code" }
+
+[[mutant]]
+id = "install: a finished run starts pico again"
+file = 'scripts/release/install.sh'
+find = '''
+  finished=1
+'''
+replace = ''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > replaces a running version, leaving the daemon running the new one" }
+
+[[mutant]]
+id = "install: the version that already runs is installed again"
+file = 'scripts/release/install.sh'
+find = '  if [ "$(running_version)" = "$version" ]; then'
+replace = '  if false; then'
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > says so and leaves the daemon alone when the running version is already the one it installs" }
 
 [[mutant]]
 id = "install: a failure exits zero"
@@ -175,10 +225,8 @@ catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > inst
 [[mutant]]
 id = "install: the temporary directory stays after the run"
 file = 'scripts/release/install.sh'
-find = '''
-  trap 'rm -rf "$tmp"' EXIT
-'''
-replace = ''
+find = '  if [ -n "$tmp" ]; then rm -rf "$tmp"; fi'
+replace = '  true'
 catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > installs into an empty home, starts that version, and prints how to put pico on PATH for the home it used" }
 
 [[mutant]]

@@ -6,14 +6,30 @@ asset="pico-$version-darwin-arm64.tar.gz"
 tmp=
 home=
 stopped=
+saved=
+finished=
 
 fail() {
   echo "error: $*" >&2
-  if [ -n "$stopped" ]; then
-    echo "starting the previous version again" >&2
-    "$home/bin/pico" --home "$home" start >&2 || echo "error: could not start it; run: pico --home $home start" >&2
-  fi
   exit 1
+}
+
+finish() {
+  code=$?
+  trap : HUP INT TERM
+  if [ -z "$finished" ]; then
+    if [ -n "$saved" ]; then
+      for name in pico pico-launcher; do
+        if [ -f "$tmp/old/$name" ]; then mv -f "$tmp/old/$name" "$home/bin/$name"; fi
+      done
+    fi
+    if [ -n "$stopped" ]; then
+      echo "starting pico again" >&2
+      "$home/bin/pico" --home "$home" start >&2 || echo "error: could not start it; run: pico --home $home start" >&2
+    fi
+  fi
+  if [ -n "$tmp" ]; then rm -rf "$tmp"; fi
+  exit "$code"
 }
 
 running_version() {
@@ -22,6 +38,17 @@ running_version() {
 
 quote() {
   printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
+
+report() {
+  echo
+  echo "Add pico to your PATH, for example in ~/.zshrc:"
+  if [ -n "${PICO_HOME:-}" ]; then
+    echo "  export PATH=$(quote "$home/bin"):\"\$PATH\""
+    echo "  export PICO_HOME=$(quote "$home")"
+  else
+    echo "  export PATH=\"\$HOME/.pico-next/bin:\$PATH\""
+  fi
 }
 
 main() {
@@ -40,7 +67,13 @@ main() {
   esac
   base=${PICO_RELEASE_URL:-https://github.com/$repo/releases/download/$version}
 
-  trap 'rm -rf "$tmp"' EXIT
+  if [ "$(running_version)" = "$version" ]; then
+    echo "pico $version is already running in $home"
+    report
+    return
+  fi
+
+  trap finish EXIT
   trap 'exit 129' HUP
   trap 'exit 130' INT
   trap 'exit 143' TERM
@@ -60,7 +93,11 @@ main() {
     stopped=1
     "$home/bin/pico" --home "$home" stop || fail "could not stop pico"
   fi
-  mkdir -p "$home/bin" || fail "could not create $home/bin"
+  mkdir -p "$home/bin" "$tmp/old" || fail "could not create $home/bin"
+  saved=1
+  for name in pico pico-launcher; do
+    if [ -f "$home/bin/$name" ]; then mv -f "$home/bin/$name" "$tmp/old/$name" || fail "could not move $home/bin/$name aside"; fi
+  done
   for name in pico pico-launcher; do
     mv -f "$tmp/bin/$name" "$home/bin/$name" || fail "could not install $home/bin/$name"
   done
@@ -71,15 +108,9 @@ main() {
     fail "pico runs ${running:-no version}, not $version"
   fi
 
+  finished=1
   echo "pico $version is running in $home"
-  echo
-  echo "Add pico to your PATH, for example in ~/.zshrc:"
-  if [ -n "${PICO_HOME:-}" ]; then
-    echo "  export PATH=$(quote "$home/bin"):\"\$PATH\""
-    echo "  export PICO_HOME=$(quote "$home")"
-  else
-    echo "  export PATH=\"\$HOME/.pico-next/bin:\$PATH\""
-  fi
+  report
 }
 
 main

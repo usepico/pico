@@ -11,7 +11,6 @@ work=$(mktemp -d)
 home="$work/home"
 mkdir "$work/empty"
 
-# A home with an empty HOME, and a PATH that has none of bun, cargo and node.
 run() {
   env -i HOME="$work/empty" PATH=/usr/bin:/bin PICO_HOME="$home" "$@"
 }

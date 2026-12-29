@@ -33,7 +33,7 @@ describe("absoluteProject", () => {
 
   it("names the platform's rule in what it expects", () => {
     const refusal = (platform: string | undefined) =>
-      String(Schema.decodeUnknownExit(absoluteProject(platform))("demo"));
+      String(Schema.decodeExit(absoluteProject(platform))("demo"));
     expect(refusal("win32")).toContain("C:\\Users\\me\\app");
     expect(refusal("darwin")).toContain("/Users/me/app");
     expect(refusal("darwin")).not.toContain("C:");

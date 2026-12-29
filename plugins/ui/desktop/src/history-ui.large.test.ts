@@ -244,7 +244,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* messagesFor(window, "tide chart", 2);
         const texts = (yield* rowsOf(window)).at(-1)?.rows.map(({ text }) => text) ?? [];
-        expect(texts.filter((text) => text.includes("for the child"))).toStrictEqual([]);
+        // The parent holds a notice of the child's run, which matches; the child's own prompt, in a session without a
+        // title, would show as "New session".
+        expect(texts.filter((text) => text.endsWith("New session"))).toStrictEqual([]);
+        expect(texts.some((text) => text.includes("for the child"))).toBe(true);
         yield* press(window, "Escape");
 
         yield* quit(window);

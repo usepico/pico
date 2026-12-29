@@ -253,4 +253,4 @@ const directory = (view: ViewOf<DirectoryShown>) =>
     })
     .pipe(Component.provide(queries));
 
-export const FileViewer = { text, directory, readLimit };
+export const FileViewer = { text, directory };

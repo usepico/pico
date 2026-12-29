@@ -86,7 +86,7 @@ const base = UiPlugin.api("pico/files-ui", {
   },
 });
 
-export const offer = (
+const offer = (
   type: string,
   when: (file: FileDescription) => boolean,
   options?: { readonly order?: number },

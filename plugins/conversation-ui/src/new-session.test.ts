@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { messageField, settled, typeInto } from "@usepico/composer-ui/testing";
+import { fieldText, messageField, settled, typeInto } from "@usepico/composer-ui/testing";
 import { s1 } from "@usepico/conversation-ui/testing";
 import { InputId } from "@usepico/loop/api";
 import { Daemon, type Draft, DraftMessageState, Drafts } from "@usepico/ui/client";
@@ -81,7 +81,7 @@ describe("the page of a session pico does not have", () => {
           "New session",
           "new",
         ]);
-        field.focus();
+        (field as unknown as HTMLElement).focus();
         typeInto(field, "hello");
         yield* drafts.update(s1, sending);
         yield* settled(() => text() === "Starting the session…");
@@ -98,7 +98,7 @@ describe("the page of a session pico does not have", () => {
         expect([label(), page()]).toStrictEqual([`Session ${s1}`, "session"]);
         expect(messageField(element)).toBe(field);
         expect(dom.document.activeElement).toBe(field);
-        expect(field.value).toBe("and then");
+        expect(fieldText(field)).toBe("and then");
       }).pipe(Effect.scoped),
   );
 
@@ -173,7 +173,7 @@ describe("the page of a session pico does not have", () => {
         yield* settled(() => opened.length === 1);
         yield* idle;
         expect(text()).toBe("What should we do in demo?");
-        expect(messageField(element)?.value).toBe("hello");
+        expect(fieldText(messageField(element))).toBe("hello");
         expect(opened).toStrictEqual([
           {
             feature: "pico/conversation-ui/conversation",

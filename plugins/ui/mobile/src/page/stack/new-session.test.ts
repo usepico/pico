@@ -3,6 +3,7 @@ import { beforeEach, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import { fieldText, typeInto } from "@usepico/composer-ui/testing";
 import { StackStore } from "@usepico/ui-mobile/stack-store";
 import { demo, phoneWith, settled, shop } from "../../../test/phone.ts";
 
@@ -30,7 +31,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const { press, button, header, pages, calls, kept } = yield* phone;
-      const field = () => pages.querySelector("textarea");
+      const field = () => pages.querySelector("[data-message-field]");
       yield* press("New session");
       yield* settled(() => field() !== null);
       expect(pages.querySelector("h2:last-of-type")).not.toBeNull();
@@ -51,8 +52,7 @@ it.effect(
       yield* settled(() => field() !== null);
       const area = field();
       if (area === null) return yield* Effect.die("no message field");
-      area.value = "hello";
-      area.dispatchEvent(new Event("input", { bubbles: true }));
+      typeInto(area, "hello");
       yield* settled(() => header() === "hello");
       expect(header()).toBe("hello");
       yield* press("Select model");
@@ -144,14 +144,13 @@ it.effect(
     Effect.gen(function* () {
       const { press, button, calls, kept, pages } = yield* phoneWith([]);
       yield* press("New session");
-      yield* settled(() => pages.querySelector("textarea") !== null);
+      yield* settled(() => pages.querySelector("[data-message-field]") !== null);
       expect((yield* kept).map(({ start }) => start?.workspace)).toStrictEqual([null]);
       yield* settled(() => pages.querySelector("h2")?.textContent === "What should we do?");
       expect(pages.querySelector("h2")?.textContent).toBe("What should we do?");
-      const area = pages.querySelector("textarea");
+      const area = pages.querySelector("[data-message-field]");
       if (area === null) return yield* Effect.die("no message field");
-      area.value = "Read the README";
-      area.dispatchEvent(new Event("input", { bubbles: true }));
+      typeInto(area, "Read the README");
       yield* press("Select model");
       yield* settled(() => document.querySelector('[role="option"]') !== null);
       document.querySelector<HTMLElement>('[role="option"]')?.click();
@@ -159,7 +158,7 @@ it.effect(
       yield* press("Send");
       yield* settled(() => button("Create") !== undefined);
       expect(calls).toStrictEqual([]);
-      expect(area.value).toBe("Read the README");
+      expect(fieldText(area)).toBe("Read the README");
       const label = [...document.querySelectorAll("label")].find(
         ({ textContent }) => textContent === "Folder (optional)",
       );

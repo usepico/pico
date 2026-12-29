@@ -11,7 +11,7 @@ import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { Tabs, UiPlugin } from "@usepico/ui/client";
 import { baseBindings, KeysBar, KeysUi } from "../api.ts";
-import { isMac } from "../keys.ts";
+import { systemNow } from "../keys.ts";
 import { commandOf, groupsOf, hintOf, type Known } from "../view.ts";
 import styles from "./keys.module.css";
 import { showKeys, shows } from "./show.ts";
@@ -85,7 +85,7 @@ const keys = Stream.unwrap(
           if (event.defaultPrevented) return;
           const chosen = chosenNow();
           if (chosen === undefined) return;
-          const command = commandOf(known, chosen, event);
+          const command = commandOf(known, chosen, event, systemNow());
           if (command === undefined) return;
           event.preventDefault();
           if (!event.repeat) {
@@ -99,7 +99,7 @@ const keys = Stream.unwrap(
             event.target instanceof Element ? event.target.closest("[data-command]") : null;
           const chosen = chosenNow();
           if (!(button instanceof HTMLElement) || chosen === undefined) return;
-          const hint = hintOf(known, chosen, button.dataset["command"] ?? "", isMac());
+          const hint = hintOf(known, chosen, button.dataset["command"] ?? "", systemNow());
           if (hint === undefined) button.removeAttribute("title");
           else button.title = hint;
         };
@@ -127,7 +127,7 @@ const keys = Stream.unwrap(
               Queue.offerUnsafe(
                 queue,
                 Message.Synced({
-                  groups: groupsOf(known, isMac()),
+                  groups: groupsOf(known, systemNow()),
                   chosen: tabs.sidebar?.feature ?? null,
                 }),
               );

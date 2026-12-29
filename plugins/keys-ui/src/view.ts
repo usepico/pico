@@ -1,5 +1,5 @@
 import type { Binding } from "./api.ts";
-import { type Chord, parseKey, pressedOf, shown } from "./keys.ts";
+import { type Chord, chordOf, pressedOf, shown, type System, takenInField } from "./keys.ts";
 
 export interface Row {
   readonly label: string;
@@ -18,23 +18,24 @@ export interface Known {
   readonly sidebars: ReadonlyArray<{ readonly feature: string; readonly title: string }>;
 }
 
-const offered = ({ bindings, labels }: Known) =>
+const offered = ({ bindings, labels }: Known, system: System) =>
   bindings.flatMap((binding) => {
-    const chord = parseKey(binding.key);
+    const chord = chordOf(binding.key, system);
     return chord !== undefined && labels.has(binding.command) ? [{ binding, chord }] : [];
   });
 
 const follows = (a: Chord, b: Chord) =>
-  /^[0-9]$/u.test(a.char) &&
-  a.mod === b.mod &&
+  /^[0-9]$/u.test(a.key) &&
+  a.ctrl === b.ctrl &&
+  a.meta === b.meta &&
   a.alt === b.alt &&
   a.shift === b.shift &&
-  Number(b.char) === Number(a.char) + 1;
+  Number(b.key) === Number(a.key) + 1;
 
 // Adjacent bindings of one label whose keys differ in consecutive digits are one row, such as ⌘1…9.
 const rowsOf = (
   bound: ReadonlyArray<{ readonly label: string; readonly chord: Chord }>,
-  mac: boolean,
+  system: System,
 ): ReadonlyArray<Row> => {
   const runs: Array<{ label: string; first: Chord; last: Chord }> = [];
   for (const { label, chord } of bound) {
@@ -44,12 +45,12 @@ const rowsOf = (
   }
   return runs.map(({ label, first, last }) => ({
     label,
-    key: first === last ? shown(first, mac) : `${shown(first, mac)}…${last.char}`,
+    key: first === last ? shown(first, system) : `${shown(first, system)}…${last.key}`,
   }));
 };
 
-export const groupsOf = (known: Known, mac: boolean): ReadonlyArray<Group> => {
-  const bound = offered(known);
+export const groupsOf = (known: Known, system: System): ReadonlyArray<Group> => {
+  const bound = offered(known, system);
   const rowsIn = (sidebar: string | undefined) =>
     rowsOf(
       bound
@@ -58,7 +59,7 @@ export const groupsOf = (known: Known, mac: boolean): ReadonlyArray<Group> => {
           label: known.labels.get(binding.command) ?? binding.command,
           chord,
         })),
-      mac,
+      system,
     );
   return [
     { sidebar: null, title: "Everywhere", rows: rowsIn(undefined) },
@@ -75,16 +76,16 @@ export const hintOf = (
   known: Known,
   chosen: string | null,
   command: string,
-  mac: boolean,
+  system: System,
 ): string | undefined => {
   const label = known.labels.get(command);
-  const key = offered(known).find(
+  const key = offered(known, system).find(
     ({ binding }) =>
       binding.command === command && (binding.sidebar === undefined || binding.sidebar === chosen),
   );
   return label === undefined || key === undefined
     ? undefined
-    : `${label} (${shown(key.chord, mac)})`;
+    : `${label} (${shown(key.chord, system)})`;
 };
 
 const inField = (target: EventTarget | null) =>
@@ -99,15 +100,17 @@ export const commandOf = (
   known: Known,
   chosen: string | null,
   event: KeyboardEvent,
+  system: System,
 ): string | undefined => {
   if (event.isComposing || event.keyCode === 229 || event.getModifierState("AltGraph"))
     return undefined;
   if (modalOpen()) return undefined;
   const typing = inField(event.target);
   return pressedOf(
-    offered(known).filter(
+    offered(known, system).filter(
       ({ binding, chord }) =>
-        (binding.sidebar === undefined || binding.sidebar === chosen) && (!typing || chord.mod),
+        (binding.sidebar === undefined || binding.sidebar === chosen) &&
+        (!typing || takenInField(chord)),
     ),
     event,
   )?.binding.command;

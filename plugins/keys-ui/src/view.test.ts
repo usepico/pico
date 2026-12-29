@@ -2,7 +2,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { afterEach } from "vitest";
 import type { Binding } from "./api.ts";
-import { commandOf, groupsOf, hintOf, type Known } from "@usepico/keys-ui/view";
+import type { System } from "@usepico/keys-ui/keys";
+import { commandOf as commandOn, groupsOf, hintOf, type Known } from "@usepico/keys-ui/view";
 
 const known = (bindings: ReadonlyArray<Binding>): Known => ({
   bindings,
@@ -16,6 +17,9 @@ const known = (bindings: ReadonlyArray<Binding>): Known => ({
     { feature: "acme/b/list", title: "Beta" },
   ],
 });
+
+const commandOf = (known: Known, chosen: string | null, event: KeyboardEvent) =>
+  commandOn(known, chosen, event, "windows");
 
 const press = (init: KeyboardEventInit & { keyCode?: number }, target: Element = document.body) => {
   const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
@@ -78,7 +82,7 @@ describe("the list of shortcuts", () => {
         { key: "Mod+N", command: "acme/b/new", sidebar: "acme/b/list" },
         { key: "Mod+H", command: "acme/gone/h" },
       ]),
-      false,
+      "windows",
     );
     expect(groups).toStrictEqual([
       { sidebar: null, title: "Everywhere", rows: [{ label: "Go", key: "Ctrl+G" }] },
@@ -91,7 +95,7 @@ describe("the list of shortcuts", () => {
   });
 
   it("writes a key in the notation of a Mac as well", () => {
-    const [everywhere] = groupsOf(known([{ key: "Mod+Shift+G", command: "acme/a/go" }]), true);
+    const [everywhere] = groupsOf(known([{ key: "Mod+Shift+G", command: "acme/a/go" }]), "mac");
     expect(everywhere?.rows).toStrictEqual([{ label: "Go", key: "⇧⌘G" }]);
   });
 });
@@ -108,12 +112,12 @@ const digits = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): [string, string] => [`Mod+${
 
 describe("the digits of the list", () => {
   it("are one row when adjacent bindings of a label differ in consecutive digits", () => {
-    const rows = (mac: boolean) => groupsOf(tabs(["Mod+W", "close"], ...digits), mac)[0]?.rows;
-    expect(rows(true)).toStrictEqual([
+    const rows = (system: System) => groupsOf(tabs(["Mod+W", "close"], ...digits), system)[0]?.rows;
+    expect(rows("mac")).toStrictEqual([
       { label: "Other", key: "⌘W" },
       { label: "Go to tab", key: "⌘1…9" },
     ]);
-    expect(rows(false)).toStrictEqual([
+    expect(rows("windows")).toStrictEqual([
       { label: "Other", key: "Ctrl+W" },
       { label: "Go to tab", key: "Ctrl+1…9" },
     ]);
@@ -123,20 +127,22 @@ describe("the digits of the list", () => {
     const moved = digits.map(([key, command]): [string, string] =>
       command === "go-5" ? ["Alt+5", command] : [key, command],
     );
-    expect(groupsOf(tabs(...moved), false)[0]?.rows.map(({ key }) => key)).toStrictEqual([
+    expect(groupsOf(tabs(...moved), "windows")[0]?.rows.map(({ key }) => key)).toStrictEqual([
       "Ctrl+1…4",
       "Alt+5",
       "Ctrl+6…9",
     ]);
     expect(
-      groupsOf(tabs(["Mod+1", "go-1"], ["Mod+3", "go-3"]), false)[0]?.rows.map(({ key }) => key),
+      groupsOf(tabs(["Mod+1", "go-1"], ["Mod+3", "go-3"]), "windows")[0]?.rows.map(
+        ({ key }) => key,
+      ),
     ).toStrictEqual(["Ctrl+1", "Ctrl+3"]);
   });
 
   it("stay separate rows when their labels differ, or another binding sits between them", () => {
     const rows = groupsOf(
       tabs(["Mod+1", "go-1"], ["Mod+2", "other-2"], ["Mod+3", "go-3"]),
-      false,
+      "windows",
     )[0]?.rows;
     expect(rows?.map(({ key }) => key)).toStrictEqual(["Ctrl+1", "Ctrl+2", "Ctrl+3"]);
   });
@@ -155,11 +161,11 @@ describe("the title of a button that stands for a command", () => {
       ]),
       sidebars: [],
     };
-    expect(hintOf(sided, null, "acme/a/go", false)).toBe("Go (Ctrl+G)");
-    expect(hintOf(sided, null, "acme/a/go", true)).toBe("Go (⌘G)");
-    expect(hintOf(sided, "acme/a/list", "acme/a/new", false)).toBe("New thing (Ctrl+N)");
-    expect(hintOf(sided, null, "acme/a/new", false)).toBeUndefined();
-    expect(hintOf(sided, null, "acme/gone", false)).toBeUndefined();
+    expect(hintOf(sided, null, "acme/a/go", "windows")).toBe("Go (Ctrl+G)");
+    expect(hintOf(sided, null, "acme/a/go", "mac")).toBe("Go (⌘G)");
+    expect(hintOf(sided, "acme/a/list", "acme/a/new", "windows")).toBe("New thing (Ctrl+N)");
+    expect(hintOf(sided, null, "acme/a/new", "windows")).toBeUndefined();
+    expect(hintOf(sided, null, "acme/gone", "windows")).toBeUndefined();
   });
 });
 

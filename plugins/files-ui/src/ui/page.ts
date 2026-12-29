@@ -11,7 +11,8 @@ import { Layout } from "@usepico/ui/client";
 import { FilePage, FileView, type Viewer } from "../api.ts";
 import { icon, type IconName } from "../icons.ts";
 import { crumbsOf, basename, byOrder, labelsOf } from "./names.ts";
-import { Nearest, Opened, pageQueries } from "./page-queries.ts";
+import { Offline } from "./queries.ts";
+import { Nearest, Opened, pageQueries, Seen } from "./page-queries.ts";
 import { placeFor } from "./place.ts";
 import { WatchShown } from "./shown.ts";
 import styles from "./files.module.css";
@@ -20,6 +21,7 @@ const Message = UiSchema.TaggedEnum({
   Shown: { shown: Schema.Boolean },
   Picked: { path: Schema.String, type: Schema.String, focus: Schema.Boolean },
   Opened: { path: Schema.String, where: Schema.Literals(["replace", "beside"]) },
+  Saw: { seen: Schema.Union([Seen, Offline]) },
 });
 
 const Choice = Html.ref("Choice", "button");
@@ -35,6 +37,9 @@ export const PageView = Html.component({
   model: Schema.Struct({
     shown: Schema.Boolean,
     chosen: Schema.NullOr(Schema.Struct({ path: Schema.String, type: Schema.String })),
+    last: Schema.NullOr(
+      Schema.Struct({ path: Schema.String, seen: Schema.Union([Seen, Offline]) }),
+    ),
   }),
   message: Message,
   queries: {
@@ -42,6 +47,11 @@ export const PageView = Html.component({
       query: Opened,
       args: ({ props, model }) => (model.shown ? { path: props.path } : undefined),
       dropPrevious: true,
+      onChange: (result) =>
+        Option.match(AsyncResult.value(result), {
+          onNone: () => undefined,
+          onSome: (seen) => Message.Saw({ seen }),
+        }),
     },
     nearest: {
       query: Nearest,
@@ -56,18 +66,21 @@ export const PageView = Html.component({
   },
 })
   .make({
-    init: () => ({ shown: true, chosen: null }),
+    init: () => ({ shown: true, chosen: null, last: null }),
     update: {
       Shown: ($, { shown }) => $.evolve({ shown: () => shown }),
       Picked: ($, { path, type, focus }) => {
         const next = $.evolve({ chosen: () => ({ path, type }) });
         return focus ? next.run(HtmlCommand.focus(Choice.at(type), () => Component.noop)) : next;
       },
+      Saw: ($, { seen }) => $.evolve({ last: () => ({ path: $.props.path, seen }) }),
       Opened: ($, { path, where }) => $.run(Layout.open(FilePage, { path }, { where })),
     },
     view: (h, model) => {
       const { path, line } = h.props;
-      const seen = Option.getOrUndefined(AsyncResult.value(h.queries.page));
+      const seen =
+        Option.getOrUndefined(AsyncResult.value(h.queries.page)) ??
+        (model.last?.path === path ? model.last.seen : undefined);
       const found =
         seen?._tag === "Seen" && seen.state._tag === "Found" ? seen.state.file : undefined;
       const crumbs = crumbsOf(found?.path ?? path);

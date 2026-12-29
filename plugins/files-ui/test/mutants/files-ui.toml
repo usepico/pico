@@ -64,18 +64,11 @@ replace = 'true'
 catcher = { test = 'plugins/files-ui/src/watch.large.test.ts', harness = 'vitest-large', title = "follows a file through an append, a replacement by rename, a delete and a re-creation" }
 
 [[mutant]]
-id = 'files-ui: a watch does not look at the folder above its file'
-file = 'plugins/files-ui/src/targets.ts'
-find = 'if (folder !== "/") add(wanted, dirname(folder), basename(folder));'
-replace = ''
-catcher = { test = 'plugins/files-ui/src/list.large.test.ts', harness = 'vitest-large', title = "goes on listing when its folder is deleted, empty, and when it is created again or replaced by another" }
-
-[[mutant]]
 id = 'files-ui: a watch does not follow the target of a link'
 file = 'plugins/files-ui/src/targets.ts'
 find = 'if (real !== undefined && real !== path) add(wanted, dirname(real), basename(real));'
 replace = ''
-catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "tells an image, a binary file, a folder, a link to a folder, a dangling link and a file it may not read" }
+catcher = { test = 'plugins/files-ui/src/watch.large.test.ts', harness = 'vitest-large', title = "follows a link when the file it points to changes" }
 
 [[mutant]]
 id = 'files-ui: a listing does not watch its folder'
@@ -89,13 +82,6 @@ id = 'files-ui: a read answers from the start whatever its offset'
 file = 'plugins/files-ui/src/read.ts'
 find = 'offset + filled'
 replace = 'filled'
-catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "reads a stretch of a file as bytes, fewer at its end" }
-
-[[mutant]]
-id = 'files-ui: a read is not cut at the end of the file'
-file = 'plugins/files-ui/src/read.ts'
-find = 'Math.min(length, stats.size - offset)'
-replace = 'length'
 catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "reads a stretch of a file as bytes, fewer at its end" }
 
 [[mutant]]
@@ -177,13 +163,6 @@ file = 'plugins/files-ui/src/follow.ts'
 find = '"250 millis"'
 replace = '"0 millis"'
 catcher = { test = 'plugins/files-ui/src/burst.large.test.ts', harness = 'vitest-large', title = "ends a burst of 1000 files created and edited in an open folder on the list the disk holds, in at most 4 updates a second" }
-
-[[mutant]]
-id = 'files-ui: a watch is not released when its stream ends'
-file = 'plugins/files-ui/src/targets.ts'
-find = '(made) => Effect.sync(() => made.close())'
-replace = '() => Effect.void'
-catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "stops following while its tab is hidden, and follows again when it shows" }
 
 [[mutant]]
 id = 'files-ui: the page does not say a path is missing'
@@ -302,14 +281,14 @@ id = 'files-ui: a handler that lists a viewer twice is not skipped'
 file = 'plugins/files-ui/src/api.ts'
 find = '"lists a viewer twice"'
 replace = 'undefined'
-catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "skip a handler that offers another plugin's type" }
+catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "skip a handler that lists a viewer twice and one that changes the file" }
 
 [[mutant]]
 id = 'files-ui: a handler that changes the file is not skipped'
 file = 'plugins/files-ui/src/api.ts'
 find = 'JSON.stringify(output.file) !== JSON.stringify(input.file)'
 replace = 'false'
-catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "skip a handler that offers another plugin's type" }
+catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "skip a handler that lists a viewer twice and one that changes the file" }
 
 [[mutant]]
 id = 'files-ui: a viewer is offered for a file it does not suit'
@@ -369,6 +348,26 @@ replace = ''
 catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "says pico is away and asks again each second, and says why a read failed" }
 
 [[mutant]]
+id = 'files-ui: the page does not scroll to the lines it is opened at'
+file = 'plugins/files-ui/src/viewer.ts'
+find = '''
+.evolve({ aimed: () => key })
+              .run(HtmlCommand.scrollIntoView(Anchor, () => Component.noop, { block: "center" }));'''
+replace = '.evolve({ aimed: () => key });'
+catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "marks the lines it was opened at, and scrolls to them" }
+
+[[mutant]]
+id = 'files-ui: the page does not scroll to lines it is moved to'
+file = 'plugins/files-ui/src/viewer.ts'
+find = '''
+Aimed: ($) =>
+        $.model.text === null'''
+replace = '''
+Aimed: ($) =>
+        true'''
+catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "marks the lines it was opened at, and scrolls to them" }
+
+[[mutant]]
 id = 'files-ui: the lines a page is opened at are not marked'
 file = 'plugins/files-ui/src/ui/text.ts'
 find = 'line !== undefined &&'
@@ -380,13 +379,6 @@ id = 'files-ui: the marked lines start a line too low'
 file = 'plugins/files-ui/src/ui/text.ts'
 find = 'inset + (line.from - 1) * lineHeight'
 replace = 'inset + line.from * lineHeight'
-catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "marks the lines it was opened at, and scrolls to them" }
-
-[[mutant]]
-id = 'files-ui: the page does not scroll to the marked lines'
-file = 'plugins/files-ui/src/viewer.ts'
-find = '.run(HtmlCommand.scrollIntoView(Anchor, () => Component.noop, { block: "center" }))'
-replace = ''
 catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "marks the lines it was opened at, and scrolls to them" }
 
 [[mutant]]

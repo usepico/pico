@@ -11,7 +11,7 @@ import { FileState } from "../schemas.ts";
 import { crumbsOf } from "./names.ts";
 import { idleTimeToLive, Offline, orOffline } from "./queries.ts";
 
-const Seen = Schema.Struct({
+export const Seen = Schema.Struct({
   _tag: Schema.tag("Seen"),
   state: FileState,
   viewers: Schema.Array(Viewer),

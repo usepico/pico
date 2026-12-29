@@ -25,7 +25,7 @@ import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client"
 import { memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
 import type { Element as DomElementType, HTMLElement as HTMLElementType, Window } from "happy-dom";
 
-const dom = globalThis as unknown as Window;
+export const dom = globalThis as unknown as Window;
 
 let roots = 0;
 
@@ -192,7 +192,15 @@ export const show = (
 export const settled = (check: () => boolean) =>
   Effect.andThen(Effect.yieldNow, TestClock.adjust("5 millis")).pipe(
     Effect.repeat({ until: check, times: 1_000 }),
+    Effect.flatMap(() =>
+      check() ? Effect.void : Effect.die(new Error("the page did not settle")),
+    ),
   );
+
+// Lets the window's fibers run for a while with nothing to wait for.
+export const quiet = Effect.forEach(Array.from({ length: 50 }), () =>
+  Effect.andThen(Effect.yieldNow, TestClock.adjust("5 millis")),
+);
 
 const keyOf = (type: string) => type.slice(type.lastIndexOf("/") + 1);
 

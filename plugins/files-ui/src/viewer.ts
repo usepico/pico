@@ -15,8 +15,8 @@ import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import { Daemon, type UiPlugin } from "@usepico/ui/client";
 import { FilesUiApi } from "./actions.ts";
-import { type Entry, FileViewProps, type Line, readLimit } from "./schemas.ts";
-import { Listed, queries } from "./ui/queries.ts";
+import { type Entry, FileViewProps, type Line, Listing, readLimit } from "./schemas.ts";
+import { Listed, Offline, queries } from "./ui/queries.ts";
 import { WatchShown } from "./ui/shown.ts";
 import { mebibytes } from "./ui/size.ts";
 import styles from "./ui/files.module.css";
@@ -183,7 +183,10 @@ const text = (view: ViewOf<TextShown>) =>
     },
   });
 
-const DirectoryMessage = UiSchema.TaggedEnum({ Shown: { shown: Schema.Boolean } });
+const DirectoryMessage = UiSchema.TaggedEnum({
+  Shown: { shown: Schema.Boolean },
+  Saw: { listing: Schema.Union([Listing, Offline]) },
+});
 
 // The component of a viewer that lists a folder. It follows the folder's entries, up to 5000, and draws
 // loading, pico being away and a listing that failed; view draws the entries. It stops following while
@@ -192,35 +195,57 @@ const directory = (view: ViewOf<DirectoryShown>) =>
   Html.component({
     name: "FileDirectory",
     props: FileViewProps,
-    model: Schema.Struct({ shown: Schema.Boolean }),
+    model: Schema.Struct({
+      shown: Schema.Boolean,
+      last: Schema.NullOr(
+        Schema.Struct({ path: Schema.String, listing: Schema.Union([Listing, Offline]) }),
+      ),
+    }),
     message: DirectoryMessage,
     queries: {
       listing: {
         query: Listed,
         args: ({ props, model }) =>
           props.file.kind === "directory" && model.shown ? { path: props.file.path } : undefined,
+        onChange: (result) =>
+          Option.match(AsyncResult.value(result), {
+            onNone: () => undefined,
+            onSome: (listing) => DirectoryMessage.Saw({ listing }),
+          }),
       },
     },
   })
     .make({
-      init: () => ({ shown: true }),
-      update: { Shown: ($, { shown }) => $.evolve({ shown: () => shown }) },
-      view: (h) => {
+      init: () => ({ shown: true, last: null }),
+      update: {
+        Shown: ($, { shown }) => $.evolve({ shown: () => shown }),
+        Saw: ($, { listing }) =>
+          $.evolve({
+            last: () => ({
+              path: $.props.file.kind === "directory" ? $.props.file.path : "",
+              listing,
+            }),
+          }),
+      },
+      view: (h, model) => {
         const { file } = h.props;
+        const shownList = (value: Listing | typeof Offline.Type) =>
+          !("entries" in value)
+            ? note(h, "status", "Available when connected to pico")
+            : file.kind === "directory"
+              ? view(h, { file, entries: value.entries, truncated: value.truncated })
+              : null;
+        const kept =
+          model.last !== null && model.last.path === file.path ? model.last.listing : undefined;
         const body = AsyncResult.match(h.queries.listing, {
-          onInitial: () => note(h, "status", "Loading"),
+          onInitial: () => (kept === undefined ? note(h, "status", "Loading") : shownList(kept)),
           onFailure: (failure) =>
             note(
               h,
               "alert",
               Option.getOrElse(AsyncResult.error(failure), () => "The folder could not be listed"),
             ),
-          onSuccess: ({ value }) =>
-            !("entries" in value)
-              ? note(h, "status", "Available when connected to pico")
-              : file.kind === "directory"
-                ? view(h, { file, entries: value.entries, truncated: value.truncated })
-                : null,
+          onSuccess: ({ value }) => shownList(value),
         });
         return h.div
           .class(styles.viewer)

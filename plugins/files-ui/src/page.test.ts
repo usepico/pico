@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import type { Element as DomElement, HTMLElement } from "happy-dom";
-import { click, nth, disk, found, folder, settled, show } from "../test/page.ts";
+import { click, entry, nth, disk, dom, found, folder, settled, show } from "../test/page.ts";
 
 const lines = (element: DomElement) =>
   [...element.querySelectorAll("pre")].map((each) => each.textContent);
@@ -22,6 +22,7 @@ describe("FilePage", () => {
       ]);
       expect(element.querySelector("h2")?.textContent).toBe("a.txt");
       expect(lines(element)).toStrictEqual(["1\n2", "one\ntwo\n"]);
+      expect(element.querySelector("pre")?.getAttribute("aria-hidden")).toBe("true");
       click(element.querySelectorAll("nav button")[1]);
       yield* settled(() => opened.length === 1);
       expect(opened).toStrictEqual([
@@ -35,7 +36,18 @@ describe("FilePage", () => {
       const world = yield* disk;
       yield* world.file("/w/a.txt", "1\n2\n3\n4\n5\n");
       yield* world.state("/w/a.txt", found("/w/a.txt", 10));
-      const { element } = yield* show({ path: "/w/a.txt", line: { from: 2, to: 4 } }, world);
+      const scrolled: Array<unknown> = [];
+      const prototype = Object.getPrototypeOf(dom.document.createElement("div"));
+      prototype.scrollIntoView = function (this: unknown) {
+        scrolled.push(this);
+      };
+      world.hold(true);
+      const { element, change } = yield* show(
+        { path: "/w/a.txt", line: { from: 2, to: 4 } },
+        world,
+      );
+      yield* settled(() => world.held.length === 1);
+      yield* nth(world.held, 0).answer(new TextEncoder().encode("1\n2\n3\n4\n5\n"));
       yield* settled(() => element.querySelector("[data-lines]") !== null);
       const mark = element.querySelector("[data-lines]") as HTMLElement;
       expect([mark.dataset.lines, mark.style.top, mark.style.height]).toStrictEqual([
@@ -43,6 +55,10 @@ describe("FilePage", () => {
         "22px",
         "60px",
       ]);
+      expect(scrolled).toStrictEqual([mark]);
+      change({ path: "/w/a.txt", line: { from: 4, to: 5 } });
+      yield* settled(() => scrolled.length === 2);
+      expect((element.querySelector("[data-lines]") as HTMLElement).dataset.lines).toBe("4-5");
     }),
   );
 
@@ -81,6 +97,7 @@ describe("FilePage", () => {
         yield* world.entries("/w", []);
         const { element, opened } = yield* show({ path: "/w/a/b.txt" }, world);
         yield* settled(() => element.textContent?.includes("Open w") === true);
+        expect(element.textContent).toContain("No file here");
         expect(element.textContent).toContain("/w/a/b.txt does not exist");
         click(element.querySelector("button[class*=action]"));
         yield* settled(() => opened.length === 1);
@@ -106,6 +123,7 @@ describe("FilePage", () => {
       yield* settled(
         () => binary.element.textContent?.includes("No plugin shows this file") === true,
       );
+      expect(binary.element.textContent).toContain("b.bin is not text or an image");
     }),
   );
 
@@ -156,11 +174,12 @@ describe("FilePage", () => {
     Effect.gen(function* () {
       const world = yield* disk;
       yield* world.state("/w", folder("/w"));
-      yield* world.entries("/w", []);
+      yield* world.entries("/w", [entry("a.txt")]);
       const { element } = yield* show({ path: "/w" }, world);
       yield* settled(() => world.open.listing === 1 && world.open.watching === 1);
       element.style.display = "none";
       yield* settled(() => world.open.listing === 0 && world.open.watching === 0);
+      expect(element.textContent).toContain("a.txt");
       element.style.display = "";
       yield* settled(() => world.open.listing === 1 && world.open.watching === 1);
     }),

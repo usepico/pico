@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { appendFile, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import type { Listing } from "@usepico/files-ui/api";
 import { listed, withFilesUi } from "../test/files-ui.ts";
 
@@ -38,11 +38,21 @@ it.live(
       Effect.gen(function* () {
         const folder = `${dir}/d`;
         yield* filesIn(folder, 3);
+        yield* Effect.promise(async () => {
+          await mkdir(`${folder}/sub`);
+          await symlink(`${folder}/sub`, `${folder}/link`);
+        });
         const list = yield* listed(folder);
-        expect(names(yield* list.next(0, "1 second", () => true))).toStrictEqual([
-          "f0",
-          "f1",
-          "f2",
+        const first = yield* list.next(0, "1 second", () => true);
+        expect(names(first)).toStrictEqual(["f0", "f1", "f2", "link", "sub"]);
+        expect(
+          first.entries
+            .filter(({ name }) => !name.startsWith("f"))
+            .map(({ name, kind, size }) => [name, kind, size])
+            .toSorted(),
+        ).toStrictEqual([
+          ["link", "directory", 0],
+          ["sub", "directory", 0],
         ]);
         yield* Effect.promise(() => appendFile(`${folder}/f1`, "more"));
         yield* list.next(1, "1 second", sized("f1", 5));
@@ -50,7 +60,7 @@ it.live(
         yield* list.next(1, "1 second", (listing) => names(listing).includes("g"));
         yield* Effect.promise(() => rm(`${folder}/f0`));
         const last = yield* list.next(1, "1 second", (listing) => !names(listing).includes("f0"));
-        expect(names(last)).toStrictEqual(["f1", "f2", "g"]);
+        expect(names(last)).toStrictEqual(["f1", "f2", "g", "link", "sub"]);
       }),
     ),
 );

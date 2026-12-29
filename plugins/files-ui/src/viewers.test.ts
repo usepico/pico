@@ -1,12 +1,17 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import { ActionName } from "@usepico/kernel-api";
+import { type FileViewers, FilesUi } from "@usepico/files-ui/api";
+import { UiPlugin } from "@usepico/ui/client";
 import {
   click,
   press,
+  quiet,
   nth,
   checked,
   disk,
+  dom,
   found,
   labels,
   settled,
@@ -67,6 +72,22 @@ describe("the viewers of a FilePage", () => {
   );
 
   it.effect(
+    "order two viewers of one plugin with equal orders by their type names, whichever way they were offered",
+    () =>
+      Effect.gen(function* () {
+        const { element } = yield* withCsv(
+          viewers("acme/csv-ui", [{ key: "rows" }, { key: "columns" }], isCsv),
+        );
+        yield* settled(() => labels(element).length === 3);
+        expect(labels(element)).toStrictEqual([
+          "acme/csv-ui · columns",
+          "acme/csv-ui · rows",
+          "pico/files-ui",
+        ]);
+      }),
+  );
+
+  it.effect(
     "add the last name segment to the label when one plugin offers two, and keep the choice only for the path it was made on",
     () =>
       Effect.gen(function* () {
@@ -95,6 +116,7 @@ describe("the viewers of a FilePage", () => {
       press(element.querySelector('[role="radio"]'), "ArrowRight");
       yield* settled(() => checked(element) === "pico/files-ui");
       expect(element.querySelectorAll('[role="radio"][tabindex="0"]').length).toBe(1);
+      expect(dom.document.activeElement?.textContent).toBe("pico/files-ui");
     }),
   );
 
@@ -106,8 +128,31 @@ describe("the viewers of a FilePage", () => {
         hooks: [nth(viewers("acme/other-ui", [{ key: "one" }], isCsv).hooks, 0)],
       };
       const { element } = yield* withCsv(stolen);
-      yield* Effect.yieldNow;
+      yield* quiet;
       expect(labels(element)).toStrictEqual([]);
+      expect(element.textContent).toContain("a,b");
+    }),
+  );
+
+  it.effect("skip a handler that lists a viewer twice and one that changes the file", () =>
+    Effect.gen(function* () {
+      const type = ActionName.make("acme/odd-ui/one");
+      const odd = (change: (value: FileViewers) => FileViewers) =>
+        UiPlugin.define(UiPlugin.api("acme/odd-ui", {}), {
+          hooks: [FilesUi.hooks.viewers.on("extend", change)],
+        });
+      const twice = odd((value) => ({
+        ...value,
+        viewers: [...value.viewers, { type, order: 0 }, { type, order: 1 }],
+      }));
+      const moved = odd((value) => ({
+        file: { ...value.file, path: "/elsewhere.csv" },
+        viewers: [...value.viewers, { type, order: 0 }],
+      }));
+      const { element } = yield* withCsv(twice, moved);
+      yield* quiet;
+      expect(labels(element)).toStrictEqual([]);
+      expect(element.textContent).toContain("/x.csv".slice(1));
     }),
   );
 });

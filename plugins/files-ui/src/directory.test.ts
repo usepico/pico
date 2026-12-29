@@ -2,7 +2,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type { Element as DomElement, HTMLElement } from "happy-dom";
-import { disk, entry, folder, modClick, press, settled, show } from "../test/page.ts";
+import { disk, dom, entry, folder, modClick, press, settled, show } from "../test/page.ts";
 
 const rows = (element: DomElement) =>
   [...element.querySelectorAll("ul[aria-label=Entries] button")].map(
@@ -94,6 +94,12 @@ describe("the folder view", () => {
       const first = element.querySelector("ul[aria-label=Entries] button");
       expect(element.querySelectorAll('ul[aria-label=Entries] button[tabindex="0"]').length).toBe(
         1,
+      );
+      press(first, "ArrowDown");
+      yield* settled(
+        () =>
+          dom.document.activeElement ===
+          element.querySelectorAll("ul[aria-label=Entries] button")[1],
       );
       press(first, "Backspace");
       yield* settled(() => opened.length === 1);

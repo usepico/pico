@@ -13,7 +13,7 @@ import {
 } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import type { SessionId } from "@usepico/transcript/api";
-import { FilesApi } from "./api.ts";
+import { FilesToolsApi } from "./api.ts";
 import { answerLimit, copyLimit } from "./limits.ts";
 import { localOf, type Place, resolve } from "./paths.ts";
 import { type Reader, ReaderAnswer, type ReaderInput } from "./reader.ts";
@@ -83,7 +83,7 @@ const askedOf = Effect.fnUntraced(function* (
 > {
   const plugins =
     session === undefined ? "all" : yield* Actions.call(LoopApi.actions["plugins-on"], { session });
-  const readers = yield* Hooks.run(FilesApi.hooks.readers, [], { plugins });
+  const readers = yield* Hooks.run(FilesToolsApi.hooks.readers, [], { plugins });
   const named = yield* targetOf(place, given);
   const answered: Array<ActionName> = [];
   let target = named;

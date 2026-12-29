@@ -36,7 +36,7 @@ const isRepositoryRoot = (dir: string) =>
       : false;
   }).pipe(Effect.orElseSucceed(() => false));
 
-// pico/files' rule for a session's cwd: `~` and `~/…` start at home, and a relative one has no place.
+// pico/files-tools' rule for a session's cwd: `~` and `~/…` start at home, and a relative one has no place.
 const placeOf = (home: string, cwd: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;

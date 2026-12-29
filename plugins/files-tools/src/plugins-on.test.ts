@@ -3,7 +3,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { FilesApi } from "@usepico/files/api";
+import { FilesToolsApi } from "@usepico/files-tools/api";
 import { type Mounted, untilSleeping } from "@usepico/kernel/testing";
 import { Hooks, Plugin, type PluginName } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
@@ -17,7 +17,7 @@ import {
   tempDir,
   withFiles,
   writeText,
-} from "../test/files.ts";
+} from "../test/files-tools.ts";
 import { pdfReader, reader, readersPlugin, rowsOf, textOf, withReaders } from "../test/readers.ts";
 
 const SwitchApi = Plugin.api("acme/switch", {});
@@ -88,7 +88,7 @@ describe("the readers of a plugin that is off for a session", () => {
         const missing = expect.stringContaining("demo://page does not exist.");
         const shown = toolSchemasIn(bodies[0]).find(({ name }) => name === "read");
         expect(shown?.description).toBe(
-          `${FilesApi.actions.read.description} Also reads: PNG, JPEG, GIF and WebP images, shown as images.`,
+          `${FilesToolsApi.actions.read.description} Also reads: PNG, JPEG, GIF and WebP images, shown as images.`,
         );
         expect(resultsIn(bodies[1])).toStrictEqual([
           { call: "call_1", failed: true, text: missing },

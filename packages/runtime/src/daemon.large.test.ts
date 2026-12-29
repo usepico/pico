@@ -151,7 +151,7 @@ describe("pico-runtime daemon", () => {
   );
 
   it.live(
-    "hands its plugins the HOME it started with as the homedir, so pico/files reads ~/ under HOME, and creates no user dir in the home",
+    "hands its plugins the HOME it started with as the homedir, so pico/files-tools reads ~/ under HOME, and creates no user dir in the home",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -159,7 +159,7 @@ describe("pico-runtime daemon", () => {
         yield* writeFile(`${root}/notes.txt`, "under HOME\n");
         yield* started(root, home);
         const client = yield* clientOf(home);
-        expect(yield* client.call("pico/files/read", { path: "~/notes.txt" })).toMatchObject({
+        expect(yield* client.call("pico/files-tools/read", { path: "~/notes.txt" })).toMatchObject({
           _tag: "Success",
           output: { path: `${root}/notes.txt` },
         });

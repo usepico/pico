@@ -192,10 +192,10 @@ describe("page layer", () => {
         "plugins/ui/page/src/service/front-end.ts": "export {};\n",
         "plugins/ui/desktop/src/page/window.ts":
           'import "../../../page/src/service/front-end.ts";\n',
-        "plugins/files/src/index.ts": 'import "@usepico/ui-page/front-end";\n',
+        "plugins/files-tools/src/index.ts": 'import "@usepico/ui-page/front-end";\n',
       }),
     ).toEqual([
-      `plugins/files/src/index.ts:1 imports @usepico/ui-page/front-end: it is layer page, and layer plugin imports only kernel-api, sqlite, fts, time-text, ulid, relay-channel, other plugins' /api entries, daemon ${table}`,
+      `plugins/files-tools/src/index.ts:1 imports @usepico/ui-page/front-end: it is layer page, and layer plugin imports only kernel-api, sqlite, fts, time-text, ulid, relay-channel, other plugins' /api entries, daemon ${table}`,
       `plugins/ui/desktop/src/page/window.ts:1 imports ../../../page/src/service/front-end.ts: it is not an entry that plugins/ui/page/package.json exports, and layer desktop imports only page, plugins' exported entries, page-build, daemon ${table}`,
     ]);
   });
@@ -212,7 +212,7 @@ describe("desktop-only rule", () => {
       messages({
         "plugins/ui/package.json": { name: "@usepico/ui", dependencies: { electron: "1.0.0" } },
         "plugins/ui/src/index.ts": 'import { app } from "electron";\nexport const a = app;\n',
-        "plugins/files/src/db.ts":
+        "plugins/files-tools/src/db.ts":
           'import * as SqliteClient from "@effect/sql-sqlite-wasm/SqliteClient";\nexport type A = typeof SqliteClient;\n',
         "packages/kernel/package.json": {
           name: "@usepico/kernel",
@@ -222,7 +222,7 @@ describe("desktop-only rule", () => {
       }),
     ).toEqual([
       `packages/kernel/package.json depends on @effect/wa-sqlite: ${databaseRule}`,
-      `plugins/files/src/db.ts:1 imports @effect/sql-sqlite-wasm/SqliteClient: ${databaseRule}`,
+      `plugins/files-tools/src/db.ts:1 imports @effect/sql-sqlite-wasm/SqliteClient: ${databaseRule}`,
       `plugins/ui/package.json depends on electron: ${rule}`,
       `plugins/ui/src/index.ts:1 imports electron: ${rule}`,
       `scripts/build.ts:1 imports electron: ${rule}`,
@@ -261,13 +261,13 @@ describe("desktop-only rule", () => {
   it("fails the desktop app using the browser database, the shared front end using electron or dockview, and a plugin using dockview", () => {
     expect(
       messages({
-        "plugins/files/src/dock.ts": 'import "dockview";\n',
+        "plugins/files-tools/src/dock.ts": 'import "dockview";\n',
         "plugins/ui/desktop/src/page/db.ts":
           'import "@effect/sql-sqlite-wasm/SqliteClient";\nimport "@effect/wa-sqlite";\n',
         "plugins/ui/page/src/roots.ts": 'import "dockview";\nimport "electron";\n',
       }),
     ).toEqual([
-      `plugins/files/src/dock.ts:1 imports dockview: ${rule}`,
+      `plugins/files-tools/src/dock.ts:1 imports dockview: ${rule}`,
       `plugins/ui/desktop/src/page/db.ts:1 imports @effect/sql-sqlite-wasm/SqliteClient: ${databaseRule}`,
       `plugins/ui/desktop/src/page/db.ts:2 imports @effect/wa-sqlite: ${databaseRule}`,
       `plugins/ui/page/src/roots.ts:1 imports dockview: ${rule}`,

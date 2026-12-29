@@ -19,7 +19,7 @@ const plugins = [
   "conversation-ui",
   "daemon",
   "fetch",
-  "files",
+  "files-tools",
   "fold",
   "guide",
   "history",

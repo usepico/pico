@@ -18,7 +18,7 @@ import { type Folder, manifest, written } from "../test/user-plugins.ts";
 
 const shared = sharedRelease();
 
-const message = 'tool "read" is in both pico/files and me/notes';
+const message = 'tool "read" is in both pico/files-tools and me/notes';
 
 const reporting = (problem: boolean, hangingCleanup = false): Folder => ({
   "package.json": manifest("@me/notes"),
@@ -36,7 +36,7 @@ export default Plugin.define(Plugin.api("me/notes", {}), {
           problems: [
             ...problems,
             {
-              plugins: [PluginName.make("pico/files"), PluginName.make("me/notes")],
+              plugins: [PluginName.make("pico/files-tools"), PluginName.make("me/notes")],
               message: ${JSON.stringify(message)},
             },
           ],

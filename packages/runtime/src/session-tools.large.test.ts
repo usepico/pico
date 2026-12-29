@@ -41,7 +41,7 @@ export default Plugin.define(Plugin.api("me/profiling", {}), {
       (all) =>
         Effect.succeed([
           ...all,
-          { name: "me/limited", allow: ["pico/files/read", "pico/session-tools/spawn"] },
+          { name: "me/limited", allow: ["pico/files-tools/read", "pico/session-tools/spawn"] },
         ]),
       { stage: "extend" },
     ),

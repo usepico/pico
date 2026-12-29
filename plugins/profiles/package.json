@@ -17,7 +17,7 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@usepico/files": "workspace:*",
+    "@usepico/files-tools": "workspace:*",
     "@usepico/fold": "workspace:*",
     "@usepico/images": "workspace:*",
     "@usepico/jobs": "workspace:*",

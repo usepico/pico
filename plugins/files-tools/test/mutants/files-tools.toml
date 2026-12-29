@@ -1,0 +1,1023 @@
+select = ['plugins/files-tools/**', '!plugins/files-tools/test/mutants/**']
+
+[[mutant]]
+id = 'files-tools: no tool group is registered'
+file = 'plugins/files-tools/src/index.ts'
+find = '(groups) => Effect.succeed([...groups, filesGroup]),'
+replace = '(groups) => Effect.succeed(groups),'
+catcher = { test = 'plugins/files-tools/src/loop.test.ts', title = 'shows the model read, edit and write without cwd, session or a maximum line, and describes edit as one file per call that may delete that file, in its text and its grammar' }
+
+[[mutant]]
+id = 'files-tools: the model sees and gives cwd'
+file = 'plugins/files-tools/src/index.ts'
+find = 'context: ["cwd", "session"],'
+replace = 'context: ["session"],'
+catcher = { test = 'plugins/files-tools/src/loop.test.ts', title = 'shows the model read, edit and write without cwd, session or a maximum line, and describes edit as one file per call that may delete that file, in its text and its grammar' }
+
+[[mutant]]
+id = 'files-tools: the stored output keeps the text'
+file = 'plugins/files-tools/src/index.ts'
+find = 'outputField: "text",'
+replace = ''
+catcher = { test = 'plugins/files-tools/src/loop.test.ts', title = "reads a file relative to the session's cwd, shows the model the numbered text, and stores the action and the output without the text, also for a REM that deletes the file the session read" }
+
+[[mutant]]
+id = 'files-tools: a path under the cwd shows absolute'
+file = 'plugins/files-tools/src/paths.ts'
+find = 'cwd !== undefined && path.startsWith(`${cwd === "/" ? "" : cwd}/`)'
+replace = 'false'
+catcher = { test = 'plugins/files-tools/src/loop.test.ts', title = "reads a file relative to the session's cwd, shows the model the numbered text, and stores the action and the output without the text, also for a REM that deletes the file the session read" }
+
+[[mutant]]
+id = 'files-tools: edit text lets REM delete any file'
+file = 'plugins/files-tools/src/edit-text.ts'
+find = "`REM` delete this patch's file;"
+replace = '`REM` delete file;'
+catcher = { test = 'plugins/files-tools/src/loop.test.ts', title = 'shows the model read, edit and write without cwd, session or a maximum line, and describes edit as one file per call that may delete that file, in its text and its grammar' }
+
+[[mutant]]
+id = 'files-tools: edit grammar still takes several files'
+file = 'plugins/files-tools/src/edit-text.ts'
+find = 'begin_patch file_patch end_patch'
+replace = 'begin_patch file_patch+ end_patch'
+catcher = { test = 'plugins/files-tools/src/loop.test.ts', title = 'shows the model read, edit and write without cwd, session or a maximum line, and describes edit as one file per call that may delete that file, in its text and its grammar' }
+
+[[mutant]]
+id = 'files-tools: edit example still shows two files'
+file = 'plugins/files-tools/src/edit-text.ts'
+find = '+    print(name)\n```\nCross-file move'
+replace = '+    print(name)\n[PLAN.md#3C4D]\nPUT >2:\n+- task\n```\nCross-file move'
+catcher = { test = 'plugins/files-tools/src/loop.test.ts', title = 'shows the model read, edit and write without cwd, session or a maximum line, and describes edit as one file per call that may delete that file, in its text and its grammar' }
+
+[[mutant]]
+id = 'files-tools: read ignores limit'
+file = 'plugins/files-tools/src/read.ts'
+find = 'Math.min(input.limit ?? readLimit, readLimit)'
+replace = 'readLimit'
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'shows the lines from offset, at most limit of them, and how to go on' }
+
+[[mutant]]
+id = 'files-tools: read shows more than 2000 lines'
+file = 'plugins/files-tools/src/read.ts'
+find = 'Math.min(input.limit ?? readLimit, readLimit)'
+replace = '(input.limit ?? Number.MAX_SAFE_INTEGER)'
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files-tools: read shows more than 30000 characters'
+file = 'plugins/files-tools/src/read.ts'
+find = 'if (size > budget) break;'
+replace = ''
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files-tools: a cut read says nothing of where to continue'
+file = 'plugins/files-tools/src/read.ts'
+find = 'const rest = fit < rows.length || more ? hint(start, last) : "";'
+replace = 'const rest = "";'
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files-tools: a line too long to show is shown whole'
+file = 'plugins/files-tools/src/read.ts'
+find = 'const kept = row.slice(0, room - note(row.length).length);'
+replace = 'const kept = row;'
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files-tools: an offset past the end shows nothing'
+file = 'plugins/files-tools/src/window.ts'
+find = 'if (start > all.length) return { pastEnd: all.length };'
+replace = ''
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'shows the lines from offset, at most limit of them, and how to go on' }
+
+[[mutant]]
+id = 'files-tools: a directory is called a device'
+file = 'plugins/files-tools/src/unreadable.ts'
+find = 'info.type === "Directory" ? "directory" : "special"'
+replace = '"special"'
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'fails on a missing file, a directory, an image, a binary file and a device, and changes no file' }
+
+[[mutant]]
+id = 'files-tools: a relative path without a cwd resolves from undefined'
+file = 'plugins/files-tools/src/paths.ts'
+find = 'place.cwd === undefined && !isAnchored(path)'
+replace = 'false'
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'fails on a relative path without a cwd or with a relative cwd, reads ~/ under the homedir the kernel hands pico/files-tools, not under HOME, with or without a cwd, and reads an absolute path wherever the cwd is' }
+
+[[mutant]]
+id = 'files-tools: a relative cwd is taken'
+file = 'plugins/files-tools/src/paths.ts'
+find = ': isAnchored(cwd)'
+replace = ': true'
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'fails on a relative path without a cwd or with a relative cwd, reads ~/ under the homedir the kernel hands pico/files-tools, not under HOME, with or without a cwd, and reads an absolute path wherever the cwd is' }
+
+[[mutant]]
+id = 'files-tools: ~/ is not the home'
+file = 'plugins/files-tools/src/paths.ts'
+find = 'isHomePath(path) ? `${home}${path.slice(1)}` :'
+replace = ''
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'fails on a relative path without a cwd or with a relative cwd, reads ~/ under the homedir the kernel hands pico/files-tools, not under HOME, with or without a cwd, and reads an absolute path wherever the cwd is' }
+
+[[mutant]]
+id = 'files-tools: ~/ is HOME'
+file = 'plugins/files-tools/src/index.ts'
+find = 'const home = yield* Paths.homedir;'
+replace = 'const home = Bun.env.HOME ?? "";'
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'fails on a relative path without a cwd or with a relative cwd, reads ~/ under the homedir the kernel hands pico/files-tools, not under HOME, with or without a cwd, and reads an absolute path wherever the cwd is' }
+
+[[mutant]]
+id = 'files-tools: edit takes a patch for two files'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'if (headers.length > 1)'
+replace = 'if (headers.length > 2)'
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = "refuses a patch and changes no file when its tag is stale or its file changed since the session's read, it has two sections, the edit engine reads its header as another file, its path is relative without a cwd, or it names a device or a notebook" }
+
+[[mutant]]
+id = 'files-tools: edit takes two sections for the same file'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'if (headers.length > 1)'
+replace = 'if (new Set(headers.map(({ path }) => path)).size > 1)'
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = "refuses a patch and changes no file when its tag is stale or its file changed since the session's read, it has two sections, the edit engine reads its header as another file, its path is relative without a cwd, or it names a device or a notebook" }
+
+[[mutant]]
+id = 'files-tools: REM leaves the file'
+file = 'plugins/files-tools/src/edit.ts'
+find = "yield* fs.remove(path);\n      }).pipe(failsAs("
+replace = "}).pipe(failsAs("
+catcher = { test = 'plugins/files-tools/src/loop.test.ts', title = "reads a file relative to the session's cwd, shows the model the numbered text, and stores the action and the output without the text, also for a REM that deletes the file the session read" }
+
+[[mutant]]
+id = 'files-tools: a REM answers no diff'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'diff: cut(natives().editDiffString(deleted, "").diff),'
+replace = 'diff: "",'
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = 'deletes the file a REM names and answers its path, the removed lines as a diff, and no tag' }
+
+[[mutant]]
+id = 'files-tools: a long REM diff is shown whole'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'diff.length > outputLimit'
+replace = 'false'
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = 'deletes the file a REM names and answers its path, the removed lines as a diff, and no tag' }
+
+[[mutant]]
+id = 'files-tools: a REM answers the engine text'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'text: `Deleted ${shown(place, file.path)}.`,'
+replace = 'text: outcome.text,'
+catcher = { test = 'plugins/files-tools/src/loop.test.ts', title = "reads a file relative to the session's cwd, shows the model the numbered text, and stores the action and the output without the text, also for a REM that deletes the file the session read" }
+
+[[mutant]]
+id = 'files-tools: a moved file answers its old path'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'const path = file.moveTo ?? file.path;'
+replace = 'const path = file.path;'
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = "moves a file with MV and answers its new path and tag, and gives it its source's permissions, onto a new file or an existing one" }
+
+[[mutant]]
+id = 'files-tools: edit checks no seen lines'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'enforceSeenLines: enforce,'
+replace = 'enforceSeenLines: false,'
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = "changes exactly the lines a patch targets and answers the diff and the new tag, edits a ~/ path under the home, and refuses lines the session's read did not show but takes them without a session" }
+
+[[mutant]]
+id = 'files-tools: a call without a session checks seen lines'
+file = 'plugins/files-tools/src/reads.ts'
+find = 'newReads(false)'
+replace = 'newReads(true)'
+catcher = { test = 'plugins/files-tools/src/write.test.ts', title = 'replaces a file only after this session read all of it, and without a session at once, and refuses to replace a file whose content changed after the session read it, also when its tag did not' }
+
+[[mutant]]
+id = 'files-tools: sessions share what they read'
+file = 'plugins/files-tools/src/reads.ts'
+find = 'const reads = sessions.get(session) ?? newReads(true);'
+replace = 'const reads = [...sessions.values()][0] ?? newReads(true);'
+catcher = { test = 'plugins/files-tools/src/write.test.ts', title = 'replaces a file only after this session read all of it, and without a session at once, and refuses to replace a file whose content changed after the session read it, also when its tag did not' }
+
+[[mutant]]
+id = 'files-tools: write replaces a file the session has not read'
+file = 'plugins/files-tools/src/write.ts'
+find = 'if (kind !== "missing" && checked)'
+replace = 'if (false)'
+catcher = { test = 'plugins/files-tools/src/write.test.ts', title = 'replaces a file only after this session read all of it, and without a session at once, and refuses to replace a file whose content changed after the session read it, also when its tag did not' }
+
+[[mutant]]
+id = 'files-tools: write takes a read of an older version'
+file = 'plugins/files-tools/src/write.ts'
+find = 'if (store.byHashText(path, current) !== before)'
+replace = 'if (false)'
+catcher = { test = 'plugins/files-tools/src/write.test.ts', title = 'replaces a file only after this session read all of it, and without a session at once, and refuses to replace a file whose content changed after the session read it, also when its tag did not' }
+
+[[mutant]]
+id = 'files-tools: write takes a partial read'
+file = 'plugins/files-tools/src/write.ts'
+find = 'if (unseen > 0)'
+replace = 'if (false)'
+catcher = { test = 'plugins/files-tools/src/write.test.ts', title = 'replaces a file only after this session read all of it, and without a session at once, and refuses to replace a file whose content changed after the session read it, also when its tag did not' }
+
+[[mutant]]
+id = 'files-tools: write calls every file created'
+file = 'plugins/files-tools/src/write.ts'
+find = 'created: kind === "missing",'
+replace = 'created: true,'
+catcher = { test = 'plugins/files-tools/src/write.test.ts', title = 'replaces a file only after this session read all of it, and without a session at once, and refuses to replace a file whose content changed after the session read it, also when its tag did not' }
+
+[[mutant]]
+id = 'files-tools: write onto a directory fails with the platform error'
+file = 'plugins/files-tools/src/write.ts'
+find = 'kind === "directory" || kind === "special"'
+replace = 'kind === "special"'
+catcher = { test = 'plugins/files-tools/src/write.test.ts', title = 'writes a ~/ path under the home without a cwd, and refuses a relative path and a directory, and a device with or without a session' }
+
+[[mutant]]
+id = 'files-tools: write creates no missing directory'
+file = 'plugins/files-tools/src/write.ts'
+find = '{ recursive: true }'
+replace = '{ recursive: false }'
+catcher = { test = 'plugins/files-tools/src/write.test.ts', title = 'creates a file and its missing directories with the exact content' }
+
+[[mutant]]
+id = 'files-tools: edit resolves ~/ elsewhere than the home'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'homeDir: place.home,'
+replace = 'homeDir: "/",'
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = "changes exactly the lines a patch targets and answers the diff and the new tag, edits a ~/ path under the home, and refuses lines the session's read did not show but takes them without a session" }
+
+[[mutant]]
+id = 'files-tools: MV leaves the file where it was'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'yield* fs.remove(path).pipe('
+replace = 'yield* Effect.void.pipe('
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = "moves a file with MV and answers its new path and tag, and gives it its source's permissions, onto a new file or an existing one" }
+
+[[mutant]]
+id = 'files-tools: read takes an offset of 0'
+file = 'plugins/files-tools/src/api.ts'
+find = '  Schema.isGreaterThanOrEqualTo(1),'
+replace = '  Schema.isGreaterThanOrEqualTo(0),'
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'shows the lines from offset, at most limit of them, and how to go on' }
+
+[[mutant]]
+id = 'files-tools: read shows one line fewer than 2000'
+file = 'plugins/files-tools/src/limits.ts'
+find = 'export const readLimit = 2000;'
+replace = 'export const readLimit = 1999;'
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files-tools: read shows one character fewer than 30000'
+file = 'plugins/files-tools/src/limits.ts'
+find = 'export const outputLimit = 30_000;'
+replace = 'export const outputLimit = 29_999;'
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files-tools: edit takes a stale tag whose change on disk is elsewhere'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'if (disk.tag === tag && (store'
+replace = 'if (true || (store'
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = "refuses a patch and changes no file when its tag is stale or its file changed since the session's read, it has two sections, the edit engine reads its header as another file, its path is relative without a cwd, or it names a device or a notebook" }
+
+[[mutant]]
+id = 'files-tools: write trusts a read whose tag matches but whose text does not'
+file = 'plugins/files-tools/src/write.ts'
+find = 'if (store.byHashText(path, current) !== before)'
+replace = 'if (store.byHashText(path, current) === null)'
+catcher = { test = 'plugins/files-tools/src/write.test.ts', title = 'replaces a file only after this session read all of it, and without a session at once, and refuses to replace a file whose content changed after the session read it, also when its tag did not' }
+
+[[mutant]]
+id = 'files-tools: edit trusts a tag whose text changed on disk'
+file = 'plugins/files-tools/src/edit.ts'
+find = '(store.byHashText(path, tag) ?? disk.text) === disk.text'
+replace = 'true'
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = "refuses a patch and changes no file when its tag is stale or its file changed since the session's read, it has two sections, the edit engine reads its header as another file, its path is relative without a cwd, or it names a device or a notebook" }
+
+[[mutant]]
+id = 'files-tools: MV replaces a destination the session has not read'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'if (move !== undefined) yield* replaceable(reads, move.path, move.given, byMove);'
+replace = ''
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = 'moves onto an existing file only after this session read all of it, and without a session at once' }
+
+[[mutant]]
+id = 'files-tools: MV writes the source before it reaches the destination'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'const replaced = (yield* fs.exists(moveTo))'
+replace = 'yield* fs.writeFileString(path, content); const replaced = (yield* fs.exists(moveTo))'
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = 'leaves the source and the destination as they were when a MV cannot remove its source, or cannot write its destination' }
+
+[[mutant]]
+id = 'files-tools: a failed edit write reaches the model as JavaScript Error'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'Effect.mapError(({ message }) => new Error(message)),'
+replace = ''
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = 'leaves the source and the destination as they were when a MV cannot remove its source, or cannot write its destination' }
+
+[[mutant]]
+id = 'files-tools: read leaves no room for the header'
+file = 'plugins/files-tools/src/read.ts'
+find = 'const room = outputLimit - header.length - 1;'
+replace = 'const room = outputLimit;'
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files-tools: read leaves no room for the continuation hint'
+file = 'plugins/files-tools/src/read.ts'
+find = ': fitting(room - hint(start, total ?? start - 1 + rows.length).length);'
+replace = ': fitting(room);'
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files-tools: a cut line says nothing of where to continue'
+file = 'plugins/files-tools/src/read.ts'
+find = '; continue with offset=${start + 1}'
+replace = ''
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files-tools: a MV that cannot remove its source leaves the destination written'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'before === undefined ? fs.remove(moveTo) : placed(moveTo, before.bytes, before.mode)'
+replace = 'Effect.void'
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = 'leaves the source and the destination as they were when a MV cannot remove its source, or cannot write its destination' }
+
+[[mutant]]
+id = 'files-tools: a MV that cannot remove its source leaves a new destination behind'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'before === undefined ? fs.remove(moveTo) : placed(moveTo, before.bytes, before.mode)'
+replace = 'before === undefined ? Effect.void : placed(moveTo, before.bytes, before.mode)'
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = 'leaves the source and the destination as they were when a MV cannot remove its source, or cannot write its destination' }
+
+[[mutant]]
+id = 'files-tools: a read that fails records its snapshot'
+file = 'plugins/files-tools/src/read.ts'
+find = 'const { tag, text, windowed } = source.opened;'
+replace = 'const { tag, text, windowed } = source.opened; if (text !== null) store.recordSnapshot(file, text);'
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = "refuses a patch and changes no file when its tag is stale or its file changed since the session's read, it has two sections, the edit engine reads its header as another file, its path is relative without a cwd, or it names a device or a notebook" }
+
+[[mutant]]
+id = 'files-tools: a MV that cannot remove its source gives the destination back another mode'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'placed(moveTo, before.bytes, before.mode)'
+replace = 'placed(moveTo, before.bytes, 0o644)'
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = 'leaves the source and the destination as they were when a MV cannot remove its source, or cannot write its destination' }
+
+[[mutant]]
+id = "files-tools: MV leaves the destination with the default mode"
+file = 'plugins/files-tools/src/edit.ts'
+find = 'yield* fs.chmod(staged, mode);'
+replace = ''
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = "moves a file with MV and answers its new path and tag, and gives it its source's permissions, onto a new file or an existing one" }
+
+[[mutant]]
+id = 'files-tools: a quoted header path keeps its quotes for the stale check'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'path: unquoted((at < 0 ? body : body.slice(0, at)).trim()),'
+replace = 'path: (at < 0 ? body : body.slice(0, at)).trim(),'
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = "refuses a patch and changes no file when its tag is stale or its file changed since the session's read, it has two sections, the edit engine reads its header as another file, its path is relative without a cwd, or it names a device or a notebook" }
+
+[[mutant]]
+id = 'files-tools: edit writes the file the engine names, checked or not'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'if (ours !== theirs)'
+replace = 'if (ours === undefined && theirs === undefined)'
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = "refuses a patch and changes no file when its tag is stale or its file changed since the session's read, it has two sections, the edit engine reads its header as another file, its path is relative without a cwd, or it names a device or a notebook" }
+
+[[mutant]]
+id = 'files-tools: read opens a device'
+file = 'plugins/files-tools/src/read.ts'
+find = 'if ((yield* kindOf(path)) !== "file") return yield* unreadable(path, given);'
+replace = ''
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'fails on a missing file, a directory, an image, a binary file and a device, and changes no file' }
+
+[[mutant]]
+id = 'files-tools: write writes to a device'
+file = 'plugins/files-tools/src/write.ts'
+find = 'kind === "directory" || kind === "special"'
+replace = 'kind === "directory"'
+catcher = { test = 'plugins/files-tools/src/write.test.ts', title = 'writes a ~/ path under the home without a cwd, and refuses a relative path and a directory, and a device with or without a session' }
+
+[[mutant]]
+id = 'files-tools: edit patches a device'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'if (target !== undefined && (yield* kindOf(target)) === "special")'
+replace = 'if (target === undefined && target !== undefined)'
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = "refuses a patch and changes no file when its tag is stale or its file changed since the session's read, it has two sections, the edit engine reads its header as another file, its path is relative without a cwd, or it names a device or a notebook" }
+
+[[mutant]]
+id = 'files-tools: a header with a bracket in its path is not read, as editInspect does'
+file = 'plugins/files-tools/src/edit.ts'
+find = '.filter((line) => line.startsWith("["))'
+replace = '.filter((line) => line.startsWith("[") && !line.slice(1, -1).includes("]"))'
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = "refuses a patch and changes no file when its tag is stale or its file changed since the session's read, it has two sections, the edit engine reads its header as another file, its path is relative without a cwd, or it names a device or a notebook" }
+
+[[mutant]]
+id = 'files-tools: a section with a bracketed path is not counted'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'if (headers.length > 1)'
+replace = 'if (headers.filter(({ path }) => !path.includes("[")).length > 1)'
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = "refuses a patch and changes no file when its tag is stale or its file changed since the session's read, it has two sections, the edit engine reads its header as another file, its path is relative without a cwd, or it names a device or a notebook" }
+
+[[mutant]]
+id = 'files-tools: edit takes a notebook'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'if (target?.endsWith(".ipynb"))'
+replace = 'if (target?.endsWith(".ipynb.never"))'
+catcher = { test = 'plugins/files-tools/src/edit.test.ts', title = "refuses a patch and changes no file when its tag is stale or its file changed since the session's read, it has two sections, the edit engine reads its header as another file, its path is relative without a cwd, or it names a device or a notebook" }
+
+[[mutant]]
+id = 'files-tools: read shows a file with NUL bytes as text'
+file = 'plugins/files-tools/src/read.ts'
+find = 'if (disk.text.includes("\u0000")) return yield* unreadable(path, given);'
+replace = ''
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'fails on a missing file, a directory, an image, a binary file and a device, and changes no file' }
+
+[[mutant]]
+id = 'files-tools: read refuses a file larger than 4 MiB'
+file = 'plugins/files-tools/src/read.ts'
+find = 'Effect.catch(() => unreadable(path, given)),'
+replace = 'Effect.andThen(() => unreadable(path, given)),'
+catcher = { test = 'plugins/files-tools/src/large.test.ts', title = 'reads its first lines with a hint to continue, a page from its middle, a last page that names its line count, CRLF and BOM files as LF text, and fails past its end' }
+
+[[mutant]]
+id = "files-tools: a large file's page ignores limit"
+file = 'plugins/files-tools/src/window.ts'
+find = 'this.full = this.lines.length === this.limit || this.size > outputLimit;'
+replace = 'this.full = this.size > outputLimit;'
+catcher = { test = 'plugins/files-tools/src/large.test.ts', title = 'reads its first lines with a hint to continue, a page from its middle, a last page that names its line count, CRLF and BOM files as LF text, and fails past its end' }
+
+[[mutant]]
+id = "files-tools: a large file's page says nothing of where to continue"
+file = 'plugins/files-tools/src/window.ts'
+find = 'this.more = piece.length > 0 || at < pieces.length - 1 || this.carry !== "";'
+replace = 'this.more = false;'
+catcher = { test = 'plugins/files-tools/src/large.test.ts', title = 'reads its first lines with a hint to continue, a page from its middle, a last page that names its line count, CRLF and BOM files as LF text, and fails past its end' }
+
+[[mutant]]
+id = "files-tools: a large file's hint counts undefined lines"
+file = 'plugins/files-tools/src/read.ts'
+find = '${total === undefined ? "" : ` of ${total}`}'
+replace = ' of ${total}'
+catcher = { test = 'plugins/files-tools/src/large.test.ts', title = 'reads its first lines with a hint to continue, a page from its middle, a last page that names its line count, CRLF and BOM files as LF text, and fails past its end' }
+
+[[mutant]]
+id = "files-tools: a large file's last page reads past its end"
+file = 'plugins/files-tools/src/window.ts'
+find = 'const total = scanner.more ? undefined : scanner.total();'
+replace = 'const total = undefined;'
+catcher = { test = 'plugins/files-tools/src/large.test.ts', title = 'reads its first lines with a hint to continue, a page from its middle, a last page that names its line count, CRLF and BOM files as LF text, and fails past its end' }
+
+[[mutant]]
+id = 'files-tools: a large file keeps its CRs'
+file = 'plugins/files-tools/src/window.ts'
+find = 'text.replaceAll("\r\n", "\n")'
+replace = 'text'
+catcher = { test = 'plugins/files-tools/src/large.test.ts', title = 'reads its first lines with a hint to continue, a page from its middle, a last page that names its line count, CRLF and BOM files as LF text, and fails past its end' }
+
+[[mutant]]
+id = 'files-tools: a CR at the end of a chunk stays in its line'
+file = 'plugins/files-tools/src/window.ts'
+find = 'this.carry = !last && text.endsWith("\r") ? "\r" : "";'
+replace = 'this.carry = "";'
+catcher = { test = 'plugins/files-tools/src/large.test.ts', title = 'reads its first lines with a hint to continue, a page from its middle, a last page that names its line count, CRLF and BOM files as LF text, and fails past its end' }
+
+[[mutant]]
+id = 'files-tools: a large file with a NUL byte is shown as text'
+file = 'plugins/files-tools/src/window.ts'
+find = 'if (piece.includes("\u0000")) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/files-tools/src/large.test.ts', title = 'fails as binary on invalid UTF-8 or on a NUL byte up to the page it reads, and reads the lines before the NUL byte and the page before invalid UTF-8, also in the same chunk' }
+
+[[mutant]]
+id = 'files-tools: edit takes a file too large to snapshot'
+file = 'plugins/files-tools/src/edit.ts'
+find = 'if (target !== undefined && (yield* largeFile(target)) !== undefined)'
+replace = 'if (false)'
+catcher = { test = 'plugins/files-tools/src/large.test.ts', title = "refuses edit, MV onto it and a session's write as too large, and leaves the file as it was" }
+
+[[mutant]]
+id = 'files-tools: write replaces a large file as if unread'
+file = 'plugins/files-tools/src/write.ts'
+find = 'if ((yield* largeFile(path)) !== undefined)'
+replace = 'if (false)'
+catcher = { test = 'plugins/files-tools/src/large.test.ts', title = "refuses edit, MV onto it and a session's write as too large, and leaves the file as it was" }
+
+[[mutant]]
+id = 'files-tools: a large file with invalid UTF-8 is shown with replacement characters'
+file = 'plugins/files-tools/src/window.ts'
+find = 'const decoder = new TextDecoder("utf-8", { fatal: true });'
+replace = 'const decoder = new TextDecoder("utf-8", { fatal: false });'
+catcher = { test = 'plugins/files-tools/src/large.test.ts', title = 'fails as binary on invalid UTF-8 or on a NUL byte up to the page it reads, and reads the lines before the NUL byte and the page before invalid UTF-8, also in the same chunk' }
+
+[[mutant]]
+id = 'files-tools: a file pi-natives does not tag gets one tag forever'
+file = 'plugins/files-tools/src/window.ts'
+find = 'hashlineFileHash(`${info.size} ${Option.getOrUndefined(info.mtime)?.getTime() ?? ""}`)'
+replace = 'hashlineFileHash("")'
+catcher = { test = 'plugins/files-tools/src/large.test.ts', title = 'reads a file over 64 MiB, which pi-natives does not tag, with a tag that changes with the file, and refuses to edit it' }
+
+[[mutant]]
+id = 'files-tools: a file over 64 MiB is unreadable'
+file = 'plugins/files-tools/src/read.ts'
+find = 'return { tag: disk?.tag ?? statTag(large), text: null, windowed };'
+replace = 'return yield* unreadable(path, given);'
+catcher = { test = 'plugins/files-tools/src/large.test.ts', title = 'reads a file over 64 MiB, which pi-natives does not tag, with a tag that changes with the file, and refuses to edit it' }
+
+[[mutant]]
+id = "files-tools: invalid UTF-8 after a large file's page fails the read as binary"
+file = 'plugins/files-tools/src/window.ts'
+find = 'if (this.full) this.more = true;'
+replace = 'if (false) this.more = true;'
+catcher = { test = 'plugins/files-tools/src/large.test.ts', title = 'fails as binary on invalid UTF-8 or on a NUL byte up to the page it reads, and reads the lines before the NUL byte and the page before invalid UTF-8, also in the same chunk' }
+
+[[mutant]]
+id = "files-tools: a large file's page before invalid UTF-8 is dropped"
+file = 'plugins/files-tools/src/window.ts'
+find = 'if (scanner.take(validPrefix(whole, atStart))) scanner.undecodable();'
+replace = 'if (scanner.take("")) scanner.undecodable();'
+catcher = { test = 'plugins/files-tools/src/large.test.ts', title = 'fails as binary on invalid UTF-8 or on a NUL byte up to the page it reads, and reads the lines before the NUL byte and the page before invalid UTF-8, also in the same chunk' }
+
+[[mutant]]
+id = 'files-tools: a character split across chunks is decoded in two halves'
+file = 'plugins/files-tools/src/window.ts'
+find = 'return length > back ? back : 0;'
+replace = 'return 0;'
+catcher = { test = 'plugins/files-tools/src/large.test.ts', title = 'fails as binary on invalid UTF-8 or on a NUL byte up to the page it reads, and reads the lines before the NUL byte and the page before invalid UTF-8, also in the same chunk' }
+
+[[mutant]]
+id = 'files-tools: the second half of a split character loses its first half'
+file = 'plugins/files-tools/src/window.ts'
+find = 'pending = bytes.slice(whole.length);'
+replace = 'pending = new Uint8Array(0);'
+catcher = { test = 'plugins/files-tools/src/large.test.ts', title = 'fails as binary on invalid UTF-8 or on a NUL byte up to the page it reads, and reads the lines before the NUL byte and the page before invalid UTF-8, also in the same chunk' }
+
+[[mutant]]
+id = 'files-tools: an incomplete character at the end of a large file is dropped'
+file = 'plugins/files-tools/src/window.ts'
+find = 'if (pending.length > 0) scanner.undecodable();'
+replace = 'if (false) scanner.undecodable();'
+catcher = { test = 'plugins/files-tools/src/large.test.ts', title = 'fails as binary on invalid UTF-8 or on a NUL byte up to the page it reads, and reads the lines before the NUL byte and the page before invalid UTF-8, also in the same chunk' }
+
+[[mutant]]
+id = 'files-tools: a BOM before invalid UTF-8 shows in the first line'
+file = 'plugins/files-tools/src/window.ts'
+find = 'new TextDecoder("utf-8", { ignoreBOM: !atStart })'
+replace = 'new TextDecoder("utf-8", { ignoreBOM: true })'
+catcher = { test = 'plugins/files-tools/src/large.test.ts', title = 'fails as binary on invalid UTF-8 or on a NUL byte up to the page it reads, and reads the lines before the NUL byte and the page before invalid UTF-8, also in the same chunk' }
+
+[[mutant]]
+id = 'files-tools: pi-natives deletes old addons in the directory it inherits'
+file = 'plugins/files-tools/src/natives.ts'
+find = 'Bun.env.PI_NATIVES_DIR = Bun.fileURLToPath(new URL("../native", import.meta.url));'
+replace = ''
+catcher = { test = 'plugins/files-tools/src/own-process.test.ts', title = 'reads a file with pi-natives deleting nothing under HOME, its XDG directory or the PI_NATIVES_DIR it inherits, as pico/pi sets while it loads pi, and leaves its environment as it was' }
+
+[[mutant]]
+id = 'files-tools: loading pi-natives leaves PI_NATIVES_DIR changed'
+file = 'plugins/files-tools/src/natives.ts'
+find = '      if (Bun.env[name] !== value) Bun.env[name] = value;'
+replace = '      if (Bun.env[name] === undefined) Bun.env[name] = value;'
+catcher = { test = 'plugins/files-tools/src/own-process.test.ts', title = 'reads a file with pi-natives deleting nothing under HOME, its XDG directory or the PI_NATIVES_DIR it inherits, as pico/pi sets while it loads pi, and leaves its environment as it was' }
+
+[[mutant]]
+id = 'files-tools: the edit text is not what pi-natives answers'
+file = 'plugins/files-tools/src/edit-text.ts'
+find = 'Hashline patches existing files;'
+replace = 'Hashline patches files;'
+catcher = { test = 'plugins/files-tools/src/edit-text.test.ts', title = "is pi-natives' hashline edit description and grammar, changed for one file per call" }
+
+[[mutant]]
+id = 'files-tools: read numbers its lines from 1 whatever the offset'
+file = 'plugins/files-tools/src/read.ts'
+find = 'natives().hashlineFormatNumberedLines(lines.join("\n"), start)'
+replace = 'natives().hashlineFormatNumberedLines(lines.join("\n"), 1)'
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'shows the lines from offset, at most limit of them, and how to go on' }
+
+[[mutant]]
+id = 'files-tools: a file pi-natives does not tag gets the tag of a fixed text'
+file = 'plugins/files-tools/src/window.ts'
+find = 'natives().hashlineFileHash(`'
+replace = 'natives().hashlineFileHash("fixed") || (`'
+catcher = { test = 'plugins/files-tools/src/large.test.ts', title = 'reads a file over 64 MiB, which pi-natives does not tag, with a tag that changes with the file, and refuses to edit it' }
+
+[[mutant]]
+id = 'files-tools: write shows a header with another tag'
+file = 'plugins/files-tools/src/write.ts'
+find = 'natives().hashlineFormatHeader(display, tag)'
+replace = 'natives().hashlineFormatHeader(display, "0000")'
+catcher = { test = 'plugins/files-tools/src/write.test.ts', title = 'creates a file and its missing directories with the exact content' }
+
+[[mutant]]
+id = 'files-tools: the session-tools handler drops the session and cwd'
+file = 'plugins/files-tools/src/index.ts'
+find = '''
+              ...value,
+              groups: value.groups.map((group) => ({'''
+replace = '              groups: value.groups.map((group) => ({'
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = "ends with what the readers read, in the order read asks them, and the model's read of a converted file stores its path without a tag" }
+
+[[mutant]]
+id = "files-tools: read's offset and limit show the model the safe-integer maximum"
+file = 'plugins/files-tools/src/api.ts'
+find = 'Schema.isInt({ toJsonSchema: () => ({ type: "integer" }) }),'
+replace = 'Schema.isInt(),'
+catcher = { test = 'plugins/files-tools/src/loop.test.ts', title = 'shows the model read, edit and write without cwd, session or a maximum line, and describes edit as one file per call that may delete that file, in its text and its grammar' }
+
+[[mutant]]
+id = 'files-tools: the image read shows is not named to pico/tools'
+file = 'plugins/files-tools/src/index.ts'
+find = ', imagesField: "images" }'
+replace = ' }'
+catcher = { test = 'plugins/files-tools/src/image.test.ts', title = 'shows the model the image beside a line with its format and size, and stores a reference to the file pico/images keeps' }
+
+[[mutant]]
+id = 'files-tools: a read follows 6 path answers'
+file = 'plugins/files-tools/src/source.ts'
+find = 'answered.length > answerLimit'
+replace = 'answered.length > answerLimit + 1'
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = 'follows 5 path answers and fails on the next one, naming the path the model gave and the readers that answered, and then reads another file' }
+
+[[mutant]]
+id = 'files-tools: a read follows only 4 path answers'
+file = 'plugins/files-tools/src/source.ts'
+find = 'answered.length > answerLimit'
+replace = 'answered.length >= answerLimit'
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = 'follows 5 path answers and fails on the next one, naming the path the model gave and the readers that answered, and then reads another file' }
+
+[[mutant]]
+id = 'files-tools: the limit on path answers is 6'
+file = 'plugins/files-tools/src/limits.ts'
+find = 'export const answerLimit = 5;'
+replace = 'export const answerLimit = 6;'
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = 'follows 5 path answers and fails on the next one, naming the path the model gave and the readers that answered, and then reads another file' }
+
+[[mutant]]
+id = 'files-tools: a reader is named once for each path it answered'
+file = 'plugins/files-tools/src/source.ts'
+find = '[...new Set(answered)]'
+replace = 'answered'
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = 'follows 5 path answers and fails on the next one, naming the path the model gave and the readers that answered, and then reads another file' }
+
+[[mutant]]
+id = 'files-tools: a later page asks the readers again'
+file = 'plugins/files-tools/src/source.ts'
+find = '(request.offset ?? 1) > 1 ?'
+replace = 'false ?'
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
+
+[[mutant]]
+id = 'files-tools: a read from the top continues in the last copy'
+file = 'plugins/files-tools/src/source.ts'
+find = '(request.offset ?? 1) > 1 ?'
+replace = 'true ?'
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
+
+[[mutant]]
+id = 'files-tools: a later page continues in a copy that is gone'
+file = 'plugins/files-tools/src/source.ts'
+find = '(yield* kindOf(copy.copy)) === "file"'
+replace = 'true'
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = 'is converted again for a later page when its copy is gone, when another session or a call without one asks, and when raw or the working directory differs' }
+
+[[mutant]]
+id = 'files-tools: the copies of a path are shared by its raw and converted reads'
+file = 'plugins/files-tools/src/source.ts'
+find = 'JSON.stringify([cwd, path, raw])'
+replace = 'JSON.stringify([cwd, path])'
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = 'is converted again for a later page when its copy is gone, when another session or a call without one asks, and when raw or the working directory differs' }
+
+[[mutant]]
+id = 'files-tools: the copies of a path are shared by every working directory'
+file = 'plugins/files-tools/src/source.ts'
+find = 'JSON.stringify([cwd, path, raw])'
+replace = 'JSON.stringify([path, raw])'
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = 'is converted again for a later page when its copy is gone, when another session or a call without one asks, and when raw or the working directory differs' }
+
+[[mutant]]
+id = 'files-tools: a read that asks the readers keeps the last copy'
+file = 'plugins/files-tools/src/source.ts'
+find = '''
+      asks.delete(key);
+      asks.set(key, mine);
+'''
+replace = '''
+      if (!asks.has(key)) asks.set(key, mine);
+'''
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = 'leaves no copy behind for a later page once the file is read as it is, and records nothing that lets write replace the copy' }
+
+[[mutant]]
+id = 'files-tools: a session keeps every copy'
+file = 'plugins/files-tools/src/source.ts'
+find = 'for (const oldest of copies.slice(0, -copyLimit)) asks.delete(oldest);'
+replace = ''
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = "continues in the copies of a session's last 100 conversions, and in none after the session is deleted" }
+
+[[mutant]]
+id = 'files-tools: a read that is still running counts as a copy'
+file = 'plugins/files-tools/src/source.ts'
+find = '.filter((each) => asks.get(each)?.copy !== undefined)'
+replace = ''
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = "continues in the copies of a session's last 100 conversions while another read is still running" }
+
+[[mutant]]
+id = 'files-tools: a session keeps 99 copies'
+file = 'plugins/files-tools/src/limits.ts'
+find = 'export const copyLimit = 100;'
+replace = 'export const copyLimit = 99;'
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = "continues in the copies of a session's last 100 conversions, and in none after the session is deleted" }
+
+[[mutant]]
+id = 'files-tools: a deleted session keeps its copies'
+file = 'plugins/files-tools/src/reads.ts'
+find = '''
+        sessions.delete(deleted.session);
+'''
+replace = ''
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = "continues in the copies of a session's last 100 conversions, and in none after the session is deleted" }
+
+[[mutant]]
+id = 'files-tools: a converted copy counts as read'
+file = 'plugins/files-tools/src/read.ts'
+find = '''
+if (source._tag === "Copy")
+      return {'''
+replace = '''
+if (source._tag === "Copy") store.recordSnapshot(file, text ?? "", [1, 2]);
+    if (source._tag === "Copy")
+      return {'''
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = 'leaves no copy behind for a later page once the file is read as it is, and records nothing that lets write replace the copy' }
+
+[[mutant]]
+id = 'files-tools: a converted file shows the name of its copy'
+file = 'plugins/files-tools/src/read.ts'
+find = '`[${input.path}]`'
+replace = '`[${file}]`'
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
+
+[[mutant]]
+id = 'files-tools: a cut conversion does not name its copy'
+file = 'plugins/files-tools/src/read.ts'
+find = 'const search = copy === undefined ? "" : `\n[to search all of it: ${copy}]`;'
+replace = 'const search = "";'
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
+
+[[mutant]]
+id = 'files-tools: a cut line of a conversion does not name its copy'
+file = 'plugins/files-tools/src/read.ts'
+find = 'continue with offset=${start + 1}` : ""}]${search}`;'
+replace = 'continue with offset=${start + 1}` : ""}]`;'
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = 'shows whole when it is short, and is searched in when one long line is cut' }
+
+[[mutant]]
+id = 'files-tools: raw asks the readers about an existing file'
+file = 'plugins/files-tools/src/source.ts'
+find = ' && !(raw && target.kind === "file")'
+replace = ''
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = 'reads what no reader takes as before, with a tag edit accepts, and skips the readers of an existing file when raw is true' }
+
+[[mutant]]
+id = 'files-tools: a reader does not learn of raw'
+file = 'plugins/files-tools/src/source.ts'
+find = '{ path: target.path, raw, ...'
+replace = '{ path: target.path, raw: false, ...'
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = 'asks every reader about the path another one answered, shows text and an image under the name the model gave, with and without a cwd, and asks no other reader for the file when raw is true' }
+
+[[mutant]]
+id = 'files-tools: a path a reader answered goes to no other reader'
+file = 'plugins/files-tools/src/source.ts'
+find = '''
+answer.path);
+  }'''
+replace = '''
+answer.path);
+    break;
+  }'''
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = 'asks every reader about the path another one answered, shows text and an image under the name the model gave, with and without a cwd, and asks no other reader for the file when raw is true' }
+
+[[mutant]]
+id = 'files-tools: an image under an address stores the file it was read from'
+file = 'plugins/files-tools/src/source.ts'
+find = 'path: named.path, text, images'
+replace = 'path: target.path, text, images'
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = 'asks every reader about the path another one answered, shows text and an image under the name the model gave, with and without a cwd, and asks no other reader for the file when raw is true' }
+
+[[mutant]]
+id = 'files-tools: a reader gets the path as the model gave it'
+file = 'plugins/files-tools/src/source.ts'
+find = 'local !== undefined && exists ? local : text'
+replace = 'text'
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
+
+[[mutant]]
+id = 'files-tools: a reader gets a missing path made absolute'
+file = 'plugins/files-tools/src/source.ts'
+find = 'local !== undefined && exists ? local : text'
+replace = 'local ?? text'
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = 'hands a reader the text it was given for a path that is missing or too long to be one, and fails as without readers when none takes it' }
+
+[[mutant]]
+id = 'files-tools: a reader gets a device'
+file = 'plugins/files-tools/src/source.ts'
+find = 'target.kind !== "special" && '
+replace = ''
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = 'hands a reader the text it was given for a path that is missing or too long to be one, and fails as without readers when none takes it' }
+
+[[mutant]]
+id = 'files-tools: a relative path a reader answered is looked up in the working directory'
+file = 'plugins/files-tools/src/source.ts'
+find = '{ home: place.home, cwd: undefined }'
+replace = 'place'
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = "fails with the reader's message, in which the name the model gave replaces the path, and says what a reader answered that is no answer or no file" }
+
+[[mutant]]
+id = "files-tools: a reader's failure names the path the reader got"
+file = 'plugins/files-tools/src/source.ts'
+find = 'outcome.message.replaceAll(input.path, () => given)'
+replace = 'outcome.message'
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = "fails with the reader's message, in which the name the model gave replaces the path, and says what a reader answered that is no answer or no file" }
+
+[[mutant]]
+id = 'files-tools: a dollar sign in a name is read as a replacement pattern'
+file = 'plugins/files-tools/src/source.ts'
+find = 'replaceAll(input.path, () => given)'
+replace = 'replaceAll(input.path, given)'
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = "fails with the reader's message, in which the name the model gave replaces the path, and says what a reader answered that is no answer or no file" }
+
+[[mutant]]
+id = "files-tools: a reader's failure reads the file as text"
+file = 'plugins/files-tools/src/source.ts'
+find = '''
+    if (outcome._tag === "Failure")
+'''
+replace = '''
+    if (outcome._tag === "Failure") return null;
+    if (outcome._tag === "Failure")
+'''
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = 'fails when a reader times out or its action does not exist' }
+
+[[mutant]]
+id = 'files-tools: a reader may answer text without images'
+file = 'plugins/files-tools/src/reader.ts'
+find = 'images: Schema.Array(ImageRef)'
+replace = 'images: Schema.optionalKey(Schema.Array(ImageRef))'
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = "fails with the reader's message, in which the name the model gave replaces the path, and says what a reader answered that is no answer or no file" }
+
+[[mutant]]
+id = 'files-tools: a copy that is missing is called the file the model gave'
+file = 'plugins/files-tools/src/source.ts'
+find = 'if (target.kind !== "file")'
+replace = 'if (false)'
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = "fails with the reader's message, in which the name the model gave replaces the path, and says what a reader answered that is no answer or no file" }
+
+[[mutant]]
+id = 'files-tools: a relative path without a cwd is taken for the path itself'
+file = 'plugins/files-tools/src/paths.ts'
+find = 'local === undefined ? Effect.fail(relativePathFailure(path))'
+replace = 'local === undefined ? Effect.succeed(path)'
+catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'fails on a relative path without a cwd or with a relative cwd, reads ~/ under the homedir the kernel hands pico/files-tools, not under HOME, with or without a cwd, and reads an absolute path wherever the cwd is' }
+
+[[mutant]]
+id = 'files-tools: read answers no text without a tag'
+file = 'plugins/files-tools/src/api.ts'
+find = '''
+        Schema.Struct({ path: Schema.String, text: Schema.String }),
+'''
+replace = ''
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
+
+[[mutant]]
+id = "files-tools: read's description leaves out the readers"
+file = 'plugins/files-tools/src/index.ts'
+find = 'Hooks.run(FilesToolsApi.hooks.readers, [], { plugins: value.plugins }),'
+replace = 'Effect.succeed([]),'
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = "ends with what the readers read, in the order read asks them, and the model's read of a converted file stores its path without a tag" }
+
+[[mutant]]
+id = "files-tools: read's description announces readers when there are none"
+file = 'plugins/files-tools/src/index.ts'
+find = 'readers.length > 0'
+replace = 'true'
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = "is the action's own when no reader is registered, and read then shows text with a tag edit accepts and names an image as one" }
+
+[[mutant]]
+id = 'files-tools: an image no reader takes is only called binary'
+file = 'plugins/files-tools/src/unreadable.ts'
+find = 'if (image !== undefined)'
+replace = 'if (false)'
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = "is the action's own when no reader is registered, and read then shows text with a tag edit accepts and names an image as one" }
+
+[[mutant]]
+id = 'files-tools: a copy that could not be read is continued in'
+file = 'plugins/files-tools/src/source.ts'
+find = 'const opened = yield* open(file);'
+replace = 'if (source._tag === "Copy") asks.set(key, { copy: source }); const opened = yield* open(file);'
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = 'is converted again for a later page after a copy that could not be read, and continues in the copy an offset past the end was read from' }
+
+[[mutant]]
+id = 'files-tools: a copy that can no longer be read is continued in'
+file = 'plugins/files-tools/src/source.ts'
+find = 'if (!kept && asks.get(key) === mine)'
+replace = 'if (!kept && mine.copy === undefined && asks.get(key) === mine)'
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = 'is converted again for a later page after a copy that could not be read, and continues in the copy an offset past the end was read from' }
+
+[[mutant]]
+id = 'files-tools: an older read that ends last takes over the later pages'
+file = 'plugins/files-tools/src/source.ts'
+find = 'mine.copy = source;'
+replace = 'mine.copy = source; asks.set(key, mine);'
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = 'continues a later page from the read that started last, not from an older one that ended after it' }
+
+[[mutant]]
+id = 'files-tools: a page that fails forgets the copy of a newer page'
+file = 'plugins/files-tools/src/source.ts'
+find = 'if (!kept && asks.get(key) === mine)'
+replace = 'if (!kept)'
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = 'continues a later page in the copy a newer page was read from, when an older page read at the same time fails after it' }
+
+[[mutant]]
+id = 'files-tools: pages read at the same time share one memory of the copy'
+file = 'plugins/files-tools/src/source.ts'
+find = '{ ...asks.get(key) }'
+replace = '(asks.get(key) ?? {})'
+catcher = { test = 'plugins/files-tools/src/copies.test.ts', title = 'continues a later page in the copy a newer page was read from, when an older page read at the same time fails after it' }
+
+[[mutant]]
+id = "files-tools: read's path takes only file paths"
+file = 'plugins/files-tools/src/api.ts'
+find = "; or anything \\`Also reads:\\` in this tool's description lists"
+replace = ''
+catcher = { test = 'plugins/fetch/src/model.test.ts', title = 'says that it reads URLs, also where it describes a path, and sends no request before the model reads one' }
+
+[[mutant]]
+id = "files-tools: read's path names URLs though no reader takes them"
+file = 'plugins/files-tools/src/api.ts'
+find = "; or anything \\`Also reads:\\` in this tool's description lists"
+replace = "; or an http(s) URL"
+catcher = { test = 'plugins/fetch/src/model.test.ts', title = 'names no URL with pico/fetch off, and fails on one as on a missing file, without a request' }
+
+# plugins: mutants of the plugins that are on for a session
+
+[[mutant]]
+id = "files-tools: read's description names the readers of plugins that are off"
+file = 'plugins/files-tools/src/index.ts'
+find = '{ plugins: value.plugins }'
+replace = '{ plugins: "all" }'
+catcher = { test = 'plugins/files-tools/src/plugins-on.test.ts', title = "are not in read's description, and neither the model's read nor a direct one asks them, while a read for another session or without one does" }
+
+[[mutant]]
+id = "files-tools: read asks the readers of plugins that are off"
+file = 'plugins/files-tools/src/source.ts'
+find = 'Hooks.run(FilesToolsApi.hooks.readers, [], { plugins })'
+replace = 'Hooks.run(FilesToolsApi.hooks.readers, [], { plugins: "all" })'
+catcher = { test = 'plugins/files-tools/src/plugins-on.test.ts', title = "are not in read's description, and neither the model's read nor a direct one asks them, while a read for another session or without one does" }
+
+[[mutant]]
+id = "files-tools: read asks no reader without a session"
+file = 'plugins/files-tools/src/source.ts'
+find = '? "all"'
+replace = '? []'
+catcher = { test = 'plugins/files-tools/src/plugins-on.test.ts', title = "are not in read's description, and neither the model's read nor a direct one asks them, while a read for another session or without one does" }
+
+[[mutant]]
+id = "files-tools: read asks every reader when the plugins hook fails"
+file = 'plugins/files-tools/src/source.ts'
+find = 'yield* Actions.call(LoopApi.actions["plugins-on"], { session })'
+replace = 'yield* Effect.orElseSucceed(Actions.call(LoopApi.actions["plugins-on"], { session }), () => "all" as const)'
+catcher = { test = 'plugins/files-tools/src/plugins-on.test.ts', title = "fail its read when the plugins hook fails, so no reader is asked, and are not looked up for a read without a session" }
+
+[[mutant]]
+id = "files-tools: a later page looks up the plugins that are on"
+file = 'plugins/files-tools/src/source.ts'
+find = 'const { copy } = mine;'
+replace = 'const { copy } = mine; if (session !== undefined) yield* Actions.call(LoopApi.actions["plugins-on"], { session });'
+catcher = { test = 'plugins/files-tools/src/plugins-on.test.ts', title = "are not looked up for a later page of a conversion" }
+
+[[mutant]]
+id = "files-tools: read's lookup of the plugins that are on takes from its readers' minute"
+file = 'plugins/files-tools/src/api.ts'
+find = 'timeout: Duration.sum(LoopApi.actions["plugins-on"].timeout, timeout),'
+replace = 'timeout,'
+catcher = { test = 'plugins/files-tools/src/plugins-on.test.ts', title = "take none of the minute read's readers have when their lookup is slow" }
+
+[[mutant]]
+id = 'files-tools: read cannot be run again after a restart'
+file = 'plugins/files-tools/src/index.ts'
+find = 'resume: FilesToolsApi.actions.read.name, '
+replace = ''
+catcher = { test = 'plugins/files-tools/src/resume.test.ts', title = 'let a resumed run read again, and never edit or write again' }
+
+[[mutant]]
+id = "files-tools: the readers' text replaces the description the handler received"
+file = 'plugins/files-tools/src/index.ts'
+find = 'each.description ?? FilesToolsApi.actions.read.description,'
+replace = 'FilesToolsApi.actions.read.description,'
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = "adds what the readers read to the description it received and leaves edit and write as they came" }
+
+[[mutant]]
+id = "files-tools: the readers' text is added to every tool"
+file = 'plugins/files-tools/src/index.ts'
+find = 'each.tool === "read" && readers.length > 0'
+replace = 'readers.length > 0'
+catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = "adds what the readers read to the description it received and leaves edit and write as they came" }

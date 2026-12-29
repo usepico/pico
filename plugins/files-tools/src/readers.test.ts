@@ -4,7 +4,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { FilesApi } from "@usepico/files/api";
+import { FilesToolsApi } from "@usepico/files-tools/api";
 import { drawn, plain } from "@usepico/images/testing";
 import { untilSleeping } from "@usepico/kernel/testing";
 import { ActionFailed } from "@usepico/kernel-api";
@@ -23,7 +23,7 @@ import {
   withFiles,
   writeBytes,
   writeText,
-} from "../test/files.ts";
+} from "../test/files-tools.ts";
 import {
   describing,
   missingReader,
@@ -307,7 +307,7 @@ describe("read's description", () => {
           ({ name }) => name === "read",
         )?.description;
         expect(description).toBe(
-          `${FilesApi.actions.read.description} Also reads: PDF files, as text; PNG, JPEG, GIF and WebP images, shown as images.`,
+          `${FilesToolsApi.actions.read.description} Also reads: PDF files, as text; PNG, JPEG, GIF and WebP images, shown as images.`,
         );
         const text = `[x.pdf]\n${rowsOf(1, 1, 1)[0]}`;
         expect(resultsIn(bodies[1])).toStrictEqual([{ call: "call_1", failed: false, text }]);
@@ -366,12 +366,12 @@ describe("read's description", () => {
         });
         expect(yield* readText(`${dir}/a.ts`)).toBe("ONE\ntwo\n");
         const shown = toolSchemasIn(bodies[0]).find(({ name }) => name === "read");
-        expect(shown?.description).toBe(FilesApi.actions.read.description);
+        expect(shown?.description).toBe(FilesToolsApi.actions.read.description);
         expect(resultsIn(bodies[1])).toStrictEqual([
           {
             call: "call_1",
             failed: true,
-            text: "read (pico/files/read) failed: pic.png cannot be read as text: it is a PNG image.",
+            text: "read (pico/files-tools/read) failed: pic.png cannot be read as text: it is a PNG image.",
           },
         ]);
       }).pipe(Effect.scoped),

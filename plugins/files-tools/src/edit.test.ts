@@ -15,7 +15,7 @@ import {
   withFiles,
   withMode,
   writeText,
-} from "../test/files.ts";
+} from "../test/files-tools.ts";
 
 describe("edit", () => {
   it.effect(
@@ -147,7 +147,7 @@ describe("edit", () => {
         const changed = (path: string, from: string) =>
           `${path} has changed on disk since the read that showed #${from}. Show it again with \`read\`, then edit with the tag that read shows.`;
         const other = (ours: string, theirs: string) =>
-          `pico/files checked ${ours}, but the edit engine read the header as ${theirs}, so nothing was written. Write the header as \`read\` shows it.`;
+          `pico/files-tools checked ${ours}, but the edit engine read the header as ${theirs}, so nothing was written. Write the header as \`read\` shows it.`;
         const sections = (paths: string) =>
           `This patch has 2 sections, for ${paths}; send one \`[PATH#TAG]\` section per edit.`;
         const device = "/dev/null is not a regular file: it is a device, a FIFO or a socket.";

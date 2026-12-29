@@ -1,4 +1,4 @@
-// Runs pico/fetch on a real kernel with the real pico/files, pico/images, pico/transcript,
+// Runs pico/fetch on a real kernel with the real pico/files-tools, pico/images, pico/transcript,
 // pico/models, pico/pi, pico/loop and pico/tools, whose model requests a double of Anthropic's
 // endpoint answers, and reads URLs of a server the test starts on this machine. HTML and JSON are
 // converted in real Bun processes.
@@ -9,8 +9,8 @@ import * as Formatter from "effect/Formatter";
 import { type Mounted, type Script, withKernel } from "@usepico/kernel/testing";
 import { type ActionFailed, Actions } from "@usepico/kernel-api";
 import { fetch } from "@usepico/fetch";
-import { files } from "@usepico/files";
-import { FilesApi } from "@usepico/files/api";
+import { filesTools } from "@usepico/files-tools";
+import { FilesToolsApi } from "@usepico/files-tools/api";
 import { images } from "@usepico/images";
 import { loop } from "@usepico/loop";
 import { LoopApi } from "@usepico/loop/api";
@@ -66,9 +66,9 @@ export const bytes = (...values: ReadonlyArray<number | string>) =>
     ),
   );
 
-type ReadInput = typeof FilesApi.actions.read.input.Type;
+type ReadInput = typeof FilesToolsApi.actions.read.input.Type;
 
-export const read = (input: ReadInput) => Actions.call(FilesApi.actions.read, input);
+export const read = (input: ReadInput) => Actions.call(FilesToolsApi.actions.read, input);
 
 export const textOf = (path: string, more: Omit<ReadInput, "path"> = {}) =>
   Effect.map(read({ path, session: S1, ...more }), ({ text }) => text);
@@ -184,7 +184,7 @@ export const withFetch = <A>(
         ...pi.mounts,
         ["loop", loop],
         ["tools", tools],
-        ["files", files],
+        ["files-tools", filesTools],
         ...(off ? [] : [["fetch", fetch] as const]),
         ...more,
       ],

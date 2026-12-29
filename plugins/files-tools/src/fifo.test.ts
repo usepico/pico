@@ -5,7 +5,7 @@ import * as FileSystem from "effect/FileSystem";
 import { ImagesApi } from "@usepico/images/api";
 import { drawn, plain } from "@usepico/images/testing";
 import { Actions } from "@usepico/kernel-api";
-import { failureOf, readAny, tempDir, withFiles } from "../test/files.ts";
+import { failureOf, readAny, tempDir, withFiles } from "../test/files-tools.ts";
 
 // The writer stays open until the scope closes, so opening the FIFO to read it returns at once.
 const pngPipe = (path: string) =>
@@ -18,7 +18,7 @@ const pngPipe = (path: string) =>
 
 describe("a FIFO", () => {
   it.effect(
-    "is refused by pico/files/read and is no image to pico/images/read-file, though a PNG waits in it",
+    "is refused by pico/files-tools/read and is no image to pico/images/read-file, though a PNG waits in it",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;

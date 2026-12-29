@@ -10,7 +10,7 @@ import {
   withFiles,
   writeBytes,
   writeText,
-} from "../test/files.ts";
+} from "../test/files-tools.ts";
 
 const lines = (count: number, line: (n: number) => string) =>
   Array.from({ length: count }, (_, at) => `${line(at + 1)}\n`).join("");
@@ -158,7 +158,7 @@ describe("read", () => {
 
 describe("paths", () => {
   it.effect(
-    "fails on a relative path without a cwd or with a relative cwd, reads ~/ under the homedir the kernel hands pico/files, not under HOME, with or without a cwd, and reads an absolute path wherever the cwd is",
+    "fails on a relative path without a cwd or with a relative cwd, reads ~/ under the homedir the kernel hands pico/files-tools, not under HOME, with or without a cwd, and reads an absolute path wherever the cwd is",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;

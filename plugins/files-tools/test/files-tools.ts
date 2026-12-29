@@ -1,14 +1,14 @@
-// Runs pico/files on a real kernel with the real pico/transcript, pico/models and pico/pi, whose
+// Runs pico/files-tools on a real kernel with the real pico/transcript, pico/models and pico/pi, whose
 // requests a fetch double of Anthropic's endpoint answers, pico/loop and pico/tools, with a home
-// directory the test gives, and a test plugin that calls the loop's and pico/files' actions.
+// directory the test gives, and a test plugin that calls the loop's and pico/files-tools' actions.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Formatter from "effect/Formatter";
 import { type Mounted, type Script, withKernel } from "@usepico/kernel/testing";
 import { type ActionFailed, Actions } from "@usepico/kernel-api";
-import { files } from "@usepico/files";
-import { FilesApi } from "@usepico/files/api";
+import { filesTools } from "@usepico/files-tools";
+import { FilesToolsApi } from "@usepico/files-tools/api";
 import { images } from "@usepico/images";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
@@ -28,26 +28,26 @@ export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
 const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 
-export const readAny = (input: typeof FilesApi.actions.read.input.Type) =>
-  Actions.call(FilesApi.actions.read, input);
+export const readAny = (input: typeof FilesToolsApi.actions.read.input.Type) =>
+  Actions.call(FilesToolsApi.actions.read, input);
 
 // Reads a text file; an image fails the test.
-export const read = (input: typeof FilesApi.actions.read.input.Type) =>
+export const read = (input: typeof FilesToolsApi.actions.read.input.Type) =>
   Effect.flatMap(readAny(input), (output) =>
     "tag" in output ? Effect.succeed(output) : Effect.die(new Error(`${input.path} is an image`)),
   );
 
 // Reads an image; a text file fails the test.
-export const readImage = (input: typeof FilesApi.actions.read.input.Type) =>
+export const readImage = (input: typeof FilesToolsApi.actions.read.input.Type) =>
   Effect.flatMap(readAny(input), (output) =>
     "images" in output ? Effect.succeed(output) : Effect.die(new Error(`${input.path} is text`)),
   );
 
-export const edit = (input: typeof FilesApi.actions.edit.input.Type) =>
-  Actions.call(FilesApi.actions.edit, input);
+export const edit = (input: typeof FilesToolsApi.actions.edit.input.Type) =>
+  Actions.call(FilesToolsApi.actions.edit, input);
 
-export const write = (input: typeof FilesApi.actions.write.input.Type) =>
-  Actions.call(FilesApi.actions.write, input);
+export const write = (input: typeof FilesToolsApi.actions.write.input.Type) =>
+  Actions.call(FilesToolsApi.actions.write, input);
 
 export const writeText = (path: string, text: string) =>
   Effect.gen(function* () {
@@ -128,7 +128,7 @@ export const withFiles = <A>(
         ...pi.mounts,
         ["loop", loop],
         ["tools", tools],
-        ["files", files],
+        ["files-tools", filesTools],
         ...more,
       ],
       script,

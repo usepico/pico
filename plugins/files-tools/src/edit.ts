@@ -62,7 +62,7 @@ const sameFiles = (place: Place, checked: Checked, request: EditWriteRequest) =>
     ] as const)
       if (ours !== theirs)
         return yield* ActionFailed.failed(
-          `pico/files checked ${named(ours)}, but the edit engine read the header as ${named(theirs)}, so nothing was written. Write the header as \`read\` shows it.`,
+          `pico/files-tools checked ${named(ours)}, but the edit engine read the header as ${named(theirs)}, so nothing was written. Write the header as \`read\` shows it.`,
         );
   });
 
@@ -139,7 +139,7 @@ const headerOf = (line: string) => {
 
 // The edit engine takes a row that starts with `[` as a file header, brackets in its path included,
 // and strips quotes around the path; editInspect drops a header with a `]` in its path and keeps
-// the quotes, so pico/files reads the headers itself.
+// the quotes, so pico/files-tools reads the headers itself.
 const headersOf = (input: string) =>
   input
     .replace(/^\uFEFF/u, "")

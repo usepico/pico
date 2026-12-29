@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Url from "effect/http/Url";
 import * as Result from "effect/Result";
-import { FilesApi } from "@usepico/files/api";
+import { FilesToolsApi } from "@usepico/files-tools/api";
 import { ActionFailed, Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { FetchApi } from "./api.ts";
@@ -43,7 +43,7 @@ export const fetch = Plugin.define(FetchApi, {
         { stage: "extend" },
       );
       yield* Hooks.on(
-        FilesApi.hooks.readers,
+        FilesToolsApi.hooks.readers,
         (readers) =>
           Effect.succeed([
             ...readers,

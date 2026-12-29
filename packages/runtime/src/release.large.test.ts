@@ -32,12 +32,12 @@ const called = (home: string, action: string, input: Schema.Json) =>
 const tagOf = (outcome: { readonly _tag: string }) =>
   "output" in outcome ? String(Object(outcome.output).tag) : "";
 
-// Reads a file through pico/files with no session, edits its second line with the tag that read
+// Reads a file through pico/files-tools with no session, edits its second line with the tag that read
 // showed, and sends the same edit again with the tag the file no longer has.
 const readsAndEdits = (home: string, path: string) =>
   Effect.gen(function* () {
     yield* writeFile(path, "first line\nsecond line\nthird line\n");
-    const read = yield* called(home, "pico/files/read", { path });
+    const read = yield* called(home, "pico/files-tools/read", { path });
     const tag = tagOf(read);
     expect(read).toStrictEqual({
       _tag: "Success",
@@ -45,7 +45,7 @@ const readsAndEdits = (home: string, path: string) =>
     });
     expect(tag).toMatch(/^[0-9A-F]{4}$/u);
     const patch = { input: `[${path}#${tag}]\nPUT 2.=2:\n+second line, edited\n` };
-    const edited = yield* called(home, "pico/files/edit", patch);
+    const edited = yield* called(home, "pico/files-tools/edit", patch);
     const next = tagOf(edited);
     expect(next).toMatch(/^[0-9A-F]{4}$/u);
     expect(next).not.toBe(tag);
@@ -58,7 +58,7 @@ const readsAndEdits = (home: string, path: string) =>
         text: `[${path}#${next}]\n1:first line\n2:second line, edited\n3:third line`,
       },
     });
-    expect(yield* called(home, "pico/files/edit", patch)).toStrictEqual({
+    expect(yield* called(home, "pico/files-tools/edit", patch)).toStrictEqual({
       _tag: "Failure",
       code: "failed",
       message: `${path} has changed on disk since the read that showed #${tag}. Show it again with \`read\`, then edit with the tag that read shows.`,
@@ -364,7 +364,7 @@ describe("a release", () => {
           ),
           (server) => Effect.promise(() => server.stop(true)),
         );
-        const read = yield* called(home, "pico/files/read", {
+        const read = yield* called(home, "pico/files-tools/read", {
           path: `http://127.0.0.1:${pages.port}/`,
           session: S1,
         });

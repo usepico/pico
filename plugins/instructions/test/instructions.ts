@@ -1,6 +1,6 @@
 // Runs pico/instructions on a real kernel with the real pico/transcript, pico/models and pico/pi,
 // whose requests a fetch double of Anthropic's endpoint answers, pico/loop, pico/tools and
-// pico/files, beside a plugin with a deferred tool, and a test plugin that calls the loop's
+// pico/files-tools, beside a plugin with a deferred tool, and a test plugin that calls the loop's
 // actions.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
@@ -8,7 +8,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import { type Script, withKernel } from "@usepico/kernel/testing";
 import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
-import { files } from "@usepico/files";
+import { filesTools } from "@usepico/files-tools";
 import { instructions } from "@usepico/instructions";
 import { images } from "@usepico/images";
 import { loop } from "@usepico/loop";
@@ -117,7 +117,7 @@ export const withInstructions = <A>(
         ...pi.mounts,
         ["loop", loop],
         ["tools", tools],
-        ["files", files],
+        ["files-tools", filesTools],
         ["notes", notes],
         ...(on === false ? [] : [["instructions", instructions] as const]),
       ],

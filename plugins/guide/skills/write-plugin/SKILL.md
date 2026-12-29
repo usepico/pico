@@ -160,6 +160,6 @@ You are done when no plugin you touched is listed as off and you saw the tool, s
 
 A restart that ends with "pico runs without user plugins because its start with them was refused" is a restricted start: one problem between plugins refused the normal start, so all of the user's plugins are off, not only the one at fault. The lines below that sentence name the problem.
 
-- `tool "x" is in both pico/files and me/notes`: two plugins register one name. Give the user's tool another `tool` name, as in step 2.
+- `tool "x" is in both pico/files-tools and me/notes`: two plugins register one name. Give the user's tool another `tool` name, as in step 2.
 - Fix the plugin the problem names, then run the command of step 3 again. Nothing else has to be reset.
 - To get the other plugins back before it is fixed, turn the plugin at fault off in `<home>/user/pico.toml`, with `enabled = false` under `[plugins."<name in its package.json>"]`, and restart.

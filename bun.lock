@@ -230,7 +230,7 @@
       },
       "devDependencies": {
         "@effect/platform-bun": "catalog:",
-        "@usepico/files": "workspace:*",
+        "@usepico/files-tools": "workspace:*",
         "@usepico/fold": "workspace:*",
         "@usepico/images": "workspace:*",
         "@usepico/instructions": "workspace:*",
@@ -328,7 +328,7 @@
       "dependencies": {
         "@effect/platform-bun": "catalog:",
         "@mozilla/readability": "catalog:",
-        "@usepico/files": "workspace:*",
+        "@usepico/files-tools": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/transcript": "workspace:*",
@@ -346,8 +346,8 @@
         "@usepico/tools": "workspace:*",
       },
     },
-    "plugins/files": {
-      "name": "@usepico/files",
+    "plugins/files-tools": {
+      "name": "@usepico/files-tools",
       "dependencies": {
         "@effect/platform-bun": "catalog:",
         "@oh-my-pi/pi-natives": "catalog:",
@@ -423,7 +423,7 @@
       "name": "@usepico/images",
       "dependencies": {
         "@effect/platform-bun": "catalog:",
-        "@usepico/files": "workspace:*",
+        "@usepico/files-tools": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/transcript": "workspace:*",
@@ -460,7 +460,7 @@
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@usepico/files": "workspace:*",
+        "@usepico/files-tools": "workspace:*",
         "@usepico/images": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
@@ -605,7 +605,7 @@
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@usepico/files": "workspace:*",
+        "@usepico/files-tools": "workspace:*",
         "@usepico/fold": "workspace:*",
         "@usepico/images": "workspace:*",
         "@usepico/jobs": "workspace:*",
@@ -1975,7 +1975,7 @@
 
     "@usepico/fetch": ["@usepico/fetch@workspace:plugins/fetch"],
 
-    "@usepico/files": ["@usepico/files@workspace:plugins/files"],
+    "@usepico/files-tools": ["@usepico/files-tools@workspace:plugins/files-tools"],
 
     "@usepico/fold": ["@usepico/fold@workspace:plugins/fold"],
 

@@ -12,7 +12,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { base } from "@usepico/base";
-import { files } from "@usepico/files";
+import { filesTools } from "@usepico/files-tools";
 import { fold } from "@usepico/fold";
 import { instructions } from "@usepico/instructions";
 import { jobs } from "@usepico/jobs";
@@ -227,7 +227,7 @@ export const requestsOf = <A>(
       { definition: instructions, name: "instructions" },
       { definition: fold, name: "fold" },
       { definition: rewind, name: "rewind" },
-      { definition: files, name: "files" },
+      { definition: filesTools, name: "files-tools" },
       { definition: jobs, name: "jobs" },
       { definition: profiles, name: "profiles" },
       { definition: scratch, name: "scratch" },

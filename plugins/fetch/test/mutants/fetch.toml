@@ -227,7 +227,7 @@ id = 'fetch: another scheme is taken for a URL'
 file = 'plugins/fetch/src/index.ts'
 find = 'if (!/^https?:\/\//iu.test(path)) return null;'
 replace = 'if (!/^[a-z]+:\/\//iu.test(path)) return null;'
-catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'leaves every other path, a local .html file among them, to pico/files' }
+catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'leaves every other path, a local .html file among them, to pico/files-tools' }
 
 [[mutant]]
 id = 'fetch: a session outside the ids of sessions names a folder'

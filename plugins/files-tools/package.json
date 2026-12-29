@@ -1,5 +1,5 @@
 {
-  "name": "@usepico/files",
+  "name": "@usepico/files-tools",
   "private": true,
   "description": "Lets the model read, edit and write files.",
   "type": "module",

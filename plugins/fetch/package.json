@@ -10,7 +10,7 @@
   "dependencies": {
     "@effect/platform-bun": "catalog:",
     "@mozilla/readability": "catalog:",
-    "@usepico/files": "workspace:*",
+    "@usepico/files-tools": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
     "@usepico/transcript": "workspace:*",

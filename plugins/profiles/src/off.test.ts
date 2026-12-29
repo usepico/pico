@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { files } from "@usepico/files";
-import { FilesApi, ReaderAnswer, ReaderInput } from "@usepico/files/api";
+import { filesTools } from "@usepico/files-tools";
+import { FilesToolsApi, ReaderAnswer, ReaderInput } from "@usepico/files-tools/api";
 import { fold } from "@usepico/fold";
 import { FoldApi } from "@usepico/fold/api";
 import { ImagesApi } from "@usepico/images/api";
@@ -84,15 +84,15 @@ const WebApi = Plugin.api("acme/web", {
   },
 });
 
-// acme/web reads http URLs for pico/files, each as the text file page, and keeps the paths it reads.
+// acme/web reads http URLs for pico/files-tools, each as the text file page, and keeps the paths it reads.
 const webPlugin = (page: string) => {
   const fetched: Array<string> = [];
   const definition = Plugin.define(WebApi, {
-    requires: [FilesApi],
+    requires: [FilesToolsApi],
     setup: () =>
       Effect.as(
         Hooks.on(
-          FilesApi.hooks.readers,
+          FilesToolsApi.hooks.readers,
           (readers) =>
             Effect.succeed([...readers, { reads: "http URLs", read: WebApi.actions.read.name }]),
           { stage: "extend" },
@@ -130,7 +130,7 @@ describe("a plugin in off of a session's profile", () => {
           yield* tempDir,
           [both, [said("不行")], both, [said("好")]],
           [{ name: "reader", off: [WebApi.name, ImagesApi.name] }],
-          [files, web.definition],
+          [filesTools, web.definition],
           Effect.gen(function* () {
             yield* assign(S1, "reader");
             yield* turn(S1, 1);
@@ -142,8 +142,8 @@ describe("a plugin in off of a session's profile", () => {
         const readIn = (body: unknown) =>
           toolSchemasIn(body).find(({ name }) => name === "read")?.description;
         expect([readIn(bodies[0]), readIn(bodies[2])]).toStrictEqual([
-          FilesApi.actions.read.description,
-          `${FilesApi.actions.read.description} Also reads: http URLs; PNG, JPEG, GIF and WebP images, shown as images.`,
+          FilesToolsApi.actions.read.description,
+          `${FilesToolsApi.actions.read.description} Also reads: http URLs; PNG, JPEG, GIF and WebP images, shown as images.`,
         ]);
         expect(fetchedOff).toStrictEqual([]);
         expect(resultsIn(bodies[1])).toStrictEqual([

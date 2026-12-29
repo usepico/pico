@@ -3,7 +3,7 @@ import * as Semaphore from "effect/Semaphore";
 import { Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
-import { FilesApi } from "./api.ts";
+import { FilesToolsApi } from "./api.ts";
 import { edit } from "./edit.ts";
 import { placeOf } from "./paths.ts";
 import { read } from "./read.ts";
@@ -13,7 +13,7 @@ import { write } from "./write.ts";
 const tool = (name: "read" | "edit" | "write") =>
   ({
     tool: name,
-    action: FilesApi.actions[name].name,
+    action: FilesToolsApi.actions[name].name,
     mode: "eager",
     context: ["cwd", "session"],
     outputField: "text",
@@ -23,13 +23,13 @@ const filesGroup: ToolGroup = {
   group: "files",
   description: "Read, edit and write files.",
   tools: [
-    { ...tool("read"), resume: FilesApi.actions.read.name, imagesField: "images" },
+    { ...tool("read"), resume: FilesToolsApi.actions.read.name, imagesField: "images" },
     tool("edit"),
     tool("write"),
   ],
 };
 
-export const files = Plugin.define(FilesApi, {
+export const filesTools = Plugin.define(FilesToolsApi, {
   requires: [KernelApi, LoopApi, ToolsApi],
   setup: () =>
     Effect.gen(function* () {
@@ -49,7 +49,7 @@ export const files = Plugin.define(FilesApi, {
         ToolsApi.hooks["session-tools"],
         (value) =>
           Effect.map(
-            Hooks.run(FilesApi.hooks.readers, [], { plugins: value.plugins }),
+            Hooks.run(FilesToolsApi.hooks.readers, [], { plugins: value.plugins }),
             (readers) => ({
               ...value,
               groups: value.groups.map((group) => ({
@@ -59,7 +59,7 @@ export const files = Plugin.define(FilesApi, {
                     ? {
                         ...each,
                         description: [
-                          each.description ?? FilesApi.actions.read.description,
+                          each.description ?? FilesToolsApi.actions.read.description,
                           `Also reads: ${readers.map(({ reads }) => reads).join("; ")}.`,
                         ].join(" "),
                       }
@@ -96,4 +96,4 @@ export const files = Plugin.define(FilesApi, {
     }),
 });
 
-export default files;
+export default filesTools;

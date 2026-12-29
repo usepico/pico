@@ -17,7 +17,7 @@ import {
   withFiles,
   write,
   writeText,
-} from "../test/files.ts";
+} from "../test/files-tools.ts";
 import {
   nextOffset,
   pdf,

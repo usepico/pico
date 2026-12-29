@@ -177,7 +177,7 @@ describe("the instructions pico/instructions adds to each request", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("starts a cwd of `~/…` at the home pico/files starts it at", () =>
+  it.effect("starts a cwd of `~/…` at the home pico/files-tools starts it at", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;
       const home = `${dir}/home`;

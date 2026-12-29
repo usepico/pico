@@ -2,7 +2,14 @@ import { describe, expect, it } from "@effect/vitest";
 import { hashlineFileHash } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
 import { called, resultsIn, said, toolSchemasIn } from "@usepico/pi/testing";
-import { askAndWait, exists, tempDir, toolResults, withFiles, writeText } from "../test/files.ts";
+import {
+  askAndWait,
+  exists,
+  tempDir,
+  toolResults,
+  withFiles,
+  writeText,
+} from "../test/files-tools.ts";
 
 const numbered = /^\[src\/a\.ts#([0-9A-F]{4})\]\n1:one\n2:two$/u;
 
@@ -33,14 +40,14 @@ describe("the files tools through the loop", () => {
             call: "call_1",
             failed: false,
             text: shown?.text,
-            action: "pico/files/read",
+            action: "pico/files-tools/read",
             output: { path: `${cwd}/src/a.ts`, tag },
           },
           {
             call: "call_2",
             failed: false,
             text: "Deleted src/a.ts.",
-            action: "pico/files/edit",
+            action: "pico/files-tools/edit",
             output: { path: `${cwd}/src/a.ts`, diff: "-1|one\n-2|two" },
           },
         ]);

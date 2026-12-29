@@ -120,13 +120,6 @@ replace = 'export const listLimit = 4999;'
 catcher = { test = 'plugins/files-ui/src/list.large.test.ts', harness = 'vitest-large', title = "lists 5000 of 5001 files with truncated true" }
 
 [[mutant]]
-id = 'files-ui: an icon is read out'
-file = 'plugins/files-ui/src/icons.ts'
-find = '"aria-hidden": "true"'
-replace = '"aria-hidden": "false"'
-catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "writes the size of a file in bytes, kilobytes and megabytes, and draws each icon for the eye only" }
-
-[[mutant]]
 id = 'files-ui: a tab is named by its whole path'
 file = 'plugins/files-ui/src/ui.ts'
 find = 'Stream.succeed(basename(path))'
@@ -926,3 +919,10 @@ file = 'plugins/files-ui/src/api.ts'
 find = 'lines: options?.lines ?? false,'
 replace = 'lines: false,'
 catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "keep the order among the viewers on each side of the line, and show a viewer that marks lines at order 0 ahead of the source" }
+
+[[mutant]]
+id = 'files-ui: an ascending sort has the arrow of a descending one'
+file = 'plugins/files-ui/src/ui/directory.ts'
+find = 'icon(h, model.up ? "chevron-up" : "chevron-down", styles.icon)'
+replace = 'icon(h, "chevron-down", styles.icon)'
+catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "writes the size of a file in bytes, kilobytes and megabytes, and draws each icon for the eye only" }

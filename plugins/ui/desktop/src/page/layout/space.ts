@@ -182,6 +182,7 @@ export const makeSpace = ({
       defaultTabComponent: "tab",
       createTabComponent: ({ id: tab }) => {
         const shown = new DefaultTab();
+        shown.element.querySelector(".dv-default-tab-action")?.replaceChildren(icon("x"));
         shown.element.dataset["tabId"] = tab;
         shown.element.toggleAttribute("data-unsaved", marked(tab));
         return shown;

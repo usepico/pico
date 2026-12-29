@@ -106,6 +106,28 @@ describe("the theme hook", () => {
   );
 
   it.effect(
+    "puts back a default token that a handler leaves out, so that the next handler sees it and replacing it is not adding it",
+    () =>
+      Effect.gen(function* () {
+        let seen: Tokens[string] | undefined;
+        const { tokens, warnings } = yield* themed([
+          placed("acme/a-ui", () => ({ radius: { light: "1rem", dark: "1rem" } })),
+          placed("acme/b-ui", (given) => {
+            seen = given.card;
+            return { ...given, card: { light: "#fff", dark: "#000" } };
+          }),
+        ]);
+        expect(seen).toStrictEqual(Theme.defaults.card);
+        expect(tokens).toStrictEqual({
+          ...Theme.defaults,
+          radius: { light: "1rem", dark: "1rem" },
+          card: { light: "#fff", dark: "#000" },
+        });
+        expect(warnings).toStrictEqual([]);
+      }),
+  );
+
+  it.effect(
     "checks a handler that adds a token in place in the tokens it was given against the tokens before it ran, and a later run starts from the defaults again",
     () =>
       Effect.gen(function* () {

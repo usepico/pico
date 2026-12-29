@@ -1,5 +1,5 @@
 import { undo } from "./bar-view.ts";
-import { icon } from "./icons.ts";
+import { icon } from "@usepico/ui/client";
 import { type H, PluginsMessage, type PluginsModel } from "./state.ts";
 import {
   isChosenOn,
@@ -111,7 +111,7 @@ export const pluginsPane = (
             ),
         ),
         locked
-          ? h.span.class(styles.lock).children(icon(h, "lock"), lockedText(one))
+          ? h.span.class(styles.lock).children(icon(h, "lock", styles.icon), lockedText(one))
           : h.input
               .class(styles.switch, (idle || crashed !== null) && styles.idle)
               .attrs({

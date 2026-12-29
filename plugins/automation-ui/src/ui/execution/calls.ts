@@ -2,7 +2,7 @@ import styles from "../automation.module.css";
 import { mark, type Mark, words } from "../marks.ts";
 import { placeOf } from "../open.ts";
 import { startedOfRef, titleOf } from "../runs.ts";
-import { icon } from "../icons.ts";
+import { icon } from "@usepico/ui/client";
 import { length, when } from "../time.ts";
 import {
   type Around,
@@ -35,13 +35,16 @@ export const header = (
                 .class(styles.button, model.sure && styles.sure)
                 .attrs({ type: "button", "aria-disabled": around.connected ? "false" : "true" })
                 .on("click", Message.PressedStop())
-                .children(icon(h, "square"), model.sure ? "Press again to stop" : "Stop")
+                .children(
+                  icon(h, "square", styles.icon),
+                  model.sure ? "Press again to stop" : "Stop",
+                )
             : around.registered &&
                 h.button
                   .class(styles.button)
                   .attrs({ type: "button", "aria-disabled": around.connected ? "false" : "true" })
                   .on("click", Message.PressedAgain())
-                  .children(icon(h, "rotate-ccw"), "Start again"),
+                  .children(icon(h, "rotate-ccw", styles.icon), "Start again"),
         ),
       ),
     h.p

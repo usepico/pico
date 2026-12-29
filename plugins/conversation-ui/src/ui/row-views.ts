@@ -12,7 +12,7 @@ import { Markdown } from "@usepico/markdown-ui/api";
 import { Row, RowView, rowTypes } from "../api.ts";
 import { workedLabel } from "../duration.ts";
 import { textOf } from "../rows.ts";
-import { type IconName, icon } from "./icons.ts";
+import { icon, type IconName } from "@usepico/ui/client";
 import { modelSwitchView } from "./model-switch.ts";
 import { Notice } from "./notice/notice-row.ts";
 import { rowsOf, textLine } from "./row-list.ts";
@@ -102,7 +102,7 @@ const Thinking = Html.component({
         .attr("aria-expanded", model.open ? "true" : "false")
         .on("click", ToggleMessage.Toggled())
         .children(
-          h.span.class(styles.kind).children(icon(h, "sparkle")),
+          h.span.class(styles.kind).children(icon(h, "sparkle", styles.icon)),
           h.b.children("Thinking"),
           h.span.class(styles.argument),
           icon(h, "chevron-right", styles.icon, styles.chevron),
@@ -159,7 +159,9 @@ const ToolCallView = Html.component({
         .attr("aria-expanded", model.open ? "true" : "false")
         .on("click", ToggleMessage.Toggled())
         .children(
-          h.span.class(styles.kind).children(icon(h, toolIcons.get(data.name) ?? "wrench")),
+          h.span
+            .class(styles.kind)
+            .children(icon(h, toolIcons.get(data.name) ?? "wrench", styles.icon)),
           h.b.children(data.name),
           h.span.class(styles.argument).attr("id", argumentId).children(argumentOf(data.input)),
           icon(h, "chevron-right", styles.icon, styles.chevron),
@@ -284,7 +286,7 @@ const RunEndView = Html.component({
       .class(styles.runEnd, tone)
       .attr("role", "status")
       .children(
-        mark !== undefined && icon(h, mark),
+        mark !== undefined && icon(h, mark, styles.icon),
         h.span.children(
           data === undefined
             ? textOf(h.props.row)

@@ -114,7 +114,9 @@ describe("the footer under an assistant text", () => {
           ["copy", "time"],
           ["copy", "time"],
         ]);
-        expect(footers[0]?.querySelectorAll('button[aria-label="Copy"] svg path')).toHaveLength(2);
+        expect(
+          footers[0]?.querySelector('button[aria-label="Copy"] svg > use')?.getAttribute("href"),
+        ).toBe("#pico-icon-copy");
         expect(
           footers.map((footer) => footer.querySelector("time")?.getAttribute("datetime")),
         ).toStrictEqual([

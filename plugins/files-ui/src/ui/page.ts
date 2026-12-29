@@ -9,7 +9,7 @@ import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import { Layout } from "@usepico/ui/client";
 import { FilePage, FileView, type Line, type Viewer } from "../api.ts";
-import { icon, type IconName } from "../icons.ts";
+import { icon, type IconName } from "@usepico/ui/client";
 import { crumbsOf, basename, byOrder, fitCrumbs, labelsOf } from "./names.ts";
 import { Offline } from "./queries.ts";
 import { Nearest, Opened, pageQueries, Seen } from "./page-queries.ts";
@@ -122,7 +122,7 @@ export const PageView = Html.component({
       ) =>
         h.div
           .class(styles.none)
-          .children(icon(h, name), h.b.children(title), h.p.children(text), action);
+          .children(icon(h, name, styles.icon), h.b.children(title), h.p.children(text), action);
       const pane = () => {
         if (seen?._tag === "Offline")
           return h.p
@@ -143,7 +143,7 @@ export const PageView = Html.component({
             Option.flatMap(AsyncResult.value(h.queries.nearest), Option.fromNullishOr),
           );
           return none(
-            "gone",
+            "search-x",
             "No file here",
             `${path} does not exist. It may have been moved or not written yet.`,
             nearest === null
@@ -162,7 +162,7 @@ export const PageView = Html.component({
         }
         if (seen.state._tag === "Unreadable")
           return none(
-            "gone",
+            "search-x",
             "Cannot open this path",
             `${path} cannot be read: ${seen.state.reason}.`,
           );
@@ -177,7 +177,7 @@ export const PageView = Html.component({
           props: { file: found, ...(line === undefined ? {} : { line }) },
           fallback: () =>
             none(
-              "gone",
+              "search-x",
               "This view is not available",
               `No plugin that is on draws ${labels[viewers.indexOf(current)]}.`,
             ),

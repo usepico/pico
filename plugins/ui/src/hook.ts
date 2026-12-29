@@ -12,6 +12,9 @@ export interface Spec<A> {
   readonly description: string;
   readonly value: Schema.Codec<A, unknown>;
   readonly onFailure: "skip";
+  // The entries of a record hook that a handler's value may leave out: they are put back before the
+  // check and before the next handler.
+  readonly defaults?: A;
   // Why a handler's result breaks a rule of the hook that its value schema cannot state, worded to
   // follow "it", or undefined when it keeps the rules.
   readonly check?: (ran: Ran<A>) => string | undefined;
@@ -64,4 +67,20 @@ export const bind = <A>(plugin: string, key: string, spec: Spec<A>): Hook<A> => 
           }),
     ),
   };
+};
+
+// The first name a handler added to a record hook's value, with the prefix its plugin may use, or
+// undefined when it added none outside that prefix.
+export const addedOutsideOwnPrefix = ({
+  plugin,
+  input,
+  output,
+}: Ran<Record<string, unknown>>):
+  | { readonly name: string; readonly prefix: string }
+  | undefined => {
+  const prefix = `${plugin.replaceAll("/", "-")}-`;
+  const name = Object.keys(output).find(
+    (each) => !Object.hasOwn(input, each) && !each.startsWith(prefix),
+  );
+  return name === undefined ? undefined : { name, prefix };
 };

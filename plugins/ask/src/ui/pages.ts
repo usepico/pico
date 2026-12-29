@@ -1,4 +1,5 @@
 import type * as Html from "effect/ui/html/Html";
+import { icon, type IconName } from "@usepico/ui/client";
 import type { Answer, Option, Question as AskQuestion } from "../api.ts";
 import { goLabel, hasAnswer, summary, unanswered } from "./answers.ts";
 import styles from "./card.module.css";
@@ -7,20 +8,14 @@ import { Message } from "./state.ts";
 
 type H = Html.H<typeof Message.Type>;
 
-const icon = (h: H, d: string) =>
-  h.svg
-    .class(styles.icon)
-    .attrs({ viewBox: "0 0 24 24", "aria-hidden": "true" })
-    .children(h.path.attr("d", d));
-
 const iconButton = (
   h: H,
   {
     label,
-    d,
+    name,
     disabled,
     message,
-  }: { label: string; d: string; disabled: boolean; message: typeof Message.Type },
+  }: { label: string; name: IconName; disabled: boolean; message: typeof Message.Type },
 ) =>
   (disabled
     ? h.button.class(styles.iconButton)
@@ -31,7 +26,7 @@ const iconButton = (
       "aria-label": label,
       "aria-disabled": disabled ? "true" : undefined,
     })
-    .children(icon(h, d));
+    .children(icon(h, name, styles.icon));
 
 export interface Place {
   readonly questions: ReadonlyArray<AskQuestion>;
@@ -50,7 +45,7 @@ export const nav = (h: H, place: Place) => {
     many
       ? iconButton(h, {
           label: "Previous question",
-          d: "M15 5l-7 7 7 7",
+          name: "chevron-left",
           disabled: page === 0 || sending,
           message: Message.Went({ page: page - 1 }),
         })
@@ -58,7 +53,7 @@ export const nav = (h: H, place: Place) => {
     many
       ? iconButton(h, {
           label: "Next question",
-          d: "M9 5l7 7-7 7",
+          name: "chevron-right",
           disabled: review || sending,
           message: Message.Went({ page: page + 1 }),
         })
@@ -68,7 +63,7 @@ export const nav = (h: H, place: Place) => {
       .children(many ? (review ? "Review" : `${page + 1} of ${questions.length}`) : ""),
     iconButton(h, {
       label: "Close the questions",
-      d: "M6 6l12 12M18 6L6 18",
+      name: "x",
       disabled: false,
       message: Message.Closed(),
     }),

@@ -6,8 +6,8 @@ import * as Command from "effect/ui/Command";
 import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
+import { icon } from "@usepico/ui/client";
 import { FooterView, footerTypes } from "../../api.ts";
-import { icon } from "../icons.ts";
 import styles from "./footer.module.css";
 
 // The browser's own, which the types this package is checked with leave out.

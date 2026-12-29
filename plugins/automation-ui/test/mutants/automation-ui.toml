@@ -327,13 +327,6 @@ replace = ''''''
 catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = "gives the payload of Start again to the page it opened, and to no other page of the automation" }
 
 [[mutant]]
-id = 'automation-ui: an icon is read out by assistive technology'
-file = 'plugins/automation-ui/src/ui/icons.ts'
-find = '''"aria-hidden": "true"'''
-replace = '''"aria-hidden": "false"'''
-catcher = { test = 'plugins/automation-ui/src/automation-page.test.ts', title = "hides its icons from assistive technology, since the text beside each says what it is" }
-
-[[mutant]]
 id = 'automation-ui: a waiting execution is told as running'
 file = 'plugins/automation-ui/src/ui/marks.ts'
 find = '''waiting: "Waiting in line"'''
@@ -861,3 +854,21 @@ file = 'plugins/automation-ui/src/ui/palette.ts'
 find = 'away || failed !== null'
 replace = 'failed !== null'
 catcher = { test = 'plugins/automation-ui/src/palette.test.ts', title = "says in the words of its page that pico is not connected, while it has no overviews" }
+
+[[mutant]]
+id = 'automation-ui: the schedule that cannot be read has the icon of a trigger'
+file = 'plugins/automation-ui/src/ui/automation/automation.ts'
+find = '''
+          icon(h, "clock", styles.icon),
+          "The schedule could not be read, or is not known yet",'''
+replace = '''
+          icon(h, "zap", styles.icon),
+          "The schedule could not be read, or is not known yet",'''
+catcher = { test = 'plugins/automation-ui/src/crons-page.test.ts', title = "says the schedule could not be read or is not known yet, and keeps the switch, when pico does not know the crons" }
+
+[[mutant]]
+id = 'automation-ui: Start again has the icon of Start'
+file = 'plugins/automation-ui/src/ui/execution/calls.ts'
+find = 'icon(h, "rotate-ccw", styles.icon), "Start again"'
+replace = 'icon(h, "play", styles.icon), "Start again"'
+catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "offers Start again for a registered automation, not for one that is gone, and names why a failed execution failed" }

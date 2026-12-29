@@ -4,7 +4,7 @@ import * as Html from "effect/ui/html/Html";
 import * as Mount from "effect/ui/Mount";
 import type { ModelRef } from "@usepico/models/api";
 import { effortLabel, type ListedModel, sameModel } from "../ready-models.ts";
-import { icon } from "./icons.ts";
+import { icon } from "@usepico/ui/client";
 import {
   byProvider,
   isNone,
@@ -120,7 +120,7 @@ export const popup = <Msg>(
     )
     .children(
       h.div.class(styles.find).children(
-        icon(h, "search"),
+        icon(h, "search", styles.icon),
         h.input
           .ref(Search)
           .class(styles.search)

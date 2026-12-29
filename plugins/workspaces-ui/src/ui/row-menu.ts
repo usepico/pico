@@ -3,7 +3,7 @@ import type * as Html from "effect/ui/html/Html";
 import type * as ContextMenu from "effect/ui/kit/ContextMenu";
 import { SessionId } from "@usepico/transcript/api";
 import { WorkspaceId } from "@usepico/workspaces/api";
-import { icon, type IconName } from "./icons.ts";
+import { icon, type IconName } from "@usepico/ui/client";
 import styles from "./tree.module.css";
 
 export const Target = Schema.Union([
@@ -69,7 +69,7 @@ export const menuOf = <Msg>(
               parts
                 .item({ element: h.div.key(entry.value).class(styles.item), value: entry.value })
                 .children(
-                  icon(h, entry.icon),
+                  icon(h, entry.icon, styles.icon),
                   h.span.class(styles.itemLabel).children(entry.label),
                 ),
             ),

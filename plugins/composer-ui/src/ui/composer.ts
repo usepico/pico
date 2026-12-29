@@ -14,7 +14,7 @@ import { accept, PastedFiles } from "./attaching.ts";
 import styles from "./composer.module.css";
 import { Asking, AnswerShown, answered, nextAsk, notAsking, waitingIn } from "./asking.ts";
 import { asksForWorkspace, needsModel } from "./draft.ts";
-import { icon } from "./icons.ts";
+import { icon } from "@usepico/ui/client";
 import { thumbnail } from "./device.ts";
 import { Change, ChangeDraft, changes, SessionDraft, RunStop, SessionRefusals } from "./drafts.ts";
 import { unsentMessages } from "./unsent.ts";
@@ -205,7 +205,7 @@ export const ComposerView = Html.component({
                               .attr("type", "button")
                               .attr("aria-label", `Remove ${image.name}`)
                               .on("click", ComposerMessage.Removed({ id: image.id }))
-                              .children(icon(h, "x")),
+                              .children(icon(h, "x", styles.icon)),
                           ),
                       ),
                     ),
@@ -237,7 +237,7 @@ export const ComposerView = Html.component({
                     .class(styles.attach)
                     .attr("title", "Attach images")
                     .children(
-                      icon(h, "plus"),
+                      icon(h, "plus", styles.icon),
                       h.input
                         .class(styles.hidden)
                         .attrs({
@@ -286,7 +286,7 @@ export const ComposerView = Html.component({
                       }).pipe(Mount.map((clicked) => ComposerMessage.StopClicked(clicked))),
                     )
                     .children(
-                      icon(h, button === "Send" ? "arrow-up" : "stop"),
+                      icon(h, button === "Send" ? "arrow-up" : "stop", styles.icon),
                       h.span.class(styles.hidden).children(button),
                     ),
                 ),

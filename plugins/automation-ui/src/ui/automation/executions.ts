@@ -13,7 +13,7 @@ import {
   rowsOf,
   took,
 } from "../runs.ts";
-import { icon } from "../icons.ts";
+import { icon } from "@usepico/ui/client";
 import type { Shown } from "../shown.ts";
 import { length, when } from "../time.ts";
 import { BarRef, clicked, type H, Message, why } from "./message.ts";
@@ -191,7 +191,7 @@ const rowView = (
       .attrs({ type: "button", "aria-expanded": open ? "true" : "false" })
       .on("click", Message.ToggledFold({ executions: ids }))
       .children(
-        h.span.class(styles.mark, styles.chevron).children(icon(h, "chevron-right")),
+        h.span.class(styles.mark, styles.chevron).children(icon(h, "chevron-right", styles.icon)),
         h.span
           .class(styles.both)
           .children(

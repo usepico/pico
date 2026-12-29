@@ -1305,8 +1305,8 @@ catcher = { test = 'plugins/ui/desktop/src/tab-marks.large.test.ts', harness = '
 [[mutant]]
 id = "desktop window: the cross of a marked tab fades out when the pointer leaves it, under the dot"
 file = 'plugins/ui/desktop/src/shell.ts'
-find = '.dv-default-tab[data-unsaved] .dv-default-tab-action .dv-svg { transition: none; }'
-replace = '.dv-default-tab[data-unsaved] .dv-default-tab-action .dv-svg { }'
+find = '.dv-default-tab[data-unsaved] .dv-default-tab-action .pico-icon { transition: none; }'
+replace = '.dv-default-tab[data-unsaved] .dv-default-tab-action .pico-icon { }'
 catcher = { test = 'plugins/ui/desktop/src/tab-marks.large.test.ts', harness = 'vitest-large', title = "is a dot in the place of the close button that leaves the name and the width of the tab where they are, gives way to the close button under the pointer, and is whole on a tab too narrow for its name" }
 
 [[mutant]]
@@ -2214,17 +2214,17 @@ replace = '.pico-empty[data-pending] { animation: 0s linear 0s backwards pico-la
 catcher = { test = 'plugins/ui/desktop/src/first-open.large.test.ts', harness = 'vitest-large', title = "is usable at once while pico is away, shows the first open's chat once pico answers when nothing was touched, and does not add it to what the user opened first" }
 
 [[mutant]]
-id = 'page icons: the reopen button has no icon'
-file = 'plugins/ui/page/src/icons.ts'
-find = '"rotate-ccw": ['
-replace = '"rotate-cw": ['
+id = 'desktop empty panel: the reopen button has the icon of another name'
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = 'button(reopen, "rotate-ccw")'
+replace = 'button(reopen, "rotate-cw")'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'shows one line and the buttons, with no title or layouts, and never replaces the tabs of the Space' }
 
 [[mutant]]
-id = 'page icons: the new session button has no icon'
-file = 'plugins/ui/page/src/icons.ts'
-find = '"square-pen": ['
-replace = '"square-pencil": ['
+id = 'desktop empty panel: the button of an opener has the icon of another name'
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = 'button(label, "square-pen")'
+replace = 'button(label, "square-pencil")'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.test.ts', title = "start what the plugins' openers make in that Panel, with an icon drawn in the color of the button" }
 
 [[mutant]]

@@ -37,12 +37,13 @@ describe("the Stop button", () => {
         const daemon = yield* daemonDouble;
         const { element, field } = yield* show(daemon, s1);
         expect(nameOf(element)).toBe("Send");
-        const sendPath = sendButton(element).querySelector("path")?.getAttribute("d");
+        const shown = () => sendButton(element).querySelector("use")?.getAttribute("href");
+        expect(shown()).toBe("#pico-icon-arrow-up");
 
         yield* mark(daemon, "run-start");
         yield* until(() => nameOf(element) === "Stop");
         expect(sendButton(element).getAttribute("type")).toBe("button");
-        expect(sendButton(element).querySelector("path")?.getAttribute("d")).not.toBe(sendPath);
+        expect(shown()).toBe("#pico-icon-stop");
 
         typeInto(field, "more");
         yield* until(() => nameOf(element) === "Send");

@@ -7,7 +7,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import type { PageContent } from "@usepico/page-build/page";
-import { Theme } from "@usepico/ui/client";
+import { Icons, Theme } from "@usepico/ui/client";
 import {
   DraftsLive,
   type DeviceStore,
@@ -16,6 +16,8 @@ import {
   type OpenRequest,
   shownTabs,
 } from "@usepico/ui-page/front-end";
+import { writeIcons } from "@usepico/ui-page/icons";
+import { showIcons } from "@usepico/ui-page/show-icons";
 import { registerColors, showTheme, writeTokens } from "@usepico/ui-page/theme";
 import { AskPairing, type UpdateState, UpdateStatus, WhichPicoStatus } from "./api.ts";
 import { FrontEnd, type ShownPico } from "./service/front-end.ts";
@@ -213,6 +215,7 @@ const front = (
               ),
             ),
             Layer.effectDiscard(showTheme(document.documentElement, written)),
+            Layer.effectDiscard(showIcons),
             Layer.effectDiscard(Effect.forkScoped(Stream.runForEach(shell.leaving, () => leave))),
           ).pipe(Layer.provide(AskPairing.toLayer(() => leave)));
           return run.pipe(Layer.provideMerge(mounts.pipe(Layer.provideMerge(status))));
@@ -224,12 +227,13 @@ const front = (
     ),
   );
 
-// Shows pico/ui's default theme at once, then the pico this phone is for, the way the page pico built for it
+// Shows pico/ui's default theme and icons at once, then the pico this phone is for, the way the page pico built for it
 // shows it. A phone with no pico to show has no use for this page, and asks the app for its own.
 export const launchPhone = (phone: Phone) => {
   const pages = elementById("pages");
   registerColors();
   const written = writeTokens(document.documentElement, Theme.defaults);
+  writeIcons(Icons.defaults);
   Layer.launch(
     Layer.unwrap(
       Effect.gen(function* () {

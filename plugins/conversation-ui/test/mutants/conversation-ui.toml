@@ -1243,13 +1243,6 @@ replace = ''
 catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "lets the user choose the workspace by its name, beside the folder of the chosen one, and asks for another one while the draft's is not open" }
 
 [[mutant]]
-id = 'conversation-ui: an icon is announced to assistive technology'
-file = 'plugins/conversation-ui/src/ui/icons.ts'
-find = '"aria-hidden": "true",'
-replace = '"aria-hidden": "false",'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'draws thinking and each tool with an icon of its own kind, wrench for a tool it does not know, and every icon hidden from assistive technology' }
-
-[[mutant]]
 id = 'conversation-ui: a bash call has the icon of a web fetch'
 file = 'plugins/conversation-ui/src/ui/row-views.ts'
 find = '["bash", "terminal"],'
@@ -1266,8 +1259,8 @@ catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = '
 [[mutant]]
 id = 'conversation-ui: thinking has no sparkle'
 file = 'plugins/conversation-ui/src/ui/row-views.ts'
-find = 'h.span.class(styles.kind).children(icon(h, "sparkle")),'
-replace = 'h.span.class(styles.kind).children(icon(h, "wrench")),'
+find = 'h.span.class(styles.kind).children(icon(h, "sparkle", styles.icon)),'
+replace = 'h.span.class(styles.kind).children(icon(h, "wrench", styles.icon)),'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'draws thinking and each tool with an icon of its own kind, wrench for a tool it does not know, and every icon hidden from assistive technology' }
 
 [[mutant]]
@@ -1719,10 +1712,10 @@ replace = 'Layer.empty,'
 catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', harness = 'vitest-large', title = "draws a notice with the RowView a user plugin replaced it with, and the conversation and an opened steps row with its RowList, until that list throws, when pico's own list draws the conversation" }
 
 [[mutant]]
-id = 'conversation-ui: the bell is drawn with no shape'
-file = 'plugins/conversation-ui/src/ui/icons.ts'
-find = '  bell: ["M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9", "M10.3 21a2 2 0 0 0 3.4 0"],'
-replace = '  bell: [],'
+id = 'conversation-ui: the bell is another icon'
+file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
+find = 'icon(h, "bell", shared.icon, styles.bell, styles.mark)'
+replace = 'icon(h, "check", shared.icon, styles.bell, styles.mark)'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows a notice of one line, or of a first line and blank lines only, with no button, and a notice from another plugin like one from pico" }
 
 [[mutant]]

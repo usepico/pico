@@ -393,6 +393,9 @@ describe("an empty Panel that is not in a blank Space", () => {
         yield* settled(() => empty() !== null);
         expect(empty()?.textContent).toBe("Nothing open in this PanelOpen…Reopen closed tab");
         expect(empty()?.querySelector(".pico-empty-title")).toBeNull();
+        expect(empty()?.querySelector('[data-key="reopen"] use')?.getAttribute("href")).toBe(
+          "#pico-icon-rotate-ccw",
+        );
         expect(presetButtons(container)).toStrictEqual([]);
         expect(blankPage(container)).toBeNull();
       }).pipe(Effect.provide(deviceStore), Effect.scoped),

@@ -377,13 +377,6 @@ replace = '"aria-invalid": "false" as const,'
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "shows pico's refusal at the row and at the item its path names, drops one for a value typed since, and clears a search that hides the first bad field" }
 
 [[mutant]]
-id = "settings-ui: an icon is read by a screen reader"
-file = 'plugins/settings-ui/src/ui/icons.ts'
-find = '"aria-hidden": "true",'
-replace = ''
-catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "draws a row for each setting by its owner, sends nothing before Save, lists three changes, and saves them in one call with the bar saying one change waits for a restart" }
-
-[[mutant]]
 id = "settings-ui: undoing a change keeps the draft"
 file = 'plugins/settings-ui/src/ui/model/keyed.ts'
 find = '  return rest;'
@@ -665,8 +658,8 @@ catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "says
 [[mutant]]
 id = "settings-ui: the old value is not struck through"
 file = 'plugins/settings-ui/src/ui/settings-view.ts'
-find = '.children(icon(h, "undo"), h.s.children(was))'
-replace = '.children(icon(h, "undo"), h.span.children(was))'
+find = '.children(icon(h, "undo-2", styles.icon), h.s.children(was))'
+replace = '.children(icon(h, "undo-2", styles.icon), h.span.children(was))'
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "strikes the old value through beside the undo icon of a changed row" }
 
 [[mutant]]

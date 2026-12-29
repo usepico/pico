@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { afterEach } from "vitest";
 import type { Binding } from "./api.ts";
 import type { System } from "@usepico/keys-ui/keys";
-import { commandOf as commandOn, groupsOf, hintOf, type Known } from "@usepico/keys-ui/view";
+import { commandOf as commandOn, groupsOf, hintOf, keysOf, type Known } from "@usepico/keys-ui/view";
 
 const known = (bindings: ReadonlyArray<Binding>): Known => ({
   bindings,
@@ -63,6 +63,17 @@ describe("the command a press runs", () => {
     dialog.setAttribute("open", "");
     document.body.append(dialog);
     expect(commandOf(bound, null, press({ key: "g", ctrlKey: true }))).toBeUndefined();
+  });
+
+  it("is the command a modal dialog names in data-command, only for that command's key, while the dialog is open", () => {
+    const dialog = document.createElement("dialog");
+    dialog.setAttribute("open", "");
+    dialog.dataset["command"] = "acme/a/go";
+    document.body.append(dialog);
+    expect(commandOf(bound, null, press({ key: "g", ctrlKey: true }))).toBe("acme/a/go");
+    expect(commandOf(bound, null, press({ key: "k", altKey: true }))).toBe("acme/a/go");
+    expect(commandOf(bound, "acme/a/list", press({ key: "n", ctrlKey: true }))).toBeUndefined();
+    expect(commandOf(bound, null, press({ key: "x", ctrlKey: true }))).toBeUndefined();
   });
 
   it("is none for a key typed in a text field unless it has Mod", () => {
@@ -166,6 +177,19 @@ describe("the title of a button that stands for a command", () => {
     expect(hintOf(sided, "acme/a/list", "acme/a/new", "windows")).toBe("New thing (Ctrl+N)");
     expect(hintOf(sided, null, "acme/a/new", "windows")).toBeUndefined();
     expect(hintOf(sided, null, "acme/gone", "windows")).toBeUndefined();
+  });
+});
+
+describe("the key of each command", () => {
+  it("is the first binding that holds for the chosen sidebar, in the platform's notation, and none for a command that has no key now", () => {
+    expect(keysOf(bound, null, "windows")).toStrictEqual([{ command: "acme/a/go", key: "Ctrl+G" }]);
+    expect(keysOf(bound, "acme/a/list", "mac")).toStrictEqual([
+      { command: "acme/a/go", key: "⌘G" },
+      { command: "acme/a/new", key: "⌘N" },
+    ]);
+    expect(keysOf(bound, "acme/b/list", "windows").map(({ command }) => command)).toStrictEqual([
+      "acme/a/go",
+    ]);
   });
 });
 

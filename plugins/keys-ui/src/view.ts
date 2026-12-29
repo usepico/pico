@@ -71,6 +71,22 @@ export const groupsOf = (known: Known, system: System): ReadonlyArray<Group> => 
   ].filter((group) => group.rows.length > 0);
 };
 
+// The key that runs a command now: the first binding of it that holds for the chosen sidebar.
+const keyOf = (known: Known, chosen: string | null, command: string, system: System) => {
+  const bound = offered(known, system).find(
+    ({ binding }) =>
+      binding.command === command && (binding.sidebar === undefined || binding.sidebar === chosen),
+  );
+  return bound === undefined ? undefined : shown(bound.chord, system);
+};
+
+// The key of each command that has one now.
+export const keysOf = (known: Known, chosen: string | null, system: System) =>
+  [...new Set(offered(known, system).map(({ binding }) => binding.command))].flatMap((command) => {
+    const key = keyOf(known, chosen, command, system);
+    return key === undefined ? [] : [{ command, key }];
+  });
+
 // What a button that stands for a command is titled: its label and the key that runs it now.
 export const hintOf = (
   known: Known,
@@ -79,13 +95,8 @@ export const hintOf = (
   system: System,
 ): string | undefined => {
   const label = known.labels.get(command);
-  const key = offered(known, system).find(
-    ({ binding }) =>
-      binding.command === command && (binding.sidebar === undefined || binding.sidebar === chosen),
-  );
-  return label === undefined || key === undefined
-    ? undefined
-    : `${label} (${shown(key.chord, system)})`;
+  const key = keyOf(known, chosen, command, system);
+  return label === undefined || key === undefined ? undefined : `${label} (${key})`;
 };
 
 const inField = (target: EventTarget | null) =>
@@ -94,7 +105,7 @@ const inField = (target: EventTarget | null) =>
     null ||
     (target instanceof HTMLElement && target.isContentEditable));
 
-const modalOpen = () => document.querySelector('dialog[open], [aria-modal="true"]') !== null;
+const modalOpen = () => document.querySelector('dialog[open], [aria-modal="true"]');
 
 export const commandOf = (
   known: Known,
@@ -104,9 +115,9 @@ export const commandOf = (
 ): string | undefined => {
   if (event.isComposing || event.keyCode === 229 || event.getModifierState("AltGraph"))
     return undefined;
-  if (modalOpen()) return undefined;
+  const modal = modalOpen();
   const typing = inField(event.target);
-  return pressedOf(
+  const command = pressedOf(
     offered(known, system).filter(
       ({ binding, chord }) =>
         (binding.sidebar === undefined || binding.sidebar === chosen) &&
@@ -114,4 +125,5 @@ export const commandOf = (
     ),
     event,
   )?.binding.command;
+  return modal === null || modal.getAttribute("data-command") === command ? command : undefined;
 };

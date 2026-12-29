@@ -13,7 +13,7 @@ import * as Query from "effect/ui/Query";
 import { Daemon, Layout, UiHook, UiPlugin } from "@usepico/ui/client";
 import { memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
 import type { Window } from "happy-dom";
-import { KeysBar } from "./api.ts";
+import { KeyHint, KeysBar, KeysNotice } from "./api.ts";
 import keysUi from "./ui.ts";
 
 const dom = globalThis as unknown as Window;
@@ -26,7 +26,27 @@ const Root = Html.component({
 }).make({
   init: () => ({}),
   update: ($) => $.model,
-  view: (h) => KeysBar.render(h, { key: "keys", props: {}, fallback: () => h.p("Loading") }),
+  view: (h) =>
+    h.div(
+      KeysBar.render(h, { key: "keys", props: {}, fallback: () => h.p("Loading") }),
+      h.div.attr("data-hints", "").children(
+        KeyHint.render(h, {
+          key: "go",
+          props: { command: "acme/a/go" },
+          fallback: () => h.p("Loading"),
+        }),
+        KeyHint.render(h, {
+          key: "new",
+          props: { command: "acme/a/new" },
+          fallback: () => h.p("Loading"),
+        }),
+      ),
+      KeysNotice.render(h, {
+        key: "notice",
+        props: { text: "Nothing is open.", count: 1 },
+        fallback: () => h.p("Loading"),
+      }),
+    ),
 });
 
 const sidebarsOf = [
@@ -85,7 +105,7 @@ const show = (
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
     const context = (yield* Layer.build(
       keysUi.features.pipe(Layer.provide(services)),
-    )) as Context.Context<KeysBar>;
+    )) as Context.Context<KeysBar | KeyHint | KeysNotice>;
     yield* BrowserHost.mountEffect(Root, {}, element as never, { head: false }).pipe(
       Effect.provideContext(context),
     );
@@ -460,6 +480,40 @@ describe("the keys in the top bar", () => {
       > | null;
       keys?.dispatchEvent(new dom.Event("pointerover", { bubbles: true }));
       expect(keys?.title).toBe("Keyboard shortcuts (Ctrl+/)");
+    }),
+  );
+});
+
+describe("what other plugins draw of this one", () => {
+  it.effect(
+    "shows the key that runs a command now, none while it has none, and follows the sidebar chosen",
+    () =>
+      Effect.gen(function* () {
+        const { element, shown } = yield* show(
+          [bind("Mod+G", "acme/a/go"), bind("Mod+N", "acme/a/new", "acme/a/list")],
+          [command("acme/a/go", "Go"), command("acme/a/new", "New")],
+        );
+        const keys = () =>
+          [...element.querySelectorAll("[data-hints] kbd")].map((each) => each.textContent);
+        expect(keys()).toStrictEqual(["Ctrl+G"]);
+        yield* SubscriptionRef.update(shown, (each) => ({
+          ...each,
+          sidebar: { feature: "acme/a/list", props: {} },
+        }));
+        yield* settle;
+        expect(keys()).toStrictEqual(["Ctrl+G", "Ctrl+N"]);
+      }),
+  );
+
+  it.effect("shows a line it is given for three seconds, in a status line", () =>
+    Effect.gen(function* () {
+      const { element } = yield* show([], []);
+      const lines = () =>
+        [...element.querySelectorAll("[role=status]")].map((each) => each.textContent);
+      expect(lines()).toStrictEqual(["", "Nothing is open."]);
+      yield* TestClock.adjust("3 seconds");
+      yield* settle;
+      expect(lines()).toStrictEqual(["", ""]);
     }),
   );
 });

@@ -110,7 +110,8 @@
   height: 32px;
 }
 
-.row kbd {
+.row kbd,
+.key {
   padding: 5px 7px;
   border-radius: calc(var(--radius) - 2px);
   background: var(--muted);

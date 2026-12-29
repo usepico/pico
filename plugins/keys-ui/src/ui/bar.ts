@@ -13,10 +13,10 @@ import { Tabs, UiPlugin } from "@usepico/ui/client";
 import { baseBindings, KeysBar, KeysUi } from "../api.ts";
 import { systemNow } from "../keys.ts";
 import { commandOf, groupsOf, hintOf, type Known } from "../view.ts";
+import { knownKeys } from "./known.ts";
+import { noticeFor, noticeLine } from "./notice.ts";
 import styles from "./keys.module.css";
 import { showKeys, shows } from "./show.ts";
-
-const noticeFor = "3 seconds";
 
 const Message = UiSchema.TaggedEnum({
   Synced: {
@@ -64,11 +64,9 @@ const runs = Run.toLayer(
 
 const keys = Stream.unwrap(
   Effect.gen(function* () {
-    const loaded = yield* UiPlugin.Loaded;
     const { all } = yield* Tabs;
     const latest = Effect.runSyncExitWith(yield* Effect.context<never>());
-    const resolve = yield* KeysUi.hooks.bindings.runner;
-    const bindings = resolve(Stream.succeed(baseBindings));
+    const state = yield* knownKeys;
     return Stream.callback<typeof Message.Type>((queue) =>
       Effect.gen(function* () {
         let known: Known = { bindings: [], labels: new Map(), sidebars: [] };
@@ -116,20 +114,13 @@ const keys = Stream.unwrap(
               document.removeEventListener("focusin", onPoint);
             }),
         );
-        yield* Stream.zipLatestAll(bindings, loaded.changes, all).pipe(
-          Stream.runForEach(([bound, { commands, sidebars }, tabs]) =>
+        yield* state.pipe(
+          Stream.runForEach((now) =>
             Effect.sync(() => {
-              known = {
-                bindings: bound,
-                labels: new Map(commands.map(({ id, label }) => [id, label] as const)),
-                sidebars,
-              };
+              known = now.known;
               Queue.offerUnsafe(
                 queue,
-                Message.Synced({
-                  groups: groupsOf(known, systemNow()),
-                  chosen: tabs.sidebar?.feature ?? null,
-                }),
+                Message.Synced({ groups: groupsOf(known, systemNow()), chosen: now.chosen }),
               );
             }),
           ),
@@ -218,10 +209,7 @@ export const KeysView = Html.component({
           })
           .on("click", Message.Opened())
           .children(keyboard(h)),
-        h.p
-          .class(styles.toast, model.notice === null && styles.hidden)
-          .attr("role", "status")
-          .children(model.notice ?? ""),
+        noticeLine(h, model.notice),
         h.dialog
           .modal(model.open)
           .class(styles.sheet)

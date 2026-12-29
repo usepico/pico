@@ -89,9 +89,9 @@ describe("the reports of a child session", () => {
         expect(seen.busy.jobs.map(({ state }) => state)).toStrictEqual(["running", "done"]);
         const reports = inputsFrom(seen.parent, "pico/jobs");
         expect(reports.map(({ text }) => text)).toStrictEqual([
-          `job ${reports[0]?.key} done: pico/sessions "${child}"\nSession ${child} finished 1 run since its last report.\nRun 1 final reply:\nThe tests run as a job; I wait for it.`,
-          `job ${reports[1]?.key} failed: pico/sessions "${child}"\nSession ${child} finished 1 run since its last report.\nRun 1 failed: overloaded`,
-          `job ${reports[2]?.key} failed: pico/sessions "${child}"\nSession ${child} finished 2 runs since its last report.\nRun 1 ended without a reply.\nRun 2 failed: overloaded\nIts last reply:\n2 tests fail.`,
+          `"${child}" done (pico/sessions, job ${reports[0]?.key})\nSession ${child} finished 1 run since its last report.\nRun 1 final reply:\nThe tests run as a job; I wait for it.`,
+          `"${child}" failed (pico/sessions, job ${reports[1]?.key})\nSession ${child} finished 1 run since its last report.\nRun 1 failed: overloaded`,
+          `"${child}" failed (pico/sessions, job ${reports[2]?.key})\nSession ${child} finished 2 runs since its last report.\nRun 1 ended without a reply.\nRun 2 failed: overloaded\nIts last reply:\n2 tests fail.`,
         ]);
         expect(seen.jobs.jobs.map(({ state }) => state).toSorted()).toStrictEqual([
           "done",
@@ -145,7 +145,7 @@ describe("the reports of a child session", () => {
           data: { _tag: "Interrupted" },
         });
         expect(seen.jobs.jobs.map(({ state }) => state)).toStrictEqual(["cancelled"]);
-        const report = `job ${job} cancelled: pico/sessions "${child}"\nSession ${child} finished 1 run since its last report.\nRun 1 was interrupted.`;
+        const report = `"${child}" cancelled (pico/sessions, job ${job})\nSession ${child} finished 1 run since its last report.\nRun 1 was interrupted.`;
         expect(inputsFrom(seen.parent, "pico/jobs")).toStrictEqual([{ key: job, text: report }]);
         expect(seen.after.messages.at(-1)).toStrictEqual({
           role: "user",

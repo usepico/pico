@@ -71,11 +71,11 @@ describe("cancel", () => {
         expect(seen.refusedStops).toStrictEqual([]);
         expect(seen.next).toStrictEqual([
           result(`Job ${J1} ended cancelled; its report follows this result.`),
-          notice(`job ${J1} cancelled: acme/worker "bun test"\nstopped on request`),
+          notice(`"bun test" cancelled (acme/worker, job ${J1})\nstopped on request`),
           assistantCalls("cancel", { job: J2 }, "call_2"),
           result(`Job ${J2} ended cancelled; its report follows this result.`, false, "call_2"),
           notice(
-            `job ${J2} cancelled: acme/worker "bun lint"\npico/jobs ended this job as cancelled because its cancel action acme/worker/stop failed, so the work may still be running: acme/worker cannot stop job ${J2}`,
+            `"bun lint" cancelled (acme/worker, job ${J2})\npico/jobs ended this job as cancelled because its cancel action acme/worker/stop failed, so the work may still be running: acme/worker cannot stop job ${J2}`,
           ),
         ]);
         expect(seen.late).toStrictEqual({ _tag: "AlreadyEnded", state: "cancelled" });

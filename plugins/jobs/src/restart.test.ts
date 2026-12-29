@@ -92,7 +92,7 @@ describe("delivery", () => {
         expect(resent).toStrictEqual([
           {
             from: "pico/jobs",
-            text: `job ${J1} done: acme/worker "bun test"\n12 passed`,
+            text: `"bun test" done (acme/worker, job ${J1})\n12 passed`,
             notice: true,
           },
         ]);

@@ -114,7 +114,7 @@ describe("session_spawn", () => {
             parts: [{ type: "text", text: "[from pico/sessions]\nReply with the word ok" }],
           },
         ]);
-        const report = `job ${job?.id} done: pico/sessions "${child}"\nSession ${child} finished 1 run since its last report.\nRun 1 final reply:\nok`;
+        const report = `"${child}" done (pico/sessions, job ${job?.id})\nSession ${child} finished 1 run since its last report.\nRun 1 final reply:\nok`;
         expect(inputsFrom(seen.parent, "pico/jobs")).toStrictEqual([
           { key: job?.id, text: report },
         ]);

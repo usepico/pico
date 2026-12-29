@@ -45,9 +45,37 @@ catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start answe
 [[mutant]]
 id = 'jobs: the notice leaves out the report'
 file = 'plugins/jobs/src/model-text.ts'
-find = '`job ${job.id} ${job.state}: ${work(job)}\n${report}`'
-replace = '`job ${job.id} ${job.state}: ${work(job)}`'
+find = '`"${firstLine(job.title)}" ${job.state} (${job.owner}, job ${job.id})\n${report}`'
+replace = '`"${firstLine(job.title)}" ${job.state} (${job.owner}, job ${job.id})`'
 catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start answers Started, then Duplicate with the job for the same id; a finish by another plugin answers NotOwner, the owner's answers Finished and its second AlreadyEnded; the session gets the report as one notice from pico/jobs" }
+
+[[mutant]]
+id = 'jobs: the notice names a job by all lines of its title'
+file = 'plugins/jobs/src/model-text.ts'
+find = '`"${firstLine(job.title)}" ${job.state}'
+replace = '`"${job.title}" ${job.state}'
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "the notice of a job with a title of several lines names the job by the title's first non-blank line, and one with a one-line title by all of it" }
+
+[[mutant]]
+id = 'jobs: the notice shows no ellipsis when more of the title follows'
+file = 'plugins/jobs/src/model-text.ts'
+find = '`${first.trimEnd()}…`'
+replace = 'first.trimEnd()'
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "the notice of a job with a title of several lines names the job by the title's first non-blank line, and one with a one-line title by all of it" }
+
+[[mutant]]
+id = 'jobs: the notice names a job by a blank first line of its title'
+file = 'plugins/jobs/src/model-text.ts'
+find = 'title.trimStart().split("\n")'
+replace = 'title.split("\n")'
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "the notice of a job with a title of several lines names the job by the title's first non-blank line, and one with a one-line title by all of it" }
+
+[[mutant]]
+id = 'jobs: the notice shows an ellipsis after a title that ends in blank lines'
+file = 'plugins/jobs/src/model-text.ts'
+find = 'rest.some((line) => line.trim() !== "")'
+replace = 'rest.length > 0'
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "the notice of a job with a title of several lines names the job by the title's first non-blank line, and one with a one-line title by all of it" }
 
 [[mutant]]
 id = 'jobs: a delivered report stays undelivered'

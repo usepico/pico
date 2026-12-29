@@ -67,7 +67,7 @@ describe("pico/sessions across a restart", () => {
         );
         const [report] = inputsFrom(first, "pico/jobs");
         expect(report?.text).toBe(
-          `job ${report?.key} done: pico/sessions "${child}"\nSession ${child} finished 1 run since its last report.\nRun 1 final reply:\nok`,
+          `"${child}" done (pico/sessions, job ${report?.key})\nSession ${child} finished 1 run since its last report.\nRun 1 final reply:\nok`,
         );
         expect(inputsFrom(later.parent, "pico/jobs")).toStrictEqual([report]);
         expect(later.jobs.jobs.map(({ id, state }) => ({ id, state }))).toStrictEqual([

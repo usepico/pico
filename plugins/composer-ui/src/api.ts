@@ -19,29 +19,38 @@ export class Composer extends Feature.Service<Composer>()("pico/composer-ui/comp
   events: ComposerEvent,
 }) {}
 
-// A panel's type is named like an action, <scope>/<plugin>/<name>, and belongs to that plugin.
+// A panel's or control's type is named like an action, <scope>/<plugin>/<name>, and belongs to that plugin.
 export const Panel = Schema.Struct({ type: ActionName });
 export type Panel = typeof Panel.Type;
 
-const outsideOwnTypes = ({
-  plugin,
-  input,
-  output,
-}: UiHook.Ran<ReadonlyArray<Panel>>): string | undefined => {
-  const known = new Set(input.map(({ type }) => type));
-  const added = output.find(({ type }) => !known.has(type) && !type.startsWith(`${plugin}/`));
-  if (added !== undefined)
-    return `added a panel of type ${added.type}, which is outside ${plugin}/`;
-  const repeated = output.find(({ type }, at) => output.findIndex((p) => p.type === type) !== at);
-  return repeated === undefined ? undefined : `lists the panel type ${repeated.type} twice`;
-};
+export const Control = Schema.Struct({ type: ActionName });
+export type Control = typeof Control.Type;
+
+const outsideOwnTypes =
+  (noun: string) =>
+  ({ plugin, input, output }: UiHook.Ran<ReadonlyArray<{ readonly type: string }>>) => {
+    const known = new Set(input.map(({ type }) => type));
+    const added = output.find(({ type }) => !known.has(type) && !type.startsWith(`${plugin}/`));
+    if (added !== undefined)
+      return `added a ${noun} of type ${added.type}, which is outside ${plugin}/`;
+    const repeated = output.find(({ type }, at) => output.findIndex((p) => p.type === type) !== at);
+    return repeated === undefined ? undefined : `lists the ${noun} type ${repeated.type} twice`;
+  };
 
 export const Panels = UiHook.define({
   description:
     "The panels a composer shows above its message field, in order. The value starts empty. A handler may keep, reorder or drop any panel, and adds panels only of types under its own plugin name, such as acme/notes-ui/card for acme/notes-ui; a handler that adds a panel of another plugin's type, lists a type twice, throws or returns panels the schema rejects is skipped. Each panel shows by the PanelView of its type, which tells the composer by its events whether it takes the message field's place.",
   value: Schema.Array(Panel),
   onFailure: "skip",
-  check: outsideOwnTypes,
+  check: outsideOwnTypes("panel"),
+});
+
+export const Controls = UiHook.define({
+  description:
+    "The controls a composer shows in the row under its message field, after the model picker and before the send button, in order. The value starts empty. A handler may keep, reorder or drop any control, and adds controls only of types under its own plugin name, such as acme/notes-ui/count for acme/notes-ui; a handler that adds a control of another plugin's type, lists a type twice, throws or returns controls the schema rejects is skipped. Each control shows by the ControlView of its type, which renders nothing, and takes no room in the row, while it has nothing to show.",
+  value: Schema.Array(Control),
+  onFailure: "skip",
+  check: outsideOwnTypes("control"),
 });
 
 // Takes: the panel is shown in place of the message field, which stays away until every panel that
@@ -75,7 +84,30 @@ export const PanelView = <const T extends string>(type: T): ReturnType<typeof pa
   return view;
 };
 
+declare const ControlViewType: unique symbol;
+export interface ControlViewOf<T extends string> {
+  readonly [ControlViewType]: T;
+  readonly key: `feature/${T}/control-view`;
+}
+
+const controlViewOf = <T extends string>(type: T) =>
+  Feature.Service<ControlViewOf<T>>()(`${type}/control-view`, {
+    props: Schema.Struct({ session: SessionId }),
+  });
+
+const controlViews = new Map<string, unknown>();
+
+export const ControlView = <const T extends string>(
+  type: T,
+): ReturnType<typeof controlViewOf<T>> => {
+  const known = controlViews.get(type);
+  if (known !== undefined) return known as ReturnType<typeof controlViewOf<T>>;
+  const view = controlViewOf(type);
+  controlViews.set(type, view);
+  return view;
+};
+
 export const ComposerUi = UiPlugin.api("pico/composer-ui", {
   features: [Composer],
-  hooks: { panels: Panels },
+  hooks: { panels: Panels, controls: Controls },
 });

@@ -128,7 +128,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
         yield* choose("Chat", 2);
         yield* settled(panels(window), (shown) => shown[0]?.[0] === "New session *");
         yield* sidebarIs(window, ["Sessions"]);
-        yield* typesInChat(window);
         expect(yield* spaces(window)).toStrictEqual(["Space 1", "Space 2", "Space 3 *"]);
         yield* Effect.sleep("1 second");
         expect(yield* panels(window)).toStrictEqual([["New session *"]]);
@@ -168,6 +167,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
         yield* settled(growing(), (boxes) => boxes === 0);
         yield* settled(panels(window), (shown) => shown[0]?.[0] === "New session *");
         yield* sidebarIs(window, ["Sessions"]);
+        yield* typesInChat(window);
 
         yield* newSpaceFrom(window, "Chat");
         yield* settled(panels(window), (shown) => shown[0]?.[0] === "New session *");

@@ -2595,18 +2595,12 @@ fn the_daemon_starts_before_the_files_of_a_removed_version_are_gone() {
     sandbox.set_current("v1");
     let _launcher = sandbox.launch(&[]);
 
-    wait_for("the daemon's start", WAIT, || {
-        (!sandbox.events("v1").is_empty()).then_some(())
-    });
+    let spawned = sandbox.wait_log("the spawn", |log| !log.is_empty())[0].at;
     sandbox.wait_versions(&["v1"]);
-    let started = fs::metadata(sandbox.version_dir("v1").join("events"))
-        .unwrap()
-        .modified()
-        .unwrap();
     let changed = sandbox.versions_changed();
     assert!(
-        started < changed,
-        "the daemon started at {started:?}, the last file went at {changed:?}"
+        spawned < changed,
+        "the daemon was spawned at {spawned:?}, the last file went at {changed:?}"
     );
 }
 

@@ -755,3 +755,17 @@ file = 'plugins/files-ui/src/ui/names.ts'
 find = 'else if (home) parts.push(part);'
 replace = ''
 catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "offers the folder above the home folder for a missing path that leaves it" }
+
+[[mutant]]
+id = 'files-ui: a stream that ends stops the watch other streams on its folder share'
+file = 'plugins/files-ui/src/following/watchers.ts'
+find = 'if (current.listeners.size > 0) return;'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/following/follow.large.test.ts', harness = 'vitest-large', title = "goes on following in one stream when another stream on the same folder ends" }
+
+[[mutant]]
+id = 'files-ui: a folder is not watched with the system'
+file = 'plugins/files-ui/src/following/system.ts'
+find = 'export const system = { watch, readdir };'
+replace = 'export const system = { watch: (() => { throw new Error("no watch"); }) as typeof watch, readdir };'
+catcher = { test = 'plugins/files-ui/src/watch.large.test.ts', harness = 'vitest-large', title = "follows a file through an append, a replacement by rename, a delete and a re-creation" }

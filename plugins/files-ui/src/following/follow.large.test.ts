@@ -84,3 +84,22 @@ it.live("stats only the entry an event names when the list already holds it", ()
     }),
   ),
 );
+
+it.live("goes on following in one stream when another stream on the same folder ends", () =>
+  withFilesUi(({ dir }) =>
+    Effect.gen(function* () {
+      yield* Effect.promise(() => mkdir(`${dir}/d`));
+      yield* Effect.promise(() => writeFile(`${dir}/d/f`, "x"));
+      const list = yield* listed(`${dir}/d`);
+      yield* list.next(0, "1 second", () => true);
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const file = yield* watched(`${dir}/d/f`);
+          yield* file.next(0, "1 second", () => true);
+        }),
+      );
+      yield* Effect.promise(() => appendFile(`${dir}/d/f`, "yy"));
+      yield* list.next(1, "1 second", ({ entries }) => entries[0]?.size === 3);
+    }),
+  ),
+);

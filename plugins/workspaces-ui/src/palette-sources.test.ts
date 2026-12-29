@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import { sessionsType, workspacesType } from "./api.ts";
 import { SessionId } from "@usepico/transcript/api";
 import workspacesUi from "./ui.ts";
@@ -71,6 +72,7 @@ describe("the Sessions source of the search box", () => {
       yield* set.members(harbor.id, [a, b]);
       yield* set.titles([a, b].map(titled));
       yield* double.searched(sessionsType, "title");
+      yield* TestClock.adjust("3 seconds");
       yield* set.holdStates(true);
       const labels = (answer: ReadonlyArray<{ readonly label: string }> | undefined) =>
         answer?.map(({ label }) => label);

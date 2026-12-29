@@ -12,7 +12,7 @@ import { Holding } from "./holding.ts";
 import { listing } from "./listing.ts";
 import { Answered, Message } from "./message.ts";
 import { opens } from "./open.ts";
-import { groupsOf, pickedOf, pieces, valueOf } from "./groups.ts";
+import { answeredBy, groupsOf, pickedOf, pieces, valueOf } from "./groups.ts";
 import { Run, runs } from "./run.ts";
 import { type Row, searching } from "./search.ts";
 import styles from "./palette.module.css";
@@ -30,6 +30,13 @@ export const BoxView = Html.component({
     search: Schema.Int,
     pin: Schema.Int,
     moved: Schema.Boolean,
+    highlighted: Schema.NullOr(
+      Schema.Struct({
+        type: Schema.String,
+        id: Schema.String,
+        by: Schema.Literals(["keyboard", "pointer", "none"]),
+      }),
+    ),
     sources: Schema.Array(Source),
     answers: Schema.Record(
       Schema.String,
@@ -51,6 +58,7 @@ export const BoxView = Html.component({
       search: 0,
       pin: 0,
       moved: false,
+      highlighted: null,
       sources: [],
       answers: {},
       waited: false,
@@ -68,6 +76,7 @@ export const BoxView = Html.component({
               query: () => "",
               search: (n) => n + 1,
               moved: () => false,
+              highlighted: () => null,
               answers: () => ({}),
               waited: () => false,
               picked: () => null,
@@ -83,29 +92,39 @@ export const BoxView = Html.component({
           query: () => query,
           search: (n) => n + 1,
           moved: () => false,
+          highlighted: () => null,
           waited: () => false,
         }),
       Answered: ($, { search, answers }) => {
-        const { moved } = $.model;
-        return search === $.model.search
-          ? $.evolve({
-              pin: (n) => (moved ? n : n + 1),
-              answers: (all) => ({
-                ...all,
-                ...Object.fromEntries(
-                  answers.map(({ type, seq, answer }) => [type, { search, seq, answer }]),
-                ),
-              }),
-            })
-          : $.model;
+        const next = answeredBy($.model, search, answers);
+        return next === null
+          ? $.model
+          : $.evolve({
+              pin: () => next.pin,
+              moved: () => next.moved,
+              highlighted: () => next.highlighted,
+              answers: () => next.answers,
+            });
       },
-      Moved: ($) => $.evolve({ moved: () => true }),
+      Highlighted: ($, { value, reason }) => {
+        const row = value === null ? null : pickedOf(value);
+        return $.evolve({
+          moved: () => reason === "keyboard",
+          highlighted: () => (row === null ? null : { type: row.type, id: row.id, by: reason }),
+        });
+      },
+      PointerMoved: ($) =>
+        $.model.highlighted?.by === "pointer" && !$.model.moved
+          ? $.evolve({ moved: () => true })
+          : $.model,
       NoticeEnded: ($) => $.evolve({ notice: () => null }),
       Waited: ($) => $.evolve({ waited: () => true }),
-      Picked: ($, { seq, type, id }) =>
-        $.model.answers[type]?.search !== $.model.search
+      Picked: ($, { type, id }) => {
+        const answer = $.model.answers[type];
+        return answer === undefined || answer.search !== $.model.search
           ? $.model
-          : $.evolve({ open: () => false, picked: () => ({ type, id, seq }) }),
+          : $.evolve({ open: () => false, picked: () => ({ type, id, seq: answer.seq }) });
+      },
       Ran: ($, { opened, problem }) =>
         problem !== null
           ? $.evolve({ notice: () => problem, notices: (n) => n + 1 })
@@ -183,7 +202,7 @@ export const BoxView = Html.component({
                   if (reason !== "item-press") return undefined;
                   return Message.Picked(pickedOf(value));
                 },
-                Highlighted: () => Message.Moved(),
+                Highlighted: ({ value, reason }) => Message.Highlighted({ value, reason }),
                 Settled: () => undefined,
               },
               view: (ac) =>
@@ -199,56 +218,58 @@ export const BoxView = Html.component({
                       }),
                     ),
                   ),
-                  ac.list(h.div.class(styles.list)).children(
-                    ...groups.map(({ source, shown, seq }) => {
-                      if (shown._tag === "Nothing") return false;
-                      if (shown._tag === "Line")
-                        return h.div
-                          .key(source.type)
-                          .class(styles.group)
+                  ac
+                    .list(h.div.class(styles.list).on("pointermove", Message.PointerMoved()))
+                    .children(
+                      ...groups.map(({ source, shown }) => {
+                        if (shown._tag === "Nothing") return false;
+                        if (shown._tag === "Line")
+                          return h.div
+                            .key(source.type)
+                            .class(styles.group)
+                            .children(
+                              h.div.class(styles.heading).children(source.title),
+                              h.p.class(styles.line).attr("role", "status").children(shown.text),
+                            );
+                        if (!shown.live)
+                          return h.div
+                            .key(source.type)
+                            .class(styles.group)
+                            .attr("aria-hidden", "true")
+                            .children(
+                              h.div.class(styles.heading).children(source.title),
+                              ...shown.rows.map((row, at) =>
+                                h.div
+                                  .key(row.id)
+                                  .class(styles.row)
+                                  .attr(
+                                    "data-highlighted",
+                                    lit === source.type && at === 0 ? "" : undefined,
+                                  )
+                                  .children(...content(source, row)),
+                              ),
+                            );
+                        return ac
+                          .group({
+                            element: h.div.key(source.type).class(styles.group),
+                            group: source.type,
+                          })
                           .children(
-                            h.div.class(styles.heading).children(source.title),
-                            h.p.class(styles.line).attr("role", "status").children(shown.text),
-                          );
-                      if (!shown.live)
-                        return h.div
-                          .key(source.type)
-                          .class(styles.group)
-                          .attr("aria-hidden", "true")
-                          .children(
-                            h.div.class(styles.heading).children(source.title),
-                            ...shown.rows.map((row, at) =>
-                              h.div
-                                .key(row.id)
-                                .class(styles.row)
-                                .attr(
-                                  "data-highlighted",
-                                  lit === source.type && at === 0 ? "" : undefined,
-                                )
+                            ac
+                              .groupLabel({ element: h.div, group: source.type })
+                              .class(styles.heading)
+                              .children(source.title),
+                            ...shown.rows.map((row) =>
+                              ac
+                                .item({
+                                  element: h.div.key(row.id).class(styles.row),
+                                  value: valueOf(model.pin, source.type, row.id),
+                                })
                                 .children(...content(source, row)),
                             ),
                           );
-                      return ac
-                        .group({
-                          element: h.div.key(source.type).class(styles.group),
-                          group: source.type,
-                        })
-                        .children(
-                          ac
-                            .groupLabel({ element: h.div, group: source.type })
-                            .class(styles.heading)
-                            .children(source.title),
-                          ...shown.rows.map((row) =>
-                            ac
-                              .item({
-                                element: h.div.key(row.id).class(styles.row),
-                                value: valueOf(model.pin, seq, source.type, row.id),
-                              })
-                              .children(...content(source, row)),
-                          ),
-                        );
-                    }),
-                  ),
+                      }),
+                    ),
                   noMatch &&
                     h.p
                       .class(styles.line, styles.none)

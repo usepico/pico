@@ -298,6 +298,11 @@ describe("the search box", () => {
         expect(drawn()).toContain("Slow row");
         expect(slowGroup()?.rows).toStrictEqual([]);
         key(element, "ArrowDown");
+        yield* Effect.yieldNow;
+        const active = element.querySelector("input")?.getAttribute("aria-activedescendant");
+        expect(
+          active === null || [...element.querySelectorAll("[id]")].some(({ id }) => id === active),
+        ).toBe(true);
         key(element, "Enter");
         yield* settle;
         expect(ran).toStrictEqual([]);

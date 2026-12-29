@@ -140,7 +140,11 @@ export const commandOpening = UiPlugin.define(TodoUi, {
 });
 
 // @ts-expect-error contributions without their commands
-export const contributionsWithoutCommands: UiPlugin.Contributions = { handlers: [], sidebars: [] };
+export const contributionsWithoutCommands: UiPlugin.Contributions = {
+  handlers: [],
+  sidebars: [],
+  tabs: [],
+};
 
 export const commandOfAnotherPlugin = UiPlugin.define(TodoUi, {
   features: Layer.mergeAll(item, list, search),

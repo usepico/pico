@@ -10,13 +10,12 @@ type Shown =
 
 // The kit keeps the row it highlighted by its value, also when a focus restores it, so a value that is the same
 // after another group answered would keep the highlight on a row below the new first one. The pin changes
-// with each answer until the person moves the highlight, which is what keeps a choice they made.
-export const valueOf = (pin: number, seq: number, type: string, id: string) =>
-  `${pin}\u0000${seq}\u0000${type}\u0000${id}`;
+// when an answer changes what is drawn, until the person moves the highlight, which keeps the row they chose.
+export const valueOf = (pin: number, type: string, id: string) => `${pin}\u0000${type}\u0000${id}`;
 
 export const pickedOf = (value: string) => {
-  const [, seq = "", type = "", ...id] = value.split("\u0000");
-  return { seq: Number(seq), type, id: id.join("\u0000") };
+  const [, type = "", ...id] = value.split("\u0000");
+  return { type, id: id.join("\u0000") };
 };
 
 export const pieces = <Msg>(h: Html.H<Msg>, { label, marks }: Row) => {
@@ -58,12 +57,12 @@ export const groupsOf = (model: Drawn) => {
         : model.waited
           ? { _tag: "Line", text: "Loading…" }
           : { _tag: "Nothing" };
-    return { source, shown, fresh, seq: held?.seq ?? 0 };
+    return { source, shown, fresh };
   });
-  const items = groups.flatMap(({ source, shown, seq }) =>
+  const items = groups.flatMap(({ source, shown }) =>
     shown._tag === "Rows" && shown.live
       ? shown.rows.map(({ id }) => {
-          const value = valueOf(model.pin, seq, source.type, id);
+          const value = valueOf(model.pin, source.type, id);
           return { value, label: value, group: source.type };
         })
       : [],
@@ -77,4 +76,44 @@ export const groupsOf = (model: Drawn) => {
     items.length === 0 &&
     model.query.trim() !== "";
   return { groups, items, lit, noMatch };
+};
+
+type Highlighted = {
+  readonly type: string;
+  readonly id: string;
+  readonly by: "keyboard" | "pointer" | "none";
+} | null;
+
+// The state after a group answers, or null when no answer changes what the person sees: the same rows or the
+// same failure of a group must not move the pin, which would give every row a new id.
+export const answeredBy = (
+  model: Drawn & { readonly moved: boolean; readonly highlighted: Highlighted },
+  search: number,
+  answers: ReadonlyArray<{ type: string; seq: number; answer: typeof Answered.Type }>,
+) => {
+  if (search !== model.search) return null;
+  const changed = answers.filter(
+    ({ type, answer }) =>
+      model.answers[type]?.search !== search ||
+      JSON.stringify(model.answers[type]?.answer) !== JSON.stringify(answer),
+  );
+  if (changed.length === 0) return null;
+  const next = {
+    ...model.answers,
+    ...Object.fromEntries(changed.map(({ type, seq, answer }) => [type, { search, seq, answer }])),
+  };
+  const { highlighted } = model;
+  const was = highlighted === null ? undefined : next[highlighted.type];
+  const kept =
+    model.moved &&
+    highlighted !== null &&
+    was?.search === search &&
+    was.answer._tag === "Rows" &&
+    was.answer.rows.some(({ id }) => id === highlighted.id);
+  return {
+    pin: kept ? model.pin : model.pin + 1,
+    moved: kept,
+    highlighted: kept ? highlighted : null,
+    answers: next,
+  };
 };

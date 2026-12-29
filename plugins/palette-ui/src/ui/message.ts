@@ -29,8 +29,12 @@ export const Message = UiSchema.TaggedEnum({
     ),
   },
   Waited: {},
-  Picked: { seq: Schema.Int, type: Schema.String, id: Schema.String },
-  Moved: {},
+  Picked: { type: Schema.String, id: Schema.String },
+  Highlighted: {
+    value: Schema.NullOr(Schema.String),
+    reason: Schema.Literals(["keyboard", "pointer", "none"]),
+  },
+  PointerMoved: {},
   NoticeEnded: {},
   Ran: { opened: Schema.NullOr(Opened), problem: Schema.NullOr(Schema.String) },
 });

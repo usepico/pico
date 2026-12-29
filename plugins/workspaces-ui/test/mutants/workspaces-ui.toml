@@ -1316,8 +1316,8 @@ catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = 'groups b
 [[mutant]]
 id = "workspaces-ui: Command+Enter on a plugin's button opens the session"
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = 'node.addEventListener('
-replace = 'node.parentElement!.addEventListener('
+find = 'press.target.closest("[data-session]")'
+replace = 'press.target.closest("li")?.querySelector("[data-session]")'
 catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "draws its own two lines and a button beside the one control that opens the session, which a click or Enter on the button does not press" }
 
 [[mutant]]

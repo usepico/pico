@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { makeClock } from "./ui/footer/clock.ts";
+import { makeClock } from "@usepico/conversation-ui/clock";
 
 const vancouver = makeClock("en-US", "America/Vancouver");
 const at = (iso: string) => Date.parse(iso);

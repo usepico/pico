@@ -8,7 +8,7 @@ import * as Html from "effect/ui/html/Html";
 import { ConversationUi, Footer, FooterView, RowFooter, rowTypes } from "../../api.ts";
 import styles from "./footer.module.css";
 
-export class FooterList extends Query.StreamService<FooterList>()("pico/conversation-ui/Footer", {
+class FooterList extends Query.StreamService<FooterList>()("pico/conversation-ui/Footer", {
   args: {},
   success: Schema.Array(Footer),
   error: Schema.Never,

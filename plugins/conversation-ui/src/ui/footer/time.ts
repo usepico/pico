@@ -12,7 +12,7 @@ import { FooterView, footerTypes } from "../../api.ts";
 import { userClock } from "./clock.ts";
 import styles from "./footer.module.css";
 
-export class Today extends Query.StreamService<Today>()("pico/conversation-ui/Today", {
+class Today extends Query.StreamService<Today>()("pico/conversation-ui/Today", {
   args: {},
   success: Schema.Finite,
   error: Schema.Never,
@@ -35,11 +35,11 @@ const today = Stream.concat(
   ),
 ).pipe(Stream.changesWith((a, b) => userClock.dayOf(a) === userClock.dayOf(b)));
 
-export const todays = Today.toLayer(Effect.succeed(() => today));
+const todays = Today.toLayer(Effect.succeed(() => today));
 
 const View = FooterView(footerTypes.time);
 
-export const TimeView = Html.component({
+const TimeView = Html.component({
   name: "FooterTime",
   props: View.props,
   model: Schema.Struct({}),

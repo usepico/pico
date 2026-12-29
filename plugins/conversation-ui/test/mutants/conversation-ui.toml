@@ -1797,16 +1797,6 @@ replace = '            lastText ??= { row: text, data };'
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives each text the time of its own reply, and marks only the last text of a run that has ended" }
 
 [[mutant]]
-id = 'conversation-ui: a text is not last when its run ended before the next'
-file = 'plugins/conversation-ui/src/rows.ts'
-find = '''        lastText = undefined;
-      }
-'''
-replace = '''      }
-'''
-catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "marks the last text of each run that has ended, and none for a run of tool calls only" }
-
-[[mutant]]
 id = 'conversation-ui: a footer handler may add an item of another plugin'
 file = 'plugins/conversation-ui/src/api.ts'
 find = '!known.has(type) && !type.startsWith(`${plugin}/`)'

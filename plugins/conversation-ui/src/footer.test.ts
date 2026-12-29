@@ -12,7 +12,7 @@ import { s1 } from "@usepico/conversation-ui/testing";
 import { UiPlugin } from "@usepico/ui/client";
 import type { Element as DomElement } from "happy-dom";
 import { daemonDouble, entry, reply, rowsOf, said, show } from "../test/conversation.ts";
-import { userClock } from "./ui/footer/clock.ts";
+import { userClock } from "@usepico/conversation-ui/clock";
 
 const dom = globalThis as unknown as { readonly navigator: object };
 
@@ -188,6 +188,7 @@ describe("the footer under an assistant text", () => {
         expect(status()).toBe("Copied");
         yield* TestClock.adjust("200 millis");
         yield* untilThat(() => status() === "");
+        expect(status()).toBe("");
       }).pipe(Effect.scoped),
   );
 

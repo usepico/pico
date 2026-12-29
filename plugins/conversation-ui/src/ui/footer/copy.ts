@@ -15,7 +15,7 @@ declare const navigator: {
   readonly clipboard: { readonly writeText: (text: string) => Promise<void> };
 };
 
-export class CopyText extends Command.Service<CopyText>()("pico/conversation-ui/CopyText", {
+class CopyText extends Command.Service<CopyText>()("pico/conversation-ui/CopyText", {
   args: { text: Schema.String },
   success: Schema.Void,
   error: Schema.String,
@@ -44,7 +44,7 @@ const Outcome = Schema.Union([
 
 const View = FooterView(footerTypes.copy);
 
-export const CopyView = Html.component({
+const CopyView = Html.component({
   name: "FooterCopy",
   props: View.props,
   model: Schema.Struct({ outcome: Outcome, presses: Schema.Int }),

@@ -12,10 +12,11 @@ import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { shippedFrom } from "./release/shipped.ts";
 import { importTypes, noSuchModuleFiles, tsconfigOf } from "./release/tsconfig.ts";
-import { checkoutFiles, countedAsChange, releaseVersion } from "./release/version.ts";
+import { publishedVersionPattern } from "./release/published.ts";
+import { checkoutFiles, commitOf, countedAsChange, releaseVersion } from "./release/version.ts";
 
 const repoRoot = dirname(import.meta.dirname);
-const usage = "usage: bun scripts/release.ts --out <dir>";
+const usage = "usage: bun scripts/release.ts --out <dir> [--version YYYY.MMDD.N]";
 
 const alive = (pid: number) => {
   try {
@@ -52,15 +53,21 @@ const copied = (from: string, to: string) => {
 // Writes this checkout into a new directory to, one that runs by itself: the Bun that runs this script,
 // pico's packages and the npm packages they need as they are installed here, the tsconfig.json that
 // gives them one effect.
-export const writeRelease = async (checkout: string, to: string) => {
+export const writeRelease = async (checkout: string, to: string, published?: string) => {
   const root = realpathSync(checkout);
+  if (published !== undefined && !publishedVersionPattern.test(published))
+    throw new Error(`${published} is not a version of the form YYYY.MMDD.N`);
   stopWithoutParent();
   const counted = countedAsChange(root, to);
   if (counted !== undefined) throw new Error(counted);
+  const version = releaseVersion(root);
+  if (published !== undefined && version !== commitOf(root).slice(0, 12))
+    throw new Error(
+      `${root} has changes that are not committed, so a build named ${published} would not be its commit`,
+    );
   mkdirSync(dirname(to), { recursive: true });
   mkdirSync(to);
   const out = realpathSync(to);
-  const version = releaseVersion(root);
   const { packages, links } = shippedFrom(root);
   const files = checkoutFiles(root);
   const manifests = files.filter((file) => file.endsWith("/package.json"));
@@ -92,14 +99,18 @@ export const writeRelease = async (checkout: string, to: string) => {
     copied(join(root, `${name}.d.ts`), join(out, "types", name, "index.d.ts"));
   if (releaseVersion(root) !== version)
     throw new Error(`${root} changed while its release was written; write it again`);
-  writeFileSync(join(out, "release.json"), `${JSON.stringify({ version })}\n`);
+  const identity =
+    published === undefined ? { version } : { version: published, commit: commitOf(root) };
+  writeFileSync(join(out, "release.json"), `${JSON.stringify(identity)}\n`);
 };
 
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { out: { type: "string" } } });
+  const { values } = parseArgs({
+    options: { out: { type: "string" }, version: { type: "string" } },
+  });
   if (values.out === undefined || values.out === "") {
     console.error(usage);
     process.exit(64);
   }
-  await writeRelease(repoRoot, resolve(values.out));
+  await writeRelease(repoRoot, resolve(values.out), values.version);
 }

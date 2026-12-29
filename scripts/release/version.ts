@@ -113,8 +113,11 @@ const changesOf = (root: string) => {
   return hash.digest("hex").slice(0, 12);
 };
 
+export const commitOf = (root: string): string =>
+  git(root, ["rev-parse", "HEAD"]).toString().trim();
+
 export const releaseVersion = (root: string): string => {
-  const sha = git(root, ["rev-parse", "HEAD"]).toString().trim().slice(0, 12);
+  const sha = commitOf(root).slice(0, 12);
   const changes = changesOf(root);
   return changes === undefined ? sha : `${sha}-dirty-${changes}`;
 };

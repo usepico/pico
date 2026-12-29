@@ -59,7 +59,7 @@ describe("release workflow", () => {
       ["windows-x64", "scripts/release/smoke-developer-mode.ps1"],
     ] as const) {
       const smoke = (build?.steps ?? []).findIndex(
-        (step) => step.run?.includes(script) && step.if === `matrix.target == '${target}'`,
+        (step) => step.run?.startsWith(script) && step.if === `matrix.target == '${target}'`,
       );
       expect(smoke).toBeGreaterThan(-1);
       expect(upload).toBeGreaterThan(smoke);
@@ -68,7 +68,7 @@ describe("release workflow", () => {
 
   it("checks the Windows binaries for the Visual C++ runtime before it packages them", () => {
     const order = (release.jobs.build?.steps ?? []).map((step) => step.run ?? "");
-    const check = order.findIndex((run) => run.includes("scripts/release/no-vcruntime.ps1"));
+    const check = order.findIndex((run) => run.startsWith("scripts/release/no-vcruntime.ps1"));
     const packaged = order.findIndex((run) => run.includes("scripts/release-package.ts"));
     expect(check).toBeGreaterThan(-1);
     expect(packaged).toBeGreaterThan(check);

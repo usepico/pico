@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { packageRelease } from "./release-package.ts";
@@ -59,19 +59,17 @@ const setup = (linkable = true) => {
   };
 };
 
-const powershell = (script: string, env: Record<string, string>, cwd?: string) => {
+const powershell = (script: string, env: Record<string, string>) => {
   const run = Bun.spawnSync(["pwsh", "-NoProfile", "-NonInteractive", "-Command", script], {
     env,
-    ...(cwd === undefined ? {} : { cwd }),
   });
   return { code: run.exitCode, stdout: run.stdout.toString(), stderr: run.stderr.toString() };
 };
 
-const install = (pkg: { out: string }, env: Record<string, string>, cwd?: string) =>
+const install = (pkg: { out: string }, env: Record<string, string>, location = ".") =>
   powershell(
-    `Set-StrictMode -Off; iex ([IO.File]::ReadAllText('${join(pkg.out, "install.ps1")}'))`,
+    `Set-Location -LiteralPath '${location}'; iex ([IO.File]::ReadAllText('${join(pkg.out, "install.ps1")}'))`,
     { PICO_RELEASE_URL: `file://${pkg.out}`, ...env },
-    cwd,
   );
 
 const state = (home: string, name: string) =>
@@ -139,8 +137,11 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     const first = packaged("2026.1229.0");
     const { home, env } = setup();
     expect(install(first, env).code).toBe(0);
+    const files = ["pico.exe", "pico-launcher.exe"].map((name) => join(home, "bin", name));
+    const before = files.map((file) => statSync(file).ino);
     const run = install(first, env);
     expect(run.code).toBe(0);
+    expect(files.map((file) => statSync(file).ino)).toEqual(before);
     expect(state(home, "stops")).toBe("");
     expect(state(home, "running")).toBe("2026.1229.0");
     expect(leftovers(home)).toEqual([]);

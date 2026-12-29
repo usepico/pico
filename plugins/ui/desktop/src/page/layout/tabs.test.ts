@@ -372,6 +372,32 @@ describe("the focus after Layout.open", () => {
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
+  it.effect(
+    "leaves a focus inside a tab that has no field asking for it where it is, also when the focus is asked for, and falls back to the page only from the page",
+    () =>
+      Effect.gen(function* () {
+        yield* Effect.addFinalizer(() => Effect.sync(() => activation(false)));
+        const { container, requests } = yield* show;
+        activation(false);
+        yield* Queue.offer(requests, { ...todos, where: "tab", caller: null });
+        yield* settled(() => container.querySelector(".pico-tab") !== null);
+        yield* looked;
+        const inTab = document.createElement("button");
+        container.querySelector(".pico-tab")?.append(inTab);
+        inTab.focus();
+        yield* Queue.offer(requests, { ...todos, focus: true, where: "tab", caller: null });
+        yield* looked;
+        expect(document.activeElement).toBe(inTab);
+
+        inTab.blur();
+        expect(document.activeElement).toBe(document.body);
+        yield* Queue.offer(requests, { ...todos, focus: true, where: "tab", caller: null });
+        yield* looked;
+        expect(document.activeElement).not.toBe(document.body);
+        expect(container.contains(document.activeElement)).toBe(true);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
   it.effect("goes to that field also when a slow computer takes five seconds to show it", () =>
     Effect.gen(function* () {
       yield* Effect.addFinalizer(() => Effect.sync(() => activation(false)));

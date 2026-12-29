@@ -16,7 +16,7 @@ import {
   tabHeader,
 } from "../test/keys-home.ts";
 import { newSpace, panels, promise, settled, spaces } from "../test/layout-window.ts";
-import { FirstParty } from "../test/pico.ts";
+import { FirstParty, saying } from "../test/pico.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
@@ -51,11 +51,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         for (const entry of ["Automations", "Settings"]) yield* openTab(window, entry);
         expect(yield* show(window)).toBe("Sessions, Automations, Settings * | New session *");
         const wait = promise(() => page.waitForTimeout(500));
+        const inField = settled(focused(window), (now) => now?.startsWith("textarea") === true);
 
         // From a tab of another kind: the session tab shows, and the keys type into its field.
         yield* press(window, mod("l"));
-        yield* wait;
-        expect(yield* focused(window)).toMatch(/^textarea/u);
+        yield* inField;
         yield* promise(() => page.keyboard.type("hello"));
         expect(yield* promise(() => message(window).inputValue())).toBe("hello");
 
@@ -63,20 +63,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => tabHeader(window, "Settings").click());
         yield* wait;
         yield* press(window, mod("l"));
-        yield* wait;
+        yield* inField;
         yield* promise(() => page.keyboard.type(" world"));
         expect(yield* promise(() => message(window).inputValue())).toBe("hello world");
 
         // From a button inside the tab, and from plain text of it, which the focus leaves for the page.
         yield* promise(() => page.getByRole("button", { name: "Attach images" }).focus());
         yield* press(window, mod("l"));
-        yield* wait;
+        yield* inField;
         yield* promise(() => page.keyboard.type("!"));
         expect(yield* promise(() => message(window).inputValue())).toBe("hello world!");
         yield* promise(() => page.evaluate(() => (document.activeElement as HTMLElement).blur()));
         expect(yield* focused(window)).toBe("body");
         yield* press(window, mod("l"));
-        yield* wait;
+        yield* inField;
         yield* promise(() => page.keyboard.type("?"));
         expect(yield* promise(() => message(window).inputValue())).toBe("hello world!?");
 
@@ -150,16 +150,85 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               ].map((field) => field.value),
             ),
           );
-        const wait = promise(() => page.waitForTimeout(600));
+        const on = (n: number) =>
+          settled(
+            promise(() =>
+              page.evaluate(
+                (at) =>
+                  document.activeElement ===
+                  document.querySelectorAll('textarea[aria-label="Message"]')[at],
+                n,
+              ),
+            ),
+            (is) => is,
+          );
 
         yield* press(window, mod("1"));
-        yield* wait;
+        yield* on(0);
         yield* promise(() => page.keyboard.type("hello"));
         expect(yield* fields()).toStrictEqual(["hello", ""]);
         yield* press(window, mod("2"));
-        yield* wait;
+        yield* on(1);
         yield* promise(() => page.keyboard.type("dock"));
         expect(yield* fields()).toStrictEqual(["hello", "dock"]);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "show the session of the other Panel from an empty Panel beside it and make no session, and leave the focus where another field has it when a run ends",
+    () =>
+      Effect.gen(function* () {
+        const { home, script, workspace } = yield* homeWithAutomations();
+        const session = "01KDVDNA006WS0A7AS7VS1T4S2";
+        yield* script("pico/loop/create", {
+          id: session,
+          cwd: `${home.dir}/harbor`,
+          model: { provider: "anthropic", model: "claude-fable-5" },
+        });
+        yield* script("pico/workspaces/open", { workspace: workspace ?? "", session });
+        const window = yield* launchWithKeys(home.home, yield* tempDir);
+        const { page } = window;
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* openTab(window, "Sessions");
+        yield* promise(() =>
+          page
+            .getByRole("navigation", { name: "Sessions" })
+            .locator(`button[title$="${session}"]`)
+            .click(),
+        );
+        yield* settled(panels(window), (shown) => shown.length === 2);
+        const count = Effect.map(
+          script("pico/transcript/list", {}),
+          (list) => (list as ReadonlyArray<unknown>).length,
+        );
+        const sessions = yield* count;
+
+        // An empty Panel beside the session's: Mod+L shows that session's field and creates nothing.
+        yield* promise(() => tabHeader(window, "Sessions").click());
+        yield* press(window, mod("w"));
+        yield* settled(panels(window), (shown) => shown[0]?.length === 0);
+        yield* press(window, mod("l"));
+        yield* settled(focused(window), (now) => now?.startsWith("textarea") === true);
+        yield* promise(() => page.keyboard.type("hello"));
+        expect(yield* promise(() => message(window).inputValue())).toBe("hello");
+        expect(yield* count).toBe(sessions);
+
+        // A run that ends while another field has the focus leaves it there.
+        yield* promise(() => page.getByRole("button", { name: "Open a tab" }).first().click());
+        yield* promise(() => page.getByRole("menuitem", { name: "Settings", exact: true }).click());
+        yield* promise(() => page.getByRole("button", { name: "Space 1", exact: true }).dblclick());
+        yield* promise(() => page.keyboard.type("dock"));
+        const typing = yield* focused(window);
+        yield* script("pico/loop/send", {
+          session,
+          id: "01KDVDNAZ9GMVY4WV0000000A1",
+          text: saying("done"),
+        });
+        yield* promise(() => page.getByText("done", { exact: true }).waitFor({ timeout: 20_000 }));
+        yield* promise(() => page.waitForTimeout(1_000));
+        expect(yield* focused(window)).toBe(typing);
+        expect(typing).toMatch(/^input/u);
       }).pipe(Effect.scoped),
     240_000,
   );

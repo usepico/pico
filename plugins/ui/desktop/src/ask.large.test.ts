@@ -169,4 +169,38 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }).pipe(Effect.scoped),
     180_000,
   );
+
+  it.effect(
+    "ends with the focus in the answer field, and not on the question, when a tab with a question open is reopened by a key or from the sidebar",
+    () =>
+      Effect.gen(function* () {
+        const { window } = yield* start(asking(three));
+        const { page } = window;
+        const card = page.locator("[data-ask-card]");
+        yield* promise(() => card.waitFor({ timeout: 20_000 }));
+        yield* promise(() => keysButton(window).waitFor());
+        const answer = () =>
+          promise(() =>
+            page.evaluate(
+              () => document.activeElement?.getAttribute("aria-label") === "Your own answer",
+            ),
+          );
+        const stays = Effect.gen(function* () {
+          yield* settled(answer(), (is) => is);
+          yield* promise(() => page.waitForTimeout(1_000));
+          expect(yield* answer()).toBe(true);
+        });
+
+        yield* press(window, mod("w"));
+        yield* settled(panels(window), (shown) => shown.at(-1)?.length === 0);
+        yield* press(window, mod("Shift+t"));
+        yield* stays;
+
+        yield* press(window, mod("w"));
+        yield* settled(panels(window), (shown) => shown.at(-1)?.length === 0);
+        yield* openFromTree(window, s1);
+        yield* stays;
+      }).pipe(Effect.scoped),
+    180_000,
+  );
 });

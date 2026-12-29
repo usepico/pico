@@ -515,42 +515,40 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => todo.click());
         yield* wait;
         yield* press(window, mod("1"));
-        yield* wait;
+        yield* inField;
         yield* promise(() => window.page.keyboard.type("hello"));
         expect(yield* promise(() => message(window).inputValue())).toBe("hello");
         yield* promise(() => todo.click());
         yield* wait;
         yield* press(window, mod("1"));
-        yield* wait;
+        yield* inField;
         yield* promise(() => window.page.keyboard.type(" world"));
         expect(yield* promise(() => message(window).inputValue())).toBe("hello world");
         // The same after a key closes the tab in front of it, and after a key reopens it.
         yield* promise(() => todo.click());
         yield* wait;
         yield* press(window, mod("w"));
-        yield* wait;
         yield* inField;
         yield* promise(() => window.page.keyboard.type("!"));
         expect(yield* promise(() => message(window).inputValue())).toBe("hello world!");
+        const onTodo = settled(focused(window), (now) => now === "div acme/todo/list");
         yield* press(window, mod("Shift+t"));
-        yield* wait;
+        yield* onTodo;
         yield* press(window, mod("1"));
-        yield* wait;
+        yield* inField;
         yield* press(window, mod("w"));
-        yield* wait;
+        yield* onTodo;
         yield* press(window, mod("Shift+t"));
-        yield* wait;
         yield* inField;
         yield* promise(() => window.page.keyboard.type("?"));
         expect(yield* promise(() => message(window).inputValue())).toBe("hello world!?");
         // The focus is in the message field of the conversation shown, and Mod+1 names that tab.
         yield* press(window, mod("1"));
-        yield* wait;
-        yield* promise(() => message(window).click());
         yield* inField;
+        yield* promise(() => message(window).click());
         yield* press(window, mod("1"));
         yield* wait;
-        yield* inField;
+        expect(yield* focused(window)).toMatch(/^textarea/u);
       }).pipe(Effect.scoped),
     240_000,
   );

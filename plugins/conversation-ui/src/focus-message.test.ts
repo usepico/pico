@@ -1,17 +1,20 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import conversationUi from "@usepico/conversation-ui/ui";
 import { type Tabs, type UiPlugin } from "@usepico/ui/client";
 import { memoryTabs } from "@usepico/ui/testing";
-import { focusMessage } from "./ui/focus-message.ts";
 
 const conversation = "pico/conversation-ui/conversation";
 const session = (id: string) => ({ feature: conversation, props: { session: id } });
 const settings = { feature: "pico/settings-ui/settings", props: {} };
 
-const focus = focusMessage;
+const focus = Option.getOrThrow(
+  Array.findFirst(conversationUi.commands, ({ id }) => id === "pico/conversation-ui/focus-message"),
+);
 const needsTabs = focus.run as Effect.Effect<UiPlugin.Opened | null, UiPlugin.CommandFailed, Tabs>;
 
 const runWith = (near: ReadonlyArray<{ feature: string; props: unknown }>) =>

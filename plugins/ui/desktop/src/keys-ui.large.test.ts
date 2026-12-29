@@ -221,10 +221,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press(window, mod("n"));
         yield* settled(startedOf(script, nightly), (n) => n === 1);
         yield* settled(panels(window), (shown) => shown.flat().length === before.flat().length + 1);
+        yield* settled(panels(window), (shown) =>
+          (shown[1]?.[1] ?? "").startsWith("nightly-tests, Started"),
+        );
         const [pageIn, runIn] = yield* panels(window);
         expect(pageIn).toStrictEqual(["nightly-tests *"]);
         expect(runIn?.[0]).toBe("New session");
-        expect(runIn?.[1]).toMatch(/^nightly-tests, Started/u);
       }).pipe(Effect.scoped),
     240_000,
   );

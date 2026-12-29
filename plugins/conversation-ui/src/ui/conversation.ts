@@ -22,7 +22,8 @@ import { Ask, answerOf, askOf, decided, endedAs } from "./new-page/ask.ts";
 import { Choose, NewHeading, WorkspaceChoice } from "./new-page/new-page.ts";
 import { Page, PageOf } from "./page.ts";
 import { Workspaces, withCwd } from "./workspaces.ts";
-import { KeepInPlace, SlideOnSend } from "./motion.ts";
+import { SlideOnSend } from "./motion.ts";
+import { Scroller } from "./scroll/scroller.ts";
 import { Listed, Newest, Read, WatchSight } from "../seen/ui.ts";
 import { rowsOf } from "./row-list.ts";
 
@@ -277,7 +278,7 @@ export const ConversationView = Html.component({
         h.div
           .class(styles.scroller)
           .attr("aria-label", "Conversation")
-          .onMount(KeepInPlace())
+          .onMount(Scroller({ newest: model.newest }))
           .children(content),
         // One key under one parent on every page, or a letter typed as the session starts would be lost.
         !deleted &&

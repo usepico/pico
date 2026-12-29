@@ -3,8 +3,9 @@ import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
 import * as Client from "@usepico/ui/client";
 
-it("gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under", () => {
+it("gives a plugin's front-end code Arrivals, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under", () => {
   expect(Object.keys(Client).toSorted()).toStrictEqual([
+    "Arrivals",
     "Daemon",
     "Draft",
     "DraftImageId",
@@ -48,6 +49,20 @@ it("issues Layout.open with the props in their encoded form, so a tab whose plug
     feature: "acme/count/item",
     props: { id: "7" },
     where: "beside",
+  });
+});
+
+it("issues Layout.open with the place inside the tab that the caller names, and leaves at out when none is given", () => {
+  class Counter extends Feature.Service<Counter>()("acme/count/item", {
+    props: Schema.Struct({ id: Schema.FiniteFromString }),
+  }) {}
+  expect(
+    Client.Layout.open(Counter, { id: 7 }, { where: "reveal", at: { row: 3 } }).args,
+  ).toStrictEqual({
+    feature: "acme/count/item",
+    props: { id: "7" },
+    where: "reveal",
+    at: { row: 3 },
   });
 });
 

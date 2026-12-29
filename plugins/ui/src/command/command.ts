@@ -13,6 +13,7 @@ export interface Opened extends ShownTab {
   readonly where: Where;
   readonly from?: ShownTab;
   readonly focus?: true;
+  readonly at?: unknown;
 }
 
 export interface Command<Id extends string = string> {

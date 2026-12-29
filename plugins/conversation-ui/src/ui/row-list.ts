@@ -22,7 +22,7 @@ export const RowListView = Html.component({
         const key = `${row.type} ${row.key}`;
         return h.li
           .key(key)
-          .attrs({ class: styles.row, "data-type": row.type })
+          .attrs({ class: styles.row, "data-type": row.type, "data-seqs": row.seqs.join(" ") })
           .children(
             RowView(row.type).render(h, { key, props: { row }, fallback: () => textLine(h, row) }),
           );

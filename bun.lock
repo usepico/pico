@@ -453,6 +453,25 @@
         "@usepico/models": "workspace:*",
       },
     },
+    "plugins/history-ui": {
+      "name": "@usepico/history-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/history": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/palette-ui": "workspace:*",
+        "@usepico/sessions": "workspace:*",
+        "@usepico/titles": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "@usepico/settings": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
     "plugins/images": {
       "name": "@usepico/images",
       "dependencies": {
@@ -2159,6 +2178,8 @@
     "@usepico/guide": ["@usepico/guide@workspace:plugins/guide"],
 
     "@usepico/history": ["@usepico/history@workspace:plugins/history"],
+
+    "@usepico/history-ui": ["@usepico/history-ui@workspace:plugins/history-ui"],
 
     "@usepico/host": ["@usepico/host@workspace:packages/host"],
 

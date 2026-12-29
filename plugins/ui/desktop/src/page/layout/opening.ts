@@ -110,7 +110,9 @@ export const makeOpening = ({
       }
     }).pipe(
       Effect.map((id) => {
-        if (id !== undefined) focusTab(id, request.focus === true || request.where === "reveal");
+        if (id === undefined) return;
+        if (request.at !== undefined) roots.arrive(id, request.at);
+        focusTab(id, request.focus === true || request.where === "reveal");
       }),
       Effect.catchCause((cause) => Effect.logWarning(`could not open ${request.feature}`, cause)),
     );

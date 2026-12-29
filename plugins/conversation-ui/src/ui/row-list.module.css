@@ -38,3 +38,32 @@
   font: 12px/1.45 var(--font-mono);
   overflow-wrap: anywhere;
 }
+
+.row[data-arrived] {
+  border-radius: var(--radius);
+  animation: arrived 2.2s ease-out;
+}
+
+@keyframes arrived {
+  from {
+    background-color: var(--accent);
+  }
+
+  to {
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row[data-arrived] {
+    animation-name: arrived-steady;
+    animation-timing-function: step-end;
+  }
+}
+
+@keyframes arrived-steady {
+  from,
+  to {
+    background-color: var(--accent);
+  }
+}

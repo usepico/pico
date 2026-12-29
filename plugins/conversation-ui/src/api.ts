@@ -99,6 +99,16 @@ export class Conversation extends Feature.Service<Conversation>()(
   { props: Schema.Struct({ session: SessionId }) },
 ) {}
 
+export const Place = Schema.Struct({ seq: Seq });
+
+export const conversationAt = (place: { readonly session: SessionId; readonly seq: Seq }) =>
+  ({
+    feature: Conversation[Feature.TypeId].name,
+    props: Schema.encodeSync(Conversation.props)({ session: place.session }),
+    where: "reveal",
+    at: Schema.encodeSync(Place)({ seq: place.seq }),
+  }) satisfies UiPlugin.Opened;
+
 // Each comes once the form is gone and the focus is back where it was before.
 export const NewWorkspaceEvent = UiSchema.TaggedEnum({
   Created: { workspace: WorkspaceId },

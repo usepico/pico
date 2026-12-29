@@ -10,6 +10,8 @@
     "./layout": "./src/page/layout/spaces.ts",
     "./main": "./src/main/start.ts",
     "./open": "./src/page/layout/open.ts",
+    "./recent-order": "./src/page/layout/recent/order.ts",
+    "./recent-walk": "./src/page/layout/recent/walk.ts",
     "./routes": "./src/main/routes.ts",
     "./shell": "./src/shell.ts",
     "./view": "./src/page/view/shell.ts",

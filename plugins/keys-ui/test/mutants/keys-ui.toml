@@ -3,97 +3,104 @@ select = ['plugins/keys-ui/**', '!plugins/keys-ui/test/mutants/**']
 [[mutant]]
 id = "keys-ui: a modifier may repeat"
 file = 'plugins/keys-ui/src/keys.ts'
-find = '''    if (chord[name]) return undefined;
+find = '''    if (held[name]) return usable;
 '''
 replace = ''
-catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "is refused: Mod+Mod+N" }
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = 'is refused on every system: Mod+Mod+N' }
 
 [[mutant]]
 id = "keys-ui: a modifier may be any name"
 file = 'plugins/keys-ui/src/keys.ts'
-find = '''    if (name !== "mod" && name !== "alt" && name !== "shift") return undefined;
+find = '''    if (name !== "mod" && name !== "ctrl" && name !== "alt" && name !== "shift") return usable;
 '''
 replace = ''
-catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "is refused: Ctrl+N" }
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = 'is refused on every system: Meta+N' }
 
 [[mutant]]
 id = "keys-ui: a key may have text between its modifiers and its character"
 file = 'plugins/keys-ui/src/keys.ts'
-find = '''  if (head !== "" && !head.endsWith("+")) return undefined;
-'''
-replace = ''
-catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "is refused: Mod N" }
+find = 'if (parts === undefined || (parts.head !== "" && !parts.head.endsWith("+"))) return usable;'
+replace = 'if (parts === undefined) return usable;'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = 'is refused on every system: Mod N' }
 
 [[mutant]]
 id = "keys-ui: Shift may go with a symbol"
 file = 'plugins/keys-ui/src/keys.ts'
-find = 'return chord.shift && !/^[a-z]$/u.test(chord.char) ? undefined : chord;'
-replace = 'return chord;'
-catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "is refused: Mod+Shift+/" }
+find = 'if (held.shift && !/^[a-z]$/u.test(key) && !isNamed(key)) return usable;'
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = 'is refused on every system: Mod+Shift+/' }
 
 [[mutant]]
 id = "keys-ui: a key may be left without its character"
 file = 'plugins/keys-ui/src/keys.ts'
-find = '''  if (char === undefined || !/^[\x21-\x7e]$/u.test(char)) return undefined;
-'''
-replace = ''
-catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "is refused: Mod+ " }
+find = 'return char === undefined || !/^[\x21-\x7e]$/u.test(char)'
+replace = 'return char === undefined'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = 'is refused on every system: Mod+ ' }
 
 [[mutant]]
 id = "keys-ui: the order of modifiers makes another key"
 file = 'plugins/keys-ui/src/keys.ts'
-find = '[...modifiers.filter((name) => chord[name]), chord.char].join("+");'
-replace = '[...modifiers.filter((name) => chord[name]), chord.char].join("");'
+find = '''    chord.key,
+  ]
+    .filter((part) => part !== false)
+    .join("+");'''
+replace = '''    chord.key,
+  ]
+    .filter((part) => part !== false)
+    .join("");'''
 catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "counts the same key as one however its modifiers are ordered and cased" }
 
 [[mutant]]
 id = "keys-ui: modifiers make no other key"
 file = 'plugins/keys-ui/src/keys.ts'
-find = '[...modifiers.filter((name) => chord[name]), chord.char].join("+");'
-replace = '[chord.char].join("+");'
+find = '''    chord.ctrl && "ctrl",
+    chord.meta && "meta",
+    chord.alt && "alt",
+    chord.shift && "shift",
+'''
+replace = ''
 catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "counts the same key as one however its modifiers are ordered and cased" }
 
 [[mutant]]
 id = "keys-ui: a Mac key is written without its Command sign"
 file = 'plugins/keys-ui/src/keys.ts'
-find = '${chord.mod ? "⌘" : ""}${char}'
-replace = '${char}'
-catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "is written in the platform's notation" }
+find = '${chord.meta ? "⌘" : ""}'
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = 'is written in the notation of its system' }
 
 [[mutant]]
 id = "keys-ui: another platform key is written without Ctrl"
 file = 'plugins/keys-ui/src/keys.ts'
-find = '[chord.mod && "Ctrl", chord.alt'
-replace = '[chord.alt'
-catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "is written in the platform's notation" }
+find = '''    chord.ctrl && "Ctrl",
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = 'is written in the notation of its system' }
 
 [[mutant]]
-id = "keys-ui: Command and Control together make a Mod"
+id = "keys-ui: Control is not told apart"
 file = 'plugins/keys-ui/src/keys.ts'
-find = 'modHeld && event.ctrlKey !== event.metaKey'
-replace = 'modHeld'
-catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "needs the Mod of the platform alone, and Control on a Mac is no Mod" }
+find = 'event.ctrlKey === chord.ctrl &&'
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = 'tells Command from Control on a Mac, where Mod is Command and Ctrl is Control' }
 
 [[mutant]]
-id = "keys-ui: Mod is held for a key without it"
+id = "keys-ui: Command is not told apart"
 file = 'plugins/keys-ui/src/keys.ts'
-find = ': !event.ctrlKey && !event.metaKey)'
-replace = ': true)'
-catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "needs the Mod of the platform alone, and Control on a Mac is no Mod" }
+find = 'event.metaKey === chord.meta &&'
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = 'tells Command from Control on a Mac, where Mod is Command and Ctrl is Control' }
 
 [[mutant]]
 id = "keys-ui: Alt is not told apart"
 file = 'plugins/keys-ui/src/keys.ts'
-find = '''    event.altKey === chord.alt
-'''
-replace = '''    true
-'''
+find = '&& event.altKey === chord.alt;'
+replace = ';'
 catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "tells a letter from the same letter with Shift or Alt" }
 
 [[mutant]]
 id = "keys-ui: Shift is not told apart for a letter"
 file = 'plugins/keys-ui/src/keys.ts'
-find = '(!letter || event.shiftKey === chord.shift) &&'
+find = '(!(letter || named) || event.shiftKey === chord.shift) &&'
 replace = 'true &&'
 catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "tells a letter from the same letter with Shift or Alt" }
 
@@ -116,17 +123,15 @@ catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "goes by the char
 [[mutant]]
 id = "keys-ui: a symbol is read from the physical key"
 file = 'plugins/keys-ui/src/keys.ts'
-find = '(letter ? letterOf(event) : event.key) === chord.char'
-replace = 'letterOf(event) === chord.char'
+find = '(named ? event.key.toLowerCase() : letter ? letterOf(event) : event.key) === chord.key'
+replace = '(named ? event.key.toLowerCase() : letterOf(event)) === chord.key'
 catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "takes a symbol that a layout types with Shift" }
 
 [[mutant]]
 id = "keys-ui: a malformed key is taken"
 file = 'plugins/keys-ui/src/api.ts'
-find = '''parseKey(key) === undefined
-      ? "a key'''
-replace = '''false
-      ? "a key'''
+find = 'problemOf(key) ?? true'
+replace = 'true'
 catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "skips a handler that returns a malformed key" }
 
 [[mutant]]
@@ -161,8 +166,8 @@ catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "skips a handler t
 [[mutant]]
 id = "keys-ui: the warning does not name the key"
 file = 'plugins/keys-ui/src/api.ts'
-find = '`binds ${binding.key} for'
-replace = '`binds a key for'
+find = '${writtenKey(binding.key)}'
+replace = 'a key'
 catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "skips a handler that binds a taken key again, with a warning that names its plugin and the key, and keeps the rest" }
 
 [[mutant]]
@@ -215,9 +220,9 @@ catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "is none for a ch
 [[mutant]]
 id = "keys-ui: a key without Mod is taken in a text field"
 file = 'plugins/keys-ui/src/view.ts'
-find = '(!typing || chord.mod),'
+find = '(!typing || takenInField(chord)),'
 replace = 'true,'
-catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "is none for a key typed in a text field unless it has Mod" }
+catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "is none for a key typed in a text field unless it has Mod or Control" }
 
 [[mutant]]
 id = "keys-ui: a binding for another sidebar holds"
@@ -243,8 +248,8 @@ catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "has a group for 
 [[mutant]]
 id = "keys-ui: keys are written for another platform in the list"
 file = 'plugins/keys-ui/src/view.ts'
-find = 'key: first === last ? shown(first, mac)'
-replace = 'key: first === last ? shown(first, false)'
+find = 'key: first === last ? shown(first, system)'
+replace = 'key: first === last ? shown(first, "windows")'
 catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "writes a key in the notation of a Mac as well" }
 
 [[mutant]]
@@ -433,7 +438,7 @@ catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "leaves a press t
 [[mutant]]
 id = 'keys-ui: a digit key matches with other modifiers'
 file = 'plugins/keys-ui/src/keys.ts'
-find = '''  modsOk(chord, event) &&
+find = '''  modifiersMatch(chord, event) &&
   !event.shiftKey'''
 replace = '  !event.shiftKey'
 catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "keeps the modifiers of the binding exact" }
@@ -441,14 +446,15 @@ catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "keeps the modifi
 [[mutant]]
 id = 'keys-ui: digits that are not consecutive are one row'
 file = 'plugins/keys-ui/src/view.ts'
-find = 'Number(b.char) === Number(a.char) + 1;'
+find = 'Number(b.key) === Number(a.key) + 1;'
 replace = 'true;'
 catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "show a key a hook moved as a row of its own, and one that stops the run as the end of it" }
 
 [[mutant]]
 id = 'keys-ui: digits with other modifiers are one row'
 file = 'plugins/keys-ui/src/view.ts'
-find = '''  a.mod === b.mod &&
+find = '''  a.ctrl === b.ctrl &&
+  a.meta === b.meta &&
   a.alt === b.alt &&
 '''
 replace = ''
@@ -506,3 +512,103 @@ find = '''            "data-command": showKeys.id,
 '''
 replace = ''
 catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "titles a button that names a command with the command's label and present key" }
+
+[[mutant]]
+id = "keys-ui: Ctrl and Mod together are accepted for Windows and Linux"
+file = 'plugins/keys-ui/src/keys.ts'
+find = 'if (system !== "mac" && held.mod && held.ctrl)'
+replace = 'if (false)'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "is refused for Ctrl and Mod together on Windows and Linux only, with a message to write it per system" }
+
+[[mutant]]
+id = "keys-ui: Mod is Control on a Mac"
+file = 'plugins/keys-ui/src/keys.ts'
+find = 'meta: held.mod && system === "mac",'
+replace = 'meta: false,'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = 'reads Mod+N as the chord of each system' }
+
+[[mutant]]
+id = "keys-ui: Ctrl is Command on a Mac"
+file = 'plugins/keys-ui/src/keys.ts'
+find = 'ctrl: held.ctrl || (held.mod && system !== "mac"),'
+replace = 'ctrl: held.ctrl && system !== "mac",'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = 'reads Ctrl+N as the chord of each system' }
+
+[[mutant]]
+id = "keys-ui: Tab without Mod, Ctrl or Alt is bound"
+file = 'plugins/keys-ui/src/keys.ts'
+find = 'return key === "tab" && !chord.ctrl && !chord.meta && !chord.alt'
+replace = 'return false'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "is refused on every system: Tab" }
+
+[[mutant]]
+id = "keys-ui: Shift does not go with Tab"
+file = 'plugins/keys-ui/src/keys.ts'
+find = 'if (held.shift && !/^[a-z]$/u.test(key) && !isNamed(key)) return usable;'
+replace = 'if (held.shift && !/^[a-z]$/u.test(key)) return usable;'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "reads ctrl+shift+TAB as the chord of each system" }
+
+[[mutant]]
+id = "keys-ui: F13 is a key name"
+file = 'plugins/keys-ui/src/keys.ts'
+find = 'f[1-9]|f1[0-2]'
+replace = 'f[1-9]|f1[0-9]'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "is refused on every system: Mod+F13" }
+
+[[mutant]]
+id = "keys-ui: Shift is not told apart for a key name"
+file = 'plugins/keys-ui/src/keys.ts'
+find = '(!(letter || named) || event.shiftKey === chord.shift) &&'
+replace = '(!letter || event.shiftKey === chord.shift) &&'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "goes by the name of Tab and a function key, with Shift exact" }
+
+[[mutant]]
+id = "keys-ui: a function key is the field's own"
+file = 'plugins/keys-ui/src/keys.ts'
+find = ' || isFunctionKey(chord.key);'
+replace = ';'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "takes a field's key only with Control or Command, or as a function key" }
+
+[[mutant]]
+id = "keys-ui: Tab is written as a word on a Mac"
+file = 'plugins/keys-ui/src/keys.ts'
+find = '${chord.key === "tab" ? "⇥" : chord.key.toUpperCase()}'
+replace = '${chord.key.toUpperCase()}'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "is written in the notation of its system" }
+
+[[mutant]]
+id = "keys-ui: a clash is checked on the first system only"
+file = 'plugins/keys-ui/src/api.ts'
+find = '  systems.filter((system) => {'
+replace = '  systems.slice(0, 1).filter((system) => {'
+catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "skips Mod+Tab as a clash with Ctrl+Tab and names Windows and Linux, where Mod is Control, but not the Mac" }
+
+[[mutant]]
+id = "keys-ui: the warning does not name the systems"
+file = 'plugins/keys-ui/src/api.ts'
+find = ' on ${named(found)}`'
+replace = '`'
+catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "names every system when a key clashes on all three" }
+
+[[mutant]]
+id = "keys-ui: a key written per system is not checked for its own system"
+file = 'plugins/keys-ui/src/keys.ts'
+find = '`${systemName[system]}: ${chord}`'
+replace = 'chord'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "is refused for Ctrl and Mod together on Windows and Linux only, with a message to write it per system" }
+
+[[mutant]]
+id = "keys-ui: Ctrl+Tab is not bound"
+file = 'plugins/keys-ui/src/api.ts'
+find = '''  { key: "Ctrl+Tab", command: "pico/ui/next-recent-tab" },
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "starts with the keys that pico/keys-ui itself binds, which hold in every sidebar" }
+
+[[mutant]]
+id = "keys-ui: Ctrl+Shift+Tab is not bound"
+file = 'plugins/keys-ui/src/api.ts'
+find = '''  { key: "Ctrl+Shift+Tab", command: "pico/ui/previous-recent-tab" },
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "starts with the keys that pico/keys-ui itself binds, which hold in every sidebar" }

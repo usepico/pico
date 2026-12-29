@@ -50,6 +50,26 @@ export const Saved = Schema.Struct({
 }).check(Schema.makeFilter(({ current, spaces }) => spaces.some((space) => space.id === current)));
 export type Saved = typeof Saved.Type;
 
+// Ids of Spaces and tabs, never reused, so a closed tab's content cannot come back under a new tab.
+// after(saved) goes on past the highest number that a saved layout uses.
+export const makeIds = () => {
+  let made = 0;
+  return {
+    next: (kind: "space" | "tab") => {
+      made += 1;
+      return `${kind}-${made}`;
+    },
+    after: (saved: Saved) => {
+      made = Math.max(
+        0,
+        ...saved.spaces
+          .flatMap(({ id, dock }) => [id, ...Object.keys(dock.panels)])
+          .map((id) => Number(/-(\d+)$/u.exec(id)?.[1] ?? 0)),
+      );
+    },
+  };
+};
+
 const SavedJson = Schema.fromJsonString(Saved);
 
 const layoutKey = "pico/ui/layout";

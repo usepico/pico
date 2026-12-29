@@ -3,9 +3,12 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { warningsInto } from "@usepico/kernel/testing";
 import { type UiHook, UiPlugin } from "@usepico/ui/client";
-import { baseBindings, KeysUi } from "./api.ts";
+import { baseBindings, type Binding, KeysUi } from "./api.ts";
+import { writtenKey } from "./keys.ts";
 
 const bindings = KeysUi.hooks.bindings;
+
+const text = (key: Binding["key"]) => (typeof key === "string" ? key : writtenKey(key));
 
 // The bindings the hook gives once the handlers of plugins have run, and each warning.
 const resolve = (
@@ -96,8 +99,8 @@ describe("pico/keys-ui/bindings", () => {
             ),
           ),
         );
-        expect(value.map(({ key, command }) => `${key} ${command}`)).toStrictEqual([
-          ...base.map(({ key, command }) => `${key} ${command}`),
+        expect(value.map(({ key, command }) => `${text(key)} ${command}`)).toStrictEqual([
+          ...base.map(({ key, command }) => `${text(key)} ${command}`),
           "Mod+Shift+n acme/a/new",
           "Mod+N acme/b/new",
         ]);

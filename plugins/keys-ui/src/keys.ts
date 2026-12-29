@@ -93,7 +93,7 @@ export const problemOf = (written: Written): string | undefined => {
   return undefined;
 };
 
-export const describe = (written: Written) =>
+export const writtenKey = (written: Written) =>
   typeof written === "string"
     ? written
     : `{ ${systems.map((system) => `${system}: "${written[system]}"`).join(", ")} }`;

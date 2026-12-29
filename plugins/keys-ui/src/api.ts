@@ -5,7 +5,7 @@ import { UiHook, UiPlugin } from "@usepico/ui/client";
 import {
   canonical,
   chordOf,
-  describe,
+  writtenKey,
   problemOf,
   systemName,
   type System,
@@ -48,7 +48,7 @@ const clashIn = (bindings: ReadonlyArray<Binding>) => {
     for (const earlier of bindings.slice(0, at)) {
       const found = clashSystems(earlier, binding);
       if (found.length > 0 && overlaps(earlier, binding))
-        return `binds ${describe(binding.key)} for ${scope(binding)}, which is already bound for ${scope(earlier)} on ${named(found)}`;
+        return `binds ${writtenKey(binding.key)} for ${scope(binding)}, which is already bound for ${scope(earlier)} on ${named(found)}`;
     }
   }
   return undefined;

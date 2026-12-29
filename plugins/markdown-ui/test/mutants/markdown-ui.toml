@@ -195,10 +195,12 @@ catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'v
 [[mutant]]
 id = 'markdown-ui: a web link shows the default cursor'
 file = 'plugins/markdown-ui/src/ui/markdown.module.css'
-find = '''.web {
+find = '''.web,
+.opens {
   cursor: pointer;
 }'''
-replace = '''.web {
+replace = '''.web,
+.opens {
 }'''
 catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "opens a web or mail link once in the system's app on a click, a middle click and a click with the command key, without leaving the page or opening a window; shows any other link's target and opens nothing for it; lets the page's window.open reach only a web URL; and draws links in --primary, light and dark" }
 
@@ -258,22 +260,22 @@ catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'parses a te
 [[mutant]]
 id = 'markdown-ui: an image shows nothing while images-ui is off'
 file = 'plugins/markdown-ui/src/ui/blocks.ts'
-find = 'fallback: () => (inLink ? h.span : linkTo(h, each.href)).children(each.alt),'
-replace = 'fallback: () => null,'
+find = ': linkTo(h, each.href).children(each.alt);'
+replace = ': h.span;'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'shows an image with a reference as the link it was, and one inside a link as its alt text, while no plugin provides Image' }
 
 [[mutant]]
 id = 'markdown-ui: an image in a link is a link in a link while images-ui is off'
 file = 'plugins/markdown-ui/src/ui/blocks.ts'
-find = '(inLink ? h.span : linkTo(h, each.href))'
-replace = 'linkTo(h, each.href)'
+find = 'if (inLink) return h.span.children(each.alt);'
+replace = 'if (false) return h.span.children(each.alt);'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'shows an image with a reference as the link it was, and one inside a link as its alt text, while no plugin provides Image' }
 
 [[mutant]]
 id = 'markdown-ui: images in two inline elements share a key'
 file = 'plugins/markdown-ui/src/ui/blocks.ts'
-find = 'const at = { key: `${key} ${index}`, inLink };'
-replace = 'const at = { key: `image ${index}`, inLink };'
+find = 'const at = { key: `${key} ${index}`, inLink, base };'
+replace = 'const at = { key: `image ${index}`, inLink, base };'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'draws one image in each of several places of a block, however deep' }
 
 [[mutant]]

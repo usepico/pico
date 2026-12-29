@@ -1,6 +1,6 @@
 use std::{
     fs::{self, File},
-    io::Read,
+    io::{self, Read},
     path::Path,
     process::{Child, Stdio},
     sync::mpsc,
@@ -21,6 +21,12 @@ pub const SELF_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 pub const STAGE_WAIT: Duration = SELF_CHECK_TIMEOUT.saturating_add(launch_json::LOCK_WAIT);
 const VERSION_BYTES: u64 = 4096;
 const POLL: Duration = Duration::from_millis(10);
+// On Windows a scanner or a provisioning service may hold the release's runtime open for a moment after it
+// ran: a CI runner's did for under 200 ms, and the rename then failed with "Access is denied".
+const IN_USE_WAIT: Duration = Duration::from_secs(3);
+const IN_USE_POLL: Duration = Duration::from_millis(50);
+const ACCESS_DENIED: i32 = 5;
+const SHARING_VIOLATION: i32 = 32;
 
 struct Failure {
     code: u8,
@@ -113,7 +119,14 @@ fn place(home: &Home, release: &Path, version: &Version) -> Result<(), Failure> 
     let versions = home.versions();
     fs::create_dir_all(&versions).map_err(launch_json::io_error(&versions))?;
     fs::canonicalize(release)
-        .and_then(|dir| fs::rename(dir, &target))
+        .and_then(|dir| {
+            retried(
+                || fs::rename(&dir, &target),
+                in_use,
+                IN_USE_WAIT,
+                IN_USE_POLL,
+            )
+        })
         .map_err(|error| {
             Error::Io(format!(
                 "could not move {} to {}: {error}",
@@ -122,6 +135,29 @@ fn place(home: &Home, release: &Path, version: &Version) -> Result<(), Failure> 
             ))
             .into()
         })
+}
+
+fn in_use(error: &io::Error) -> bool {
+    cfg!(windows)
+        && matches!(
+            error.raw_os_error(),
+            Some(ACCESS_DENIED | SHARING_VIOLATION)
+        )
+}
+
+fn retried<T>(
+    mut operation: impl FnMut() -> io::Result<T>,
+    retry: impl Fn(&io::Error) -> bool,
+    wait: Duration,
+    poll: Duration,
+) -> io::Result<T> {
+    let deadline = Instant::now() + wait;
+    loop {
+        match operation() {
+            Err(error) if retry(&error) && Instant::now() < deadline => thread::sleep(poll),
+            result => return result,
+        }
+    }
 }
 
 fn one_stage(home: &Home, wait: Duration) -> Result<File, Failure> {
@@ -219,4 +255,66 @@ fn kill_tree(child: &mut Child) {
 fn kill_tree(child: &mut Child) {
     let _ = child.kill();
     let _ = child.wait();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn denied() -> io::Error {
+        io::Error::from_raw_os_error(ACCESS_DENIED)
+    }
+
+    #[test]
+    fn an_operation_that_fails_while_the_file_is_in_use_is_tried_again() {
+        let mut calls = 0;
+        let result = retried(
+            || {
+                calls += 1;
+                if calls < 3 { Err(denied()) } else { Ok(calls) }
+            },
+            |_| true,
+            Duration::from_secs(5),
+            Duration::from_millis(1),
+        );
+        assert_eq!(result.unwrap(), 3);
+    }
+
+    #[test]
+    fn another_error_is_returned_at_once() {
+        let mut calls = 0;
+        let result: io::Result<()> = retried(
+            || {
+                calls += 1;
+                Err(denied())
+            },
+            |_| false,
+            Duration::from_secs(5),
+            Duration::from_millis(1),
+        );
+        assert_eq!((result.is_err(), calls), (true, 1));
+    }
+
+    #[test]
+    fn the_last_error_is_returned_when_the_wait_ends() {
+        let started = Instant::now();
+        let result: io::Result<()> = retried(
+            || Err(denied()),
+            |_| true,
+            Duration::from_millis(100),
+            Duration::from_millis(5),
+        );
+        assert_eq!(result.unwrap_err().raw_os_error(), Some(ACCESS_DENIED));
+        assert!(started.elapsed() >= Duration::from_millis(100));
+    }
+
+    #[test]
+    fn only_windows_takes_access_denied_and_sharing_violation_for_in_use() {
+        let sharing = io::Error::from_raw_os_error(SHARING_VIOLATION);
+        let missing = io::Error::from_raw_os_error(2);
+        assert_eq!(
+            (in_use(&denied()), in_use(&sharing), in_use(&missing)),
+            (cfg!(windows), cfg!(windows), false)
+        );
+    }
 }

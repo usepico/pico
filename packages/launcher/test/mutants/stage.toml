@@ -189,3 +189,36 @@ file = 'packages/launcher/src/stage.rs'
 find = 'fs::canonicalize(release)'
 replace = 'Ok::<_, std::io::Error>(release)'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_moves_the_directory_a_symlink_to_a_release_leads_to' }
+
+[[mutant]]
+id = 'a release held open for a moment is not tried again'
+file = 'packages/launcher/src/stage.rs'
+find = 'Err(error) if retry(&error) && Instant::now() < deadline'
+replace = 'Err(error) if false && Instant::now() < deadline'
+catcher = { test = 'packages/launcher/src/stage.rs', harness = 'nextest', title = 'stage::tests::an_operation_that_fails_while_the_file_is_in_use_is_tried_again' }
+
+[[mutant]]
+id = 'every error is tried again until the wait ends'
+file = 'packages/launcher/src/stage.rs'
+find = 'Err(error) if retry(&error) && Instant::now() < deadline'
+replace = 'Err(error) if Instant::now() < deadline'
+catcher = { test = 'packages/launcher/src/stage.rs', harness = 'nextest', title = 'stage::tests::another_error_is_returned_at_once' }
+
+[[mutant]]
+id = 'a rename in use is given up on at the first try'
+file = 'packages/launcher/src/stage.rs'
+find = 'Err(error) if retry(&error) && Instant::now() < deadline => thread::sleep(poll),'
+replace = 'Err(error) if retry(&error) => return Err(error),'
+catcher = { test = 'packages/launcher/src/stage.rs', harness = 'nextest', title = 'stage::tests::the_last_error_is_returned_when_the_wait_ends' }
+
+[[mutant]]
+id = 'a release held open is retried on macOS and Linux too'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+    cfg!(windows)
+        && matches!(
+'''
+replace = '''
+    matches!(
+'''
+catcher = { test = 'packages/launcher/src/stage.rs', harness = 'nextest', title = 'stage::tests::only_windows_takes_access_denied_and_sharing_violation_for_in_use' }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { vi } from "vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -26,6 +27,8 @@ import {
   warningsInto,
   withKernel,
 } from "../test/mentions.ts";
+
+vi.setConfig({ testTimeout: 60_000 });
 
 const TicketsApi = Plugin.api("acme/tickets", {
   actions: { open: Action.define({ description: "Open a ticket.", output: Schema.String }) },

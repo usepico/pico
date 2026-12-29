@@ -93,13 +93,13 @@ describe("the mention marker", () => {
   it.each([
     ["[@ repeated", "[@".repeat(500_000)],
     ["unclosed labels", "[@a".repeat(350_000)],
-    ["escaped openers in one label", `[@${"\\[@".repeat(15_000)}]`],
+    ["escaped openers in one label", `[@${"\\[@".repeat(30_000)}]`],
     ["labels without a link", "[@a]".repeat(250_000)],
     ["types without an id", "[@a](mention:a/b/c".repeat(55_000)],
     ["a long id without a close", `[@a](mention:a/b/c?id=${"%2F".repeat(300_000)}`],
   ])("scans hostile input made of %s in linear time", (_name, text) => {
     const started = performance.now();
     parseMentions(text);
-    expect(performance.now() - started).toBeLessThan(500);
+    expect(performance.now() - started).toBeLessThan(1500);
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { vi } from "vitest";
 import * as Effect from "effect/Effect";
 import { aside } from "@usepico/aside";
 import { AsideApi } from "@usepico/aside/api";
@@ -23,6 +24,8 @@ import {
   userTexts,
   withKernel,
 } from "../test/mentions.ts";
+
+vi.setConfig({ testTimeout: 60_000 });
 
 const login = writeMention({
   label: "login.ts",

@@ -21,6 +21,7 @@ const plugins = [
   "daemon",
   "fetch",
   "files-tools",
+  "files-ui",
   "fold",
   "guide",
   "history",

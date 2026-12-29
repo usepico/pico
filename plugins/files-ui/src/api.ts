@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
+import { ActionName } from "@usepico/kernel-api";
 import { UiHook, UiPlugin } from "@usepico/ui/client";
 import { FileDescription, FileViewProps, Line } from "./schemas.ts";
 
@@ -15,7 +16,7 @@ export {
   readLimit,
 } from "./schemas.ts";
 
-export const Viewer = Schema.Struct({ type: Schema.String, order: Schema.Int });
+export const Viewer = Schema.Struct({ type: ActionName, order: Schema.Int });
 export type Viewer = typeof Viewer.Type;
 
 export const FileViewers = Schema.Struct({ file: FileDescription, viewers: Schema.Array(Viewer) });
@@ -88,14 +89,18 @@ export const offer = (
   type: string,
   when: (file: FileDescription) => boolean,
   options?: { readonly order?: number },
-) =>
-  base.hooks.viewers.on("extend", (value) =>
-    when(value.file) && !value.viewers.some((viewer) => viewer.type === type)
+) => {
+  const named = ActionName.make(type);
+  return base.hooks.viewers.on("extend", (value) =>
+    when(value.file) && !value.viewers.some((viewer) => viewer.type === named)
       ? {
           ...value,
-          viewers: [...value.viewers, { type, order: options?.order ?? defaultOrder }],
+          viewers: [...value.viewers, { type: named, order: options?.order ?? defaultOrder }],
         }
       : value,
   );
+};
 
 export const FilesUi = { ...base, offer };
+
+export { FileViewer, type DirectoryShown, type TextShown, textLimit } from "./viewer.ts";

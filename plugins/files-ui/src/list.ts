@@ -8,7 +8,7 @@ import * as Stream from "effect/Stream";
 import { ActionFailed } from "@usepico/kernel-api";
 import { reasonOf } from "./disk.ts";
 import { loop, pulse } from "./follow.ts";
-import { relativePath, resolvePath } from "./paths.ts";
+import { relativeReason, resolvePath } from "./paths.ts";
 import { type Entry, type Listing, listLimit } from "./schemas.ts";
 import { targetsFor, watches } from "./targets.ts";
 
@@ -144,7 +144,7 @@ export const listFolder = (home: string, given: string) =>
   Stream.callback<Listing, ActionFailed>((out) =>
     Effect.gen(function* () {
       const path = resolvePath(home, given);
-      if (path === undefined) return yield* ActionFailed.failed(relativePath(given));
+      if (path === undefined) return yield* ActionFailed.failed(`cannot list ${given}: ${relativeReason}`);
       const poked = yield* pulse;
       const poke = () => Queue.offerUnsafe(poked, undefined);
       const folder = new Folder(path, given, (listing) => Queue.offerUnsafe(out, listing), poke);

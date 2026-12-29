@@ -5,7 +5,7 @@ import * as Stream from "effect/Stream";
 import type { ActionFailed } from "@usepico/kernel-api";
 import { describe, type Known } from "./disk.ts";
 import { loop, pulse } from "./follow.ts";
-import { relativePath, resolvePath } from "./paths.ts";
+import { relativeReason, resolvePath } from "./paths.ts";
 import type { FileState } from "./schemas.ts";
 import { targetsFor, watches } from "./targets.ts";
 
@@ -14,7 +14,7 @@ export const watchPath = (home: string, given: string) =>
     Effect.gen(function* () {
       const path = resolvePath(home, given);
       if (path === undefined) {
-        Queue.offerUnsafe(out, { _tag: "Unreadable", reason: relativePath(given) });
+        Queue.offerUnsafe(out, { _tag: "Unreadable", reason: relativeReason });
         return yield* Effect.never;
       }
       const poked = yield* pulse;

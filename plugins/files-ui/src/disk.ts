@@ -17,7 +17,7 @@ export const isGone = (error: unknown) =>
 
 const headLength = 8192;
 
-const notAFile = "is a pipe, a socket or a device, not a file or a folder";
+const notAFile = "it is a pipe, a socket or a device";
 
 const contentOf = (head: Uint8Array) =>
   imageFormat(head.subarray(0, signatureLength)) !== undefined

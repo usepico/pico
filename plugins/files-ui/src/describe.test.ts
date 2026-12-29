@@ -21,7 +21,7 @@ it.live("reads ~/ from the daemon's home, and says a relative path is unreadable
       });
       expect(yield* first("x/y")).toStrictEqual({
         _tag: "Unreadable",
-        reason: "x/y is a relative path; give an absolute path or one starting with ~/",
+        reason: "it is a relative path; give an absolute path or one starting with ~/",
       });
     }),
   ),

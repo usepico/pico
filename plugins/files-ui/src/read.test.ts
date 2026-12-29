@@ -33,14 +33,14 @@ it.live("rejects a length over 20 MiB as invalid input, and fails on a folder, a
       const tooLong = yield* failure(Actions.call(read, { path: `${dir}/h`, length: readLimit + 1 }));
       expect(tooLong.reason._tag).toBe("Invalid");
       expect((yield* failure(Actions.call(read, { path: dir, length: 10 }))).message).toBe(
-        `cannot read ${dir}: is a folder`,
+        `cannot read ${dir}: it is a folder`,
       );
       Bun.spawnSync(["mkfifo", `${dir}/pipe`]);
       expect((yield* failure(Actions.call(read, { path: `${dir}/pipe`, length: 10 }))).message).toBe(
-        `cannot read ${dir}/pipe: is a pipe, a socket or a device`,
+        `cannot read ${dir}/pipe: it is a pipe, a socket or a device`,
       );
       expect((yield* failure(Actions.call(read, { path: "a/b", length: 10 }))).message).toContain(
-        "is a relative path",
+        "it is a relative path",
       );
     }),
   ),

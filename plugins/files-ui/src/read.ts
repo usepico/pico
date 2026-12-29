@@ -1,15 +1,15 @@
 import { ActionFailed } from "@usepico/kernel-api";
 import { openFile, reasonOf } from "./disk.ts";
-import { relativePath, resolvePath } from "./paths.ts";
+import { relativeReason, resolvePath } from "./paths.ts";
 
 export const readBytes = async (home: string, given: string, offset: number, length: number) => {
   const path = resolvePath(home, given);
-  if (path === undefined) throw ActionFailed.failed(relativePath(given));
+  if (path === undefined) throw ActionFailed.failed(`cannot read ${given}: ${relativeReason}`);
   try {
     const { handle, stats } = await openFile(path);
     try {
-      if (stats.isDirectory()) throw new Error("is a folder");
-      if (!stats.isFile()) throw new Error("is a pipe, a socket or a device");
+      if (stats.isDirectory()) throw new Error("it is a folder");
+      if (!stats.isFile()) throw new Error("it is a pipe, a socket or a device");
       const bytes = new Uint8Array(Math.max(0, Math.min(length, stats.size - offset)));
       let filled = 0;
       while (filled < bytes.length) {

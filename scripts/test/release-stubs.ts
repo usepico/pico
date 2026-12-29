@@ -29,14 +29,21 @@ case $cmd in
     running=$(cat "$state/running" 2>/dev/null)
     staged=null
     [ -s "$state/staged" ] && staged="{\\"version\\":\\"$(cat "$state/staged")\\",\\"attempts\\":0}"
-    if [ -n "$running" ]; then
-      printf '{"current":"%s","previous":null,"staged":%s,"running":"%s","launcher":{"pid":1},"exited":null}\\n' "$current" "$staged" "$running"
-    else
-      printf '{"current":"%s","previous":null,"staged":%s,"running":null,"launcher":null,"exited":null}\\n' "$current" "$staged"
-    fi
+    runningjson=null
+    launcher=null
+    [ -n "$running" ] && runningjson="\\"$running\\""
+    if [ -n "$running" ] || [ -s "$state/launcher" ]; then launcher='{"pid":1}'; fi
+    printf '{"current":"%s","previous":null,"staged":%s,"running":%s,"launcher":%s,"exited":null}\\n' "$current" "$staged" "$runningjson" "$launcher"
     ;;
   stage)
     release=$4
+    if [ -f "$release/lock-tmp" ]; then
+      locked=$(cd "$release/.." && pwd)/locked
+      mkdir "$locked"
+      touch "$locked/file"
+      chmod 555 "$locked"
+      if [ -f "$release/unlock-soon" ]; then (sleep 2; chmod 755 "$locked") </dev/null >/dev/null 2>&1 & fi
+    fi
     if [ -f "$release/refuse-stage" ]; then
       echo "pico-launcher: refused to stage" >&2
       exit 1
@@ -65,6 +72,7 @@ state="$home/state"
 case $3 in
   start)
     mkdir -p "$state"
+    [ -s "$state/launcher" ] && echo start >> "$state/start-while-launcher-alive"
     if [ -s "$state/running" ]; then
       if [ -f "$state/starting" ]; then sleep 1; rm "$state/starting"; fi
       echo "pico is already running"
@@ -74,6 +82,11 @@ case $3 in
         rm "$home/versions/$staged/hang-start"
         touch "$home/hung-start"
         sleep 2
+        exit 1
+      fi
+      if [ -f "$home/versions/$staged/fail-start" ]; then
+        rm "$home/versions/$staged/fail-start"
+        echo "$staged" > "$state/running"
         exit 1
       fi
       if [ -f "$home/versions/$staged/fail-trial" ]; then
@@ -88,8 +101,13 @@ case $3 in
     echo "pico is running"
     ;;
   stop)
+    tail -n 1 "$home"/bin/pico-launcher* >> "$state/launcher-at-stops" 2>/dev/null
     echo stop >> "$state/stops"
     rm -f "$state/running"
+    if [ -f "$state/linger" ]; then
+      echo alive > "$state/launcher"
+      (sleep 2; rm -f "$state/launcher") </dev/null >/dev/null 2>&1 &
+    fi
     echo "pico stopped"
     ;;
 esac

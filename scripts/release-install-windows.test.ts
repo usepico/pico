@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { packageRelease } from "./release-package.ts";
@@ -185,6 +193,103 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     expect(state(home, "running")).not.toBe("");
     expect(readFileSync(join(home, "bin", "pico.exe"), "utf8")).toContain("# 2026.1229.0");
     expect(leftovers(home)).toEqual([]);
+  });
+
+  it("stops a launcher that outlives a failed start before it puts the old binaries back, then starts the previous version again", () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const run = install(packaged("2026.1229.1", ["fail-start"]), env);
+    expect(run.code).not.toBe(0);
+    expect(run.stderr).toContain("pico did not start");
+    expect(run.stdout).not.toContain("could not put back");
+    expect(state(home, "launcher-at-stops").split("\n")).toEqual([
+      "# 2026.1229.0",
+      "# 2026.1229.1",
+    ]);
+    expect(readFileSync(join(home, "bin", "pico.exe"), "utf8")).toContain("# 2026.1229.0");
+    expect(readFileSync(join(home, "bin", "pico-launcher.exe"), "utf8")).toContain("# 2026.1229.0");
+    expect(state(home, "running")).not.toBe("");
+    expect(leftovers(home)).toEqual([]);
+  });
+
+  it("stops a launcher that has no running version yet, and waits for it to exit before it replaces anything", () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    writeFileSync(join(home, "state", "running"), "");
+    writeFileSync(join(home, "state", "launcher"), "alive");
+    writeFileSync(join(home, "state", "linger"), "");
+    const run = install(packaged("2026.1229.1"), env);
+    expect(run.code).toBe(0);
+    expect(state(home, "stops")).toBe("stop");
+    expect(state(home, "start-while-launcher-alive")).toBe("");
+    expect(state(home, "running")).toBe("2026.1229.1");
+  });
+
+  it("does not stop a running pico when it fails before it replaces anything", () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const run = install(packaged("2026.1229.1"), {
+      ...env,
+      PICO_RELEASE_URL: `file://${home}/none`,
+    });
+    expect(run.code).not.toBe(0);
+    expect(state(home, "stops")).toBe("");
+    expect(state(home, "running")).toBe("2026.1229.0");
+  });
+
+  it.each([
+    { markers: ["lock-tmp"], code: 0, message: "" },
+    { markers: ["lock-tmp", "refuse-stage"], code: 1, message: "could not stage 2026.1229.1" },
+  ])(
+    "keeps its outcome and restores the caller's session when it cannot delete its temporary directory",
+    ({ markers, code, message }) => {
+      const { home, env } = setup();
+      expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+      const pkg = packaged("2026.1229.1", markers);
+      const run = powershell(
+        `$global:LASTEXITCODE = 7
+         $failed = 0
+         $tls = [Net.ServicePointManager]::SecurityProtocol
+         try { iex ([IO.File]::ReadAllText('${join(pkg.out, "install.ps1")}')) } catch { [Console]::Error.WriteLine($_.Exception.Message); $failed = 1 }
+         "exit=$LASTEXITCODE tls=$($tls -eq [Net.ServicePointManager]::SecurityProtocol) failed=$failed"`,
+        { PICO_RELEASE_URL: `file://${pkg.out}`, ...env },
+      );
+      const [left] = leftovers(home);
+      try {
+        expect(left).toBeDefined();
+        expect(run.stdout).toContain(
+          `warning: could not delete ${join(home, left ?? "")}; delete it yourself`,
+        );
+        expect(run.stdout).toContain(`exit=7 tls=True failed=${code}`);
+        expect(run.stderr).toContain(message);
+      } finally {
+        chmodSync(join(home, left ?? "", "locked"), 0o755);
+      }
+    },
+  );
+
+  it("retries deleting its temporary directory, and prints no warning when a later try succeeds", () => {
+    const { home, env } = setup();
+    const run = install(packaged("2026.1229.0", ["lock-tmp", "unlock-soon"]), env);
+    expect(run.code).toBe(0);
+    expect(run.stdout).not.toContain("warning");
+    expect(leftovers(home)).toEqual([]);
+  });
+
+  it("reads LASTEXITCODE under strict mode, and leaves it absent when the caller never set it", () => {
+    const { env } = setup();
+    const pkg = packaged("2026.1229.0");
+    const run = powershell(
+      `Set-StrictMode -Version Latest
+       $had = [bool](Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue)
+       iex ([IO.File]::ReadAllText('${join(pkg.out, "install.ps1")}'))
+       $has = [bool](Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue)
+       "before=$had after=$has"`,
+      { PICO_RELEASE_URL: `file://${pkg.out}`, ...env },
+    );
+    expect(run.stderr).toBe("");
+    expect(run.stdout).toContain("pico 2026.1229.0 is running");
+    expect(run.stdout.trim().split("\n").at(-1)).toBe("before=False after=False");
   });
 
   it("leaves the previous version running when the new one fails its trial", () => {

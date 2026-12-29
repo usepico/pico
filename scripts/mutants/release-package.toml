@@ -528,14 +528,14 @@ catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.p
 [[mutant]]
 id = "install.ps1: pico is not stopped before its binaries are replaced"
 file = 'scripts/release/install.ps1'
-find = 'if ($running -and $differs) {'
+find = 'if ($alive -and $differs) {'
 replace = 'if ($false) {'
 catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > replaces a running version, leaving the daemon running the new one" }
 
 [[mutant]]
 id = "install.ps1: a version that already runs is stopped and started again"
 file = 'scripts/release/install.ps1'
-find = '$differs = $running -ne $version'
+find = '$differs = (Running-Version) -ne $version'
 replace = '$differs = $true'
 catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > leaves a daemon that already runs the version running when it is run again" }
 
@@ -595,15 +595,15 @@ catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.p
 [[mutant]]
 id = "install.ps1: the temporary directory stays after the run"
 file = 'scripts/release/install.ps1'
-find = '[IO.Directory]::Delete($tmp, $true)'
-replace = '$null'
+find = '{ Remove-Tree $tmp }'
+replace = '{ $null }'
 catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > installs into an empty home, starts that version, and prints how to put pico on PATH for the home it used" }
 
 [[mutant]]
 id = "install.ps1: the caller's exit code is lost"
 file = 'scripts/release/install.ps1'
-find = '$global:LASTEXITCODE = $savedExit'
-replace = ''
+find = 'if ($hadExit) { $global:LASTEXITCODE = $savedExit }'
+replace = 'if ($false) { $global:LASTEXITCODE = $savedExit }'
 catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > changes nothing in the caller's session when it succeeds" }
 
 [[mutant]]
@@ -611,8 +611,8 @@ id = "install.ps1: the caller's TLS setting is kept changed"
 file = 'scripts/release/install.ps1'
 find = '''
     [Net.ServicePointManager]::SecurityProtocol = $savedTls
-    $global:LASTEXITCODE'''
-replace = '    $global:LASTEXITCODE'
+    if ($hadExit)'''
+replace = '    if ($hadExit)'
 catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > reports a failure to its caller and leaves the caller's session open and as it was" }
 
 [[mutant]]
@@ -649,3 +649,61 @@ file = 'scripts/release/install.ps1'
 find = '''if ($custom) { Write-Host ('  $env:PICO_HOME'''
 replace = '''if ($false) { Write-Host ('  $env:PICO_HOME'''
 catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > installs into an empty home, starts that version, and prints how to put pico on PATH for the home it used" }
+
+[[mutant]]
+id = "install.ps1: a caller that never set LASTEXITCODE gets it set"
+file = 'scripts/release/install.ps1'
+find = '''else { Remove-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue }'''
+replace = '''else { }'''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > reads LASTEXITCODE under strict mode, and leaves it absent when the caller never set it" }
+
+[[mutant]]
+id = "install.ps1: LASTEXITCODE is read even when it is absent"
+file = 'scripts/release/install.ps1'
+find = '''$hadExit = [bool](Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue)
+  $savedExit = if ($hadExit) { $global:LASTEXITCODE }'''
+replace = '''$hadExit = $true
+  $savedExit = $global:LASTEXITCODE'''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > reads LASTEXITCODE under strict mode, and leaves it absent when the caller never set it" }
+
+[[mutant]]
+id = "install.ps1: a launcher that outlives a failed start is not stopped before the old binaries go back"
+file = 'scripts/release/install.ps1'
+find = '''if ($replaced.Count -gt 0 -and (Launcher-Alive)) {'''
+replace = '''if ($false) {'''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > stops a launcher that outlives a failed start before it puts the old binaries back, then starts the previous version again" }
+
+[[mutant]]
+id = "install.ps1: a failure before anything is replaced stops pico"
+file = 'scripts/release/install.ps1'
+find = '''$replaced.Count -gt 0 -and '''
+replace = ''''''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > does not stop a running pico when it fails before it replaces anything" }
+
+[[mutant]]
+id = "install.ps1: a launcher without a running version is left running"
+file = 'scripts/release/install.ps1'
+find = '''$alive = Launcher-Alive'''
+replace = '''$alive = [bool](Running-Version)'''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > stops a launcher that has no running version yet, and waits for it to exit before it replaces anything" }
+
+[[mutant]]
+id = "install.ps1: the wait after stop ends when the version is gone, not the launcher"
+file = 'scripts/release/install.ps1'
+find = '''for ($try = 0; (Launcher-Alive) -and $try -lt 60;'''
+replace = '''for ($try = 0; (Running-Version) -and $try -lt 60;'''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > stops a launcher that has no running version yet, and waits for it to exit before it replaces anything" }
+
+[[mutant]]
+id = "install.ps1: a temporary directory that cannot be deleted is tried once"
+file = 'scripts/release/install.ps1'
+find = '''if ($try -ge 10) {'''
+replace = '''if ($true) {'''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > retries deleting its temporary directory, and prints no warning when a later try succeeds" }
+
+[[mutant]]
+id = "install.ps1: a temporary directory that cannot be deleted fails the install"
+file = 'scripts/release/install.ps1'
+find = '''Write-Host "warning: could not delete $path; delete it yourself"'''
+replace = '''throw "could not delete $path"'''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > keeps its outcome and restores the caller's session when it cannot delete its temporary directory" }

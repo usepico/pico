@@ -44,6 +44,9 @@ try {
 
   $install = @"
 `$ErrorActionPreference = 'Continue'
+`$system = [Environment]::GetFolderPath('System')
+`$env:Path = (@(`$system, `$env:SystemRoot, (Join-Path `$system 'WindowsPowerShell\v1.0')) -join ';')
+`$tools = @('bun', 'cargo', 'node' | Where-Object { Get-Command `$_ -ErrorAction SilentlyContinue })
 `$profileDir = [Environment]::GetFolderPath('UserProfile')
 `$env:USERPROFILE = `$profileDir
 `$env:TEMP = `$env:TMP = Join-Path `$profileDir 'AppData\Local\Temp'
@@ -52,7 +55,7 @@ New-Item -ItemType Directory -Force -Path `$env:TEMP | Out-Null
 `$env:PICO_RELEASE_URL = ([Uri]'$share\package').AbsoluteUri
 `$elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 try { Get-Content -Raw -LiteralPath '$share\package\install.ps1' | iex; `$r = 'installed' } catch { `$r = 'refused: ' + `$_.Exception.Message }
-`$lines = @("user=`$([Environment]::UserName)", "elevated=`$elevated", `$r, "home=`$(Test-Path `$env:PICO_HOME)")
+`$lines = @("tools=`$(`$tools -join ',')", "user=`$([Environment]::UserName)", "elevated=`$elevated", `$r, "home=`$(Test-Path `$env:PICO_HOME)")
 if (`$r -eq 'installed') {
   `$lines += (& (Join-Path `$env:PICO_HOME 'bin\pico.exe') --home `$env:PICO_HOME status 2>&1 | ForEach-Object { "`$_" })
   & (Join-Path `$env:PICO_HOME 'bin\pico.exe') --home `$env:PICO_HOME stop
@@ -65,6 +68,7 @@ Set-Content -LiteralPath '$share\out' -Value `$lines -Encoding ascii
   $out = As-User $install
   Write-Host $out
   if ($out -notmatch 'elevated=False') { Fail 'the user is elevated' }
+  if ($out -notmatch '(?m)^tools=\r?$') { Fail 'bun, cargo or node is on the user''s PATH' }
   if ($out -notmatch 'refused: .*Developer Mode') { Fail 'the installer did not name Developer Mode' }
   if ($out -notmatch 'home=False') { Fail 'the installer created the home before it checked' }
 

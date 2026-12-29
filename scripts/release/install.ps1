@@ -4,7 +4,8 @@
   $repo = '@repo@'
   $asset = "pico-$version-windows-x64.tar.gz"
   $ErrorActionPreference = 'Continue'
-  $savedExit = $global:LASTEXITCODE
+  $hadExit = [bool](Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue)
+  $savedExit = if ($hadExit) { $global:LASTEXITCODE }
   $savedTls = [Net.ServicePointManager]::SecurityProtocol
   $tmp = $null
   $home_ = $null
@@ -15,12 +16,42 @@
 
   function Quote($text) { "'" + $text.Replace("'", "''") + "'" }
 
-  function Running-Version {
+  function Launcher-Status {
     $launcher = [IO.Path]::Combine($home_, 'bin', 'pico-launcher.exe')
     if (-not (Test-Path -LiteralPath $launcher)) { return '' }
-    $text = (& $launcher status --home $home_ 2>&1 | ForEach-Object { "$_" }) -join "`n"
-    if ($text -match '"running":"([^"]*)"') { return $Matches[1] }
+    (& $launcher status --home $home_ 2>&1 | ForEach-Object { "$_" }) -join "`n"
+  }
+
+  function Running-Version {
+    if ((Launcher-Status) -match '"running":"([^"]*)"') { return $Matches[1] }
     return ''
+  }
+
+  # While a launcher is alive, pico-launcher.exe cannot be replaced, even when it has no running version yet.
+  function Launcher-Alive { (Launcher-Status) -match '"launcher":\{' }
+
+  function Stop-Pico {
+    Write-Host 'stopping pico'
+    & (Join-Path ([IO.Path]::Combine($home_, 'bin')) 'pico.exe') --home $home_ stop | Out-Host
+    $ok = $LASTEXITCODE -eq 0
+    for ($try = 0; (Launcher-Alive) -and $try -lt 60; $try++) { Start-Sleep -Milliseconds 500 }
+    $ok -and -not (Launcher-Alive)
+  }
+
+  function Remove-Tree($path) {
+    for ($try = 1; ; $try++) {
+      try {
+        [IO.Directory]::Delete($path, $true)
+        return
+      } catch {
+        if (-not (Test-Path -LiteralPath $path)) { return }
+        if ($try -ge 10) {
+          Write-Host "warning: could not delete $path; delete it yourself"
+          return
+        }
+        Start-Sleep -Milliseconds 500
+      }
+    }
   }
 
   function Move-Retry($from, $to) {
@@ -86,19 +117,15 @@
 
     $bin = Join-Path $home_ 'bin'
     $names = 'pico.exe', 'pico-launcher.exe'
-    $running = Running-Version
-    $differs = $running -ne $version
+    $alive = Launcher-Alive
+    $differs = (Running-Version) -ne $version
     foreach ($name in $names) {
       $installed = Join-Path $bin $name
       if (-not (Test-Path -LiteralPath $installed) -or -not (Same-File $installed ([IO.Path]::Combine($tmp, 'bin', $name)))) { $differs = $true }
     }
-    if ($running -and $differs) {
-      Write-Host 'stopping pico'
+    if ($alive -and $differs) {
       $stopped = $true
-      & (Join-Path $bin 'pico.exe') --home $home_ stop
-      if ($LASTEXITCODE -ne 0) { Fail 'could not stop pico' }
-      for ($try = 0; (Running-Version) -and $try -lt 60; $try++) { Start-Sleep -Milliseconds 500 }
-      if (Running-Version) { Fail 'pico is still running after stop' }
+      if (-not (Stop-Pico)) { Fail 'could not stop pico' }
     }
 
     New-Item -ItemType Directory -Path $bin, (Join-Path $tmp 'old') -Force -ErrorAction Stop | Out-Null
@@ -129,7 +156,11 @@
     if ($custom) { Write-Host ('  [Environment]::SetEnvironmentVariable(''PICO_HOME'', ' + (Quote $home_) + ', ''User'')') }
   } finally {
     if (-not $finished -and $tmp) {
-      foreach ($name in 'pico.exe', 'pico-launcher.exe') {
+      $replaced = @('pico.exe', 'pico-launcher.exe' | Where-Object { Test-Path -LiteralPath ([IO.Path]::Combine($tmp, 'old', $_)) })
+      if ($replaced.Count -gt 0 -and (Launcher-Alive)) {
+        if (-not (Stop-Pico)) { Write-Host 'error: could not stop pico' }
+      }
+      foreach ($name in $replaced) {
         $old = [IO.Path]::Combine($tmp, 'old', $name)
         if (Test-Path -LiteralPath $old) {
           try { Move-Retry $old ([IO.Path]::Combine($home_, 'bin', $name)) } catch { Write-Host "error: could not put back $name" }
@@ -141,8 +172,8 @@
         if ($LASTEXITCODE -ne 0) { Write-Host "error: could not start it; run: pico --home $(Quote $home_) start" }
       }
     }
-    if ($tmp -and (Test-Path -LiteralPath $tmp)) { [IO.Directory]::Delete($tmp, $true) }
+    if ($tmp -and (Test-Path -LiteralPath $tmp)) { Remove-Tree $tmp }
     [Net.ServicePointManager]::SecurityProtocol = $savedTls
-    $global:LASTEXITCODE = $savedExit
+    if ($hadExit) { $global:LASTEXITCODE = $savedExit } else { Remove-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue }
   }
 }

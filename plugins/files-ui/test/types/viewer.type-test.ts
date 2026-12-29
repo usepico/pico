@@ -1,0 +1,34 @@
+// Compiled by `bun run typecheck` and never run.
+import type * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as Feature from "effect/ui/Feature";
+import { FileView, FileViewer } from "@usepico/files-ui/api";
+import type { Daemon } from "@usepico/ui/client";
+
+class Chart extends Feature.Service<Chart>()("acme/chart-ui/chart", {
+  props: Schema.Struct({ text: Schema.String }),
+}) {}
+
+const Plain = FileView("acme/chart-ui/plain");
+const Drawn = FileView("acme/chart-ui/drawn");
+
+type Needs<L> = L extends Layer.Layer<infer _A, infer _E, infer R> ? R : never;
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+
+const plainText = Plain.toLayer(FileViewer.text((h, { text }) => h.pre(text)));
+const plainDirectory = Plain.toLayer(FileViewer.directory((h) => h.div));
+
+export const textKeepsNothingExtra: Same<Needs<typeof plainText>, Daemon> = true;
+export const directoryKeepsNothingExtra: Same<Needs<typeof plainDirectory>, Daemon> = true;
+
+const drawnText = Drawn.toLayer(
+  FileViewer.text((h, { text }) =>
+    Chart.render(h, { props: { text }, fallback: () => h.pre(text) }),
+  ),
+);
+const drawnDirectory = Drawn.toLayer(
+  FileViewer.directory((h) => Chart.render(h, { props: { text: "" }, fallback: () => h.p("…") })),
+);
+
+export const textCarriesChart: Same<Needs<typeof drawnText>, Daemon | Chart> = true;
+export const directoryCarriesChart: Same<Needs<typeof drawnDirectory>, Daemon | Chart> = true;

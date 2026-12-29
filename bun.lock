@@ -543,6 +543,19 @@
         "@usepico/kernel": "workspace:*",
       },
     },
+    "plugins/markdown-preview": {
+      "name": "@usepico/markdown-preview",
+      "dependencies": {
+        "@usepico/files-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/markdown-ui": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+      },
+    },
     "plugins/markdown-ui": {
       "name": "@usepico/markdown-ui",
       "dependencies": {
@@ -2099,6 +2112,8 @@
     "@usepico/keys-ui": ["@usepico/keys-ui@workspace:plugins/keys-ui"],
 
     "@usepico/loop": ["@usepico/loop@workspace:plugins/loop"],
+
+    "@usepico/markdown-preview": ["@usepico/markdown-preview@workspace:plugins/markdown-preview"],
 
     "@usepico/markdown-ui": ["@usepico/markdown-ui@workspace:plugins/markdown-ui"],
 

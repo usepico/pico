@@ -1,0 +1,22 @@
+{
+  "name": "@usepico/markdown-preview",
+  "private": true,
+  "description": "Shows a markdown file rendered in the file page.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./paths": "./src/paths.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@usepico/files-ui": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/markdown-ui": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*"
+  }
+}

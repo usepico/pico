@@ -31,6 +31,7 @@ const plugins = [
   "jobs",
   "keys-ui",
   "loop",
+  "markdown-preview",
   "markdown-ui",
   "mentions",
   "mermaid-ui",

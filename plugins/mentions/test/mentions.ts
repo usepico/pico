@@ -1,4 +1,4 @@
-// Runs pico/mentions on a real kernel with the real pico/transcript, pico/models, pico/pi, pico/loop,
+// Runs pico/mentions on a real kernel with the real pico/transcript, pico/models, pico/pi-providers, pico/loop,
 // pico/tools, pico/files-tools and pico/skills, whose model requests a fetch double of Anthropic's
 // endpoint answers, beside the plugins a test brings.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
@@ -14,7 +14,7 @@ import { InputId, LoopApi } from "@usepico/loop/api";
 import { readAll, runEnds, until } from "@usepico/loop/testing";
 import { models } from "@usepico/models";
 import { fable } from "@usepico/models/testing";
-import { anthropicPi, fakeAnthropic, said } from "@usepico/pi/testing";
+import { anthropicPiProviders, fakeAnthropic, said } from "@usepico/pi-providers/testing";
 import { skills } from "@usepico/skills";
 import { tools } from "@usepico/tools";
 import { transcript } from "@usepico/transcript";
@@ -90,7 +90,7 @@ export const withKernel = <A>(
 ) =>
   Effect.gen(function* () {
     const fake = fakeAnthropic(() => [said("好")]);
-    const pi = yield* anthropicPi(fake, data);
+    const pi = yield* anthropicPiProviders(fake, data);
     const result = yield* boot(
       [
         ["transcript", transcript],

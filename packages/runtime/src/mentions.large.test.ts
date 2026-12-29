@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { authFile, fakeAnthropic, said, serve } from "@usepico/pi/testing";
+import { authFile, fakeAnthropic, said, serve } from "@usepico/pi-providers/testing";
 import { seedSettings } from "@usepico/settings/testing";
 import { homeWith, built } from "../test/lifecycle-process.ts";
 import { sharedRelease } from "../test/release.ts";
@@ -70,7 +70,9 @@ describe("a daemon with a user plugin that adds a mention type", () => {
         const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
         const provider = fakeAnthropic(() => [said("ok")]);
         const env = { ANTHROPIC_BASE_URL: yield* serve(provider) };
-        yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi/authFile": auth });
+        yield* seedSettings(`${home}/data/@usepico/settings`, {
+          "pico/pi-providers/authFile": auth,
+        });
         yield* written(home, { tickets });
         yield* writeFile(`${root}/harbor/src/login.ts`, "export const login = 1;\n");
         expect((yield* run(["start"], env)).code).toBe(0);

@@ -10,9 +10,10 @@ const isHomePath = (path: string) => path === "~" || path.startsWith("~/");
 
 const isDriveRooted = (path: string) => /^[A-Za-z]:[\\/]/u.test(path);
 
-const isRooted = (path: string) => path.startsWith("/") || isDriveRooted(path);
+const isRooted = (home: string, path: string) =>
+  path.startsWith("/") || (isDriveRooted(home) && isDriveRooted(path));
 
-const isAnchored = (path: string) => isRooted(path) || isHomePath(path);
+const isAnchored = (home: string, path: string) => isRooted(home, path) || isHomePath(path);
 
 const normalized = (path: string) => {
   const drive = isDriveRooted(path) ? path.slice(0, 2) : "";
@@ -26,7 +27,7 @@ const normalized = (path: string) => {
 };
 
 const joined = (home: string, base: string | undefined, path: string) =>
-  isHomePath(path) ? `${home}${path.slice(1)}` : isRooted(path) ? path : `${base}/${path}`;
+  isHomePath(path) ? `${home}${path.slice(1)}` : isRooted(home, path) ? path : `${base}/${path}`;
 
 export const placeOf = (
   home: string,
@@ -34,7 +35,7 @@ export const placeOf = (
 ): Effect.Effect<Place, ActionFailed> =>
   cwd === undefined
     ? Effect.succeed({ home, cwd })
-    : isAnchored(cwd)
+    : isAnchored(home, cwd)
       ? Effect.succeed({ home, cwd: normalized(joined(home, undefined, cwd)) })
       : Effect.fail(
           ActionFailed.failed(
@@ -48,7 +49,7 @@ const relativePathFailure = (path: string) =>
   );
 
 export const localOf = (place: Place, path: string) =>
-  place.cwd === undefined && !isAnchored(path)
+  place.cwd === undefined && !isAnchored(place.home, path)
     ? undefined
     : normalized(joined(place.home, place.cwd, path));
 

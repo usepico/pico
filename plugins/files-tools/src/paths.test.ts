@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { placeOf, resolve, shown } from "@usepico/files-tools/paths";
+import { localOf, placeOf, resolve, shown } from "@usepico/files-tools/paths";
 
 describe("the paths of the files tools", () => {
   it.effect(
@@ -23,6 +23,9 @@ describe("the paths of the files tools", () => {
       const place = yield* placeOf("/home/me", "/work");
       expect(yield* resolve(place, "a\\b.txt")).toBe("/work/a\\b.txt");
       expect(yield* resolve(place, "/x\\y/./z")).toBe("/x\\y/z");
+      expect(yield* resolve(place, "C:/notes.txt")).toBe("/work/C:/notes.txt");
+      expect(yield* resolve({ home: "/home/me", cwd: undefined }, "/x")).toBe("/x");
+      expect(localOf({ home: "/home/me", cwd: undefined }, "C:/notes.txt")).toBeUndefined();
     }),
   );
 });

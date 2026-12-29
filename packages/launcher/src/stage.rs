@@ -18,12 +18,14 @@ use crate::{
 };
 
 pub const SELF_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
-pub const STAGE_WAIT: Duration = SELF_CHECK_TIMEOUT.saturating_add(launch_json::LOCK_WAIT);
+pub const IN_USE_WAIT: Duration = Duration::from_secs(if cfg!(windows) { 30 } else { 0 });
+pub const STAGE_WAIT: Duration = SELF_CHECK_TIMEOUT
+    .saturating_add(launch_json::LOCK_WAIT)
+    .saturating_add(IN_USE_WAIT);
 const VERSION_BYTES: u64 = 4096;
 const POLL: Duration = Duration::from_millis(10);
 // On Windows another process may hold the release's runtime open after the version check ran it. On CI
 // runners, `provjobd.exe` did, for 0.2 s to over 3.4 s, and the rename failed with "Access is denied".
-const IN_USE_WAIT: Duration = Duration::from_secs(30);
 const IN_USE_POLL: Duration = Duration::from_millis(50);
 const ACCESS_DENIED: i32 = 5;
 const SHARING_VIOLATION: i32 = 32;
@@ -31,6 +33,7 @@ const SHARING_VIOLATION: i32 = 32;
 struct Failure {
     code: u8,
     message: String,
+    in_use: bool,
 }
 
 impl From<Error> for Failure {
@@ -38,6 +41,7 @@ impl From<Error> for Failure {
         Self {
             code: error.exit_code(),
             message: error.to_string(),
+            in_use: false,
         }
     }
 }
@@ -46,6 +50,7 @@ fn rejected(message: String) -> Failure {
     Failure {
         code: exit::REJECTED,
         message,
+        in_use: false,
     }
 }
 
@@ -69,25 +74,56 @@ fn stage(stage: &Stage) -> Result<String, Failure> {
     fs::create_dir_all(&state_dir).map_err(launch_json::io_error(&state_dir))?;
     let _one_stage = one_stage(&home, stage.stage_wait)?;
     let version = self_check(&stage.release, home.root(), stage.self_check_timeout)?;
-    let done = place_and_record(&home, stage, version)?;
+    let done = placed_and_recorded(
+        &home,
+        stage,
+        &version,
+        &|from, to| fs::rename(from, to),
+        in_use,
+        IN_USE_WAIT,
+    )?;
     for error in versions::finish_removals(&home) {
         eprintln!("pico-launcher: {error}");
     }
     Ok(done)
 }
 
-fn place_and_record(home: &Home, stage: &Stage, version: Version) -> Result<String, Failure> {
+// Each attempt takes the launch.json lock and gives it back before the next one, so status and stop
+// are not kept waiting while a process holds the release open.
+fn placed_and_recorded(
+    home: &Home,
+    stage: &Stage,
+    version: &Version,
+    rename: &dyn Fn(&Path, &Path) -> io::Result<()>,
+    in_use: fn(&io::Error) -> bool,
+    wait: Duration,
+) -> Result<String, Failure> {
+    retried(
+        || place_and_record(home, stage, version, rename, in_use),
+        |failure| failure.in_use,
+        wait,
+        IN_USE_POLL,
+    )
+}
+
+fn place_and_record(
+    home: &Home,
+    stage: &Stage,
+    version: &Version,
+    rename: &dyn Fn(&Path, &Path) -> io::Result<()>,
+    in_use: fn(&io::Error) -> bool,
+) -> Result<String, Failure> {
     let lock = launch_json::lock(home, stage.lock_wait)?;
     let mut state = launch_json::read(home)?.unwrap_or_default();
     let launcher = lock::held(&home.lock()).map_err(launch_json::io_error(&home.lock()))?;
     if !launcher {
         state.running = None;
     }
-    place(home, &stage.release, &version)?;
-    if state.current.as_ref() == Some(&version) {
+    place(home, &stage.release, version, rename, in_use)?;
+    if state.current.as_ref() == Some(version) {
         return Ok(format!("{version} is already current"));
     }
-    if state.staged.as_ref().map(|staged| &staged.version) == Some(&version) {
+    if state.staged.as_ref().map(|staged| &staged.version) == Some(version) {
         return Ok(format!("{version} is already staged"));
     }
     if state.current.is_none() {
@@ -108,7 +144,13 @@ fn place_and_record(home: &Home, stage: &Stage, version: Version) -> Result<Stri
 
 // The rename puts the whole release in place at once, so versions/ never holds a part of one. It
 // moves the directory a symlink leads to, since the link itself may lead nowhere from versions/.
-fn place(home: &Home, release: &Path, version: &Version) -> Result<(), Failure> {
+fn place(
+    home: &Home,
+    release: &Path,
+    version: &Version,
+    rename: &dyn Fn(&Path, &Path) -> io::Result<()>,
+    in_use: fn(&io::Error) -> bool,
+) -> Result<(), Failure> {
     let target = home.version(version);
     if target
         .try_exists()
@@ -119,21 +161,16 @@ fn place(home: &Home, release: &Path, version: &Version) -> Result<(), Failure> 
     let versions = home.versions();
     fs::create_dir_all(&versions).map_err(launch_json::io_error(&versions))?;
     fs::canonicalize(release)
-        .and_then(|dir| {
-            retried(
-                || fs::rename(&dir, &target),
-                in_use,
-                IN_USE_WAIT,
-                IN_USE_POLL,
-            )
-        })
+        .and_then(|dir| rename(&dir, &target))
         .map_err(|error| {
-            Error::Io(format!(
+            let mut failure: Failure = Error::Io(format!(
                 "could not move {} to {}: {error}",
                 release.display(),
                 target.display()
             ))
-            .into()
+            .into();
+            failure.in_use = in_use(&error);
+            failure
         })
 }
 
@@ -145,12 +182,12 @@ fn in_use(error: &io::Error) -> bool {
         )
 }
 
-fn retried<T>(
-    mut operation: impl FnMut() -> io::Result<T>,
-    retry: impl Fn(&io::Error) -> bool,
+fn retried<T, E>(
+    mut operation: impl FnMut() -> Result<T, E>,
+    retry: impl Fn(&E) -> bool,
     wait: Duration,
     poll: Duration,
-) -> io::Result<T> {
+) -> Result<T, E> {
     let deadline = Instant::now() + wait;
     loop {
         match operation() {
@@ -171,6 +208,7 @@ fn one_stage(home: &Home, wait: Duration) -> Result<File, Failure> {
                 path.display(),
                 humantime::format_duration(wait)
             ),
+            in_use: false,
         }),
         Err(error) => Err(launch_json::io_error(&path)(error).into()),
     }
@@ -316,5 +354,67 @@ mod tests {
             (in_use(&denied()), in_use(&sharing), in_use(&missing)),
             (cfg!(windows), cfg!(windows), false)
         );
+    }
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("pico-stage-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn the_launch_json_lock_is_free_while_stage_waits_for_a_release_in_use() {
+        let root = scratch("lock-free");
+        let release = root.join("release");
+        fs::create_dir_all(&release).unwrap();
+        let home = Home::new(root.join("home"));
+        fs::create_dir_all(home.state()).unwrap();
+        let stage = Stage {
+            home: home.root().to_path_buf(),
+            release: release.clone(),
+            self_check_timeout: Duration::from_secs(1),
+            lock_wait: Duration::from_secs(1),
+            stage_wait: Duration::from_secs(1),
+        };
+        let version = Version::parse("v1").unwrap();
+        let (refused, taker_started) = mpsc::channel();
+        let (taker_done, taken) = mpsc::channel();
+        let calls = std::cell::Cell::new(0);
+        let rename = |from: &Path, to: &Path| {
+            calls.set(calls.get() + 1);
+            if calls.get() == 1 {
+                refused.send(()).unwrap();
+                return Err(denied());
+            }
+            taken
+                .recv_timeout(Duration::from_secs(2))
+                .map_err(|_| io::Error::other("the lock was kept while waiting"))?;
+            fs::rename(from, to)
+        };
+        let taker = thread::scope(|scope| {
+            let home = &home;
+            let taker = scope.spawn(move || {
+                taker_started.recv().unwrap();
+                let lock = launch_json::lock(home, Duration::from_secs(2)).map(drop);
+                taker_done.send(()).unwrap();
+                lock
+            });
+            let done = placed_and_recorded(
+                home,
+                &stage,
+                &version,
+                &rename,
+                |_| true,
+                Duration::from_secs(5),
+            );
+            (
+                done.map_err(|failure| failure.message),
+                taker.join().unwrap(),
+            )
+        });
+        let _ = fs::remove_dir_all(&root);
+        assert_eq!(taker.0.unwrap(), "installed v1 as current");
+        assert!(taker.1.is_ok());
     }
 }

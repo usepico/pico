@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import { ActionFailed } from "@usepico/kernel-api";
 import { unixLaunch, unixWrapperName } from "./unix.ts";
-import { treeKill, windowsLaunch, windowsShell } from "./windows.ts";
+import { detachedOn, treeKill, windowsLaunch, windowsShell } from "./windows.ts";
 
 export const windows = process.platform === "win32";
 
@@ -25,7 +25,7 @@ export const spawn = (dir: string, cwd: string, timeout: number, command: string
         : unixLaunch(dir, timeout, command);
       const child = Bun.spawn(argv, {
         cwd,
-        detached: true,
+        detached: detachedOn(process.platform),
         ...(windows ? {} : { argv0: unixWrapperName(dir) }),
         stdio: ["ignore", "ignore", "ignore"],
         windowsHide: true,

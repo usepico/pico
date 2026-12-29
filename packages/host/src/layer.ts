@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import type * as Path from "effect/Path";
+import * as Path from "effect/Path";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Result from "effect/Result";
 import * as Kernel from "@usepico/kernel";
@@ -66,7 +66,8 @@ export const layer = (options: {
 > =>
   Layer.unwrap(
     Effect.gen(function* () {
-      if (!options.home.startsWith("/"))
+      const path = yield* Path.Path;
+      if (!path.isAbsolute(options.home))
         return yield* Effect.die(`home "${options.home}" is not an absolute path`);
       const { home, release, version } = options;
       const mustStart = makeMustStart();

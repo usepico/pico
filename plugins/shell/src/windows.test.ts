@@ -1,5 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
-import { commandScript, encodedCommand, windowsLaunch, windowsShell } from "@usepico/shell/windows";
+import {
+  commandScript,
+  detachedOn,
+  encodedCommand,
+  windowsLaunch,
+  windowsShell,
+} from "@usepico/shell/windows";
 
 const decoded = (base64: string) => {
   const bytes = Uint8Array.fromBase64(base64);
@@ -10,6 +16,12 @@ const decoded = (base64: string) => {
 };
 
 describe("the Windows shell", () => {
+  it("starts its wrapper detached everywhere but on Windows", () => {
+    expect(detachedOn("win32")).toBe(false);
+    expect(detachedOn("darwin")).toBe(true);
+    expect(detachedOn("linux")).toBe(true);
+  });
+
   it("is pwsh when PATH has it, else Windows PowerShell", () => {
     const found = (names: Record<string, string>) => (name: string) => names[name] ?? null;
     expect(windowsShell(found({ pwsh: "C:\\Program Files\\PowerShell\\7\\pwsh.exe" }))).toBe(

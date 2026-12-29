@@ -24,8 +24,8 @@ catcher = { test = 'plugins/files-tools/src/loop.test.ts', title = "reads a file
 [[mutant]]
 id = 'files-tools: a path under the cwd shows absolute'
 file = 'plugins/files-tools/src/paths.ts'
-find = 'cwd !== undefined && path.startsWith(`${cwd === "/" ? "" : cwd}/`)'
-replace = 'false'
+find = 'return path.startsWith(prefix) ? path.slice(prefix.length) : path;'
+replace = 'return path;'
 catcher = { test = 'plugins/files-tools/src/loop.test.ts', title = "reads a file relative to the session's cwd, shows the model the numbered text, and stores the action and the output without the text, also for a REM that deletes the file the session read" }
 
 [[mutant]]
@@ -101,14 +101,14 @@ catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'fails on a m
 [[mutant]]
 id = 'files-tools: a relative path without a cwd resolves from undefined'
 file = 'plugins/files-tools/src/paths.ts'
-find = 'place.cwd === undefined && !isAnchored(path)'
+find = 'place.cwd === undefined && !isAnchored(place.home, path)'
 replace = 'false'
 catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'fails on a relative path without a cwd or with a relative cwd, reads ~/ under the homedir the kernel hands pico/files-tools, not under HOME, with or without a cwd, and reads an absolute path wherever the cwd is' }
 
 [[mutant]]
 id = 'files-tools: a relative cwd is taken'
 file = 'plugins/files-tools/src/paths.ts'
-find = ': isAnchored(cwd)'
+find = ': isAnchored(home, cwd)'
 replace = ': true'
 catcher = { test = 'plugins/files-tools/src/read.test.ts', title = 'fails on a relative path without a cwd or with a relative cwd, reads ~/ under the homedir the kernel hands pico/files-tools, not under HOME, with or without a cwd, and reads an absolute path wherever the cwd is' }
 
@@ -1021,3 +1021,38 @@ file = 'plugins/files-tools/src/index.ts'
 find = 'each.tool === "read" && readers.length > 0'
 replace = 'readers.length > 0'
 catcher = { test = 'plugins/files-tools/src/readers.test.ts', title = "adds what the readers read to the description it received and leaves edit and write as they came" }
+
+[[mutant]]
+id = 'files-tools: a drive path is not rooted'
+file = 'plugins/files-tools/src/paths.ts'
+find = 'path.startsWith("/") || (isDriveRooted(home) && isDriveRooted(path));'
+replace = 'path.startsWith("/");'
+catcher = { test = 'plugins/files-tools/src/paths.test.ts', title = 'take a Windows drive path as absolute, in either slash, and give it with forward slashes that .. cannot climb out of' }
+
+[[mutant]]
+id = 'files-tools: a drive path is rooted on POSIX too'
+file = 'plugins/files-tools/src/paths.ts'
+find = 'path.startsWith("/") || (isDriveRooted(home) && isDriveRooted(path));'
+replace = 'path.startsWith("/") || isDriveRooted(path);'
+catcher = { test = 'plugins/files-tools/src/paths.test.ts', title = 'keep a backslash in a POSIX file name' }
+
+[[mutant]]
+id = 'files-tools: a backslash does not separate'
+file = 'plugins/files-tools/src/paths.ts'
+find = 'split(drive === "" ? "/" : /[\\/]/u)'
+replace = 'split("/")'
+catcher = { test = 'plugins/files-tools/src/paths.test.ts', title = 'take a Windows drive path as absolute, in either slash, and give it with forward slashes that .. cannot climb out of' }
+
+[[mutant]]
+id = 'files-tools: .. climbs out of the drive'
+file = 'plugins/files-tools/src/paths.ts'
+find = 'const drive = isDriveRooted(path) ? path.slice(0, 2) : "";'
+replace = 'const drive = "";'
+catcher = { test = 'plugins/files-tools/src/paths.test.ts', title = 'take a Windows drive path as absolute, in either slash, and give it with forward slashes that .. cannot climb out of' }
+
+[[mutant]]
+id = 'files-tools: a backslash splits a POSIX path'
+file = 'plugins/files-tools/src/paths.ts'
+find = 'split(drive === "" ? "/" : /[\\/]/u)'
+replace = 'split(/[\\/]/u)'
+catcher = { test = 'plugins/files-tools/src/paths.test.ts', title = 'keep a backslash in a POSIX file name' }

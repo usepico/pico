@@ -235,7 +235,7 @@ mod tests {
                 release: cwd.join("build/release"),
                 self_check_timeout: Duration::from_secs(30),
                 lock_wait: Duration::from_secs(10),
-                stage_wait: Duration::from_secs(40),
+                stage_wait: Duration::from_secs(if cfg!(windows) { 70 } else { 40 }),
             }))
         );
         assert_eq!(

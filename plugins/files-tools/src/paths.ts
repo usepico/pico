@@ -8,20 +8,26 @@ export interface Place {
 
 const isHomePath = (path: string) => path === "~" || path.startsWith("~/");
 
-const isAnchored = (path: string) => path.startsWith("/") || isHomePath(path);
+const isDriveRooted = (path: string) => /^[A-Za-z]:[\\/]/u.test(path);
+
+const isRooted = (home: string, path: string) =>
+  path.startsWith("/") || (isDriveRooted(home) && isDriveRooted(path));
+
+const isAnchored = (home: string, path: string) => isRooted(home, path) || isHomePath(path);
 
 const normalized = (path: string) => {
+  const drive = isDriveRooted(path) ? path.slice(0, 2) : "";
   const parts: Array<string> = [];
-  for (const part of path.split("/")) {
+  for (const part of path.slice(drive.length).split(drive === "" ? "/" : /[\\/]/u)) {
     if (part === "" || part === ".") continue;
     if (part === "..") parts.pop();
     else parts.push(part);
   }
-  return `/${parts.join("/")}`;
+  return `${drive}/${parts.join("/")}`;
 };
 
 const joined = (home: string, base: string | undefined, path: string) =>
-  isHomePath(path) ? `${home}${path.slice(1)}` : path.startsWith("/") ? path : `${base}/${path}`;
+  isHomePath(path) ? `${home}${path.slice(1)}` : isRooted(home, path) ? path : `${base}/${path}`;
 
 export const placeOf = (
   home: string,
@@ -29,7 +35,7 @@ export const placeOf = (
 ): Effect.Effect<Place, ActionFailed> =>
   cwd === undefined
     ? Effect.succeed({ home, cwd })
-    : isAnchored(cwd)
+    : isAnchored(home, cwd)
       ? Effect.succeed({ home, cwd: normalized(joined(home, undefined, cwd)) })
       : Effect.fail(
           ActionFailed.failed(
@@ -43,7 +49,7 @@ const relativePathFailure = (path: string) =>
   );
 
 export const localOf = (place: Place, path: string) =>
-  place.cwd === undefined && !isAnchored(path)
+  place.cwd === undefined && !isAnchored(place.home, path)
     ? undefined
     : normalized(joined(place.home, place.cwd, path));
 
@@ -52,7 +58,8 @@ export const resolve = (place: Place, path: string): Effect.Effect<string, Actio
   return local === undefined ? Effect.fail(relativePathFailure(path)) : Effect.succeed(local);
 };
 
-export const shown = ({ cwd }: Place, path: string) =>
-  cwd !== undefined && path.startsWith(`${cwd === "/" ? "" : cwd}/`)
-    ? path.slice(cwd === "/" ? 1 : cwd.length + 1)
-    : path;
+export const shown = ({ cwd }: Place, path: string) => {
+  if (cwd === undefined) return path;
+  const prefix = cwd.endsWith("/") ? cwd : `${cwd}/`;
+  return path.startsWith(prefix) ? path.slice(prefix.length) : path;
+};

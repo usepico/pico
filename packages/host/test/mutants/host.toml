@@ -126,7 +126,7 @@ catcher = { test = 'packages/host/src/boot.test.ts', title = "boots every plugin
 [[mutant]]
 id = 'host: home may be a relative path'
 file = 'packages/host/src/layer.ts'
-find = '!options.home.startsWith("/")'
+find = '!path.isAbsolute(options.home)'
 replace = 'false'
 catcher = { test = 'packages/host/src/boot.test.ts', title = 'dies when home is a relative path, before any setup or data dir' }
 

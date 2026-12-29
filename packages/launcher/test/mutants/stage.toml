@@ -86,7 +86,7 @@ catcher = { test = 'packages/launcher/src/args.rs', harness = 'nextest', title =
 id = 'staging the staged version starts its trial over'
 file = 'packages/launcher/src/stage.rs'
 find = '''
-    if state.staged.as_ref().map(|staged| &staged.version) == Some(&version) {
+    if state.staged.as_ref().map(|staged| &staged.version) == Some(version) {
         return Ok(format!("{version} is already staged"));
     }
 '''
@@ -97,7 +97,7 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'staging_the_s
 id = 'staging the current version stages it'
 file = 'packages/launcher/src/stage.rs'
 find = '''
-    if state.current.as_ref() == Some(&version) {
+    if state.current.as_ref() == Some(version) {
         return Ok(format!("{version} is already current"));
     }
 '''
@@ -108,16 +108,16 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_of_the_
 id = 'a current version whose release is gone is not put back'
 file = 'packages/launcher/src/stage.rs'
 find = '''
-    place(home, &stage.release, &version)?;
-    if state.current.as_ref() == Some(&version) {
+    place(home, &stage.release, version, rename, in_use)?;
+    if state.current.as_ref() == Some(version) {
         return Ok(format!("{version} is already current"));
     }
 '''
 replace = '''
-    if state.current.as_ref() == Some(&version) {
+    if state.current.as_ref() == Some(version) {
         return Ok(format!("{version} is already current"));
     }
-    place(home, &stage.release, &version)?;
+    place(home, &stage.release, version, rename, in_use)?;
 '''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_of_the_current_version_changes_nothing_and_puts_its_release_back_if_that_is_gone' }
 
@@ -147,7 +147,7 @@ find = '''
     let lock = launch_json::lock(home, stage.lock_wait)?;
 '''
 replace = '''
-    place(home, &stage.release, &version)?;
+    place(home, &stage.release, version, rename, in_use)?;
     let lock = launch_json::lock(home, stage.lock_wait)?;
 '''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_moves_the_release_in_only_while_it_holds_launch_json' }
@@ -189,3 +189,43 @@ file = 'packages/launcher/src/stage.rs'
 find = 'fs::canonicalize(release)'
 replace = 'Ok::<_, std::io::Error>(release)'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_moves_the_directory_a_symlink_to_a_release_leads_to' }
+
+[[mutant]]
+id = 'a release held open for a moment is not tried again'
+file = 'packages/launcher/src/stage.rs'
+find = 'Err(error) if retry(&error) && Instant::now() < deadline'
+replace = 'Err(error) if false && Instant::now() < deadline'
+catcher = { test = 'packages/launcher/src/stage.rs', harness = 'nextest', title = 'stage::tests::an_operation_that_fails_while_the_file_is_in_use_is_tried_again' }
+
+[[mutant]]
+id = 'every error is tried again until the wait ends'
+file = 'packages/launcher/src/stage.rs'
+find = 'Err(error) if retry(&error) && Instant::now() < deadline'
+replace = 'Err(error) if Instant::now() < deadline'
+catcher = { test = 'packages/launcher/src/stage.rs', harness = 'nextest', title = 'stage::tests::another_error_is_returned_at_once' }
+
+[[mutant]]
+id = 'a rename in use is given up on at the first try'
+file = 'packages/launcher/src/stage.rs'
+find = 'Err(error) if retry(&error) && Instant::now() < deadline => thread::sleep(poll),'
+replace = 'Err(error) if retry(&error) => return Err(error),'
+catcher = { test = 'packages/launcher/src/stage.rs', harness = 'nextest', title = 'stage::tests::the_last_error_is_returned_when_the_wait_ends' }
+
+[[mutant]]
+id = 'a release held open is retried on macOS and Linux too'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+    cfg!(windows)
+        && matches!(
+'''
+replace = '''
+    matches!(
+'''
+catcher = { test = 'packages/launcher/src/stage.rs', harness = 'nextest', title = 'stage::tests::only_windows_takes_access_denied_and_sharing_violation_for_in_use' }
+
+[[mutant]]
+id = 'a release in use is waited for while the launch.json lock is held'
+file = 'packages/launcher/src/stage.rs'
+find = '.and_then(|dir| rename(&dir, &target))'
+replace = '.and_then(|dir| retried(|| rename(&dir, &target), |error| in_use(error), Duration::from_secs(2), IN_USE_POLL))'
+catcher = { test = 'packages/launcher/src/stage.rs', harness = 'nextest', title = 'stage::tests::the_launch_json_lock_is_free_while_stage_waits_for_a_release_in_use' }

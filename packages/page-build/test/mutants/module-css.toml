@@ -2,6 +2,7 @@ select = [
   'packages/page-build/src/css/module-css.ts',
   'packages/page-build/src/css/colors.ts',
   'packages/page-build/src/css/selectors.ts',
+  'packages/page-build/src/ends-with-parent.ts',
 ]
 
 [[mutant]]
@@ -75,3 +76,10 @@ file = 'packages/page-build/src/css/module-css.ts'
 find = '.toSorted(([a], [b]) => (a < b ? -1 : 1))'
 replace = ''
 catcher = { test = 'packages/page-build/src/css/module-css.test.ts', title = 'lists the classes by name, so the same CSS always gives the same module' }
+
+[[mutant]]
+id = 'page-build: Windows runs the command under /bin/sh'
+file = 'packages/page-build/src/ends-with-parent.ts'
+find = 'platform === "win32"'
+replace = 'false'
+catcher = { test = 'packages/page-build/src/ends-with-parent.test.ts', title = 'runs the command itself on Windows, which has no /bin/sh' }

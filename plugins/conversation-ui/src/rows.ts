@@ -66,8 +66,8 @@ const row = (type: string, key: string, seqs: ReadonlyArray<Seq>, data: Schema.J
 });
 
 // pico/conversation-ui's init handler of the rows hook: it turns the seed rows of pico/loop's
-// entries into its own rows and keeps every other row in place. An input is a user row, or stays a
-// seed row when it carries a notice from a plugin; each text part of a model result is an
+// entries into its own rows and keeps every other row in place. An input is a user row, or a notice
+// row when it carries a notice from a plugin; each text part of a model result is an
 // assistant row, and its thinking and tool call parts, with each tool call's result, join the
 // steps row of the work since the last row it did not fold. A switch of the model gets a
 // model-switch row; the model entry pico/loop/create writes is no switch, and only it has a key. A
@@ -124,7 +124,7 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
       }
       shown(
         entry.data.notice === true
-          ? each
+          ? row(rowTypes.notice, each.key, each.seqs, Struct.pick(entry.data, ["from", "text"]))
           : row(rowTypes.user, each.key, each.seqs, Struct.pick(entry.data, ["text", "images"])),
         at,
       );

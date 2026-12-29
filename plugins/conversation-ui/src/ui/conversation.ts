@@ -24,7 +24,7 @@ import { Page, PageOf } from "./page.ts";
 import { Workspaces } from "./workspaces.ts";
 import { KeepInPlace, SlideOnSend } from "./motion.ts";
 import { Listed, Newest, Read, WatchSight } from "../seen/ui.ts";
-import { RowListView } from "./row-list.ts";
+import { rowsOf } from "./row-list.ts";
 
 class Rows extends Query.StreamService<Rows>()("pico/conversation-ui/Rows", {
   args: { session: SessionId },
@@ -262,7 +262,7 @@ export const ConversationView = Html.component({
             h.div
               .class(styles.column)
               .onMount(WatchSight().pipe(Mount.map((seen) => ConversationMessage.Saw({ seen }))))
-              .children(RowListView(h, { key: "rows", props: { rows: value } })),
+              .children(rowsOf(h, "rows", value)),
         }),
     });
     return h.section

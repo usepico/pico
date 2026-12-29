@@ -94,11 +94,11 @@ describe("session_send", () => {
         expect(reports).toStrictEqual([
           {
             key: first,
-            text: `job ${first} done: pico/sessions "${child}"\nSession ${child} finished 2 runs since its last report.\nRun 1 final reply:\nok\nRun 2 final reply:\ndone`,
+            text: `"${child}" done (pico/sessions, job ${first})\nSession ${child} finished 2 runs since its last report.\nRun 1 final reply:\nok\nRun 2 final reply:\ndone`,
           },
           {
             key: later,
-            text: `job ${later} done: pico/sessions "${child}"\nSession ${child} finished 1 run since its last report.\nRun 1 final reply:\nmore`,
+            text: `"${child}" done (pico/sessions, job ${later})\nSession ${child} finished 1 run since its last report.\nRun 1 final reply:\nmore`,
           },
         ]);
         expect(seen.busy).toMatchObject({ output: { _tag: "Sent" } });

@@ -138,7 +138,7 @@ describe("a long result", () => {
             const [notice = ""] = yield* notices();
             const shown = log.slice(0, 29_999);
             expect(notice).toBe(
-              `job ${id} done: pico/automation-tools "acme/ci/log"\nresult: ${shown}\n[showing the first 29999 of 40001 characters; automation_get with execution ${id} reads all of it from its start]`,
+              `"acme/ci/log" done (pico/automation-tools, job ${id})\nresult: ${shown}\n[showing the first 29999 of 40001 characters; automation_get with execution ${id} reads all of it from its start]`,
             );
             let whole = "";
             let offset: number | undefined = 0;

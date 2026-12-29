@@ -4,6 +4,7 @@ import styles from "./row-views.module.css";
 // Lucide's icons (ISC license), drawn in currentColor and hidden from assistive technology, since the text
 // beside each one says what it is.
 const shapes = {
+  bell: ["M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9", "M10.3 21a2 2 0 0 0 3.4 0"],
   check: ["M20 6 9 17l-5-5"],
   "chevron-down": ["m6 9 6 6 6-6"],
   "chevron-right": ["m9 18 6-6-6-6"],

@@ -110,7 +110,7 @@ const noticeTexts = (entries: Parameters<typeof notices>[0]) =>
   notices(entries).map(({ data }) => (data as { readonly text: string }).text);
 
 const report = (job: string, command: string, body: string, path: string) =>
-  `job ${job} done: pico/shell "${command}"\n${body}\n[output: ${path}/out]`;
+  `"${command}" done (pico/shell, job ${job})\n${body}\n[output: ${path}/out]`;
 
 const runStates = (entries: Parameters<typeof notices>[0]) =>
   entries.filter(({ kind }) => kind === "run-end").map(({ data }) => data);

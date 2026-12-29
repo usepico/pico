@@ -29,3 +29,10 @@ export const RowListView = Html.component({
       }),
     ),
 });
+
+export const rowsOf = <M>(h: Html.H<M>, key: string, rows: ReadonlyArray<Row>) =>
+  RowList.render(h, {
+    key,
+    props: { rows },
+    fallback: () => RowListView(h, { key: `${key} fallback`, props: { rows } }),
+  });

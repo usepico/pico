@@ -77,7 +77,7 @@ describe("moving a command to the background", () => {
           {
             from: "pico/jobs",
             notice: true,
-            text: `job ${job} done: pico/shell "${gated("late")}"\nlate\n[exit code 0]\n[output: ${command?.path}/out]`,
+            text: `"${gated("late")}" done (pico/shell, job ${job})\nlate\n[exit code 0]\n[output: ${command?.path}/out]`,
           },
         ]);
       }).pipe(Effect.scoped),
@@ -174,7 +174,7 @@ describe("moving a command to the background", () => {
           {
             from: "pico/jobs",
             notice: true,
-            text: `job ${job} failed: pico/shell "echo begun; sleep 100"\nbegun\n[killed: interrupted]\n[output: ${seen.command.path}/out]`,
+            text: `"echo begun; sleep 100" failed (pico/shell, job ${job})\nbegun\n[killed: interrupted]\n[output: ${seen.command.path}/out]`,
           },
         ]);
       }).pipe(Effect.scoped),
@@ -221,7 +221,7 @@ describe("moving a command to the background", () => {
           {
             from: "pico/jobs",
             notice: true,
-            text: `job ${seen.job} cancelled: pico/shell "echo begun; sleep 100"\nbegun\n[killed: cancelled]\n[output: ${seen.command.path}/out]`,
+            text: `"echo begun; sleep 100" cancelled (pico/shell, job ${seen.job})\nbegun\n[killed: cancelled]\n[output: ${seen.command.path}/out]`,
           },
         ]);
       }).pipe(Effect.scoped),

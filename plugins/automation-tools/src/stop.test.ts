@@ -65,7 +65,7 @@ const interruptedOnce = (id: string) => ({
   jobs: [{ id, title: check, state: "cancelled" }],
   all: [{ id, automation: check, status: "interrupted" }],
   notices: [
-    `job ${id} cancelled: pico/automation-tools "${check}"\nThe execution was interrupted.`,
+    `"${check}" cancelled (pico/automation-tools, job ${id})\nThe execution was interrupted.`,
   ],
   ran: ["locked pico", "testing pico", "unlocked pico"],
 });

@@ -34,7 +34,7 @@ const doneOnce = (id: string) => ({
   jobs: [{ id, title: check, state: "done" }],
   all: [{ id, automation: check, status: "succeeded" }],
   notices: [
-    `job ${id} done: pico/automation-tools "${check}"\nresult: {\n  "repo": "pico",\n  "tests": "green"\n}`,
+    `"${check}" done (pico/automation-tools, job ${id})\nresult: {\n  "repo": "pico",\n  "tests": "green"\n}`,
   ],
 });
 

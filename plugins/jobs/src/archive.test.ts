@@ -118,7 +118,7 @@ describe("archiving a session", () => {
         expect(cancelled).toStrictEqual([
           result(`Job ${J2} ended cancelled; its report follows this result.`),
           notice(
-            `job ${J2} cancelled: acme/worker "bun build"\npico/jobs ended this job as cancelled because its cancel action acme/worker/stop failed, so the work may still be running: action acme/worker/stop not found: no plugin that is on defines it`,
+            `"bun build" cancelled (acme/worker, job ${J2})\npico/jobs ended this job as cancelled because its cancel action acme/worker/stop failed, so the work may still be running: action acme/worker/stop not found: no plugin that is on defines it`,
           ),
         ]);
       }).pipe(Effect.scoped),

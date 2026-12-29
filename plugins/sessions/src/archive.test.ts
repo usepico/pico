@@ -304,7 +304,7 @@ describe("a message to a child that pico stopped before it was written", () => {
           reports: [
             {
               key: before.job,
-              text: `job ${before.job} cancelled: pico/sessions "${before.child}"\nSession ${before.child} was archived before your message reached it, so it did not get the message. Send the message again to unarchive the session and run it.`,
+              text: `"${before.child}" cancelled (pico/sessions, job ${before.job})\nSession ${before.child} was archived before your message reached it, so it did not get the message. Send the message again to unarchive the session and run it.`,
             },
           ],
           child: ["model", "archive"],
@@ -461,7 +461,7 @@ describe("a message to a child that pico wrote before it stopped", () => {
         expect(seen).toStrictEqual([
           {
             key: before.job,
-            text: `job ${before.job} cancelled: pico/sessions "${before.child}"\nSession ${before.child} finished 1 run since its last report.\nRun 1 was interrupted.`,
+            text: `"${before.child}" cancelled (pico/sessions, job ${before.job})\nSession ${before.child} finished 1 run since its last report.\nRun 1 was interrupted.`,
           },
         ]);
       }).pipe(Effect.scoped),

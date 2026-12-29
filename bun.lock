@@ -1180,6 +1180,15 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/harbor-ui": {
+      "name": "@acme/harbor-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/liar-ui": {
       "name": "@acme/liar-ui",
       "dependencies": {
@@ -1452,6 +1461,8 @@
     "@acme/fallback-ui": ["@acme/fallback-ui@workspace:plugins/ui/test/fixtures/fallback-ui"],
 
     "@acme/fancy-chat-ui": ["@acme/fancy-chat-ui@workspace:plugins/ui/test/fixtures/fancy-chat-ui"],
+
+    "@acme/harbor-ui": ["@acme/harbor-ui@workspace:plugins/ui/test/fixtures/harbor-ui"],
 
     "@acme/liar-ui": ["@acme/liar-ui@workspace:plugins/ui/test/fixtures/liar-ui"],
 

@@ -1,0 +1,63 @@
+.line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 28px;
+  margin: 0;
+  padding-block: 4px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.bell {
+  margin-right: 4px;
+}
+
+.line .mark,
+.toggle[aria-expanded="true"] .mark {
+  margin-top: 3px;
+}
+
+@media (pointer: coarse) {
+  .line .mark,
+  .toggle[aria-expanded="true"] .mark {
+    margin-top: 1px;
+  }
+}
+
+.first {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 20px;
+}
+
+.toggle[aria-expanded="true"] {
+  align-items: flex-start;
+  height: auto;
+  padding-block: 4px;
+}
+
+.toggle[aria-expanded="true"] .first {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.from {
+  margin-left: 8px;
+  font-size: 12px;
+}
+
+pre.body::before {
+  display: none;
+}
+
+pre.body:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}

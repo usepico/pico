@@ -92,7 +92,7 @@ describe("the bash tool", () => {
           {
             from: "pico/jobs",
             notice: true,
-            text: `job ${job} done: pico/shell "sleep 35; echo done"\ndone\n[exit code 0]\n[output: ${log}]`,
+            text: `"sleep 35; echo done" done (pico/shell, job ${job})\ndone\n[exit code 0]\n[output: ${log}]`,
           },
         ]);
       }).pipe(Effect.scoped),

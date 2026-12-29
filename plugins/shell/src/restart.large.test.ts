@@ -76,7 +76,7 @@ const second = (
   );
 
 const report = (id: string, state: string, command: string, body: string, path: string) =>
-  `job ${id} ${state}: pico/shell "${command}"\n${body}\n[output: ${path}/out]`;
+  `"${command}" ${state} (pico/shell, job ${id})\n${body}\n[output: ${path}/out]`;
 
 describe("a daemon restart", () => {
   it.live(

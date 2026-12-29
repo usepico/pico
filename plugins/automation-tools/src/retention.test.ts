@@ -169,7 +169,7 @@ describe("a job whose execution was deleted while pico/automation-tools was off"
             ranBefore: seen.ranBefore,
             ranAfter: seen.ranBefore,
             said: [
-              `job ${id} failed: pico/automation-tools "${check}"\npico/automation has no record of execution ${id}. It deletes old ones, so whether this one ran and how it ended is not known. It was not started again.`,
+              `"${check}" failed (pico/automation-tools, job ${id})\npico/automation has no record of execution ${id}. It deletes old ones, so whether this one ran and how it ended is not known. It was not started again.`,
             ],
             jobs: [{ id, title: check, state: "failed" }],
             executions: [],

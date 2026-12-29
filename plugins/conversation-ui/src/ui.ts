@@ -16,13 +16,15 @@ import { conversationTitle } from "./ui/title.ts";
 import { workspaces } from "./ui/workspaces.ts";
 
 export default UiPlugin.define(ConversationUi, {
-  features: Layer.mergeAll(
-    Conversation.toLayer(ConversationView).pipe(
-      Layer.provide([pages, restore, choose, workspaces]),
-      Layer.provide(seen),
-    ),
+  features: Layer.merge(
     RowList.toLayer(RowListView),
-    ...rowViews,
+    Layer.mergeAll(
+      Conversation.toLayer(ConversationView).pipe(
+        Layer.provide([pages, restore, choose, workspaces]),
+        Layer.provide(seen),
+      ),
+      ...rowViews,
+    ),
   ).pipe(
     Layer.provideMerge(Layer.provideMerge(rows, HeldEntries.layer)),
     Layer.merge(newWorkspace.pipe(Layer.provide(workspaces))),

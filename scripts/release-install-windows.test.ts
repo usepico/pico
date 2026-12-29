@@ -62,7 +62,7 @@ const setup = (linkable = true) => {
 const powershell = (script: string, env: Record<string, string>, cwd?: string) => {
   const run = Bun.spawnSync(["pwsh", "-NoProfile", "-NonInteractive", "-Command", script], {
     env,
-    cwd,
+    ...(cwd === undefined ? {} : { cwd }),
   });
   return { code: run.exitCode, stdout: run.stdout.toString(), stderr: run.stderr.toString() };
 };
@@ -106,7 +106,11 @@ describe("install.ps1", () => {
 
   it("takes a relative PICO_HOME as relative to where it runs", () => {
     const { home, env } = setup();
-    const run = install(packaged("2026.1229.0"), { ...env, PICO_HOME: "elsewhere" }, join(home, ".."));
+    const run = install(
+      packaged("2026.1229.0"),
+      { ...env, PICO_HOME: "elsewhere" },
+      join(home, ".."),
+    );
     expect(run.code).toBe(0);
     expect(state(join(home, "..", "elsewhere"), "running")).toBe("2026.1229.0");
   });
@@ -290,6 +294,8 @@ describe("packageRelease for windows-x64", () => {
     ).toEqual(["bin/pico-launcher.exe", "bin/pico.exe", "release/release.json"]);
     const sha = readFileSync(`${pkg.archive}.sha256`, "utf8");
     const script = readFileSync(join(pkg.out, "install.ps1"), "utf8");
-    expect(script).toContain(`$version = '2026.1229.0'\n  $sha256 = '${sha.split(" ")[0]}'\n  $repo = '${repo}'\n`);
+    expect(script).toContain(
+      `$version = '2026.1229.0'\n  $sha256 = '${sha.split(" ")[0]}'\n  $repo = '${repo}'\n`,
+    );
   });
 });

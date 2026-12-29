@@ -1,3 +1,4 @@
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -78,14 +79,27 @@ export default { ...quiet, api: { ...quiet.api, name: "me/${name}" }, setup: gat
 `,
 });
 
+// The default Clock reference is the live clock, which a test clock never replaces in this context.
+const realTime = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.provideService(effect, Clock.Clock, Context.get(Context.empty(), Clock.Clock));
+
+export const pause = (millis: number) => realTime(Effect.sleep(millis));
+
 export const loadingOf = (home: string, pkg: string, phase: string) =>
-  Effect.gen(function* () {
-    for (;;) {
-      const now = yield* Effect.orElseSucceed(written(home), () => undefined);
-      if (now?.loading?.package === pkg && now.loading.phase === phase) return;
-      yield* Effect.sleep("20 millis");
-    }
-  }).pipe(Effect.timeout("10 seconds"));
+  realTime(
+    Effect.gen(function* () {
+      for (;;) {
+        const now = yield* Effect.orElseSucceed(written(home), () => undefined);
+        if (now?.loading?.package === pkg && now.loading.phase === phase) return;
+        yield* Effect.sleep("20 millis");
+      }
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: "10 seconds",
+        orElse: () => Effect.die(`${pkg} is not loading its ${phase}`),
+      }),
+    ),
+  );
 
 export const startedInBackground = (
   home: string,

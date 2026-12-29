@@ -703,21 +703,21 @@ id = 'host: a start goes on when pico/profiles fails its setup'
 file = 'packages/host/src/must-start.ts'
 find = 'if (state?._tag === "Failed") return [refusal(`its setup failed: ${state.message}`)];'
 replace = ''
-catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused, naming pico/profiles and why, when its setup fails, throws, does not finish, or its module does not load' }
+catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused, naming pico/profiles and why, when its setup fails or throws, or its module does not load' }
 
 [[mutant]]
 id = 'host: a start goes on when the setup of pico/profiles does not finish'
 file = 'packages/host/src/must-start.ts'
 find = 'if (state?._tag === "Running") return [refusal("its setup did not finish in time")];'
 replace = ''
-catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused, naming pico/profiles and why, when its setup fails, throws, does not finish, or its module does not load' }
+catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused for the setup time limit when its setup never ends' }
 
 [[mutant]]
 id = 'host: a start goes on when the module of pico/profiles does not load'
 file = 'packages/host/src/must-start.ts'
 find = 'if (unloaded?.problem === true) return [refusal(unloaded.reason)];'
 replace = ''
-catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused, naming pico/profiles and why, when its setup fails, throws, does not finish, or its module does not load' }
+catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused, naming pico/profiles and why, when its setup fails or throws, or its module does not load' }
 
 [[mutant]]
 id = 'host: a start is refused when a plugin that pico/profiles requires is off'
@@ -738,7 +738,7 @@ id = 'host: a setup of pico/profiles that throws while it is built reads as a pl
 file = 'packages/host/src/must-start.ts'
 find = 'Effect.suspend(() => definition.setup())'
 replace = 'definition.setup()'
-catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused, naming pico/profiles and why, when its setup fails, throws, does not finish, or its module does not load' }
+catcher = { test = 'packages/host/src/must-start.test.ts', title = 'is refused, naming pico/profiles and why, when its setup fails or throws, or its module does not load' }
 
 [[mutant]]
 id = 'host: the setup of pico/profiles is read when the start is checked, not when the kernel moved on'

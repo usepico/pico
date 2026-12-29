@@ -31,7 +31,7 @@ import { runHook } from "../hooks/run-hook.ts";
 import { StartRefused } from "./start-refused.ts";
 import { setupOrder } from "./setup-order.ts";
 
-const setupTimeout = Duration.seconds(1);
+const setupTimeout = Duration.seconds(10);
 
 const warn = (plugin: PluginName, message: string, cause: Cause.Cause<unknown>) =>
   Effect.logWarning(message, cause).pipe(Effect.annotateLogs({ plugin }));

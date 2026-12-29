@@ -22,7 +22,7 @@ import {
   Plugin,
   PluginName,
 } from "@usepico/kernel-api";
-import { booted, off, on, settle, statusesIn, statusesOf, untilSleeps } from "../../test/boot.ts";
+import { booted, off, on, settle, statusesIn, statusesOf } from "../../test/boot.ts";
 import { entry, type Lines, requiring, traced } from "../../test/plugins.ts";
 import { warnings } from "../../test/warnings.ts";
 
@@ -256,23 +256,23 @@ describe("a setup", () => {
           statusesOf([
             entry(Plugin.define(A, { setup: () => Effect.sleep("300 millis") })),
             entry(Plugin.define(B, { setup: () => Effect.fail("broken") })),
-            entry(Plugin.define(C, { setup: () => Effect.sleep("1500 millis") })),
+            entry(Plugin.define(C, { setup: () => Effect.sleep("15 seconds") })),
             entry(requiring(Plugin.define(D, { setup: () => Effect.void }), C)),
             entry(requiring(Plugin.define(E, { setup: () => Effect.void }), Missing)),
             entry(Plugin.define(F, { setup: () => Effect.void })),
             entry(Plugin.define(F, { setup: () => Effect.void })),
           ]).pipe(Effect.provide(capture)),
         );
-        yield* untilSleeps(300, 1000);
+        yield* settle;
         yield* TestClock.adjust("300 millis");
-        yield* untilSleeps(1000, 1500);
-        yield* TestClock.adjust("1 second");
+        yield* settle;
+        yield* TestClock.adjust("10 seconds");
         yield* settle;
         expect(fiber.pollUnsafe()?._tag).toBe("Success");
         expect(yield* Fiber.join(fiber)).toStrictEqual([
           [A.name, on],
           [B.name, off({ _tag: "SetupFailed", message: "broken" })],
-          [C.name, off({ _tag: "SetupTimedOut", after: Duration.seconds(1) })],
+          [C.name, off({ _tag: "SetupTimedOut", after: Duration.seconds(10) })],
           [D.name, off({ _tag: "Requires", plugins: [C.name] })],
           [E.name, off({ _tag: "Requires", plugins: [Missing.name] })],
           [F.name, off({ _tag: "DuplicateName", name: F.name })],
@@ -285,7 +285,7 @@ describe("a setup", () => {
       }),
   );
 
-  it.effect("that runs past 1 second is interrupted", () => {
+  it.effect("that runs past 10 seconds is interrupted", () => {
     const release = Deferred.makeUnsafe<void>();
     return Effect.gen(function* () {
       const lines: Lines = [];
@@ -298,7 +298,7 @@ describe("a setup", () => {
       });
       const fiber = yield* Effect.forkChild(statusesOf([entry(waiting)]));
       yield* settle;
-      yield* TestClock.adjust("1 second");
+      yield* TestClock.adjust("10 seconds");
       yield* settle;
       expect(lines).toStrictEqual(["setup test/a", "setup test/a interrupted", "close test/a"]);
       expect(fiber.pollUnsafe()?._tag).toBe("Success");
@@ -306,7 +306,7 @@ describe("a setup", () => {
   });
 
   it.effect(
-    "that runs past 1 second turns its plugin off and closes its scope, then boot goes on, and shutdown waits for the setup to end",
+    "that runs past 10 seconds turns its plugin off and closes its scope, then boot goes on, and shutdown waits for the setup to end",
     () => {
       const release = Deferred.makeUnsafe<void>();
       return Effect.gen(function* () {
@@ -345,7 +345,7 @@ describe("a setup", () => {
           ),
         );
         yield* Deferred.await(reached);
-        yield* TestClock.adjust("999 millis");
+        yield* TestClock.adjust("9999 millis");
         yield* settle;
         expect(lines).toStrictEqual(["setup test/a"]);
         yield* TestClock.adjust("1 milli");
@@ -359,7 +359,7 @@ describe("a setup", () => {
         ]);
         expect(statuses).toStrictEqual([
           [
-            [A.name, off({ _tag: "SetupTimedOut", after: Duration.seconds(1) })],
+            [A.name, off({ _tag: "SetupTimedOut", after: Duration.seconds(10) })],
             [B.name, off({ _tag: "Requires", plugins: [A.name] })],
             [C.name, on],
           ],
@@ -369,7 +369,7 @@ describe("a setup", () => {
         yield* Fiber.join(fiber);
         expect(lines.slice(-2)).toStrictEqual(["setup test/a returned", "shut down"]);
         expect(logs).toStrictEqual([
-          "test/a is off: its setup ran longer than 1s",
+          "test/a is off: its setup ran longer than 10s",
           "test/b is off: it requires test/a, which is not on",
           "the setup of test/a failed after its deadline",
         ]);

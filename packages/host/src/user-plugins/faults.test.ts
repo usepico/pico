@@ -4,7 +4,9 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import * as TestClock from "effect/testing/TestClock";
 import { Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
+import { untilSleeping } from "@usepico/kernel/testing";
 import {
   exists,
   fixture,
@@ -22,6 +24,7 @@ import {
   gatedSetup,
   gates,
   loadingOf,
+  pause,
   recordFile,
   start,
   startedInBackground,
@@ -273,7 +276,7 @@ export default { ...quiet, api: { ...quiet.api, name: "me/orphan" }, requires: [
       30_000,
     );
 
-  it.live(
+  it.effect(
     "stays the plugin that is loading when the setup of one that timed out ends late",
     () =>
       Effect.gen(function* () {
@@ -282,9 +285,12 @@ export default { ...quiet, api: { ...quiet.api, name: "me/orphan" }, requires: [
         yield* plugin(home, "first", gatedSetup("first", true));
         yield* plugin(home, "second", gatedSetup("second"));
         const fiber = yield* startedInBackground(home);
+        yield* loadingOf(home, "@me/first", "setup");
+        yield* untilSleeping(10_000);
+        yield* TestClock.adjust("10 seconds");
         yield* loadingOf(home, "@me/second", "setup");
         open("first");
-        yield* Effect.sleep("100 millis");
+        yield* pause(100);
         expect((yield* written(home)).loading).toStrictEqual({
           package: "@me/second",
           phase: "setup",

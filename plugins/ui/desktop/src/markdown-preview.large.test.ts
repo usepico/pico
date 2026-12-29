@@ -30,6 +30,16 @@ const readme = [
   filler,
 ].join("\n\n");
 
+const mebibyte = 1_048_576;
+const lastShown = "Last paragraph before the cut";
+const firstCut = "First paragraph after the cut";
+const bigFile = (() => {
+  const head = `# Big heading\n\n${"A paragraph of the big file.\n\n".repeat(30_000)}`;
+  const closing = `${lastShown}\n\n`;
+  const gap = mebibyte - head.length - closing.length;
+  return `${head}${"y".repeat(gap - 2)}\n\n${closing}${firstCut}\n\n${"A paragraph after.\n\n".repeat(1000)}`;
+})();
+
 const reply = [
   "Files:",
   "[readme](README.md) [notes](NOTES.MD) [mark](a.markdown) [txt](a.txt) [mdx](a.mdx) [docs](docs.md)",
@@ -53,10 +63,7 @@ const demoHome = (extraToml = "") =>
       await writeFile(`${project}/a.txt`, "# plain text");
       await writeFile(`${project}/a.mdx`, "# mdx text");
       await writeFile(`${project}/empty.md`, "");
-      await writeFile(
-        `${project}/big.md`,
-        `${"# Heading\n\nA paragraph of the big file.\n\n".repeat(60_000)}`,
-      );
+      await writeFile(`${project}/big.md`, bigFile);
       await writeFile(`${project}/docs/guide.md`, "# Guide\n\n[up](../src/app.ts:12)");
       await writeFile(
         `${project}/src/app.ts`,
@@ -284,6 +291,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             .first()
             .waitFor({ timeout: 10_000 }),
         );
+        yield* promise(() =>
+          body("big.md").getByText(lastShown, { exact: true }).waitFor({ timeout: 30_000 }),
+        );
+        expect(yield* promise(() => body("big.md").getByText(firstCut).count())).toBe(0);
       }).pipe(Effect.scoped),
     240_000,
   );

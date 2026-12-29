@@ -10,4 +10,4 @@ Rules for other plugins:
 - A relative link in the file opens from the file's own folder, as a path link of pico/files-ui.
 - The preview does not mark lines.
 - The view is offered at the default order, so it is shown before pico/files-ui's own text view, which stays in the switcher.
-- pico/files-ui and pico/markdown-ui know nothing of this plugin. Turning either off turns it off, and the file opens as source.
+- pico/files-ui and pico/markdown-ui know nothing of this plugin. Turning pico/markdown-ui off turns it off, and the file opens as source. Turning pico/files-ui off removes the file page, so there is nothing to open it in.

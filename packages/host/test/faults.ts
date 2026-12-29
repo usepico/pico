@@ -78,14 +78,20 @@ export default { ...quiet, api: { ...quiet.api, name: "me/${name}" }, setup: gat
 `,
 });
 
+// Waits on the wall clock, so that it also works while a test holds the Effect clock.
+export const pause = (millis: number) =>
+  Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, millis)));
+
 export const loadingOf = (home: string, pkg: string, phase: string) =>
   Effect.gen(function* () {
+    const deadline = Date.now() + 10_000;
     for (;;) {
       const now = yield* Effect.orElseSucceed(written(home), () => undefined);
       if (now?.loading?.package === pkg && now.loading.phase === phase) return;
-      yield* Effect.sleep("20 millis");
+      if (Date.now() > deadline) return yield* Effect.die(`${pkg} is not loading its ${phase}`);
+      yield* pause(20);
     }
-  }).pipe(Effect.timeout("10 seconds"));
+  });
 
 export const startedInBackground = (
   home: string,

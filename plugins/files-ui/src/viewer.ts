@@ -16,6 +16,7 @@ import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import { Daemon, type UiPlugin } from "@usepico/ui/client";
 import { FilesUiApi } from "./actions.ts";
 import { type Entry, FileViewProps, type Line, Listing, readLimit } from "./schemas.ts";
+import { basename } from "./ui/names.ts";
 import { Listed, Offline, queries } from "./ui/queries.ts";
 import { WatchShown } from "./ui/shown.ts";
 import { mebibytes } from "./ui/size.ts";
@@ -164,15 +165,18 @@ const text = (view: ViewOf<TextShown>) =>
               ? note(h, "status", "Available when connected to pico")
               : note(h, "alert", `The file could not be read: ${problem.message}`)),
           model.text !== null &&
-            h.div.class(styles.body).children(
-              view(h, {
-                file,
-                text: model.text,
-                truncated: model.truncated,
-                line,
-                anchor: Anchor,
-              }),
-            ),
+            h.div
+              .class(styles.body)
+              .attrs({ tabindex: "0", role: "region", "aria-label": basename(file.path) })
+              .children(
+                view(h, {
+                  file,
+                  text: model.text,
+                  truncated: model.truncated,
+                  line,
+                  anchor: Anchor,
+                }),
+              ),
           model.text !== null &&
             model.truncated &&
             h.p

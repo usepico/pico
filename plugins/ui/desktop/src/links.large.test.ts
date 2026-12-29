@@ -72,8 +72,9 @@ const restartWith = (
       file,
       `${(yield* readFile(file)).replace(enabled(name, !on), "")}${enabled(name, on)}`,
     );
-    yield* startDaemon(home);
+    const again = yield* startDaemon(home);
     yield* settled(statusOf(window), (status) => status === "Connected", "30 seconds");
+    return again;
   });
 
 const claimer = {
@@ -297,7 +298,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           promise(() => clickable.count()),
         ]);
 
-        yield* restartWith(window, home, daemon, "@usepico/files-ui", false);
+        const off = yield* restartWith(window, home, daemon, "@usepico/files-ui", false);
         yield* settled(
           inertNow,
           ([all, open]) => all === shownLinks.length && open === 0,
@@ -312,7 +313,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* Effect.sleep("1 second");
         expect(yield* panels(window)).toStrictEqual([["Sessions *"], ["first *"]]);
 
-        yield* restartWith(window, home, daemon, "@usepico/files-ui", true);
+        yield* restartWith(window, home, off, "@usepico/files-ui", true);
         yield* settled(
           inertNow,
           ([all, open]) => all === shownLinks.length && open === shownLinks.length - 1,

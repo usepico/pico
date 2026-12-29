@@ -35,7 +35,9 @@ export const makePresets = (host: {
   readonly current: () => Space | undefined;
   readonly menu: ReturnType<typeof makeMenu>;
   readonly run: (effect: Effect.Effect<unknown>) => Fiber.Fiber<unknown, unknown>;
-  readonly notice: { readonly show: (message: string, label: string, act: () => void) => void };
+  readonly notice: {
+    readonly show: (message: string, label: string, act: () => void) => void;
+  };
   readonly addTab: (space: Space, tab: Tab, position: AddPanelPositionOptions) => IDockviewPanel;
   readonly newSpace: () => Space;
   readonly switchTo: (space: Space) => void;
@@ -61,7 +63,7 @@ export const makePresets = (host: {
 
   // Runs an opener of the + menu for a Panel, and opens the tab it answers in that Panel.
   const start = (space: Space, group: string, make: UiPlugin.Opener["open"]) => {
-    endFirstOpen(false);
+    endFirstOpen();
     return host.run(
       Effect.flatMap(
         make(shownIn((panelsOf(space) ?? []).filter(({ id }) => id === group))),
@@ -83,7 +85,7 @@ export const makePresets = (host: {
     pending: () => pending,
     sidebarTitle: host.sidebars.titleOf,
     reopenLabel: () => (host.reopening.canReopen() ? host.reopening.label() : undefined),
-    choose: (space, preset, picture) => choose(space, preset, picture),
+    choose: (space, preset, picture) => choose(space, preset, rectsOf(picture)),
     rename: host.renaming.set,
     start,
     openMenu: (space, group) => {
@@ -91,6 +93,7 @@ export const makePresets = (host: {
       if (found !== undefined) addButtonOf(found)?.click();
     },
     reopen: () => host.reopening.reopenNewest(),
+    touched: () => endFirstOpen(),
   });
 
   const drop = (space: Space) => {
@@ -133,34 +136,46 @@ export const makePresets = (host: {
     const side = space.api.groups.find((group) => group.api.location.type !== "grid");
     const sideFrom = from.get("sidebar");
     if (sideFrom !== undefined && side !== undefined && preset.sidebar !== null)
-      growths.push({ from: sideFrom, to: side.element.getBoundingClientRect(), kind: "sidebar" });
+      growths.push({
+        from: sideFrom,
+        to: side.element.getBoundingClientRect(),
+        kind: "sidebar",
+      });
     host.changed();
     grow(space.element, growths);
   };
 
-  // The user's own action ends the first open at once, whatever its preset or the action's result: the
-  // first open's preset stops, and nothing waits for a later plugin list.
-  const endFirstOpen = (save: boolean) => {
-    if (!pending) return;
+  const stopFirstOpen = () => {
     pending = false;
     for (const space of host.spaces()) if (running.get(space.id)?.auto === true) drop(space);
     empty.refresh();
-    if (save) host.changed();
+  };
+
+  // The user's own action ends the first open at once, whatever its preset or the action's result: the
+  // first open's preset stops, nothing waits for a later plugin list, and what is shown is saved.
+  const endFirstOpen = () => {
+    if (!pending) return;
+    stopFirstOpen();
+    host.changed();
   };
 
   const failed = (preset: ReadyPreset, auto: boolean) => {
     host.notice.show(`Could not set up ${preset.label}`, "Dismiss", () => {});
-    if (auto) endFirstOpen(true);
+    if (auto) endFirstOpen();
   };
 
   // Lays preset out in the Space once its tabs are ready, unless something got there first. A person's
   // choice takes the place of the first open's preset while that waits; a second choice while one runs is
   // ignored.
-  const choose = (space: Space, preset: ReadyPreset, picture?: HTMLElement, auto = false) => {
-    if (!auto) endFirstOpen(false);
+  const choose = (
+    space: Space,
+    preset: ReadyPreset,
+    from: ReadonlyMap<string, DOMRect>,
+    auto = false,
+  ) => {
+    if (!auto) endFirstOpen();
     const held = running.get(space.id);
     if (held !== undefined) return;
-    const from = rectsOf(picture);
     const entry: Running = { fiber: undefined, auto };
     running.set(space.id, entry);
     const finish = () => running.get(space.id) === entry && running.delete(space.id);
@@ -185,7 +200,7 @@ export const makePresets = (host: {
   };
 
   const addBlank = (from?: Space) => {
-    endFirstOpen(false);
+    endFirstOpen();
     const space = host.newSpace();
     space.blank = true;
     space.api.addGroup();
@@ -205,13 +220,20 @@ export const makePresets = (host: {
         picture: pictureOf(blank, areaOf(host.docks)),
         choose: () => addBlank(space),
       },
-      ...ordered().map((preset): Row => ({
-        _tag: "Item",
-        label: preset.label,
-        picture: pictureOf(layoutOf(preset), areaOf(host.docks)),
-        ...(preset.note === undefined ? {} : { note: preset.note }),
-        choose: () => choose(addBlank(), preset),
-      })),
+      ...ordered().map((preset): Row => {
+        const picture = pictureOf(layoutOf(preset), areaOf(host.docks));
+        let from = rectsOf(undefined);
+        return {
+          _tag: "Item",
+          label: preset.label,
+          picture,
+          ...(preset.note === undefined ? {} : { note: preset.note }),
+          press: () => {
+            from = rectsOf(picture);
+          },
+          choose: () => choose(addBlank(), preset, from),
+        };
+      }),
     ];
   };
 
@@ -222,6 +244,7 @@ export const makePresets = (host: {
       pending = true;
     },
     addBlank,
+    touched: endFirstOpen,
     drop,
     start,
     chevron: (anchor: HTMLElement) => host.menu.showRows(anchor, rows),
@@ -239,7 +262,7 @@ export const makePresets = (host: {
     holdsSave: () => {
       if (!pending) return false;
       if (isPristine(host.spaces())) return true;
-      endFirstOpen(false);
+      stopFirstOpen();
       return false;
     },
     // Settles the first open against this list of plugins: lays out the preset the hook names, or ends it
@@ -255,8 +278,8 @@ export const makePresets = (host: {
         const resolved = resolveFirstOpen(plugins, id);
         const [space] = host.spaces();
         if (resolved._tag === "Waiting" || space === undefined) return;
-        if (resolved._tag === "Blank") endFirstOpen(true);
-        else choose(space, resolved.preset, undefined, true);
+        if (resolved._tag === "Blank") endFirstOpen();
+        else choose(space, resolved.preset, rectsOf(undefined), true);
       }),
   };
 };

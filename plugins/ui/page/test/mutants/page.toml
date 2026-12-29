@@ -2465,3 +2465,11 @@ file = 'plugins/ui/page/src/service/contributions/presets.ts'
 find = 'Effect.provideContext(loadedFrom(Stream.succeed(plugins), Stream.succeed([]))),'
 replace = 'Effect.provideContext(loadedFrom(Stream.succeed([]), Stream.succeed([]))),'
 catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = "firstOpenIn gives the first-open hook's value over one list of plugins alone" }
+
+[[mutant]]
+id = "page menu: a row is not told of the click before the menu closes"
+file = 'plugins/ui/page/src/menu.ts'
+find = '''          row.press?.();
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/presets.large.test.ts', harness = 'vitest-large', title = "grows the picture of a chosen layout into its sidebar and Panels over about half a second, and not at all for a person who asks for less motion" }

@@ -17,8 +17,8 @@ export class PresetFailed extends Data.TaggedError("pico/ui-page/PresetFailed")<
 
 // A preset as the window runs it: what its sidebar shows, or null, and tabs, which runs the plugin's
 // effect once with the plugin's own services, in the caller's scope. It holds the plugin's layer until it
-// ends, and is interrupted when the plugin had left before it started. A defect of the effect is logged under the plugin's name and fails
-// with PresetFailed.
+// ends, and is interrupted when the plugin had left before it started. A defect of the effect is logged
+// under the plugin's name and fails with PresetFailed.
 export interface ReadyPreset {
   readonly plugin: string;
   readonly id: string;

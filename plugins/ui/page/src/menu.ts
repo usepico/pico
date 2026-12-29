@@ -22,6 +22,8 @@ export type Row =
       readonly checked?: boolean;
       // Stays in the menu, dimmed: choosing it does nothing and leaves the menu open.
       readonly disabled?: boolean;
+      // Runs at the click while the menu is still shown, so a row can measure what it draws before choose.
+      readonly press?: () => void;
       readonly choose: () => void;
     }
   | { readonly _tag: "Separator" }
@@ -189,6 +191,7 @@ export const makeMenu = (parent: HTMLElement) => {
         if (row.disabled === true) item.setAttribute("aria-disabled", "true");
         item.addEventListener("click", () => {
           if (row.disabled === true) return;
+          row.press?.();
           menu.hidePopover();
           row.choose();
         });

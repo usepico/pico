@@ -9,12 +9,15 @@ export const makeRenaming = ({
   redraw,
   settle,
   changed,
+  started,
 }: {
   readonly spaces: () => ReadonlyArray<Space>;
   readonly strip: HTMLElement;
   readonly redraw: () => void;
   readonly settle: (space: Space) => void;
   readonly changed: () => void;
+  // Runs when a rename begins.
+  readonly started: () => void;
 }) => {
   let renaming: Renaming | undefined;
 
@@ -54,6 +57,7 @@ export const makeRenaming = ({
     start: (id: string) => {
       const space = spaces().find((each) => each.id === id);
       if (space === undefined) return;
+      started();
       if (renaming?.space === id) {
         renaming.field.focus();
         return;

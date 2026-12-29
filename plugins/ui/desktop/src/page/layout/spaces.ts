@@ -111,6 +111,7 @@ export const showLayout = (
       redraw: () => showSpaces(),
       settle: (space) => settleChip(strip, space, space.id === current, stripActions()),
       changed: save,
+      started: () => presets.touched(),
     });
     const notice = yield* makeNotice(container);
     const reopening = yield* makeReopen({

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "@effect/vitest";
+import { describe, expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
@@ -486,6 +486,96 @@ describe("an empty Panel that is not in a blank Space", () => {
           yield* (yield* KeyValueStore.KeyValueStore).clear;
         }
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "draws the pictures again after the Space changes size, as the proportions the Panels have there, and keeps the typed name and its focus",
+    () =>
+      Effect.gen(function* () {
+        const observers: Array<() => void> = [];
+        vi.stubGlobal(
+          "ResizeObserver",
+          class {
+            readonly callback: () => void;
+            constructor(callback: () => void) {
+              this.callback = callback;
+            }
+            observe(element: Element) {
+              if (element.classList.contains("pico-docks")) observers.push(this.callback);
+            }
+            disconnect() {}
+            unobserve() {}
+          },
+        );
+        yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllGlobals()));
+        const { container } = yield* showWith(listing([sideBeside]));
+        click(container, '[aria-label="New Space"]');
+        yield* settled(() => named(container, "Beside") !== undefined);
+        const side = () =>
+          Math.round(
+            Number.parseFloat(
+              named(container, "Beside")?.querySelector<HTMLElement>('[data-panel="side"]')?.style
+                .width ?? "0",
+            ),
+          );
+        expect(side()).toBe(29);
+        const title = container.querySelector<HTMLInputElement>(
+          ".pico-space-dock:not([hidden]) .pico-empty-title",
+        );
+        title?.focus();
+        if (title !== null) title.value = "Typed";
+        const docks = container.querySelector<HTMLElement>(".pico-docks");
+        Object.defineProperty(docks, "clientWidth", {
+          value: 2400,
+          configurable: true,
+        });
+        for (const callback of observers) callback();
+        expect(side()).toBe(20);
+        Object.defineProperty(docks, "clientWidth", {
+          value: 1024,
+          configurable: true,
+        });
+        for (const callback of observers) callback();
+        expect(side()).toBe(31);
+        expect(container.querySelector(".pico-space-dock:not([hidden]) .pico-empty-title")).toBe(
+          title,
+        );
+        expect(title?.value).toBe("Typed");
+        expect(document.activeElement).toBe(title);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("listens for the end of a sash drag only while one is under way", () =>
+    Effect.gen(function* () {
+      const live = new Set<unknown>();
+      const add = document.addEventListener.bind(document);
+      const remove = document.removeEventListener.bind(document);
+      const watching = (type: string) => type === "pointerup" || type === "pointercancel";
+      document.addEventListener = ((type: string, listener: never, options?: never) => {
+        if (watching(type)) live.add(listener);
+        add(type, listener, options);
+      }) as typeof document.addEventListener;
+      document.removeEventListener = ((type: string, listener: never, options?: never) => {
+        if (watching(type)) live.delete(listener);
+        remove(type, listener, options);
+      }) as typeof document.removeEventListener;
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          Reflect.deleteProperty(document, "addEventListener");
+          Reflect.deleteProperty(document, "removeEventListener");
+        }),
+      );
+      const { container } = yield* showWith(listing([]));
+      yield* idle;
+      const idleListeners = live.size;
+      const sash = document.createElement("div");
+      sash.className = "dv-sash";
+      container.querySelector(".pico-space-dock")?.append(sash);
+      sash.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      expect(live.size).toBeGreaterThan(idleListeners);
+      document.dispatchEvent(new Event("pointerup"));
+      expect(live.size).toBe(idleListeners);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });
 

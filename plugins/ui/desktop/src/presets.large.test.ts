@@ -153,6 +153,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
         yield* settled(growing(), (boxes) => boxes === 0);
         yield* settled(panels(window), (shown) => shown[0]?.[0] === "New session *");
         yield* sidebarIs(window, ["Sessions"]);
+
+        // The chevron's menu closes before its row's layout is made, and the layout still grows from the picture.
+        yield* newSpaceFrom(window, "Automations");
+        yield* settled(growing(), (boxes) => boxes === 2);
+        yield* settled(growing(), (boxes) => boxes === 0);
+        yield* sidebarIs(window, ["Automations"]);
       }).pipe(Effect.scoped),
     120_000,
   );
@@ -289,6 +295,46 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
           });
           expect((yield* sidebarShown(window)).length).toBe(sidebar ? 1 : 0);
         }
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.effect(
+    "draws the pictures of a blank page in the proportions of the window it has now, with no loss of the name being typed or its focus",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith(enabled("@acme/side-preset-ui"));
+        yield* startDaemon(home);
+        const window = yield* launch(home.home, yield* tempDir);
+        yield* shownOnLinux(window);
+        yield* newBlankSpace(window);
+        const side = () =>
+          promise(() =>
+            window.page
+              .locator(".pico-space-dock:not([hidden]) .pico-preset", { hasText: "Notes beside" })
+              .locator('[data-panel="side"]')
+              .evaluate((box) => {
+                const frame = box.parentElement?.getBoundingClientRect().width ?? 1;
+                return Math.round((box.getBoundingClientRect().width / frame) * 100);
+              }),
+          );
+        yield* viewport(window, 1024, 700);
+        yield* promise(() => window.page.locator(".pico-empty-title").first().click());
+        yield* promise(() => window.page.keyboard.type("Notes"));
+        yield* settled(side(), (share) => share >= 30 && share <= 33);
+        yield* viewport(window, 2400, 900);
+        yield* settled(side(), (share) => share >= 19 && share <= 21);
+        const typed = yield* promise(() =>
+          window.page.evaluate(() => {
+            const field = document.activeElement;
+            return field instanceof HTMLInputElement
+              ? [field.className, field.value]
+              : [String(document.activeElement?.className)];
+          }),
+        );
+        expect(typed).toStrictEqual(["pico-empty-title", "Space 2Notes"]);
+        yield* viewport(window, 1024, 700);
+        yield* settled(side(), (share) => share >= 30 && share <= 33);
       }).pipe(Effect.scoped),
     120_000,
   );

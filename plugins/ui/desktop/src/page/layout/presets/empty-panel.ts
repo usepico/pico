@@ -4,7 +4,7 @@ import { element } from "@usepico/ui-page/element";
 import type { ReadyPreset } from "@usepico/ui-page/front-end";
 import { icon } from "@usepico/ui-page/icons";
 import { openTabCommand, panelsOf, reopenCommand, type Space } from "../space.ts";
-import { areaOf, layoutOf, outlineOf, pictureOf } from "./picture.ts";
+import { areaOf, type Layout, layoutOf, outlineOf, pictureOf } from "./picture.ts";
 
 export interface EmptyPanelHost {
   readonly docks: HTMLElement;
@@ -19,6 +19,8 @@ export interface EmptyPanelHost {
   readonly start: (space: Space, group: string, open: UiPlugin.Opener["open"]) => void;
   readonly openMenu: (space: Space, group: string) => void;
   readonly reopen: () => void;
+  // The user typed in the name field.
+  readonly touched: () => void;
 }
 
 const button = (label: string, name: "square-pen" | "plus" | "rotate-ccw") => {
@@ -42,6 +44,8 @@ export const makeEmptyPanels = (host: EmptyPanelHost) => {
     let inPanel = true;
     let key = "";
     let title: HTMLInputElement | undefined;
+    let sized = "";
+    let cards: Array<{ readonly card: HTMLElement; readonly layout: Layout }> = [];
 
     const actions = (
       space: Space,
@@ -91,14 +95,17 @@ export const makeEmptyPanels = (host: EmptyPanelHost) => {
           field.blur();
         }
       });
+      field.addEventListener("input", host.touched);
       field.addEventListener("blur", commit);
       title = field;
       return field;
     };
 
     const presetButton = (space: Space, preset: ReadyPreset) => {
-      const picture = pictureOf(layoutOf(preset), areaOf(host.docks));
+      const layout = layoutOf(preset);
+      const picture = pictureOf(layout, areaOf(host.docks));
       const card = element("button", "pico-preset");
+      cards.push({ card, layout });
       card.dataset["key"] = `preset ${preset.id}`;
       const text = element("span", "pico-preset-text");
       text.append(element("span", "pico-preset-label", preset.label));
@@ -115,7 +122,7 @@ export const makeEmptyPanels = (host: EmptyPanelHost) => {
       card.addEventListener("blur", hideOutline);
       card.addEventListener("click", () => {
         hideOutline();
-        host.choose(space, preset, picture);
+        host.choose(space, preset, card.querySelector<HTMLElement>(".pico-picture") ?? picture);
       });
       return card;
     };
@@ -138,11 +145,28 @@ export const makeEmptyPanels = (host: EmptyPanelHost) => {
         reopen,
         sidebar,
       ]);
+      const area = areaOf(host.docks);
+      const now = `${area.width}x${area.height}`;
       if (next === key) {
         if (title !== undefined && document.activeElement !== title) title.value = space.title;
+        if (now !== sized) {
+          sized = now;
+          for (const { card, layout } of cards)
+            card.querySelector(".pico-picture")?.replaceWith(pictureOf(layout, area));
+        }
         return;
       }
       key = next;
+      sized = now;
+      cards = [];
+      const typed =
+        title !== undefined && document.activeElement === title
+          ? {
+              text: title.value,
+              from: title.selectionStart,
+              to: title.selectionEnd,
+            }
+          : undefined;
       const active = document.activeElement;
       const focused =
         active instanceof HTMLElement && root.contains(active) ? active.dataset["key"] : undefined;
@@ -185,6 +209,10 @@ export const makeEmptyPanels = (host: EmptyPanelHost) => {
       }
       if (focused !== undefined)
         root.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+      if (typed !== undefined && title !== undefined) {
+        title.value = typed.text;
+        title.setSelectionRange(typed.from, typed.to);
+      }
     };
 
     return {
@@ -202,5 +230,7 @@ export const makeEmptyPanels = (host: EmptyPanelHost) => {
     };
   };
 
-  return { watermark, refresh: () => live.forEach((render) => render()), hideOutline };
+  const refresh = () => live.forEach((render) => render());
+  if (typeof ResizeObserver === "function") new ResizeObserver(refresh).observe(host.docks);
+  return { watermark, refresh, hideOutline };
 };

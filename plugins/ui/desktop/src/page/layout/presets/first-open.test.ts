@@ -35,6 +35,9 @@ import {
 } from "../../../../test/presets-dom.ts";
 
 describe("the first open", () => {
+  // Long enough for what the action itself saves, and too short for any save that follows from a later change.
+  const few = Effect.yieldNow.pipe(Effect.repeat({ times: 5 }));
+
   const firstOpen = (id: string | null) => [FirstOpen.on("extend", () => id)];
 
   it.effect(
@@ -147,6 +150,8 @@ describe("the first open", () => {
         );
         expect(press).toBeDefined();
         press?.click();
+        yield* few;
+        expect(blanksOf(yield* savedLayout)).toStrictEqual([true]);
         yield* Deferred.succeed(ready, undefined);
         yield* idle;
         yield* Deferred.succeed(answered, undefined);
@@ -179,7 +184,8 @@ describe("the first open", () => {
         ]);
         yield* settled(() => named(container, "Broken") !== undefined);
         named(container, "Broken")?.click();
-        yield* idle;
+        yield* few;
+        expect(blanksOf(yield* savedLayout)).toStrictEqual([true]);
         yield* Queue.offer(
           lists,
           offering([broken, withChat], firstOpen("acme/todo/chat"), plugins),
@@ -187,7 +193,6 @@ describe("the first open", () => {
         yield* idle;
         expect(shownIn(container).panels).toStrictEqual([[]]);
         expect(sidebarName(container)).toBeNull();
-        yield* stored((json) => json.includes('"blank":true'));
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
@@ -321,6 +326,81 @@ describe("the first open", () => {
         });
         expect(blankPage(container)).toBeNull();
         expect(runs).toBe(0);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  const slowList = (plugins: ReadonlyArray<Plugin>) =>
+    [
+      ...offering([withChat], firstOpen("acme/todo/chat"), plugins),
+      { _tag: "Broken", plugin: "acme/slow", problem: "is still loading", loading: true },
+    ] satisfies ReadonlyArray<Plugin>;
+
+  it.effect(
+    "ends at the first input in the Space's name field, saves, keeps the text and the focus, and does not lay the preset out over it",
+    () =>
+      Effect.gen(function* () {
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        yield* Queue.offer(lists, slowList(plugins));
+        yield* idle;
+        const field = () => container.querySelector<HTMLInputElement>(".pico-empty-title");
+        field()?.focus();
+        field()?.dispatchEvent(new Event("focus"));
+        expect(blankPage(container)?.parentElement?.hasAttribute("data-pending")).toBe(true);
+        const typing = field();
+        if (typing !== null) typing.value = "Notes";
+        typing?.dispatchEvent(new Event("input", { bubbles: true }));
+        yield* few;
+        expect(blanksOf(yield* savedLayout)).toStrictEqual([true]);
+        yield* Queue.offer(lists, offering([withChat], firstOpen("acme/todo/chat"), plugins));
+        yield* idle;
+        expect(shownIn(container).panels).toStrictEqual([[]]);
+        expect(sidebarName(container)).toBeNull();
+        expect(field()?.value).toBe("Notes");
+        expect(document.activeElement).toBe(field());
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "keeps the text typed in the Space's name field when the list of plugins changes what the page offers",
+    () =>
+      Effect.gen(function* () {
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        yield* Queue.offer(lists, offering([], [], plugins));
+        yield* idle;
+        const field = () => container.querySelector<HTMLInputElement>(".pico-empty-title");
+        field()?.focus();
+        const typing = field();
+        if (typing !== null) typing.value = "Notes";
+        yield* Queue.offer(lists, offering([withChat], [], plugins));
+        yield* settled(() => named(container, "Chat") !== undefined);
+        expect(field()?.value).toBe("Notes");
+        expect(document.activeElement).toBe(field());
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "ends when the strip's rename field opens, saves, and does not lay the preset out over it",
+    () =>
+      Effect.gen(function* () {
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        yield* Queue.offer(lists, slowList(plugins));
+        yield* idle;
+        container
+          .querySelector<HTMLElement>('[data-key^="title "]')
+          ?.dispatchEvent(new Event("dblclick", { bubbles: true }));
+        const rename = () => container.querySelector<HTMLInputElement>(".pico-space-rename");
+        expect(rename()).not.toBeNull();
+        yield* few;
+        expect(blanksOf(yield* savedLayout)).toStrictEqual([true]);
+        const typing = rename();
+        if (typing !== null) typing.value = "Work";
+        yield* Queue.offer(lists, offering([withChat], firstOpen("acme/todo/chat"), plugins));
+        yield* idle;
+        expect(shownIn(container).panels).toStrictEqual([[]]);
+        expect(rename()?.value).toBe("Work");
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });

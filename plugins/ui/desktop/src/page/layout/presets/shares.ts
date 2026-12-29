@@ -105,20 +105,9 @@ export const followShares = (space: Space, changed: () => void) => {
           ];
     });
   let before: ReturnType<typeof taken> = [];
-  space.element.addEventListener(
-    "pointerdown",
-    (event) => {
-      if (!(event.target instanceof Element) || event.target.closest(".dv-sash") === null) return;
-      before = taken();
-      dragging = true;
-    },
-    true,
-  );
   const released = () => {
-    if (!space.element.isConnected) {
-      document.removeEventListener("pointerup", released);
-      document.removeEventListener("pointercancel", released);
-    }
+    document.removeEventListener("pointerup", released);
+    document.removeEventListener("pointercancel", released);
     if (!dragging) return;
     dragging = false;
     const after = new Map(taken().map((each) => [each.id, each] as const));
@@ -136,6 +125,15 @@ export const followShares = (space: Space, changed: () => void) => {
     }
     if (moved) changed();
   };
-  document.addEventListener("pointerup", released);
-  document.addEventListener("pointercancel", released);
+  space.element.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (!(event.target instanceof Element) || event.target.closest(".dv-sash") === null) return;
+      before = taken();
+      dragging = true;
+      document.addEventListener("pointerup", released);
+      document.addEventListener("pointercancel", released);
+    },
+    true,
+  );
 };

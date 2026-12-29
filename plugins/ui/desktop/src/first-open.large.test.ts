@@ -239,4 +239,69 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
     () => startsFromHandler(true),
     180_000,
   );
+
+  const slowFirstOpen = (home: string, ms: number) =>
+    changeUi(
+      home,
+      "first-open-ui",
+      (source) => `await new Promise((resolve) => setTimeout(resolve, ${ms}));\n${source}`,
+    );
+  const waiting =
+    '[plugins."@acme/first-open-ui"]\nenabled = true\n[plugins."@acme/side-preset-ui"]\nenabled = true\n';
+
+  it.effect(
+    "saves the blank page when a preset the user chose while a plugin still loads fails, so a restart does not start the first open again",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith(waiting);
+        yield* slowFirstOpen(home.home, 6000);
+        yield* startDaemon(home);
+        const userData = yield* tempDir;
+        const first = yield* launch(home.home, userData);
+        const broken = first.page.locator(".pico-preset", { hasText: "Broken" });
+        yield* promise(() => broken.click());
+        yield* promise(() => first.page.getByText("Could not set up Broken").waitFor());
+        yield* settled(storedLayout(first), (stored) => stored?.includes('"blank":true') ?? false);
+        yield* quit(first);
+
+        const second = yield* launch(home.home, userData);
+        yield* Effect.sleep("8 seconds");
+        expect(yield* panels(second)).toStrictEqual([[]]);
+        expect(yield* sidebarShown(second)).toStrictEqual([]);
+        expect(yield* draftCount(second)).toBe(0);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "ends at the first letter typed in the Space's name while a plugin still loads, and keeps the text and the focus when the plugin has loaded",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith(waiting);
+        yield* slowFirstOpen(home.home, 5000);
+        yield* startDaemon(home);
+        const window = yield* launch(home.home, yield* tempDir);
+        const field = window.page.locator(".pico-empty-title");
+        yield* promise(() => window.page.locator(".pico-empty[data-pending]").waitFor());
+        yield* promise(() => field.focus());
+        yield* promise(() => window.page.keyboard.type("Plans"));
+        yield* promise(() => window.page.locator(".pico-empty:not([data-pending])").waitFor());
+        yield* Effect.sleep("7 seconds");
+        expect(yield* promise(() => field.inputValue())).toContain("Plans");
+        expect(
+          yield* promise(() => field.evaluate((each) => document.activeElement === each)),
+        ).toBe(true);
+        expect(yield* panels(window)).toStrictEqual([[]]);
+        expect(yield* sidebarShown(window)).toStrictEqual([]);
+        expect(yield* draftCount(window)).toBe(0);
+
+        // Without a letter typed, the same home gives the first open to the handler once it has loaded.
+        const control = yield* launch(home.home, yield* tempDir);
+        yield* settledSlowly(
+          emptyPanels(control),
+          ([page]) => page?.includes("Open something from Automations") ?? false,
+        );
+      }).pipe(Effect.scoped),
+    180_000,
+  );
 });

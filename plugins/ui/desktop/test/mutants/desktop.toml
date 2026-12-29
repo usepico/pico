@@ -1908,8 +1908,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts',
 [[mutant]]
 id = 'desktop presets: a layout chosen in the chevron goes to the current Space'
 file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
-find = 'choose: () => choose(addBlank(), preset),'
-replace = 'choose: () => choose(host.current() ?? addBlank(), preset),'
+find = 'choose: () => choose(addBlank(), preset, from),'
+replace = 'choose: () => choose(host.current() ?? addBlank(), preset, from),'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'opens a menu of Blank and each preset on a click, and makes one new Space with the one chosen' }
 
 [[mutant]]
@@ -2242,7 +2242,7 @@ catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = "a pre
 [[mutant]]
 id = "desktop presets: an opener pressed on the blank page leaves the first open waiting"
 file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
-find = '''    endFirstOpen(false);
+find = '''    endFirstOpen();
     return host.run('''
 replace = '    return host.run('
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "ends at the press of an opener, so a preset that finishes before the opener does adds nothing beside its tab" }
@@ -2250,14 +2250,14 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.t
 [[mutant]]
 id = "desktop presets: a chosen preset leaves the first open waiting"
 file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
-find = 'if (!auto) endFirstOpen(false);'
+find = 'if (!auto) endFirstOpen();'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "ends at the choice of a preset that fails, so the next list does not run the hook's preset over it" }
 
 [[mutant]]
 id = "desktop presets: a first open whose preset fails stays waiting"
 file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
-find = 'if (auto) endFirstOpen(true);'
+find = 'if (auto) endFirstOpen();'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "ends on the blank page, saved, when the first open's own preset fails" }
 
@@ -2301,3 +2301,57 @@ file = 'plugins/ui/desktop/src/page/layout/presets/first-open.ts'
 find = 'if (stillLoading(plugins)) return { _tag: "Waiting" };'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/first-open.large.test.ts', harness = 'vitest-large', title = "waits for a user plugin's first-open handler that loads after the Chat preset has, and starts from what it names" }
+
+[[mutant]]
+id = "desktop presets: the user's action that ends the first open does not save"
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = '''    stopFirstOpen();
+    host.changed();'''
+replace = '    stopFirstOpen();'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "ends at the choice of a preset that fails, so the next list does not run the hook's preset over it" }
+
+[[mutant]]
+id = "desktop presets: typing in the name field does not end the first open"
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = '      field.addEventListener("input", host.touched);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "ends at the first input in the Space's name field, saves, keeps the text and the focus, and does not lay the preset out over it" }
+
+[[mutant]]
+id = "desktop presets: a rename that begins does not end the first open"
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = '      started: () => presets.touched(),'
+replace = '      started: () => {},'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "ends when the strip's rename field opens, saves, and does not lay the preset out over it" }
+
+[[mutant]]
+id = "desktop presets: a page drawn again loses the text typed in the name field"
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = '        title.value = typed.text;'
+replace = '        title.value = space.title;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "keeps the text typed in the Space's name field when the list of plugins changes what the page offers" }
+
+[[mutant]]
+id = "desktop presets: the pictures are not drawn again after a change of size"
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = '        if (now !== sized) {'
+replace = '        if (false as boolean) {'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = "draws the pictures again after the Space changes size, as the proportions the Panels have there, and keeps the typed name and its focus" }
+
+[[mutant]]
+id = "desktop shares: the end of a sash drag stays listened for"
+file = 'plugins/ui/desktop/src/page/layout/presets/shares.ts'
+find = '''    document.removeEventListener("pointerup", released);
+    document.removeEventListener("pointercancel", released);
+    if (!dragging) return;'''
+replace = '    if (!dragging) return;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = "listens for the end of a sash drag only while one is under way" }
+
+[[mutant]]
+id = "desktop presets: a row of the chevron menu is not measured at the click"
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = '''          press: () => {
+            from = rectsOf(picture);
+          },'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/presets.large.test.ts', harness = 'vitest-large', title = "grows the picture of a chosen layout into its sidebar and Panels over about half a second, and not at all for a person who asks for less motion" }

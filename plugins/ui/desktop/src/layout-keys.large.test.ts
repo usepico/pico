@@ -482,9 +482,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await plus(window, 1).click();
           await window.page.getByRole("menuitem", { name: "acme/todo/list", exact: true }).click();
         });
-        yield* settled(panels(window), (shown) => shown[1]?.length === 2);
+        yield* settled(
+          panels(window),
+          (shown) =>
+            shown[1]?.length === 2 && shown[1].every((title) => !title.startsWith("Loading")),
+          "30 seconds",
+        );
         const conversation = panel(window, 1).getByRole("tab").nth(0);
         const todo = panel(window, 1).getByRole("tab").nth(1);
+        // A hidden window on Linux draws a frame a second, and dockview makes a tab active in a frame, so a
+        // key pressed before the tab a click chose is active is undone by that click when the frame comes.
+        const active = (n: number) =>
+          settled(panels(window), (shown) => shown[1]?.[n]?.endsWith(" *") === true);
         const wait = promise(() => window.page.waitForTimeout(600));
         const inField = settled(focused(window), (now) => now?.startsWith("textarea") === true);
         for (const [n, header, other, tab] of [
@@ -492,13 +501,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           [1, todo, conversation, "todo"],
         ] as const) {
           yield* promise(() => other.click());
-          yield* wait;
+          yield* active(1 - n);
           yield* promise(() => header.click());
+          yield* active(n);
           yield* wait;
           const click = yield* focused(window);
           yield* promise(() => other.click());
-          yield* wait;
+          yield* active(1 - n);
           yield* press(window, mod(String(n + 1)));
+          yield* active(n);
           yield* wait;
           const key = yield* tab === "conversation" ? inField : focused(window);
           // A click on a tab leaves the focus on its title. A key puts it in the message field of a
@@ -513,20 +524,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         }
         // Typing after the key lands at the end of the text the field already holds.
         yield* promise(() => todo.click());
-        yield* wait;
+        yield* active(1);
         yield* press(window, mod("1"));
         yield* inField;
         yield* promise(() => window.page.keyboard.type("hello"));
         expect(yield* promise(() => message(window).inputValue())).toBe("hello");
         yield* promise(() => todo.click());
-        yield* wait;
+        yield* active(1);
         yield* press(window, mod("1"));
         yield* inField;
         yield* promise(() => window.page.keyboard.type(" world"));
         expect(yield* promise(() => message(window).inputValue())).toBe("hello world");
         // The same after a key closes the tab in front of it, and after a key reopens it.
         yield* promise(() => todo.click());
-        yield* wait;
+        yield* active(1);
         yield* press(window, mod("w"));
         yield* inField;
         yield* promise(() => window.page.keyboard.type("!"));

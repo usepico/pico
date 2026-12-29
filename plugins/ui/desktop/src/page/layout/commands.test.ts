@@ -310,6 +310,28 @@ describe("the commands of tabs, Panels and the window", () => {
   );
 
   it.effect(
+    "leave the focus on the page where a person puts it after the title of a tab with no field has it",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* show;
+        const { container, run } = window;
+        yield* withTabs(window, "Ada", "Bob");
+        const none = [...container.querySelectorAll<HTMLElement>(".pico-tab")]
+          .find((tab) => tab.textContent?.includes("Hello Ada"))
+          ?.querySelector<HTMLElement>("[data-autofocus]");
+        none?.removeAttribute("data-autofocus");
+        tabOf(container, "Bob").focus();
+        run("pico/ui/go-to-tab-1");
+        yield* TestClock.adjust("10 millis");
+        expect(document.activeElement).toBe(tabOf(container, "Ada"));
+        tabOf(container, "Ada").blur();
+        expect(document.activeElement).toBe(document.body);
+        yield* TestClock.adjust("100 millis");
+        expect(document.activeElement).toBe(document.body);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
     "open the menu of the Panel in use at its + button, and reopen the newest closed tab",
     () =>
       Effect.gen(function* () {

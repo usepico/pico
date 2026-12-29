@@ -22,12 +22,16 @@ const untilLanded = (step: () => Step) =>
       if (now === "landed") {
         yield* nextFrame;
         if (step() !== "retry") return;
-      } else yield* Effect.raceFirst(Effect.sleep("20 millis"), nextFrame);
+      } else
+        yield* nextFrame.pipe(
+          Effect.timeoutOrElse({ duration: "20 millis", orElse: () => Effect.void }),
+        );
     }
   }).pipe(Effect.timeoutOption(contentLoads), Effect.asVoid);
 
 // Where the focus is when a step finds it moved by something other than the person: on the page itself,
-// which is where it falls when the element that had it is hidden or removed.
+// which is where it falls when the element that had it is hidden or removed. A tab's title is never hidden
+// that way, so a focus on the page after the title had it is where the person put it.
 const withNobody = (active: Element | null) => active === null || active === document.body;
 
 // Moves the focus to the element with data-autofocus in the content of the tab a person has just opened,
@@ -64,15 +68,17 @@ export const focusShown = (content: HTMLElement, title: () => HTMLElement | null
     if (inside && (!pull || start === null || document.activeElement === start)) return Effect.void;
     const before = document.activeElement;
     let ours: Element | null = null;
+    let inField = false;
     return untilLanded(() => {
       const active = document.activeElement;
-      if (!(ours === null ? active === before : active === ours) && !withNobody(active))
-        return "stop";
+      const mine = ours === null ? active === before : active === ours;
+      if (!mine && !(withNobody(active) && (ours === null || inField))) return "stop";
       const field = fieldOf();
       const target = field ?? title();
       target?.focus();
       if (document.activeElement === target) ours = target;
       if (target === null) return "landed";
+      inField = inField || (field !== null && document.activeElement === field);
       return field !== null && document.activeElement === field ? "landed" : "retry";
     });
   });

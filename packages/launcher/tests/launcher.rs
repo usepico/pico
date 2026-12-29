@@ -210,11 +210,7 @@ impl Sandbox {
 
     // The launcher deletes a version's files while it supervises.
     fn wait_versions(&self, left: &[&str]) {
-        self.wait_versions_for(left, WAIT);
-    }
-
-    fn wait_versions_for(&self, left: &[&str], timeout: Duration) {
-        wait_for("the deletion of the other versions", timeout, || {
+        wait_for("the deletion of the other versions", WAIT, || {
             (self.versions() == left).then_some(())
         });
     }
@@ -232,12 +228,6 @@ impl Sandbox {
             }
             File::create(packages.join(n.to_string())).unwrap();
         }
-    }
-
-    // When the last version directory came or went.
-    fn versions_changed(&self) -> SystemTime {
-        let versions = fs::metadata(self.home.join("versions")).unwrap();
-        versions.modified().unwrap()
     }
 
     fn command(&self, flags: &[&str]) -> Command {
@@ -541,7 +531,7 @@ fn crashes_back_off_doubling_and_a_stable_run_starts_the_delays_over() {
             "ready exit=1",
             "ready exit=1",
             "ready exit=1",
-            "ready sleep=3300 exit=1",
+            "ready sleep=6000 exit=1",
             "ready exit=1",
             "ready",
         ],
@@ -561,13 +551,14 @@ fn crashes_back_off_doubling_and_a_stable_run_starts_the_delays_over() {
 #[test]
 fn exit_3_respawns_at_once_with_the_current_version_read_again() {
     let sandbox = Sandbox::new("restart");
-    sandbox.install("v1", &["ready sleep=700 exit=3"]);
+    sandbox.install("v1", &["ready await=go exit=3"]);
     sandbox.install("v2", &["ready"]);
     sandbox.write_launch_json(r#"{"current":"v1","previous":"v2"}"#);
     let _launcher = sandbox.launch(&["--backoff-ms", "5000"]);
 
     sandbox.wait_log("the v1 spawn", |log| !log.is_empty());
     sandbox.set_current("v2");
+    fs::write(sandbox.version_dir("v1").join("go"), "").unwrap();
     let log = sandbox.wait_log("the v2 spawn", |log| Sandbox::spawns(log).len() == 2);
     let versions: Vec<_> = log
         .iter()
@@ -604,7 +595,7 @@ fn a_stable_run_that_ends_with_exit_3_starts_the_delays_over() {
         &[
             "exit=1",
             "exit=1",
-            "ready sleep=3300 exit=3",
+            "ready sleep=6000 exit=3",
             "exit=1",
             "ready",
         ],
@@ -2600,12 +2591,20 @@ fn the_daemon_starts_before_the_files_of_a_removed_version_are_gone() {
     sandbox.set_current("v1");
     let _launcher = sandbox.launch(&[]);
 
+    // Polled without a sleep, since a file's mtime can lag the clock by a few milliseconds, as
+    // much as a spawn takes.
+    let until = Instant::now() + Duration::from_secs(120);
+    let deleted = loop {
+        if sandbox.versions() == ["v1"] {
+            break SystemTime::now();
+        }
+        assert!(Instant::now() < until, "timed out waiting for the deletion");
+        std::thread::yield_now();
+    };
     let spawned = sandbox.wait_log("the spawn", |log| !log.is_empty())[0].at;
-    sandbox.wait_versions_for(&["v1"], Duration::from_secs(120));
-    let changed = sandbox.versions_changed();
     assert!(
-        spawned < changed,
-        "the daemon was spawned at {spawned:?}, the last file went at {changed:?}"
+        spawned < deleted,
+        "the daemon was spawned at {spawned:?}, the last file went by {deleted:?}"
     );
 }
 

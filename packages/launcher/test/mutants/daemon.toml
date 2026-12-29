@@ -127,3 +127,16 @@ file = 'packages/launcher/src/daemon.rs'
 find = 'command.arg("--restricted");'
 replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_79_starts_the_same_version_again_at_once_with_daemon_restricted_and_a_second_79_ends_the_launcher' }
+
+[[mutant]]
+id = 'the exit waiter takes a stopped daemon for an exited one'
+file = 'packages/launcher/src/daemon.rs'
+find = '''
+libc::WEXITED | libc::WNOWAIT) };
+            if waited == 0 {
+                return info.si_code != libc::CLD_STOPPED;'''
+replace = '''
+libc::WEXITED | libc::WSTOPPED | libc::WNOWAIT) };
+            if waited == 0 {
+                return true;'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_daemon_that_was_stopped_and_continued_still_stops_on_sigterm' }

@@ -232,7 +232,11 @@ mod platform {
     use std::{
         io::{self, ErrorKind},
         process::{Child, ChildStdin},
+        thread,
+        time::Duration,
     };
+
+    const STOPPED_POLL: Duration = Duration::from_millis(100);
 
     pub fn contain(_child: &Child) -> io::Result<()> {
         Ok(())
@@ -240,16 +244,70 @@ mod platform {
 
     pub fn exit_waiter(child: &Child) -> impl FnOnce() + Send + 'static {
         let pid = child.id();
-        move || loop {
+        move || {
+            loop {
+                block_until_exit_or_failure(pid);
+                if exited(pid) {
+                    return;
+                }
+                thread::sleep(STOPPED_POLL);
+            }
+        }
+    }
+
+    // waitid reports a stopped child as well on macOS, and WNOWAIT reports the stop again at once.
+    // It is the only judge of an exit, since it returns only once the child is ready to be reaped.
+    fn exited(pid: u32) -> bool {
+        loop {
             // SAFETY: siginfo_t is plain data that waitid fills in.
             let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
             // SAFETY: WNOWAIT leaves the child unreaped, so its pid stays ours until
             // Daemon::reap waits on it.
             let waited =
                 unsafe { libc::waitid(libc::P_PID, pid, &mut info, libc::WEXITED | libc::WNOWAIT) };
-            if waited == 0 || io::Error::last_os_error().kind() != ErrorKind::Interrupted {
-                return;
+            if waited == 0 {
+                return info.si_code != libc::CLD_STOPPED;
             }
+            if io::Error::last_os_error().kind() != ErrorKind::Interrupted {
+                return true;
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn block_until_exit_or_failure(_pid: u32) {}
+
+    // Only a kqueue blocks through a stop, so waitid is not polled while the daemon is stopped.
+    // Any outcome ends the wait, and waitid then judges it.
+    #[cfg(target_os = "macos")]
+    fn block_until_exit_or_failure(pid: u32) {
+        use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+
+        // SAFETY: kqueue takes no arguments.
+        let raw = unsafe { libc::kqueue() };
+        if raw < 0 {
+            return;
+        }
+        // SAFETY: raw is a descriptor kqueue just returned and nothing else owns.
+        let queue = unsafe { OwnedFd::from_raw_fd(raw) };
+        // SAFETY: kevent is plain data.
+        let mut change: libc::kevent = unsafe { std::mem::zeroed() };
+        change.ident = pid as libc::uintptr_t;
+        change.filter = libc::EVFILT_PROC;
+        change.flags = libc::EV_ADD | libc::EV_ONESHOT;
+        change.fflags = libc::NOTE_EXIT;
+        // SAFETY: kevent is plain data that kevent fills in.
+        let mut event: libc::kevent = unsafe { std::mem::zeroed() };
+        // SAFETY: change and event outlive the call, and a null timeout blocks until an event.
+        unsafe {
+            libc::kevent(
+                queue.as_raw_fd(),
+                &change,
+                1,
+                &mut event,
+                1,
+                std::ptr::null(),
+            );
         }
     }
 

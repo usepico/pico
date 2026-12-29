@@ -401,11 +401,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         yield* appearance(window, "light");
         yield* openS1(window);
-        const inert = [
-          "file:///etc/hosts",
-          "javascript:alert(1)",
-          "data:text/html,hi",
-        ];
+        const inert = ["file:///etc/hosts", "javascript:alert(1)", "data:text/html,hi"];
         yield* send(
           [
             "Links: [docs](https://example.com/a?b=1) [mail](mailto:a@example.com)",

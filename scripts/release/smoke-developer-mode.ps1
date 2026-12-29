@@ -21,6 +21,7 @@ function Set-DeveloperMode($on) {
 }
 
 function As-User($script) {
+  Remove-Item Env:PSModulePath -ErrorAction SilentlyContinue
   $file = Join-Path $share 'child.ps1'
   Set-Content -LiteralPath $file -Value $script -Encoding ascii
   Remove-Item -LiteralPath (Join-Path $share 'out') -Force -ErrorAction SilentlyContinue

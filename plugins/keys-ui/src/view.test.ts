@@ -2,7 +2,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { afterEach } from "vitest";
 import type { Binding } from "./api.ts";
-import { commandOf, groupsOf, type Known } from "@usepico/keys-ui/view";
+import { commandOf, groupsOf, hintOf, type Known } from "@usepico/keys-ui/view";
 
 const known = (bindings: ReadonlyArray<Binding>): Known => ({
   bindings,
@@ -93,5 +93,92 @@ describe("the list of shortcuts", () => {
   it("writes a key in the notation of a Mac as well", () => {
     const [everywhere] = groupsOf(known([{ key: "Mod+Shift+G", command: "acme/a/go" }]), true);
     expect(everywhere?.rows).toStrictEqual([{ label: "Go", key: "⇧⌘G" }]);
+  });
+});
+
+const tabs = (...keys: ReadonlyArray<[string, string]>): Known => ({
+  bindings: keys.map(([key, command]) => ({ key, command })),
+  labels: new Map(
+    keys.map(([, command]) => [command, command.startsWith("go") ? "Go to tab" : "Other"]),
+  ),
+  sidebars: [],
+});
+
+const digits = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): [string, string] => [`Mod+${n}`, `go-${n}`]);
+
+describe("the digits of the list", () => {
+  it("are one row when adjacent bindings of a label differ in consecutive digits", () => {
+    const rows = (mac: boolean) => groupsOf(tabs(["Mod+W", "close"], ...digits), mac)[0]?.rows;
+    expect(rows(true)).toStrictEqual([
+      { label: "Other", key: "⌘W" },
+      { label: "Go to tab", key: "⌘1…9" },
+    ]);
+    expect(rows(false)).toStrictEqual([
+      { label: "Other", key: "Ctrl+W" },
+      { label: "Go to tab", key: "Ctrl+1…9" },
+    ]);
+  });
+
+  it("show a key a hook moved as a row of its own, and one that stops the run as the end of it", () => {
+    const moved = digits.map(([key, command]): [string, string] =>
+      command === "go-5" ? ["Alt+5", command] : [key, command],
+    );
+    expect(groupsOf(tabs(...moved), false)[0]?.rows.map(({ key }) => key)).toStrictEqual([
+      "Ctrl+1…4",
+      "Alt+5",
+      "Ctrl+6…9",
+    ]);
+    expect(
+      groupsOf(tabs(["Mod+1", "go-1"], ["Mod+3", "go-3"]), false)[0]?.rows.map(({ key }) => key),
+    ).toStrictEqual(["Ctrl+1", "Ctrl+3"]);
+  });
+
+  it("stay separate rows when their labels differ, or another binding sits between them", () => {
+    const rows = groupsOf(
+      tabs(["Mod+1", "go-1"], ["Mod+2", "other-2"], ["Mod+3", "go-3"]),
+      false,
+    )[0]?.rows;
+    expect(rows?.map(({ key }) => key)).toStrictEqual(["Ctrl+1", "Ctrl+2", "Ctrl+3"]);
+  });
+});
+
+describe("the title of a button that stands for a command", () => {
+  it("names the command and the key that runs it in the sidebar chosen", () => {
+    const sided: Known = {
+      bindings: [
+        { key: "Mod+N", command: "acme/a/new", sidebar: "acme/a/list" },
+        { key: "Mod+G", command: "acme/a/go" },
+      ],
+      labels: new Map([
+        ["acme/a/new", "New thing"],
+        ["acme/a/go", "Go"],
+      ]),
+      sidebars: [],
+    };
+    expect(hintOf(sided, null, "acme/a/go", false)).toBe("Go (Ctrl+G)");
+    expect(hintOf(sided, null, "acme/a/go", true)).toBe("Go (⌘G)");
+    expect(hintOf(sided, "acme/a/list", "acme/a/new", false)).toBe("New thing (Ctrl+N)");
+    expect(hintOf(sided, null, "acme/a/new", false)).toBeUndefined();
+    expect(hintOf(sided, null, "acme/gone", false)).toBeUndefined();
+  });
+});
+
+describe("a digit key on a layout that types symbols there", () => {
+  it("runs the command of the digit, and gives way to a binding on the symbol", () => {
+    const known = tabs(...digits);
+    const french = { key: "&", code: "Digit1", ctrlKey: true };
+    expect(commandOf(known, null, press(french))).toBe("go-1");
+    expect(commandOf(known, null, press({ ...french, key: "!", shiftKey: true }))).toBeUndefined();
+    expect(commandOf(tabs(...digits, ["Mod+&", "other"]), null, press(french))).toBe("other");
+  });
+
+  it("leaves Mod+- on a German layout to the browser's zoom", () => {
+    const known = tabs(["Mod+/", "slash"]);
+    expect(
+      commandOf(known, null, press({ key: "-", code: "Slash", ctrlKey: true })),
+    ).toBeUndefined();
+    expect(
+      commandOf(known, null, press({ key: ".", code: "Slash", ctrlKey: true })),
+    ).toBeUndefined();
   });
 });

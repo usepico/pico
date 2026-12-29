@@ -12,7 +12,7 @@ import * as Html from "effect/ui/html/Html";
 import { Tabs, UiPlugin } from "@usepico/ui/client";
 import { baseBindings, KeysBar, KeysUi } from "../api.ts";
 import { isMac } from "../keys.ts";
-import { commandOf, groupsOf, type Known } from "../view.ts";
+import { commandOf, groupsOf, hintOf, type Known } from "../view.ts";
 import styles from "./keys.module.css";
 import { showKeys, shows } from "./show.ts";
 
@@ -72,18 +72,20 @@ const keys = Stream.unwrap(
     return Stream.callback<typeof Message.Type>((queue) =>
       Effect.gen(function* () {
         let known: Known = { bindings: [], labels: new Map(), sidebars: [] };
+        const chosenNow = () => {
+          const shown = latest(Stream.runHead(all));
+          return Exit.isFailure(shown)
+            ? undefined
+            : Option.match(shown.value, {
+                onNone: () => null,
+                onSome: ({ sidebar }) => sidebar?.feature ?? null,
+              });
+        };
         const onKey = (event: KeyboardEvent) => {
           if (event.defaultPrevented) return;
-          const shown = latest(Stream.runHead(all));
-          if (Exit.isFailure(shown)) return;
-          const command = commandOf(
-            known,
-            Option.match(shown.value, {
-              onNone: () => null,
-              onSome: ({ sidebar }) => sidebar?.feature ?? null,
-            }),
-            event,
-          );
+          const chosen = chosenNow();
+          if (chosen === undefined) return;
+          const command = commandOf(known, chosen, event);
           if (command === undefined) return;
           event.preventDefault();
           if (!event.repeat) {
@@ -92,9 +94,27 @@ const keys = Stream.unwrap(
             Queue.offerUnsafe(queue, Message.Pressed({ command }));
           }
         };
+        const onPoint = (event: Event) => {
+          const button =
+            event.target instanceof Element ? event.target.closest("[data-command]") : null;
+          const chosen = chosenNow();
+          if (!(button instanceof HTMLElement) || chosen === undefined) return;
+          const hint = hintOf(known, chosen, button.dataset["command"] ?? "", isMac());
+          if (hint === undefined) button.removeAttribute("title");
+          else button.title = hint;
+        };
         yield* Effect.acquireRelease(
-          Effect.sync(() => document.addEventListener("keydown", onKey)),
-          () => Effect.sync(() => document.removeEventListener("keydown", onKey)),
+          Effect.sync(() => {
+            document.addEventListener("keydown", onKey);
+            document.addEventListener("pointerover", onPoint);
+            document.addEventListener("focusin", onPoint);
+          }),
+          () =>
+            Effect.sync(() => {
+              document.removeEventListener("keydown", onKey);
+              document.removeEventListener("pointerover", onPoint);
+              document.removeEventListener("focusin", onPoint);
+            }),
         );
         yield* Stream.zipLatestAll(bindings, loaded.changes, all).pipe(
           Stream.runForEach(([bound, { commands, sidebars }, tabs]) =>
@@ -190,7 +210,12 @@ export const KeysView = Html.component({
       h.div.class(styles.bar).children(
         h.button
           .class(styles.button)
-          .attrs({ type: "button", "aria-label": showKeys.label, "aria-haspopup": "dialog" })
+          .attrs({
+            type: "button",
+            "aria-label": showKeys.label,
+            "aria-haspopup": "dialog",
+            "data-command": showKeys.id,
+          })
           .on("click", Message.Opened())
           .children(keyboard(h)),
         h.p

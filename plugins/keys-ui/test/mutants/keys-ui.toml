@@ -77,16 +77,16 @@ catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "needs the Mod of
 [[mutant]]
 id = "keys-ui: Mod is held for a key without it"
 file = 'plugins/keys-ui/src/keys.ts'
-find = '    : !event.ctrlKey && !event.metaKey;'
-replace = '    : true;'
+find = ': !event.ctrlKey && !event.metaKey)'
+replace = ': true)'
 catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "needs the Mod of the platform alone, and Control on a Mac is no Mod" }
 
 [[mutant]]
 id = "keys-ui: Alt is not told apart"
 file = 'plugins/keys-ui/src/keys.ts'
-find = '''    event.altKey === chord.alt &&
+find = '''    event.altKey === chord.alt
 '''
-replace = '''    true &&
+replace = '''    true
 '''
 catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "tells a letter from the same letter with Shift or Alt" }
 
@@ -215,8 +215,8 @@ catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "is none for a ch
 [[mutant]]
 id = "keys-ui: a key without Mod is taken in a text field"
 file = 'plugins/keys-ui/src/view.ts'
-find = '(!typing || chord.mod) &&'
-replace = 'true &&'
+find = '(!typing || chord.mod),'
+replace = 'true,'
 catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "is none for a key typed in a text field unless it has Mod" }
 
 [[mutant]]
@@ -243,8 +243,8 @@ catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "has a group for 
 [[mutant]]
 id = "keys-ui: keys are written for another platform in the list"
 file = 'plugins/keys-ui/src/view.ts'
-find = 'key: shown(chord, mac),'
-replace = 'key: shown(chord, false),'
+find = 'key: first === last ? shown(first, mac)'
+replace = 'key: first === last ? shown(first, false)'
 catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "writes a key in the notation of a Mac as well" }
 
 [[mutant]]
@@ -362,3 +362,147 @@ file = 'plugins/keys-ui/src/ui/bar.ts'
 find = 'if (open instanceof HTMLElement) open.hidePopover();'
 replace = 'void open;'
 catcher = { test = 'plugins/ui/desktop/src/keys-ui.large.test.ts', harness = 'vitest-large', title = "leave no menu open behind a shortcut, and take no plain key typed in the field that renames a Space" }
+
+[[mutant]]
+id = 'keys-ui: Mod+W is not bound'
+file = 'plugins/keys-ui/src/api.ts'
+find = '''  { key: "Mod+W", command: "pico/ui/close-tab" },
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "starts with the keys that pico/keys-ui itself binds, which hold in every sidebar" }
+
+[[mutant]]
+id = 'keys-ui: Mod+Shift+W is not bound'
+file = 'plugins/keys-ui/src/api.ts'
+find = '''  { key: "Mod+Shift+W", command: "pico/ui/close-window" },
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "starts with the keys that pico/keys-ui itself binds, which hold in every sidebar" }
+
+[[mutant]]
+id = 'keys-ui: Mod+T is not bound'
+file = 'plugins/keys-ui/src/api.ts'
+find = '''  { key: "Mod+T", command: "pico/ui/open-tab" },
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "starts with the keys that pico/keys-ui itself binds, which hold in every sidebar" }
+
+[[mutant]]
+id = 'keys-ui: Mod+Shift+T is not bound'
+file = 'plugins/keys-ui/src/api.ts'
+find = '''  { key: "Mod+Shift+T", command: "pico/ui/reopen-closed" },
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "starts with the keys that pico/keys-ui itself binds, which hold in every sidebar" }
+
+[[mutant]]
+id = 'keys-ui: the digits are not bound'
+file = 'plugins/keys-ui/src/api.ts'
+find = '''  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({
+    key: `Mod+${n}`,
+    command: `pico/ui/go-to-tab-${n}`,
+  })),
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/api.test.ts', title = "starts with the keys that pico/keys-ui itself binds, which hold in every sidebar" }
+
+[[mutant]]
+id = 'keys-ui: a digit is never read from the physical key'
+file = 'plugins/keys-ui/src/keys.ts'
+find = '  bound.find(({ chord }) => onDigitKey(chord, event));'
+replace = '  undefined;'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "runs the binding on the physical digit key when the layout types a symbol there" }
+
+[[mutant]]
+id = 'keys-ui: the physical digit key wins over the typed character'
+file = 'plugins/keys-ui/src/keys.ts'
+find = '''  bound.find(({ chord }) => matches(chord, event)) ??
+  bound.find(({ chord }) => onDigitKey(chord, event));'''
+replace = '''  bound.find(({ chord }) => onDigitKey(chord, event)) ??
+  bound.find(({ chord }) => matches(chord, event));'''
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "prefers a binding on the typed character to one on the physical key" }
+
+[[mutant]]
+id = 'keys-ui: a digit key matches with Shift held'
+file = 'plugins/keys-ui/src/keys.ts'
+find = '''  !event.shiftKey &&
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "leaves a press that types a symbol with Shift to the symbol" }
+
+[[mutant]]
+id = 'keys-ui: a digit key matches with other modifiers'
+file = 'plugins/keys-ui/src/keys.ts'
+find = '''  modsOk(chord, event) &&
+  !event.shiftKey'''
+replace = '  !event.shiftKey'
+catcher = { test = 'plugins/keys-ui/src/keys.test.ts', title = "keeps the modifiers of the binding exact" }
+
+[[mutant]]
+id = 'keys-ui: digits that are not consecutive are one row'
+file = 'plugins/keys-ui/src/view.ts'
+find = 'Number(b.char) === Number(a.char) + 1;'
+replace = 'true;'
+catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "show a key a hook moved as a row of its own, and one that stops the run as the end of it" }
+
+[[mutant]]
+id = 'keys-ui: digits with other modifiers are one row'
+file = 'plugins/keys-ui/src/view.ts'
+find = '''  a.mod === b.mod &&
+  a.alt === b.alt &&
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "show a key a hook moved as a row of its own, and one that stops the run as the end of it" }
+
+[[mutant]]
+id = 'keys-ui: bindings of other labels are one row'
+file = 'plugins/keys-ui/src/view.ts'
+find = 'run?.label === label && follows(run.last, chord)'
+replace = 'run !== undefined && follows(run.last, chord)'
+catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "stay separate rows when their labels differ, or another binding sits between them" }
+
+[[mutant]]
+id = 'keys-ui: digits are never one row'
+file = 'plugins/keys-ui/src/view.ts'
+find = 'if (run?.label === label && follows(run.last, chord)) run.last = chord;'
+replace = 'if (false) run?.last;'
+catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "are one row when adjacent bindings of a label differ in consecutive digits" }
+
+[[mutant]]
+id = '''keys-ui: a button's title ignores the sidebar chosen'''
+file = 'plugins/keys-ui/src/view.ts'
+find = 'binding.command === command && (binding.sidebar === undefined || binding.sidebar === chosen),'
+replace = 'binding.command === command,'
+catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "names the command and the key that runs it in the sidebar chosen" }
+
+[[mutant]]
+id = 'keys-ui: a button is titled on no pointer'
+file = 'plugins/keys-ui/src/ui/bar.ts'
+find = '''            document.addEventListener("pointerover", onPoint);
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "titles a button that names a command with the command's label and present key" }
+
+[[mutant]]
+id = 'keys-ui: a button is titled on no focus'
+file = 'plugins/keys-ui/src/ui/bar.ts'
+find = '''            document.addEventListener("focusin", onPoint);
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "titles a button that names a command with the command's label and present key" }
+
+[[mutant]]
+id = 'keys-ui: a button with no key keeps its old title'
+file = 'plugins/keys-ui/src/ui/bar.ts'
+find = '''if (hint === undefined) button.removeAttribute("title");
+          else button.title = hint;'''
+replace = 'if (hint !== undefined) button.title = hint;'
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "titles a button that names a command with the command's label and present key" }
+
+[[mutant]]
+id = 'keys-ui: the keyboard button names no command'
+file = 'plugins/keys-ui/src/ui/bar.ts'
+find = '''            "data-command": showKeys.id,
+'''
+replace = ''
+catcher = { test = 'plugins/keys-ui/src/bar.test.ts', title = "titles a button that names a command with the command's label and present key" }

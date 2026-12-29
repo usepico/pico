@@ -21,3 +21,17 @@ file = 'packages/launcher/src/signals.rs'
 find = 'for signal in [libc::SIGTERM, libc::SIGINT] {'
 replace = 'for signal in [libc::SIGINT] {'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'sigterm_and_sigint_stop_the_daemon_and_the_launcher_exits_0' }
+
+[[mutant]]
+id = 'a thread the launcher starts can handle a stop'
+file = 'packages/launcher/src/signals.rs'
+find = 'libc::pthread_sigmask(libc::SIG_BLOCK, &stops, &mut before);'
+replace = 'libc::pthread_sigmask(libc::SIG_BLOCK, std::ptr::null(), &mut before);'
+catcher = { test = 'packages/launcher/src/signals.rs', harness = 'nextest', title = 'signals::tests::a_spawned_thread_blocks_both_stops_and_the_caller_keeps_its_mask' }
+
+[[mutant]]
+id = 'the caller keeps the stops blocked after starting a thread'
+file = 'packages/launcher/src/signals.rs'
+find = 'libc::pthread_sigmask(libc::SIG_SETMASK, &before, std::ptr::null_mut());'
+replace = ''
+catcher = { test = 'packages/launcher/src/signals.rs', harness = 'nextest', title = 'signals::tests::a_spawned_thread_blocks_both_stops_and_the_caller_keeps_its_mask' }

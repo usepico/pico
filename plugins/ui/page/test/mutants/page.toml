@@ -185,14 +185,14 @@ catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "opene
 
 [[mutant]]
 id = "page plugins: any default export counts as a UI plugin"
-file = 'plugins/ui/page/src/service/plugins.ts'
+file = 'plugins/ui/page/src/service/contributions/module.ts'
 find = 'if (!UiPlugin.isDefined(defined))'
 replace = 'if (defined === undefined)'
 catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "names a plugin whose ui module has no default export made by UiPlugin.define, and one whose UiPlugin is another plugin's" }
 
 [[mutant]]
 id = "page plugins: a bundle may define another plugin's UI plugin"
-file = 'plugins/ui/page/src/service/plugins.ts'
+file = 'plugins/ui/page/src/service/contributions/module.ts'
 find = 'if (defined.api.name !== plugin)'
 replace = 'if (defined.api.name === undefined)'
 catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "names a plugin whose ui module has no default export made by UiPlugin.define, and one whose UiPlugin is another plugin's" }
@@ -1156,8 +1156,8 @@ catcher = { test = 'plugins/ui/desktop/src/session-tree.large.test.ts', harness 
 [[mutant]]
 id = "page menu: every tab a plugin offers is a sidebar too"
 file = 'plugins/ui/page/src/menu.ts'
-find = 'offered(plugin.sidebars)'
-replace = 'offered(plugin.tabs)'
+find = 'offeredTabs(plugin.sidebars)'
+replace = 'offeredTabs(plugin.tabs)'
 catcher = { test = 'plugins/ui/desktop/src/session-tree.large.test.ts', harness = 'vitest-large', title = "opens in a tab beside the sidebar that offers the tree, then in the place of the last conversation, whose draft and image are there again after a click back, whichever tab has focus, and takes no other tab's place, the tree's own in a Panel included" }
 
 [[mutant]]
@@ -2061,7 +2061,7 @@ catcher = { test = 'plugins/ui/page/src/service/plugins-loading.test.ts', title 
 [[mutant]]
 id = "page plugins: the others wait for a plugin that never finishes loading"
 file = 'plugins/ui/page/src/service/plugins.ts'
-find = 'yield* publish("is still loading");'
+find = 'yield* publish("is still loading", true);'
 replace = ''
 catcher = { test = 'plugins/ui/page/src/service/plugins-loading.test.ts', title = "shows the other plugins half a second later, once and for all, beside a plugin whose module never finishes loading, names that one after 10 seconds, and runs its next version as soon as it is listed" }
 
@@ -2423,3 +2423,45 @@ file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = 'if (draft.start !== null) blankDiscarded.delete(draft.session);'
 replace = ''
 catcher = { test = 'plugins/ui/page/src/service/entries/unstarted.test.ts', title = "keeps a draft with a start that a blank discard and a new start brought back, while a reader waited for it, though pico has no such session" }
+
+[[mutant]]
+id = 'page presets: a failed preset is logged without its plugin'
+file = 'plugins/ui/page/src/service/contributions/presets.ts'
+find = 'Effect.logWarning(`${plugin} could not lay out "${label}"`, defect)'
+replace = 'Effect.logWarning(`could not lay out "${label}"`, defect)'
+catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = "a preset of a loaded plugin gives its label, its sidebar as the tab it opens with no props and its Panels, runs its tabs once in the caller's scope, and fails with PresetFailed after a warning that names the plugin" }
+
+[[mutant]]
+id = 'page presets: a preset that died is no failure'
+file = 'plugins/ui/page/src/service/contributions/presets.ts'
+find = 'Effect.catchDefect(() => Effect.fail(new PresetFailed({ label })))'
+replace = 'Effect.catchDefect(() => Effect.succeed({}))'
+catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = "a preset of a loaded plugin gives its label, its sidebar as the tab it opens with no props and its Panels, runs its tabs once in the caller's scope, and fails with PresetFailed after a warning that names the plugin" }
+
+[[mutant]]
+id = 'page presets: a preset runs after its plugin left'
+file = 'plugins/ui/page/src/service/contributions/presets.ts'
+find = 'held ? (tabs ?? Effect.succeed({})) : Effect.interrupt'
+replace = 'held ? (tabs ?? Effect.succeed({})) : Effect.succeed({})'
+catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = 'a preset of a plugin that left the list is interrupted, and the layer of its plugin stays open while its tabs run' }
+
+[[mutant]]
+id = 'page presets: a preset has no sidebar'
+file = 'plugins/ui/page/src/service/contributions/presets.ts'
+find = 'sidebar === undefined ? null : (offeredTabs([sidebar])[0] ?? null)'
+replace = 'null'
+catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = "a preset of a loaded plugin gives its label, its sidebar as the tab it opens with no props and its Panels, runs its tabs once in the caller's scope, and fails with PresetFailed after a warning that names the plugin" }
+
+[[mutant]]
+id = 'page presets: a plugin that failed for good is still loading'
+file = 'plugins/ui/page/src/service/contributions/presets.ts'
+find = 'plugin._tag === "Broken" && plugin.loading'
+replace = 'plugin._tag === "Broken"'
+catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = 'a plugin whose code is still loading may hold more presets, and one that failed for good does not' }
+
+[[mutant]]
+id = 'page presets: the first-open hook is read over no plugin'
+file = 'plugins/ui/page/src/service/contributions/presets.ts'
+find = 'Effect.provideContext(loadedFrom(Stream.succeed(plugins), Stream.succeed([]))),'
+replace = 'Effect.provideContext(loadedFrom(Stream.succeed([]), Stream.succeed([]))),'
+catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = "firstOpenIn gives the first-open hook's value over one list of plugins alone" }

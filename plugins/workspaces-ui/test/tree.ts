@@ -325,6 +325,11 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
           opened === null ? Effect.die("no tab") : Effect.succeed(opened),
         ),
       ),
+      // The tabs of the chat preset, over the same services as the tree, to run in a scope.
+      chat: Effect.provideContext(
+        workspacesUi.presets[0]?.tabs ?? Effect.die("no preset"),
+        context,
+      ),
       layer: workspacesUi.features.pipe(Layer.provide(services)),
     };
   });

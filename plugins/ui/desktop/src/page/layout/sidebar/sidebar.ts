@@ -10,13 +10,20 @@ import type { Space } from "../space.ts";
 const edge = "left";
 const groupId = "sidebar";
 
+export const sidebarSize = 268;
+
 export const sidebarComponent = "sidebar";
 
 export const sidebarOf = ({ api }: Space): IDockviewPanel | undefined =>
   api.groups.find((group) => group.id === groupId)?.activePanel;
 
 export const addSidebar = ({ api }: Space, id: string, tab: Tab, title: string) => {
-  api.addEdgeGroup(edge, { id: groupId, initialSize: 268, minimumSize: 220, maximumSize: 424 });
+  api.addEdgeGroup(edge, {
+    id: groupId,
+    initialSize: sidebarSize,
+    minimumSize: 220,
+    maximumSize: 424,
+  });
   const { group } = api.addPanel({
     id,
     component: sidebarComponent,

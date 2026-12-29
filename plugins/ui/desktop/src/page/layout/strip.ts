@@ -6,6 +6,8 @@ export interface StripActions {
   readonly switchTo: (space: string) => void;
   readonly close: (space: string) => void;
   readonly add: () => void;
+  // Opens the menu of layouts a new Space can start from, below the button.
+  readonly more: (anchor: HTMLElement) => void;
   readonly rename: (space: string) => void;
   // Moves a tab dragged out of a Panel to the Space, or to a new Space of its own.
   readonly drop: (tab: string, to: { readonly space: string } | "new") => void;
@@ -91,7 +93,8 @@ const acceptTabs = (target: HTMLElement, drop: (tab: string) => void) => {
 };
 
 // The strip above the Spaces: a chip for each Space, the current one pressed and scrolled into view,
-// a close button on each while there is more than one, and a button that adds a Space. The chips
+// a close button on each while there is more than one, a button that adds a Space and one beside it that
+// opens the menu of layouts to start one from. The chips
 // scroll sideways with a mouse wheel too, as browsers' tab strips do, and keep the current Space in
 // view when they get narrower. A tab dropped on a chip moves to that Space, and one dropped on the
 // add button to a Space of its own. Focus stays on the control it was on, or moves to the current
@@ -112,6 +115,12 @@ export const showStrip = (
   add.setAttribute("aria-label", "New Space");
   add.addEventListener("click", actions.add);
   acceptTabs(add, (tab) => actions.drop(tab, "new"));
+  const more = element("button", "pico-space-more");
+  more.append(icon("chevron-down"));
+  more.dataset["key"] = "more";
+  more.setAttribute("aria-label", "New Space from a layout");
+  more.setAttribute("aria-haspopup", "menu");
+  more.addEventListener("click", () => actions.more(more));
   const chips = element("div", "pico-space-chips");
   chips.addEventListener(
     "wheel",
@@ -140,7 +149,7 @@ export const showStrip = (
       return chip;
     }),
   );
-  strip.replaceChildren(chips, add);
+  strip.replaceChildren(chips, add, more);
   const pressed = chips.querySelector<HTMLElement>('[aria-pressed="true"], .pico-space-rename');
   const keepInView = () => pressed?.scrollIntoView({ block: "nearest", inline: "nearest" });
   keepInView();

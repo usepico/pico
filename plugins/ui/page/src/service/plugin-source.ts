@@ -16,6 +16,11 @@ export type Listed =
 
 export type PluginCode = Extract<Listed, { readonly _tag: "Code" }>;
 
+export const isCode = (listed: Listed): listed is PluginCode => listed._tag === "Code";
+
+export const keyOf = ({ plugin, id }: { readonly plugin: string; readonly id: string }) =>
+  `${plugin} ${id}`;
+
 // Where a shell's front end gets the plugins' front-end code from.
 export class PluginSource extends Context.Service<
   PluginSource,

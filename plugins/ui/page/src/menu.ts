@@ -15,6 +15,9 @@ export type Row =
   | {
       readonly _tag: "Item";
       readonly label: string;
+      // A line below the label, and a picture before it, which a layout's row gives.
+      readonly note?: string;
+      readonly picture?: HTMLElement;
       // Given for one of several choices, and true for the one in use.
       readonly checked?: boolean;
       // Stays in the menu, dimmed: choosing it does nothing and leaves the menu open.
@@ -30,7 +33,7 @@ export type Row =
 
 // The Features of a plugin's tabs or sidebars whose props decode from none, each as the tab that
 // Layout.open opens with those props.
-const offered = (features: ReadonlyArray<OfferedFeature>): ReadonlyArray<Tab> =>
+export const offeredTabs = (features: ReadonlyArray<OfferedFeature>): ReadonlyArray<Tab> =>
   features.flatMap((feature) =>
     Option.match(
       Option.flatMap(
@@ -45,7 +48,7 @@ const offered = (features: ReadonlyArray<OfferedFeature>): ReadonlyArray<Tab> =>
   );
 
 export const sidebarsOf = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Tab> =>
-  plugins.flatMap((plugin) => (plugin._tag === "Loaded" ? offered(plugin.sidebars) : []));
+  plugins.flatMap((plugin) => (plugin._tag === "Loaded" ? offeredTabs(plugin.sidebars) : []));
 
 // What the + menu offers: the plugins, and their openers in plugin list order.
 interface Offer {
@@ -96,7 +99,7 @@ const tabRows = (
     ...plugins.flatMap((plugin): ReadonlyArray<Row> =>
       plugin._tag === "Broken"
         ? [{ _tag: "Note", tone: "problem", text: plugin.problem }]
-        : offered(plugin.tabs).map((tab) =>
+        : offeredTabs(plugin.tabs).map((tab) =>
             item({ label: nameOf(plugins, tab.feature), open: () => Effect.succeed(tab) }),
           ),
     ),
@@ -172,7 +175,14 @@ export const makeMenu = (parent: HTMLElement) => {
         return line;
       }
       case "Item": {
-        const item = element("button", "pico-menu-item", row.label);
+        const item = element("button", "pico-menu-item");
+        if (row.picture === undefined) item.textContent = row.label;
+        else {
+          const text = element("span", "pico-menu-text");
+          text.append(element("span", "pico-menu-label", row.label));
+          if (row.note !== undefined) text.append(element("span", "pico-menu-note", row.note));
+          item.append(row.picture, text);
+        }
         item.setAttribute("role", row.checked === undefined ? "menuitem" : "menuitemradio");
         if (row.checked !== undefined) item.setAttribute("aria-checked", String(row.checked));
         if (row.checked === true) item.append(icon("check"));

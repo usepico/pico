@@ -26,12 +26,12 @@ const styles = (id: string) => `
   .pico-bar-end .pico-tab { padding: 0; }
   .pico-bar { flex: none; height: var(--pico-strip); display: flex; gap: 4px; align-items: center; padding: 0 10px 0 16px; user-select: none; }
   [data-title-bar="overlay"] .pico-bar { padding-left: max(16px, env(titlebar-area-x, 16px)); -webkit-app-region: drag; }
-  [data-title-bar="overlay"] :is(.pico-sidebar-toggle, .pico-space-chips, .pico-space-add, .pico-connection-line) { -webkit-app-region: no-drag; }
+  [data-title-bar="overlay"] :is(.pico-sidebar-toggle, .pico-space-chips, .pico-space-add, .pico-space-more, .pico-connection-line) { -webkit-app-region: no-drag; }
   .pico-spaces { min-width: 0; display: flex; gap: 2px; align-items: center; padding-right: 40px; }
   .pico-icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; display: block; }
-  .pico-sidebar-toggle, .pico-space-add, .pico-panel-add, .pico-panel-close, .pico-space-close { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: calc(var(--radius) - 1px); background: none; color: var(--muted-foreground); cursor: pointer; transition: background-color 0.16s var(--pico-ease), color 0.16s var(--pico-ease), transform 0.16s var(--pico-ease); }
-  .pico-sidebar-toggle:hover, .pico-space-add:hover, .pico-panel-add:hover, .pico-panel-close:hover, .pico-space-close:hover { background: var(--pico-hover); color: var(--foreground); }
-  .pico-sidebar-toggle:active, .pico-space-add:active, .pico-panel-add:active { transform: scale(0.96); }
+  .pico-sidebar-toggle, .pico-space-add, .pico-space-more, .pico-panel-add, .pico-panel-close, .pico-space-close { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: calc(var(--radius) - 1px); background: none; color: var(--muted-foreground); cursor: pointer; transition: background-color 0.16s var(--pico-ease), color 0.16s var(--pico-ease), transform 0.16s var(--pico-ease); }
+  .pico-sidebar-toggle:hover, .pico-space-add:hover, .pico-space-more:hover, .pico-panel-add:hover, .pico-panel-close:hover, .pico-space-close:hover { background: var(--pico-hover); color: var(--foreground); }
+  .pico-sidebar-toggle:active, .pico-space-add:active, .pico-space-more:active, .pico-panel-add:active { transform: scale(0.96); }
   .pico-sidebar-toggle { margin-right: 8px; }
   .pico-space-chips { min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
   .pico-space { position: relative; flex: none; display: flex; align-items: center; height: 28px; font-size: 13px; border-radius: var(--radius); color: var(--muted-foreground); font-weight: 500; transition: background-color 0.16s, color 0.16s; }
@@ -45,10 +45,44 @@ const styles = (id: string) => `
   .pico-space:has(.pico-space-close) .pico-space-rename { padding-right: 28px; }
   .pico-space-rename { box-sizing: content-box; height: 100%; min-width: 6ch; max-width: 40ch; padding: 0 12px; border: 0; border-radius: inherit; background: none; color: var(--foreground); font: inherit; outline: 2px solid var(--foreground); outline-offset: -2px; }
   .pico-space-add { margin-left: 2px; }
+  .pico-space-more { width: 20px; margin-left: -4px; }
+  .pico-space-more .pico-icon { width: 14px; height: 14px; }
   .pico-connection { flex: none; display: flex; min-width: 0; max-width: 50%; margin-left: auto; font-size: 12px; color: var(--muted-foreground); }
   .pico-connection-line { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; animation: pico-late 0s linear 1s backwards; }
   @keyframes pico-late { from { visibility: hidden; } to { visibility: visible; } }
   .pico-drop { box-shadow: 0 0 0 2px var(--ring); }
+  .pico-empty { height: 100%; overflow: auto; display: flex; }
+  .pico-empty[data-pending] { animation: 0s linear 1s backwards pico-late; }
+  .pico-blank { box-sizing: border-box; margin: auto; width: 100%; max-width: 760px; padding: 24px 40px 48px; }
+  .pico-empty-title { box-sizing: border-box; width: 100%; margin: 0 0 4px; padding: 0; border: 0; outline: 0; background: none; font-size: 40px; line-height: 1.15; font-weight: 500; letter-spacing: -0.03em; text-overflow: ellipsis; }
+  .pico-empty-title:hover { color: color-mix(in oklab, var(--foreground) 78%, var(--primary)); }
+  .pico-empty-title:focus { caret-color: var(--primary); text-decoration: underline; text-decoration-color: var(--ring); text-decoration-thickness: 2px; text-underline-offset: 7px; }
+  .pico-blank-lead { margin: 0 0 28px; color: var(--muted-foreground); font-size: 15px; text-wrap: pretty; }
+  .pico-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 190px)); gap: 12px; margin: 0 -10px 22px; }
+  .pico-preset { display: flex; flex-direction: column; justify-content: flex-start; padding: 10px; border: 0; border-radius: 16px; background: none; text-align: left; cursor: pointer; transition: background-color 0.16s, transform 0.16s var(--pico-ease); }
+  .pico-preset:is(:hover, :focus-visible) { background: color-mix(in oklab, var(--primary) 10%, var(--background)); }
+  .pico-preset:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .pico-preset:active { transform: scale(0.98); }
+  .pico-preset-label, .pico-menu-label { display: block; font-weight: 550; font-size: 14px; }
+  .pico-preset-note, .pico-menu-note { display: block; color: var(--muted-foreground); font-size: 12.5px; }
+  .pico-picture { display: block; position: relative; width: 100%; margin-bottom: 11px; overflow: hidden; border-radius: 9px; background: color-mix(in oklab, var(--sidebar) 82%, var(--background)); box-shadow: inset 0 0 0 1px var(--border); }
+  .pico-picture > i { position: absolute; display: block; border-radius: 4px; }
+  .pico-picture-panel { background: var(--background); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--muted-foreground) 55%, transparent); }
+  .pico-picture-sidebar { --line: color-mix(in oklab, var(--muted-foreground) 48%, transparent); background: linear-gradient(var(--line), var(--line)) 14% 18% / 62% 2px no-repeat, linear-gradient(var(--line), var(--line)) 14% 34% / 46% 2px no-repeat, linear-gradient(var(--line), var(--line)) 14% 50% / 54% 2px no-repeat; }
+  .pico-preset:is(:hover, :focus-visible) .pico-picture-panel { box-shadow: inset 0 0 0 1.4px var(--primary); }
+  .pico-empty-actions { display: flex; flex-wrap: wrap; gap: 2px 4px; margin: 0 -9px; }
+  .pico-empty-action { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 9px; border: 0; border-radius: 8px; background: none; color: color-mix(in oklab, var(--foreground) 72%, transparent); white-space: nowrap; cursor: pointer; }
+  .pico-empty-action:hover { background: var(--pico-hover); color: var(--foreground); }
+  .pico-empty-action:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .pico-empty-action .pico-icon { width: 14px; height: 14px; color: var(--muted-foreground); }
+  .pico-empty-short { box-sizing: border-box; margin: auto; padding: 20px; display: grid; justify-items: center; gap: 14px; text-align: center; color: var(--muted-foreground); text-wrap: balance; }
+  .pico-empty-line { margin: 0; }
+  .pico-empty-short .pico-empty-actions { flex-direction: column; align-items: stretch; min-width: 210px; margin: 0; }
+  .pico-outline { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+  .pico-outline-panel { position: absolute; border-radius: var(--pico-panel-radius); background: color-mix(in oklab, var(--primary) 5%, transparent); box-shadow: inset 0 0 0 1.5px var(--primary); animation: pico-fade 0.18s var(--pico-ease); }
+  @keyframes pico-fade { from { opacity: 0; } }
+  .pico-grow { position: fixed; z-index: 20; pointer-events: none; border-radius: var(--pico-panel-radius); background: var(--background); box-shadow: inset 0 0 0 1px var(--border); }
+  .pico-grow-sidebar { background: var(--sidebar); }
   .pico-docks { flex: 1; min-height: 0; position: relative; }
   .pico-space-dock { position: absolute; inset: 0 8px 8px 0; }
   .pico-space-dock.pico-no-sidebar { left: 8px; }
@@ -137,6 +171,9 @@ const styles = (id: string) => `
   @keyframes pico-pop { from { opacity: 0; scale: 0.97; } }
   .pico-menu-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; border: 0; background: none; min-height: 32px; padding: 6px 9px; line-height: 20px; border-radius: var(--radius); cursor: pointer; }
   .pico-menu-item .pico-icon { width: 14px; height: 14px; }
+  .pico-menu-item:has(.pico-picture) { justify-content: flex-start; gap: 12px; }
+  .pico-menu-item .pico-picture { width: 84px; flex: none; margin: 0; border-radius: 6px; }
+  .pico-menu-text { display: grid; }
   .pico-menu-item:is(:hover, :focus) { background: var(--pico-hover); }
   .pico-menu-item[aria-disabled="true"] { opacity: 0.45; cursor: default; }
   .pico-menu-item[aria-disabled="true"]:hover:not(:focus) { background: none; }
@@ -150,7 +187,7 @@ const styles = (id: string) => `
   .pico-notice-button { flex: none; min-height: 32px; padding: 6px 12px; border: 0; border-radius: var(--radius); background: none; color: inherit; font: inherit; font-weight: 500; cursor: pointer; }
   .pico-notice-button:hover { background: var(--pico-hover); }
   .pico-notice-button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-  @media (prefers-reduced-motion: reduce) { :is(.pico-bar, .pico-sidebar-head, .pico-menu, .pico-notice, .pico-docks .dv-tabs-and-actions-container, .pico-docks .dv-sash), :is(.pico-bar, .pico-sidebar-head, .pico-menu, .pico-docks .dv-tabs-and-actions-container) * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
+  @media (prefers-reduced-motion: reduce) { :is(.pico-bar, .pico-sidebar-head, .pico-menu, .pico-notice, .pico-preset, .pico-outline-panel, .pico-docks .dv-tabs-and-actions-container, .pico-docks .dv-sash), :is(.pico-bar, .pico-sidebar-head, .pico-menu, .pico-docks .dv-tabs-and-actions-container) * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
 `;
 
 const here = import.meta.dirname;

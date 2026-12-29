@@ -1,4 +1,4 @@
-import type { AddPanelPositionOptions, SerializedDockview } from "dockview";
+import type { AddPanelPositionOptions } from "dockview";
 import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
 import * as Option from "effect/Option";
@@ -13,20 +13,26 @@ import type { Tab } from "@usepico/ui-page/tab";
 import { makeTabTitles } from "@usepico/ui-page/titles";
 import { LayoutStore, type Saved } from "../service/layout-store.ts";
 import { makeBarSlot } from "./bar.ts";
-import { offerLayoutCommands } from "./commands.ts";
 import { followDrafts } from "./follow.ts";
 import { makeMarks } from "./marks.ts";
 import { makeOpening } from "./opening.ts";
 import { followPluginLists } from "./plugin-lists.ts";
-import { makeContextMenus } from "./menus.ts";
+import { serveMenus } from "./menus.ts";
 import { makeNotice } from "./closed/notice.ts";
+import { firstSpace } from "./presets/first-open.ts";
+import { makePresets } from "./presets/presets.ts";
 import { makeRenaming } from "./rename.ts";
 import { makeReopen } from "./closed/reopen.ts";
-import { shownIn } from "./open.ts";
-import { listenForPointers } from "./pointer.ts";
-import { savedDock } from "./sidebar/sidebar.ts";
 import { makeSidebarControls } from "./sidebar/sidebar-controls.ts";
-import { firstFree, makeSpace, panelsOf, type Space, tabComponent } from "./space.ts";
+import {
+  firstFree,
+  makeSpace,
+  panelsOf,
+  type SavedSpace,
+  savedSpace,
+  type Space,
+  tabComponent,
+} from "./space.ts";
 import { settleChip, showStrip, type StripActions } from "./strip.ts";
 import { tabsOf } from "./told.ts";
 
@@ -80,11 +86,11 @@ export const showLayout = (
       marks.paintAll();
       if (loading) return;
       tellTabs(shown, tabsOf(spaces, current, sidebars.chosen()));
+      presets.refresh();
+      if (presets.holdsSave()) return;
       const [first, ...rest] = spaces.map((space) => ({
-        id: space.id,
+        ...savedSpace(space),
         title: space.title,
-        dock: savedDock(space),
-        recent: space.recent,
       }));
       if (first !== undefined) store.save({ current, spaces: [first, ...rest] });
     };
@@ -105,6 +111,7 @@ export const showLayout = (
       settle: (space) => settleChip(strip, space, space.id === current, stripActions()),
       changed: save,
     });
+    const notice = yield* makeNotice(container);
     const reopening = yield* makeReopen({
       spaces: () => spaces,
       current: currentSpace,
@@ -114,7 +121,7 @@ export const showLayout = (
       showTitle: (id, tab, title) => titles.show(id, tab, title),
       switchTo: (space) => switchTo(space),
       run,
-      notice: yield* makeNotice(container),
+      notice,
     });
 
     const { moveTab, open, dropClosedTabs } = makeOpening({
@@ -131,17 +138,10 @@ export const showLayout = (
       quietly: (f) => reopening.quietly(f),
     });
 
-    const addSpace = (
-      title: string,
-      saved?: {
-        readonly id: string;
-        readonly dock: SerializedDockview;
-        readonly recent: ReadonlyArray<string>;
-      },
-      at = spaces.length,
-    ) => {
+    const addSpace = (title: string, saved?: SavedSpace, at = spaces.length) => {
       const id = saved?.id ?? newId("space");
       const space = makeSpace({
+        watermark: presets.watermark,
         id,
         title,
         parent: docks,
@@ -149,14 +149,7 @@ export const showLayout = (
         saved,
         show: (tab, shown) => run(roots.show(tab, shown)),
         menu: (target, group, anchor) =>
-          menu.show(anchor, (make) =>
-            run(
-              Effect.flatMap(
-                make(shownIn((panelsOf(target) ?? []).filter(({ id }) => id === group.id))),
-                (tab) => open(target, { ...tab, where: "tab", caller: null }, group.id),
-              ),
-            ),
-          ),
+          menu.show(anchor, (make) => presets.start(target, group.id, make)),
         sidebarMenu: sidebars.showMenu,
         marked: marks.has,
         changed: save,
@@ -178,6 +171,8 @@ export const showLayout = (
       position?: AddPanelPositionOptions,
       moved?: { readonly id: string; readonly title: string | undefined },
     ) => {
+      space.blank = false;
+      presets.drop(space);
       const panel = space.api.addPanel({
         id: moved?.id ?? newId("tab"),
         component: tabComponent,
@@ -194,14 +189,28 @@ export const showLayout = (
         titles.show(id, { feature, props }, space.api.getPanel(id)?.title);
     };
 
+    const presets = makePresets({
+      docks,
+      spaces: () => spaces,
+      current: currentSpace,
+      menu,
+      run,
+      notice,
+      addTab: (space, tab, position) => addTab(space, tab, position),
+      newSpace: () => newSpace(),
+      switchTo: (space) => switchTo(space),
+      sidebars,
+      changed: save,
+      renaming,
+      reopening,
+      open,
+    });
+
     const stripActions = (): StripActions => ({
       switchTo: (id) => switchTo(spaces.find((space) => space.id === id)),
       close: closeSpace,
-      add: () => {
-        const space = newSpace();
-        space.api.addGroup();
-        switchTo(space);
-      },
+      add: () => presets.addBlank(currentSpace()),
+      more: presets.chevron,
       rename: renaming.start,
       drop: moveTab,
     });
@@ -229,6 +238,7 @@ export const showLayout = (
       const gone = spaces[at];
       if (gone === undefined || spaces.length < 2) return;
       renaming.finish(id);
+      presets.drop(gone);
       reopening.spaceGone(gone, at);
       spaces = spaces.filter((space) => space !== gone);
       if (current === id) current = (spaces[Math.max(0, at - 1)] ?? spaces[0])?.id ?? "";
@@ -260,23 +270,24 @@ export const showLayout = (
       });
       spaces = [];
       docks.replaceChildren();
-      const space = addSpace("Space 1");
+      const space = addSpace(firstSpace);
+      space.blank = true;
       space.api.addGroup();
       current = space.id;
+      presets.begin();
     };
 
-    yield* Option.match(yield* store.load, {
-      onNone: () => Effect.sync(fresh),
-      onSome: (saved) =>
-        restore(saved).pipe(
-          Effect.catchCause((cause) =>
-            Effect.andThen(
-              Effect.logWarning("the stored layout could not be shown; starting afresh", cause),
-              Effect.sync(fresh),
-            ),
+    const stored = yield* store.load;
+    if (Option.isNone(stored)) fresh();
+    else
+      yield* restore(stored.value).pipe(
+        Effect.catchCause((cause) =>
+          Effect.andThen(
+            Effect.logWarning("the stored layout could not be shown; starting afresh", cause),
+            Effect.sync(fresh),
           ),
         ),
-    });
+      );
     loading = false;
     showSpaces();
     save();
@@ -293,28 +304,26 @@ export const showLayout = (
       followDrafts({ spaces: () => spaces, titles, roots, save, closed: reopening }),
     );
 
-    const menus = makeContextMenus({
+    yield* serveMenus({
       menu,
       spaces: () => spaces,
       spaceOfTab,
+      current: currentSpace,
       reopening,
       renaming,
       moveTab,
       closeSpace,
-    });
-    yield* offerLayoutCommands({
       sidebars: sidebars.commands,
-      spaces: () => spaces,
-      current: currentSpace,
-      closeSpace,
-      menus,
-      reopening,
       roots,
       run,
     });
-    yield* listenForPointers({
-      close: ({ kind, id }) => (kind === "tab" ? menus.closeTab(id) : closeSpace(id)),
-      menu: ({ kind, id }, at) => (kind === "tab" ? menus.tab(id, at) : menus.space(id, at)),
+    yield* followPluginLists({
+      lists: pluginLists,
+      sidebars,
+      menu,
+      titles,
+      roots,
+      barSlot,
+      presets,
     });
-    yield* followPluginLists({ lists: pluginLists, sidebars, menu, titles, roots, barSlot });
   });

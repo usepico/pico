@@ -29,6 +29,7 @@ const plugin = (
     hooks: [],
     stylesheet: "",
     commands: [],
+    presets: [],
     bar: [],
     hold: Effect.succeed(true),
   };

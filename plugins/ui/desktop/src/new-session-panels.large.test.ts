@@ -199,7 +199,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const window = yield* launch(home.home, yield* tempDir);
         yield* showSidebarTree(window);
         const { page } = window;
-        yield* promise(() => page.getByRole("button", { name: "New session" }).waitFor());
+        yield* promise(() => newButton(window).waitFor());
         yield* tabTo(window, /^New session$/u);
         yield* press(window, "Enter");
         yield* settled(focusedName(window), (name) => name === "Message");

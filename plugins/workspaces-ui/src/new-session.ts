@@ -44,11 +44,15 @@ export const conversationOf = (session: SessionId): ShownTab => ({
 // a new draft would get. It answers at once from the last list of workspaces, which is saved across a restart
 // of the window and stays while pico is away. Only without one it waits for the first answer, so that a home
 // that has workspaces does not get a draft without one, and only an answer that failed then leaves the draft
-// without a workspace, which the page asks about.
+// without a workspace, which the page asks about. It can be interrupted while it waits for the list, and
+// began runs as the new draft is begun, which nothing interrupts, for a caller that has to undo the draft.
 export const newSession = Effect.gen(function* () {
   const drafts = yield* Drafts;
   const members = yield* Effect.context<Members>();
-  return (tabs: ReadonlyArray<ShownTab>) =>
+  return <R = never>(
+    tabs: ReadonlyArray<ShownTab>,
+    began: (session: SessionId) => Effect.Effect<void, never, R> = () => Effect.void,
+  ) =>
     Effect.gen(function* () {
       const read = Members.changes({}).pipe(Stream.runHead, Effect.provideContext(members));
       const first = yield* read;
@@ -74,7 +78,9 @@ export const newSession = Effect.gen(function* () {
         return draft.session;
       }
       const session = SessionId.make(yield* newUlid);
-      yield* drafts.begin(session, found?.workspace.id ?? null);
+      yield* Effect.uninterruptible(
+        Effect.andThen(drafts.begin(session, found?.workspace.id ?? null), began(session)),
+      );
       return session;
     });
 });

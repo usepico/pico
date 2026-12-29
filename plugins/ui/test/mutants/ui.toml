@@ -310,3 +310,17 @@ file = 'plugins/ui/src/tabs/layout.ts'
 find = '...(options?.from === undefined ? {} : { from: options.from }),'
 replace = ''
 catcher = { test = 'plugins/ui/src/client.test.ts', title = "issues Layout.open from the open tab a command started from, and leaves from out when none is given" }
+
+[[mutant]]
+id = 'ui first-open: a null answer is no answer'
+file = 'plugins/ui/src/presets/first-open.ts'
+find = 'value: Schema.NullOr(Schema.String),'
+replace = 'value: Schema.String,'
+catcher = { test = 'plugins/ui/src/first-open.test.ts', title = "gives the id the last handler by stage returns, so a user's plugin at a later stage wins" }
+
+[[mutant]]
+id = 'ui plugin: a plugin offers no preset'
+file = 'plugins/ui/src/ui-plugin.ts'
+find = 'presets: implementation.presets ?? [],'
+replace = 'presets: [],'
+catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = "a preset of a loaded plugin gives its label, its sidebar as the tab it opens with no props and its Panels, runs its tabs once in the caller's scope, and fails with PresetFailed after a warning that names the plugin" }

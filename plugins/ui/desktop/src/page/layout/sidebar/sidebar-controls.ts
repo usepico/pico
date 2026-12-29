@@ -33,6 +33,7 @@ export const makeSidebarControls = ({
 }) => {
   // Undefined until the window has its first plugin list, and until then a saved sidebar shows.
   let offered: ReadonlyArray<Offered> | undefined;
+  let plugins: ReadonlyArray<Plugin> = [];
   const canShow = (space: Space) =>
     offered === undefined ? sidebarOf(space) !== undefined : offered.length > 0;
 
@@ -73,6 +74,21 @@ export const makeSidebarControls = ({
       panel.api.setTitle(title);
     }
     setHidden(space, false);
+  };
+
+  // Sets the sidebar of a Space the way a person's pick would, or hides it for a layout with none.
+  const setTo = (space: Space, tab: Tab | null) => {
+    if (tab === null) setHidden(space, true);
+    else choose(space, { tab, title: nameOf(plugins, tab.feature) });
+  };
+
+  // Gives a new Space the sidebar of the Space it is made from, shown or hidden as there.
+  const copy = (from: Space, to: Space) => {
+    const panel = sidebarOf(from);
+    const tab = panel === undefined ? undefined : Option.getOrUndefined(tabOf(panel));
+    if (panel !== undefined && tab !== undefined) addSidebar(to, newId(), tab, panel.title ?? "");
+    to.sidebarHidden = from.sidebarHidden;
+    refresh();
   };
 
   const isShown = (space: Space, { tab }: Offered) => {
@@ -117,7 +133,12 @@ export const makeSidebarControls = ({
     },
     showMenu,
     refresh,
-    offer: (plugins: ReadonlyArray<Plugin>) => {
+    setTo,
+    copy,
+    titleOf: (space: Space) =>
+      canShow(space) && !space.sidebarHidden ? sidebarOf(space)?.title : undefined,
+    offer: (list: ReadonlyArray<Plugin>) => {
+      plugins = list;
       offered = sidebarsOf(plugins).map((tab) => ({ tab, title: nameOf(plugins, tab.feature) }));
       for (const space of spaces())
         for (const each of offered)

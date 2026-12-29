@@ -189,7 +189,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(spaces(window), (titles) => titles.length === 2);
         yield* press(window, mod("w"));
         yield* settled(spaces(window), (titles) => titles.length === 1);
-        yield* promise(() => page.getByRole("button", { name: "Reopen" }).waitFor());
+        yield* promise(() => page.getByRole("button", { name: "Reopen", exact: true }).waitFor());
         expect(yield* spaces(window)).toStrictEqual(["Space 1 *"]);
         const gone = closed(window);
         yield* press(window, mod("w"));

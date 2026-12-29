@@ -11,6 +11,7 @@ import type { Daemon } from "./daemon.ts";
 import type { Drafts } from "./drafts.ts";
 import type { Entries } from "./entries.ts";
 import { bind, type Handler, type Hook, type Spec } from "./hook.ts";
+import type { Preset } from "./presets/preset.ts";
 import type { Layout } from "./tabs/layout.ts";
 import type { Loaded } from "./loaded.ts";
 import type { ShownTab, Tabs } from "./tabs/tabs.ts";
@@ -19,6 +20,7 @@ import type { Mark, Title } from "./tab-labels.ts";
 export { type Mark, mark, type Title, title, type Unsaved } from "./tab-labels.ts";
 export { type Command, CommandFailed, type Opened, type Ready } from "./command/command.ts";
 export { type Contributions, Loaded } from "./loaded.ts";
+export { type PanelTree, type Preset, preset, type Size } from "./presets/preset.ts";
 
 const TypeId = "~pico/ui/UiPlugin";
 
@@ -75,7 +77,7 @@ export interface Opener {
 // entries above those of tabs, now and after each change. titles name the plugin's own Features; one
 // without a title goes by its name. marks tell of the plugin's own Features whether a tab shows a dot.
 // commands are what the plugin offers to run from anywhere in the window, each named under the plugin's
-// name. bar are Features, with no props, that the desktop window shows at the end of its top bar.
+// name. presets are layouts a Space can start from, each named under the plugin's name. bar are Features, with no props, that the desktop window shows at the end of its top bar.
 export type Implementation<A extends Api> = FeaturesOf<A> & {
   readonly replaces?: Layer.Layer<never, never, Services | Rendered>;
   readonly tabs?: ReadonlyArray<Feature.Any>;
@@ -85,6 +87,7 @@ export type Implementation<A extends Api> = FeaturesOf<A> & {
   readonly marks?: ReadonlyArray<Mark<FeatureKeys<A>>>;
   readonly hooks?: ReadonlyArray<Handler>;
   readonly commands?: ReadonlyArray<Command<`${A["name"]}/${string}`>>;
+  readonly presets?: ReadonlyArray<Preset & { readonly id: `${A["name"]}/${string}` }>;
   readonly bar?: ReadonlyArray<Feature.Any>;
 };
 
@@ -100,6 +103,7 @@ export interface Defined<A extends Api = Api> {
   readonly marks: ReadonlyArray<Mark>;
   readonly hooks: ReadonlyArray<Handler>;
   readonly commands: ReadonlyArray<Command>;
+  readonly presets: ReadonlyArray<Preset>;
   readonly bar: ReadonlyArray<Feature.Any>;
 }
 
@@ -148,6 +152,7 @@ export const define = <A extends Api>(api: A, implementation: Implementation<A>)
   marks: implementation.marks ?? [],
   hooks: implementation.hooks ?? [],
   commands: implementation.commands ?? [],
+  presets: implementation.presets ?? [],
   bar: implementation.bar ?? [],
 });
 

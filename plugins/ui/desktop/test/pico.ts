@@ -27,33 +27,60 @@ const fixtures = `${import.meta.dirname}/../../test/fixtures`;
 
 const desktop = "plugins/ui/desktop";
 
-// A release of this checkout.
+const releaseOf = Effect.gen(function* () {
+  const release = `${yield* tempDir}/release`;
+  yield* finished("scripts/release.ts", "--out", release);
+  return release;
+});
+
+// Runs the page in `file` of the release's window, in place of the app's own.
+const pageIn = (release: string, file: string, text: string) =>
+  Effect.gen(function* () {
+    yield* writeFile(`${release}/${desktop}/src/${file}`, text);
+    const shell = `${release}/${desktop}/src/shell.ts`;
+    const source = yield* readFile(shell);
+    yield* writeFile(shell, source.replace("/page/page.ts`", `/${file}\``));
+  });
+
+const testPage = (name: string) => readFile(`${import.meta.dirname}/../${name}`);
+
+// A release of this checkout, whose window starts as it does for a user: its first open starts a new chat.
+// layer and hooked give the window the start it had before presets, one blank Space, by a handler of
+// pico/ui/first-open that names no preset, so the tests that need an empty first Panel get one.
 export class FirstParty extends Context.Service<FirstParty, string>()("test/FirstParty") {
+  static readonly firstOpen = Layer.effect(FirstParty, releaseOf);
+
   static readonly layer = Layer.effect(
     FirstParty,
     Effect.gen(function* () {
-      const release = `${yield* tempDir}/release`;
-      yield* finished("scripts/release.ts", "--out", release);
+      const release = yield* releaseOf;
+      yield* pageIn(release, "blank.ts", yield* testPage("test/blank-page.ts"));
       return release;
     }),
   );
 
-  // One whose window runs test/layout-page.ts.
+  // Ones whose window runs test/layout-page.ts.
+  static readonly firstOpenHooked = Layer.effect(
+    FirstParty,
+    Effect.gen(function* () {
+      const release = yield* releaseOf;
+      yield* pageIn(release, "hooked.ts", yield* testPage("test/layout-page.ts"));
+      return release;
+    }),
+  );
+
   static readonly hooked = Layer.effect(
     FirstParty,
     Effect.gen(function* () {
-      const release = yield* FirstParty;
-      const page = "test/layout-page.ts";
-      yield* writeFile(
-        `${release}/${desktop}/src/hooked.ts`,
-        yield* readFile(`${import.meta.dirname}/../${page}`),
+      const release = yield* releaseOf;
+      const page = (yield* testPage("test/layout-page.ts")).replace(
+        "const blankFirstOpen = false;",
+        "const blankFirstOpen = true;",
       );
-      const shell = `${release}/${desktop}/src/shell.ts`;
-      const text = yield* readFile(shell);
-      yield* writeFile(shell, text.replace("/page/page.ts`", "/hooked.ts`"));
+      yield* pageIn(release, "hooked.ts", page);
       return release;
     }),
-  ).pipe(Layer.provide(FirstParty.layer));
+  );
 }
 
 const textOf = (body: unknown): string => {

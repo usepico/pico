@@ -18,14 +18,20 @@ export const makeRenaming = ({
 }) => {
   let renaming: Renaming | undefined;
 
+  // Gives the Space the name unless it is empty or the one it has, and answers whether it did.
+  const named = (space: Space | undefined, name: string | null) => {
+    const wanted = name?.trim() ?? "";
+    const renamed = space !== undefined && wanted !== "" && wanted !== space.title;
+    if (renamed) space.title = wanted;
+    return renamed;
+  };
+
   const end = (field: HTMLInputElement, name: string | null, back: boolean) => {
     if (renaming?.field !== field) return;
     const id = renaming.space;
     renaming = undefined;
     const space = spaces().find((each) => each.id === id);
-    const named = name?.trim() ?? "";
-    const renamed = space !== undefined && named !== "" && named !== space.title;
-    if (renamed) space.title = named;
+    const renamed = named(space, name);
     if (back) {
       redraw();
       strip.querySelector<HTMLElement>(`[data-key="title ${id}"]`)?.focus();
@@ -34,6 +40,12 @@ export const makeRenaming = ({
   };
 
   return {
+    // Renames a Space from a field of its own, which the strip shows at once.
+    set: (space: Space, name: string) => {
+      if (!named(space, name)) return;
+      redraw();
+      changed();
+    },
     field: () => renaming,
     // Ends the rename of the Space given with the name typed so far, as leaving its field does.
     finish: (space: string) => {

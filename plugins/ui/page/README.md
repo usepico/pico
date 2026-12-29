@@ -2,7 +2,7 @@
 
 The front end that pico's apps share: it connects to pico, loads the front-end code of its plugins, keeps data on the device and shows a plugin's Features, inside the shell an app builds around it.
 
-Owns: the term shell, the part of an app that lays out tabs and says where pico is; the term source, what a shell gives the front end to find pico with, and `PluginSource`, what it gives it to list and import the plugins with; the query `ConnectionStatus`; the device database (SQLite in OPFS), the copy in it of each session the window has shown and the drafts in it with their images; a tab's content, title and identity; the menu that opens the Features and the openers plugins offer; the icons that shells and the menu draw, which the shell styles as `.pico-icon`; and the colors and plugin stylesheets on the page.
+Owns: the term shell, the part of an app that lays out tabs and says where pico is; the term source, what a shell gives the front end to find pico with, and `PluginSource`, what it gives it to list and import the plugins with; the query `ConnectionStatus`; the device database (SQLite in OPFS), the copy in it of each session the window has shown and the drafts in it with their images; a tab's content, title and identity; the menu that opens the Features and the openers plugins offer, and a plugin's presets as the window runs them, which say whether any plugin is still loading; the icons that shells and the menu draw, which the shell styles as `.pico-icon`; and the colors and plugin stylesheets on the page.
 
 Rules for shells:
 

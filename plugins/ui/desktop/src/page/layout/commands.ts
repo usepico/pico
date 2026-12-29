@@ -8,7 +8,14 @@ import { bridge } from "../../bridge.ts";
 import type { makeReopen } from "./closed/reopen.ts";
 import { focusShown } from "./focus.ts";
 import type { makeContextMenus } from "./menus.ts";
-import { closePanel, addButtonOf, openTabCommand, panelsOf, type Space } from "./space.ts";
+import {
+  closePanel,
+  addButtonOf,
+  openTabCommand,
+  panelsOf,
+  reopenCommand,
+  type Space,
+} from "./space.ts";
 
 const closeWindow = Effect.suspend(() => {
   const exposed: unknown = Reflect.get(globalThis, bridge);
@@ -116,7 +123,7 @@ const makeLayoutCommands = ({
       if (use !== undefined) addButtonOf(use.group)?.click();
     }),
     ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(goTo),
-    command("pico/ui/reopen-closed", "Reopen closed", () => reopening.reopenNewest(focusTab)),
+    command(reopenCommand, "Reopen closed", () => reopening.reopenNewest(focusTab)),
   ];
 };
 

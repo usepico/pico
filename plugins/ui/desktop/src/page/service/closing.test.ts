@@ -49,6 +49,8 @@ const saved = {
         panels: {},
       },
       recent: [],
+      blank: false,
+      limits: {},
     },
   ],
 } satisfies Saved;

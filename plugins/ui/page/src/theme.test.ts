@@ -32,6 +32,7 @@ const loaded = (
   hooks: theme === undefined ? [] : [Theme.on("filter", theme)],
   stylesheet,
   commands: [],
+  presets: [],
   bar: [],
   hold: Effect.succeed(true),
 });
@@ -40,6 +41,7 @@ const broken = (plugin: string): Plugin => ({
   _tag: "Broken",
   plugin: plugin,
   problem: "it failed",
+  loading: false,
 });
 
 const property = (name: string) => document.documentElement.style.getPropertyValue(name);

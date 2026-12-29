@@ -7,13 +7,23 @@ import {
   type SerializedDockview,
   themeLight,
   type DockviewTheme,
+  type IWatermarkRenderer,
 } from "dockview";
 import * as Option from "effect/Option";
 import { element } from "@usepico/ui-page/element";
 import type { TabRoots } from "@usepico/ui-page/roots";
 import { decodeTab, identityOf, type Tab } from "@usepico/ui-page/tab";
 import { icon } from "@usepico/ui-page/icons";
-import { hidSidebar, showedSidebar, sidebarComponent, sidebarContent } from "./sidebar/sidebar.ts";
+import type { Limits } from "../service/layout-store.ts";
+import { gap } from "./presets/boxes.ts";
+import { applyLimits, releaseLimits } from "./presets/limits.ts";
+import {
+  hidSidebar,
+  savedDock,
+  showedSidebar,
+  sidebarComponent,
+  sidebarContent,
+} from "./sidebar/sidebar.ts";
 
 // A Space is a dockview of Panels, which dockview calls groups, each holding tabs, which it calls
 // panels. A tab's dockview panel id is the tab's id and its params are the tab.
@@ -26,7 +36,28 @@ export interface Space {
   recent: ReadonlyArray<string>;
   // Whether the user hid its sidebar, which can be out of view for another reason too.
   sidebarHidden: boolean;
+  // Whether it shows the layouts to start from, until a tab opens in it or one is chosen.
+  blank: boolean;
+  // The limits of its Panels by their ids, which dockview does not save with its layout.
+  readonly limits: Record<string, Limits>;
 }
+
+// What of a Space the layout stores.
+export interface SavedSpace {
+  readonly id: string;
+  readonly dock: SerializedDockview;
+  readonly recent: ReadonlyArray<string>;
+  readonly blank: boolean;
+  readonly limits: Readonly<Record<string, Limits>>;
+}
+
+export const savedSpace = (space: Space): SavedSpace => ({
+  id: space.id,
+  dock: savedDock(space),
+  recent: space.recent,
+  blank: space.blank,
+  limits: { ...space.limits },
+});
 
 // A tab that left its Panel for good, with the place it had.
 export interface Gone {
@@ -47,10 +78,12 @@ export const tabComponent = "tab";
 
 export const openTabCommand = "pico/ui/open-tab";
 
+export const reopenCommand = "pico/ui/reopen-closed";
+
 export const tabOf = (panel: IDockviewPanel) => decodeTab(panel.params);
 
 // Panels sit 8 px apart, which is the gap between the Panels and the sidebar too.
-const theme: DockviewTheme = { ...themeLight, gap: 8, dndPanelOverlay: "group" };
+const theme: DockviewTheme = { ...themeLight, gap, dndPanelOverlay: "group" };
 
 const isPanel = (group: DockviewGroupPanel) => group.api.location.type === "grid";
 
@@ -60,7 +93,10 @@ const groupsOf = (space: Space) => space.api.groups.filter(isPanel);
 // What the Panel's close button does: a Space keeps at least one Panel.
 export const closePanel = (space: Space, group: DockviewGroupPanel) => {
   const closes = groupsOf(space).length > 1;
-  if (closes) space.api.removeGroup(group);
+  if (closes) {
+    releaseLimits(space.api, space.limits, group);
+    space.api.removeGroup(group);
+  }
   return closes;
 };
 
@@ -95,6 +131,7 @@ export const panelsOf = (space: Space) => {
 // runs after every change dockview makes, a change of focused Panel among them, and removed after a
 // tab leaves, with where it was when a Panel held it. A tab dragged to another Panel is not removed.
 export const makeSpace = ({
+  watermark,
   id,
   title,
   parent,
@@ -107,6 +144,8 @@ export const makeSpace = ({
   removed,
   saved,
 }: {
+  // What an empty Panel shows.
+  readonly watermark: (space: () => Space | undefined) => IWatermarkRenderer;
   readonly id: string;
   readonly title: string;
   readonly parent: HTMLElement;
@@ -117,26 +156,28 @@ export const makeSpace = ({
   readonly marked: (tab: string) => boolean;
   readonly changed: () => void;
   readonly removed: (gone: Gone | undefined) => void;
-  readonly saved?:
-    | { readonly dock: SerializedDockview; readonly recent: ReadonlyArray<string> }
-    | undefined;
+  readonly saved?: Omit<SavedSpace, "id"> | undefined;
 }): Space => {
   // Shown until the Spaces are shown, so that dockview lays it out at its real size.
   const holder = element("div", "pico-space-dock");
   holder.classList.toggle("pico-no-sidebar", saved === undefined || !showedSidebar(saved.dock));
   parent.append(holder);
+  let made: Space | undefined;
   const space: Space = {
     id,
     title,
     element: holder,
     recent: [],
     sidebarHidden: saved !== undefined && hidSidebar(saved.dock),
+    blank: saved?.blank ?? false,
+    limits: { ...saved?.limits },
     api: createDockview(holder, {
       theme,
       defaultRenderer: "always",
       closeEmptyGroups: false,
       disableFloatingGroups: true,
       noPanelsOverlay: "emptyGroup",
+      createWatermarkComponent: () => watermark(() => made),
       defaultTabComponent: "tab",
       createTabComponent: ({ id: tab }) => {
         const shown = new DefaultTab();
@@ -180,6 +221,7 @@ export const makeSpace = ({
       },
     }),
   };
+  made = space;
   space.api.onDidActiveGroupChange((group) => {
     if (group === undefined) return;
     if (isPanel(group))
@@ -228,6 +270,7 @@ export const makeSpace = ({
     }
     const groups = new Set(groupsOf(space).map((group) => group.id));
     space.recent = saved.recent.filter((group) => groups.has(group));
+    applyLimits(space.api, space.limits);
   }
   return space;
 };

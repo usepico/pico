@@ -11,8 +11,7 @@ import {
   tabsOfEntry,
 } from "./closed.ts";
 import type { makeNotice } from "./notice.ts";
-import { savedDock } from "../sidebar/sidebar.ts";
-import { panelsOf, type Gone, type Space } from "../space.ts";
+import { panelsOf, type Gone, savedSpace, type Space } from "../space.ts";
 
 type SessionId = Draft["session"];
 type WorkspaceId = NonNullable<Draft["start"]>["workspace"];
@@ -155,14 +154,7 @@ export const makeReopen = ({
         if (gone !== undefined && !leaving) closed.add({ _tag: "Tab", space, ...gone });
       },
       spaceGone: (space: Space, at: number) => {
-        const entry: ClosedSpace = {
-          _tag: "Space",
-          id: space.id,
-          title: space.title,
-          dock: savedDock(space),
-          recent: space.recent,
-          at,
-        };
+        const entry: ClosedSpace = { _tag: "Space", ...savedSpace(space), title: space.title, at };
         closed.add(entry);
         noticed = entry.id;
         notice.show(`Closed ${entry.title}`, "Reopen", () => {

@@ -1767,6 +1767,7 @@ find = '.split(isWindowsPath(path) ? /[\\/]/u : "/")'
 replace = '.split(isWindowsPath(path) ? "\\" : "/")'
 catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'names the workspace after the last folder of a Windows path, split on either slash, and splits a POSIX path only on /' }
 
+[[mutant]]
 id = 'conversation-ui: an assistant row has a zero time'
 file = 'plugins/conversation-ui/src/rows.ts'
 find = 'const data = { text: part.text, ...pictures, at };'

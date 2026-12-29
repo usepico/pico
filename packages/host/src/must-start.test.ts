@@ -2,10 +2,12 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
 import type * as Host from "@usepico/host";
 import * as Kernel from "@usepico/kernel";
 import { Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
-import { booted, fixture, tempHome, writeToml } from "../test/host.ts";
+import { booted, fixture, tempHome, untilSleeps, writeToml } from "../test/host.ts";
 
 const refusal = (why: string) =>
   `pico/profiles is on but did not start: ${why}. pico does not run without it, so that no session gets a tool its profile denies.`;
@@ -54,13 +56,12 @@ const bystander = (ran: Array<string>): Host.HostPlugin => ({
 
 describe("a start without pico/profiles", () => {
   it.live(
-    "is refused, naming pico/profiles and why, when its setup fails, throws, does not finish, or its module does not load",
+    "is refused, naming pico/profiles and why, when its setup fails or throws, or its module does not load",
     () =>
       Effect.gen(function* () {
         for (const [profiles, why] of [
           ["plugin-profiles-fails", "its setup failed: database is locked"],
           ["plugin-profiles-throws", "its setup failed: cannot start"],
-          ["plugin-profiles-hangs", "its setup did not finish in time"],
           ["plugin-profiles-import-fails", "its module failed to load: cannot load"],
         ] as const) {
           const { started, refused } = yield* start(profiles);
@@ -71,6 +72,19 @@ describe("a start without pico/profiles", () => {
           });
         }
       }),
+  );
+
+  it.effect("is refused for the setup time limit when its setup never ends", () =>
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(start("plugin-profiles-hangs"));
+      yield* untilSleeps(10_000, 3_600_000);
+      yield* TestClock.adjust("10 seconds");
+      const { started, refused } = yield* Fiber.join(fiber);
+      expect({ started, refused }).toStrictEqual({
+        started: false,
+        refused: [refusal("its setup did not finish in time")],
+      });
+    }),
   );
 
   it.live(
@@ -118,13 +132,18 @@ describe("a start without pico/profiles", () => {
     }),
   );
 
-  it.live(
+  it.effect(
     "is refused for the setup time limit, not for the failure it ends with after the kernel gave up on it",
     () =>
       Effect.gen(function* () {
-        const { started, refused } = yield* start("plugin-profiles-late", "", {
-          slow: fixture("plugin-slow"),
-        });
+        const fiber = yield* Effect.forkChild(
+          start("plugin-profiles-late", "", { slow: fixture("plugin-slow") }),
+        );
+        yield* untilSleeps(10_000, 12_000);
+        yield* TestClock.adjust("10 seconds");
+        yield* untilSleeps(2000, 5000);
+        yield* TestClock.adjust("5 seconds");
+        const { started, refused } = yield* Fiber.join(fiber);
         expect({ started, refused }).toStrictEqual({
           started: false,
           refused: [refusal("its setup did not finish in time")],

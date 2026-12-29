@@ -198,10 +198,10 @@ replace = '        yield* off(plugin, { _tag: "SetupFailed", message: messageOf(
 catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'that fails turns its plugin off and closes its scope at once' }
 
 [[mutant]]
-id = 'kernel: a setup has 2 seconds'
+id = 'kernel: a setup has 20 seconds'
 file = 'packages/kernel/src/boot/boot.ts'
-find = 'const setupTimeout = Duration.seconds(1);'
-replace = 'const setupTimeout = Duration.seconds(2);'
+find = 'const setupTimeout = Duration.seconds(10);'
+replace = 'const setupTimeout = Duration.seconds(20);'
 catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'that ends, on or failed, logs once at Info how long it took' }
 
 [[mutant]]
@@ -209,14 +209,14 @@ id = 'kernel: a setup past its deadline is not interrupted'
 file = 'packages/kernel/src/boot/boot.ts'
 find = '            Effect.sync(() => fiber.interruptUnsafe()),'
 replace = '            Effect.void,'
-catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'that runs past 1 second is interrupted' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'that runs past 10 seconds is interrupted' }
 
 [[mutant]]
 id = 'kernel: a setup that fails after its deadline is not logged'
 file = 'packages/kernel/src/boot/boot.ts'
 find = '            Exit.isFailure(late) && !Cause.hasInterruptsOnly(late.cause)'
 replace = '            false'
-catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'that runs past 1 second turns its plugin off and closes its scope' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'that runs past 10 seconds turns its plugin off and closes its scope' }
 
 [[mutant]]
 id = 'kernel: shutdown does not wait for setups and scopes boot gave up on'
@@ -225,7 +225,7 @@ find = '''
     yield* Effect.addFinalizer(() => FiberSet.awaitEmpty(lingering));
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'that runs past 1 second turns its plugin off and closes its scope' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'that runs past 10 seconds turns its plugin off and closes its scope' }
 
 [[mutant]]
 id = 'kernel: setup handlers are not registered'

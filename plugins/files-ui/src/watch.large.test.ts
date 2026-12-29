@@ -33,10 +33,10 @@ it.live(
         yield* Effect.promise(() => writeFile(path, "back\n"));
         yield* watch.next(4, "1 second", found(5));
         const before = watch.items.length;
-      yield* Effect.promise(() => chmod(path, 0o600));
-      yield* Effect.sleep("700 millis");
-      expect(watch.items.length).toBe(before);
-      expect(watch.failures).toStrictEqual([]);
+        yield* Effect.promise(() => chmod(path, 0o600));
+        yield* Effect.sleep("700 millis");
+        expect(watch.items.length).toBe(before);
+        expect(watch.failures).toStrictEqual([]);
       }),
     ),
 );

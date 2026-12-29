@@ -2,7 +2,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type { Element as DomElement, HTMLElement } from "happy-dom";
-import { disk, entry, folder, settled, show, press } from "../test/page.ts";
+import { disk, entry, folder, modClick, press, settled, show } from "../test/page.ts";
 
 const rows = (element: DomElement) =>
   [...element.querySelectorAll("ul[aria-label=Entries] button")].map(
@@ -78,10 +78,12 @@ describe("the folder view", () => {
           ) as HTMLElement;
         row("sub").click();
         row("a2.txt").click();
-        yield* settled(() => opened.length === 2);
+        modClick(row("b.txt"));
+        yield* settled(() => opened.length === 3);
         expect(opened).toStrictEqual([
           { feature: "pico/files-ui/file-page", props: { path: "/w/sub" }, where: "replace" },
           { feature: "pico/files-ui/file-page", props: { path: "/w/a2.txt" }, where: "tab" },
+          { feature: "pico/files-ui/file-page", props: { path: "/w/b.txt" }, where: "beside" },
         ]);
       }),
   );

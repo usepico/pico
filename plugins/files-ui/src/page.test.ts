@@ -151,4 +151,18 @@ describe("FilePage", () => {
       );
     }),
   );
+
+  it.effect("stops following while its tab is hidden, and follows again when it shows", () =>
+    Effect.gen(function* () {
+      const world = yield* disk;
+      yield* world.state("/w", folder("/w"));
+      yield* world.entries("/w", []);
+      const { element } = yield* show({ path: "/w" }, world);
+      yield* settled(() => world.open.listing === 1 && world.open.watching === 1);
+      element.style.display = "none";
+      yield* settled(() => world.open.listing === 0 && world.open.watching === 0);
+      element.style.display = "";
+      yield* settled(() => world.open.listing === 1 && world.open.watching === 1);
+    }),
+  );
 });

@@ -234,3 +234,6 @@ export const nth = <A>(items: ReadonlyArray<A>, at: number): A => {
   if (item === undefined) throw new Error(`there is no item ${at}`);
   return item;
 };
+
+export const modClick = (element: DomElementType) =>
+  element.dispatchEvent(new dom.MouseEvent("click", { bubbles: true, ctrlKey: true }));

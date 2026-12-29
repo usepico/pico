@@ -407,3 +407,29 @@ replace = '''
     Effect.catch(() => Effect.void),
 '''
 catcher = { test = 'plugins/ask/src/card.test.ts', title = "keeps the answers in the card and logs a warning when the device refuses to store them" }
+
+[[mutant]]
+id = 'ask: the own answer field does not ask for the focus'
+file = 'plugins/ask/src/ui/pages.ts'
+find = '''            "data-autofocus": "",
+'''
+replace = ''
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "asks for the focus in the one place to answer: the own answer field of a question, the heading of the review, and nothing on a page that is not shown" }
+
+[[mutant]]
+id = 'ask: the heading of the review does not ask for the focus'
+file = 'plugins/ask/src/ui/pages.ts'
+find = 'heading(h, page === questions.length ? id : undefined, "Review your answers", true),'
+replace = 'heading(h, page === questions.length ? id : undefined, "Review your answers"),'
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "asks for the focus in the one place to answer: the own answer field of a question, the heading of the review, and nothing on a page that is not shown" }
+
+[[mutant]]
+id = 'ask: a page that is not shown asks for the focus'
+file = 'plugins/ask/src/ui/pages.ts'
+find = '''  (id === undefined
+    ? h.h2
+'''
+replace = '''  (id === undefined
+    ? h.h2.attrs({ "data-autofocus": autofocus ? "" : undefined })
+'''
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "asks for the focus in the one place to answer: the own answer field of a question, the heading of the review, and nothing on a page that is not shown" }

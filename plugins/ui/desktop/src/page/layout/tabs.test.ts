@@ -334,6 +334,70 @@ describe("the focus after Layout.open", () => {
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
+  it.effect(
+    "goes to the field of a tab that asked for the focus, from a field the person types in or from elsewhere in the tab, where a tab that did not ask leaves it",
+    () =>
+      Effect.gen(function* () {
+        yield* Effect.addFinalizer(() => Effect.sync(() => activation(false)));
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { requests, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        yield* Queue.offer(lists, plugins);
+        yield* Queue.offer(requests, { ...ada, where: "reuse", caller: null });
+        yield* settled(() => document.body.textContent?.includes("Hello Ada") === true);
+        yield* looked;
+
+        activation(false);
+        elsewhere("textarea");
+        yield* Queue.offer(requests, { ...ada, where: "tab", caller: null, focus: true });
+        yield* looked;
+        expect(focused()).toBe("Greeting");
+
+        activation(true);
+        elsewhere("textarea");
+        yield* Queue.offer(requests, { ...ada, where: "tab", caller: null });
+        yield* looked;
+        expect(focused()).not.toBe("Greeting");
+
+        activation(false);
+        const field = document.querySelector<HTMLElement>('[aria-label="Greeting"]');
+        const inTab = document.createElement("button");
+        field?.parentElement?.append(inTab);
+        inTab.focus();
+        yield* Queue.offer(requests, { ...ada, where: "tab", caller: null });
+        yield* looked;
+        expect(document.activeElement).toBe(inTab);
+        yield* Queue.offer(requests, { ...ada, focus: true, where: "tab", caller: null });
+        yield* looked;
+        expect(focused()).toBe("Greeting");
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "leaves a focus inside a tab that has no field asking for it where it is, also when the focus is asked for, and falls back to the page only from the page",
+    () =>
+      Effect.gen(function* () {
+        yield* Effect.addFinalizer(() => Effect.sync(() => activation(false)));
+        const { container, requests } = yield* show;
+        activation(false);
+        yield* Queue.offer(requests, { ...todos, where: "tab", caller: null });
+        yield* settled(() => container.querySelector(".pico-tab") !== null);
+        yield* looked;
+        const inTab = document.createElement("button");
+        container.querySelector(".pico-tab")?.append(inTab);
+        inTab.focus();
+        yield* Queue.offer(requests, { ...todos, focus: true, where: "tab", caller: null });
+        yield* looked;
+        expect(document.activeElement).toBe(inTab);
+
+        inTab.blur();
+        expect(document.activeElement).toBe(document.body);
+        yield* Queue.offer(requests, { ...todos, focus: true, where: "tab", caller: null });
+        yield* looked;
+        expect(document.activeElement).not.toBe(document.body);
+        expect(container.contains(document.activeElement)).toBe(true);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
   it.effect("goes to that field also when a slow computer takes five seconds to show it", () =>
     Effect.gen(function* () {
       yield* Effect.addFinalizer(() => Effect.sync(() => activation(false)));

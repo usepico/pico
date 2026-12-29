@@ -149,7 +149,7 @@ catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "
 [[mutant]]
 id = 'conversation-ui: its own rows stay seed rows'
 file = 'plugins/conversation-ui/src/ui.ts'
-find = '  hooks: [ConversationUi.hooks.rows.on("init", foldRows)],'
+find = '    ConversationUi.hooks.rows.on("init", foldRows),'
 replace = ''
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail with the whole tool result, and shows entries no plugin draws as one line" }
 
@@ -1582,3 +1582,39 @@ file = 'plugins/conversation-ui/src/ui/conversation.ts'
 find = 'const creating = model.creating === session;'
 replace = 'const creating = model.creating !== null;'
 catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "closes the form of one session when the page opens another, and sends nothing" }
+
+[[mutant]]
+id = "conversation-ui: Mod+L focuses the first tab of any kind"
+file = 'plugins/conversation-ui/src/ui/focus-message.ts'
+find = 'near.find((each) => each.feature === conversation)'
+replace = 'near[0]'
+catcher = { test = 'plugins/conversation-ui/src/focus-message.test.ts', title = "shows the first session tab of the Space as a key does, whether or not a tab of another kind comes first" }
+
+[[mutant]]
+id = "conversation-ui: Mod+L shows a session tab without asking for the focus"
+file = 'plugins/conversation-ui/src/ui/focus-message.ts'
+find = 'return { ...tab, where: "tab", focus: true };'
+replace = 'return { ...tab, where: "tab" };'
+catcher = { test = 'plugins/conversation-ui/src/focus-message.test.ts', title = "shows the first session tab of the Space as a key does, whether or not a tab of another kind comes first" }
+
+[[mutant]]
+id = "conversation-ui: Mod+L opens a copy of the session tab beside the one shown"
+file = 'plugins/conversation-ui/src/ui/focus-message.ts'
+find = 'return { ...tab, where: "tab", focus: true };'
+replace = 'return { ...tab, where: "beside", focus: true };'
+catcher = { test = 'plugins/conversation-ui/src/focus-message.test.ts', title = "shows the first session tab of the Space as a key does, whether or not a tab of another kind comes first" }
+
+[[mutant]]
+id = "conversation-ui: Mod+L with no session tab says nothing"
+file = 'plugins/conversation-ui/src/ui/focus-message.ts'
+find = '''    if (tab === undefined)
+      return yield* new UiPlugin.CommandFailed({ message: "Open a session to write in it." });'''
+replace = '''    if (tab === undefined) return null;'''
+catcher = { test = 'plugins/conversation-ui/src/focus-message.test.ts', title = "opens nothing and says so when the Space has no session tab" }
+
+[[mutant]]
+id = "conversation-ui: Mod+L is bound to a sidebar only"
+file = 'plugins/conversation-ui/src/ui.ts'
+find = '{ key: "Mod+L", command: focusMessage.id },'
+replace = '{ key: "Mod+L", command: focusMessage.id, sidebar: "pico/conversation-ui/row-list" },'
+catcher = { test = 'plugins/conversation-ui/src/focus-message.test.ts', title = "is named under its plugin and bound to Mod+L in every sidebar" }

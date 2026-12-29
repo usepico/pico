@@ -4,7 +4,7 @@ import * as Option from "effect/Option";
 import type { OpenRequest } from "@usepico/ui-page/front-end";
 import type { TabRoots } from "@usepico/ui-page/roots";
 import { identityOf, type Tab } from "@usepico/ui-page/tab";
-import { focusOpened } from "./focus.ts";
+import { focusOpened, focusShown } from "./focus.ts";
 import { callerOf, decide } from "./open.ts";
 import { panelsOf, type Space, tabOf } from "./space.ts";
 
@@ -62,6 +62,14 @@ export const makeOpening = ({
     switchTo(target);
   };
 
+  const focusTab = (id: string, pull: boolean) => {
+    const content = roots.elementOf(id);
+    const title = () =>
+      spaceOfTab(id)?.element.querySelector<HTMLElement>(`.dv-tab[data-tab-panel-id="${id}"]`) ??
+      null;
+    run(pull ? focusShown(content, title, true) : focusOpened(content));
+  };
+
   const open = (space: Space, request: OpenRequest, into?: string) =>
     Effect.gen(function* () {
       const tab: Tab = { feature: request.feature, props: request.props };
@@ -101,7 +109,7 @@ export const makeOpening = ({
       }
     }).pipe(
       Effect.map((id) => {
-        if (id !== undefined) run(focusOpened(roots.elementOf(id)));
+        if (id !== undefined) focusTab(id, request.focus === true);
       }),
       Effect.catchCause((cause) => Effect.logWarning(`could not open ${request.feature}`, cause)),
     );

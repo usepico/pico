@@ -18,6 +18,7 @@
     "@usepico/images": "workspace:*",
     "@usepico/images-ui": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
+    "@usepico/keys-ui": "workspace:*",
     "@usepico/loop": "workspace:*",
     "@usepico/markdown-ui": "workspace:*",
     "@usepico/models": "workspace:*",

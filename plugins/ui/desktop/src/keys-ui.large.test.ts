@@ -21,6 +21,7 @@ import {
 } from "../test/layout-window.ts";
 import {
   cleanup,
+  focused,
   groupsIn,
   homeWithAutomations,
   keysButton,
@@ -93,6 +94,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press(window, mod("n"));
         yield* promise(() => page.getByText("Open an automation to start it.").waitFor());
         expect(yield* startedOf(script, nightly)).toBe(2);
+        yield* press(window, mod("l"));
+        yield* settled(focused(window), (now) => now === "textarea Message");
 
         yield* press(window, mod("b"));
         yield* promise(() => sidebar(window).getByRole("button", { name: "release" }).click());
@@ -115,6 +118,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               "Reopen closedCtrl+Shift+T",
               "Toggle sidebarCtrl+B",
               "Keyboard shortcutsCtrl+/",
+              "Focus message fieldCtrl+L",
             ],
             ["Automations sidebar showing now", "Start automationCtrl+N"],
             ["Sessions sidebar", "New sessionCtrl+N"],
@@ -217,10 +221,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press(window, mod("n"));
         yield* settled(startedOf(script, nightly), (n) => n === 1);
         yield* settled(panels(window), (shown) => shown.flat().length === before.flat().length + 1);
+        yield* settled(panels(window), (shown) =>
+          (shown[1]?.[1] ?? "").startsWith("nightly-tests, Started"),
+        );
         const [pageIn, runIn] = yield* panels(window);
         expect(pageIn).toStrictEqual(["nightly-tests *"]);
         expect(runIn?.[0]).toBe("New session");
-        expect(runIn?.[1]).toMatch(/^nightly-tests, Started/u);
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -289,7 +295,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             keys: keysPlugin(
               "keys",
               "final",
-              `(all) => [...all.map((each) => each.command === "pico/workspaces-ui/new-session" ? { ...each, key: "Mod+Shift+N" } : each), { key: "Mod+K", command: "me/gone/nothing" }]`,
+              `(all) => [...all.map((each) => each.command === "pico/workspaces-ui/new-session" ? { ...each, key: "Mod+Shift+N" } : each.command === "pico/conversation-ui/focus-message" ? { ...each, key: "Mod+Shift+L" } : each), { key: "Mod+K", command: "me/gone/nothing" }]`,
             ),
             greedy: keysPlugin(
               "greedy",
@@ -317,6 +323,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press(window, mod("Shift+n"));
         yield* promise(() => newPage(window).section.waitFor());
 
+        yield* promise(() => sidebarToggle(window).focus());
+        yield* press(window, mod("l"));
+        yield* promise(() => page.waitForTimeout(300));
+        expect(yield* focused(window)).toBe("button Toggle sidebar");
+        yield* press(window, mod("Shift+l"));
+        yield* settled(focused(window), (now) => now === "textarea Message");
+
         yield* press(window, mod("b"));
         yield* settled(pressed(window), (is) => is === "false");
         expect(yield* leftToBrowser(window, "k")).toBe(true);
@@ -326,6 +339,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const groups = yield* groupsIn(window);
         expect(groups.flat().join("\n")).toContain("New session");
         expect(groups.flat().join("\n")).toMatch(/New session(⇧⌘N|Ctrl\+Shift\+N)/u);
+        expect(groups.flat().join("\n")).toMatch(/Focus message field(⇧⌘L|Ctrl\+Shift\+L)/u);
         expect(groups.flat().join("\n")).not.toContain("me/gone");
         expect(groups.flat().join("\n")).not.toContain("Start automation");
         expect(groups.map(([heading]) => heading)).toStrictEqual([

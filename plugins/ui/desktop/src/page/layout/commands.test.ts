@@ -210,6 +210,39 @@ describe("the commands of tabs, Panels and the window", () => {
   );
 
   it.effect(
+    "keep the focus in the field of the tab they show when a frame queued before it takes the focus away once it has landed",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* show;
+        const { container, run } = window;
+        yield* withTabs(window, "Ada", "Bob");
+        const field = [...container.querySelectorAll<HTMLElement>(".pico-tab")]
+          .find((tab) => tab.textContent?.includes("Hello Ada"))
+          ?.querySelector<HTMLElement>("[data-autofocus]");
+        const frames: Array<FrameRequestCallback> = [];
+        const real = globalThis.requestAnimationFrame;
+        globalThis.requestAnimationFrame = (callback) => frames.push(callback);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            globalThis.requestAnimationFrame = real;
+          }),
+        );
+        const frame = Effect.gen(function* () {
+          for (const callback of frames.splice(0)) callback(0);
+          yield* Effect.yieldNow.pipe(Effect.repeat({ times: 20 }));
+        });
+        requestAnimationFrame(() => {
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        });
+        run("pico/ui/go-to-tab-1");
+        expect(document.activeElement).toBe(field);
+        yield* frame;
+        yield* frame;
+        expect(document.activeElement).toBe(field);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
     "put the focus on the title of a tab whose content is still loading and then in its field, unless the person moved the focus or it is already inside",
     () =>
       Effect.gen(function* () {
@@ -273,6 +306,28 @@ describe("the commands of tabs, Panels and the window", () => {
         loaded(ada2);
         yield* TestClock.adjust("100 millis");
         expect(document.activeElement).toBe(title("Bob"));
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "leave the focus on the page where a person puts it after the title of a tab with no field has it",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* show;
+        const { container, run } = window;
+        yield* withTabs(window, "Ada", "Bob");
+        const none = [...container.querySelectorAll<HTMLElement>(".pico-tab")]
+          .find((tab) => tab.textContent?.includes("Hello Ada"))
+          ?.querySelector<HTMLElement>("[data-autofocus]");
+        none?.removeAttribute("data-autofocus");
+        tabOf(container, "Bob").focus();
+        run("pico/ui/go-to-tab-1");
+        yield* TestClock.adjust("10 millis");
+        expect(document.activeElement).toBe(tabOf(container, "Ada"));
+        tabOf(container, "Ada").blur();
+        expect(document.activeElement).toBe(document.body);
+        yield* TestClock.adjust("100 millis");
+        expect(document.activeElement).toBe(document.body);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

@@ -744,11 +744,11 @@ draft.messages.length > 0'''
 catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "goes to the model chosen last, also when the user changes it while pico makes the session and again while pico changes it" }
 
 [[mutant]]
-id = "composer-ui: the message field of a new session does not ask for the focus"
+id = "composer-ui: the message field asks for no focus"
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'draft.start === null ? undefined : ""'
-replace = 'undefined'
-catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "a message field asks for the focus only while pico does not have the session" }
+find = '"data-autofocus": "",'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "a message field asks for the focus, for a session pico does not have yet and for one it has" }
 
 [[mutant]]
 id = "composer-ui: a draft goes back to pico's workspace without a word"
@@ -1245,6 +1245,13 @@ file = 'plugins/composer-ui/src/ui/asking.ts'
 find = 'waiting?.session === session ? waiting.ask : null'
 replace = 'waiting?.ask ?? null'
 catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "leaves its wait behind when the page opens another session, so that the other session asks for itself" }
+
+[[mutant]]
+id = 'composer-ui: the message field of a session pico has asks for no focus'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '"data-autofocus": "",'
+replace = '"data-autofocus": draft.start === null ? undefined : "",'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'asks for the focus in the message field of a session that already exists' }
 
 [[mutant]]
 id = 'composer-ui: the row shows no control'

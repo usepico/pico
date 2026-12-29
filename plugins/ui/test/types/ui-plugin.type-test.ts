@@ -94,6 +94,21 @@ export const commanded = UiPlugin.define(TodoUi, {
   bar: [Search],
 });
 
+export const focused: UiPlugin.Opened = {
+  feature: "acme/todo/list",
+  props: {},
+  where: "tab",
+  focus: true,
+};
+
+export const notFocused: UiPlugin.Opened = {
+  feature: "acme/todo/list",
+  props: {},
+  where: "tab",
+  // @ts-expect-error focus is true or absent
+  focus: false,
+};
+
 export const noFeatures = UiPlugin.define(UiPlugin.api("acme/notes", {}), {
   hooks: [TodoUi.hooks.items.on("extend", (items) => [...items, "note"])],
 });

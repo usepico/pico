@@ -6,11 +6,17 @@ import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
 import {
   groupsIn,
   homeWithAutomations,
+  focused,
   keysButton,
   keysList,
   launchWithKeys,
+  message,
   mod,
+  openTab,
+  plus,
   press,
+  show,
+  tabHeader,
 } from "../test/keys-home.ts";
 import {
   launch,
@@ -24,34 +30,6 @@ import {
 } from "../test/layout-window.ts";
 import { flat, menuOf, defaultMenu } from "../test/menu-of.ts";
 import { FirstParty, picoHomeWith } from "../test/pico.ts";
-
-const plus = (window: Window, n = 0) =>
-  panel(window, n).getByRole("button", { name: "Open a tab" });
-
-const openTab = (window: Window, entry: string) =>
-  promise(async () => {
-    await plus(window).click();
-    await window.page.getByRole("menuitem", { name: entry, exact: true }).click();
-  });
-
-// What has the focus, by its tag and label.
-const focused = ({ page }: Window) =>
-  promise(() =>
-    page.evaluate(() => {
-      const active = document.activeElement;
-      return active === null
-        ? null
-        : `${active.tagName.toLowerCase()} ${active.getAttribute("aria-label") ?? ""}`.trim();
-    }),
-  );
-
-const show = (window: Window) =>
-  Effect.map(panels(window), (shown) => shown.map((tabs) => tabs.join(", ")).join(" | "));
-
-const message = ({ page }: Window) => page.getByRole("textbox", { name: "Message" });
-
-const tabHeader = (window: Window, title: string) =>
-  panel(window, 0).getByRole("tab", { name: title, exact: true });
 
 // Starts waiting for the window to close now, and answers an Effect that ends once it has.
 const closed = (window: Window) => {
@@ -429,6 +407,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             "Reopen closedCtrl+Shift+T",
             "Toggle sidebarCtrl+B",
             "Keyboard shortcutsCtrl+/",
+            "Focus message fieldCtrl+L",
           ].map((row) =>
             process.platform === "darwin"
               ? row.replace(/Ctrl\+Shift\+(.)/u, "⇧⌘$1").replace("Ctrl+", "⌘")
@@ -503,34 +482,81 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await plus(window, 1).click();
           await window.page.getByRole("menuitem", { name: "acme/todo/list", exact: true }).click();
         });
-        yield* settled(panels(window), (shown) => shown[1]?.length === 2);
+        yield* settled(
+          panels(window),
+          (shown) =>
+            shown[1]?.length === 2 && shown[1].every((title) => !title.startsWith("Loading")),
+          "30 seconds",
+        );
         const conversation = panel(window, 1).getByRole("tab").nth(0);
         const todo = panel(window, 1).getByRole("tab").nth(1);
+        // A hidden window on Linux draws a frame a second, and dockview makes a tab active in a frame, so a
+        // key pressed before the tab a click chose is active is undone by that click when the frame comes.
+        const active = (n: number) =>
+          settled(panels(window), (shown) => shown[1]?.[n]?.endsWith(" *") === true);
         const wait = promise(() => window.page.waitForTimeout(600));
+        const inField = settled(focused(window), (now) => now?.startsWith("textarea") === true);
         for (const [n, header, other, tab] of [
           [0, conversation, todo, "conversation"],
           [1, todo, conversation, "todo"],
         ] as const) {
           yield* promise(() => other.click());
-          yield* wait;
+          yield* active(1 - n);
           yield* promise(() => header.click());
+          yield* active(n);
           yield* wait;
           const click = yield* focused(window);
           yield* promise(() => other.click());
-          yield* wait;
+          yield* active(1 - n);
           yield* press(window, mod(String(n + 1)));
+          yield* active(n);
           yield* wait;
-          const key = yield* focused(window);
-          // A conversation of a session has no field that asks for the focus, so a click and a key both
-          // put it on the tab's title.
-          if (tab === "conversation") expect(key).toBe(click);
-          expect(key).toBe(`div ${tab === "todo" ? "acme/todo/list" : "New session"}`);
+          const key = yield* tab === "conversation" ? inField : focused(window);
+          // A click on a tab leaves the focus on its title. A key puts it in the message field of a
+          // conversation, which asks for it, and on the title of a todo list, which has no such field.
+          if (tab === "conversation") {
+            expect(click).toBe("div New session");
+            expect(key).toMatch(/^textarea/u);
+          } else {
+            expect(key).toBe(click);
+            expect(key).toBe("div acme/todo/list");
+          }
         }
+        // Typing after the key lands at the end of the text the field already holds.
+        yield* promise(() => todo.click());
+        yield* active(1);
+        yield* press(window, mod("1"));
+        yield* inField;
+        yield* promise(() => window.page.keyboard.type("hello"));
+        expect(yield* promise(() => message(window).inputValue())).toBe("hello");
+        yield* promise(() => todo.click());
+        yield* active(1);
+        yield* press(window, mod("1"));
+        yield* inField;
+        yield* promise(() => window.page.keyboard.type(" world"));
+        expect(yield* promise(() => message(window).inputValue())).toBe("hello world");
+        // The same after a key closes the tab in front of it, and after a key reopens it.
+        yield* promise(() => todo.click());
+        yield* active(1);
+        yield* press(window, mod("w"));
+        yield* inField;
+        yield* promise(() => window.page.keyboard.type("!"));
+        expect(yield* promise(() => message(window).inputValue())).toBe("hello world!");
+        const onTodo = settled(focused(window), (now) => now === "div acme/todo/list");
+        yield* press(window, mod("Shift+t"));
+        yield* onTodo;
+        yield* press(window, mod("1"));
+        yield* inField;
+        yield* press(window, mod("w"));
+        yield* onTodo;
+        yield* press(window, mod("Shift+t"));
+        yield* inField;
+        yield* promise(() => window.page.keyboard.type("?"));
+        expect(yield* promise(() => message(window).inputValue())).toBe("hello world!?");
         // The focus is in the message field of the conversation shown, and Mod+1 names that tab.
         yield* press(window, mod("1"));
-        yield* wait;
+        yield* inField;
         yield* promise(() => message(window).click());
-        expect(yield* focused(window)).toMatch(/^textarea/u);
         yield* press(window, mod("1"));
         yield* wait;
         expect(yield* focused(window)).toMatch(/^textarea/u);

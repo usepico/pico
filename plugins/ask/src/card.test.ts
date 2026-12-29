@@ -331,6 +331,32 @@ describe("the card", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "asks for the focus in the one place to answer: the own answer field of a question, the heading of the review, and nothing on a page that is not shown",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const element = yield* show(double);
+        yield* double.commit([asking(three)]);
+        yield* settled(() => cardOf(element) !== null);
+        const asked = () =>
+          [...element.querySelectorAll("[data-autofocus]")].map(
+            (each) => `${each.tagName} ${each.getAttribute("aria-label") ?? each.textContent}`,
+          );
+        expect(asked()).toStrictEqual(["INPUT Your own answer"]);
+        press(element, "Next question");
+        yield* settled(() => questionText(element) === "Show refused commands?");
+        press(element, "Next question");
+        yield* settled(() => questionText(element) === "What should happen on a timeout?");
+        press(element, "Next question");
+        yield* settled(() => questionText(element) === "Review your answers");
+        expect(asked()).toStrictEqual(["H2 Review your answers"]);
+        press(element, "Previous question");
+        yield* settled(() => questionText(element) === "What should happen on a timeout?");
+        expect(asked()).toStrictEqual(["INPUT Your own answer"]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("names every button and input and moves the focus to the new page", () =>
     Effect.gen(function* () {
       const double = yield* daemonDouble;

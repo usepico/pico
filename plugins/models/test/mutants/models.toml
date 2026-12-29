@@ -126,7 +126,7 @@ file = 'plugins/models/src/model.ts'
 find = '''
 }).annotate({
   description:
-    "Token counts. input excludes cached tokens: cacheRead counts those read from the provider's cache and cacheWrite those written to it, and the three add up to the tokens the request sent. output is the whole output, thinking included. A count the provider did not report is 0.",
+    "Token counts and the estimated cost of the request. input excludes cached tokens: cacheRead counts those read from the provider's cache and cacheWrite those written to it, and the three add up to the tokens the request sent. output is the whole output, thinking included. A count the provider did not report is 0. cost is the estimated price of the request in US dollars, priced from list prices when the request was made, or the charge the provider reported with the reply: an estimate, not a bill, and a later price change does not alter it. It is absent when the price is unknown, which pico cannot tell from a free model, and on replies stored before pico recorded it. Tokens of a kind the list has no price for add nothing to it.",
 });
 '''
 replace = '''
@@ -163,3 +163,26 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/pi/src/model-call/tail.test.ts', title = 'sends the tail text last in an OpenAI request' }
+
+[[mutant]]
+id = 'models: usage holds no cost'
+file = 'plugins/models/src/model.ts'
+find = '''
+  cost: Schema.optionalKey(Schema.Finite),
+'''
+replace = ''
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'answers the usage it was given: a cost' }
+
+[[mutant]]
+id = 'models: a sum has a cost when one side has one'
+file = 'plugins/models/src/model.ts'
+find = 'a.cost !== undefined && b.cost !== undefined'
+replace = 'a.cost !== undefined || b.cost !== undefined'
+catcher = { test = 'plugins/models/src/api.test.ts', title = 'gives the sum a cost only when both sides have one: only the first has one' }
+
+[[mutant]]
+id = 'models: Usage does not say what cost is'
+file = 'plugins/models/src/model.ts'
+find = ' cost is the estimated price of the request in US dollars, priced from list prices when the request was made, or the charge the provider reported with the reply: an estimate, not a bill, and a later price change does not alter it. It is absent when the price is unknown, which pico cannot tell from a free model, and on replies stored before pico recorded it. Tokens of a kind the list has no price for add nothing to it.'
+replace = ''
+catcher = { test = 'plugins/models/src/api.test.ts', title = 'says in its JSON Schema what cost measures, and when it is absent' }

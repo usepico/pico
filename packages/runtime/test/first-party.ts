@@ -16,6 +16,7 @@ const plugins = [
   "compaction",
   "completion",
   "composer-ui",
+  "context-window-ui",
   "conversation-ui",
   "daemon",
   "fetch",

@@ -43,6 +43,7 @@ export interface Usage {
   readonly output: number;
   readonly cacheRead: number;
   readonly cacheWrite: number;
+  readonly cacheWriteHour?: number;
 }
 
 const usage0: Usage = { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 };
@@ -66,6 +67,14 @@ export const anthropicEvents = (blocks: ReadonlyArray<Block>, usage: Usage = usa
             output_tokens: 1,
             cache_read_input_tokens: usage.cacheRead,
             cache_creation_input_tokens: usage.cacheWrite,
+            ...(usage.cacheWriteHour === undefined
+              ? {}
+              : {
+                  cache_creation: {
+                    ephemeral_5m_input_tokens: usage.cacheWrite - usage.cacheWriteHour,
+                    ephemeral_1h_input_tokens: usage.cacheWriteHour,
+                  },
+                }),
           },
         },
       },
@@ -124,7 +133,10 @@ export const asksTitle = (body: unknown) => {
 // the script's indexes count only the requests of the session.
 export const fakeAnthropic = (
   script: Script,
-  options: { readonly titles?: (body: unknown) => Reply } = {},
+  options: {
+    readonly titles?: (body: unknown) => Reply;
+    readonly usage?: (body: unknown) => Usage | undefined;
+  } = {},
 ) => {
   const requests: Array<Seen> = [];
   const titleRequests: Array<Seen> = [];
@@ -146,7 +158,7 @@ export const fakeAnthropic = (
         { status: reply.status },
       );
     if (reply !== undefined)
-      return new Response(anthropicEvents(reply), {
+      return new Response(anthropicEvents(reply, titled ? undefined : options.usage?.(body)), {
         headers: { "content-type": "text/event-stream" },
       });
     const { signal } = request;

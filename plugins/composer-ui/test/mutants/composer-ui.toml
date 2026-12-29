@@ -103,8 +103,14 @@ catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness 
 [[mutant]]
 id = 'composer-ui: the plugin provides no composer'
 file = 'plugins/composer-ui/src/ui.ts'
-find = 'features: Composer.toLayer(ComposerView).pipe(Layer.provide([drafts, panels, stopping])),'
-replace = 'features: undefined as never,'
+find = '''
+  features: Composer.toLayer(ComposerView).pipe(
+    Layer.provide([drafts, panels, controls, stopping]),
+  ),
+'''
+replace = '''
+  features: undefined as never,
+'''
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
 
 [[mutant]]
@@ -492,7 +498,10 @@ find = '''
     open: Schema.NullOr(Schema.Struct({ watched: SessionId, session: SessionId, run: Seq })),
     away: Schema.Boolean,
   }),
-  queries: { panels: { query: PanelList, args: () => ({}) } },
+  queries: {
+    panels: { query: PanelList, args: () => ({}) },
+    controls: { query: ControlList, args: () => ({}) },
+  },
   message: ComposerMessage,
   events: ComposerEvent,
   reads: {
@@ -524,7 +533,10 @@ replace = '''
     away: Schema.Boolean,
     first: SessionId,
   }),
-  queries: { panels: { query: PanelList, args: () => ({}) } },
+  queries: {
+    panels: { query: PanelList, args: () => ({}) },
+    controls: { query: ControlList, args: () => ({}) },
+  },
   message: ComposerMessage,
   events: ComposerEvent,
   reads: {
@@ -1240,3 +1252,45 @@ file = 'plugins/composer-ui/src/ui/composer.ts'
 find = '"data-autofocus": "",'
 replace = '"data-autofocus": draft.start === null ? undefined : "",'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'asks for the focus in the message field of a session that already exists' }
+
+[[mutant]]
+id = 'composer-ui: the row shows no control'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'const controls = AsyncResult.getOrElse(h.queries.controls, () => []);'
+replace = 'const controls = AsyncResult.getOrElse(h.queries.controls, () => []).slice(0, 0);'
+catcher = { test = 'plugins/composer-ui/src/controls.test.ts', title = "shows a control of each listed type in the row after the model picker, with the session" }
+
+[[mutant]]
+id = 'composer-ui: a control gets no session'
+file = 'plugins/composer-ui/src/ui/panels.ts'
+find = 'key: type, props: { session }, fallback: () => h.span })'
+replace = 'key: type, props: { session: "" as never }, fallback: () => h.span })'
+catcher = { test = 'plugins/composer-ui/src/controls.test.ts', title = "gives a control the session of its composer" }
+
+[[mutant]]
+id = 'composer-ui: a missing control view breaks the row'
+file = 'plugins/composer-ui/src/ui/panels.ts'
+find = 'fallback: () => h.span })'
+replace = 'fallback: () => h.span.children("missing") })'
+catcher = { test = 'plugins/composer-ui/src/controls.test.ts', title = "shows no control for a type whose Feature no plugin provides, and no gap in its place" }
+
+[[mutant]]
+id = 'composer-ui: a handler may add a control of another plugin'
+file = 'plugins/composer-ui/src/api.ts'
+find = '!known.has(type) && !type.startsWith(`${plugin}/`)'
+replace = '!known.has(type) && false'
+catcher = { test = 'plugins/composer-ui/src/controls.test.ts', title = "skips a handler that adds a control outside its own plugin's types, with a warning" }
+
+[[mutant]]
+id = 'composer-ui: a control list drops no control twice'
+file = 'plugins/composer-ui/src/api.ts'
+find = 'output.findIndex((p) => p.type === type) !== at'
+replace = 'false'
+catcher = { test = 'plugins/composer-ui/src/controls.test.ts', title = "skips a handler that lists a control type twice" }
+
+[[mutant]]
+id = 'composer-ui: the controls hook starts with a control'
+file = 'plugins/composer-ui/src/ui/panels.ts'
+find = 'Stream.succeed<ReadonlyArray<Control>>([])'
+replace = 'Stream.succeed<ReadonlyArray<Control>>([{ type: "acme/composer-ui/none" as never }])'
+catcher = { test = 'plugins/composer-ui/src/controls.test.ts', title = "starts the hook's value empty for the first handler" }

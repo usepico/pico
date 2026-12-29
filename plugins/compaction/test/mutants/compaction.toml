@@ -109,8 +109,8 @@ catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "has the run's
 [[mutant]]
 id = 'compaction: a reply that filled exactly 75% starts a summary'
 file = 'plugins/compaction/src/trigger.ts'
-find = 'used > threshold * contextWindow &&'
-replace = 'used >= threshold * contextWindow &&'
+find = 'used > compactsAbove(contextWindow) &&'
+replace = 'used >= compactsAbove(contextWindow) &&'
 catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'starts no summary and writes no compaction entry' }
 
 [[mutant]]
@@ -151,10 +151,10 @@ id = 'compaction: an unknown context window counts as full'
 file = 'plugins/compaction/src/trigger.ts'
 find = '''
   contextWindow !== null &&
-  used > threshold * contextWindow &&
+  used > compactsAbove(contextWindow) &&
 '''
 replace = '''
-  used > threshold * (contextWindow ?? 0) &&
+  used > compactsAbove(contextWindow ?? 0) &&
 '''
 catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'starts no summary, however full its replies' }
 
@@ -248,8 +248,8 @@ catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers Bu
 [[mutant]]
 id = 'compaction: a rewind does not drop the summary'
 file = 'plugins/compaction/src/compact.ts'
-find = 'kind === rewindKind && isRewind(data) && data.input <= through)'
-replace = 'kind === rewindKind && isRewind(data) && data.input < 0)'
+find = 'kind === markerKind && isRewind(data) && data.input <= through)'
+replace = 'kind === markerKind && isRewind(data) && data.input < 0)'
 catcher = { test = 'plugins/compaction/src/compact.test.ts', title = "a rewind to an input at or before the render's through while the summary is made drops it" }
 
 [[mutant]]
@@ -416,3 +416,128 @@ replace = '''
         cacheKey: rendered.cacheKey,
 '''
 catcher = { test = 'plugins/compaction/src/compact.test.ts', title = "leaves the render's tail out of the summary request, and the next run's request has it again" }
+
+[[mutant]]
+id = "compaction: the context stream sends the old reply's number after a compaction"
+file = 'plugins/compaction/src/context.ts'
+find = 'const used = triggerOf(entries.toSorted((a, b) => a.seq - b.seq))?.used ?? null;'
+replace = 'const used = reply === undefined ? null : (triggerOf([reply])?.used ?? null);'
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "sends null for used after a compaction and the number of the next reply, and a reply that began before the compaction brings back no number" }
+
+[[mutant]]
+id = "compaction: the context stream counts a reply that a rewind hides"
+file = 'plugins/compaction/src/context.ts'
+find = 'const hidden = (seq: Seq) => hiddenFrom(ranges, seq);'
+replace = 'const hidden = (_seq: Seq) => undefined;'
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "sends the number of the newest reply a rewind leaves in the conversation, and null when it leaves none" }
+
+[[mutant]]
+id = "compaction: the context stream applies a rewind while pico/rewind is off for the session"
+file = 'plugins/compaction/src/context.ts'
+find = 'on.includes(RewindApi.name) ?'
+replace = 'true ?'
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "takes a rewind for nothing when pico/rewind is off for the session, as its request does" }
+
+[[mutant]]
+id = "compaction: the context stream counts a compaction that a rewind hides"
+file = 'plugins/compaction/src/context.ts'
+find = '''
+      compactionKind,
+      hidden,
+'''
+replace = '''
+      compactionKind,
+      () => false,
+'''
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "shows a rewind that hides the compaction as the rule of the trigger says" }
+
+[[mutant]]
+id = "compaction: the context stream names a line while pico/compaction is off"
+file = 'plugins/compaction/src/context.ts'
+find = 'contextWindow !== null && on.includes(CompactionApi.name)'
+replace = 'contextWindow !== null'
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "sends no line while pico/compaction is off for the session" }
+
+[[mutant]]
+id = "compaction: the context stream takes a failed window check for a window"
+file = 'plugins/compaction/src/context.ts'
+find = 'Effect.orElseSucceed(() => null),'
+replace = 'Effect.orElseSucceed(() => 0),'
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "sends a null window when pico/models/check fails" }
+
+[[mutant]]
+id = "compaction: the context stream ignores a change of model"
+file = 'plugins/compaction/src/context.ts'
+find = '''
+  markerKind,
+  "model",
+]);
+'''
+replace = '''
+  markerKind,
+]);
+'''
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "follows the session's current model: its window and the line, with no new reply, and no ring numbers for a window the provider does not list" }
+
+[[mutant]]
+id = "compaction: the context stream sends an item that changed nothing"
+file = 'plugins/compaction/src/context.ts'
+find = 'Stream.changesWith(same)'
+replace = 'Stream.changesWith(() => false)'
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "sends null before a reply, then the tokens the newest reply's request sent without its output, and nothing when a reply leaves them as they were" }
+
+[[mutant]]
+id = "compaction: the context stream ends for a session that does not exist"
+file = 'plugins/compaction/src/context.ts'
+find = 'Stream.flatMap(appeared(session), () => watch(session))'
+replace = 'Stream.empty'
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "stays open for a session that does not exist yet and sends an item once it has a reply, and ends without an error when the session is deleted" }
+
+[[mutant]]
+id = "compaction: the context stream reads a long page of replies"
+file = 'plugins/compaction/src/context.ts'
+find = 'limit: 1,'
+replace = 'limit: 100,'
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "reads the entries of a few kinds, one at a time, and nothing for entries it does not show" }
+
+[[mutant]]
+id = "compaction: the context stream reads a hidden range entry by entry"
+file = 'plugins/compaction/src/context.ts'
+find = 'before = from ?? entry.seq;'
+replace = 'before = entry.seq;'
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "reads a hidden range once, whatever it holds: one rewind" }
+
+[[mutant]]
+id = "compaction: the context stream reads again for each entry"
+file = 'plugins/compaction/src/context.ts'
+find = 'Stream.filter(({ kind }) => watchedKinds.has(kind)),'
+replace = 'Stream.filter(() => true),'
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "reads the entries of a few kinds, one at a time, and nothing for entries it does not show" }
+
+[[mutant]]
+id = "compaction: the context stream takes a model error for a reply"
+file = 'plugins/compaction/src/context.ts'
+find = 'entry.data._tag === "Reply"'
+replace = 'true'
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "sends a reply's number after a failed model result without taking the failure for a reply" }
+
+[[mutant]]
+id = "compaction: the context stream follows only after the entries it has read"
+file = 'plugins/compaction/src/context.ts'
+find = 'followed(session, last ?? Seq.make(0))'
+replace = 'followed(session, Seq.make(2 ** 40))'
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "sends an entry committed while the first item is being made" }
+
+[[mutant]]
+id = "compaction: the context stream is another session's"
+file = 'plugins/compaction/src/index.ts'
+find = 'context: { run: contextOf },'
+replace = 'context: { run: (input) => contextOf({ ...input, session: "01KDVDNA006WS0A7AS7VS1T4T9" as never }) },'
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "sends the stream of each session its own numbers" }
+
+[[mutant]]
+id = "compaction: the context stream cannot send a line"
+file = 'plugins/compaction/src/api.ts'
+find = 'compactsAbove: Schema.NullOr(Schema.Finite),'
+replace = 'compactsAbove: Schema.Null,'
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "sends null before a reply, then the tokens the newest reply's request sent without its output, and nothing when a reply leaves them as they were" }

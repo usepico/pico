@@ -31,6 +31,7 @@ const plugins = [
   "keys-ui",
   "loop",
   "markdown-ui",
+  "mentions",
   "mermaid-ui",
   "models",
   "models-ui",

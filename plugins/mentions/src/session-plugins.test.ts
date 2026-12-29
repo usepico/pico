@@ -14,9 +14,21 @@ import { runEnds, until } from "@usepico/loop/testing";
 import { rewind } from "@usepico/rewind";
 import { RewindApi } from "@usepico/rewind/api";
 import { writeMention } from "./marker.ts";
-import { S1, createSession, rendered, say, tempDir, userTexts, withKernel } from "../test/mentions.ts";
+import {
+  S1,
+  createSession,
+  rendered,
+  say,
+  tempDir,
+  userTexts,
+  withKernel,
+} from "../test/mentions.ts";
 
-const login = writeMention({ label: "login.ts", type: fileMention, id: "/Users/me/harbor/src/login.ts" });
+const login = writeMention({
+  label: "login.ts",
+  type: fileMention,
+  id: "/Users/me/harbor/src/login.ts",
+});
 const stored = `Fix ${login}`;
 const expanded = `Fix @login.ts\n\n<mention name="@login.ts" type="${fileMention}">\n/Users/me/harbor/src/login.ts\n</mention>`;
 
@@ -28,48 +40,65 @@ const places = Effect.gen(function* () {
 });
 
 describe("with pico/compaction, pico/fold, pico/aside and pico/rewind on", () => {
-  it.effect("the summary request and an aside see the expanded text, and pico/fold keeps the message", () =>
-    Effect.gen(function* () {
-      const { dir, paths } = yield* places;
-      const { result, bodies } = yield* withKernel(paths, plugins, Effect.gen(function* () {
-        yield* createSession(dir);
-        yield* say(1, stored);
-        yield* say(2, "second");
-        yield* Actions.call(FoldApi.actions.write, { session: S1, key: "note", summary: "a note" });
-        const afterFold = yield* rendered;
-        const asked = yield* Actions.call(AsideApi.actions.ask, { session: S1, question: "why?" });
-        const compacted = yield* Actions.call(CompactionApi.actions.compact, { session: S1 });
-        return { afterFold, asked, compacted };
-      }));
-      expect(result.afterFold[0]).toBe(expanded);
-      expect(result.asked._tag).toBe("Answered");
-      expect(result.compacted._tag).toBe("Compacted");
-      const sent = bodies.map((body) => userTexts(body).join("\n"));
-      expect(sent).toHaveLength(4);
-      for (const text of sent.slice(0, 4)) {
-        expect(text).toContain(expanded);
-        expect(text).not.toContain("mention:pico");
-      }
-    }),
+  it.effect(
+    "the summary request and an aside see the expanded text, and pico/fold keeps the message",
+    () =>
+      Effect.gen(function* () {
+        const { dir, paths } = yield* places;
+        const { result, bodies } = yield* withKernel(
+          paths,
+          plugins,
+          Effect.gen(function* () {
+            yield* createSession(dir);
+            yield* say(1, stored);
+            yield* say(2, "second");
+            yield* Actions.call(FoldApi.actions.write, {
+              session: S1,
+              key: "note",
+              summary: "a note",
+            });
+            const afterFold = yield* rendered;
+            const asked = yield* Actions.call(AsideApi.actions.ask, {
+              session: S1,
+              question: "why?",
+            });
+            const compacted = yield* Actions.call(CompactionApi.actions.compact, { session: S1 });
+            return { afterFold, asked, compacted };
+          }),
+        );
+        expect(result.afterFold[0]).toBe(expanded);
+        expect(result.asked._tag).toBe("Answered");
+        expect(result.compacted._tag).toBe("Compacted");
+        const sent = bodies.map((body) => userTexts(body).join("\n"));
+        expect(sent).toHaveLength(4);
+        for (const text of sent.slice(0, 4)) {
+          expect(text).toContain(expanded);
+          expect(text).not.toContain("mention:pico");
+        }
+      }),
   );
 
   it.effect("a rewound message is left out of the request, so it is not expanded", () =>
     Effect.gen(function* () {
       const { dir, paths } = yield* places;
-      const { result, bodies } = yield* withKernel(paths, plugins, Effect.gen(function* () {
-        yield* createSession(dir);
-        yield* say(1, "first");
-        const sent = yield* Actions.call(LoopApi.actions.send, {
-          session: S1,
-          id: InputId.make("01KDVDNAZ9GMVY4WD7SY5WW777"),
-          text: stored,
-        });
-        if (sent._tag !== "Sent") return yield* Effect.die("the input was not sent");
-        yield* until(S1, runEnds(2));
-        const before = yield* rendered;
-        yield* Actions.call(RewindApi.actions.to, { session: S1, input: sent.seq });
-        return { before, after: yield* rendered };
-      }));
+      const { result, bodies } = yield* withKernel(
+        paths,
+        plugins,
+        Effect.gen(function* () {
+          yield* createSession(dir);
+          yield* say(1, "first");
+          const sent = yield* Actions.call(LoopApi.actions.send, {
+            session: S1,
+            id: InputId.make("01KDVDNAZ9GMVY4WD7SY5WW777"),
+            text: stored,
+          });
+          if (sent._tag !== "Sent") return yield* Effect.die("the input was not sent");
+          yield* until(S1, runEnds(2));
+          const before = yield* rendered;
+          yield* Actions.call(RewindApi.actions.to, { session: S1, input: sent.seq });
+          return { before, after: yield* rendered };
+        }),
+      );
       expect(result.before).toContain(expanded);
       expect(result.after).toStrictEqual(["first"]);
       expect(userTexts(bodies[1])).toContain(expanded);

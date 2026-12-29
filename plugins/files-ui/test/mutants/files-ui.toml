@@ -916,8 +916,8 @@ catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "show the sou
 [[mutant]]
 id = 'files-ui: the built-in text view does not mark lines'
 file = 'plugins/files-ui/src/ui.ts'
-find = '      { ...order, lines: true },'
-replace = '      order,'
+find = '      lines: true,'
+replace = '      lines: false,'
 catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "show the source with the line marked when opened with a line, ahead of a view that cannot mark it, and that view when opened without one" }
 
 [[mutant]]

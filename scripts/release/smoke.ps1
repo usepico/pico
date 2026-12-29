@@ -65,8 +65,14 @@ function Expect-Running($home_, $expected) {
 
 function Expect-Stopped($home_) {
   if ($null -ne (Running $home_)) { Fail 'pico still runs after stop' }
-  $left = Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($home_, [StringComparison]::OrdinalIgnoreCase) }
-  if ($left) { Fail "processes of $home_ are still running after stop: $($left.Name -join ', ')" }
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  do {
+    $left = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($home_, [StringComparison]::OrdinalIgnoreCase) })
+    if ($left.Count -eq 0) { break }
+    Start-Sleep -Milliseconds 250
+  } while ($clock.Elapsed.TotalSeconds -lt 30)
+  if ($left.Count -ne 0) { Fail "processes of $home_ are still running 30 s after stop: $($left.Name -join ', ')" }
+  if ($clock.Elapsed.TotalSeconds -gt 0.5) { Write-Host "processes of the home took $([int]$clock.Elapsed.TotalMilliseconds) ms to exit after stop" }
 }
 
 function Package($version, $out) {

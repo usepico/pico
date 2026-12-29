@@ -16,17 +16,18 @@ import { KeysUi } from "@usepico/keys-ui/api";
 import { PaletteUi } from "@usepico/palette-ui/api";
 import { Daemon, type DaemonFailed, Drafts, FirstOpen, UiPlugin } from "@usepico/ui/client";
 import { type Workspace, WorkspacesApi } from "@usepico/workspaces/api";
-import { SessionTree, sessionsType, WorkspacesUi, workspacesType } from "./api.ts";
+import { SessionRow, SessionTree, sessionsType, WorkspacesUi, workspacesType } from "./api.ts";
 import { conversationOf, discardLeft, Members, newSession } from "./new-session.ts";
 import { type SessionLists, statesAsMarks } from "./tree.ts";
 import { archivedIds } from "./ui/archived.ts";
-import { draftRows, Lists } from "./ui/draft-rows.ts";
+import { draftRows, groups, Lists } from "./ui/draft-rows.ts";
 import { editWorkspace } from "./ui/edit-workspace.ts";
 import { isMissing, menuCommands } from "./ui/menu-commands.ts";
 import { commands, current, discarded } from "./ui/commands.ts";
 import { type Marked, Marks } from "./ui/marks.ts";
 import { newSessionCommand } from "./ui/new-session-command.ts";
 import { paletteSources, used } from "./ui/palette.ts";
+import { OwnRow } from "./ui/rows.ts";
 import { Tree } from "./ui/tree.ts";
 
 const failedText = (failed: DaemonFailed) =>
@@ -177,19 +178,19 @@ const chat = UiPlugin.preset({
   }).pipe(Effect.provide(members)),
 });
 
+const treeSources = Layer.mergeAll(marks, archivedIds, Layer.provideMerge(lists, members));
+
 const searchable = Layer.mergeAll(draftRows, used, archivedIds).pipe(
   Layer.provideMerge(Layer.provideMerge(lists, members)),
 );
 
 export default UiPlugin.define(WorkspacesUi, {
-  features: SessionTree.toLayer(Tree).pipe(
+  features: Layer.mergeAll(SessionTree.toLayer(Tree), SessionRow.toLayer(OwnRow)).pipe(
     Layer.provide([
       Layer.provideMerge(
-        Layer.mergeAll(draftRows, commands, menuCommands),
-        Layer.provideMerge(lists, members),
+        Layer.mergeAll(groups, commands, menuCommands),
+        Layer.provideMerge(draftRows, treeSources),
       ),
-      marks,
-      archivedIds,
       discarded,
       current,
     ]),

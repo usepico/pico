@@ -136,17 +136,86 @@
     color 0.14s;
 }
 
+.row {
+  position: relative;
+}
+
+.opener {
+  position: absolute;
+  inset: 0;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 0.14s;
+}
+
+.content {
+  position: relative;
+  pointer-events: none;
+}
+
+.content
+  :is(
+    a[href],
+    button,
+    input,
+    select,
+    textarea,
+    summary,
+    label,
+    [role="button"],
+    [role="link"],
+    [tabindex]:not([tabindex="-1"]),
+    [contenteditable]
+  ) {
+  pointer-events: auto;
+}
+
+.own {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 0 9px 0 34px;
+  color: var(--text2);
+  transition: color 0.14s;
+}
+
+:not(:has(> .content [data-own])) > .opener > .lead {
+  display: none;
+}
+
 .session:hover,
-[data-popup-open] > .session {
+.opener:hover,
+:hover > .opener,
+[data-popup-open] > .session,
+[data-popup-open] > .opener {
   background: var(--hover);
 }
 
-.session[aria-current="true"] {
+.session[aria-current="true"],
+.opener[aria-current="true"] {
   background: var(--accent);
   color: var(--foreground);
 }
 
-.session:active {
+.opener[aria-current="true"] + .content .own,
+.opener:active + .content .own {
+  color: var(--foreground);
+}
+
+.session:active,
+.opener:active {
   background: var(--accent);
   color: var(--foreground);
 }
@@ -157,6 +226,7 @@
 }
 
 .session:focus-visible,
+.opener:focus-visible,
 .new:focus-visible,
 .discard:focus-visible,
 .undoButton:focus-visible {
@@ -164,7 +234,8 @@
   outline-offset: -2px;
 }
 
-.session[aria-current="true"]:focus-visible {
+.session[aria-current="true"]:focus-visible,
+.opener[aria-current="true"]:focus-visible {
   outline-color: var(--ring-on-fill);
 }
 
@@ -207,7 +278,8 @@
   font-weight: 550;
 }
 
-.session:is([data-mark="needs you"], [data-mark="failed"], [data-mark="unread"]) .name {
+.session:is([data-mark="needs you"], [data-mark="failed"], [data-mark="unread"]) .name,
+.opener:is([data-mark="needs you"], [data-mark="failed"], [data-mark="unread"]) + .content .name {
   color: var(--foreground);
   font-weight: 550;
 }

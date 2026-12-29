@@ -25,6 +25,7 @@ import {
   Layout,
   type ShownTab,
   type ShownTabs,
+  type UiHook,
   UiPlugin,
 } from "@usepico/ui/client";
 import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
@@ -98,6 +99,14 @@ export const Device = Context.Reference<KeyValueStore.KeyValueStore | undefined>
   { defaultValue: () => undefined },
 );
 
+// The UI plugins whose hook handlers the window has loaded, by plugin name.
+export const Plugins = Context.Reference<
+  ReadonlyArray<{
+    readonly api: { readonly name: string };
+    readonly hooks: ReadonlyArray<UiHook.Handler>;
+  }>
+>("pico/workspaces-ui/test/Plugins", { defaultValue: () => [] });
+
 export const newDevice = Effect.map(Layer.build(KeyValueStore.layerMemory), (context) =>
   Context.get(context, KeyValueStore.KeyValueStore),
 );
@@ -105,6 +114,7 @@ export const newDevice = Effect.map(Layer.build(KeyValueStore.layerMemory), (con
 export const daemonDoubleWith = (dialog: FolderDialog | null) =>
   Effect.gen(function* () {
     const device = yield* Device;
+    const plugins = yield* Plugins;
     const open = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
     const archived = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
     const members = new Map<string, SubscriptionRef.SubscriptionRef<ReadonlyArray<SessionId>>>();
@@ -244,7 +254,16 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
           ),
       daemon,
       layout,
-      Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+      Layer.succeed(UiPlugin.Loaded, {
+        changes: Stream.make({
+          handlers: plugins.flatMap(({ api, hooks }) =>
+            hooks.map((handler) => ({ ...handler, plugin: api.name })),
+          ),
+          commands: [],
+          sidebars: [],
+          tabs: [],
+        }).pipe(Stream.concat(Stream.never)),
+      }),
       Layer.succeed(Entries, entries),
       Layer.succeed(FolderDialog, dialog),
       Layer.succeedContext(drafts),

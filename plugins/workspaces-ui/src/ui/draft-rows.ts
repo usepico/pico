@@ -7,7 +7,11 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Query from "effect/ui/Query";
 import type { SessionId } from "@usepico/transcript/api";
-import { Drafts, Entries } from "@usepico/ui/client";
+import { Drafts, Entries, UiPlugin } from "@usepico/ui/client";
+import { Group, valueOf, withDraftsBack } from "../groups.ts";
+import { WorkspacesUi } from "../api.ts";
+import { Archived, withoutArchived } from "./archived.ts";
+import { Marks } from "./marks.ts";
 import {
   DraftNode,
   draftNodes,
@@ -15,6 +19,7 @@ import {
   SessionLists,
   titlesAfter,
   titlesMissingIn,
+  treeOf,
 } from "../tree.ts";
 
 export class Lists extends Query.StreamService<Lists>()("pico/workspaces-ui/Lists", {
@@ -105,5 +110,70 @@ export const draftRows = DraftRows.toLayer(
           );
         }),
       );
+  }),
+);
+
+// The rows of the drafts are those that the groups were made from, so a draft in a group never lacks its row.
+export class Groups extends Query.StreamService<Groups>()("pico/workspaces-ui/Groups", {
+  success: Schema.Struct({ groups: Schema.Array(Group), drafts: Schema.Array(DraftNode) }),
+  error: Schema.String,
+  persist: true,
+}) {}
+
+const noPlugins: UiPlugin.Contributions = { handlers: [], commands: [], sidebars: [], tabs: [] };
+
+export const groups = Groups.toLayer(
+  Effect.gen(function* () {
+    const loaded = yield* UiPlugin.Loaded;
+    // The hook waits for the first list of plugins. Without one the groups are pico's own, so a window whose
+    // plugins are not known yet still shows the list.
+    const run = yield* WorkspacesUi.hooks.groups.runner.pipe(
+      Effect.provideService(UiPlugin.Loaded, {
+        changes: Stream.concat(Stream.make(noPlugins), loaded.changes),
+      }),
+    );
+    const sources = yield* Effect.context<Archived | DraftRows | Lists | Marks | Query.Cache>();
+    return () =>
+      Stream.suspend(() => {
+        let original: ReadonlyArray<Group> = [];
+        let drafts: ReadonlyArray<DraftNode> = [];
+        const given = Stream.zipLatestAll(
+          Lists.changes({}),
+          DraftRows.changes({}),
+          Archived.changes({}),
+          Marks.changes({}),
+        ).pipe(
+          Stream.flatMap(([lists, rowsResult, archived, marked]) => {
+            const held = AsyncResult.value(lists);
+            if (Option.isNone(held)) return Stream.empty;
+            const rows = AsyncResult.getOrElse(rowsResult, () => ({ rows: [], titles: [] }));
+            const hidden = new Set(
+              AsyncResult.getOrElse(archived, (): ReadonlyArray<SessionId> => []),
+            );
+            const marks = new Map(
+              AsyncResult.getOrElse(marked, () => []).map(
+                ({ session, mark }) => [session, mark] as const,
+              ),
+            );
+            return Stream.succeed({
+              drafts: rows.rows,
+              groups: valueOf(
+                withoutArchived(treeOf(held.value, rows), hidden),
+                held.value.workspaces,
+                marks,
+              ),
+            });
+          }),
+          Stream.provideContext(sources),
+          Stream.map((value) => {
+            original = value.groups;
+            drafts = value.drafts;
+            return value.groups;
+          }),
+        );
+        return run(given).pipe(
+          Stream.map((out) => ({ groups: withDraftsBack(original, out), drafts })),
+        );
+      });
   }),
 );

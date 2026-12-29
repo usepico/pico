@@ -15,11 +15,6 @@ export const SessionLists = Schema.Struct({
 });
 export type SessionLists = typeof SessionLists.Type;
 
-export interface SessionNode {
-  readonly id: SessionId;
-  readonly title: string;
-}
-
 // A new session that pico's lists do not have yet.
 export const DraftNode = Schema.Struct({
   id: SessionId,
@@ -28,6 +23,11 @@ export const DraftNode = Schema.Struct({
   sending: Schema.Boolean,
 });
 export type DraftNode = typeof DraftNode.Type;
+
+interface SessionNode {
+  readonly id: SessionId;
+  readonly title: string;
+}
 
 export interface SessionGroup {
   readonly key: string;

@@ -1,0 +1,106 @@
+// Plugins as a user writes them for the session tree: two-line rows with a button, and a Pinned group.
+import type { Files } from "./user-plugins.ts";
+
+const packageOf = (name: string): Files => ({
+  "package.json": JSON.stringify({
+    name: `@me/${name}`,
+    type: "module",
+    exports: { ".": "./src/index.ts", "./ui": "./src/ui.ts" },
+  }),
+  "src/index.ts": `import * as Effect from "effect/Effect";
+import { Plugin } from "@usepico/kernel-api";
+export default Plugin.define(Plugin.api("me/${name}", {}), { setup: () => Effect.void });
+`,
+});
+
+// The row of every session in two lines, the title and when it was made, with a button that copies its id.
+// view "crash" throws as it draws instead.
+export const rows = (name: string, view: "stacked" | "crash" = "stacked"): Files => ({
+  ...packageOf(name),
+  "src/ui.ts": `import * as Schema from "effect/Schema";
+import * as Html from "effect/ui/html/Html";
+import { SessionRow } from "@usepico/workspaces-ui/api";
+import { UiPlugin } from "@usepico/ui/client";
+
+const view: string = ${JSON.stringify(view)};
+
+const Stacked = Html.component({
+  name: "Stacked",
+  props: SessionRow.props,
+  model: Schema.Struct({ copied: Schema.Boolean }),
+  message: Schema.Literal("Copy"),
+}).make({
+  init: () => ({ copied: false }),
+  update: ($) => {
+    void navigator.clipboard.writeText($.props.session.id);
+    return $.set({ copied: true });
+  },
+  view: (h, { copied }) => {
+    if (view === "crash") throw new Error("the row crashed");
+    const { title, created } = h.props.session;
+    return h.div
+      .style({ display: "flex", alignItems: "center", gap: "8px", padding: "6px 9px 6px 34px" })
+      .children(
+        h.div
+          .style({ flex: "1", minWidth: "0" })
+          .children(
+            h.div.attr("data-line", "title").children(title),
+            h.small
+              .attr("data-line", "made")
+              .style({ display: "block", fontSize: "11px", opacity: "0.7" })
+              .children("Made " + new Date(created).toISOString().slice(0, 10)),
+          ),
+        h.button
+          .attr("type", "button")
+          .attr("aria-label", "Copy ID of " + title)
+          .style({
+            border: "1px solid var(--border)",
+            borderRadius: "6px",
+            background: "transparent",
+            color: "var(--muted-foreground)",
+            font: "inherit",
+            fontSize: "11px",
+            padding: "2px 7px",
+            cursor: "pointer",
+          })
+          .on("click", "Copy")
+          .children(copied ? "Copied" : "Copy ID"),
+      );
+  },
+});
+
+export default UiPlugin.define(UiPlugin.api("me/${name}", {}), {
+  replaces: SessionRow.toLayer(Stacked),
+});
+`,
+});
+
+// A Pinned group on top with the two sessions made last, which the handler picks from the data alone.
+export const pins = (name: string): Files => ({
+  ...packageOf(name),
+  "src/ui.ts": `import { WorkspacesUi } from "@usepico/workspaces-ui/api";
+import { UiPlugin } from "@usepico/ui/client";
+
+const Api = UiPlugin.api("me/${name}", {});
+
+export default UiPlugin.define(Api, {
+  hooks: [
+    WorkspacesUi.hooks.groups.on("extend", (groups) => {
+      const pinned = groups
+        .flatMap((group) => group.sessions)
+        .filter((session) => !session.draft)
+        .toSorted((a, b) => b.created - a.created)
+        .slice(0, 2);
+      const ids = new Set(pinned.map((session) => session.id));
+      return [
+        { id: "me/${name}/pinned", title: "Pinned", sessions: pinned },
+        ...groups.map((group) => ({
+          ...group,
+          sessions: group.sessions.filter((session) => !ids.has(session.id)),
+        })),
+      ];
+    }),
+  ],
+});
+`,
+});

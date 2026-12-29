@@ -145,3 +145,17 @@ file = 'plugins/context-window-ui/src/ui.ts'
 find = '[warningToken]: { light: "#b86e00", dark: "#f0b04a" },'
 replace = ''
 catcher = { test = 'plugins/context-window-ui/src/plugin.test.ts', title = "gives the warning a color for each appearance, under its own plugin's prefix" }
+
+[[mutant]]
+id = "context-window-ui: the plugin stays on without pico/compaction"
+file = 'plugins/context-window-ui/src/index.ts'
+find = 'requires: [UiApi, ComposerUiApi, CompactionApi],'
+replace = 'requires: [UiApi, ComposerUiApi],'
+catcher = { test = 'plugins/context-window-ui/src/requires.test.ts', title = "is on beside pico/composer-ui and pico/compaction, and off without either, so no meter calls an action nobody runs" }
+
+[[mutant]]
+id = "context-window-ui: the meter has another type"
+file = 'plugins/context-window-ui/src/api.ts'
+find = 'export const meterType = "pico/context-window-ui/meter";'
+replace = 'export const meterType = "pico/context-window-ui/gauge";'
+catcher = { test = 'plugins/context-window-ui/src/plugin.test.ts', title = "lists the meter after the controls other plugins listed" }

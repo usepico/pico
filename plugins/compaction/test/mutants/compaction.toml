@@ -520,3 +520,17 @@ file = 'plugins/compaction/src/context.ts'
 find = 'followed(session, last ?? Seq.make(0))'
 replace = 'followed(session, Seq.make(2 ** 40))'
 catcher = { test = 'plugins/compaction/src/context.test.ts', title = "sends an entry committed while the first item is being made" }
+
+[[mutant]]
+id = "compaction: the context stream is another session's"
+file = 'plugins/compaction/src/index.ts'
+find = 'context: { run: contextOf },'
+replace = 'context: { run: (input) => contextOf({ ...input, session: "01KDVDNA006WS0A7AS7VS1T4T9" as never }) },'
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "sends the stream of each session its own numbers" }
+
+[[mutant]]
+id = "compaction: the context stream cannot send a line"
+file = 'plugins/compaction/src/api.ts'
+find = 'compactsAbove: Schema.NullOr(Schema.Finite),'
+replace = 'compactsAbove: Schema.Null,'
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "sends null before a reply, then the tokens the newest reply's request sent without its output, and nothing when a reply leaves them as they were" }

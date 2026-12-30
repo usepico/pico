@@ -70,13 +70,10 @@ catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "dr
 [[mutant]]
 id = "conversation-ui: a view that crashes leaves no content"
 file = 'plugins/conversation-ui/src/ui/tool/call.ts'
-find = '''                fallback: () =>
-                  h.div
-                    .class(styles.content)'''
-replace = '''                fallback: () =>
-                  h.div
-                    .class(styles.content)
-                    .attr("hidden", "")'''
+find = '''                    .children(
+                      ...blocks(h, { name: data.name, input: data.input, result }, missing),
+                    ),'''
+replace = '''                    .children(),'''
 catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "shows today's content for a type nobody provides, a view that throws at its first draw and one that throws on a later draw, leaving the other rows as they are" }
 
 [[mutant]]

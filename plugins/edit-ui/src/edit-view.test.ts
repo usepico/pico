@@ -228,7 +228,15 @@ describe("the diff of an edit", () => {
         const cases: ReadonlyArray<readonly [string, Props]> = [
           [
             "failed",
-            { ...good, result: { failed: true, text: "no", action: "pico/files-tools/edit" } },
+            {
+              ...good,
+              result: {
+                failed: true,
+                text: "no",
+                action: "pico/files-tools/edit",
+                output: { path: "/a.txt", tag: "ABCD", diff: " 1|a" },
+              },
+            },
           ],
           ["running", { ...good, result: null }],
           [

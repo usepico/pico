@@ -113,8 +113,8 @@ replace = 'requires: [UiApi, FilesToolsApi]'
 catcher = { test = 'plugins/edit-ui/src/requires.test.ts', title = "is off without pico/ui, pico/conversation-ui or pico/files-tools, and says which" }
 
 [[mutant]]
-id = "edit-ui: the window is not told of its view"
+id = "edit-ui: its hook handler is of another plugin's name"
 file = 'plugins/edit-ui/src/api.ts'
-find = 'features: [ToolView(editViewType)]'
-replace = 'features: []'
+find = 'UiPlugin.api("pico/edit-ui"'
+replace = 'UiPlugin.api("pico/edit-ui-x"'
 catcher = { test = 'plugins/ui/desktop/src/edit-ui.large.test.ts', harness = 'vitest-large', title = "shows an edit run by pico's tool as the stored diff, a failed one and a deleted file as they are, also after pico restarts and the page loads again" }

@@ -247,9 +247,15 @@ describe("the views of tools in a conversation", () => {
         yield* settled(() => element.querySelector("[data-view]") !== null);
         expect(element.querySelector("[data-view]")?.textContent).toBe("running");
         expect(blocksOf(element)).toStrictEqual([]);
+        yield* daemon.answering.close;
         yield* daemon.commit([
           entry(s1, "tool-result", { call: "a", failed: false, text: "woke" }, null, 3_000),
         ]);
+        yield* settled(() => element.querySelector("[data-view]") === null);
+        yield* idle;
+        expect(element.querySelector("[data-view]")).toBeNull();
+        expect(blocksOf(element)[1]).toBe("Result: Loading…");
+        yield* daemon.answering.open;
         yield* settled(() => element.querySelector("[data-view]")?.textContent === "done: woke");
         expect(element.querySelector("[data-view]")?.textContent).toBe("done: woke");
         clickText(element, "bash");
@@ -336,6 +342,9 @@ describe("the views of tools in a conversation", () => {
         expect(ours()).toHaveLength(1);
         expect(ours()[0]).toContain("acme/a-ui/bash and acme/b-ui/bash");
         expect(ours()[0]).toContain("acme/b-ui/bash, the later one, shows");
+        yield* load([first, second]);
+        yield* idle;
+        expect(ours()).toHaveLength(1);
         const taker = UiPlugin.define(UiPlugin.api("acme/taker-ui", {}), {
           hooks: [
             ConversationUi.hooks.tools.on("filter", (all) =>
@@ -368,7 +377,7 @@ describe("the views of tools in a conversation", () => {
           hooks: [
             ConversationUi.hooks.tools.on("extend", (all) => [
               ...all,
-              { tool: "bash", type: ActionName.make("acme/good-ui/bash") },
+              { tool: "read", type: ActionName.make("acme/good-ui/bash") },
             ]),
           ],
         });

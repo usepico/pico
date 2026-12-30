@@ -15,7 +15,7 @@ import { sessionsType, workspacesType } from "../api.ts";
 import { conversationOf, currentOf, Members, newSession } from "../new-session.ts";
 import { recentCount, searchedCount, sessionRows } from "../palette.ts";
 import { treeOf } from "../tree.ts";
-import { Archived, withoutArchived } from "./archived.ts";
+import { States, withoutArchived } from "./times/states.ts";
 import { DraftRows, Lists } from "./draft-rows.ts";
 
 const Uses = Schema.Array(
@@ -97,7 +97,10 @@ const sessions = PaletteSource(sessionsType).toLayer({
           Stream.zipLatestAll(
             Lists.changes({}).pipe(Stream.flatMap(valueOf)),
             DraftRows.changes({}).pipe(Stream.flatMap(valueOf)),
-            Archived.changes({}).pipe(Stream.flatMap(valueOf)),
+            States.changes({}).pipe(
+              Stream.flatMap(valueOf),
+              Stream.map(({ archived }) => archived),
+            ),
             Used.changes({}).pipe(Stream.flatMap(valueOf)),
           ),
           awayWithout(Lists.peek({})),

@@ -133,13 +133,11 @@ describe("the session row of pico", () => {
       yield* daemon.set.unread([{ session: s1, mark: "needs you", readThrough: 0 }]);
       const element = yield* show(daemon.layer);
       yield* settled(() =>
-        [...element.querySelectorAll("[data-own]")].some((own) =>
-          own.textContent?.includes("Needs"),
-        ),
+        [...element.querySelectorAll("[data-own]")].some((own) => own.textContent?.includes("?")),
       );
       expect(
         [...element.querySelectorAll("[data-own]")].map((own) => own.textContent),
-      ).toStrictEqual(["Title 0", "Title 1Needs you"]);
+      ).toStrictEqual(["Title 0now", "Title 1?"]);
     }).pipe(Effect.scoped),
   );
 });
@@ -163,13 +161,14 @@ describe("a replaced session row", () => {
       Effect.gen(function* () {
         const { daemon, element } = yield* shown(Stacked);
         const row = `${rowOf(1)}`;
-        const opener = element.querySelector(`${row} > button[title]`);
+        const opener = element.querySelector(`${row} > button`);
         expect(opener?.textContent).toBe("Title 1 Unread");
+        expect(opener?.hasAttribute("aria-description")).toBe(false);
         expect(opener?.querySelector("button")).toBeNull();
         expect(
           [...element.querySelectorAll(`${row} [data-line]`)].map((line) => line.tagName),
         ).toStrictEqual(["SPAN", "SMALL"]);
-        expect(element.querySelectorAll("nav li button[title]")).toHaveLength(2);
+        expect(element.querySelectorAll("nav li div[title]")).toHaveLength(2);
 
         click(element, `${row} [data-extra]`);
         yield* settled(
@@ -181,9 +180,34 @@ describe("a replaced session row", () => {
         yield* settled(() => daemon.opened.length > 0, 20);
         expect(daemon.opened).toStrictEqual([]);
 
-        click(element, `${row} > button[title]`);
+        click(element, `${row} > button`);
         yield* settled(() => daemon.opened.length > 0);
         expect(daemon.opened).toStrictEqual([conversation(s1, "reuse")]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps the state and the elements of a plugin's row when the order of the rows changes",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, element } = yield* shown(Stacked);
+        const idle = (session: typeof s0, lastMessage: number) => ({
+          session,
+          running: false,
+          needsUser: false,
+          lastMessage,
+        });
+        const firstRow = () => element.querySelector("nav li > div")?.id.split("-").at(-1);
+        yield* daemon.set.states([idle(s0, 1), idle(s1, 2)]);
+        yield* settled(() => firstRow() === s1);
+        const copy = element.querySelector(`${rowOf(0)} [data-extra]`);
+        click(element, `${rowOf(0)} [data-extra]`);
+        yield* settled(() => copy?.textContent === "Copied");
+
+        yield* daemon.set.states([idle(s0, 3), idle(s1, 2)]);
+        yield* settled(() => firstRow() === s0);
+        expect(element.querySelector(`${rowOf(0)} [data-extra]`)).toBe(copy);
+        expect(copy?.textContent).toBe("Copied");
       }).pipe(Effect.scoped),
   );
 
@@ -216,7 +240,7 @@ describe("a replaced session row", () => {
     Effect.gen(function* () {
       const { daemon, element } = yield* shown(Stacked);
       expect(
-        send(element, `${rowOf(1)} > button[title]`, "keydown", { key: "Enter", ctrlKey: true }),
+        send(element, `${rowOf(1)} > button`, "keydown", { key: "Enter", ctrlKey: true }),
       ).toBe("taken");
       yield* settled(() => daemon.opened.length > 0);
       expect(daemon.opened).toStrictEqual([conversation(s1, "beside")]);
@@ -316,12 +340,12 @@ describe("a replaced session row", () => {
         return element;
       });
     const own = (element: Parameters<typeof treeOf>[0], section: string) =>
-      element.querySelector(`section[aria-label="${section}"] li > div > button[title]`);
+      element.querySelector(`section[aria-label="${section}"] li > div > button`);
 
     it.effect("gives the focus of the row's button to the button in its new place", () =>
       Effect.gen(function* () {
         const element = yield* moved((el) =>
-          (el.querySelector(`${rowOf(1)} > button[title]`) as unknown as HTMLElement).focus(),
+          (el.querySelector(`${rowOf(1)} > button`) as unknown as HTMLElement).focus(),
         );
         expect(document.activeElement).toBe(own(element, "Unread"));
       }).pipe(Effect.scoped),
@@ -361,7 +385,7 @@ describe("a replaced session row", () => {
             }),
           );
           yield* moved((el) => {
-            (el.querySelector(`${rowOf(1)} > button[title]`) as unknown as HTMLElement).focus();
+            (el.querySelector(`${rowOf(1)} > button`) as unknown as HTMLElement).focus();
             outside.focus();
           });
           expect(document.activeElement).toBe(outside);
@@ -371,7 +395,7 @@ describe("a replaced session row", () => {
     it.effect("gives no focus to a row after the focus was let go of on purpose", () =>
       Effect.gen(function* () {
         const element = yield* moved((el) => {
-          const button = el.querySelector(`${rowOf(1)} > button[title]`) as unknown as HTMLElement;
+          const button = el.querySelector(`${rowOf(1)} > button`) as unknown as HTMLElement;
           button.focus();
           button.blur();
         });
@@ -496,7 +520,7 @@ describe("a draft that a handler moves to a group of its own", () => {
       yield* settled(() => draftsIn(element, "demo").length === 1);
       const button = (section: string) =>
         element.querySelector(
-          `section[aria-label="${section}"] li > div > button[title*="${s3}"]`,
+          `section[aria-label="${section}"] li > div[title*="${s3}"] > button`,
         ) as unknown as HTMLElement;
       button("demo").focus();
       // A mark on a session makes the handler move the draft to its own group.

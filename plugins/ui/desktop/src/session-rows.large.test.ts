@@ -8,7 +8,13 @@ import { launch, pickSidebar, promise, sessionRow, settled } from "../test/layou
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 import { draftsAside, pins, rows } from "../test/row-plugins.ts";
 import { newPage, pressNew } from "../test/new-session.ts";
-import { standInForClipboard, copiedIn, noticeOf, treeOf } from "../test/session-menus.ts";
+import {
+  standInForClipboard,
+  copiedIn,
+  noticeOf,
+  pointerAway,
+  treeOf,
+} from "../test/session-menus.ts";
 import { written } from "../test/user-plugins.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -76,7 +82,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const sessionOf = (n: number) =>
           tree.locator("li").nth(n).locator("> div > button").first();
         const id = (n: number) =>
-          promise(async () => (await sessionOf(n).getAttribute("title"))?.split("\n")[1] ?? "");
+          promise(
+            async () =>
+              (await tree.locator("li").nth(n).locator("> div").first().getAttribute("title"))
+                ?.split("\n")
+                .at(-1) ?? "",
+          );
         const firstId = yield* id(0);
 
         // One control opens the session, named by its title, and the plugin's button is beside it.
@@ -90,6 +101,36 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           .first()
           .getByRole("button", { name: /^Copy ID of/u });
         expect(yield* promise(() => copy.count())).toBe(1);
+
+        // The tooltip of the row is on its one element, over the row's own button and over the plugin's text, and a
+        // title of the plugin's own, on its button, wins there.
+        const tipAt = (selector: string) =>
+          promise(() =>
+            tree
+              .locator("li")
+              .first()
+              .locator(selector)
+              .first()
+              .evaluate((element) => {
+                const box = element.getBoundingClientRect();
+                const hit = document.elementFromPoint(
+                  box.x + box.width / 2,
+                  box.y + box.height / 2,
+                );
+                const titles: Array<string> = [];
+                for (let at = hit; at !== null; at = at.parentElement)
+                  if (at.hasAttribute("title")) titles.push(at.getAttribute("title") ?? "");
+                return titles;
+              }),
+          );
+        expect((yield* tipAt("> div > button")).map((tip) => tip.split("\n").at(-1))).toStrictEqual(
+          [firstId],
+        );
+        expect(yield* tipAt("[data-line=made]")).toHaveLength(1);
+        expect(yield* tipAt("button[aria-label^='Copy ID of']")).toStrictEqual([
+          "Copy the id",
+          expect.stringContaining(firstId),
+        ]);
 
         // A click on the text of the row, on a part that is not a control, opens the session in place.
         yield* promise(() =>
@@ -239,16 +280,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         // Each group by its heading, each row by its title and the id after it.
         const groups = () =>
           promise(() =>
-            tree
-              .locator("section")
-              .evaluateAll((sections) =>
-                sections.map((section) => [
-                  section.getAttribute("aria-label"),
-                  ...[...section.querySelectorAll("li > div > button:first-child")].map((row) =>
-                    (row.getAttribute("title") ?? row.textContent ?? "").replace("\n", " "),
-                  ),
-                ]),
-              ),
+            tree.locator("section").evaluateAll((sections) =>
+              sections.map((section) => [
+                section.getAttribute("aria-label"),
+                ...[...section.querySelectorAll("li > div > button:first-child")].map((row) =>
+                  (row.parentElement?.getAttribute("title") ?? row.textContent ?? "")
+                    .split("\n")
+                    .filter((_, nth, lines) => nth === 0 || nth === lines.length - 1)
+                    .join(" "),
+                ),
+              ]),
+            ),
           );
         const until = (check: (shown: ReadonlyArray<ReadonlyArray<string | null>>) => boolean) =>
           settled(groups(), check);
@@ -265,12 +307,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* until((shown) => shown[0]?.length === 3 && shown[0][1] === named(4));
         expect(yield* groups()).toStrictEqual([
           ["Pinned", named(4), named(3)],
-          ["harbor", named(1), named(2)],
+          ["harbor", named(2), named(1)],
         ]);
 
         // A title it is given shows in the row.
         yield* script("pico/titles/set", { session: at(2), title: "Retitled" });
-        yield* until((shown) => shown[1]?.[2] === named(2, "Retitled"));
+        yield* until((shown) => shown[1]?.[1] === named(2, "Retitled"));
 
         // An archived session leaves every group, and Undo puts it back in its own.
         yield* promise(async () => {
@@ -278,16 +320,21 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
         });
         yield* until((shown) => !JSON.stringify(shown).includes(at(4)));
+        // The pointer is on the list, which keeps a session that the plugin moved to Pinned in its group until it leaves.
+        yield* pointerAway(window, tree);
+        yield* until((shown) => shown[0]?.[1] === named(3));
         expect(yield* groups()).toStrictEqual([
           ["Pinned", named(3), named(2, "Retitled")],
           ["harbor", named(1)],
         ]);
         expect(yield* noticeOf(window)).toContain("Archived");
         yield* promise(() => tree.getByRole("button", { name: "Undo" }).click());
+        // The notice goes from under the pointer, which may then be on the list and keeps Pinned as it was drawn.
+        yield* pointerAway(window, tree);
         yield* until((shown) => shown[0]?.[1] === named(4));
         expect(yield* groups()).toStrictEqual([
           ["Pinned", named(4), named(3)],
-          ["harbor", named(1), named(2, "Retitled")],
+          ["harbor", named(2, "Retitled"), named(1)],
         ]);
 
         // A session that is deleted is gone, and does not come back.
@@ -324,9 +371,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => tree.locator("[data-line=title]").count())).toBe(3);
         yield* script("pico/titles/set", { session: ids[1], title: "Boom" });
         yield* promise(() => tree.locator("[data-own]").waitFor());
-        expect(yield* promise(() => tree.locator("[data-own]").allInnerTexts())).toStrictEqual([
-          "Boom",
-        ]);
+        expect(
+          yield* promise(() => tree.locator("[data-own] > span").first().allInnerTexts()),
+        ).toStrictEqual(["Boom"]);
         expect(yield* promise(() => tree.locator("[data-line=title]").count())).toBe(2);
       }).pipe(Effect.scoped),
     240_000,

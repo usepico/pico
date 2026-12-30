@@ -30,6 +30,7 @@ const record = (id: SessionId, extra: Partial<Listed> = {}): Listed => ({
   id,
   title: `Title ${id.at(-1)}`,
   created: 1,
+  lastMessage: 1,
   mark: null,
   workspace: null,
   draft: false,
@@ -162,6 +163,15 @@ describe("the groups hook", () => {
       all.map((each) => ({
         ...each,
         sessions: each.sessions.map((s) => ({ ...s, title: "other" })),
+      })),
+    "changed the session",
+  );
+  bad(
+    "changes the time of the last message of a session",
+    (all) =>
+      all.map((each) => ({
+        ...each,
+        sessions: each.sessions.map((s) => ({ ...s, lastMessage: 5 })),
       })),
     "changed the session",
   );
@@ -326,7 +336,7 @@ describe("the session tree with a plugin's groups", () => {
           ["demo", "Title 1"],
         ]);
         expect(element.querySelectorAll("section")[0]?.querySelector("h2 svg")).toBeNull();
-        expect(element.querySelectorAll("section")[1]?.querySelector("h2 svg")).not.toBeNull();
+        expect(element.querySelectorAll("section")[1]?.querySelector("h2 svg")).toBeNull();
 
         yield* daemon.set.titles([
           titled(s0),

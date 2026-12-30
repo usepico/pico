@@ -6,6 +6,7 @@ import * as Mount from "effect/ui/Mount";
 import * as Html from "effect/ui/html/Html";
 import * as ContextMenu from "effect/ui/kit/ContextMenu";
 import { SessionId } from "@usepico/transcript/api";
+import type { Group } from "../groups.ts";
 import { Layout } from "@usepico/ui/client";
 import { Conversation } from "@usepico/conversation-ui/api";
 import { Workspace } from "@usepico/workspaces/api";
@@ -13,6 +14,8 @@ import { SessionTree } from "../api.ts";
 import { Current, Discard, Discarded, New, Restore } from "./commands.ts";
 import { confirmArchive } from "./confirm-archive.ts";
 import { EditWorkspace } from "./edit-workspace.ts";
+import { folded, Held, heldOf, withHeld } from "../hold.ts";
+import { Now } from "./times/clock.ts";
 import { Groups, Lists } from "./draft-rows.ts";
 import {
   archiveSession,
@@ -24,10 +27,25 @@ import {
 } from "./menu-actions.ts";
 import { IsRunning } from "./menu-commands.ts";
 import { icon } from "@usepico/ui/client";
-import { groupSection, RowEvents, opener, TreeMessage } from "./rows.ts";
+import { RowEvents } from "./row-events.ts";
+import { groupSection, opener, TreeMessage } from "./rows.ts";
 import { failure, Notice, noticeView, TreeRoot, undoable } from "./notice.ts";
 import { choiceOf, itemsOf, menuOf, Target } from "./row-menu.ts";
 import styles from "./tree.module.css";
+
+// What a session's menu and the archive button in its row both ask: whether it, or a child, runs.
+const askToArchive = (groups: ReadonlyArray<Group>, session: SessionId) => {
+  const title =
+    groups.flatMap((group) => group.sessions).find(({ id }) => id === session)?.title ??
+    "the session";
+  return IsRunning.make({ session }).pipe(
+    Command.match({
+      onSuccess: (running) => TreeMessage.Checked({ session, title, running }),
+      onFailure: (why) =>
+        TreeMessage.Noticed({ notice: failure(`Could not archive ${title}: ${why}`) }),
+    }),
+  );
+};
 
 export const Tree = Html.component({
   name: "SessionTree",
@@ -43,12 +61,22 @@ export const Tree = Html.component({
       Schema.Struct({ workspace: Workspace, mode: Schema.Literals(["name", "folders"]) }),
     ),
     confirming: Schema.NullOr(Schema.Struct({ session: SessionId, title: Schema.String })),
+    held: Schema.NullOr(Held),
   }),
   message: TreeMessage,
   queries: {
     lists: { query: Lists, args: () => ({}) },
     current: { query: Current, args: () => ({}) },
-    groups: { query: Groups, args: () => ({}) },
+    now: { query: Now, args: () => ({}) },
+    groups: {
+      query: Groups,
+      args: () => ({}),
+      onChange: (result) =>
+        Option.match(AsyncResult.value(result), {
+          onNone: () => undefined,
+          onSome: ({ groups }) => TreeMessage.GroupsChanged({ groups: heldOf(groups) }),
+        }),
+    },
     discarded: {
       query: Discarded,
       args: () => ({}),
@@ -66,6 +94,7 @@ export const Tree = Html.component({
     menu: { open: false, target: null },
     editing: null,
     confirming: null,
+    held: null,
   }),
   update: {
     // The kit's long press does not stop the click that some browsers send once the finger lifts, and the menu is
@@ -130,19 +159,21 @@ export const Tree = Html.component({
           Layout.open(Conversation, { session }, { where: "beside" }),
         );
       if (choice === "copy") return $.run(copyId(session));
-      const title =
-        groups.flatMap((group) => group.sessions).find(({ id }) => id === session)?.title ??
-        "the session";
-      return $.evolve({ notice: null }).run(
-        IsRunning.make({ session }).pipe(
-          Command.match({
-            onSuccess: (running) => TreeMessage.Checked({ session, title, running }),
-            onFailure: (why) =>
-              TreeMessage.Noticed({ notice: failure(`Could not archive ${title}: ${why}`) }),
-          }),
-        ),
-      );
+      return $.evolve({ notice: null }).run(askToArchive(groups, session));
     },
+    ClickedArchive: ($, { session }) => {
+      const groups = AsyncResult.getOrElse($.queries.groups, () => ({ groups: [] })).groups;
+      return $.evolve({ notice: null }).run(askToArchive(groups, session));
+    },
+    GroupsChanged: ($, { groups }) => $.evolve({ held: folded($.model.held, groups) }),
+    Hovered: ($, { over }) =>
+      over
+        ? $.model.held === null
+          ? $.evolve({
+              held: heldOf(AsyncResult.getOrElse($.queries.groups, () => ({ groups: [] })).groups),
+            })
+          : $.model
+        : $.evolve({ held: null }),
     Checked: ($, { session, title, running }) =>
       running
         ? $.evolve({ confirming: { session, title } })
@@ -159,7 +190,7 @@ export const Tree = Html.component({
     CheckedFocus: ($, { free }) => (free ? $.run(focusUndo) : $.model),
     ClosedEdit: ($) => $.evolve({ editing: null }),
   },
-  view: (h, { notice, restored, menu, editing, confirming }) => {
+  view: (h, { notice, restored, menu, editing, confirming, held }) => {
     const current = AsyncResult.getOrElse(h.queries.current, () => null);
     const groups = AsyncResult.value(h.queries.groups);
     const draftOf = new Map(
@@ -208,13 +239,21 @@ export const Tree = Html.component({
                 Settled: () => undefined,
               },
               view: (parts) => {
-                const shown = Option.getOrElse(groups, () => ({ groups: [] })).groups;
+                const shown = withHeld(
+                  Option.getOrElse(groups, () => ({ groups: [] })).groups,
+                  held,
+                );
+                const now = AsyncResult.getOrElse(h.queries.now, () => null);
                 return h.div
                   .class(styles.groups)
                   .onMount(
                     RowEvents({}).pipe(
-                      Mount.map((session) =>
-                        TreeMessage.ClickedSession({ session, where: "beside" }),
+                      Mount.map((event) =>
+                        event._tag === "Open"
+                          ? TreeMessage.ClickedSession({ session: event.session, where: "beside" })
+                          : event._tag === "Archive"
+                            ? TreeMessage.ClickedArchive({ session: event.session })
+                            : TreeMessage.Hovered({ over: event.over }),
                       ),
                     ),
                   )
@@ -241,6 +280,7 @@ export const Tree = Html.component({
                         restored,
                         current,
                         draftOf,
+                        now,
                       ),
                     ),
                     menuOf(h, parts, menu.target),

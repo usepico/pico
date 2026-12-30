@@ -130,7 +130,7 @@ describe("a draft in the session tree", () => {
       yield* drafts.begin(s2, demo.id);
       yield* drafts.update(s2, typed(`${"a long name ".repeat(20)}ends\nlater`));
       yield* settled(() => element.querySelectorAll("nav li").length === 2);
-      expect(element.querySelector("nav li > div > button")?.getAttribute("title")).toBe(
+      expect(element.querySelector("nav li > div[title]")?.getAttribute("title")).toBe(
         `${"a long name ".repeat(20)}ends\n${s2}`,
       );
     }).pipe(Effect.scoped),

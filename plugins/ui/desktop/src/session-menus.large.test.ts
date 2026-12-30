@@ -67,8 +67,8 @@ const headings = (window: Parameters<typeof treeOf>[0]) =>
 const rowsOf = (window: Parameters<typeof treeOf>[0]) =>
   promise(() =>
     treeOf(window)
-      .locator("li > div > button")
-      .evaluateAll((rows) => rows.map((row) => row.getAttribute("title")?.split("\n")[1])),
+      .locator("li > div[title]")
+      .evaluateAll((rows) => rows.map((row) => row.getAttribute("title")?.split("\n").at(-1))),
   );
 
 const rightClick = (window: Parameters<typeof treeOf>[0], target: ReturnType<typeof sessionRow>) =>
@@ -127,7 +127,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => dialog.getByRole("button", { name: "Cancel" }).click());
         yield* promise(() => dialog.waitFor({ state: "detached" }));
         expect((yield* statesOf(home.home))[s2]).toMatchObject({ running: true, archived: false });
-        expect(yield* rowsOf(window)).toStrictEqual([s1, s2]);
+        expect(yield* rowsOf(window)).toStrictEqual([s2, s1]);
 
         yield* rightClick(window, sessionRow(window, s2));
         yield* pick(window, "Archive");

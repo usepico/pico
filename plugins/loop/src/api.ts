@@ -54,6 +54,7 @@ const SessionState = Schema.Struct({
       tag: Schema.Literals(["Done", "WaitingForUser", "Interrupted", "Failed"]),
     }),
   ),
+  lastMessage: Schema.NullOr(Schema.Int),
 });
 const Rendered = Schema.Struct({
   model: ModelRef,
@@ -159,7 +160,7 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     states: Action.define({
       description:
-        "Stream the state of every session, children included, in no set order. The first item is the current list; after a run starts or ends, a session asks or is answered, a session is archived or unarchived, or a session is made or deleted, the next item is the whole new list, and a change that leaves every row as it was sends none. A reader that falls behind gets the newest list, not each list in between. Each row is derived from the session's entries as they are now, so nothing is stored: running is true from a run-start until its run-end; end is the newest run-end's seq and tag, null before the first; archived is true from an archive entry that archives, also once a delete has begun; needsUser is true when a tool called pico/loop/wait-for-user, its run ended WaitingForUser, and no input that is not a notice has followed, so it stays true while a notice runs and after it, and it does not depend on a client having looked. The rows read the transcript as it is, so entries a plugin hides from the model, as pico/rewind does, still count.",
+        "Stream the state of every session, children included, in no set order. The first item is the current list; after a run starts or ends, a session asks or is answered, a session is archived or unarchived, or a session is made or deleted, the next item is the whole new list, and a change that leaves every row as it was sends none. A reader that falls behind gets the newest list, not each list in between. Each row is derived from the session's entries as they are now, so nothing is stored: running is true from a run-start until its run-end; end is the newest run-end's seq and tag, null before the first; lastMessage is the time in milliseconds since the epoch of the newest entry that counts as a message, null when none does: an input that is not a notice, or a run-end that is Done, WaitingForUser or Failed. A notice, a run-start, an Interrupted run-end and every other entry do not move it, so a list sorted by it does not reorder when a notice arrives or the user stops a run; archived is true from an archive entry that archives, also once a delete has begun; needsUser is true when a tool called pico/loop/wait-for-user, its run ended WaitingForUser, and no input that is not a notice has followed, so it stays true while a notice runs and after it, and it does not depend on a client having looked. The rows read the transcript as it is, so entries a plugin hides from the model, as pico/rewind does, still count.",
       stream: true,
       output: Schema.Array(SessionState),
     }),

@@ -6,7 +6,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Deferred from "effect/Deferred";
 import { Actions, Hooks } from "@usepico/kernel-api";
 import { transcript } from "@usepico/transcript";
-import { TranscriptApi } from "@usepico/transcript/api";
+import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { ToolCallId, ToolName } from "@usepico/models/api";
 import {
@@ -29,9 +29,13 @@ import {
   until,
 } from "../test/loop.ts";
 
+const S3 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TT");
+const S4 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TV");
+
 const { archive, create, interrupt, notify, send } = LoopApi.actions;
 const waitForUser = LoopApi.actions["wait-for-user"];
 
+type NewEntry = (typeof TranscriptApi.actions.write.input.Type)["entries"][number];
 type Row = (typeof LoopApi.actions.states.output.Type)[number];
 
 const asker = () =>
@@ -82,14 +86,21 @@ const watching = Effect.gen(function* () {
       while (matches(session, wanted) === undefined) yield* Queue.take(lists);
       return yield* Effect.fromNullishOr(matches(session, wanted));
     }).pipe(Effect.orDie);
+  const current = (session: Row["session"]) => latest.find((each) => each.session === session);
   const gone = (session: Row["session"]) =>
     Effect.gen(function* () {
       while (latest.some((each) => each.session === session)) yield* Queue.take(lists);
     });
-  return { row, gone, count: () => count };
+  return { row, gone, current, count: () => count };
 });
 
-const none = { running: false, needsUser: false, archived: false, end: null } as const;
+const none = {
+  running: false,
+  needsUser: false,
+  archived: false,
+  end: null,
+  lastMessage: null,
+} as const;
 
 describe("pico/loop/states", () => {
   it.effect(
@@ -140,9 +151,13 @@ describe("pico/loop/states", () => {
           const { row } = yield* watching;
           yield* started;
           yield* nextRequest(models);
-          yield* row(S1, { running: true });
+          yield* TestClock.adjust("1 second");
+          const running = yield* row(S1, { running: true });
+          yield* TestClock.adjust("1 second");
           yield* Actions.call(interrupt, { session: S1 });
-          expect((yield* row(S1, { running: false })).end?.tag).toBe("Interrupted");
+          const stopped = yield* row(S1, { running: false });
+          expect(stopped.end?.tag).toBe("Interrupted");
+          expect(stopped.lastMessage).toBe(running.lastMessage);
         }),
       );
     }).pipe(Effect.scoped),
@@ -305,6 +320,156 @@ describe("pico/loop/states", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "moves lastMessage for a message of the user and the end of a run that is Done, WaitingForUser or Failed, and for no notice, run-start, stop or other entry",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        yield* asUi(
+          models,
+          Effect.gen(function* () {
+            const { row, current } = yield* watching;
+            const put = (...entries: [NewEntry, ...Array<NewEntry>]) =>
+              Actions.call(TranscriptApi.actions.write, { session: S1, entries }).pipe(
+                Effect.andThen(Effect.repeat(Effect.yieldNow, { times: 200 })),
+              );
+            const hour = TestClock.adjust("1 hour");
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* row(S1, none);
+            yield* hour;
+            yield* put({ kind: "input", key: I1, data: { from: "pico/ui", text: "one" } });
+            const sent = (yield* row(S1, {})).lastMessage;
+            expect(sent).toBeGreaterThan(0);
+            const quiet = [
+              { kind: "input", key: I2, data: { from: "acme/jobs", text: "n", notice: true } },
+              { kind: "run-start", data: {} },
+              { kind: "run-end", data: { _tag: "Interrupted" } },
+            ];
+            for (const entry of quiet) {
+              yield* TestClock.adjust("1 hour");
+              yield* put(entry);
+              expect(current(S1)?.lastMessage).toBe(sent);
+            }
+            let previous = sent ?? 0;
+            for (const [tag, data] of [
+              ["Done", { _tag: "Done" }],
+              ["WaitingForUser", { _tag: "WaitingForUser" }],
+              ["Failed", { _tag: "Failed", error: "bad" }],
+            ] as const) {
+              yield* TestClock.adjust("1 hour");
+              yield* put({ kind: "run-start", data: {} }, { kind: "run-end", data });
+              const now = current(S1);
+              expect(now?.end?.tag).toBe(tag);
+              expect(now?.lastMessage).toBeGreaterThan(previous);
+              previous = now?.lastMessage ?? 0;
+            }
+          }),
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "gives lastMessage from the stored entries after a restart: the newest that counts, however many notices and stopped runs come after it, and null when none counts",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const times = yield* asUi(
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            const put = (session: typeof S1, ...entries: [NewEntry, ...Array<NewEntry>]) =>
+              Actions.call(TranscriptApi.actions.write, { session, entries });
+            const at = Effect.map(
+              Actions.call(TranscriptApi.actions.read, { session: S1, order: "desc", limit: 1 }),
+              ({ entries }) => entries[0]?.at ?? 0,
+            );
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(create, { id: S2, cwd: "/tmp/w", model: fable });
+            yield* TestClock.adjust("1 hour");
+            yield* put(S1, { kind: "input", key: I1, data: { from: "pico/ui", text: "a" } });
+            yield* put(S2, {
+              kind: "input",
+              key: I2,
+              data: { from: "acme/jobs", text: "n", notice: true },
+            });
+            yield* TestClock.adjust("1 hour");
+            yield* put(
+              S1,
+              { kind: "run-start", data: {} },
+              { kind: "run-end", data: { _tag: "Done" } },
+            );
+            const done = yield* at;
+            for (let i = 0; i < 10; i += 1) {
+              yield* TestClock.adjust("1 hour");
+              yield* put(
+                S1,
+                {
+                  kind: "input",
+                  key: InputId.make(`01KDVDNB2B3W6KX8M3RXZ0Q4A${i}`),
+                  data: { from: "acme/jobs", text: "n", notice: true },
+                },
+                { kind: "run-start", data: {} },
+                { kind: "run-end", data: { _tag: "Interrupted" } },
+              );
+            }
+            yield* Actions.call(create, { id: S3, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(create, { id: S4, cwd: "/tmp/w", model: fable });
+            const lastAt = (session: typeof S1) =>
+              Effect.map(
+                Actions.call(TranscriptApi.actions.read, { session, order: "desc", limit: 1 }),
+                ({ entries }) => entries[0]?.at ?? 0,
+              );
+            yield* TestClock.adjust("1 hour");
+            const sent = (n: number) => ({
+              kind: "input" as const,
+              key: InputId.make(`01KDVDNB2B3W6KX8M3RXZ0Q4C${n}`),
+              data: { from: "pico/ui", text: "a" },
+            });
+            yield* put(S3, sent(1));
+            yield* TestClock.adjust("1 hour");
+            yield* put(
+              S3,
+              { kind: "run-start", data: {} },
+              { kind: "run-end", data: { _tag: "Done" } },
+            );
+            const doneThree = yield* lastAt(S3);
+            yield* TestClock.adjust("1 hour");
+            yield* put(
+              S3,
+              { kind: "run-start", data: {} },
+              { kind: "run-end", data: { _tag: "Interrupted" } },
+            );
+            yield* put(S4, sent(2));
+            yield* TestClock.adjust("1 hour");
+            yield* put(
+              S4,
+              { kind: "run-start", data: {} },
+              { kind: "run-end", data: { _tag: "Done" } },
+            );
+            yield* TestClock.adjust("1 hour");
+            yield* put(S4, sent(3));
+            const sentFour = yield* lastAt(S4);
+            return [done, doneThree, sentFour];
+          }),
+          { dir },
+        );
+        const read = yield* asUi(
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            const { row } = yield* watching;
+            const [one, two, three, four] = [
+              yield* row(S1, {}),
+              yield* row(S2, {}),
+              yield* row(S3, {}),
+              yield* row(S4, {}),
+            ];
+            return [one.lastMessage, two.lastMessage, three.lastMessage, four.lastMessage];
+          }),
+          { dir },
+        );
+        expect(read).toStrictEqual([times[0], null, times[1], times[2]]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("reads again a second after a read of the transcript fails", () =>
     Effect.gen(function* () {
       const models = yield* scriptedModels;
@@ -357,7 +522,13 @@ describe("pico/loop/states", () => {
           const lists = count();
           yield* Actions.call(TranscriptApi.actions.write, {
             session: S1,
-            entries: [{ kind: "input", data: { from: "acme/notes", text: "a note" } }],
+            entries: [
+              {
+                kind: "input",
+                key: I2,
+                data: { from: "acme/notes", text: "a note", notice: true },
+              },
+            ],
           });
           yield* Effect.repeat(Effect.yieldNow, { times: 200 });
           expect(count()).toBe(lists);

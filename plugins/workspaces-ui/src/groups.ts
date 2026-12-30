@@ -9,6 +9,7 @@ export const Session = Schema.Struct({
   id: SessionId,
   title: Schema.String,
   created: Schema.Finite,
+  lastMessage: Schema.Finite,
   mark: Schema.NullOr(Mark),
   workspace: Schema.NullOr(Schema.Struct({ id: WorkspaceId, name: Schema.String })),
 });
@@ -36,8 +37,6 @@ const createdOf = (id: SessionId) => {
 
 const isWorkspace = Schema.is(WorkspaceId);
 
-export const isOwn = (id: string) => isWorkspace(id) || id.startsWith(ownPrefix);
-
 type Workspaces = ReadonlyArray<{
   readonly workspace: { readonly id: string; readonly name: string };
 }>;
@@ -46,6 +45,7 @@ export const valueOf = (
   groups: ReadonlyArray<SessionGroup>,
   workspaces: Workspaces,
   marks: ReadonlyMap<SessionId, Mark>,
+  messages: ReadonlyMap<SessionId, number>,
 ): ReadonlyArray<Group> =>
   groups.map(({ key, name, drafts, sessions }) => {
     const own = isWorkspace(key) ? { id: key, name } : null;
@@ -63,18 +63,22 @@ export const valueOf = (
           id: draft.id,
           title: draft.name,
           created: createdOf(draft.id),
+          lastMessage: createdOf(draft.id),
           mark: null,
           workspace: named(draft.workspace),
           draft: true,
         })),
-        ...sessions.map(({ id, title }): Listed => ({
-          id,
-          title,
-          created: createdOf(id),
-          mark: marks.get(id) ?? null,
-          workspace: own,
-          draft: false,
-        })),
+        ...sessions
+          .map(({ id, title }): Listed => ({
+            id,
+            title,
+            created: createdOf(id),
+            lastMessage: messages.get(id) ?? createdOf(id),
+            mark: marks.get(id) ?? null,
+            workspace: own,
+            draft: false,
+          }))
+          .toSorted((a, b) => b.lastMessage - a.lastMessage),
       ],
     };
   });
@@ -83,6 +87,7 @@ const same = (a: Listed, b: Listed) =>
   a.id === b.id &&
   a.title === b.title &&
   a.created === b.created &&
+  a.lastMessage === b.lastMessage &&
   a.mark === b.mark &&
   a.draft === b.draft &&
   a.workspace?.id === b.workspace?.id &&

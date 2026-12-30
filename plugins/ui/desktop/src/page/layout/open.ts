@@ -142,6 +142,7 @@ export const openRequest =
   <E, R>(
     spaces: () => ReadonlyArray<Space>,
     current: () => Space | undefined,
+    switchTo: (space: Space) => void,
     open: (space: Space, request: OpenRequest) => Effect.Effect<void, E, R>,
   ) =>
   (request: OpenRequest) => {
@@ -152,5 +153,7 @@ export const openRequest =
     }));
     const here = states.find(({ space }) => space === current());
     const chosen = spaceFor(states, here, { ...request, identity: identityOf(request) });
-    return chosen === undefined ? Effect.void : open(chosen.space, request);
+    if (chosen === undefined) return Effect.void;
+    if (request.where === "reveal" || chosen.space !== here?.space) switchTo(chosen.space);
+    return open(chosen.space, request);
   };

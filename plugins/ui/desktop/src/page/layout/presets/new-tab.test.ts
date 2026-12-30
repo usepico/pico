@@ -1,17 +1,27 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import { NewTab, type NewTabRequest, type PanelId } from "@usepico/ui/client";
+import { NewTab, type NewTabRequest, PanelId } from "@usepico/ui/client";
 import type { OpenRequest, Plugin } from "@usepico/ui-page/front-end";
-import { deviceStore, entriesIn, settled, showWith, shownIn } from "../../../../test/spaces.ts";
+import {
+  deviceStore,
+  entriesIn,
+  pick,
+  settled,
+  showWith,
+  shownIn,
+} from "../../../../test/spaces.ts";
 
 const asked: Array<NewTabRequest> = [];
 
-// The first plugin of the list with a picker named acme/todo/box, which the hook names as given.
+// The first plugin of the list, whose hook names the id as given, and which offers the opener New item once
+// opening is set. gate holds the opener back until it is done.
 const picking =
-  (named: string | null, offered = true, opening = false) =>
+  (named: string | null, opening = false, gate?: Deferred.Deferred<void>) =>
   (plugins: ReadonlyArray<Plugin>) =>
     Stream.make(
       plugins.map((plugin, at) =>
@@ -23,19 +33,14 @@ const picking =
                 ? Stream.make([
                     {
                       label: "New item",
-                      open: () => Effect.succeed({ feature: "acme/todo/item", props: { id: "7" } }),
+                      open: () =>
+                        Effect.as(gate === undefined ? Effect.void : Deferred.await(gate), {
+                          feature: "acme/todo/item",
+                          props: { id: "7" },
+                        }),
                     },
                   ])
                 : Stream.empty,
-              pickers: offered
-                ? [
-                    {
-                      plugin: "acme/todo",
-                      id: "acme/todo/box",
-                      open: (request: NewTabRequest) => Effect.sync(() => void asked.push(request)),
-                    },
-                  ]
-                : [],
             }
           : plugin,
       ),
@@ -61,6 +66,16 @@ const plusOf = (container: HTMLElement, at: number) => {
 // The plugins have arrived once the fibers that read their list have had their turn.
 const idle = Effect.yieldNow.pipe(Effect.repeat({ times: 200 }));
 
+// A component that listens for the id until the returned fiber is interrupted.
+const listening = (listen: (id: string) => Stream.Stream<NewTabRequest>, id: string) =>
+  Effect.gen(function* () {
+    const fiber = yield* Stream.runForEach(listen(id), (request) =>
+      Effect.sync(() => void asked.push(request)),
+    ).pipe(Effect.forkScoped);
+    yield* idle;
+    return fiber;
+  });
+
 const twoPanels = (requests: Queue.Enqueue<OpenRequest>, container: HTMLElement) =>
   Effect.gen(function* () {
     yield* Queue.offer(requests, item("1", "tab"));
@@ -69,42 +84,89 @@ const twoPanels = (requests: Queue.Enqueue<OpenRequest>, container: HTMLElement)
     yield* idle;
   });
 
+const panelAsked = (container: HTMLElement, at: number) =>
+  Effect.gen(function* () {
+    const before = asked.length;
+    plusOf(container, at).click();
+    yield* settled(() => asked.length > before);
+    const panel = asked[before]?.panel;
+    if (panel === undefined) return yield* Effect.die("no request");
+    return panel;
+  });
+
+const menuRows = ["acme/todo/list", "acme/greet/hello"];
+
 describe("a click on the + of a Panel", () => {
   it.effect(
-    "shows the menu while no hook names a picker, or one that no loaded plugin offers",
+    "shows the menu while the hook names nothing, or an id that no component listens for",
     () =>
       Effect.gen(function* () {
-        for (const lists of [
-          picking(null),
-          picking("acme/todo/box", false),
-          picking("acme/none/box"),
-        ]) {
+        for (const [named, listens] of [
+          [null, "acme/todo/box"],
+          ["acme/todo/box", "acme/other/box"],
+          ["acme/todo/box", null],
+        ] as const) {
           asked.length = 0;
-          const { container, close } = yield* showWith(lists);
+          const { container, close, listen } = yield* showWith(picking(named));
+          if (listens !== null) yield* listening(listen, listens);
           yield* idle;
           plusOf(container, 0).click();
           yield* settled(() => entriesIn(container).length > 0);
-          expect(entriesIn(container)).toStrictEqual(["acme/todo/list", "acme/greet/hello"]);
+          expect(entriesIn(container)).toStrictEqual(menuRows);
           expect(asked).toStrictEqual([]);
           yield* close;
         }
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
-  it.effect("asks the picker once for the Panel clicked, with no menu and no tab", () =>
+  it.effect("gives the request once to the listener, with no menu and no tab", () =>
     Effect.gen(function* () {
       asked.length = 0;
-      const { container, requests } = yield* showWith(picking("acme/todo/box"));
+      const { container, requests, listen } = yield* showWith(picking("acme/todo/box"));
       yield* twoPanels(requests, container);
-      plusOf(container, 1).click();
-      yield* settled(() => asked.length > 0);
+      yield* listening(listen, "acme/todo/box");
+      const right = yield* panelAsked(container, 1);
       expect(asked).toHaveLength(1);
       expect(asked[0]?.at).toStrictEqual({ left: 0, top: 0, width: 0, height: 0 });
       expect(entriesIn(container)).toStrictEqual([]);
       expect(shownIn(container).panels).toStrictEqual([["acme/todo/item"], ["acme/todo/item"]]);
+      expect(yield* panelAsked(container, 0)).not.toBe(right);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("shows the menu again once the listener has ended", () =>
+    Effect.gen(function* () {
+      asked.length = 0;
+      const { container, listen } = yield* showWith(picking("acme/todo/box"));
+      const fiber = yield* listening(listen, "acme/todo/box");
+      yield* panelAsked(container, 0);
+      yield* Fiber.interrupt(fiber);
       plusOf(container, 0).click();
-      yield* settled(() => asked.length > 1);
-      expect(asked[0]?.panel).not.toBe(asked[1]?.panel);
+      yield* settled(() => entriesIn(container).length > 0);
+      expect(entriesIn(container)).toStrictEqual(menuRows);
+      expect(asked).toHaveLength(1);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("gives every request, in order, to a listener that is busy with the first", () =>
+    Effect.gen(function* () {
+      const { container, requests, listen } = yield* showWith(picking("acme/todo/box"));
+      yield* twoPanels(requests, container);
+      const seen: Array<string> = [];
+      const gate = yield* Deferred.make<void>();
+      yield* Stream.runForEach(listen("acme/todo/box"), (request) =>
+        Effect.andThen(
+          Deferred.await(gate),
+          Effect.sync(() => void seen.push(request.panel)),
+        ),
+      ).pipe(Effect.forkScoped);
+      yield* idle;
+      plusOf(container, 1).click();
+      plusOf(container, 0).click();
+      yield* Deferred.succeed(gate, undefined);
+      yield* settled(() => seen.length === 2);
+      expect(seen).toHaveLength(2);
+      expect(new Set(seen).size).toBe(2);
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });
@@ -113,12 +175,10 @@ describe("a request to open that names a Panel", () => {
   it.effect("puts the tab in that Panel, though another Panel was in use", () =>
     Effect.gen(function* () {
       asked.length = 0;
-      const { container, requests } = yield* showWith(picking("acme/todo/box"));
+      const { container, requests, listen } = yield* showWith(picking("acme/todo/box"));
       yield* twoPanels(requests, container);
-      plusOf(container, 0).click();
-      yield* settled(() => asked.length > 0);
-      const left = asked[0]?.panel;
-      if (left === undefined) return yield* Effect.die("no request");
+      yield* listening(listen, "acme/todo/box");
+      const left = yield* panelAsked(container, 0);
       yield* Queue.offer(requests, item("3", "reveal", left));
       yield* settled(() => shownIn(container).panels[0]?.length === 2);
       expect(shownIn(container).panels.map((panel) => panel.length)).toStrictEqual([2, 1]);
@@ -128,12 +188,10 @@ describe("a request to open that names a Panel", () => {
   it.effect("opens in the Panel of the Space the id names, and shows that Space", () =>
     Effect.gen(function* () {
       asked.length = 0;
-      const { container, requests } = yield* showWith(picking("acme/todo/box"));
+      const { container, requests, listen } = yield* showWith(picking("acme/todo/box"));
       yield* twoPanels(requests, container);
-      plusOf(container, 1).click();
-      yield* settled(() => asked.length > 0);
-      const right = asked[0]?.panel;
-      if (right === undefined) return yield* Effect.die("no request");
+      yield* listening(listen, "acme/todo/box");
+      const right = yield* panelAsked(container, 1);
       yield* Queue.offer(requests, item("9", "space"));
       yield* settled(() => shownIn(container).spaces.join() === "Space 1,Space 2 *");
       yield* Queue.offer(requests, item("3", "tab", right));
@@ -146,19 +204,14 @@ describe("a request to open that names a Panel", () => {
   it.effect("puts the tab in the Panel in use when its Panel is gone", () =>
     Effect.gen(function* () {
       asked.length = 0;
-      const { container, requests } = yield* showWith(picking("acme/todo/box"));
+      const { container, requests, listen } = yield* showWith(picking("acme/todo/box"));
       yield* twoPanels(requests, container);
-      plusOf(container, 1).click();
-      yield* settled(() => asked.length > 0);
-      const right = asked[0]?.panel ?? "";
-      const gone = right.replace(/\d+$/u, "99") as PanelId;
+      yield* listening(listen, "acme/todo/box");
+      const right = yield* panelAsked(container, 1);
+      const gone = PanelId.make(`${right}-gone`);
       yield* Queue.offer(requests, item("3", "tab", gone));
       yield* settled(() => shownIn(container).panels.flat().length === 3);
-      expect(
-        shownIn(container)
-          .panels.map((panel) => panel.length)
-          .reduce((a, b) => a + b),
-      ).toBe(3);
+      expect(shownIn(container).panels.flat()).toHaveLength(3);
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });
@@ -167,19 +220,79 @@ describe("an opener of the + menu run for a Panel", () => {
   it.effect("opens its tab in that Panel, as choosing it in that Panel's menu does", () =>
     Effect.gen(function* () {
       asked.length = 0;
-      const { container, requests, openers } = yield* showWith(
-        picking("acme/todo/box", true, true),
+      const { container, requests, openers, listen } = yield* showWith(
+        picking("acme/todo/box", true),
       );
       yield* twoPanels(requests, container);
-      plusOf(container, 0).click();
-      yield* settled(() => asked.length > 0);
-      const left = asked[0]?.panel;
+      yield* listening(listen, "acme/todo/box");
+      const left = yield* panelAsked(container, 0);
       const [opener] = yield* openers;
-      if (left === undefined || opener === undefined) return yield* Effect.die("nothing offered");
+      if (opener === undefined) return yield* Effect.die("nothing offered");
       expect([opener.plugin, opener.label]).toStrictEqual(["acme/todo", "New item"]);
       yield* opener.run(left);
+      expect(shownIn(container).panels.map((panel) => panel.length)).toStrictEqual([2, 1]);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("finishes opening its tab when its caller is interrupted while it works", () =>
+    Effect.gen(function* () {
+      asked.length = 0;
+      const gate = yield* Deferred.make<void>();
+      const { container, requests, openers, listen } = yield* showWith(
+        picking("acme/todo/box", true, gate),
+      );
+      yield* twoPanels(requests, container);
+      yield* listening(listen, "acme/todo/box");
+      const left = yield* panelAsked(container, 0);
+      const [opener] = yield* openers;
+      if (opener === undefined) return yield* Effect.die("nothing offered");
+      const caller = yield* Effect.forkScoped(opener.run(left));
+      yield* idle;
+      yield* Fiber.interrupt(caller);
+      yield* Deferred.succeed(gate, undefined);
       yield* settled(() => shownIn(container).panels[0]?.length === 2);
       expect(shownIn(container).panels.map((panel) => panel.length)).toStrictEqual([2, 1]);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "shows the Space of its Panel when it starts, and a choice in the menu never moves the window",
+    () =>
+      Effect.gen(function* () {
+        asked.length = 0;
+        const gate = yield* Deferred.make<void>();
+        const { container, requests, openers, listen } = yield* showWith(
+          picking("acme/todo/box", true, gate),
+        );
+        yield* twoPanels(requests, container);
+        yield* listening(listen, "acme/todo/box");
+        const right = yield* panelAsked(container, 1);
+        yield* Queue.offer(requests, item("9", "space"));
+        yield* settled(() => shownIn(container).spaces.join() === "Space 1,Space 2 *");
+        const [opener] = yield* openers;
+        if (opener === undefined) return yield* Effect.die("nothing offered");
+        yield* Effect.forkScoped(opener.run(right));
+        yield* settled(() => shownIn(container).spaces[0] === "Space 1 *");
+        yield* Deferred.succeed(gate, undefined);
+        yield* settled(() => shownIn(container).panels[1]?.length === 2);
+        expect(shownIn(container).spaces).toStrictEqual(["Space 1 *", "Space 2"]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("leaves the window in the Space it is in when a choice in the menu finishes late", () =>
+    Effect.gen(function* () {
+      const gate = yield* Deferred.make<void>();
+      const { container, requests } = yield* showWith(picking(null, true, gate));
+      yield* twoPanels(requests, container);
+      yield* idle;
+      plusOf(container, 0).click();
+      yield* settled(() => entriesIn(container).length > 0);
+      pick(container, "New item");
+      yield* Queue.offer(requests, item("9", "space"));
+      yield* settled(() => shownIn(container).spaces.join() === "Space 1,Space 2 *");
+      yield* Deferred.succeed(gate, undefined);
+      yield* idle;
+      expect(shownIn(container).spaces).toStrictEqual(["Space 1", "Space 2 *"]);
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });

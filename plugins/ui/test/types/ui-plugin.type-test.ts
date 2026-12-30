@@ -295,16 +295,6 @@ export const tabsOfLoaded: UiPlugin.Contributions["tabs"] = [
   { feature: "acme/todo/list", props: {} },
 ];
 
-export const picks = UiPlugin.define(UiPlugin.api("acme/todo", {}), {
-  pickers: [{ id: "acme/todo/box", open: () => Effect.void }],
-});
-export const picksForAnother = UiPlugin.define(UiPlugin.api("acme/todo", {}), {
-  pickers: [
-    // @ts-expect-error a picker named under another plugin
-    { id: "acme/other/box", open: () => Effect.void },
-  ],
-});
-
 export const intoAPanel: UiPlugin.Opened = {
   feature: "acme/todo/item",
   props: {},

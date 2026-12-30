@@ -1,7 +1,7 @@
 import type { AddPanelPositionOptions, DockviewGroupPanel, IDockviewPanel } from "dockview";
 import * as Effect from "effect/Effect";
-import type * as Fiber from "effect/Fiber";
-import type { PanelId, UiPlugin } from "@usepico/ui/client";
+import * as Fiber from "effect/Fiber";
+import type { NewTabRequest, PanelId, UiPlugin } from "@usepico/ui/client";
 import {
   firstOpenIn,
   type OpenRequest,
@@ -56,6 +56,7 @@ export const makePresets = (host: {
   };
   readonly open: (space: Space, request: OpenRequest) => Effect.Effect<void>;
   readonly focusTab: (id: string) => void;
+  readonly send: (id: string, request: NewTabRequest) => boolean;
 }) => {
   let presets: ReadonlyArray<ReadyPreset> = [];
   let openers: ReadonlyArray<UiPlugin.Opener> = [];
@@ -70,13 +71,17 @@ export const makePresets = (host: {
       (tab) => host.open(space, { ...tab, where: "tab", caller: null, into: panel }),
     );
 
-  const start = (space: Space, group: string, make: UiPlugin.Opener["open"]) => {
+  const startFor = (space: Space, panel: PanelId, make: UiPlugin.Opener["open"]) => {
     endFirstOpen();
-    return host.run(opened(space, panelId(space.id, group), make));
+    return host.run(opened(space, panel, make));
   };
 
-  // The openers as a plugin runs them for any Panel of the window, a Panel that is gone meaning the Panel
-  // in use.
+  const start = (space: Space, group: string, make: UiPlugin.Opener["open"]) =>
+    startFor(space, panelId(space.id, group), make);
+
+  // The openers as a plugin runs them for any Panel of the window, in the window's own fiber as a choice in
+  // the menu is, so that it finishes when its caller is interrupted. A Panel that is gone means the Panel in
+  // use, and one of a Space that is not shown shows that Space first.
   const readyOpeners = (
     offered: ReadonlyArray<OfferedOpener>,
   ): ReadonlyArray<UiPlugin.ReadyOpener> =>
@@ -87,8 +92,8 @@ export const makePresets = (host: {
         Effect.suspend(() => {
           const space = host.spaces().find((each) => holdsPanel(each, panel)) ?? host.current();
           if (space === undefined) return Effect.void;
-          endFirstOpen();
-          return opened(space, panel, open);
+          if (space !== host.current()) host.switchTo(space);
+          return Effect.asVoid(Fiber.await(startFor(space, panel, open)));
         }),
     }));
 
@@ -98,7 +103,7 @@ export const makePresets = (host: {
     ...presets.filter(({ id }) => id !== named),
   ];
 
-  const newTab = makeNewTab(host);
+  const newTab = makeNewTab(host.send);
 
   const empty = makeEmptyPanels({
     docks: host.docks,
@@ -273,12 +278,12 @@ export const makePresets = (host: {
     touched: endFirstOpen,
     drop,
     start,
-    // The click on the + of a Panel: the picker the hook names, else the menu.
+    // The click on the + of a Panel: the components that listen for what the hook names, else the menu.
     ask: (space: Space, group: DockviewGroupPanel, anchor: HTMLElement) =>
       newTab.ask(space, group, () =>
         host.menu.show(anchor, (make) => start(space, group.id, make)),
       ),
-    offerPicker: newTab.offer,
+    offerNewTab: newTab.offer,
     readyOpeners,
     chevron: (anchor: HTMLElement) => host.menu.showRows(anchor, rows),
     offer: (plugins: ReadonlyArray<Plugin>) => {

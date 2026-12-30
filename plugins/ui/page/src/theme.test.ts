@@ -32,7 +32,6 @@ const loaded = (
   hooks: theme === undefined ? [] : [Theme.on("filter", theme)],
   stylesheet,
   commands: [],
-  pickers: [],
   presets: [],
   bar: [],
   hold: Effect.succeed(true),

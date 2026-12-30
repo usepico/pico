@@ -31,9 +31,8 @@ import type { OwnMark, OwnTitle } from "../titles.ts";
 import { Connection } from "./connection.ts";
 import { leaseOn } from "./lease.ts";
 import { stylesheetOf, uiPluginOf } from "./contributions/module.ts";
-import type { ReadyPicker } from "./contributions/pickers.ts";
-import type { ReadyPreset } from "./contributions/presets.ts";
-import { readyOf } from "./contributions/ready.ts";
+import { readyCommands } from "./contributions/commands.ts";
+import { readyPresets, type ReadyPreset } from "./contributions/presets.ts";
 import { loadedFromShell } from "./contributions/loaded.ts";
 import { OpenRequests } from "./contributions/open-requests.ts";
 import { isCode, keyOf, type Listed, type PluginCode, PluginSource } from "./plugin-source.ts";
@@ -57,7 +56,6 @@ export type Plugin =
       readonly marks: ReadonlyArray<OwnMark>;
       readonly hooks: ReadonlyArray<UiHook.Handler>;
       readonly commands: ReadonlyArray<UiPlugin.Ready>;
-      readonly pickers: ReadonlyArray<ReadyPicker>;
       readonly presets: ReadonlyArray<ReadyPreset>;
       readonly bar: ReadonlyArray<OfferedFeature>;
       readonly stylesheet: string;
@@ -206,7 +204,8 @@ export class Plugins extends Context.Service<
               titles,
               marks,
               hooks: ui.hooks,
-              ...readyOf(plugin, ui, lease.hold, own, yield* OpenRequests),
+              commands: readyCommands(plugin, ui, lease.hold, own, yield* OpenRequests),
+              presets: readyPresets(plugin, ui, lease.hold, own),
               bar: ui.bar,
               stylesheet: stylesheetOf(exports),
               hold: lease.hold,

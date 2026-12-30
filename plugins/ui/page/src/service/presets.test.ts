@@ -165,7 +165,6 @@ const handled = (id: string | null): Plugin => ({
   marks: [],
   hooks: [FirstOpen.on("final", () => id)],
   commands: [],
-  pickers: [],
   presets: [],
   bar: [],
   stylesheet: "",

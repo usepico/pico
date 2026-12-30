@@ -12,7 +12,6 @@ import { panelsOf, type Space, tabOf } from "./space.ts";
 // tab's panel, and a panel that is moved keeps its id and with it its content.
 export const makeOpening = ({
   spaces,
-  current,
   spaceOfTab,
   held,
   roots,
@@ -25,7 +24,6 @@ export const makeOpening = ({
   quietly,
 }: {
   readonly spaces: () => ReadonlyArray<Space>;
-  readonly current: () => Space | undefined;
   readonly spaceOfTab: (id: string) => Space | undefined;
   readonly held: (id: string) => boolean;
   readonly roots: TabRoots;
@@ -77,7 +75,6 @@ export const makeOpening = ({
       const tab: Tab = { feature: request.feature, props: request.props };
       const panels = panelsOf(space);
       if (panels === undefined) return;
-      if (request.where === "reveal" || space !== current()) switchTo(space);
       const decision = decide(panels, {
         feature: tab.feature,
         identity: identityOf(tab),

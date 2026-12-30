@@ -43,7 +43,6 @@ export const todoOver = (requests: Queue.Enqueue<OpenRequest>) =>
       marks: [],
       hooks: [],
       commands: [],
-      pickers: [],
       presets: [],
       bar: [],
       stylesheet: "",

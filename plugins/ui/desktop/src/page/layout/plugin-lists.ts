@@ -43,7 +43,7 @@ export const followPluginLists = ({
         }),
         Effect.andThen(
           Effect.andThen(roots.showPlugins(plugins), barSlot.show(plugins)),
-          Effect.andThen(presets.offerPicker(plugins), presets.resolve(plugins)),
+          Effect.andThen(presets.offerNewTab(plugins), presets.resolve(plugins)),
         ),
       ),
     );

@@ -6,7 +6,7 @@ import type * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import type { ShownTabs } from "@usepico/ui/client";
 import { element } from "@usepico/ui-page/element";
-import { type OpenRequest, Plugins, tellTabs } from "@usepico/ui-page/front-end";
+import { NewTabListeners, type OpenRequest, Plugins, tellTabs } from "@usepico/ui-page/front-end";
 import { makeMenu } from "@usepico/ui-page/menu";
 import { makeTabRoots } from "@usepico/ui-page/roots";
 import type { Tab } from "@usepico/ui-page/tab";
@@ -126,7 +126,6 @@ export const showLayout = (
 
     const { moveTab, open, dropClosedTabs, focusTab } = makeOpening({
       spaces: () => spaces,
-      current: currentSpace,
       spaceOfTab,
       held: barSlot.has,
       roots,
@@ -205,6 +204,7 @@ export const showLayout = (
       reopening,
       open,
       focusTab: (id) => focusTab(id, false),
+      send: (yield* NewTabListeners).send,
     });
 
     const stripActions = (): StripActions => ({
@@ -297,7 +297,9 @@ export const showLayout = (
 
     yield* Effect.forkScoped(
       Effect.forever(
-        Queue.take(requests).pipe(Effect.flatMap(openRequest(() => spaces, currentSpace, open))),
+        Queue.take(requests).pipe(
+          Effect.flatMap(openRequest(() => spaces, currentSpace, switchTo, open)),
+        ),
       ),
     );
     yield* Effect.forkScoped(

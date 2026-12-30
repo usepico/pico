@@ -133,14 +133,12 @@ export const uiModule = (
   openers: NonNullable<UiPlugin.Implementation<UiPlugin.Api>["openers"]> = Stream.empty,
   commands: ReadonlyArray<UiPlugin.Command<`${string}/${string}`>> = [],
   presets: ReadonlyArray<UiPlugin.Preset & { readonly id: `${string}/${string}` }> = [],
-  pickers: ReadonlyArray<UiPlugin.Picker<`${string}/${string}`>> = [],
 ) => ({
   default: UiPlugin.define(UiPlugin.api(plugin, {}), {
     features: features as Layer.Layer<never, never, UiPlugin.Services>,
     tabs,
     openers,
     commands,
-    pickers,
     presets,
   }),
 });

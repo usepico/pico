@@ -134,7 +134,6 @@ const phoneWith = (open: ReadonlyArray<Workspace>) =>
           hooks: ui.hooks,
           stylesheet: "",
           commands: [],
-          pickers: [],
           presets: [],
           bar: [],
           hold: Effect.succeed(true),

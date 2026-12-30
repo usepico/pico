@@ -88,7 +88,6 @@ export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scop
     const todo = {
       ...(yield* todoOver(requests)),
       commands: [],
-      pickers: [],
       presets: [],
       bar: [],
       hold: Effect.suspend(() => state.todoHeld),

@@ -23,7 +23,7 @@ export interface Contributions {
 }
 
 // An opener of the + menu, run for a Panel as choosing it in that Panel's menu does: it makes the tab and
-// opens it there. It ends once the tab is open, and stops when its caller is interrupted.
+// opens it there. It ends once the tab is open, and carries on to open it when its caller is interrupted.
 export interface ReadyOpener {
   readonly plugin: string;
   readonly label: string;

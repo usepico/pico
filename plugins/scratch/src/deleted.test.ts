@@ -8,7 +8,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
 import { ScratchApi } from "./api.ts";
 import { SessionsApi } from "@usepico/sessions/api";
-import { SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import {
   archive,
   asUi,
@@ -16,7 +16,6 @@ import {
   create,
   exists,
   macrotasks,
-  manyFiles,
   modeOf,
   namesIn,
   opened,
@@ -39,6 +38,7 @@ import {
 const disk = vi.hoisted(() => ({
   gate: undefined as Promise<void> | undefined,
   started: 0,
+  parent: "",
   listed: 0,
   running: 0,
   mostAtOnce: 0,
@@ -54,7 +54,11 @@ vi.mock("@effect/platform-bun/BunFileSystem", async (importOriginal) => {
       Effect.map(Effect.provide(FileSystem.FileSystem, original.layer), (fs) => ({
         ...fs,
         readDirectory: (path, options) =>
-          Effect.tap(fs.readDirectory(path, options), () => Effect.sync(() => disk.listed++)),
+          Effect.tap(fs.readDirectory(path, options), () =>
+            Effect.sync(() => {
+              if (path === disk.parent) disk.listed++;
+            }),
+          ),
         remove: (path, options) => {
           const { gate } = disk;
           if (gate === undefined || !path.includes(".removing-")) return fs.remove(path, options);
@@ -73,10 +77,18 @@ vi.mock("@effect/platform-bun/BunFileSystem", async (importOriginal) => {
   };
 });
 
-const untilMovedAway = (dir: string, session: SessionId) =>
-  Effect.repeat(namesIn(`${dir}/scratch`), {
-    until: (names) => names.some((name) => name.startsWith(`${session}.`)),
+const holdDisk = (dir: string) => {
+  let release = () => {};
+  Object.assign(disk, {
+    parent: `${dir}/scratch`,
+    started: 0,
+    listed: 0,
+    running: 0,
+    mostAtOnce: 0,
   });
+  disk.gate = new Promise<void>((resolve) => (release = resolve));
+  return release;
+};
 
 describe("deleting a session", () => {
   it.effect(
@@ -211,9 +223,7 @@ describe("deleting a session", () => {
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
-        let release = () => {};
-        Object.assign(disk, { started: 0, running: 0, mostAtOnce: 0 });
-        disk.gate = new Promise<void>((resolve) => (release = resolve));
+        const release = holdDisk(dir);
         const seen = yield* asUi(
           dir,
           yield* scriptedModels,
@@ -286,26 +296,41 @@ describe("deleting a session", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const lines: Array<string> = [];
+        const release = holdDisk(dir);
         const seen = yield* asUi(
           dir,
           yield* scriptedModels,
           Effect.gen(function* () {
+            yield* swept;
             yield* opened(S1);
-            yield* manyFiles(scratchOf(dir, S1), 3000);
+            yield* put(`${scratchOf(dir, S1)}/file`);
             yield* archive(S1);
             yield* TestClock.adjust("3 days");
+            yield* swept;
             const pruning = yield* Effect.forkScoped(
               Actions.call(ScratchApi.actions.prune, { archivedForDays: 3 }),
             );
-            yield* untilMovedAway(dir, S1);
-            const { _tag } = yield* remove(S1);
+            yield* Effect.repeat(macrotasks, { until: () => disk.started > 0 });
+            const listed = disk.listed;
+            const deleting = yield* Effect.forkScoped(remove(S1));
+            yield* Effect.repeat(macrotasks, { until: () => disk.listed > listed });
+            yield* macrotasks;
+            const waiting = deleting.pollUnsafe();
+            const atOnce = disk.mostAtOnce;
+            release();
+            const { _tag } = yield* Fiber.join(deleting);
             const left = yield* namesIn(`${dir}/scratch`);
             const pruned = yield* Fiber.join(pruning);
-            return { _tag, left, pruned };
+            return { waiting, atOnce, _tag, left, pruned };
           }),
-        ).pipe(Effect.provide(warningsInto(lines)));
+        ).pipe(
+          Effect.provide(warningsInto(lines)),
+          Effect.ensuring(Effect.sync(() => (disk.gate = undefined))),
+        );
         expect(lines).toStrictEqual([]);
         expect(seen).toStrictEqual({
+          waiting: undefined,
+          atOnce: 1,
           _tag: "Deleted",
           left: [],
           pruned: { deleted: 1, failed: 0 },

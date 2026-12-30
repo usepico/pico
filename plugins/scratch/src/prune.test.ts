@@ -361,6 +361,7 @@ describe("pico/scratch/prune", () => {
               yield* archive(session);
             }
             yield* TestClock.adjust("4 days");
+            yield* swept;
             const pruned = yield* prune(3);
             const left = (yield* namesIn(parent)).map((name) =>
               name.replace(/removing-.*/u, "removing"),
@@ -589,6 +590,7 @@ describe("pico/scratch/prune", () => {
           dir,
           models,
           Effect.gen(function* () {
+            yield* swept;
             yield* put(`${scratchOf(dir, S1)}/file`);
             yield* create(S1);
             yield* archive(S1);

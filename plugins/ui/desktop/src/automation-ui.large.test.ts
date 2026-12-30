@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
-import { panels, pickSidebar, promise, settled } from "../test/layout-window.ts";
+import { panels, pickSidebar, promise, settled, shownIn } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
@@ -80,18 +80,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const list = page.getByRole("navigation", { name: "Automations" });
         yield* promise(() => list.getByRole("button", { name: "check" }).click());
         yield* settled(panels(window), (shown) => shown.length === 1);
-        const crons = page.getByRole("switch", { name: "Scheduled runs" });
+        const panel = yield* shownIn(window, 0);
+        const crons = panel.getByRole("switch", { name: "Scheduled runs" });
+        const next = panel.getByText(/^Next .+\(.+\)$/u);
         yield* promise(() => crons.waitFor());
         expect(yield* promise(() => crons.isChecked())).toBe(true);
-        expect(
-          yield* promise(() => page.getByText("Next", { exact: false }).count()),
-        ).toBeGreaterThan(0);
+        yield* promise(() => next.waitFor());
         yield* promise(() => crons.click());
         yield* promise(() => page.getByText("Scheduled runs are off").waitFor());
         expect(yield* promise(() => crons.isChecked())).toBe(false);
         expect(yield* promise(() => page.getByText("0 4 * * *").count())).toBe(1);
         yield* promise(() => crons.click());
-        yield* promise(() => page.getByText("Next", { exact: false }).first().waitFor());
+        yield* promise(() => next.waitFor());
         expect(yield* promise(() => crons.isChecked())).toBe(true);
       }).pipe(Effect.scoped),
     180_000,

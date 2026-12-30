@@ -123,4 +123,51 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }).pipe(Effect.scoped),
     180_000,
   );
+
+  it.effect(
+    "sends the absolute path of a file named with a space, brackets, #, a quote, Chinese, an emoji or a leading dot",
+    () =>
+      Effect.gen(function* () {
+        const names = [
+          "a b.md",
+          "[br].md",
+          "h#sh.md",
+          'q"uote.md',
+          "\u4e2d\u6587.md",
+          "\u{1F642} smile.md",
+          ".dot.md",
+        ];
+        const { home, window, field, problems } = yield* opened("", undefined, names);
+        const { page } = window;
+        const dir = work(home.dir);
+        yield* promise(() => field.click());
+        for (const name of names) {
+          yield* explained(
+            window,
+            problems,
+            Effect.gen(function* () {
+              yield* promise(() =>
+                page.keyboard.type(`@${name.replace(/^\./u, "").split(" ")[0]}`),
+              );
+              yield* settled(listOf(window), (now) => now.options.includes(name));
+              yield* promise(() =>
+                page.locator('[role="option"]').filter({ hasText: name }).first().click(),
+              );
+            }),
+          );
+        }
+        yield* promise(() => page.keyboard.type("check"));
+        yield* promise(() => page.keyboard.press("Enter"));
+        const text = mentionsIn(
+          yield* settled(
+            Effect.sync(() => home.requests),
+            (all) => mentionsIn(all) !== undefined,
+          ),
+        );
+        for (const name of names) expect(text, name).toContain(`${dir}/${name}`);
+        console.warn("RUN names:", Bun.inspect(names.map((name) => `${dir}/${name}`)));
+        yield* closed(window);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
 });

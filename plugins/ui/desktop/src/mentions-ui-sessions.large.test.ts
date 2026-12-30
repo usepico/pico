@@ -2,7 +2,7 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
-import { a, b, conversation, inputsOf, open, showTree } from "../test/drafts.ts";
+import { a, b, conversation, inputsOf, open } from "../test/drafts.ts";
 import { BuiltApp, envWith, openApp, quit } from "../test/electron.ts";
 import {
   click,

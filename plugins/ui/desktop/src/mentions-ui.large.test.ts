@@ -432,4 +432,61 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }).pipe(Effect.scoped),
     300_000,
   );
+
+  it.effect(
+    "draws a chip in a narrow Panel in dark mode inside the field, with text that reads against its background",
+    () =>
+      Effect.gen(function* () {
+        const { window, field } = yield* opened();
+        const { page, app } = window;
+        yield* promise(() => page.emulateMedia({ colorScheme: "dark" }));
+        yield* promise(() =>
+          app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(380, 600)),
+        );
+        yield* promise(() => field.click());
+        yield* promise(() => page.keyboard.type("@kelp"));
+        yield* settled(listOf(window), (list) => list.options.length === 1);
+        yield* promise(() => page.keyboard.press("Enter"));
+        yield* settled(shapeOf(field), (text) => text === "[kelp-notes] ");
+        const look = yield* promise(() =>
+          field.evaluate((element) => {
+            const chip = element.querySelector<HTMLElement>("[data-mention]");
+            if (chip === null) throw new Error("no chip");
+            const channels = (color: string) =>
+              (color.match(/[\d.]+/gu) ?? []).map(Number) as number[];
+            const light = ([r, g, b]: ReadonlyArray<number>) => {
+              const lin = (c: number) => {
+                const x = (c ?? 0) / 255;
+                return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+              };
+              return 0.2126 * lin(r ?? 0) + 0.7152 * lin(g ?? 0) + 0.0722 * lin(b ?? 0);
+            };
+            let behind: Element | null = chip;
+            let background = channels(getComputedStyle(chip).backgroundColor);
+            while (background[3] === 0 && behind !== null) {
+              behind = behind.parentElement;
+              background = channels(
+                behind === null ? "rgb(0,0,0)" : getComputedStyle(behind).backgroundColor,
+              );
+            }
+            const text = channels(getComputedStyle(chip).color);
+            const [hi, lo] = [light(text), light(background)].sort((x, y) => y - x) as [
+              number,
+              number,
+            ];
+            return {
+              contrast: (hi + 0.05) / (lo + 0.05),
+              fits:
+                chip.getBoundingClientRect().right <= element.getBoundingClientRect().right &&
+                chip.getBoundingClientRect().left >= element.getBoundingClientRect().left,
+            };
+          }),
+        );
+        expect(look.fits).toBe(true);
+        expect(look.contrast).toBeGreaterThanOrEqual(4.5);
+        console.warn("RUN dark narrow chip:", Bun.inspect(look));
+        yield* quit(window);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
 });

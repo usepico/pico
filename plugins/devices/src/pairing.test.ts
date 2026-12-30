@@ -175,10 +175,19 @@ describe("the answer to a pairing", { timeout: 20_000 }, () => {
   it.effect("holds the name the computer has at each pairing, not the one it had at boot", () =>
     Effect.gen(function* () {
       const { pico } = yield* booted;
+      yield* computer("darwin", 'echo "$TEST_COMPUTER_NAME"');
       const named = (name: string) =>
         Effect.gen(function* () {
+          yield* Effect.acquireRelease(
+            Effect.sync(() => {
+              process.env["TEST_COMPUTER_NAME"] = name;
+            }),
+            () =>
+              Effect.sync(() => {
+                delete process.env["TEST_COMPUTER_NAME"];
+              }),
+          );
           const link = yield* pico.link;
-          yield* computer("darwin", `echo ${name}`);
           return (yield* pair(pico, link)).hostName.split("/")[0];
         }).pipe(Effect.scoped);
       expect([yield* named("Harbor"), yield* named("Quay")]).toStrictEqual(["Harbor", "Quay"]);

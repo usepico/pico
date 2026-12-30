@@ -199,7 +199,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openTab(window, "Sessions");
         const row = (id: string) =>
-          page.getByRole("navigation", { name: "Sessions" }).locator(`button[title$="${id}"]`);
+          page.getByRole("navigation", { name: "Sessions" }).locator(`[title$="${id}"] > button`);
         yield* promise(() => row(ids[0]).click());
         yield* settled(panels(window), (shown) => shown.length === 2);
         yield* promise(() => row(ids[1]).click({ modifiers: ["ControlOrMeta"] }));

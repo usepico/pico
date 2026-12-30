@@ -2582,7 +2582,7 @@ id = 'desktop window: the icons do not follow the plugins'
 file = 'plugins/ui/desktop/src/page/window.ts'
 find = 'Layer.effectDiscard(showIcons),'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/icons.large.test.ts', harness = 'vitest-large', title = "changes folder and plus, also the window's own + button, in the icons already on screen when acme/swap-icons-ui is on, scales a fill drawing on a 256 canvas to the icon's box, and restores both without a reload or a new icon element when its handler returns the icons unchanged at the next change of plugins, with every other icon as it was" }
+catcher = { test = 'plugins/ui/desktop/src/icons.large.test.ts', harness = 'vitest-large', title = "changes panel-left and plus, also the window's own + button, in the icons already on screen when acme/swap-icons-ui is on, scales a fill drawing on a 256 canvas to the icon's box, and restores both without a reload or a new icon element when its handler returns the icons unchanged at the next change of plugins, with every other icon as it was" }
 
 [[mutant]]
 id = 'desktop window: a tab closes with the cross of dockview'

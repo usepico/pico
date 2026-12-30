@@ -135,7 +135,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "changes folder and plus, also the window's own + button, in the icons already on screen when acme/swap-icons-ui is on, scales a fill drawing on a 256 canvas to the icon's box, and restores both without a reload or a new icon element when its handler returns the icons unchanged at the next change of plugins, with every other icon as it was",
+    "changes panel-left and plus, also the window's own + button, in the icons already on screen when acme/swap-icons-ui is on, scales a fill drawing on a 256 canvas to the icon's box, and restores both without a reload or a new icon element when its handler returns the icons unchanged at the next change of plugins, with every other icon as it was",
     () =>
       Effect.gen(function* () {
         const toml = enabled("@acme/swap-icons-ui", true);
@@ -143,21 +143,22 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const window = yield* launch(home.home);
         yield* openS1(window);
         const swapped = (name: string) => symbolPaths(window, name);
+        yield* settled(swapped("plus"), (paths) => paths?.[0] === "M12 3v18");
         expect(yield* swapped("plus")).toStrictEqual(["M12 3v18", "M3 12h18"]);
-        expect(yield* swapped("folder")).toStrictEqual(["M60 -810h300l90 120h450v540H60z"]);
+        expect(yield* swapped("panel-left")).toStrictEqual(["M16 40h224v176H16z"]);
         for (const [name, drawing] of Object.entries(Icons.defaults))
-          if (name !== "plus" && name !== "folder")
+          if (name !== "plus" && name !== "panel-left")
             expect(yield* swapped(name)).toStrictEqual(drawing.paths);
         const add = window.page.locator(".pico-panel-add svg.pico-icon").first();
         expect(yield* promise(() => add.locator("use").getAttribute("href"))).toBe(
           "#pico-icon-plus",
         );
-        const folder = window.page
-          .locator('svg.pico-icon:has(> use[href="#pico-icon-folder"])')
+        const toggle = window.page
+          .locator('svg.pico-icon:has(> use[href="#pico-icon-panel-left"])')
           .first();
-        const box = yield* promise(() => folder.boundingBox());
+        const box = yield* promise(() => toggle.boundingBox());
         const shown = yield* promise(() =>
-          folder.locator("use").evaluate((use) => {
+          toggle.locator("use").evaluate((use) => {
             const rect = use.getBoundingClientRect();
             return {
               width: rect.width,
@@ -168,7 +169,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(shown.width / shown.box).toBeCloseTo(224 / 256, 1);
         yield* shownOnLinux(window);
         const textColor = yield* promise(() =>
-          folder.evaluate((svg) => {
+          toggle.evaluate((svg) => {
             const probe = document.createElement("canvas").getContext("2d");
             if (probe === null) return [];
             probe.fillStyle = getComputedStyle(svg).color;
@@ -187,7 +188,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             scale: "css",
           }),
         );
-        expect(pixelOf(center)).toStrictEqual(textColor);
+        // The macOS screenshot of #5e5e68 reads back as 94, 94, 103.
+        const painted = pixelOf(center);
+        expect(painted).toHaveLength(3);
+        painted.forEach((channel, at) =>
+          expect(Math.abs(channel - (textColor[at] ?? NaN))).toBeLessThanOrEqual(1),
+        );
 
         const loads = { count: 0 };
         window.page.on("load", () => void (loads.count += 1));
@@ -201,7 +207,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(statusOf(window), (status) => status === "Disconnected");
         yield* startDaemon(home);
         yield* settled(swapped("plus"), (paths) => paths?.[0] === "M5 12h14");
-        expect(yield* swapped("folder")).toStrictEqual(Icons.defaults["folder"]?.paths);
+        expect(yield* swapped("panel-left")).toStrictEqual(Icons.defaults["panel-left"]?.paths);
         expect(loads.count).toBe(0);
         const kept = yield* promise(() =>
           window.page.evaluate(() => {

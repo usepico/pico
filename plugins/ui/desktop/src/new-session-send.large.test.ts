@@ -181,11 +181,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           yield* settled(statusOf(window), (status) => status === "Connected");
           if (action !== "pico/loop/send") yield* click(unsent, "Retry");
           yield* promise(() => started(window).getByText(replyTo(text)).waitFor());
-          yield* settled(rowsOf(window), ([demo]) => demo?.length === at + 2);
-          expect((yield* rowsOf(window))[0]).toStrictEqual([
-            "demo",
-            ...calls.slice(0, at + 1).map((each) => `after ${each}`),
-          ]);
+          // The tree keeps the order it drew while the pointer is over it, and the mark Unread goes
+          // by itself a moment after the run ends.
+          yield* promise(() => started(window).hover());
+          const newestFirst = calls
+            .slice(0, at + 1)
+            .map((each) => `after ${each}`)
+            .reverse();
+          yield* settled(
+            rowsOf(window),
+            (groups) =>
+              JSON.stringify(groups) === JSON.stringify([["demo", ...newestFirst], ["site"]]),
+          );
         }
         expect(yield* sessionsOf(home.home)).toStrictEqual(
           calls.map((action) => `demo | claude-fable-5 | after ${action} +0`),

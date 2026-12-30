@@ -1,12 +1,11 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
 
-// One folder for every test of this process, so that a runtime that remembers where it found scutil finds
-// the next one in the same place.
-const dir = join(tmpdir(), `pico-fake-scutil-${process.pid}`);
+// One folder for every test of this process, in the working directory because a temporary directory may be
+// mounted so that nothing in it runs, as /dev/shm is on CI.
+const dir = join(process.cwd(), `.fake-scutil-${process.pid}`);
 
 // Makes this process a computer of the given platform whose scutil is the script given, or has none, until
 // the scope closes. Nothing else is on the PATH.
@@ -31,6 +30,6 @@ export const computer = (platform: NodeJS.Platform, scutil: string | undefined) 
         process.env["PATH"] = before.path;
         if (before.platform !== undefined)
           Object.defineProperty(process, "platform", before.platform);
-        await rm(join(dir, "scutil"), { force: true });
+        await rm(dir, { recursive: true, force: true });
       }),
   );

@@ -190,7 +190,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
             .reverse();
           yield* settled(
             rowsOf(window),
-            ([demo]) => JSON.stringify(demo) === JSON.stringify(["demo", ...newestFirst]),
+            (groups) =>
+              JSON.stringify(groups) === JSON.stringify([["demo", ...newestFirst], ["site"]]),
           );
         }
         expect(yield* sessionsOf(home.home)).toStrictEqual(

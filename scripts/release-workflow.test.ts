@@ -35,7 +35,9 @@ interface Workflow {
 const workflowsDir = join(import.meta.dirname, "..", ".github", "workflows");
 const load = (name: string) => Bun.YAML.parse(readFileSync(join(workflowsDir, name), "utf8"));
 const release = load("release.yml") as Workflow;
-const pullRequest = load("pull-request.yml") as { jobs: Record<string, Job> };
+const pullRequest = load("pull-request.yml") as {
+  jobs: Record<string, Omit<Job, "strategy"> & { strategy?: { matrix: { shard: number[] } } }>;
+};
 
 const steps = Object.values(release.jobs).flatMap((job) => job.steps);
 
@@ -108,7 +110,7 @@ describe("release workflow", () => {
   });
 
   it("names no job like a required check of pull-request.yml", () => {
-    const names = (jobs: Record<string, Job>) =>
+    const names = (jobs: Record<string, { readonly name?: string }>) =>
       Object.entries(jobs).map(([id, job]) => job.name ?? id);
     const required = names(pullRequest.jobs);
     expect(required).toContain("checks");
@@ -123,5 +125,17 @@ describe("release workflow", () => {
         expect(step.with?.["persist-credentials"]).toBe(false);
     }
     for (const step of steps) expect(step.run ?? "").not.toContain("${{");
+  });
+
+  it("restores the cache of every mutant shard in each shard, and fails `mutants` unless every shard succeeded", () => {
+    const { "mutant-shards": shards, mutants } = pullRequest.jobs;
+    const restored = (shards?.steps ?? [])
+      .filter((step) => step.uses?.startsWith("actions/cache/restore@"))
+      .map((step) => step.with?.path);
+    expect(restored).toEqual(
+      shards?.strategy?.matrix.shard.map((n) => `~/.cache/catchwire-shards/${n}`),
+    );
+    expect(mutants?.needs).toBe("mutant-shards");
+    expect(mutants?.if).toBe("${{ always() }}");
   });
 });

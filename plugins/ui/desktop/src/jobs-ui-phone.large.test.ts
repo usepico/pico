@@ -144,7 +144,7 @@ const shellTitle = "Run the slow test suite";
 const quietTitle = "Wait for the chart server";
 const childTitle = "Review the migration";
 const slow =
-  'printf \'\\033[32mgreen\\033[0m\\n\'; for i in 10 50 100; do printf "progress $i%%\\r"; done; echo; until [ -e go ]; do sleep 0.2; done; echo late; i=0; while :; do i=$((i + 1)); echo "tick $i"; sleep 1; done';
+  'printf \'\\033[32mgreen\\033[0m\\n\'; for i in 10 50 100; do printf "progress $i%%\\r"; done; echo; for w in $(seq 1 600); do [ -e go ] && break; sleep 0.2; done; echo late; for i in $(seq 1 240); do echo "tick $i"; sleep 1; done';
 
 interface Listed {
   readonly jobs: ReadonlyArray<{
@@ -192,7 +192,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         );
         yield* Effect.forkChild(
           script("pico/shell/run", {
-            command: "sleep 600",
+            command: "sleep 120",
             title: quietTitle,
             cwd: project,
             session: s1,
@@ -225,7 +225,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         yield* promise(() => tray.getByText("progress 100%").waitFor({ timeout: 10_000 }));
         expect(
           yield* promise(() => tray.locator("code, [aria-label='Command']").first().innerText()),
-        ).toContain("until [ -e go ]");
+        ).toContain("[ -e go ]");
         const lines = () =>
           promise(() => tray.locator('[aria-label="Latest output"] p').allInnerTexts());
         expect((yield* lines()).slice(0, 2)).toStrictEqual(["green", "progress 100%"]);

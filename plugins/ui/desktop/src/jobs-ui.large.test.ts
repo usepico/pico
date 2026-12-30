@@ -44,7 +44,7 @@ const frames = (window: { readonly page: import("playwright").Page }) => {
 // A command that prints a coloured line and a progress line, waits for the file go, prints one more
 // line, and then waits for a stop.
 const slow =
-  "printf '\\033[32mgreen\\033[0m\\n'; for i in 10 50 100; do printf \"progress $i%%\\r\"; done; echo; until [ -e go ]; do sleep 0.2; done; echo late; sleep 600";
+  "printf '\\033[32mgreen\\033[0m\\n'; for i in 10 50 100; do printf \"progress $i%%\\r\"; done; echo; for w in $(seq 1 600); do [ -e go ] && break; sleep 0.2; done; echo late; sleep 120";
 
 const startWith = (off: string) =>
   Effect.gen(function* () {
@@ -158,7 +158,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
 
         yield* promise(() => row(shellTitle).click());
         yield* promise(() => tray.getByText("progress 100").waitFor({ timeout: 10_000 }));
-        expect(yield* promise(() => tray.locator("code").innerText())).toContain("until [ -e go ]");
+        expect(yield* promise(() => tray.locator("code").innerText())).toContain("[ -e go ]");
         const output = tray.locator('[aria-label="Latest output"]');
         expect(yield* promise(() => output.locator("p").allInnerTexts())).toStrictEqual([
           "green",
@@ -210,7 +210,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         const boxBefore = yield* stable;
         yield* Effect.forkChild(
           script("pico/shell/run", {
-            command: 'i=0; while :; do i=$((i + 1)); echo "tick $i"; sleep 1; done',
+            command: 'for i in $(seq 1 240); do echo "tick $i"; sleep 1; done',
             title: shellTitle,
             cwd: project,
             session: s1,
@@ -244,7 +244,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         const { script, project, tray, arrived } = yield* start;
         yield* Effect.forkChild(
           script("pico/shell/run", {
-            command: "i=0; while :; do seq $i $((i + 999)); i=$((i + 1000)); sleep 0.1; done",
+            command:
+              "i=0; for k in $(seq 1 1200); do seq $i $((i + 999)); i=$((i + 1000)); sleep 0.1; done",
             title: shellTitle,
             cwd: project,
             session: s1,
@@ -340,7 +341,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
       Effect.gen(function* () {
         const { script, project, window, tray } = yield* start;
         const { page } = window;
-        const long = `: "${"c".repeat(5000)}"; while :; do for n in 1 2 3 4 5 6; do printf '%s\\n' "$(yes w$n | head -n 60 | tr '\\n' ' ' | head -c 200)"; done; sleep 1; done`;
+        const long = `: "${"c".repeat(5000)}"; for k in $(seq 1 240); do for n in 1 2 3 4 5 6; do printf '%s\\n' "$(yes w$n | head -n 60 | tr '\\n' ' ' | head -c 200)"; done; sleep 1; done`;
         for (let pr = 1; pr <= 29; pr++)
           yield* script("pico/automation-tools/start", {
             automation,

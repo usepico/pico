@@ -579,4 +579,65 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }).pipe(Effect.scoped),
     360_000,
   );
+
+  it.effect(
+    "keeps a long workspace name and the counts of a collapsed group inside the list at 200 and 256 px",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith(`[plugins."@usepico/unread"]\nenabled = false\n`);
+        yield* startDaemon(home);
+        const script = yield* scriptOn(home.home);
+        const project = `${home.dir}/harbor`;
+        yield* makeDirectory(project);
+        const { id: workspace } = (yield* script("pico/workspaces/create", {
+          name: "A workspace with a name that is much too long to fit in a sidebar",
+          projects: [project],
+        })) as { readonly id: string };
+        const ids = Array.from({ length: 8 }, (_, n) => idOf(n));
+        for (const id of ids) {
+          yield* script("pico/loop/create", { id, cwd: project, model });
+          yield* script("pico/workspaces/open", { workspace, session: id });
+        }
+        const send = (session: string, text: string) =>
+          script("pico/loop/send", { session, id: input(), text });
+        yield* send(ids[0] as string, asking(question));
+        yield* send(ids[1] as string, holding("long"));
+        const window = yield* openWindow(home.home);
+        yield* settled(
+          markOf(window, ids[1] as string),
+          (mark) => mark === "running",
+          "60 seconds",
+        );
+        yield* pointerAway(window, treeOf(window));
+        yield* promise(() => heading(window).click());
+        yield* pointerAway(window, treeOf(window));
+        yield* drawnCount(window, 0);
+        for (const width of [200, 256]) {
+          const fit = yield* promise(() =>
+            treeOf(window).evaluate((tree, width) => {
+              (tree as HTMLElement).style.width = `${width}px`;
+              const list = tree.querySelector("section")?.parentElement;
+              const button = tree.querySelector("h2 button");
+              const counts = button?.lastElementChild?.getBoundingClientRect();
+              const box = list?.getBoundingClientRect();
+              const name = button?.querySelector("span")?.getBoundingClientRect();
+              return {
+                sideways: (list?.scrollWidth ?? 0) > (list?.clientWidth ?? 0),
+                countsInside:
+                  counts !== undefined && box !== undefined && counts.right <= box.right,
+                nameBeforeCounts:
+                  name !== undefined && counts !== undefined && name.right <= counts.left,
+              };
+            }, width),
+          );
+          expect(fit).toStrictEqual({
+            sideways: false,
+            countsInside: true,
+            nameBeforeCounts: true,
+          });
+        }
+        yield* quit(window);
+      }).pipe(Effect.scoped),
+    360_000,
+  );
 });

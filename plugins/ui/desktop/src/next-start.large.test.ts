@@ -26,7 +26,7 @@ import {
   statusOf,
 } from "../test/layout-window.ts";
 import { newPage, pressNew, sessionsOf, treeShown } from "../test/new-session.ts";
-import { changeUi, FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
+import { changeUi, FirstParty, paletteOff, picoHomeWith, startDaemon } from "../test/pico.ts";
 import { panel, written } from "../test/user-plugins.ts";
 
 type Page = typeof globalThis & { readonly hooks: Hooks };
@@ -270,7 +270,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "shows every other tab beside plugins whose page halves never finish loading, names those in the + menu, and opens the page of the start that has them fixed",
     () =>
       Effect.gen(function* () {
-        const home = yield* picoHomeWith();
+        const home = yield* picoHomeWith(paletteOff);
         const never = {
           waits: { imports: "await new Promise(() => {});" },
           builds: { contributes: "replaces: Layer.effectDiscard(Effect.never)," },

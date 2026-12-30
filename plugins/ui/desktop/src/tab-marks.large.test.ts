@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, envWith, openApp, pixelOf, shownOnLinux } from "../test/electron.ts";
 import {
+  chosen,
   openFromMenu,
   panel,
   panels,
@@ -114,7 +115,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(promise(dotOf(plugins)), (shown) => shown?.cross === 0);
         yield* promise(() => settings.click());
         yield* promise(() => panel(window, 0).getByRole("button", { name: "Open a tab" }).click());
-        const entries = yield* promise(() => page.getByRole("menuitem").allInnerTexts());
+        yield* promise(() => chosen(window, "Plugins").waitFor());
+        const entries = yield* promise(() =>
+          page.getByRole("option").or(page.getByRole("menuitem")).allInnerTexts(),
+        );
         expect(entries).toEqual(expect.arrayContaining(["Settings", "Plugins"]));
         yield* promise(() => page.keyboard.press("Escape"));
         yield* promise(() => page.reload());

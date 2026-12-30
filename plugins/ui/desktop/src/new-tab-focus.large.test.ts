@@ -16,7 +16,7 @@ import {
   sidebar,
   sidebarMenu,
 } from "../test/layout-window.ts";
-import { FirstParty } from "../test/pico.ts";
+import { FirstParty, paletteOff } from "../test/pico.ts";
 
 const session = "01KDVDNA006WS0A7AS7VS1T4S2";
 
@@ -54,7 +54,7 @@ const other = "01KDVDNA006WS0A7AS7VS1T4S3";
 
 const withHalfAThought = (second = false) =>
   Effect.gen(function* () {
-    const { home, script, workspace } = yield* homeWithAutomations();
+    const { home, script, workspace } = yield* homeWithAutomations(paletteOff);
     for (const id of second ? [session, other] : [session])
       yield* Effect.andThen(
         script("pico/loop/create", {
@@ -242,7 +242,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "keeps the focus in the window when Mod+N shows the page of an automation that needs a payload, over the tab the person types in",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* homeWithAutomations();
+        const { home } = yield* homeWithAutomations(paletteOff);
         const window = yield* launchWithKeys(home.home, yield* tempDir);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);

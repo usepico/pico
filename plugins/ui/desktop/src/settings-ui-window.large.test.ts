@@ -5,6 +5,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, envWith, openApp, quit } from "../test/electron.ts";
 import { writeFile } from "@usepico/ui-page/testing";
 import {
+  chosen,
   newSpace,
   openFromMenu,
   panels,
@@ -226,12 +227,15 @@ enabled = false
             .getByRole("button", { name: "Open a tab" })
             .click(),
         );
+        yield* promise(() =>
+          fourth.window.page
+            .getByRole("option")
+            .or(fourth.window.page.getByRole("menuitem"))
+            .first()
+            .waitFor(),
+        );
         for (const name of ["Settings", "Plugins"])
-          expect(
-            yield* promise(() =>
-              fourth.window.page.getByRole("menuitem", { name, exact: true }).count(),
-            ),
-          ).toBe(0);
+          expect(yield* promise(() => chosen(fourth.window, name).count())).toBe(0);
       }).pipe(Effect.scoped),
     240_000,
   );

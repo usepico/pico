@@ -1,81 +1,69 @@
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
-import * as Mount from "effect/ui/Mount";
 import * as Html from "effect/ui/html/Html";
 import * as ContextMenu from "effect/ui/kit/ContextMenu";
-import { SessionId } from "@usepico/transcript/api";
-import type { Group } from "../groups.ts";
 import { Layout } from "@usepico/ui/client";
 import { Conversation } from "@usepico/conversation-ui/api";
-import { Workspace } from "@usepico/workspaces/api";
 import { SessionTree } from "../api.ts";
 import { Current, Discard, Discarded, New, Restore } from "./commands.ts";
 import { confirmArchive } from "./confirm-archive.ts";
 import { EditWorkspace } from "./edit-workspace.ts";
-import { folded, Held, heldOf, withHeld } from "../hold.ts";
+import { entered, folded, withHeld } from "../hold.ts";
+import { FoldsQuery, SetFold, toggled } from "./folds/folds.ts";
+import {
+  bringOf,
+  draftsRead,
+  draftsToOpen,
+  groupsChanged,
+  noFolds,
+  noGroups,
+  refolded,
+  reheld,
+  seenOf,
+} from "./folds/seen.ts";
 import { Now } from "./times/clock.ts";
-import { Groups, Lists } from "./draft-rows.ts";
+import { DraftRows, Groups, Lists } from "./draft-rows.ts";
 import {
   archiveSession,
+  askToArchive,
   archiveWorkspace,
   copyId,
   focusUndo,
   focusUndoIfFree,
   unarchive,
-} from "./menu-actions.ts";
-import { IsRunning } from "./menu-commands.ts";
+} from "./menu/menu-actions.ts";
 import { icon } from "@usepico/ui/client";
-import { RowEvents } from "./row-events.ts";
-import { groupSection, opener, TreeMessage } from "./rows.ts";
-import { failure, Notice, noticeView, TreeRoot, undoable } from "./notice.ts";
-import { choiceOf, itemsOf, menuOf, Target } from "./row-menu.ts";
+import { groupList } from "./group-list.ts";
+import { opener } from "./rows.ts";
+import { noticeView, TreeRoot, undoable } from "./notice.ts";
+import { initial, Target, TreeMessage, TreeModel } from "./tree-model.ts";
+import { choiceOf, itemsOf } from "./menu/row-menu.ts";
 import styles from "./tree.module.css";
-
-// What a session's menu and the archive button in its row both ask: whether it, or a child, runs.
-const askToArchive = (groups: ReadonlyArray<Group>, session: SessionId) => {
-  const title =
-    groups.flatMap((group) => group.sessions).find(({ id }) => id === session)?.title ??
-    "the session";
-  return IsRunning.make({ session }).pipe(
-    Command.match({
-      onSuccess: (running) => TreeMessage.Checked({ session, title, running }),
-      onFailure: (why) =>
-        TreeMessage.Noticed({ notice: failure(`Could not archive ${title}: ${why}`) }),
-    }),
-  );
-};
 
 export const Tree = Html.component({
   name: "SessionTree",
   props: SessionTree.props,
-  // restored is the draft an Undo here brought back, until its row took the focus. The menu keeps its target while
-  // it closes, as its entries stay drawn until then. confirming is the running session whose archiving waits
-  // for the user.
-  model: Schema.Struct({
-    notice: Schema.NullOr(Notice),
-    restored: Schema.NullOr(SessionId),
-    menu: Schema.Struct({ open: Schema.Boolean, target: Schema.NullOr(Target) }),
-    editing: Schema.NullOr(
-      Schema.Struct({ workspace: Workspace, mode: Schema.Literals(["name", "folders"]) }),
-    ),
-    confirming: Schema.NullOr(Schema.Struct({ session: SessionId, title: Schema.String })),
-    held: Schema.NullOr(Held),
-  }),
+  model: TreeModel,
   message: TreeMessage,
   queries: {
     lists: { query: Lists, args: () => ({}) },
-    current: { query: Current, args: () => ({}) },
+    current: {
+      query: Current,
+      args: () => ({}),
+      onChange: () => TreeMessage.CurrentChanged(),
+    },
+    folds: { query: FoldsQuery, args: () => ({}) },
+    draftRows: {
+      query: DraftRows,
+      args: () => ({}),
+      onChange: draftsRead,
+    },
     now: { query: Now, args: () => ({}) },
     groups: {
       query: Groups,
       args: () => ({}),
-      onChange: (result) =>
-        Option.match(AsyncResult.value(result), {
-          onNone: () => undefined,
-          onSome: ({ groups }) => TreeMessage.GroupsChanged({ groups: heldOf(groups) }),
-        }),
+      onChange: groupsChanged,
     },
     discarded: {
       query: Discarded,
@@ -88,14 +76,7 @@ export const Tree = Html.component({
     },
   },
 }).make({
-  init: () => ({
-    notice: null,
-    restored: null,
-    menu: { open: false, target: null },
-    editing: null,
-    confirming: null,
-    held: null,
-  }),
+  init: () => initial,
   update: {
     // The kit's long press does not stop the click that some browsers send once the finger lifts, and the menu is
     // already open then.
@@ -165,15 +146,46 @@ export const Tree = Html.component({
       const groups = AsyncResult.getOrElse($.queries.groups, () => ({ groups: [] })).groups;
       return $.evolve({ notice: null }).run(askToArchive(groups, session));
     },
-    GroupsChanged: ($, { groups }) => $.evolve({ held: folded($.model.held, groups) }),
-    Hovered: ($, { over }) =>
-      over
-        ? $.model.held === null
-          ? $.evolve({
-              held: heldOf(AsyncResult.getOrElse($.queries.groups, () => ({ groups: [] })).groups),
-            })
-          : $.model
-        : $.evolve({ held: null }),
+    GroupsChanged: ($, { groups, drafts }) => {
+      const { held, draftsSeen } = $.model;
+      const { collapsed } = AsyncResult.getOrElse($.queries.folds, () => noFolds);
+      const open = draftsToOpen(draftsSeen, drafts, collapsed);
+      const fresh = [
+        ...new Set(drafts.map(({ session }) => session).filter((id) => !draftsSeen?.includes(id))),
+      ];
+      const next = {
+        held: held && folded(held, groups, bringOf($.queries.current)),
+        draftsSeen: draftsSeen === null ? null : [...draftsSeen, ...fresh],
+      };
+      if (open.length > 0)
+        return $.evolve(next).run(
+          SetFold.make({ kind: "collapsed", groups: open, on: false }).pipe(Command.asNoop),
+        );
+      return held === null && fresh.length === 0 ? $.model : $.evolve(next);
+    },
+    // The drafts of the start are those of the first read, which comes after the first groups.
+    DraftsRead: ($, { drafts }) =>
+      $.model.draftsSeen === null ? $.evolve({ draftsSeen: drafts }) : $.model,
+    CurrentChanged: ($) => $.evolve({ held: refolded($.model.held, $.queries) }),
+    Hovered: ($, { over }) => {
+      if (!over) return $.evolve({ held: null });
+      if ($.model.held !== null) return $.model;
+      const { groups } = AsyncResult.getOrElse($.queries.groups, () => noGroups);
+      const { more } = AsyncResult.getOrElse($.queries.folds, () => noFolds);
+      return $.evolve({
+        held: entered(groups, new Set(more), seenOf($.queries.current, $.model.focus)),
+      });
+    },
+    ClickedHeading: ($, { group }) =>
+      $.evolve({ held: reheld($.model.held, $.queries, group, $.model.focus) }).run(
+        toggled("collapsed", group),
+      ),
+    ClickedMore: ($, { group }) =>
+      $.evolve({ held: reheld($.model.held, $.queries, group, $.model.focus) }).run(
+        toggled("more", group),
+      ),
+    Focused: ($, { focus }) => $.evolve({ focus }),
+    Asking: ($, { asking }) => $.evolve({ asking }),
     Checked: ($, { session, title, running }) =>
       running
         ? $.evolve({ confirming: { session, title } })
@@ -190,8 +202,11 @@ export const Tree = Html.component({
     CheckedFocus: ($, { free }) => (free ? $.run(focusUndo) : $.model),
     ClosedEdit: ($) => $.evolve({ editing: null }),
   },
-  view: (h, { notice, restored, menu, editing, confirming, held }) => {
-    const current = AsyncResult.getOrElse(h.queries.current, () => null);
+  view: (h, { notice, restored, menu, editing, confirming, held, focus, asking }) => {
+    const folds = AsyncResult.getOrElse(h.queries.folds, () => noFolds);
+    const collapsed = new Set(folds.collapsed);
+    const expanded = new Set(folds.more);
+    const seen = seenOf(h.queries.current, focus);
     const groups = AsyncResult.value(h.queries.groups);
     const draftOf = new Map(
       Option.getOrElse(groups, () => ({ drafts: [] })).drafts.map(
@@ -238,54 +253,23 @@ export const Tree = Html.component({
                 Highlighted: () => undefined,
                 Settled: () => undefined,
               },
-              view: (parts) => {
-                const shown = withHeld(
-                  Option.getOrElse(groups, () => ({ groups: [] })).groups,
-                  held,
-                );
-                const now = AsyncResult.getOrElse(h.queries.now, () => null);
-                return h.div
-                  .class(styles.groups)
-                  .onMount(
-                    RowEvents({}).pipe(
-                      Mount.map((event) =>
-                        event._tag === "Open"
-                          ? TreeMessage.ClickedSession({ session: event.session, where: "beside" })
-                          : event._tag === "Archive"
-                            ? TreeMessage.ClickedArchive({ session: event.session })
-                            : TreeMessage.Hovered({ over: event.over }),
-                      ),
-                    ),
-                  )
-                  .children(
-                    shown.length === 0 && h.p.class(styles.note).children("No sessions yet"),
-                    ...shown.map((group) =>
-                      groupSection(
-                        h,
-                        (target, opens) => {
-                          // A row has its button to take the focus, and only a heading needs one of its own.
-                          const id = h.id(target._tag, target.id);
-                          triggers.set(id, target);
-                          const row = h.div
-                            .class(styles.row)
-                            .attr("id", id)
-                            .attr("tabindex", target._tag === "Workspace" ? "0" : "-1");
-                          return parts.trigger(
-                            opens === undefined
-                              ? row
-                              : row.on("keydown", opens.handler, opens.options),
-                          );
-                        },
-                        group,
-                        restored,
-                        current,
-                        draftOf,
-                        now,
-                      ),
-                    ),
-                    menuOf(h, parts, menu.target),
-                  );
-              },
+              view: (parts) =>
+                groupList(h, parts, {
+                  shown: withHeld(
+                    Option.getOrElse(groups, () => noGroups).groups,
+                    held,
+                    bringOf(h.queries.current),
+                  ),
+                  collapsed,
+                  expanded,
+                  seen,
+                  drafts: draftOf,
+                  now: AsyncResult.getOrElse(h.queries.now, () => null),
+                  restored,
+                  asking,
+                  menuTarget: menu.target,
+                  triggers,
+                }),
             }),
           ],
         }),

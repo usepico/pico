@@ -158,3 +158,32 @@ export default UiPlugin.define(Api, {
 });
 `,
 });
+
+// A group on top that exists only while a session needs the user, which holds those sessions.
+export const needsYouFirst = (name: string): Files => ({
+  ...packageOf(name),
+  "src/ui.ts": `import { WorkspacesUi } from "@usepico/workspaces-ui/api";
+import { UiPlugin } from "@usepico/ui/client";
+
+const Api = UiPlugin.api("me/${name}", {});
+
+export default UiPlugin.define(Api, {
+  hooks: [
+    WorkspacesUi.hooks.groups.on("extend", (groups) => {
+      const asking = groups
+        .flatMap((group) => group.sessions)
+        .filter((session) => session.mark === "needs you");
+      return asking.length === 0
+        ? groups
+        : [
+            { id: "me/${name}/asking", title: "Needs you", sessions: asking },
+            ...groups.map((group) => ({
+              ...group,
+              sessions: group.sessions.filter((session) => session.mark !== "needs you"),
+            })),
+          ];
+    }),
+  ],
+});
+`,
+});

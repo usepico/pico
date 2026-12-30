@@ -12,7 +12,7 @@ import * as Dialog from "effect/ui/kit/Dialog";
 import { FolderDialog } from "@usepico/ui/client";
 import { Workspace, WorkspacesApi } from "@usepico/workspaces/api";
 import styles from "./dialog.module.css";
-import { SaveWorkspace, saveWorkspace } from "./menu-commands.ts";
+import { SaveWorkspace, saveWorkspace } from "./menu/menu-commands.ts";
 
 // The form closes with Closed once it is gone, whether it saved or the user gave up.
 const EditWorkspaceEvent = UiSchema.TaggedEnum({ Closed: {} });

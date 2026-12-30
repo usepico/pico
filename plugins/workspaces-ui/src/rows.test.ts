@@ -191,6 +191,8 @@ describe("a session row", () => {
         yield* daemon.set.titles(all.map(titled));
         yield* daemon.set.states(all.map((id, n) => ended(id, ages[n] ?? 0)));
         const element = yield* show(daemon.layer);
+        yield* settled(() => element.querySelector("[data-more]") !== null);
+        click(element, "[data-more]");
         yield* settled(() => rowsOf(element).length === all.length);
         expect(rowsOf(element).map((text, n) => text?.slice(`Title ${n}`.length))).toStrictEqual([
           "now",
@@ -498,7 +500,7 @@ describe("the order held while the pointer is on the list", () => {
   );
 
   it.effect(
-    "draws a known session in the group a handler moved it to when the group it was drawn in is gone",
+    "keeps the sessions in their groups while a handler puts them in a new group, until the pointer leaves",
     () =>
       Effect.gen(function* () {
         const daemon = yield* Effect.provideService(
@@ -533,6 +535,9 @@ describe("the order held while the pointer is on the list", () => {
         yield* settled(() => rowsOf(element).length === 2);
         pointer(list(element), "pointerenter");
         yield* daemon.set.unread([{ session: s0, mark: "unread", readThrough: 0 }]);
+        yield* settled(() => false, 20);
+        expect(sectionsOf(element)).toStrictEqual([["demo", "Title 1", "Title 0"]]);
+        pointer(list(element), "pointerleave");
         yield* settled(() => sectionsOf(element)[0]?.[0] === "All");
         expect(sectionsOf(element)).toStrictEqual([["All", "Title 1", "Title 0"]]);
       }).pipe(Effect.scoped),

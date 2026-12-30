@@ -317,6 +317,26 @@ describe("without a relay or without pico", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "says why the list could not be read, with the lines for pico.toml, when pico fails it, and lists the phones once it works again",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble([one]);
+        const page = yield* show(pico.layer);
+        yield* pico.failWatch("the disk is full");
+        yield* settled();
+        expect(page.alerts()).toStrictEqual([
+          "The paired phones could not be read: the disk is full",
+        ]);
+        expect(page.settings()).toBe(block);
+        yield* pico.lists([one]);
+        yield* TestClock.adjust("2 seconds");
+        yield* settled();
+        expect(page.alerts()).toStrictEqual([]);
+        expect(page.phones()).toStrictEqual(["Test iPhone"]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("shows no code again when pico/relay went off and on while one was shown", () =>
     Effect.gen(function* () {
       const pico = picoDouble([one]);

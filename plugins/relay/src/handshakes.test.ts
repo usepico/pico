@@ -115,16 +115,18 @@ describe("phones that dial the relay and never finish the handshake", { timeout:
   );
 
   it.effect(
-    "are given up when the ticket's websocket is not open within 10 seconds of the dial",
+    "are given up when the ticket's websocket is not open within 10 seconds of the dial, which lets the next one be dialed",
     () =>
       Effect.gen(function* () {
         const { pico, proxy } = yield* paired;
+        const link = yield* pico.link;
         yield* proxy.holdServer;
-        yield* idlePhone(yield* pico.link);
-        yield* until(() => proxy.links("server").length === 1);
-        expect(proxy.links("server")[0]?.open()).toBe(true);
+        yield* Effect.replicateEffect(idlePhone(link), 17, { concurrency: "unbounded" });
+        yield* until(() => proxy.links("server").length === 16);
+        yield* settled;
+        expect(proxy.links("server")).toHaveLength(16);
         yield* elapse(Duration.seconds(11), Duration.seconds(1));
-        yield* until(() => proxy.open("server").length === 0);
+        yield* until(() => proxy.links("server").length > 16);
       }).pipe(Effect.scoped),
   );
 });

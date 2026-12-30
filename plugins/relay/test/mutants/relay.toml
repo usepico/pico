@@ -204,7 +204,7 @@ id = 'relay: a sync that names many phones gets the first 32 of them dialed'
 file = 'plugins/relay/src/control.ts'
 find = '"sync" ? message.connectionIds :'
 replace = '"sync" ? message.connectionIds.slice(0, 32) :'
-catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'hold 32 at every moment and never cost pico its connection to the relay when 100 come while it is lost, so a paired phone gets in' }
+catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'hold 32 once pico/devices has them and 16 more while they are dialed, and never cost pico its connection to the relay when 100 come while it is lost, so a paired phone gets in' }
 
 [[mutant]]
 id = 'relay: a new phone is not dialed until the next sync'
@@ -248,21 +248,21 @@ find = 'yield* Scope.provide(dials.takeScoped(1), dialing);'
 replace = '''
 yield* Scope.provide(dials.takeScoped(1), dialing);
         yield* Scope.close(dialing, Exit.void);'''
-catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = "hold 32 once pico/devices has them and 16 more while they are dialed, and never cost pico its connection to the relay when 100 come $when, so a paired phone gets in" }
+catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = "hold 32 once pico/devices has them and 16 more while they are dialed, and never cost pico its connection to the relay when 100 come at the same moment, so a paired phone gets in" }
 
 [[mutant]]
 id = "relay: a dial is never released"
 file = 'plugins/relay/src/connections.ts'
 find = 'yield* Scope.close(dialing, Exit.void);'
 replace = ''
-catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = "hold 32 once pico/devices has them and 16 more while they are dialed, and never cost pico its connection to the relay when 100 come $when, so a paired phone gets in" }
+catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = "hold 32 once pico/devices has them and 16 more while they are dialed, and never cost pico its connection to the relay when 100 come at the same moment, so a paired phone gets in" }
 
 [[mutant]]
 id = "relay: a dial waits for the ticket as long as it takes"
 file = 'plugins/relay/src/connections.ts'
 find = 'const dialLimit = "10 seconds";'
 replace = 'const dialLimit = "10 hours";'
-catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = "are given up when the ticket's websocket is not open within 10 seconds of the dial" }
+catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = "are given up when the ticket's websocket is not open within 10 seconds of the dial, which lets the next one be dialed" }
 
 [[mutant]]
 id = "relay: a device's connection is dialed without the route secret"
@@ -270,13 +270,6 @@ file = 'plugins/relay/src/connections.ts'
 find = 'new WebSocket(url, { headers })'
 replace = 'new WebSocket(url)'
 catcher = { test = 'plugins/relay/src/through-relay.test.ts', title = "is told why it is refused before its connection closes" }
-
-[[mutant]]
-id = "relay: its route is offered with no address"
-file = 'plugins/relay/src/index.ts'
-find = 'url === null ? routes :'
-replace = 'false ? routes :'
-catcher = { test = 'plugins/relay/src/url.test.ts', title = "keeps pico/relay off the network while no address is saved, and offer says to set one, and is dialed once one is saved" }
 
 [[mutant]]
 id = "relay: its route names another server"

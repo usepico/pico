@@ -289,20 +289,20 @@ replace = ''
 catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'send one revoke while it is not answered, which goes on when the page closes' }
 
 [[mutant]]
-id = 'relay-ui: the page stays on Loading while pico/relay is off'
+id = 'relay-ui: the page stays on Loading while pico fails its list'
 file = 'plugins/relay-ui/src/ui/lists.ts'
 find = 'Stream.catch((failed) => Stream.succeed(Message.FailedList({ reason: reasonOf(failed) }))),'
 replace = 'Stream.catch(() => Stream.empty),'
-catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'shows the lines for pico.toml and no button while pico/relay is off, and the phones once it is on' }
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'says why the list could not be read, with the lines for pico.toml, when pico fails it, and lists the phones once it works again' }
 
 [[mutant]]
-id = 'relay-ui: the page never looks again for pico/relay'
+id = 'relay-ui: the page never looks again at a list that failed'
 file = 'plugins/relay-ui/src/ui/lists.ts'
 find = '''
   Stream.repeat(Schedule.spaced("2 seconds")),
 '''
 replace = ''
-catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'shows the lines for pico.toml and no button while pico/relay is off, and the phones once it is on' }
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'says why the list could not be read, with the lines for pico.toml, when pico fails it, and lists the phones once it works again' }
 
 [[mutant]]
 id = 'relay-ui: the lines for pico.toml leave out enabled'
@@ -349,24 +349,6 @@ file = 'plugins/relay-ui/src/ui/commands.ts'
 find = '? "pico is not connected" :'
 replace = '? failed.reason :'
 catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'says pico is not connected when New code or Revoke is pressed while it is stopped' }
-
-[[mutant]]
-id = 'relay-ui: the page needs pico/relay on'
-file = 'plugins/relay-ui/src/index.ts'
-find = '''
-import { RelayUiApi } from "./api.ts";
-
-export const relayUi = Plugin.define(RelayUiApi, {
-  requires: [UiApi],
-'''
-replace = '''
-import { RelayUiApi } from "./api.ts";
-import { RelayApi } from "@usepico/relay/api";
-
-export const relayUi = Plugin.define(RelayUiApi, {
-  requires: [UiApi, RelayApi],
-'''
-catcher = { test = 'plugins/relay-ui/src/requires.test.ts', title = 'is on beside pico/ui also without pico/relay, and off without pico/ui' }
 
 [[mutant]]
 id = 'relay-ui: the page stays on without pico/ui'

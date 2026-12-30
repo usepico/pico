@@ -1,7 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Socket from "effect/socket/Socket";
-import { connect, ServerId } from "@usepico/relay-channel";
+import { connect } from "@usepico/device-channel";
+import { clientUrl, ServerId } from "@usepico/relay-channel";
 
 export interface PhoneInput {
   readonly relay: string;
@@ -30,9 +31,8 @@ const digest = (data: string | Uint8Array) =>
 const phone = ({ relay, serverId, serverKey, token }: PhoneInput): Promise<PhoneSaw> =>
   Effect.gen(function* () {
     const { socket } = yield* connect({
-      relay,
-      serverId: ServerId.make(serverId),
-      serverKey: yield* Effect.fromResult(Base64Url.decode(serverKey)),
+      url: clientUrl(relay, ServerId.make(serverId)),
+      hostKey: yield* Effect.fromResult(Base64Url.decode(serverKey)),
       auth: { _tag: "Resume", deviceId: "phone-1", token },
     });
     const { pull } = yield* socket.reader;

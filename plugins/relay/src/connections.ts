@@ -5,9 +5,9 @@ import * as Fiber from "effect/Fiber";
 import * as FiberMap from "effect/FiberMap";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
-import * as Socket from "effect/socket/Socket";
+import { accept } from "@usepico/device-channel";
 import type { ActionFailed } from "@usepico/kernel-api";
-import { accept, type ConnectionId, serverDial, type ServerRoute } from "@usepico/relay-channel";
+import { type ConnectionId, serverDial, type ServerRoute } from "@usepico/relay-channel";
 import { bridge } from "./bridge.ts";
 import type { Devices } from "./devices.ts";
 import type { Identity } from "./identity.ts";
@@ -74,14 +74,20 @@ export const makeConnections = <R>({ route, keyPair, devices, serverUrl }: Optio
         yield* Scope.provide(dials.takeScoped(1), dialing);
         const place = yield* takePlace;
         const opened = yield* Deferred.make<WebSocket>();
-        const accepted = yield* accept({ ...route, keyPair, connectionId }).pipe(
-          Effect.provideService(Socket.WebSocketConstructor, (url) => {
-            const ws = new WebSocket(url, { headers: serverDial(route).headers });
-            ws.addEventListener("open", () => Deferred.doneUnsafe(opened, Effect.succeed(ws)));
-            return ws;
-          }),
-          Effect.forkScoped,
-        );
+        const accepted = yield* Effect.gen(function* () {
+          const { url, headers } = serverDial(route, connectionId);
+          const ws = yield* Effect.acquireRelease(
+            Effect.sync(() => {
+              const dialed = new WebSocket(url, { headers });
+              dialed.addEventListener("open", () =>
+                Deferred.doneUnsafe(opened, Effect.succeed(dialed)),
+              );
+              return dialed;
+            }),
+            (dialed) => Effect.sync(() => dialed.close(1000)),
+          );
+          return yield* accept({ websocket: ws, keyPair });
+        }).pipe(Effect.forkScoped);
         const websocket = yield* Effect.raceFirst(
           Deferred.await(opened),
           Effect.andThen(Fiber.join(accepted), Deferred.await(opened)),

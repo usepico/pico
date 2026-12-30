@@ -2,7 +2,7 @@ import type { ServerWebSocket } from "bun";
 import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
 import type * as Scope from "effect/Scope";
-import { maxMessageBytes, type ServerId } from "@usepico/relay-channel/route";
+import { maxMessageBytes, type ServerId } from "@usepico/relay-channel";
 import { makeRoom, route, type Room, type Target } from "./room.ts";
 
 export interface ObservedFrame {

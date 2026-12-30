@@ -1,6 +1,7 @@
 select = [
   'packages/relay-service/**',
   '!packages/relay-service/test/mutants/**',
+  'packages/device-channel/src/**',
   'packages/relay-channel/src/**',
 ]
 

@@ -4,17 +4,11 @@
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./noise": "./src/noise/index.ts",
-    "./records": "./src/protected-records.ts",
-    "./route": "./src/route.ts"
+    ".": "./src/route.ts"
   },
   "dependencies": {
-    "@noble/ciphers": "catalog:",
-    "@noble/curves": "catalog:",
     "@noble/hashes": "catalog:",
-    "effect": "catalog:",
-    "pako": "catalog:"
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:"

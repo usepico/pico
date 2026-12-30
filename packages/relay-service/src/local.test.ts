@@ -6,14 +6,15 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Queue from "effect/Queue";
 import * as TestClock from "effect/testing/TestClock";
-import { connect, generateNoiseKeyPair } from "@usepico/relay-channel";
+import { connect, generateNoiseKeyPair } from "@usepico/device-channel";
 import {
+  clientUrl,
   ConnectionId,
   type Peer,
   relayUrl,
   serverDial,
   serverIdOf,
-} from "@usepico/relay-channel/route";
+} from "@usepico/relay-channel";
 import { upgradeRequest } from "../test/by-hand.ts";
 import { dialRaw, type Frame } from "../test/raw-socket.ts";
 import * as Local from "./local.ts";
@@ -337,18 +338,17 @@ it.effect("a new server data socket replaces the previous one with 1008", () =>
   }),
 );
 
-it.effect("a client of a relay nobody runs fails with RelayUnreachable", () =>
+it.effect("a client of a relay nobody runs fails with WebSocketNotOpened", () =>
   Effect.gen(function* () {
     const { url } = yield* Effect.scoped(Local.serve());
     const error = yield* Effect.flip(
       connect({
-        relay: url,
-        serverId: mac,
-        serverKey: generateNoiseKeyPair().publicKey,
+        url: clientUrl(url, mac),
+        hostKey: generateNoiseKeyPair().publicKey,
         auth: { _tag: "Resume", deviceId: "phone-1", token: "t" },
       }),
     );
-    assert.strictEqual(error._tag, "RelayUnreachable");
+    assert.strictEqual(error._tag, "WebSocketNotOpened");
   }).pipe(Effect.provide(BunSocket.layerWebSocketConstructor)),
 );
 

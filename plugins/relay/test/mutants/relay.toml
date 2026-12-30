@@ -1,6 +1,7 @@
 select = [
   'plugins/relay/**',
   'plugins/server/src/**',
+  'packages/device-channel/src/**',
   'packages/relay-channel/src/**',
   '!plugins/relay/test/mutants/**',
 ]
@@ -711,3 +712,10 @@ file = 'plugins/relay/src/index.ts'
 find = 'Stream.switchMap(urls, (url) =>'
 replace = 'Stream.flatMap(urls, (url) =>'
 catcher = { test = 'plugins/relay/src/url.test.ts', title = "connects to the first address, then drops its connections, the phones' too, and connects to the second" }
+
+[[mutant]]
+id = "relay: a phone's connection is dialed without the route secret"
+file = 'plugins/relay/src/connections.ts'
+find = 'new WebSocket(url, { headers })'
+replace = 'new WebSocket(url)'
+catcher = { test = 'plugins/relay/src/pairing.test.ts', title = "rejects a link's secret as unknown once there is a newer link" }

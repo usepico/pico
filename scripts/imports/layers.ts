@@ -5,6 +5,7 @@ export type LayerName =
   | "fts"
   | "time-text"
   | "ulid"
+  | "device-channel"
   | "relay-channel"
   | "relay-service"
   | "page"
@@ -32,13 +33,18 @@ export const layers: Readonly<Record<LayerName, Layer>> = {
   fts: { dir: "packages/fts", imports: [] },
   "time-text": { dir: "packages/time-text", imports: [] },
   ulid: { dir: "packages/ulid", imports: [] },
+  "device-channel": { dir: "packages/device-channel", imports: [] },
   "relay-channel": { dir: "packages/relay-channel", imports: [] },
-  "relay-service": { dir: "packages/relay-service", imports: ["relay-channel"] },
+  "relay-service": {
+    dir: "packages/relay-service",
+    imports: ["relay-channel"],
+    testImports: ["device-channel"],
+  },
   // The front end that apps share, and the desktop and phone apps, clients of pico/server rather than plugins.
   // They come before plugin, whose plugins/* would read them as plugins/ui.
   page: {
     dir: "plugins/ui/page",
-    imports: ["plugin", "relay-channel", "page-build"],
+    imports: ["plugin", "device-channel", "relay-channel", "page-build"],
     testImports: ["kernel", "relay-service"],
     pluginEntries: "exported",
   },
@@ -62,6 +68,7 @@ export const layers: Readonly<Record<LayerName, Layer>> = {
       "fts",
       "time-text",
       "ulid",
+      "device-channel",
       "relay-channel",
       "plugin",
       "daemon",

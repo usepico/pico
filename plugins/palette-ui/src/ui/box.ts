@@ -1,5 +1,4 @@
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Component from "effect/ui/Component";
 import * as Subscription from "effect/ui/Subscription";
@@ -19,7 +18,8 @@ import {
 import { askOf } from "./ask.ts";
 import { Holding, dropOlder } from "./holding.ts";
 import { listing } from "./listing.ts";
-import { Answered, Message, Why } from "./message.ts";
+import { Message } from "./message.ts";
+import { fieldsOf, initial, Model, sync } from "./model.ts";
 import { opens } from "./open.ts";
 import { groupsOf, pickedOf, pieces, valueOf } from "./groups.ts";
 import { Run, runs } from "./run.ts";
@@ -33,65 +33,14 @@ const waitFor = "200 millis";
 const noticeFor = "3 seconds";
 const batchFor = "8 millis";
 
-const fieldsOf = (next: State.Core) => ({
-  query: next.query,
-  search: next.search,
-  pin: next.pin,
-  chosen: next.chosen,
-  hovering: next.hovering,
-  answers: next.answers,
-  waited: next.waited,
-  picked: next.picked,
-});
-
-const sync = <Step, Model extends State.Core>(
-  $: { readonly model: Model; readonly evolve: (fields: ReturnType<typeof fieldsOf>) => Step },
-  next: State.Core,
-) => (next === $.model ? $.model : $.evolve(fieldsOf(next)));
-
 export const BoxView = Html.component({
   name: "PaletteBox",
   props: PaletteBox.props,
-  model: Schema.Struct({
-    open: Schema.Boolean,
-    query: Schema.String,
-    search: Schema.Int,
-    pin: Schema.Int,
-    chosen: Schema.NullOr(Schema.Struct({ type: Schema.String, id: Schema.String })),
-    hovering: Schema.Boolean,
-    why: Why,
-    searchSources: Schema.Array(Source),
-    newTabSources: Schema.Array(Source),
-    answers: Schema.Record(
-      Schema.String,
-      Schema.Struct({ search: Schema.Int, seq: Schema.Int, answer: Answered }),
-    ),
-    waited: Schema.Boolean,
-    picked: Schema.NullOr(
-      Schema.Struct({ type: Schema.String, id: Schema.String, seq: Schema.Int }),
-    ),
-    notice: Schema.NullOr(Schema.String),
-    notices: Schema.Int,
-  }),
+  model: Model,
   message: Message,
 })
   .make({
-    init: () => ({
-      open: false,
-      query: "",
-      search: 0,
-      pin: 0,
-      chosen: null,
-      hovering: false,
-      why: { _tag: "Search" },
-      searchSources: [],
-      newTabSources: [],
-      answers: {},
-      waited: false,
-      picked: null,
-      notice: null,
-      notices: 0,
-    }),
+    init: initial,
     update: {
       Synced: ($, { search, newTab }) =>
         $.evolve({ searchSources: () => search, newTabSources: () => newTab }),

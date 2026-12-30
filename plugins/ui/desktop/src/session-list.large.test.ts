@@ -1,5 +1,6 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { tempDir } from "@usepico/kernel/testing";
@@ -123,6 +124,28 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => window.page.waitForTimeout(500));
         expect(yield* heights(window)).toStrictEqual([32, 32]);
 
+        // A run that ends Done moves its session once, when the user writes, and not again when it ends.
+        const seen: Array<string> = [[b, a].join()];
+        const sampler = yield* Effect.forkChild(
+          Effect.forever(
+            Effect.andThen(
+              Effect.map(order(window), (ids) => seen.push(ids.join())),
+              Effect.sleep("100 millis"),
+            ),
+          ),
+        );
+        yield* send(a, "three");
+        yield* runsEnded(script, a, 2);
+        yield* promise(() => page.waitForTimeout(1500));
+        yield* Fiber.interrupt(sampler);
+        expect(seen.filter((each, nth) => each !== seen[nth - 1])).toStrictEqual([
+          [b, a].join(),
+          [a, b].join(),
+        ]);
+        yield* send(b, "four");
+        yield* orderIs(window, [b, a]);
+        yield* runsEnded(script, b, 2);
+
         // The user's message moves a while its run is open, and the end of that run does not move it again.
         yield* send(a, holding("long"));
         yield* promise(() =>
@@ -175,7 +198,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.getByRole("button", { name: "Undo" }).click());
         yield* orderIs(window, [b, a]);
 
-        // The focus stays on a row that moves inside its group.
+        // The focus stays on a row that moves inside its group, with the pointer off the list.
+        yield* pointerAway(window, treeOf(window));
         yield* promise(() => rowOf(window, a).locator(`[title$="${a}"] > button`).focus());
         yield* send(a, "again");
         yield* orderIs(window, [a, b]);

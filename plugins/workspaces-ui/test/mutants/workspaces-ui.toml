@@ -1345,7 +1345,7 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens besi
 id = 'workspaces-ui: the sessions are drawn before pico/loop says which are archived'
 file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
 find = 'States.changes({}),'
-replace = 'Stream.succeed(AsyncResult.success({ archived: [], ended: [] })),'
+replace = 'Stream.succeed(AsyncResult.success({ archived: [], messages: [] })),'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "are not drawn while pico/loop has not told them apart yet" }
 
 [[mutant]]
@@ -1555,37 +1555,58 @@ catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "keeps the 
 [[mutant]]
 id = 'workspaces-ui: a session that was not drawn goes to the top of its group'
 file = 'plugins/workspaces-ui/src/hold.ts'
-find = 'if (id === group.id) previous = session.id;'
-replace = 'if (id === group.id) previous = null;'
+find = 'if (drawn.has(key)) previous = key;'
+replace = 'if (drawn.has(key)) previous = null;'
 catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "puts a session that was not drawn where the new order has it: after the nearest session before it that is drawn, or first" }
+
+[[mutant]]
+id = 'workspaces-ui: a session drawn after the pointer entered is not held'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'held && settled(held, now)'
+replace = 'held'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "keeps the place of a session drawn after the pointer entered, when a message moves it" }
+
+[[mutant]]
+id = 'workspaces-ui: an archived session does not keep its place while the pointer is on the list'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'keepGone || present.has(key)'
+replace = 'present.has(key)'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "brings an archived session back where it was drawn, also after a new session came" }
+
+[[mutant]]
+id = 'workspaces-ui: the groups are not held while the pointer is on the list'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'held.map(({ id }) => id),'
+replace = 'now.map(({ id }) => id),'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "keeps the order of the groups that a handler sorts, and settles when the pointer leaves" }
+
+[[mutant]]
+id = 'workspaces-ui: a session that a handler moves to another group leaves the group it was drawn in'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = '(home.get(session) ?? id) === id'
+replace = 'true'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "keeps a session in the group and place it was drawn in when a handler moves it to another group, until the pointer leaves" }
 
 [[mutant]]
 id = 'workspaces-ui: a session that was not drawn is left out'
 file = 'plugins/workspaces-ui/src/hold.ts'
-find = '[session, ...(after.get(session.id) ?? [])]'
-replace = '[session]'
+find = '[key, ...(after.get(key) ?? [])]'
+replace = '[key]'
 catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "puts a session that was not drawn where the new order has it: after the nearest session before it that is drawn, or first" }
 
 [[mutant]]
 id = 'workspaces-ui: the drawn sessions of a group are in the reverse order'
 file = 'plugins/workspaces-ui/src/hold.ts'
-find = '(place.get(a.id) ?? 0) - (place.get(b.id) ?? 0)'
-replace = '(place.get(b.id) ?? 0) - (place.get(a.id) ?? 0)'
+find = '.filter((key) => keepGone || present.has(key))'
+replace = '.filter((key) => keepGone || present.has(key)).toReversed()'
 catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "puts a session that was not drawn where the new order has it: after the nearest session before it that is drawn, or first" }
 
 [[mutant]]
 id = 'workspaces-ui: a session that a handler moves to another group leaves its group at once'
 file = 'plugins/workspaces-ui/src/hold.ts'
-find = 'if (open.has(id))'
+find = 'if (now.some((group) => group.id === id))'
 replace = 'if (false)'
 catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "keeps a session in the group and place it was drawn in when a handler moves it to another group, until the pointer leaves" }
-
-[[mutant]]
-id = 'workspaces-ui: a session stays in a group that is gone'
-file = 'plugins/workspaces-ui/src/hold.ts'
-find = 'if (open.has(id))'
-replace = 'if (true)'
-catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "draws a known session in the group a handler moved it to when the group it was drawn in is gone" }
 
 [[mutant]]
 id = 'workspaces-ui: the order is not released when the pointer leaves'

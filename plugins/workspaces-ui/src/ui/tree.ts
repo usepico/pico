@@ -14,7 +14,7 @@ import { SessionTree } from "../api.ts";
 import { Current, Discard, Discarded, New, Restore } from "./commands.ts";
 import { confirmArchive } from "./confirm-archive.ts";
 import { EditWorkspace } from "./edit-workspace.ts";
-import { Held, heldOf, withHeld } from "../hold.ts";
+import { folded, Held, heldOf, withHeld } from "../hold.ts";
 import { Now } from "./times/clock.ts";
 import { Groups, Lists } from "./draft-rows.ts";
 import {
@@ -68,7 +68,15 @@ export const Tree = Html.component({
     lists: { query: Lists, args: () => ({}) },
     current: { query: Current, args: () => ({}) },
     now: { query: Now, args: () => ({}) },
-    groups: { query: Groups, args: () => ({}) },
+    groups: {
+      query: Groups,
+      args: () => ({}),
+      onChange: (result) =>
+        Option.match(AsyncResult.value(result), {
+          onNone: () => undefined,
+          onSome: ({ groups }) => TreeMessage.GroupsChanged({ groups: heldOf(groups) }),
+        }),
+    },
     discarded: {
       query: Discarded,
       args: () => ({}),
@@ -157,6 +165,7 @@ export const Tree = Html.component({
       const groups = AsyncResult.getOrElse($.queries.groups, () => ({ groups: [] })).groups;
       return $.evolve({ notice: null }).run(askToArchive(groups, session));
     },
+    GroupsChanged: ($, { groups }) => $.evolve({ held: folded($.model.held, groups) }),
     Hovered: ($, { over }) =>
       over
         ? $.model.held === null

@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import type { Element as DomElement, Window } from "happy-dom";
-import type { Listed } from "./api.ts";
+import type { Group, Listed } from "./api.ts";
 import {
   click,
   daemonDouble,
@@ -14,6 +14,7 @@ import {
   settled,
   show,
   titled,
+  workspace,
 } from "../test/tree.ts";
 import { extend, loadedWith, plugin } from "../test/groups.ts";
 import { demo, rowOf, s0, s1 } from "../test/menus.ts";
@@ -325,6 +326,124 @@ describe("the order held while the pointer is on the list", () => {
           "Title 2",
           "Title 0",
         ]);
+      }).pipe(Effect.scoped),
+  );
+
+  const titlesOf = (element: DomElement) => rowsOf(element).map((text) => text?.slice(0, 7));
+
+  it.effect(
+    "keeps the place of a session drawn after the pointer entered, when a message moves it",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, element } = yield* withSessions;
+        pointer(list(element), "pointerenter");
+        yield* daemon.set.members(demo.id, [s0, s1, s2]);
+        yield* daemon.set.titles([titled(s0), titled(s1), titled(s2)]);
+        yield* daemon.set.states([ended(s0, 3 * hour), ended(s1, 1 * hour), ended(s2, 5 * minute)]);
+        yield* settled(() => rowsOf(element).length === 3);
+        expect(titlesOf(element)).toStrictEqual(["Title 2", "Title 1", "Title 0"]);
+
+        yield* daemon.set.states([ended(s0, 0), ended(s1, 1 * hour), ended(s2, 5 * minute)]);
+        yield* settled(() => rowsOf(element).includes("Title 0now"));
+        expect(titlesOf(element)).toStrictEqual(["Title 2", "Title 1", "Title 0"]);
+
+        pointer(list(element), "pointerleave");
+        yield* settled(() => titlesOf(element)[0] === "Title 0");
+        expect(titlesOf(element)).toStrictEqual(["Title 0", "Title 2", "Title 1"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps the place of two sessions that came one after the other", () =>
+    Effect.gen(function* () {
+      const { daemon, element } = yield* withSessions;
+      pointer(list(element), "pointerenter");
+      yield* daemon.set.members(demo.id, [s0, s1, s2]);
+      yield* daemon.set.titles([titled(s0), titled(s1), titled(s2)]);
+      yield* daemon.set.states([ended(s0, 3 * hour), ended(s1, 1 * hour), ended(s2, 2 * hour)]);
+      yield* settled(() => rowsOf(element).length === 3);
+      expect(titlesOf(element)).toStrictEqual(["Title 1", "Title 2", "Title 0"]);
+
+      yield* daemon.set.members(demo.id, [s0, s1, s2, s3]);
+      yield* daemon.set.titles([titled(s0), titled(s1), titled(s2), titled(s3)]);
+      yield* daemon.set.states([
+        ended(s0, 3 * hour),
+        ended(s1, 1 * hour),
+        ended(s2, 2 * hour),
+        ended(s3, 5 * minute),
+      ]);
+      yield* settled(() => rowsOf(element).length === 4);
+      yield* daemon.set.states([
+        ended(s0, 3 * hour),
+        ended(s1, 1 * hour),
+        ended(s2, 0),
+        ended(s3, 5 * minute),
+      ]);
+      yield* settled(() => rowsOf(element).includes("Title 2now"));
+      expect(titlesOf(element)).toStrictEqual(["Title 3", "Title 1", "Title 2", "Title 0"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "brings an archived session back where it was drawn, also after a new session came",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, element } = yield* withSessions;
+        pointer(list(element), "pointerenter");
+        yield* daemon.set.states([ended(s0, 3 * hour), { ...ended(s1, 1 * hour), archived: true }]);
+        yield* settled(() => rowsOf(element).length === 1);
+        yield* daemon.set.members(demo.id, [s0, s1, s2]);
+        yield* daemon.set.titles([titled(s0), titled(s1), titled(s2)]);
+        yield* daemon.set.states([
+          ended(s0, 3 * hour),
+          { ...ended(s1, 1 * hour), archived: true },
+          ended(s2, 2 * hour),
+        ]);
+        yield* settled(() => rowsOf(element).length === 2);
+        expect(titlesOf(element)).toStrictEqual(["Title 2", "Title 0"]);
+
+        yield* daemon.set.states([ended(s0, 3 * hour), ended(s1, 1 * hour), ended(s2, 2 * hour)]);
+        yield* settled(() => rowsOf(element).length === 3);
+        expect(titlesOf(element)).toStrictEqual(["Title 2", "Title 1", "Title 0"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps the order of the groups that a handler sorts, and settles when the pointer leaves",
+    () =>
+      Effect.gen(function* () {
+        const other = workspace(2, "other");
+        const newest = (group: Group) =>
+          Math.max(...group.sessions.map((each) => each.lastMessage));
+        const daemon = yield* Effect.provideService(
+          Effect.gen(function* () {
+            yield* TestClock.setTime(NOW);
+            const daemon = yield* daemonDouble;
+            yield* daemon.set.workspaces([demo, other]);
+            yield* daemon.set.members(demo.id, [s0]);
+            yield* daemon.set.members(other.id, [s1]);
+            yield* daemon.set.titles([titled(s0), titled(s1)]);
+            yield* daemon.set.states([ended(s0, 3 * hour), ended(s1, 1 * hour)]);
+            return daemon;
+          }),
+          Plugins,
+          loadedWith(
+            plugin(
+              "acme/recent-ui",
+              extend((groups) => groups.toSorted((a, b) => newest(b) - newest(a))),
+            ),
+          ),
+        );
+        const element = yield* show(daemon.layer);
+        yield* settled(() => rowsOf(element).length === 2);
+        const headings = () => sectionsOf(element).map((group) => group[0]);
+        expect(headings()).toStrictEqual(["other", "demo"]);
+        pointer(list(element), "pointerenter");
+        yield* daemon.set.states([ended(s0, 0), ended(s1, 1 * hour)]);
+        yield* settled(() => rowsOf(element).includes("Title 0now"));
+        expect(headings()).toStrictEqual(["other", "demo"]);
+        pointer(list(element), "pointerleave");
+        yield* settled(() => headings()[0] === "demo");
+        expect(headings()).toStrictEqual(["demo", "other"]);
       }).pipe(Effect.scoped),
   );
 

@@ -12,6 +12,7 @@ import { SessionRow } from "../api.ts";
 import { ageLabel, sinceLine } from "../age.ts";
 import type { Group, Session } from "../groups.ts";
 import type { DraftNode } from "../tree.ts";
+import { Held } from "../hold.ts";
 import { Now } from "./times/clock.ts";
 import { Choice, Target } from "./row-menu.ts";
 import { Notice, Undo } from "./notice.ts";
@@ -35,6 +36,7 @@ export const TreeMessage = UiSchema.TaggedEnum({
   Hovered: { over: Schema.Boolean },
   ClickedUndo: { undo: Undo },
   TookFocus: {},
+  GroupsChanged: { groups: Held },
   DiscardedChanged: { sessions: Schema.Array(SessionId) },
   OpenedMenu: { target: Schema.NullOr(Target) },
   ClosedMenu: {},

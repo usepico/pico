@@ -403,6 +403,33 @@ describe("the focus after Layout.open", () => {
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
+  it.effect(
+    "leaves a focus the person gave a field with a click after a key asked for the tab, and takes it again from the next key",
+    () =>
+      Effect.gen(function* () {
+        yield* Effect.addFinalizer(() => Effect.sync(() => activation(false)));
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { requests, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        yield* Queue.offer(lists, plugins);
+        activation(false);
+        const typed = elsewhere("textarea");
+        const ask = Queue.offer(requests, { ...ada, where: "tab", caller: null, focus: true });
+
+        typed.dispatchEvent(new Event("keydown", { bubbles: true }));
+        const clicked = elsewhere("textarea");
+        clicked.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+        yield* ask;
+        yield* settled(() => document.body.textContent?.includes("Hello Ada") === true);
+        yield* looked;
+        expect(document.activeElement).toBe(clicked);
+
+        clicked.dispatchEvent(new Event("keydown", { bubbles: true }));
+        yield* ask;
+        yield* looked;
+        expect(focused()).toBe("Greeting");
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
   it.effect("goes to that field also when a slow computer takes five seconds to show it", () =>
     Effect.gen(function* () {
       yield* Effect.addFinalizer(() => Effect.sync(() => activation(false)));

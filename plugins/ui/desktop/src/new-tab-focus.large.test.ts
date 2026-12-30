@@ -1,0 +1,194 @@
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { tempDir } from "@usepico/kernel/testing";
+import { BuiltApp, type Window } from "../test/electron.ts";
+import { homeWithAutomations, launchWithKeys, mod, plus, press } from "../test/keys-home.ts";
+import { newPage } from "../test/new-session.ts";
+import {
+  panels,
+  pickSidebar,
+  promise,
+  sessionRow,
+  settled,
+  sidebar,
+  sidebarMenu,
+} from "../test/layout-window.ts";
+import { FirstParty } from "../test/pico.ts";
+
+const session = "01KDVDNA006WS0A7AS7VS1T4S2";
+
+const fieldsOf = ({ page }: Window) =>
+  promise(() =>
+    page.evaluate(() =>
+      [...document.querySelectorAll<HTMLTextAreaElement>('textarea[aria-label="Message"]')].map(
+        (field) => ({
+          text: field.value,
+          focused: document.activeElement === field,
+        }),
+      ),
+    ),
+  );
+
+const other = "01KDVDNA006WS0A7AS7VS1T4S3";
+
+const withHalfAThought = (second = false) =>
+  Effect.gen(function* () {
+    const { home, script, workspace } = yield* homeWithAutomations();
+    for (const id of second ? [session, other] : [session])
+      yield* Effect.andThen(
+        script("pico/loop/create", {
+          id,
+          cwd: `${home.dir}/harbor`,
+          model: { provider: "anthropic", model: "claude-fable-5" },
+        }),
+        script("pico/workspaces/open", {
+          workspace: workspace ?? "",
+          session: id,
+        }),
+      );
+    const window = yield* launchWithKeys(home.home, yield* tempDir);
+    const { page } = window;
+    yield* settled(panels(window), (shown) => shown.length === 1);
+    yield* pickSidebar(window, "Sessions");
+    if (second) {
+      yield* promise(() => sessionRow(window, other).click());
+      yield* settled(panels(window), (shown) => shown.length === 1);
+      yield* promise(() => sessionRow(window, session).click({ modifiers: ["ControlOrMeta"] }));
+      yield* settled(panels(window), (shown) => shown.length === 2);
+    } else yield* promise(() => sessionRow(window, session).click());
+    const field = page.getByRole("textbox", { name: "Message" }).last();
+    yield* promise(() => field.waitFor());
+    yield* promise(() => field.click());
+    yield* promise(() => page.keyboard.type("half a thought"));
+    return window;
+  });
+
+const typedInTheNewTab = (window: Window) =>
+  Effect.gen(function* () {
+    yield* settled(
+      Effect.map(fieldsOf(window), (fields) => fields.length),
+      (count) => count === 2,
+    );
+    yield* promise(() => newPage(window).field.waitFor());
+    yield* promise(() => window.page.keyboard.type("found"));
+    expect(yield* fieldsOf(window)).toStrictEqual([
+      { text: "half a thought", focused: false },
+      { text: "found", focused: true },
+    ]);
+  });
+
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
+  excludeTestServices: true,
+  timeout: "5 minutes",
+})("a new session opened while typing in the desktop window", (it) => {
+  it.effect(
+    "takes the typing from Mod+T and Enter on New session",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* withHalfAThought();
+        yield* press(window, mod("t"));
+        yield* promise(() => window.page.getByRole("menuitem", { name: "New session" }).waitFor());
+        yield* press(window, "Enter");
+        yield* typedInTheNewTab(window);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "takes the typing from Mod+N",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* withHalfAThought();
+        yield* press(window, mod("n"));
+        yield* typedInTheNewTab(window);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "takes the typing from a click on + and on New session",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* withHalfAThought();
+        yield* promise(async () => {
+          await plus(window).click();
+          await window.page.getByRole("menuitem", { name: "New session" }).click();
+        });
+        yield* typedInTheNewTab(window);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "leaves the focus on the tab or in its content when Mod+T opens a page with no field to type in, and takes Mod+T again at once",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* withHalfAThought();
+        const { page } = window;
+        yield* press(window, mod("t"));
+        yield* promise(() => page.getByRole("menuitem", { name: "Settings", exact: true }).focus());
+        yield* press(window, "Enter");
+        yield* settled(panels(window), (shown) => shown[0]?.length === 2);
+        yield* promise(() => page.waitForTimeout(500));
+        const where = yield* promise(() =>
+          page.evaluate(() => {
+            const active = document.activeElement;
+            return {
+              onPage: active === document.body,
+              inTab: active?.closest(".dv-tab, .pico-tab") !== null,
+            };
+          }),
+        );
+        expect(where).toStrictEqual({ onPage: false, inTab: true });
+        yield* press(window, mod("t"));
+        yield* promise(() => page.getByRole("menu").waitFor());
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "keeps a click into a field of another Panel made right after Mod+N",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* withHalfAThought(true);
+        yield* press(window, mod("n"));
+        const field = window.page.getByRole("textbox", { name: "Message" }).first();
+        yield* promise(() => field.click());
+        yield* promise(() => window.page.waitForTimeout(1_000));
+        yield* promise(() => window.page.keyboard.type("!"));
+        expect(yield* promise(() => field.inputValue())).toBe("!");
+        expect(
+          yield* promise(() => field.evaluate((element) => element === document.activeElement)),
+        ).toBe(true);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "keeps the focus in the window when Mod+N starts an automation from the page of its execution",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithAutomations();
+        const window = yield* launchWithKeys(home.home, yield* tempDir);
+        const { page } = window;
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* pickSidebar(window, "Sessions");
+        yield* sidebarMenu(window, "Automations");
+        yield* promise(() =>
+          sidebar(window).getByRole("button", { name: "nightly-tests" }).click(),
+        );
+        yield* promise(() => page.getByRole("heading", { name: "nightly-tests" }).waitFor());
+        yield* press(window, mod("n"));
+        const stop = page.getByRole("button", { name: "Stop" });
+        yield* promise(() => stop.waitFor());
+        yield* promise(() => stop.focus());
+        yield* press(window, mod("n"));
+        yield* promise(() => page.waitForTimeout(1_500));
+        expect(
+          yield* promise(() => page.evaluate(() => document.activeElement === document.body)),
+        ).toBe(false);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+});

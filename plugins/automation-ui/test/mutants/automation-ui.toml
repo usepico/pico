@@ -872,3 +872,13 @@ file = 'plugins/automation-ui/src/ui/execution/calls.ts'
 find = 'icon(h, "rotate-ccw", styles.icon), "Start again"'
 replace = 'icon(h, "play", styles.icon), "Start again"'
 catcher = { test = 'plugins/automation-ui/src/execution.test.ts', title = "offers Start again for a registered automation, not for one that is gone, and names why a failed execution failed" }
+
+[[mutant]]
+id = 'automation-ui: the start command does not ask for the focus'
+file = 'plugins/automation-ui/src/ui/start.ts'
+find = '''
+          focus: true as const,
+'''
+replace = '''
+'''
+catcher = { test = 'plugins/ui/desktop/src/new-tab-focus.large.test.ts', harness = 'vitest-large', title = "keeps the focus in the window when Mod+N starts an automation from the page of its execution" }

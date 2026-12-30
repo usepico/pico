@@ -68,7 +68,7 @@ export const makePresets = (host: {
     return host.run(
       Effect.flatMap(
         make(shownIn((panelsOf(space) ?? []).filter(({ id }) => id === group))),
-        (tab) => host.open(space, { ...tab, where: "tab", caller: null }, group),
+        (tab) => host.open(space, { ...tab, where: "tab", caller: null, focus: true }, group),
       ),
     );
   };

@@ -335,8 +335,11 @@ describe("the session tree with a plugin's groups", () => {
           ["Pinned", "Title 0", "Title 2"],
           ["demo", "Title 1"],
         ]);
-        expect(element.querySelectorAll("section")[0]?.querySelector("h2 svg")).toBeNull();
-        expect(element.querySelectorAll("section")[1]?.querySelector("h2 svg")).toBeNull();
+        expect(
+          [...element.querySelectorAll("section")].map(
+            (one) => one.querySelectorAll("h2 svg").length,
+          ),
+        ).toStrictEqual([1, 1]);
 
         yield* daemon.set.titles([
           titled(s0),

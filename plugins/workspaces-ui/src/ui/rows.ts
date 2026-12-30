@@ -1,21 +1,20 @@
 import * as Effect from "effect/Effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import * as UiSchema from "effect/ui/UiSchema";
 import * as Mount from "effect/ui/Mount";
 import * as Html from "effect/ui/html/Html";
-import { SessionId } from "@usepico/transcript/api";
-import type { Mark } from "@usepico/unread/api";
+import type { SessionId } from "@usepico/transcript/api";
 import { icon, isMod } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import { SessionRow } from "../api.ts";
 import { ageLabel, sinceLine } from "../age.ts";
 import type { Group, Session } from "../groups.ts";
 import type { DraftNode } from "../tree.ts";
-import { Held } from "../hold.ts";
+import type { Rows } from "../fold.ts";
 import { Now } from "./times/clock.ts";
-import { Choice, Target } from "./row-menu.ts";
-import { Notice, Undo } from "./notice.ts";
+import { heading } from "./group-heading.ts";
+import { markWords, shapeOf } from "./mark-shapes.ts";
+import { type Target, TreeMessage, type Where } from "./tree-model.ts";
 import styles from "./tree.module.css";
 
 const TakeFocus = Mount.make(
@@ -23,31 +22,6 @@ const TakeFocus = Mount.make(
   {},
   (row: { readonly focus: () => void }) => Effect.sync(() => row.focus()),
 );
-
-const Where = Schema.Literals(["reuse", "beside"]);
-
-export const TreeMessage = UiSchema.TaggedEnum({
-  ClickedSession: { session: SessionId, where: Where },
-  ClickedNew: { where: Where },
-  Began: { session: SessionId, where: Where },
-  ClickedDiscard: { session: SessionId },
-  DiscardedDraft: { session: SessionId, restorable: Schema.Boolean },
-  ClickedArchive: { session: SessionId },
-  Hovered: { over: Schema.Boolean },
-  ClickedUndo: { undo: Undo },
-  TookFocus: {},
-  GroupsChanged: { groups: Held },
-  DiscardedChanged: { sessions: Schema.Array(SessionId) },
-  OpenedMenu: { target: Schema.NullOr(Target) },
-  ClosedMenu: {},
-  PickedChoice: { choice: Choice },
-  Checked: { session: SessionId, title: Schema.String, running: Schema.Boolean },
-  CancelledArchive: {},
-  ConfirmedArchive: {},
-  Noticed: { notice: Notice },
-  CheckedFocus: { free: Schema.Boolean },
-  ClosedEdit: {},
-});
 
 type H = Html.H<typeof TreeMessage.Type>;
 
@@ -90,24 +64,14 @@ const openerOf = (h: H, session: SessionId, current: boolean) =>
     )
     .attr("aria-current", current ? "true" : undefined);
 
-const markWords: Record<Mark, string> = {
-  "needs you": "Needs you",
-  running: "Running",
-  failed: "Failed",
-  unread: "Unread",
-};
-
 // The element that opens a menu with a right click, the Menu key or a long press, around the row's button.
 export type Trigger = (
   target: Target,
   opens?: ReturnType<typeof rowOpens>,
 ) => ReturnType<H["div"]["attr"]>;
 
-const slotOf = <Msg>(h: Html.H<Msg>, { mark, lastMessage }: Session, now: number | null) => {
-  if (mark === null) return now === null ? "" : ageLabel(lastMessage, now);
-  if (mark === "needs you") return h.span.class(styles.asks).children("?");
-  return h.span.class(styles[mark]);
-};
+const slotOf = <Msg>(h: Html.H<Msg>, { mark, lastMessage }: Session, now: number | null) =>
+  mark === null ? (now === null ? "" : ageLabel(lastMessage, now)) : shapeOf(h, mark);
 
 const ownContent = <Msg>(h: Html.H<Msg>, session: Session, now: number | null) => {
   const { id, title, mark } = session;
@@ -219,34 +183,55 @@ const isWorkspace = Schema.is(WorkspaceId);
 export const groupSection = (
   h: H,
   trigger: Trigger,
-  { id, title, sessions }: Group,
-  restored: SessionId | null,
-  current: SessionId | null,
-  drafts: ReadonlyMap<SessionId, DraftNode>,
-  now: number | null,
-) =>
-  h.section
+  group: Group,
+  { rows, button }: Rows,
+  options: {
+    readonly collapsed: boolean;
+    readonly restored: SessionId | null;
+    readonly current: SessionId | null;
+    readonly focused: SessionId | null;
+    readonly drafts: ReadonlyMap<SessionId, DraftNode>;
+    readonly now: number | null;
+  },
+) => {
+  const { id, title, sessions } = group;
+  const { collapsed, restored, current, focused, drafts, now } = options;
+  return h.section
     .key(id)
     .class(styles.group)
     .attr("aria-label", title)
     .children(
-      (isWorkspace(id) ? trigger({ _tag: "Workspace", id }) : h.div).children(
-        h.h2.class(styles.heading).children(h.span.class(styles.headingName).children(title)),
-      ),
-      sessions.length === 0
-        ? h.p.class(styles.note).children("No sessions")
-        : h.ul.class(styles.sessions).children(
-            ...sessions.map((session) => {
-              if (!session.draft)
-                return sessionItem(h, trigger, session, session.id === current, now);
-              const node = drafts.get(session.id);
-              return (
-                node !== undefined &&
-                draftItem(h, trigger, node, node.id === restored, node.id === current)
-              );
-            }),
-          ),
+      (isWorkspace(id) ? trigger({ _tag: "Workspace", id }) : h.div)
+        .key("heading")
+        .children(heading(h, group, collapsed, focused)),
+      collapsed
+        ? null
+        : sessions.length === 0 && button === null
+          ? h.p.class(styles.note).children("No sessions")
+          : h.ul.class(styles.sessions).children(
+              ...rows.map((session) => {
+                if (!session.draft)
+                  return sessionItem(h, trigger, session, session.id === current, now);
+                const node = drafts.get(session.id);
+                return (
+                  node !== undefined &&
+                  draftItem(h, trigger, node, node.id === restored, node.id === current)
+                );
+              }),
+              button !== null &&
+                h.li
+                  .key("more")
+                  .class(styles.listed)
+                  .children(
+                    h.button
+                      .class(styles.more)
+                      .attrs({ type: "button", "data-more": id })
+                      .on("click", TreeMessage.ClickedMore({ group: id }))
+                      .children(button),
+                  ),
+            ),
     );
+};
 
 export const OwnRow = Html.component({
   name: "SessionRow",

@@ -651,7 +651,7 @@ catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "says
 [[mutant]]
 id = "settings-ui: a reason from pico is cut to a line"
 file = 'plugins/settings-ui/src/ui/plugins-view.ts'
-find = 'crashed !== null && styles.long'
+find = 'redLine && styles.long'
 replace = 'false'
 catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "says that a plugin is off while one it needs is off before the reason of its start, and stops claiming that reason once the one it needs is chosen on" }
 
@@ -1102,3 +1102,45 @@ find = '''answer._tag === "Refused"
 replace = '''false
           ? SharedMessage.RestartFailed'''
 catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = 'shows the tab that pressed Restart pico why pico refused to restart, and lets the user press it again' }
+
+[[mutant]]
+id = "settings-ui: the save bar casts a shadow of the foreground color"
+file = 'plugins/settings-ui/src/ui/settings.module.css'
+find = '0 12px 32px color-mix(in oklab, var(--shadow) 83%, transparent)'
+replace = '0 12px 32px color-mix(in oklab, var(--foreground) 20%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "gives every blurred shadow and every backdrop that the window's stylesheets declare a color that is black in the dark appearance" }
+
+[[mutant]]
+id = 'settings-ui: a plugin chosen off still says its UI did not load'
+file = 'plugins/settings-ui/src/ui/plugins-view.ts'
+find = 'chosen && !idle ? model.failures'
+replace = '!idle ? model.failures'
+catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "says on the row of a plugin whose UI did not load why, leaves its switch on and its title as it is, and drops the line while the plugin is chosen off, once its UI loads, and for a plugin pico lists as off" }
+
+[[mutant]]
+id = 'settings-ui: a load failure is drawn as a crash that dims the row and idles the switch'
+file = 'plugins/settings-ui/src/ui/plugins-view.ts'
+find = '.class(styles.plug, (idle || crashed !== null) && styles.dark'
+replace = '.class(styles.plug, (idle || redLine) && styles.dark'
+catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "says on the row of a plugin whose UI did not load why, leaves its switch on and its title as it is, and drops the line while the plugin is chosen off, once its UI loads, and for a plugin pico lists as off" }
+
+[[mutant]]
+id = 'settings-ui: the Plugins page does not listen for plugins whose UI failed to load'
+file = 'plugins/settings-ui/src/ui/plugins-page.ts'
+find = 'failures.pipe(Stream.map((list) => Message.FailedToLoad({ failures: list }))),'
+replace = 'Stream.empty,'
+catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "says on the row of a plugin whose UI did not load why, leaves its switch on and its title as it is, and drops the line while the plugin is chosen off, once its UI loads, and for a plugin pico lists as off" }
+
+[[mutant]]
+id = 'settings-ui: the Plugins page forgets a change of the plugins whose UI failed to load'
+file = 'plugins/settings-ui/src/ui/plugins-page.ts'
+find = 'FailedToLoad: ($, { failures: failed }) => $.set({ ...$.model, failures: failed }),'
+replace = 'FailedToLoad: ($, { failures: failed }) => ($.model.failures.length === 0 ? $.set({ ...$.model, failures: failed }) : $.model),'
+catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "says on the row of a plugin whose UI did not load why, leaves its switch on and its title as it is, and drops the line while the plugin is chosen off, once its UI loads, and for a plugin pico lists as off" }
+
+[[mutant]]
+id = 'settings-ui: the Plugins page has no message for the plugins whose UI failed to load'
+file = 'plugins/settings-ui/src/ui/state.ts'
+find = 'FailedToLoad: { failures: Schema.Array(LoadFailure) },'
+replace = 'Unused: { failures: Schema.Array(LoadFailure) },'
+catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "says on the row of a plugin whose UI did not load why, leaves its switch on and its title as it is, and drops the line while the plugin is chosen off, once its UI loads, and for a plugin pico lists as off" }

@@ -219,3 +219,29 @@ export const reviewOf = (plugin: Plugin | undefined) =>
   plugin?._tag === "Loaded"
     ? Context.get(plugin.context as Context.Context<Review>, Review)
     : Effect.die("not loaded");
+
+// A ui module whose layer holds what UiPlugin.LoadFailures tells the window's plugins.
+export class Failures extends Context.Service<
+  Failures,
+  Stream.Stream<ReadonlyArray<UiPlugin.LoadFailure>>
+>()("test/Failures") {}
+
+export const failureReader = uiModule(
+  "acme/reader",
+  Layer.effect(Failures, Effect.service(UiPlugin.LoadFailures)),
+);
+
+// The first list of load failures a loaded plugin's context tells that passes check.
+export const failuresWhere = (
+  plugins: ReadonlyArray<Plugin>,
+  check: (failures: ReadonlyArray<UiPlugin.LoadFailure>) => boolean,
+) => {
+  const reader = plugins.find((plugin) => plugin.plugin === "acme/reader");
+  return reader?._tag === "Loaded"
+    ? Context.get(reader.context as Context.Context<Failures>, Failures).pipe(
+        Stream.filter(check),
+        Stream.runHead,
+        Effect.map(Option.getOrThrow),
+      )
+    : Effect.die("acme/reader is not loaded");
+};

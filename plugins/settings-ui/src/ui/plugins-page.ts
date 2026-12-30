@@ -2,7 +2,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Html from "effect/ui/html/Html";
 import * as Subscription from "effect/ui/Subscription";
-import { Daemon } from "@usepico/ui/client";
+import { Daemon, UiPlugin } from "@usepico/ui/client";
+import * as Stream from "effect/Stream";
 import { Plugins } from "../api.ts";
 import { barView } from "./bar-view.ts";
 import { commit, focus, type Keeping, take } from "./commit.ts";
@@ -29,10 +30,13 @@ import {
 
 const initial = (): Model => {
   const { chosen, count } = pluginsRecord.load();
-  return { ...initialBase(count), chosen, sent: {} };
+  return { ...initialBase(count), chosen, sent: {}, failures: [] };
 };
 
-const viewOver = (link: Daemon["Service"]) => {
+const viewOver = (
+  link: Daemon["Service"],
+  failures: Stream.Stream<ReadonlyArray<UiPlugin.LoadFailure>>,
+) => {
   const { SavePlugins, Restart } = commandsOver(link);
 
   // Sets the next model, and keeps the choices and how many of them count as changes where the window's other
@@ -117,11 +121,16 @@ const viewOver = (link: Daemon["Service"]) => {
       },
       RestartFailed: ($, { text }) => put($, restartFailed($.model, text)),
       NoticeEnded: ($, { what }) => put($, noticeEnded($.model, what)),
+      FailedToLoad: ($, { failures: failed }) => $.set({ ...$.model, failures: failed }),
     },
     subscriptions: () => [
       Subscription.make("poll", poll(link)),
       Subscription.make("rows", rows(link)),
       Subscription.make("kept", kept),
+      Subscription.make(
+        "failures",
+        failures.pipe(Stream.map((list) => Message.FailedToLoad({ failures: list }))),
+      ),
     ],
     view: (h, model) => {
       const shown = pluginsShownOf(model);
@@ -134,5 +143,7 @@ const viewOver = (link: Daemon["Service"]) => {
 };
 
 export const pluginsPage = Layer.unwrap(
-  Effect.map(Daemon, (link) => Plugins.toLayer(viewOver(link))),
+  Effect.gen(function* () {
+    return Plugins.toLayer(viewOver(yield* Daemon, yield* UiPlugin.LoadFailures));
+  }),
 );

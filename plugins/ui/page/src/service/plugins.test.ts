@@ -16,6 +16,8 @@ import {
   Review,
   bundles,
   deviceStore,
+  failureReader,
+  failuresWhere,
   listing,
   loaded,
   loadedFrom,
@@ -409,6 +411,43 @@ describe("the plugins the window runs", () => {
           "the ui module of acme/notes declares its plugin as acme/todo, but acme/notes registered it",
         ]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "tells every plugin through UiPlugin.LoadFailures why each plugin whose code failed to load did not, in a line with no stack, and says nothing of one that loads or that pico lists as off",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        const served = bundles([], {
+          "no default": { default: { layer: Layer.empty, tabs: [] } },
+          "wrong name": uiModule("acme/other", Layer.empty),
+          "dying layer": uiModule(
+            "acme/dies",
+            Layer.effectDiscard(Effect.die(new Error("no key"))),
+          ),
+          reader: failureReader,
+        });
+        yield* startServer(home, serverDir, []);
+        const source = listing(served.importBundle);
+        source.set([
+          { plugin: "acme/throws", text: "missing" },
+          { plugin: "acme/plain", text: "no default" },
+          { plugin: "acme/named", text: "wrong name" },
+          { plugin: "acme/dies", text: "dying layer" },
+          { plugin: "acme/reader", text: "reader" },
+          notes,
+        ]);
+        const { until } = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
+        const plugins = yield* until((list) => list.length === 6);
+        const failures = yield* failuresWhere(plugins, (list) => list.length === 4);
+        expect(failures).toStrictEqual([
+          { plugin: "acme/throws", reason: "no module missing" },
+          { plugin: "acme/plain", reason: "it has no default export made by UiPlugin.define" },
+          { plugin: "acme/named", reason: "it declares its plugin as acme/other, not acme/named" },
+          { plugin: "acme/dies", reason: "Error: no key" },
+        ]);
+      }).pipe(Effect.scoped),
+    30_000,
   );
 
   it.effect(

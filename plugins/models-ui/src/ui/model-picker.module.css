@@ -84,7 +84,7 @@
   font-size: inherit;
   box-shadow:
     0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
-    0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent);
+    0 12px 36px -8px var(--shadow);
   animation: pop 0.16s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -271,14 +271,6 @@
 
   .popup {
     animation: none;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  .popup {
-    box-shadow:
-      0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
-      0 18px 48px -10px var(--sidebar);
   }
 }
 

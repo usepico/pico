@@ -206,6 +206,7 @@ describe("pico/scratch/prune", () => {
         dir,
         yield* scriptedModels,
         Effect.gen(function* () {
+          yield* swept;
           yield* put(`${scratchOf(dir, S1)}/file`);
           const pruned = yield* prune(1);
           const names = yield* namesIn(`${dir}/scratch`);
@@ -310,6 +311,7 @@ describe("pico/scratch/prune", () => {
             yield* archive(S1);
             yield* archive(S2);
             yield* TestClock.adjust("4 days");
+            yield* swept;
             const pruned = yield* prune(3);
             const left = yield* namesIn(`${dir}/scratch`);
             yield* chmod(`${dir}/scratch`, 0o700);
@@ -359,6 +361,7 @@ describe("pico/scratch/prune", () => {
               yield* archive(session);
             }
             yield* TestClock.adjust("4 days");
+            yield* swept;
             const pruned = yield* prune(3);
             const left = (yield* namesIn(parent)).map((name) =>
               name.replace(/removing-.*/u, "removing"),
@@ -587,6 +590,7 @@ describe("pico/scratch/prune", () => {
           dir,
           models,
           Effect.gen(function* () {
+            yield* swept;
             yield* put(`${scratchOf(dir, S1)}/file`);
             yield* create(S1);
             yield* archive(S1);

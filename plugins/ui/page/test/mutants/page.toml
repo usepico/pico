@@ -2454,7 +2454,7 @@ catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = 'a plu
 
 [[mutant]]
 id = 'page presets: the first-open hook is read over no plugin'
-file = 'plugins/ui/page/src/service/contributions/presets.ts'
+file = 'plugins/ui/page/src/service/contributions/loaded.ts'
 find = 'Effect.provideContext(loadedFrom(Stream.succeed(plugins), Stream.succeed([]))),'
 replace = 'Effect.provideContext(loadedFrom(Stream.succeed([]), Stream.succeed([]))),'
 catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = "firstOpenIn gives the first-open hook's value over one list of plugins alone" }
@@ -2662,3 +2662,128 @@ file = 'plugins/ui/page/src/roots.ts'
 find = 'shown.get(id)?.element.toggleAttribute(arrivingAttribute, on),'
 replace = 'shown.get(id)?.element.toggleAttribute(arrivingAttribute, false),'
 catcher = { test = 'plugins/ui/desktop/src/history-ui.large.test.ts', harness = 'vitest-large', title = "does not count the end as seen when a place reveals a tab of another Space that stands at its end with an unread mark" }
+
+[[mutant]]
+id = 'page front end: the plugins get no openers ref'
+file = 'plugins/ui/page/src/service/front-end.ts'
+find = '''
+    Layer.provideMerge(ShellOpenersLive),
+'''
+replace = '''
+'''
+catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = "connects to the one endpoint its source names and loads the plugins its source lists" }
+
+[[mutant]]
+id = 'page menu: an opener is offered without its plugin'
+file = 'plugins/ui/page/src/menu.ts'
+find = '''
+      all.map(({ label, open }): OfferedOpener => ({
+        plugin,
+'''
+replace = '''
+      all.map(({ label, open }): OfferedOpener => ({
+        plugin: "",
+'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "opens its tab in that Panel, as choosing it in that Panel's menu does" }
+
+[[mutant]]
+id = 'page new tab: a request reaches the streams of every id'
+file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
+find = '''
+      const listeners = listening.get(id);
+      listeners?.forEach'''
+replace = '''
+      const listeners = new Set([...listening.values()].flatMap((all) => [...all]));
+      listeners?.forEach'''
+catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "gives a request to the streams of its id only, and says whether one got it" }
+
+[[mutant]]
+id = 'page new tab: a stream that ended still counts as a listener'
+file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
+find = 'listeners?.delete(listener);'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "no longer counts a stream that ended, and does not replay a request to a later one" }
+
+[[mutant]]
+id = 'page new tab: a request with no listener is kept for the next stream'
+file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
+find = 'return listeners !== undefined && listeners.size > 0;'
+replace = 'return true;'
+catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "gives a request to the streams of its id only, and says whether one got it" }
+
+[[mutant]]
+id = 'page new tab: the hook value is not read from the plugins'
+file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
+find = 'idIn(NewTab, plugins)'
+replace = 'idIn(NewTab, [])'
+catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "the new-tab hook over a list of plugins is null until a handler names an id" }
+
+[[mutant]]
+id = 'page roots: a component hears no new-tab requests'
+file = 'plugins/ui/page/src/roots.ts'
+find = 'Context.add(NewTabRequests, Context.get(window, NewTabRequests)),'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/new-tab-picker.large.test.ts', harness = 'vitest-large', title = "gets one request for the Panel asked, from the + and from Open… in an empty Panel, with its box, opens a tab in that Panel and not the one in use, shows a tab that is open already in any Space, and opens in the Panel in use when its Panel is gone" }
+
+[[mutant]]
+id = 'page front end: the plugins start with an opener that is not there'
+file = 'plugins/ui/page/src/service/contributions/shell-openers.ts'
+find = 'SubscriptionRef.make<ReadonlyArray<UiPlugin.ReadyOpener>>([]),'
+replace = 'SubscriptionRef.make<ReadonlyArray<UiPlugin.ReadyOpener>>([{ plugin: "", label: "Ghost", run: () => Effect.void }]),'
+catcher = { test = 'plugins/ui/page/src/service/shell-openers.test.ts', title = "gives a plugin's layer the openers the shell hands on, as they are now and after each change" }
+
+[[mutant]]
+id = 'page front end: the shell hands the plugins none of its openers'
+file = 'plugins/ui/page/src/service/contributions/loaded.ts'
+find = 'SubscriptionRef.changes(yield* ShellOpeners),'
+replace = 'Stream.empty,'
+catcher = { test = 'plugins/ui/page/src/service/shell-openers.test.ts', title = "gives a plugin's layer the openers the shell hands on, as they are now and after each change" }
+
+[[mutant]]
+id = 'page new tab: only the first stream of an id gets a request'
+file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
+find = 'listeners?.forEach((listener) => listener(request));'
+replace = '[...(listeners ?? [])].slice(0, 1).forEach((listener) => listener(request));'
+catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "gives a request to the streams of its id only, and says whether one got it" }
+
+[[mutant]]
+id = 'page new tab: a busy stream loses the requests that come while it works'
+file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
+find = 'Queue.unbounded<NewTabRequest>()'
+replace = 'Queue.dropping<NewTabRequest>(1)'
+catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "keeps every request for a stream that is busy, in the order sent" }
+
+[[mutant]]
+id = 'page new tab: a request nobody listened for is replayed to a later listener'
+file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
+find = '''
+  const listening = new Map<string, Set<(request: NewTabRequest) => void>>();
+  return {
+    send: (id: string, request: NewTabRequest) => {
+      const listeners = listening.get(id);
+      listeners?.forEach((listener) => listener(request));
+      return listeners !== undefined && listeners.size > 0;
+    },
+    listen: (id: string): Stream.Stream<NewTabRequest> =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const queue = yield* Queue.unbounded<NewTabRequest>();
+'''
+replace = '''
+  const missed = new Map<string, NewTabRequest>();
+  const listening = new Map<string, Set<(request: NewTabRequest) => void>>();
+  return {
+    send: (id: string, request: NewTabRequest) => {
+      const listeners = listening.get(id);
+      if (listeners === undefined) missed.set(id, request);
+      listeners?.forEach((listener) => listener(request));
+      return listeners !== undefined && listeners.size > 0;
+    },
+    listen: (id: string): Stream.Stream<NewTabRequest> =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const queue = yield* Queue.unbounded<NewTabRequest>();
+          const old = missed.get(id);
+          if (old !== undefined) Queue.offerUnsafe(queue, old);
+'''
+catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "no longer counts a stream that ended, and does not replay a request to a later one" }

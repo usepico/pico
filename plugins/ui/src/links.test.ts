@@ -17,7 +17,10 @@ const ran = (handlers: ReadonlyArray<ReturnType<typeof placed>>) =>
   Effect.gen(function* () {
     const warnings: Array<string> = [];
     const runner = yield* Links.runner.pipe(
-      Effect.provideService(UiPlugin.Loaded, { changes: Stream.make({ handlers }) }),
+      Effect.provideService(UiPlugin.Loaded, {
+        changes: Stream.make({ handlers, commands: [], sidebars: [], tabs: [] }),
+        openers: Stream.never,
+      }),
     );
     const [link] = yield* runner(Stream.make(unclaimed)).pipe(
       Stream.take(1),

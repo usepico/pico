@@ -188,7 +188,7 @@ export const openWindow = (
             sidebars: [],
             tabs: [],
           }),
-          (loaded) => ({ changes: SubscriptionRef.changes(loaded) }),
+          (loaded) => ({ changes: SubscriptionRef.changes(loaded), openers: Stream.never }),
         ),
       ),
     );

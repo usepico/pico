@@ -143,6 +143,7 @@ export const makeSpace = ({
   marked,
   changed,
   removed,
+  newPanelId,
   saved,
 }: {
   // What an empty Panel shows.
@@ -157,6 +158,7 @@ export const makeSpace = ({
   readonly marked: (tab: string) => boolean;
   readonly changed: () => void;
   readonly removed: (gone: Gone | undefined) => void;
+  readonly newPanelId: () => string;
   readonly saved?: Omit<SavedSpace, "id"> | undefined;
 }): Space => {
   // Shown until the Spaces are shown, so that dockview lays it out at its real size.
@@ -176,6 +178,7 @@ export const makeSpace = ({
       theme,
       defaultRenderer: "always",
       closeEmptyGroups: false,
+      groupIdGenerator: newPanelId,
       disableFloatingGroups: true,
       noPanelsOverlay: "emptyGroup",
       createWatermarkComponent: () => watermark(() => made),

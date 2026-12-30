@@ -139,6 +139,7 @@ const phone = Effect.gen(function* () {
         sidebars: [],
         tabs: [],
       }).pipe(Stream.concat(Stream.never)),
+      openers: Stream.never,
     }),
   );
   const plugins = yield* Effect.forEach(uis, (ui) =>

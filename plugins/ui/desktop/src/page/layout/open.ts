@@ -1,6 +1,6 @@
-import type { ShownTab } from "@usepico/ui/client";
 import type { OpenRequest } from "@usepico/ui-page/front-end";
-import { identityOf, type Tab } from "@usepico/ui-page/tab";
+import { PanelId, type ShownTab } from "@usepico/ui/client";
+import { identityOf } from "@usepico/ui-page/tab";
 import * as Effect from "effect/Effect";
 import { panelsOf, type Space } from "./space.ts";
 
@@ -100,22 +100,61 @@ export const decide = (
   }
 };
 
-const spaceShowing = (spaces: ReadonlyArray<Space>, here: Space | undefined, tab: Tab) => {
-  const shows = (space: Space) =>
-    panelsOf(space)?.some((panel) =>
-      panel.tabs.some((each) => each.identity === identityOf(tab)),
-    ) === true;
-  return here !== undefined && shows(here) ? here : (spaces.find(shows) ?? here);
+// A Space as the choice of its place sees it. A group id is unique in its Space only, and a layout saved
+// before ids were generated numbers the groups of every Space from 1, so a Panel is named across the
+// window by its Space and its own id.
+export interface SpaceState {
+  readonly id: string;
+  readonly panels: ReadonlyArray<PanelState>;
+}
+
+export const panelId = (space: string, panel: string) => PanelId.make(`${space}/${panel}`);
+
+// The id, within its Space, of the Panel that into names, or undefined when the Space has none such.
+export const localPanel = (space: SpaceState, into: string | undefined): string | undefined =>
+  space.panels.find((panel) => panelId(space.id, panel.id) === into)?.id;
+
+export const holdsPanel = (space: Space, into: string) =>
+  localPanel({ id: space.id, panels: panelsOf(space) ?? [] }, into) !== undefined;
+
+// The Space that carries out a request: for reveal, the Space that shows the tab already, else the one
+// that into names, else the current one; for tab, the one that into names, else the current one; for the
+// rest, the current one.
+export const spaceFor = <S extends SpaceState>(
+  spaces: ReadonlyArray<S>,
+  here: S | undefined,
+  request: Pick<OpenRequest, "where" | "into"> & { readonly identity: string },
+): S | undefined => {
+  const named = () => spaces.find((space) => localPanel(space, request.into) !== undefined);
+  switch (request.where) {
+    case "reveal": {
+      const shows = (space: S) =>
+        space.panels.some((panel) => panel.tabs.some((tab) => tab.identity === request.identity));
+      return (here !== undefined && shows(here) ? here : spaces.find(shows)) ?? named() ?? here;
+    }
+    case "tab":
+      return named() ?? here;
+    default:
+      return here;
+  }
 };
 
 export const openRequest =
   <E, R>(
     spaces: () => ReadonlyArray<Space>,
     current: () => Space | undefined,
+    switchTo: (space: Space) => void,
     open: (space: Space, request: OpenRequest) => Effect.Effect<void, E, R>,
   ) =>
   (request: OpenRequest) => {
-    const space =
-      request.where === "reveal" ? spaceShowing(spaces(), current(), request) : current();
-    return space === undefined ? Effect.void : open(space, request);
+    const states = spaces().map((space) => ({
+      space,
+      id: space.id,
+      panels: panelsOf(space) ?? [],
+    }));
+    const here = states.find(({ space }) => space === current());
+    const chosen = spaceFor(states, here, { ...request, identity: identityOf(request) });
+    if (chosen === undefined) return Effect.void;
+    if (request.where === "reveal" || chosen.space !== here?.space) switchTo(chosen.space);
+    return open(chosen.space, request);
   };

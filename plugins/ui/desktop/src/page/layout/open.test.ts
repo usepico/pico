@@ -1,5 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
-import { callerOf, decide, type PanelState } from "@usepico/ui-desktop/open";
+import {
+  callerOf,
+  decide,
+  localPanel,
+  type PanelState,
+  panelId,
+  type SpaceState,
+  spaceFor,
+} from "@usepico/ui-desktop/open";
 import { identityOf } from "@usepico/ui-page/tab";
 
 const tabOf = (feature: string, props: unknown) => ({
@@ -115,5 +123,61 @@ describe("where Layout.open puts a tab", () => {
     expect(callerOf(panels, "bar:keys", undefined)).toBeNull();
     expect(callerOf(panels, null, "acme/todo/gone")).toBeNull();
     expect(callerOf(panels, null, undefined)).toBeNull();
+  });
+});
+
+// Layouts saved before ids were generated number the Panels of each Space from 1, so both Spaces have a Panel "1".
+const one = (id: string, tabs: PanelState["tabs"] = []): PanelState => ({
+  id,
+  active: tabs[0]?.id,
+  tabs,
+});
+const spaceA: SpaceState = {
+  id: "space-1",
+  panels: [one("1", [{ id: "t-list", ...list }]), one("2")],
+};
+const spaceB: SpaceState = {
+  id: "space-2",
+  panels: [one("1"), one("2", [{ id: "t-milk", ...milk }])],
+};
+
+describe("the Panel a request names", () => {
+  it("is one Panel of the whole window, so the same number in two Spaces is two Panels", () => {
+    expect(panelId("space-1", "1")).not.toBe(panelId("space-2", "1"));
+    expect(localPanel(spaceA, panelId("space-1", "1"))).toBe("1");
+    expect(localPanel(spaceA, panelId("space-2", "1"))).toBeUndefined();
+    expect(localPanel(spaceB, panelId("space-2", "1"))).toBe("1");
+    expect(localPanel(spaceB, panelId("space-1", "2"))).toBeUndefined();
+  });
+
+  it("is not found once its Panel is gone, or when no Panel is named", () => {
+    expect(localPanel(spaceA, panelId("space-1", "7"))).toBeUndefined();
+    expect(localPanel(spaceA, undefined)).toBeUndefined();
+  });
+
+  it("opens in its own Space, also when another Space is the current one", () => {
+    const into = panelId("space-1", "1");
+    const request = { ...dog, where: "tab" as const, into };
+    expect(spaceFor([spaceA, spaceB], spaceB, request)).toBe(spaceA);
+    expect(spaceFor([spaceA, spaceB], spaceA, request)).toBe(spaceA);
+    expect(spaceFor([spaceA, spaceB], spaceB, { ...dog, where: "reveal", into })).toBe(spaceA);
+  });
+
+  it("opens in the current Space when its Panel is gone, and ignores it for the places that start from the caller", () => {
+    const gone = panelId("space-1", "7");
+    expect(spaceFor([spaceA, spaceB], spaceB, { ...dog, where: "tab", into: gone })).toBe(spaceB);
+    expect(spaceFor([spaceA, spaceB], spaceB, { ...dog, where: "reveal", into: gone })).toBe(
+      spaceB,
+    );
+    const into = panelId("space-1", "1");
+    for (const where of ["beside", "replace", "reuse", "space"] as const)
+      expect(spaceFor([spaceA, spaceB], spaceB, { ...dog, where, into })).toBe(spaceB);
+  });
+
+  it("reveals the Space that shows the tab already, before the Space of the Panel named", () => {
+    const into = panelId("space-1", "2");
+    expect(spaceFor([spaceA, spaceB], spaceA, { ...milk, where: "reveal", into })).toBe(spaceB);
+    expect(spaceFor([spaceA, spaceB], spaceB, { ...milk, where: "reveal", into })).toBe(spaceB);
+    expect(spaceFor([spaceA, spaceB], spaceB, { ...list, where: "reveal", into })).toBe(spaceA);
   });
 });

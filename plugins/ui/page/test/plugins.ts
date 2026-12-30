@@ -17,6 +17,8 @@ import {
   OpenRequestsLive,
   ShellCommands,
   ShellCommandsLive,
+  ShellOpeners,
+  ShellOpenersLive,
   type Listed,
   notLoaded,
   type OpenRequest,
@@ -157,6 +159,7 @@ export const pluginsWith = (
         Layer.provide([noEntries, memoryDrafts(), memoryTabs()]),
         Layer.provide(Layer.merge(LayoutLive(requests), OpenRequestsLive(requests))),
         Layer.provideMerge(ShellCommandsLive),
+        Layer.provideMerge(ShellOpenersLive),
         Layer.provideMerge(Connection.layer(serverFileIn(serverDir))),
         Layer.provide(Layer.succeedContext(store)),
       ),
@@ -174,6 +177,8 @@ export const pluginsWith = (
       requests,
       // The commands the shell offers.
       shell: Context.get(context, ShellCommands),
+      // The openers the shell hands to the plugins.
+      openers: Context.get(context, ShellOpeners),
       // The first list of plugins the window publishes.
       first: plugins.pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
       // Waits for the first list of plugins that passes check.

@@ -6,7 +6,7 @@ import type * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import type { ShownTabs } from "@usepico/ui/client";
 import { element } from "@usepico/ui-page/element";
-import { type OpenRequest, Plugins, tellTabs } from "@usepico/ui-page/front-end";
+import { NewTabListeners, type OpenRequest, Plugins, tellTabs } from "@usepico/ui-page/front-end";
 import { makeMenu } from "@usepico/ui-page/menu";
 import { makeTabRoots } from "@usepico/ui-page/roots";
 import type { Tab } from "@usepico/ui-page/tab";
@@ -148,11 +148,11 @@ export const showLayout = (
         roots,
         saved,
         show: (tab, shown) => run(roots.show(tab, shown)),
-        menu: (target, group, anchor) =>
-          menu.show(anchor, (make) => presets.start(target, group.id, make)),
+        menu: (target, group, anchor) => presets.ask(target, group, anchor),
         sidebarMenu: sidebars.showMenu,
         marked: marks.has,
         changed: save,
+        newPanelId: () => ids.next("panel"),
         removed: (gone) => {
           dropClosedTabs();
           reopening.tabGone(id, gone);
@@ -205,6 +205,7 @@ export const showLayout = (
       reopening,
       open,
       focusTab: (id) => focusTab(id, false),
+      send: (yield* NewTabListeners).send,
     });
 
     const stripActions = (): StripActions => ({
@@ -258,9 +259,7 @@ export const showLayout = (
       });
 
     const fresh = () => {
-      reopening.quietly(() => {
-        for (const space of spaces) space.api.dispose();
-      });
+      reopening.quietly(() => spaces.forEach((space) => space.api.dispose()));
       spaces = [];
       docks.replaceChildren();
       const space = addSpace(firstSpace);
@@ -297,7 +296,9 @@ export const showLayout = (
 
     yield* Effect.forkScoped(
       Effect.forever(
-        Queue.take(requests).pipe(Effect.flatMap(openRequest(() => spaces, currentSpace, open))),
+        Queue.take(requests).pipe(
+          Effect.flatMap(openRequest(() => spaces, currentSpace, switchTo, open)),
+        ),
       ),
     );
     yield* Effect.forkScoped(

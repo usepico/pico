@@ -16,6 +16,8 @@ import { EntriesLive } from "./entries/entries.ts";
 import { LayoutLive, type OpenRequest } from "./layout.ts";
 import type { Leaving } from "./leaving.ts";
 import { ShellCommandsLive } from "./contributions/shell-commands.ts";
+import { NewTabListenersLive } from "./contributions/new-tab-listeners.ts";
+import { ShellOpenersLive } from "./contributions/shell-openers.ts";
 import { OpenRequestsLive } from "./contributions/open-requests.ts";
 import { Plugins } from "./plugins.ts";
 import type { PluginSource } from "./plugin-source.ts";
@@ -38,8 +40,15 @@ export {
   type RelayRoute,
 } from "./relay.ts";
 export { ShellCommands, ShellCommandsLive } from "./contributions/shell-commands.ts";
+export { ShellOpeners, ShellOpenersLive } from "./contributions/shell-openers.ts";
 export { OpenRequests, OpenRequestsLive } from "./contributions/open-requests.ts";
 export { type Plugin, Plugins } from "./plugins.ts";
+export {
+  makeNewTabListeners,
+  newTabIn,
+  NewTabListeners,
+  NewTabListenersLive,
+} from "./contributions/new-tab-listeners.ts";
 export {
   firstOpenIn,
   PresetFailed,
@@ -105,6 +114,8 @@ export const FrontEnd = <R>({
       TabsLive(tabs),
     ]),
     Layer.provideMerge(ShellCommandsLive),
+    Layer.provideMerge(ShellOpenersLive),
+    Layer.provideMerge(NewTabListenersLive),
     Layer.provideMerge(DraftStore.layer(keyPrefix)),
     Layer.provideMerge(ConnectedPico(source)),
   );

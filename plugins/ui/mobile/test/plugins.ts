@@ -17,7 +17,7 @@ export const todoOver = (requests: Queue.Enqueue<OpenRequest>) =>
         Layer.provide(
           Layer.mergeAll(
             Query.layer(),
-            Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+            Layer.succeed(UiPlugin.Loaded, { changes: Stream.never, openers: Stream.never }),
             noEntries,
             memoryDrafts(),
             memoryTabs(),

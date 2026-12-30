@@ -114,7 +114,7 @@ export const show = (double: Effect.Success<typeof daemonDouble>, session: Sessi
             sidebars: [],
             tabs: [],
           }),
-          (loaded) => ({ changes: SubscriptionRef.changes(loaded) }),
+          (loaded) => ({ changes: SubscriptionRef.changes(loaded), openers: Stream.never }),
         ),
       ),
     );

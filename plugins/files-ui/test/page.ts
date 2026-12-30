@@ -173,7 +173,10 @@ export const show = (
     });
     const services = Layer.mergeAll(
       Layer.succeed(Daemon, world.daemon),
-      Layer.succeed(UiPlugin.Loaded, { changes: SubscriptionRef.changes(loaded) }),
+      Layer.succeed(UiPlugin.Loaded, {
+        changes: SubscriptionRef.changes(loaded),
+        openers: Stream.never,
+      }),
       noEntries,
       memoryDrafts(),
       memoryTabs(),

@@ -19,7 +19,10 @@ const iconsFrom = (handlers: ReadonlyArray<ReturnType<typeof placed>>) =>
   Effect.gen(function* () {
     const warnings: Array<string> = [];
     const runner = yield* Icons.runner.pipe(
-      Effect.provideService(UiPlugin.Loaded, { changes: Stream.make({ handlers }) }),
+      Effect.provideService(UiPlugin.Loaded, {
+        changes: Stream.make({ handlers, commands: [], sidebars: [], tabs: [] }),
+        openers: Stream.never,
+      }),
     );
     const [given] = yield* runner(Stream.make(Icons.defaults)).pipe(
       Stream.take(1),

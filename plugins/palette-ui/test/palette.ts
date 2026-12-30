@@ -156,7 +156,6 @@ export const show = ({
       PubSub.publish(requests, {
         panel: panel as NewTabRequest["panel"],
         tabs: [],
-        at: { left: 100, top: 40, width: 400, height: 500 },
         ...more,
       });
     return { element, opened, run, request };

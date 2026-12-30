@@ -753,3 +753,10 @@ file = 'plugins/models-ui/src/ui/popup.ts'
 find = '(options.length === 0 || models.length === 0) &&'
 replace = '(options.length === 0 || open.query === "") &&'
 catcher = { test = 'plugins/models-ui/src/model-select.test.ts', title = 'says why there are no models while pico is offline, and still offers the empty choice' }
+
+[[mutant]]
+id = "models-ui: the model picker casts a shadow of the foreground color"
+file = 'plugins/models-ui/src/ui/model-picker.module.css'
+find = '0 12px 36px -8px var(--shadow)'
+replace = '0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "draws a black shadow under each floating layer and darkens the window behind the search box in each appearance, from the shadow and overlay tokens" }

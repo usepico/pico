@@ -1,7 +1,7 @@
 .backdrop {
   position: fixed;
   inset: 0;
-  background: color-mix(in oklab, var(--foreground) 25%, transparent);
+  background: var(--overlay);
 }
 
 .viewport {
@@ -24,19 +24,7 @@
   color: var(--popover-foreground);
   box-shadow:
     0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
-    0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent);
-}
-
-@media (prefers-color-scheme: dark) {
-  .backdrop {
-    background: color-mix(in oklab, var(--background) 60%, transparent);
-  }
-
-  .popup {
-    box-shadow:
-      0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
-      0 18px 48px -10px var(--sidebar);
-  }
+    0 12px 36px -8px var(--shadow);
 }
 
 .title {

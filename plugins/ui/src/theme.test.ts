@@ -76,6 +76,13 @@ describe("the theme hook", () => {
       }),
   );
 
+  it("gives a layer that floats a shadow and a modal's backdrop a color that darkens the window in each appearance", () => {
+    expect({ shadow: Theme.defaults["shadow"], overlay: Theme.defaults["overlay"] }).toStrictEqual({
+      shadow: { light: "rgb(20 20 40 / 0.24)", dark: "rgb(0 0 0 / 0.75)" },
+      overlay: { light: "rgb(20 20 40 / 0.22)", dark: "rgb(0 0 0 / 0.5)" },
+    });
+  });
+
   it.effect("skips a handler that names a token with its leading --", () =>
     Effect.gen(function* () {
       const { tokens, warnings } = yield* themed([

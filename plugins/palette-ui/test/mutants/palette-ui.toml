@@ -448,25 +448,11 @@ replace = 'model.searchSources'
 catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "lists the openers of the + menu first, with a heading for assistive technology only" }
 
 [[mutant]]
-id = 'palette-ui new tab: the box is not centred over the Panel'
+id = 'palette-ui new tab: the New tab box opens at another place than the Search box'
 file = 'plugins/palette-ui/src/ui/box.ts'
-find = 'left + width / 2'
-replace = 'left'
-catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'centres the box over the Panel that asked, whatever its box is' }
-
-[[mutant]]
-id = 'palette-ui new tab: the box is not placed over the Panel'
-file = 'plugins/palette-ui/src/ui/box.ts'
-find = 'newTab && styles.over'
-replace = 'false'
-catcher = { test = 'plugins/ui/desktop/src/new-tab-box.large.test.ts', title = 'opens the box over the Panel whose + was clicked, and a pick opens its tab there, a Settings page and a new session of a workspace, and leaves the Panel in use as it was', harness = 'vitest-large' }
-
-[[mutant]]
-id = 'palette-ui new tab: the box may leave the window'
-file = 'plugins/palette-ui/src/ui/palette.module.css'
-find = 'calc(100vw - var(--width) - 12px)'
-replace = '100vw'
-catcher = { test = 'plugins/ui/desktop/src/new-tab-box.large.test.ts', title = 'keeps the whole box inside a window 640 wide over a Panel 360 wide, in the dark theme and with reduced motion', harness = 'vitest-large' }
+find = '.class(styles.sheet)'
+replace = '.class(styles.sheet).style(newTab ? { "margin-top": "0" } : {})'
+catcher = { test = 'plugins/ui/desktop/src/new-tab-box.large.test.ts', title = 'opens at the place of the Mod+K box, with its left, top and width, from Mod+T and the + of each Panel, with the sidebar shown or hidden and in a window 640 wide, and inside the window', harness = 'vitest-large' }
 
 [[mutant]]
 id = 'palette-ui new tab: New session has a visible heading'
@@ -587,7 +573,7 @@ catcher = { test = 'plugins/palette-ui/src/api.test.ts', title = 'skips a handle
 [[mutant]]
 id = 'palette-ui new tab: the box sends no message for a request'
 file = 'plugins/palette-ui/src/ui/message.ts'
-find = '''  Requested: { panel: PanelId, tabs: Tabs, at: Place },
+find = '''  Requested: { panel: PanelId, tabs: Tabs },
 '''
 replace = ''
 catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "asks each source for the Panel that asked and its tabs, and Search asks for none" }
@@ -602,9 +588,9 @@ catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "finds rows by 
 [[mutant]]
 id = 'palette-ui new tab: a second request leaves the New tab box open'
 file = 'plugins/palette-ui/src/ui/box.ts'
-find = '''      Requested: ($, { panel, tabs, at }) =>
+find = '''      Requested: ($, { panel, tabs }) =>
         $.model.open'''
-replace = '''      Requested: ($, { panel, tabs, at }) =>
+replace = '''      Requested: ($, { panel, tabs }) =>
         false && $.model.open'''
 catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "closes on a second request, also from another Panel" }
 
@@ -628,3 +614,17 @@ file = 'plugins/palette-ui/src/ui/sources.ts'
 find = 'id: `${plugin}/${label}/${at}`,'
 replace = 'id: `${plugin}/${label}`,'
 catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "lists two openers of one plugin with the same label as two rows" }
+
+[[mutant]]
+id = "palette-ui: the search box casts a shadow of the foreground color"
+file = 'plugins/palette-ui/src/ui/palette.module.css'
+find = '0 24px 60px -12px var(--shadow)'
+replace = '0 24px 60px -12px color-mix(in oklab, var(--foreground) 35%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "draws a black shadow under each floating layer and darkens the window behind the search box in each appearance, from the shadow and overlay tokens" }
+
+[[mutant]]
+id = "palette-ui: the search box darkens the window with the foreground color"
+file = 'plugins/palette-ui/src/ui/palette.module.css'
+find = 'background: var(--overlay)'
+replace = 'background: color-mix(in oklab, var(--foreground) 22%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "draws a black shadow under each floating layer and darkens the window behind the search box in each appearance, from the shadow and overlay tokens" }

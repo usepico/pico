@@ -8,12 +8,6 @@ import type { ShownTab } from "./tabs.ts";
 export interface NewTabRequest {
   readonly panel: PanelId;
   readonly tabs: ReadonlyArray<ShownTab>;
-  readonly at: {
-    readonly left: number;
-    readonly top: number;
-    readonly width: number;
-    readonly height: number;
-  };
 }
 
 export const NewTab = bind(

@@ -18,22 +18,15 @@ export const Answered = Schema.Union([
 
 const Tabs = Schema.Array(Schema.Struct({ feature: Schema.String, props: Schema.Unknown }));
 
-const Place = Schema.Struct({
-  left: Schema.Finite,
-  top: Schema.Finite,
-  width: Schema.Finite,
-  height: Schema.Finite,
-});
-
 export const Why = Schema.Union([
   Schema.TaggedStruct("Search", {}),
-  Schema.TaggedStruct("NewTab", { panel: PanelId, tabs: Tabs, at: Place }),
+  Schema.TaggedStruct("NewTab", { panel: PanelId, tabs: Tabs }),
 ]);
 
 export const Message = UiSchema.TaggedEnum({
   Synced: { search: Schema.Array(Source), newTab: Schema.Array(Source) },
   Opened: {},
-  Requested: { panel: PanelId, tabs: Tabs, at: Place },
+  Requested: { panel: PanelId, tabs: Tabs },
   Cancelled: {},
   Closed: {},
   Typed: { query: Schema.String },

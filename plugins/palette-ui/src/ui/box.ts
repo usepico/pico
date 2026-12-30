@@ -27,8 +27,6 @@ import { type Row, searching } from "./search.ts";
 import * as State from "./state.ts";
 import styles from "./palette.module.css";
 
-const centerOf = ({ left, width }: { left: number; width: number }) => left + width / 2;
-
 const waitFor = "200 millis";
 const noticeFor = "3 seconds";
 const batchFor = "8 millis";
@@ -52,12 +50,12 @@ export const BoxView = Html.component({
               why: () => ({ _tag: "Search" }),
               open: true,
             }),
-      Requested: ($, { panel, tabs, at }) =>
+      Requested: ($, { panel, tabs }) =>
         $.model.open
           ? $.evolve({ open: () => false })
           : $.evolve({
               ...fieldsOf(State.opened($.model)),
-              why: () => ({ _tag: "NewTab", panel, tabs, at }),
+              why: () => ({ _tag: "NewTab", panel, tabs }),
               open: true,
             }),
       Cancelled: ($) => $.evolve({ open: () => false }),
@@ -99,7 +97,7 @@ export const BoxView = Html.component({
           Stream.unwrap(
             Effect.map(NewTabRequests, (requests) =>
               requests(newTabId).pipe(
-                Stream.map(({ panel, tabs, at }) => Message.Requested({ panel, tabs, at })),
+                Stream.map(({ panel, tabs }) => Message.Requested({ panel, tabs })),
               ),
             ),
           ),
@@ -158,12 +156,11 @@ export const BoxView = Html.component({
       return h.div.class(styles.root).children(
         h.dialog
           .modal(model.open)
-          .class(styles.sheet, newTab && styles.over)
+          .class(styles.sheet)
           .attrs({
             "aria-label": newTab ? "New tab" : "Search",
             "data-command": newTab ? openTabId : openId,
           })
-          .style(model.why._tag === "NewTab" ? { "--over": `${centerOf(model.why.at)}px` } : {})
           .on("cancel", Message.Cancelled())
           .on("close", Message.Closed())
           .children(

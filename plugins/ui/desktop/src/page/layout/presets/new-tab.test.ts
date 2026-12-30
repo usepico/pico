@@ -149,25 +149,6 @@ describe("a click on the + of a Panel", () => {
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
-  it.effect("gives the box of the Panel that asked, as the window measures it", () =>
-    Effect.gen(function* () {
-      asked.length = 0;
-      const { container, requests, listen } = yield* showWith(picking("acme/todo/box"));
-      yield* twoPanels(requests, container);
-      yield* listening(listen, "acme/todo/box");
-      const groups = container.querySelectorAll<HTMLElement>(
-        ".pico-space-dock:not([hidden]) .dv-groupview:not(.dv-edge-group)",
-      );
-      const box = { left: 516, top: 44, width: 500, height: 628 };
-      const [, right] = groups;
-      if (right === undefined) return yield* Effect.die("no right Panel");
-      right.getBoundingClientRect = () =>
-        ({ ...box, x: box.left, y: box.top, right: 1016, bottom: 672 }) as DOMRect;
-      yield* panelAsked(container, 1);
-      expect(asked[0]?.at).toStrictEqual(box);
-    }).pipe(Effect.provide(deviceStore), Effect.scoped),
-  );
-
   it.effect("gives the tabs of the Panel that asked, whichever Panel is in use", () =>
     Effect.gen(function* () {
       asked.length = 0;

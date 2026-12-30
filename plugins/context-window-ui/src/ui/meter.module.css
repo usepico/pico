@@ -71,7 +71,7 @@
   font-size: 12px;
   box-shadow:
     0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
-    0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent);
+    0 12px 36px -8px var(--shadow);
 }
 
 .line {

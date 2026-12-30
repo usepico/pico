@@ -82,10 +82,7 @@
 
 .summary {
   margin-top: 2px;
-}
-
-.summary .mark {
-  display: none;
+  padding-inline-start: calc(9px + 14px + 9px);
 }
 
 .peek {

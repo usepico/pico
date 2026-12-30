@@ -16,6 +16,8 @@ export const Answered = Schema.Union([
   Schema.TaggedStruct("Failed", { text: Schema.String }),
 ]);
 
+const Tabs = Schema.Array(Schema.Struct({ feature: Schema.String, props: Schema.Unknown }));
+
 const Place = Schema.Struct({
   left: Schema.Finite,
   top: Schema.Finite,
@@ -25,13 +27,13 @@ const Place = Schema.Struct({
 
 export const Why = Schema.Union([
   Schema.TaggedStruct("Search", {}),
-  Schema.TaggedStruct("NewTab", { panel: PanelId, at: Place }),
+  Schema.TaggedStruct("NewTab", { panel: PanelId, tabs: Tabs, at: Place }),
 ]);
 
 export const Message = UiSchema.TaggedEnum({
   Synced: { search: Schema.Array(Source), newTab: Schema.Array(Source) },
   Opened: {},
-  Requested: { panel: PanelId, at: Place },
+  Requested: { panel: PanelId, tabs: Tabs, at: Place },
   Cancelled: {},
   Closed: {},
   Typed: { query: Schema.String },

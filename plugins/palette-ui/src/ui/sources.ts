@@ -45,8 +45,8 @@ const pages = PaletteSource(pagesType).toLayer({
 });
 
 const openers = PaletteSource(openersType).toLayer({
-  search: (query, panel) =>
-    panel === undefined
+  search: (query, asker) =>
+    asker === undefined
       ? Stream.make([])
       : Stream.unwrap(
           Effect.map(UiPlugin.Loaded, ({ openers }) =>
@@ -56,7 +56,7 @@ const openers = PaletteSource(openersType).toLayer({
                 listed.map(({ plugin, label, run }) => ({
                   id: `${plugin}/${label}`,
                   label,
-                  run: Effect.as(run(panel), null),
+                  run: Effect.as(run(asker.panel), null),
                 })),
               ),
             ),

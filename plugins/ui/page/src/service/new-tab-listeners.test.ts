@@ -8,6 +8,7 @@ import * as Context from "effect/Context";
 
 const request = (panel: string): NewTabRequest => ({
   panel: PanelId.make(panel),
+  tabs: [],
   at: { left: 10, top: 20, width: 300, height: 400 },
 });
 

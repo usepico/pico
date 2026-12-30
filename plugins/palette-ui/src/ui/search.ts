@@ -4,8 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { type PanelId, type ShownTab, UiPlugin } from "@usepico/ui/client";
-import { type Item, PaletteSource, type Source } from "../api.ts";
+import { type ShownTab, UiPlugin } from "@usepico/ui/client";
+import { type Asker, type Item, PaletteSource, type Source } from "../api.ts";
 import { merged } from "../match.ts";
 import type { Holding } from "./holding.ts";
 
@@ -32,7 +32,7 @@ const isMark = (label: string) => (mark: readonly [number, number]) =>
   mark[1] <= label.length;
 
 export interface Ask {
-  readonly panel: PanelId;
+  readonly asker: Asker;
   readonly isOpen: (tab: ShownTab) => boolean;
 }
 
@@ -91,7 +91,7 @@ const answers = (
   service: {
     readonly search: (
       query: string,
-      panel?: PanelId,
+      asker?: Asker,
     ) => Stream.Stream<ReadonlyArray<Item>, UiPlugin.CommandFailed>;
   },
   query: string,
@@ -114,7 +114,7 @@ const answers = (
       Stream.drain,
     );
     const attempt = (): Stream.Stream<Numbered> =>
-      service.search(query, ask?.panel).pipe(
+      service.search(query, ask?.asker).pipe(
         Stream.mapEffect((items) => {
           const checked = rowsOf(items, ask);
           if ("problem" in checked) {

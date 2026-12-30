@@ -93,14 +93,14 @@ export const BoxView = Html.component({
             ? $.evolve({ open: () => false })
             : $.model
           : $.evolve({ ...fieldsOf(State.opened($.model)), why: () => ({ _tag: "Search" }), open: true }),
-      Requested: ($, { panel, at }) =>
+      Requested: ($, { panel, tabs, at }) =>
         $.model.open
           ? $.model.why._tag === "NewTab"
             ? $.evolve({ open: () => false })
             : $.model
           : $.evolve({
               ...fieldsOf(State.opened($.model)),
-              why: () => ({ _tag: "NewTab", panel, at }),
+              why: () => ({ _tag: "NewTab", panel, tabs, at }),
               open: true,
             }),
       Cancelled: ($) => $.evolve({ open: () => false }),
@@ -142,7 +142,7 @@ export const BoxView = Html.component({
         Stream.unwrap(
           Effect.map(NewTabRequests, (requests) =>
             requests(newTabId).pipe(
-              Stream.map(({ panel, at }) => Message.Requested({ panel, at })),
+              Stream.map(({ panel, tabs, at }) => Message.Requested({ panel, tabs, at })),
             ),
           ),
         ),
@@ -156,7 +156,7 @@ export const BoxView = Html.component({
                 Effect.gen(function* () {
                   const held = yield* Holding;
                   held.runs.clear();
-                  const ask = why._tag === "NewTab" ? yield* askOf(why.panel) : null;
+                  const ask = why._tag === "NewTab" ? yield* askOf(why) : null;
                   return searching(sources, model.query, held, ask).pipe(
                     Stream.groupedWithin(Math.max(1, sources.length), batchFor),
                     Stream.map((answers) => {

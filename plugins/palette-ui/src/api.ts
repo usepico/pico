@@ -5,7 +5,7 @@ import { UiHook, UiPlugin } from "@usepico/ui/client";
 
 import { PaletteSource } from "./key.ts";
 
-export { type Item, PaletteSource, type SourceImpl, type SourceService } from "./key.ts";
+export { type Asker, type Item, PaletteSource, type SourceImpl, type SourceService } from "./key.ts";
 export { type Mark, matchItems } from "./match.ts";
 
 export const PaletteUiApi = Plugin.api("pico/palette-ui", {});

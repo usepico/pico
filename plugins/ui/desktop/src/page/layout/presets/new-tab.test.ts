@@ -168,6 +168,24 @@ describe("a click on the + of a Panel", () => {
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
+  it.effect("gives the tabs of the Panel that asked, whichever Panel is in use", () =>
+    Effect.gen(function* () {
+      asked.length = 0;
+      const { container, requests, listen } = yield* showWith(picking("acme/todo/box"));
+      yield* twoPanels(requests, container);
+      yield* listening(listen, "acme/todo/box");
+      const left = yield* panelAsked(container, 0);
+      yield* Queue.offer(requests, item("3", "reveal", left));
+      yield* settled(() => shownIn(container).panels[0]?.length === 2);
+      yield* panelAsked(container, 0);
+      yield* panelAsked(container, 1);
+      expect(asked.slice(-2).map(({ tabs }) => tabs.map(({ props }) => props))).toStrictEqual([
+        [{ id: "3" }, { id: "1" }],
+        [{ id: "2" }],
+      ]);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
   it.effect("skips a handler whose value is no id and answers with the others", () =>
     Effect.gen(function* () {
       asked.length = 0;

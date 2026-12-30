@@ -2889,3 +2889,10 @@ file = 'plugins/ui/desktop/src/page/layout/open.ts'
 find = '?? named() ?? here;'
 replace = '?? here;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "opens in its own Space, also when another Space is the current one" }
+
+[[mutant]]
+id = 'desktop new tab: a request carries the tabs of the Panel in use, not of the Panel that asked'
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = 'makeNewTab(host.send, (panel) => placeOf(panel)?.tabs ?? [])'
+replace = 'makeNewTab(host.send, () => placeOf("" as PanelId)?.tabs ?? [])'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "gives the tabs of the Panel that asked, whichever Panel is in use" }

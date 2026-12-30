@@ -7,6 +7,11 @@ import * as Feature from "effect/ui/Feature";
 import type { PanelId, ShownTab, UiPlugin } from "@usepico/ui/client";
 import type { Mark } from "./match.ts";
 
+export interface Asker {
+  readonly panel: PanelId;
+  readonly tabs: ReadonlyArray<ShownTab>;
+}
+
 export interface Item<R = never> {
   readonly id: string;
   readonly label: string;
@@ -19,14 +24,14 @@ export interface Item<R = never> {
 export interface SourceImpl<R> {
   readonly search: (
     query: string,
-    panel?: PanelId,
+    asker?: Asker,
   ) => Stream.Stream<ReadonlyArray<Item<R>>, UiPlugin.CommandFailed, R>;
 }
 
 export interface SourceService {
   readonly search: (
     query: string,
-    panel?: PanelId,
+    asker?: Asker,
   ) => Stream.Stream<ReadonlyArray<Item>, UiPlugin.CommandFailed>;
 }
 
@@ -55,8 +60,8 @@ const sourceOf = <const T extends string>(type: T): PaletteSourceOf<T> => {
       Layer.effect(
         key,
         Effect.map(Effect.context<R>(), (context): SourceService => ({
-          search: (query, panel) =>
-            Stream.suspend(() => source.search(query, panel)).pipe(
+          search: (query, asker) =>
+            Stream.suspend(() => source.search(query, asker)).pipe(
               Stream.map((items) =>
                 items.map((item): Item =>
                   // An item whose run is no Effect goes on as sent, for the box to refuse by what the plugin sent.

@@ -456,7 +456,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
           [
             [
               "rgba(255, 255, 255, 0.08) 0px 0px 0px 1px inset",
-              "rgba(0, 0, 0, 0.75) 0px 18px 48px -10px",
+              "rgba(0, 0, 0, 0.75) 0px 12px 36px -8px",
             ],
           ],
           [["rgba(20, 20, 40, 0.08) 0px 0px 0px 1px", "rgba(20, 20, 40, 0.24) 0px 12px 36px -8px"]],

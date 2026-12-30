@@ -1102,3 +1102,10 @@ find = '''answer._tag === "Refused"
 replace = '''false
           ? SharedMessage.RestartFailed'''
 catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = 'shows the tab that pressed Restart pico why pico refused to restart, and lets the user press it again' }
+
+[[mutant]]
+id = "settings-ui: the save bar casts a shadow of the foreground color"
+file = 'plugins/settings-ui/src/ui/settings.module.css'
+find = '0 12px 32px color-mix(in oklab, var(--shadow) 83%, transparent)'
+replace = '0 12px 32px color-mix(in oklab, var(--foreground) 20%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "gives every blurred shadow and every backdrop that the window's stylesheets declare a color that is black in the dark appearance" }

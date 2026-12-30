@@ -42,7 +42,7 @@ export const styles = `
   .pico-pair button, .pico-status button { min-height: 44px; margin: 4px 8px 4px 0; padding: 0 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); color: var(--foreground); }
   .pico-pair button:disabled { opacity: 0.5; }
   .pico-covered:not(.pico-under) { visibility: hidden; }
-  .pico-menu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 240px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; box-sizing: border-box; background: var(--popover); color: var(--popover-foreground); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 32px rgb(0 0 0 / 0.2); }
+  .pico-menu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 240px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; box-sizing: border-box; background: var(--popover); color: var(--popover-foreground); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 32px var(--shadow); }
   .pico-menu-item { display: block; width: 100%; min-height: 44px; text-align: left; border: 0; background: none; padding: 8px 12px; border-radius: calc(var(--radius) - 2px); }
   .pico-menu-item:active { background: var(--accent); color: var(--accent-foreground); }
   .pico-menu-item:focus { outline: none; }

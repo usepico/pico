@@ -537,7 +537,7 @@
   color: var(--popover-foreground);
   box-shadow:
     0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
-    0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent);
+    0 12px 36px -8px var(--shadow);
 }
 
 .item {
@@ -582,14 +582,6 @@
 @media (pointer: coarse) {
   .item {
     height: 44px;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  .menu {
-    box-shadow:
-      0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
-      0 18px 48px -10px var(--sidebar);
   }
 }
 

@@ -7,7 +7,14 @@ import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, quit, type Window } from "../test/electron.ts";
 import type { Hooks } from "../test/layout-page.ts";
 import { launch, newSpace, openFromTree, panels, promise, settled } from "../test/layout-window.ts";
-import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
+import {
+  FirstParty,
+  paletteOff,
+  picoHomeWith,
+  replyTo,
+  scriptOn,
+  startDaemon,
+} from "../test/pico.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
 const id = (n: number) => `01KDVDNA006WS0A7AS7VS1T4S${n}`;
@@ -32,7 +39,7 @@ const conversationOf = ({ page }: Window, session: string) =>
 
 const homeWith = (sessions: ReadonlyArray<string>) =>
   Effect.gen(function* () {
-    const home = yield* picoHomeWith();
+    const home = yield* picoHomeWith(paletteOff);
     const daemon = yield* startDaemon(home);
     const script = yield* scriptOn(home.home);
     const project = `${home.dir}/demo`;

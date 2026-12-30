@@ -78,8 +78,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             const file = `${home.home}/user/pico.toml`;
             const text = (yield* readFile(file)).replace(enabled("@acme/diff-ui", !diffUi), "");
             yield* writeFile(file, `${text}${enabled("@acme/diff-ui", diffUi)}`);
+            const loaded = window.page.waitForEvent("load", { timeout: 60_000 });
             daemon = yield* startDaemon(home);
             yield* settled(statusOf(window), (status) => status === "Connected", "30 seconds");
+            yield* promise(() => loaded);
             yield* promise(() =>
               window.page.locator('[aria-label="Conversation"]').waitFor({ timeout: 60_000 }),
             );

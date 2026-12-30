@@ -1,6 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
+import { vi } from "vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
 import { ScratchApi } from "./api.ts";
@@ -30,6 +33,42 @@ import {
   tempDir,
   warningsInto,
 } from "../test/scratch.ts";
+
+// A remove that has begun goes on until the gate opens, as fs.rm goes on after its fiber is interrupted,
+// so the test decides how long the disk takes.
+const disk = vi.hoisted(() => ({
+  gate: undefined as Promise<void> | undefined,
+  started: 0,
+  running: 0,
+  mostAtOnce: 0,
+}));
+
+// oxlint-disable-next-line eslint/no-restricted-properties -- the disk is the external boundary, and no other seam makes a remove take as long as the test wants
+vi.mock("@effect/platform-bun/BunFileSystem", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@effect/platform-bun/BunFileSystem")>();
+  return {
+    ...original,
+    layer: Layer.effect(
+      FileSystem.FileSystem,
+      Effect.map(Effect.provide(FileSystem.FileSystem, original.layer), (fs) => ({
+        ...fs,
+        remove: (path, options) => {
+          const { gate } = disk;
+          if (gate === undefined || !path.includes(".removing-")) return fs.remove(path, options);
+          return Effect.andThen(
+            Effect.promise(async () => {
+              disk.started++;
+              disk.mostAtOnce = Math.max(disk.mostAtOnce, ++disk.running);
+              await gate;
+              disk.running--;
+            }),
+            fs.remove(path, options),
+          );
+        },
+      })),
+    ),
+  };
+});
 
 const untilMovedAway = (dir: string, session: SessionId) =>
   Effect.repeat(namesIn(`${dir}/scratch`), {
@@ -169,39 +208,43 @@ describe("deleting a session", () => {
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
+        let release = () => {};
+        disk.gate = new Promise<void>((resolve) => (release = resolve));
         const seen = yield* asUi(
           dir,
           yield* scriptedModels,
-          // Two removes of one tree at a time do not clash every time, so one session proves little.
-          Effect.forEach(["A", "B", "C", "D", "E"], (last) =>
-            Effect.gen(function* () {
-              const session = SessionId.make(`${S1.slice(0, -1)}${last}`);
-              yield* opened(session);
-              yield* manyFiles(scratchOf(dir, session), 1500);
-              yield* archive(session);
-              const deleting = yield* Effect.forkScoped(Effect.result(remove(session)));
-              yield* untilMovedAway(dir, session);
-              yield* TestClock.adjust("119 seconds");
-              yield* macrotasks;
-              const early = deleting.pollUnsafe();
-              yield* TestClock.adjust("1 second");
-              const { _tag: first } = yield* Fiber.join(deleting);
-              const kept = yield* Actions.call(TranscriptApi.actions.session, { session });
-              const { _tag: second } = yield* remove(session);
-              const left = yield* namesIn(`${dir}/scratch`);
-              return { early, first, kept: kept?.id === session, second, left };
-            }),
-          ),
-        );
-        expect(seen).toStrictEqual(
-          Array.from({ length: 5 }, () => ({
-            early: undefined,
-            first: "Failure",
-            kept: true,
-            second: "Deleted",
-            left: [],
-          })),
-        );
+          Effect.gen(function* () {
+            yield* swept;
+            yield* opened(S1);
+            yield* put(`${scratchOf(dir, S1)}/file`);
+            yield* archive(S1);
+            const deleting = yield* Effect.forkScoped(Effect.result(remove(S1)));
+            yield* Effect.repeat(macrotasks, { until: () => disk.started > 0 });
+            yield* TestClock.adjust("119 seconds");
+            yield* macrotasks;
+            const early = deleting.pollUnsafe();
+            yield* TestClock.adjust("1 second");
+            const { _tag: first } = yield* Fiber.join(deleting);
+            const kept = yield* Actions.call(TranscriptApi.actions.session, { session: S1 });
+            const again = yield* Effect.forkScoped(remove(S1));
+            yield* macrotasks;
+            const waiting = again.pollUnsafe();
+            const atOnce = disk.mostAtOnce;
+            release();
+            const { _tag: second } = yield* Fiber.join(again);
+            const left = yield* namesIn(`${dir}/scratch`);
+            return { early, first, kept: kept?.id === S1, waiting, atOnce, second, left };
+          }),
+        ).pipe(Effect.ensuring(Effect.sync(() => (disk.gate = undefined))));
+        expect(seen).toStrictEqual({
+          early: undefined,
+          first: "Failure",
+          kept: true,
+          waiting: undefined,
+          atOnce: 1,
+          second: "Deleted",
+          left: [],
+        });
       }).pipe(Effect.scoped),
     60_000,
   );

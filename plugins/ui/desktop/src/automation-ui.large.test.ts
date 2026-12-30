@@ -37,16 +37,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.getByLabel("repo", { exact: true }).fill("acme/shop"));
         yield* promise(() => page.getByLabel("pr", { exact: true }).fill("7"));
         yield* promise(() => start.click());
-        yield* promise(() => page.getByRole("button", { name: "Stop" }).waitFor());
+        yield* settled(panels(window), (shown) => shown.length === 2);
+        const execution = yield* shownIn(window, 1);
+        yield* promise(() => execution.getByRole("button", { name: "Stop" }).waitFor());
         yield* promise(() => page.getByText("the checks run").waitFor());
 
         yield* first.stop;
         yield* promise(() =>
-          page.getByText("pico is not connected.", { exact: false }).first().waitFor(),
+          execution.getByText("pico is not connected.", { exact: false }).waitFor(),
         );
         expect(
           yield* promise(() =>
-            page.getByRole("button", { name: "Stop" }).getAttribute("aria-disabled"),
+            execution.getByRole("button", { name: "Stop" }).getAttribute("aria-disabled"),
           ),
         ).toBe("true");
         yield* startDaemon(home);

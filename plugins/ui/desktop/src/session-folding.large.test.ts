@@ -124,15 +124,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (ids) => ids.length === 6 && ids.includes(asked),
           "60 seconds",
         );
-        const before = yield* drawn(window);
-        expect(before).toContain(asked);
-        expect(yield* moreOf(window)).toBe("Show 6 more");
+        // The runs that end late move rows, so the list is read once it is stable and the pointer is on it.
+        yield* stable(window);
         const [f0, f1] = others.slice(5) as [string, string];
 
         yield* record(window);
-        const row = treeOf(window).locator(`li:has(button[data-session="${before[2]}"])`);
+        const row = treeOf(window).locator(
+          `li:has(button[data-session="${(yield* drawn(window))[2]}"])`,
+        );
         yield* promise(() => row.hover());
         yield* mark(window, "hover");
+        const before = yield* drawn(window);
+        expect(before).toHaveLength(6);
+        expect(before).toContain(asked);
+        expect(yield* moreOf(window)).toBe("Show 6 more");
 
         // A folded row that gets a mark, or climbs into the first five, is not taken in.
         yield* send(f0, asking(question));
@@ -249,7 +254,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() =>
             page.evaluate(() => document.activeElement?.getAttribute("data-session")),
           ),
-        ).toBeOneOf([idOf(0), idOf(1)]);
+        ).toBe(idOf(0));
 
         // From the bottom of the list the same row is above.
         yield* pointerAway(window, treeOf(window));
@@ -299,7 +304,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() =>
             page.evaluate(() => document.activeElement?.getAttribute("data-session")),
           ),
-        ).toBeOneOf([idOf(0), idOf(1)]);
+        ).toBe(idOf(0));
 
         // "2 need you" says two, from the top of the list too.
         yield* settled(markOf(window, idOf(1)), (mark) => mark === "needs you", "60 seconds");

@@ -5,6 +5,7 @@ import { BuiltApp, envWith, openApp, shownOnLinux, type Window } from "./electro
 import { pickSidebar, promise, settled } from "./layout-window.ts";
 import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
 import { pointerAway, treeOf } from "./session-menus.ts";
+import { type Files, written } from "./user-plugins.ts";
 
 export const model = { provider: "anthropic", model: "claude-fable-5" };
 export const question = [{ question: "Which name?", options: [{ label: "Maple" }] }];
@@ -24,11 +25,12 @@ export const input = () => `01KDVDNAZ9GMVY4WV00000${String((inputs += 1)).padSta
 
 // A workspace named harbor with count sessions. Without pico/unread a finished run leaves no mark, so only a
 // session that asks or runs has one, unless unread is on.
-export const start = (ids: ReadonlyArray<string>, unread: boolean) =>
+export const start = (ids: ReadonlyArray<string>, unread: boolean, plugin?: Files) =>
   Effect.gen(function* () {
     const home = yield* picoHomeWith(
       unread ? "" : `[plugins."@usepico/unread"]\nenabled = false\n`,
     );
+    if (plugin !== undefined) yield* written(home.home, "needs", plugin);
     let daemon = yield* startDaemon(home);
     const script = yield* scriptOn(home.home);
     const project = `${home.dir}/harbor`;

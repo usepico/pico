@@ -122,9 +122,13 @@ export const RowEvents = Mount.makeStream(
         focused = null;
         if (pillRow !== null) {
           // The pill went away with the focus on it: the row it pointed to is the place to go on from, or the
-          // first session of the list.
+          // first session of the list, or its first heading.
           const own = pillRow.isConnected ? ownButtonOfRow(pillRow) : null;
-          (own ?? node.querySelector<HTMLElement>(ownButtons))?.focus();
+          (
+            own ??
+            node.querySelector<HTMLElement>(ownButtons) ??
+            node.querySelector<HTMLElement>("h2 button")
+          )?.focus();
           return;
         }
         if (session === null) return;

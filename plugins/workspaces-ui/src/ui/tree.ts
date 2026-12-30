@@ -36,10 +36,8 @@ import {
 import { icon } from "@usepico/ui/client";
 import { groupList } from "./group-list.ts";
 import { opener } from "./rows.ts";
-import { initial, TreeModel } from "./tree-model.ts";
-import { TreeMessage } from "./tree-model.ts";
 import { noticeView, TreeRoot, undoable } from "./notice.ts";
-import { Target } from "./tree-model.ts";
+import { initial, Target, TreeMessage, TreeModel } from "./tree-model.ts";
 import { choiceOf, itemsOf } from "./menu/row-menu.ts";
 import styles from "./tree.module.css";
 

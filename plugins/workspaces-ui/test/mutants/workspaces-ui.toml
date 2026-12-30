@@ -1569,8 +1569,8 @@ catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "keeps the 
 [[mutant]]
 id = 'workspaces-ui: an archived session does not keep its place while the pointer is on the list'
 file = 'plugins/workspaces-ui/src/hold.ts'
-find = 'keepGone || present.has(key)'
-replace = 'present.has(key)'
+find = '...held.flatMap((key) => [key, ...(after.get(key) ?? [])])'
+replace = '...held.filter((key) => now.includes(key)).flatMap((key) => [key, ...(after.get(key) ?? [])])'
 catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "brings an archived session back where it was drawn, also after a new session came" }
 
 [[mutant]]
@@ -1583,8 +1583,8 @@ catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "keeps the 
 [[mutant]]
 id = 'workspaces-ui: a session that a handler moves to another group leaves the group it was drawn in'
 file = 'plugins/workspaces-ui/src/hold.ts'
-find = '(home.get(session) ?? id) === id'
-replace = 'true'
+find = '.filter((session) => home.get(session) === id);'
+replace = '.filter(() => true);'
 catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "keeps a session in the group and place it was drawn in when a handler moves it to another group, until the pointer leaves" }
 
 [[mutant]]
@@ -1597,16 +1597,9 @@ catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "puts a ses
 [[mutant]]
 id = 'workspaces-ui: the drawn sessions of a group are in the reverse order'
 file = 'plugins/workspaces-ui/src/hold.ts'
-find = '.filter((key) => keepGone || present.has(key))'
-replace = '.filter((key) => keepGone || present.has(key)).toReversed()'
+find = '...held.flatMap((key) => [key, ...(after.get(key) ?? [])])'
+replace = '...held.toReversed().flatMap((key) => [key, ...(after.get(key) ?? [])])'
 catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "puts a session that was not drawn where the new order has it: after the nearest session before it that is drawn, or first" }
-
-[[mutant]]
-id = 'workspaces-ui: a session that a handler moves to another group leaves its group at once'
-file = 'plugins/workspaces-ui/src/hold.ts'
-find = 'if (now.some((group) => group.id === id))'
-replace = 'if (false)'
-catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "keeps a session in the group and place it was drawn in when a handler moves it to another group, until the pointer leaves" }
 
 [[mutant]]
 id = 'workspaces-ui: the order is not released when the pointer leaves'
@@ -1793,16 +1786,9 @@ catcher = { test = 'plugins/ui/desktop/src/session-folding.large.test.ts', harne
 [[mutant]]
 id = 'workspaces-ui: a session that is new to pico is folded while the pointer is on the list, in the rows drawn'
 file = 'plugins/workspaces-ui/src/hold.ts'
-find = '|| !known.has(session)'
+find = '...mine.filter((session) => !known.has(session)),'
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = 'keeps a row drawn when a new session pushes it to sixth place, and draws the new one at once' }
-
-[[mutant]]
-id = 'workspaces-ui: a drawn session moved to another group is folded'
-file = 'plugins/workspaces-ui/src/hold.ts'
-find = 'wasDrawn.has(session) ||'
-replace = ''
-catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = "keeps a drawn session drawn when its group goes and a handler lists it in another" }
 
 [[mutant]]
 id = 'workspaces-ui: the open session is not brought in while the pointer is on the list'
@@ -1915,26 +1901,6 @@ replace = '...mine.filter((session) => bring.has(session)),'
 catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = 'draws a session a handler moved out of its group when it is opened, and keeps it when another session is' }
 
 [[mutant]]
-id = 'workspaces-ui: a group that goes while held forgets what it drew'
-file = 'plugins/workspaces-ui/src/hold.ts'
-find = '''
-    now.map(({ id }) => id),
-    true,
-'''
-replace = '''
-    now.map(({ id }) => id),
-    false,
-'''
-catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = 'brings a group back with the rows it drew, not all its sessions' }
-
-[[mutant]]
-id = 'workspaces-ui: a group that goes while held keeps the sessions that moved to another group'
-file = 'plugins/workspaces-ui/src/hold.ts'
-find = 'exists || !listed.has(session)'
-replace = 'true'
-catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = 'draws a session once when its group is merged away while held and comes back' }
-
-[[mutant]]
 id = 'workspaces-ui: a group with no sessions loses its button that has the focus'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'sessions.length === 0 && button === null'
@@ -1989,3 +1955,52 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/session-folding.large.test.ts', harness = 'vitest-large', title = 'folds on a tap, opens the menu on a long press without folding, and keeps the 44 px targets on a touch screen' }
+
+[[mutant]]
+id = 'workspaces-ui: a group the handler adds is drawn at once while the pointer is on the list'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'before.has(id) || sessions.length === 0 || sessions.some((session) => !known.has(session))'
+replace = 'true'
+catcher = { test = 'plugins/workspaces-ui/src/folding-groups.test.ts', title = 'draws no group that comes in while the pointer is on the list, and none that goes' }
+
+[[mutant]]
+id = 'workspaces-ui: a new group with no session waits for the pointer to leave'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'before.has(id) || sessions.length === 0 ||'
+replace = 'before.has(id) ||'
+catcher = { test = 'plugins/workspaces-ui/src/folding-groups.test.ts', title = 'is drawn at once when it has no session, a new workspace' }
+
+[[mutant]]
+id = 'workspaces-ui: a new group with a new session waits for the pointer to leave'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = ' || sessions.some((session) => !known.has(session))'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/folding-groups.test.ts', title = 'is drawn at once when it holds a session that is new to pico' }
+
+[[mutant]]
+id = 'workspaces-ui: a held group that goes while its sessions are listed elsewhere is not drawn'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'group === undefined && rows.length === 0'
+replace = 'group === undefined'
+catcher = { test = 'plugins/workspaces-ui/src/folding-groups.test.ts', title = 'keeps a group drawn at the enter after it goes, while its sessions are listed elsewhere' }
+
+[[mutant]]
+id = 'workspaces-ui: a held group that goes loses its title'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'title: group?.title ?? title,'
+replace = 'title: group?.title ?? "",'
+catcher = { test = 'plugins/workspaces-ui/src/folding-groups.test.ts', title = 'keeps a group drawn at the enter after it goes, while its sessions are listed elsewhere' }
+
+[[mutant]]
+id = 'workspaces-ui: the button of a held group goes after it was clicked'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'more: each.more || closed.length < sessions.length,'
+replace = 'more: closed.length < sessions.length,'
+catcher = { test = 'plugins/workspaces-ui/src/folding-groups.test.ts', title = 'stays after it was clicked, until the pointer leaves' }
+
+[[mutant]]
+id = 'workspaces-ui: a pill with the focus that goes leaves the focus nowhere when no session is left'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
+find = 'node.querySelector<HTMLElement>("h2 button")'
+replace = 'null'
+catcher = { test = 'plugins/workspaces-ui/src/folding-groups.test.ts', title = 'gives the focus to the heading when no session is left' }

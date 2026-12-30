@@ -14,8 +14,7 @@ import type { Rows } from "../fold.ts";
 import { Now } from "./times/clock.ts";
 import { heading } from "./group-heading.ts";
 import { markWords, shapeOf } from "./mark-shapes.ts";
-import type { Target } from "./tree-model.ts";
-import { TreeMessage, type Where } from "./tree-model.ts";
+import { type Target, TreeMessage, type Where } from "./tree-model.ts";
 import styles from "./tree.module.css";
 
 const TakeFocus = Mount.make(

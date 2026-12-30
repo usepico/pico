@@ -14,6 +14,38 @@ index 1929a2de4592f5395c7ec5304cfd38da9252468c..65c836e34ab11740f3eaaf02dbb429f2
      component = found.component;
      env = {
        ctx: Context.merge(ctx, found.context),
+diff --git a/dist/ui/internal/closing.js b/dist/ui/internal/closing.js
+index 2e12647d204d69da9a5fdb468abc980c22820adb..f8c93a5fa0f2f81622cc4201acbd14842fd1858b 100644
+--- a/dist/ui/internal/closing.js
++++ b/dist/ui/internal/closing.js
+@@ -2,12 +2,24 @@ const holds = /*#__PURE__*/new WeakMap();
+ /** @internal */
+ export const going = fiber => fiber.pollUnsafe() === undefined;
+ /** @internal */
+-export const heldBy = inst => (holds.get(inst) ?? []).filter(going);
++export const heldBy = inst => (holds.get(inst)?.fibers ?? []).filter(going);
+ /** @internal */
+ export const hold = (inst, fibers) => {
+   if (fibers.length === 0) return;
+   for (let at = inst; at !== undefined; at = at.parent) {
+-    holds.set(at, [...heldBy(at), ...fibers]);
++    let held = holds.get(at);
++    if (held === undefined) holds.set(at, held = {
++      fibers: [],
++      pruneAt: 16
++    });
++    const list = held.fibers;
++    for (const fiber of fibers) list.push(fiber);
++    if (list.length >= held.pruneAt) {
++      let kept = 0;
++      for (const fiber of list) if (going(fiber)) list[kept++] = fiber;
++      list.length = kept;
++      held.pruneAt = Math.max(16, kept * 2);
++    }
+   }
+ };
+ //# sourceMappingURL=closing.js.map
+\ No newline at end of file
 diff --git a/dist/ui/internal/kernel.js b/dist/ui/internal/kernel.js
 index 9c2ce431c3c970a043ce6efdf1e04ce267e50308..85dd3fd1814f07841b889a5cea0ab6c8864a92df 100644
 --- a/dist/ui/internal/kernel.js

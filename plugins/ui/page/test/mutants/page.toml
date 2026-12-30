@@ -1632,8 +1632,8 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 
 [[mutant]]
 id = "page plugins: a bundle that failed to load is not named"
 file = 'plugins/ui/page/src/service/plugin-source.ts'
-find = '`the ui module of ${plugin} failed to load: ${problem}`'
-replace = 'problem'
+find = 'problem: `the ui module of ${plugin} failed to load: ${reason}`,'
+replace = 'problem: reason,'
 catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "imports each module once per window: across three reconnects it imports again neither a module whose import failed, nor a ui module that is not valid, nor one whose layer failed to build, and builds that layer again until it builds" }
 
 [[mutant]]
@@ -2794,3 +2794,38 @@ replace = '''
           if (old !== undefined) Queue.offerUnsafe(queue, old);
 '''
 catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "no longer counts a stream that ended, and does not replay a request to a later one" }
+
+[[mutant]]
+id = "page plugins: a layer failure tells its stack instead of what it threw"
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'reason: String(Cause.squash(cause)),'
+replace = 'reason: Cause.pretty(cause),'
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "tells every plugin through UiPlugin.LoadFailures why each plugin whose code failed to load did not, in a line with no stack, and says nothing of one that loads or that pico lists as off" }
+
+[[mutant]]
+id = "page plugins: a plugin pico lists as off is told as a load failure"
+file = 'plugins/ui/page/src/service/contributions/plugin.ts'
+find = 'plugin._tag === "Broken" && plugin.reason !== undefined'
+replace = 'plugin._tag === "Broken"'
+catcher = { test = 'plugins/ui/page/src/service/plugins-loading.test.ts', title = "tells through UiPlugin.LoadFailures that a plugin did not finish loading only after the 10 seconds, and tells of it no more once its next version loads" }
+
+[[mutant]]
+id = "page plugins: a plugin that is still loading is told as a load failure"
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = '...(reason === undefined ? {} : { reason }),'
+replace = 'reason: late,'
+catcher = { test = 'plugins/ui/page/src/service/plugins-loading.test.ts', title = "tells through UiPlugin.LoadFailures that a plugin did not finish loading only after the 10 seconds, and tells of it no more once its next version loads" }
+
+[[mutant]]
+id = "page plugins: a ui module without a default export made by UiPlugin.define gives another reason"
+file = 'plugins/ui/page/src/service/contributions/module.ts'
+find = 'reason: "it has no default export made by UiPlugin.define",'
+replace = 'reason: "it is not a UI plugin",'
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "tells every plugin through UiPlugin.LoadFailures why each plugin whose code failed to load did not, in a line with no stack, and says nothing of one that loads or that pico lists as off" }
+
+[[mutant]]
+id = "page plugins: a ui module of another plugin gives the plugin's name twice"
+file = 'plugins/ui/page/src/service/contributions/module.ts'
+find = 'reason: `it declares its plugin as ${defined.api.name}, not ${plugin}`,'
+replace = 'reason: `it declares its plugin as ${plugin}, not ${plugin}`,'
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "tells every plugin through UiPlugin.LoadFailures why each plugin whose code failed to load did not, in a line with no stack, and says nothing of one that loads or that pico lists as off" }

@@ -14,63 +14,28 @@ import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as QueryPersistence from "effect/ui/QueryPersistence";
-import {
-  Daemon,
-  Drafts,
-  Entries,
-  FolderDialog,
-  Layout,
-  Tabs,
-  type UiHook,
-  UiPlugin,
-} from "@usepico/ui/client";
+import { Daemon, Drafts, Entries, FolderDialog, Layout, Tabs, UiPlugin } from "@usepico/ui/client";
 import type { OwnMark, OwnTitle } from "../titles.ts";
 import { Connection } from "./connection.ts";
 import { leaseOn } from "./lease.ts";
 import { stylesheetOf, uiPluginOf } from "./contributions/module.ts";
 import { readyCommands } from "./contributions/commands.ts";
-import { readyPresets, type ReadyPreset } from "./contributions/presets.ts";
+import { readyPresets } from "./contributions/presets.ts";
 import { loadedFromShell } from "./contributions/loaded.ts";
 import { OpenRequests } from "./contributions/open-requests.ts";
-import { isCode, keyOf, type Listed, type PluginCode, PluginSource } from "./plugin-source.ts";
+import { loadFailuresOf, type Plugin } from "./contributions/plugin.ts";
+import {
+  type Failure,
+  isCode,
+  keyOf,
+  type Listed,
+  type PluginCode,
+  PluginSource,
+} from "./plugin-source.ts";
 
-// What the window reads of a Feature a plugin lists in its tabs or sidebars. Feature.Any takes no
-// Feature whose props are required.
-export type OfferedFeature = Pick<Feature.Any, typeof Feature.TypeId | "props">;
-
-export type Plugin =
-  | {
-      readonly _tag: "Loaded";
-      readonly plugin: string;
-      // Names the plugin's code, and stays while the code does.
-      readonly id: string;
-      readonly context: Context.Context<never>;
-      readonly replaces: Context.Context<never>;
-      readonly tabs: ReadonlyArray<OfferedFeature>;
-      readonly openers: Stream.Stream<ReadonlyArray<UiPlugin.Opener>>;
-      readonly sidebars: ReadonlyArray<OfferedFeature>;
-      readonly titles: ReadonlyArray<OwnTitle>;
-      readonly marks: ReadonlyArray<OwnMark>;
-      readonly hooks: ReadonlyArray<UiHook.Handler>;
-      readonly commands: ReadonlyArray<UiPlugin.Ready>;
-      readonly presets: ReadonlyArray<ReadyPreset>;
-      readonly bar: ReadonlyArray<OfferedFeature>;
-      readonly stylesheet: string;
-      // Keeps the plugin's layer open until the caller's scope closes; false once the plugin has
-      // left the list, when its layer is closing.
-      readonly hold: Effect.Effect<boolean, never, Scope.Scope>;
-    }
-  // loading is "brief" while the code of a plugin that was just replaced loads, "slow" once that took
-  // over half a second, and false once the plugin has failed for good. Only "slow" is worth telling.
-  | {
-      readonly _tag: "Broken";
-      readonly plugin: string;
-      readonly problem: string;
-      readonly loading: false | "brief" | "slow";
-    };
+export type { OfferedFeature, Plugin } from "./contributions/plugin.ts";
 
 // Each load of a plugin gets a query cache of its own: a cache keeps the first definition of each
 // query name, so changed code in a shared one would get the old code's answers and schemas.
@@ -126,7 +91,10 @@ export class Plugins extends Context.Service<
             Tabs,
           )(yield* Effect.context<Daemon | Drafts | Entries | Layout | Tabs>()),
           yield* loadedFromShell(published),
-        ).pipe(Context.add(FolderDialog, yield* FolderDialog));
+        ).pipe(
+          Context.add(FolderDialog, yield* FolderDialog),
+          Context.add(UiPlugin.LoadFailures, published.pipe(Stream.map(loadFailuresOf))),
+        );
         const source = yield* PluginSource;
         const connection = yield* Connection;
         const outer = yield* Effect.scope;
@@ -187,7 +155,10 @@ export class Plugins extends Context.Service<
             ).pipe(
               Effect.setContext(services),
               Effect.catchCause((cause) =>
-                Effect.fail(`the ui layer of ${plugin} failed to build: ${Cause.pretty(cause)}`),
+                Effect.fail<Failure>({
+                  problem: `the ui layer of ${plugin} failed to build: ${Cause.pretty(cause)}`,
+                  reason: String(Cause.squash(cause)),
+                }),
               ),
             );
             const lease = yield* leaseOn(scope);
@@ -216,15 +187,16 @@ export class Plugins extends Context.Service<
           Effect.gen(function* () {
             const exports = yield* code.load;
             const ui = uiPluginOf(code.plugin, exports);
-            if (typeof ui === "string") return yield* Effect.fail(ui);
+            if (!UiPlugin.isDefined(ui)) return yield* Effect.fail(ui);
             const scope = yield* Scope.fork(outer, "sequential");
             return yield* build({ code, exports, ui, scope });
           }).pipe(
-            Effect.catch((problem) =>
+            Effect.catch(({ problem, reason }) =>
               Effect.succeed<Plugin>({
                 _tag: "Broken",
                 plugin: code.plugin,
                 problem,
+                reason,
                 loading: false,
               }),
             ),
@@ -266,7 +238,7 @@ export class Plugins extends Context.Service<
                 );
               }),
             );
-            const publish = (late: string, loading: false | "brief" | "slow") =>
+            const publish = (late: string, loading: false | "brief" | "slow", reason?: string) =>
               SubscriptionRef.set(
                 state,
                 listed.map((each) =>
@@ -276,6 +248,7 @@ export class Plugins extends Context.Service<
                         _tag: "Broken",
                         plugin: each.plugin,
                         problem: `the ui module of ${each.plugin} ${late}`,
+                        ...(reason === undefined ? {} : { reason }),
                         loading,
                       }),
                 ),
@@ -295,7 +268,8 @@ export class Plugins extends Context.Service<
                 yield* Effect.timeoutOption(all, Duration.subtract(limit, together));
               }),
             );
-            yield* publish(`did not finish loading within ${Duration.format(limit)}`, false);
+            const within = `did not finish loading within ${Duration.format(limit)}`;
+            yield* publish(within, false, `it ${within}`);
           });
 
         // Loads go on beside the window's connection, until the next list takes their place.

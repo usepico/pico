@@ -535,3 +535,10 @@ file = 'plugins/ui/src/theme.ts'
 find = 'overlay: { light: "rgb(20 20 40 / 0.22)", dark: "rgb(0 0 0 / 0.5)" },'
 replace = 'overlay: { light: "rgb(20 20 40 / 0.22)", dark: "rgb(255 255 255 / 0.5)" },'
 catcher = { test = 'plugins/ui/src/theme.test.ts', title = "gives a layer that floats a shadow and a modal's backdrop a color that darkens the window in each appearance" }
+
+[[mutant]]
+id = 'ui load failures: a window that tells none never answers'
+file = 'plugins/ui/src/loaded.ts'
+find = '{ defaultValue: () => Stream.succeed([]) },'
+replace = '{ defaultValue: () => Stream.never },'
+catcher = { test = 'plugins/ui/src/load-failures.test.ts', title = "tells an empty list to a plugin in a window that gives none, and its key is pico/ui/LoadFailures" }

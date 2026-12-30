@@ -3,6 +3,13 @@ import * as Effect from "effect/Effect";
 import type { PageContent, Started } from "@usepico/page-build/page";
 import type { DaemonFailed } from "@usepico/ui/client";
 
+// Why a plugin's ui module is not running: problem is the sentence the + menu shows, reason what follows
+// "Its UI did not load: " on the Plugins page.
+export interface Failure {
+  readonly problem: string;
+  readonly reason: string;
+}
+
 // A plugin a shell lists: its front-end code, or what is wrong with it. id names the code, and stays while
 // the code does; load imports it as a module and answers its exports, and may be asked again.
 export type Listed =
@@ -10,7 +17,7 @@ export type Listed =
       readonly _tag: "Code";
       readonly plugin: string;
       readonly id: string;
-      readonly load: Effect.Effect<unknown, string>;
+      readonly load: Effect.Effect<unknown, Failure>;
     }
   | { readonly _tag: "Broken"; readonly plugin: string; readonly problem: string };
 
@@ -33,8 +40,12 @@ export class PluginSource extends Context.Service<
   }
 >()("pico/ui-page/PluginSource") {}
 
-export const notLoaded = (plugin: string) => (problem: string) =>
-  `the ui module of ${plugin} failed to load: ${problem}`;
+export const notLoaded =
+  (plugin: string) =>
+  (reason: string): Failure => ({
+    problem: `the ui module of ${plugin} failed to load: ${reason}`,
+    reason,
+  });
 
 // Imports the module at a path beside page.js and answers its exports.
 export type ImportEntry = (entry: string) => Effect.Effect<unknown, string>;

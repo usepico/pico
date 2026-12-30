@@ -73,6 +73,7 @@ export const groupList = (
             collapsed: list.collapsed.has(group.id),
             restored: list.restored,
             current: list.seen.current,
+            focused: list.seen.focus?.session ?? null,
             drafts: list.drafts,
             now: list.now,
           },

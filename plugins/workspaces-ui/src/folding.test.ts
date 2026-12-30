@@ -20,6 +20,7 @@ import {
   spoken,
   tabOf,
   titlesOf,
+  reached,
 } from "../test/folding.ts";
 
 describe("a group that holds many sessions", () => {
@@ -29,10 +30,10 @@ describe("a group that holds many sessions", () => {
       expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4));
       expect(moreOf(element)).toBe("Show 7 more");
       click(element, "[data-more]");
-      yield* settled(() => titlesOf(element).length === 12);
+      yield* reached(() => titlesOf(element).length === 12);
       expect(moreOf(element)).toBe("Show less");
       click(element, "[data-more]");
-      yield* settled(() => titlesOf(element).length === 5);
+      yield* reached(() => titlesOf(element).length === 5);
       expect(moreOf(element)).toBe("Show 7 more");
     }).pipe(Effect.scoped),
   );
@@ -52,7 +53,7 @@ describe("a group that holds many sessions", () => {
     Effect.gen(function* () {
       const { daemon, element } = yield* many(12);
       yield* daemon.set.unread([marked(8, "unread"), marked(10, "needs you")]);
-      yield* settled(() => titlesOf(element).length === 7);
+      yield* reached(() => titlesOf(element).length === 7);
       expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4, 8, 10));
       expect(moreOf(element)).toBe("Show 5 more");
     }).pipe(Effect.scoped),
@@ -70,7 +71,7 @@ describe("a group that holds many sessions", () => {
         ),
       );
       yield* daemon.set.unread([marked(7, "failed")]);
-      yield* settled(() => titlesOf(element).length === 6);
+      yield* reached(() => titlesOf(element).length === 6);
       expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4, 7));
       expect(moreOf(element)).toBe("Show 2 more");
     }).pipe(Effect.scoped),
@@ -90,19 +91,19 @@ describe("a collapsed group", () => {
           marked(10, "unread"),
           marked(7, "needs you"),
         ]);
-        yield* settled(() => titlesOf(element).length === 10);
+        yield* reached(() => titlesOf(element).length === 10);
         expect(heading(element)?.getAttribute("aria-expanded")).toBe("true");
         click(element, "h2 button");
-        yield* settled(() => heading(element)?.getAttribute("aria-expanded") === "false");
+        yield* reached(() => heading(element)?.getAttribute("aria-expanded") === "false");
         expect(titlesOf(element)).toStrictEqual([]);
         expect(spoken(heading(element))).toBe("demo 1 Needs you 1 Failed 2 Unread 1 Running");
 
         const again = yield* show(daemon.layer);
-        yield* settled(() => spoken(heading(again))?.includes("2 Unread") === true);
+        yield* reached(() => spoken(heading(again))?.includes("2 Unread") === true);
         expect(heading(again)?.getAttribute("aria-expanded")).toBe("false");
 
         click(element, "h2 button");
-        yield* settled(() => heading(element)?.getAttribute("aria-expanded") === "true");
+        yield* reached(() => heading(element)?.getAttribute("aria-expanded") === "true");
         expect(titlesOf(element)).toHaveLength(10);
         expect(heading(element)?.textContent).toBe("demo");
       }).pipe(Effect.scoped),
@@ -115,7 +116,7 @@ describe("a collapsed group", () => {
         const { daemon } = yield* many(3);
         const open = Effect.gen(function* () {
           const element = yield* show(daemon.layer);
-          yield* settled(() => heading(element) !== null);
+          yield* reached(() => heading(element) !== null);
           return heading(element)?.getAttribute("aria-expanded");
         });
         dom.localStorage.setItem("pico/workspaces-ui/collapsed", '{"no":1}');
@@ -137,17 +138,17 @@ describe("a new session begun in a collapsed group", () => {
       const { daemon, element } = yield* many(3);
       yield* daemon.drafts.begin(idOf(15), demo.id);
       yield* daemon.drafts.update(idOf(15), (draft) => ({ ...draft, text: "a" }));
-      yield* settled(() => element.querySelectorAll("li").length === 4);
+      yield* reached(() => element.querySelectorAll("li").length === 4);
       click(element, "h2 button");
-      yield* settled(() => heading(element)?.getAttribute("aria-expanded") === "false");
+      yield* reached(() => heading(element)?.getAttribute("aria-expanded") === "false");
       const again = yield* show(daemon.layer);
-      yield* settled(() => heading(again) !== null);
+      yield* reached(() => heading(again) !== null);
       expect(heading(again)?.getAttribute("aria-expanded")).toBe("false");
       yield* daemon.drafts.begin(idOf(16), demo.id);
       yield* daemon.drafts.update(idOf(16), (draft) => ({ ...draft, text: "b" }));
-      yield* settled(() => heading(element)?.getAttribute("aria-expanded") === "true");
+      yield* reached(() => heading(element)?.getAttribute("aria-expanded") === "true");
       click(element, "h2 button");
-      yield* settled(() => heading(element)?.getAttribute("aria-expanded") === "false");
+      yield* reached(() => heading(element)?.getAttribute("aria-expanded") === "false");
       yield* settled(() => false, 20);
       expect(heading(element)?.getAttribute("aria-expanded")).toBe("false");
     }).pipe(Effect.scoped),
@@ -159,7 +160,7 @@ describe("the open session in a group", () => {
     Effect.gen(function* () {
       const { daemon, element } = yield* many(12);
       yield* daemon.set.tabs([tabOf(9)]);
-      yield* settled(() => titlesOf(element).length === 6);
+      yield* reached(() => titlesOf(element).length === 6);
       expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4, 9));
       expect(moreOf(element)).toBe("Show 6 more");
     }).pipe(Effect.scoped),
@@ -175,10 +176,10 @@ describe("the open session in a group", () => {
         yield* settled(() => false, 20);
         expect(titlesOf(element)).toHaveLength(5);
         yield* daemon.set.tabs([tabOf(9)]);
-        yield* settled(() => titlesOf(element).length === 6);
+        yield* reached(() => titlesOf(element).length === 6);
         expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4, 9));
         yield* daemon.set.tabs([tabOf(1)]);
-        yield* settled(
+        yield* reached(
           () =>
             element
               .querySelector(`[title$="${idOf(1)}"] > button`)
@@ -186,7 +187,7 @@ describe("the open session in a group", () => {
         );
         expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4, 9));
         pointer(element, "pointerleave");
-        yield* settled(() => !titlesOf(element).includes("Title 9"));
+        yield* reached(() => !titlesOf(element).includes("Title 9"));
         expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4, 11));
       }).pipe(Effect.scoped),
   );
@@ -195,7 +196,7 @@ describe("the open session in a group", () => {
     Effect.gen(function* () {
       const { daemon, element } = yield* many(12);
       click(element, "h2 button");
-      yield* settled(() => heading(element)?.getAttribute("aria-expanded") === "false");
+      yield* reached(() => heading(element)?.getAttribute("aria-expanded") === "false");
       yield* daemon.set.tabs([tabOf(2)]);
       yield* settled(() => false, 20);
       expect(titlesOf(element)).toStrictEqual([]);
@@ -215,7 +216,7 @@ describe("a click on a heading", () => {
         yield* settled(() => false, 20);
         expect(heading(element)?.getAttribute("aria-expanded")).toBe("true");
         send(element, "h2 button", "click", { metaKey: true });
-        yield* settled(() => heading(element)?.getAttribute("aria-expanded") === "false");
+        yield* reached(() => heading(element)?.getAttribute("aria-expanded") === "false");
         expect(heading(element)?.getAttribute("aria-expanded")).toBe("false");
       }).pipe(Effect.scoped),
   );
@@ -226,7 +227,7 @@ describe("a click on a heading", () => {
       Effect.gen(function* () {
         const { element } = yield* many(3);
         rightClick(element, "section > div");
-        yield* settled(() => element.querySelector('[role="menu"]') !== null);
+        yield* reached(() => element.querySelector('[role="menu"]') !== null);
         click(element, "h2 button");
         yield* settled(() => false, 20);
         expect(heading(element)?.getAttribute("aria-expanded")).toBe("true");
@@ -258,7 +259,7 @@ describe("the rows that always are drawn", () => {
       );
       yield* daemon.drafts.begin(idOf(15), demo.id);
       yield* daemon.drafts.update(idOf(15), (draft) => ({ ...draft, text: "a" }));
-      yield* settled(() => element.querySelectorAll("section li").length === 7);
+      yield* reached(() => element.querySelectorAll("section li").length === 7);
       expect(titlesOf(element)).toHaveLength(5);
       expect(moreOf(element)).toBe("Show 3 more");
     }).pipe(Effect.scoped),
@@ -270,13 +271,13 @@ describe("the rows that always are drawn", () => {
       Effect.gen(function* () {
         const { daemon, element } = yield* many(12);
         yield* daemon.set.unread([marked(8, "unread")]);
-        yield* settled(() => titlesOf(element).length === 6);
+        yield* reached(() => titlesOf(element).length === 6);
         focusIn(element, `[title$="${idOf(8)}"] > button`, "focusin");
         yield* daemon.set.unread([]);
         yield* settled(() => false, 20);
         expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4, 8));
         focusIn(element, `[title$="${idOf(8)}"] > button`, "focusout");
-        yield* settled(() => titlesOf(element).length === 5);
+        yield* reached(() => titlesOf(element).length === 5);
       }).pipe(Effect.scoped),
   );
 
@@ -290,9 +291,9 @@ describe("the rows that always are drawn", () => {
         ended(5, 6 * minute, true),
         ended(6, 7 * minute, true),
       ]);
-      yield* settled(() => titlesOf(element).length === 5 && moreOf(element) === "Show more");
+      yield* reached(() => titlesOf(element).length === 5 && moreOf(element) === "Show more");
       focusIn(element, "[data-more]", "focusout");
-      yield* settled(() => moreOf(element) === null);
+      yield* reached(() => moreOf(element) === null);
     }).pipe(Effect.scoped),
   );
 });

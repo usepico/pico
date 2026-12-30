@@ -54,7 +54,17 @@ export const RowEvents = Mount.makeStream(
         readonly element: Element;
         readonly session: string | null;
         readonly pillRow: Element | null;
+        readonly group: string | null;
       } | null = null;
+      let headings: ReadonlyArray<string> = [];
+      const headingButtons = () => [...node.querySelectorAll<HTMLElement>("h2 button[data-group]")];
+      const nearestHeading = (group: string) => {
+        const at = headings.indexOf(group);
+        const kept = new Map(headingButtons().map((button) => [button.dataset.group, button]));
+        return [...headings.slice(at + 1), ...headings.slice(0, at).reverse()]
+          .map((id) => kept.get(id))
+          .find((button) => button !== undefined);
+      };
       const outOfView = new Map<Element, boolean>();
       const nearest = () =>
         pillOf(
@@ -112,14 +122,22 @@ export const RowEvents = Mount.makeStream(
       };
       const observer = new MutationObserver(() => {
         scan();
-        if (focused === null || focused.element.isConnected) return;
+        if (focused === null) return;
+        if (focused.element.isConnected) {
+          if (focused.group !== null) headings = headingButtons().map((b) => b.dataset.group ?? "");
+          return;
+        }
         const { activeElement } = node.ownerDocument;
         if (activeElement !== null && activeElement !== node.ownerDocument.body) {
           focused = null;
           return;
         }
-        const { session, pillRow } = focused;
+        const { session, pillRow, group } = focused;
         focused = null;
+        if (group !== null) {
+          nearestHeading(group)?.focus();
+          return;
+        }
         if (pillRow !== null) {
           // The pill went away with the focus on it: the row it pointed to is the place to go on from, or the
           // first session of the list, or its first heading.
@@ -133,8 +151,12 @@ export const RowEvents = Mount.makeStream(
         }
         if (session === null) return;
         for (const button of node.querySelectorAll<HTMLElement>(ownButtons)) {
-          if (button.dataset.session === session) button.focus();
+          if (button.dataset.session === session) {
+            button.focus();
+            return;
+          }
         }
+        node.querySelector<HTMLElement>('h2 button[data-lists-focused="true"]')?.focus();
       });
       return Effect.acquireRelease(
         Effect.sync(() => {
@@ -222,7 +244,10 @@ export const RowEvents = Mount.makeStream(
                 element: target,
                 session: own === null ? null : (own.dataset.session ?? null),
                 pillRow: target.closest("[data-pill]") === null ? null : (nearest()?.row ?? null),
+                group: target instanceof HTMLElement ? (target.dataset.group ?? null) : null,
               };
+              if (focused.group !== null)
+                headings = headingButtons().map((b) => b.dataset.group ?? "");
               tell(
                 focused.session === null ? null : SessionId.make(focused.session),
                 target.closest<HTMLElement>("[data-more]")?.dataset.more ?? null,

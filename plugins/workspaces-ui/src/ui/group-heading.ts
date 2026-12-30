@@ -1,4 +1,5 @@
 import * as Html from "effect/ui/html/Html";
+import type { SessionId } from "@usepico/transcript/api";
 import { icon, isMod } from "@usepico/ui/client";
 import { markCounts } from "../fold.ts";
 import type { Group } from "../groups.ts";
@@ -12,12 +13,24 @@ type H = Html.H<typeof TreeMessage.Type>;
 const folds = (message: typeof TreeMessage.Type) => (click: Html.PointerPayload) =>
   click.ctrl && !isMod(click) ? undefined : message;
 
-export const heading = (h: H, { id, title, sessions }: Group, collapsed: boolean) =>
+export const heading = (
+  h: H,
+  { id, title, sessions }: Group,
+  collapsed: boolean,
+  focused: SessionId | null,
+) =>
   h.h2.class(styles.heading).children(
     h.button
       .key("fold")
       .class(styles.fold)
-      .attrs({ type: "button", "aria-expanded": collapsed ? "false" : "true" })
+      .attrs({
+        type: "button",
+        "aria-expanded": collapsed ? "false" : "true",
+        "data-group": id,
+        "data-lists-focused": String(
+          focused !== null && sessions.some((session) => session.id === focused),
+        ),
+      })
       .on("click", folds(TreeMessage.ClickedHeading({ group: id })))
       .children(
         h.span.class(styles.headingName).children(title),

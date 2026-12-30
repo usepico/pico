@@ -140,3 +140,18 @@ export const outOfView = (reduced: boolean) =>
   ).pipe(Effect.map(({ scroll }) => scroll));
 
 export const pillOf = (element: DomElement) => element.querySelector("button[data-pill]");
+
+// Waits for a state like `settled`, and fails when it never comes, so that a wait that ran out is not taken for a pass.
+export const reached = (check: () => boolean, times = 1_000) =>
+  Effect.andThen(
+    settled(check, times),
+    Effect.sync(() => {
+      if (!check()) throw new Error(`never reached: ${check}`);
+    }),
+  );
+
+export const sectionsOf = (element: DomElement) =>
+  [...element.querySelectorAll("section")].map((section) => ({
+    heading: section.querySelector("h2")?.textContent,
+    rows: titlesOf(section),
+  }));

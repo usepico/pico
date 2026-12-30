@@ -27,6 +27,8 @@ import {
   tabOf,
   titlesOf,
   twoGroups,
+  reached,
+  sectionsOf,
 } from "../test/folding.ts";
 
 describe("the rows drawn while the pointer is on the list", () => {
@@ -41,7 +43,7 @@ describe("the rows drawn while the pointer is on the list", () => {
         expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4));
         expect(moreOf(element)).toBe("Show 7 more");
         pointer(element, "pointerleave");
-        yield* settled(() => titlesOf(element).length === 6);
+        yield* reached(() => titlesOf(element).length === 6);
         expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4, 8));
       }).pipe(Effect.scoped),
   );
@@ -54,7 +56,7 @@ describe("the rows drawn while the pointer is on the list", () => {
       yield* settled(() => false, 20);
       expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4));
       pointer(element, "pointerleave");
-      yield* settled(() => titlesOf(element)[0] === names(9)[0]);
+      yield* reached(() => titlesOf(element)[0] === names(9)[0]);
       expect(titlesOf(element)).toStrictEqual(names(9, 0, 1, 2, 3));
     }).pipe(Effect.scoped),
   );
@@ -63,13 +65,13 @@ describe("the rows drawn while the pointer is on the list", () => {
     Effect.gen(function* () {
       const { daemon, element } = yield* many(12);
       yield* daemon.set.unread([marked(8, "unread")]);
-      yield* settled(() => titlesOf(element).length === 6);
+      yield* reached(() => titlesOf(element).length === 6);
       pointer(element, "pointerenter");
       yield* daemon.set.unread([]);
       yield* settled(() => false, 20);
       expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4, 8));
       pointer(element, "pointerleave");
-      yield* settled(() => titlesOf(element).length === 5);
+      yield* reached(() => titlesOf(element).length === 5);
     }).pipe(Effect.scoped),
   );
 
@@ -82,7 +84,7 @@ describe("the rows drawn while the pointer is on the list", () => {
         yield* daemon.set.members(demo.id, sessions(13));
         yield* daemon.set.titles(sessions(13).map(titled));
         yield* daemon.set.states([ended(12, 0), ...ranked(12)]);
-        yield* settled(() => titlesOf(element).length === 6);
+        yield* reached(() => titlesOf(element).length === 6);
         expect(titlesOf(element)).toStrictEqual(names(12, 0, 1, 2, 3, 4));
         expect(moreOf(element)).toBe("Show 7 more");
       }).pipe(Effect.scoped),
@@ -93,9 +95,9 @@ describe("the rows drawn while the pointer is on the list", () => {
       const { element } = yield* many(12);
       pointer(element, "pointerenter");
       click(element, "[data-more]");
-      yield* settled(() => titlesOf(element).length === 12);
+      yield* reached(() => titlesOf(element).length === 12);
       click(element, "[data-more]");
-      yield* settled(() => titlesOf(element).length === 5);
+      yield* reached(() => titlesOf(element).length === 5);
       expect(moreOf(element)).toBe("Show 7 more");
     }).pipe(Effect.scoped),
   );
@@ -108,11 +110,11 @@ describe("the rows drawn while the pointer is on the list", () => {
         ...ranked(12).filter((_, n) => n !== 1),
         ended(1, 2 * minute, true),
       ]);
-      yield* settled(() => titlesOf(element).length === 4);
+      yield* reached(() => titlesOf(element).length === 4);
       expect(titlesOf(element)).toStrictEqual(names(0, 2, 3, 4));
       expect(moreOf(element)).toBe("Show 7 more");
       pointer(element, "pointerleave");
-      yield* settled(() => titlesOf(element).length === 5);
+      yield* reached(() => titlesOf(element).length === 5);
       expect(titlesOf(element)).toStrictEqual(names(0, 2, 3, 4, 5));
     }).pipe(Effect.scoped),
   );
@@ -121,10 +123,10 @@ describe("the rows drawn while the pointer is on the list", () => {
     Effect.gen(function* () {
       const { daemon, element } = yield* many(12);
       click(element, "h2 button");
-      yield* settled(() => heading(element)?.getAttribute("aria-expanded") === "false");
+      yield* reached(() => heading(element)?.getAttribute("aria-expanded") === "false");
       pointer(element, "pointerenter");
       yield* daemon.set.unread([marked(9, "unread")]);
-      yield* settled(() => spoken(heading(element)) === "demo 1 Unread");
+      yield* reached(() => spoken(heading(element)) === "demo 1 Unread");
       expect(spoken(heading(element))).toBe("demo 1 Unread");
     }).pipe(Effect.scoped),
   );
@@ -138,10 +140,10 @@ describe("the rows drawn while the pointer is on the list", () => {
         ended(5, 6 * minute, true),
         ended(6, 7 * minute, true),
       ]);
-      yield* settled(() => moreOf(element) === "Show more");
+      yield* reached(() => moreOf(element) === "Show more");
       expect(moreOf(element)).toBe("Show more");
       pointer(element, "pointerleave");
-      yield* settled(() => moreOf(element) === null);
+      yield* reached(() => moreOf(element) === null);
     }).pipe(Effect.scoped),
   );
 });
@@ -155,13 +157,13 @@ describe("a click on the button of one group while the pointer is on the list", 
       yield* settled(() => false, 20);
       expect(titlesOf(element)).toHaveLength(10);
       click(element, `[data-more="${demo.id}"]`);
-      yield* settled(() => titlesOf(element).length === 15);
+      yield* reached(() => titlesOf(element).length === 15);
       click(element, `[data-more="${demo.id}"]`);
-      yield* settled(() => titlesOf(element).length === 11);
+      yield* reached(() => titlesOf(element).length === 11);
       expect(titlesOf(element)).toContain(names(9)[0]);
       expect(titlesOf(element)).not.toContain(names(17)[0]);
       pointer(element, "pointerleave");
-      yield* settled(() => titlesOf(element).length === 12);
+      yield* reached(() => titlesOf(element).length === 12);
     }).pipe(Effect.scoped),
   );
 
@@ -185,8 +187,11 @@ describe("a click on the button of one group while the pointer is on the list", 
         yield* daemon.set.states(
           ranked(18).map((each) => ({ ...each, lastMessage: each.lastMessage - 1 })),
         );
-        yield* settled(() => element.querySelectorAll("section").length === 1);
-        expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4, 10, 11, 12, 13, 14));
+        yield* settled(() => false, 20);
+        expect(sectionsOf(element)).toStrictEqual([
+          { heading: "demo", rows: names(0, 1, 2, 3, 4) },
+          { heading: "site", rows: names(10, 11, 12, 13, 14) },
+        ]);
       }).pipe(Effect.scoped),
   );
 });
@@ -221,9 +226,9 @@ describe("a held list whose groups change under it", () => {
         yield* settled(() => false, 20);
         expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4));
         yield* daemon.set.tabs([tabOf(9)]);
-        yield* settled(() => titlesOf(element).length === 6);
+        yield* reached(() => titlesOf(element).length === 6);
         yield* daemon.set.tabs([tabOf(1)]);
-        yield* settled(
+        yield* reached(
           () =>
             element
               .querySelector(`[title$="${idOf(1)}"] > button`)
@@ -238,9 +243,9 @@ describe("a held list whose groups change under it", () => {
       const { daemon, element } = yield* twoGroups();
       pointer(element, "pointerenter");
       yield* daemon.set.workspaces([demo]);
-      yield* settled(() => element.querySelectorAll("section").length === 1);
+      yield* reached(() => element.querySelectorAll("section").length === 1);
       yield* daemon.set.workspaces([demo, site]);
-      yield* settled(() => element.querySelectorAll("section").length === 2);
+      yield* reached(() => element.querySelectorAll("section").length === 2);
       yield* settled(() => false, 20);
       expect(titlesOf(element)).toHaveLength(10);
       expect(moreOf(element)).toBe("Show 5 more");
@@ -268,12 +273,16 @@ describe("a held list whose groups change under it", () => {
       pointer(element, "pointerenter");
       merged = true;
       yield* bump(1);
-      yield* settled(() => element.querySelectorAll("section").length === 1);
+      yield* settled(() => false, 20);
+      const both = [
+        { heading: "demo", rows: names(0, 1, 2, 3, 4) },
+        { heading: "site", rows: names(10, 11, 12, 13, 14) },
+      ];
+      expect(sectionsOf(element)).toStrictEqual(both);
       merged = false;
       yield* bump(2);
-      yield* settled(() => element.querySelectorAll("section").length === 2);
       yield* settled(() => false, 20);
-      expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4, 10, 11, 12, 13, 14));
+      expect(sectionsOf(element)).toStrictEqual(both);
     }).pipe(Effect.scoped),
   );
 
@@ -300,16 +309,16 @@ describe("a held list whose groups change under it", () => {
         const held = yield* many(7);
         pointer(held.element, "pointerenter");
         yield* held.daemon.set.states(gone);
-        yield* settled(() => titlesOf(held.element).length === 0);
+        yield* reached(() => titlesOf(held.element).length === 0);
         expect(moreOf(held.element)).toBe("Show more");
         pointer(held.element, "pointerleave");
-        yield* settled(() => moreOf(held.element) === null);
+        yield* reached(() => moreOf(held.element) === null);
         expect(held.element.querySelector("section p")?.textContent).toBe("No sessions");
 
         const focused = yield* many(7);
         focusIn(focused.element, "[data-more]", "focusin");
         yield* focused.daemon.set.states(gone);
-        yield* settled(() => titlesOf(focused.element).length === 0);
+        yield* reached(() => titlesOf(focused.element).length === 0);
         expect(moreOf(focused.element)).toBe("Show more");
       }).pipe(Effect.scoped),
   );
@@ -328,12 +337,12 @@ describe("a held list whose groups change under it", () => {
       );
       pointer(element, "pointerenter");
       click(element, `button[aria-label="Archive Title 1"]`);
-      yield* settled(() => titlesOf(element).length === 4);
+      yield* reached(() => titlesOf(element).length === 4);
       expect(titlesOf(element)).toStrictEqual(names(0, 2, 3, 4));
       expect(moreOf(element)).toBe("Show 7 more");
-      yield* settled(() => element.querySelector("nav > div > button")?.textContent === "Undo");
+      yield* reached(() => element.querySelector("nav > div > button")?.textContent === "Undo");
       click(element, "nav > div > button");
-      yield* settled(() => titlesOf(element).length === 5);
+      yield* reached(() => titlesOf(element).length === 5);
       expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4));
     }).pipe(Effect.scoped),
   );
@@ -348,7 +357,7 @@ describe("a click on a heading, twice before the folds are read again", () => {
       yield* settled(() => false, 20);
       expect(heading(element)?.getAttribute("aria-expanded")).toBe("true");
       click(element, "h2 button");
-      yield* settled(() => heading(element)?.getAttribute("aria-expanded") === "false");
+      yield* reached(() => heading(element)?.getAttribute("aria-expanded") === "false");
     }).pipe(Effect.scoped),
   );
 });
@@ -358,7 +367,7 @@ describe("the menu of a heading", () => {
     Effect.gen(function* () {
       const { element } = yield* many(3);
       rightClick(element, "h2 button");
-      yield* settled(() => menuLabelsOf(element).length > 0);
+      yield* reached(() => menuLabelsOf(element).length > 0);
       expect(menuLabelsOf(element)).toStrictEqual(["Rename", "Change folder…", "Archive"]);
       expect(heading(element)?.getAttribute("aria-expanded")).toBe("true");
     }).pipe(Effect.scoped),
@@ -368,7 +377,7 @@ describe("the menu of a heading", () => {
     Effect.gen(function* () {
       const { element } = yield* many(3);
       keyDown(element, "h2 button", "ContextMenu");
-      yield* settled(() => menuLabelsOf(element).length > 0);
+      yield* reached(() => menuLabelsOf(element).length > 0);
       expect(menuLabelsOf(element)).toStrictEqual(["Rename", "Change folder…", "Archive"]);
     }).pipe(Effect.scoped),
   );
@@ -380,13 +389,13 @@ describe("the pill for a session that needs the user", () => {
       yield* outOfView(false);
       const { daemon, element } = yield* many(12);
       yield* daemon.set.unread([marked(8, "needs you")]);
-      yield* settled(() => pillOf(element) !== null);
+      yield* reached(() => pillOf(element) !== null);
       expect(pillOf(element)?.textContent).toContain("Needs you");
       const button = pillOf(element) as unknown as HTMLElement;
       button.focus();
       yield* daemon.set.unread([]);
-      yield* settled(() => pillOf(element) === null);
-      yield* settled(() => dom.document.activeElement?.hasAttribute("data-session") === true);
+      yield* reached(() => pillOf(element) === null);
+      yield* reached(() => dom.document.activeElement?.hasAttribute("data-session") === true);
       expect(dom.document.activeElement?.hasAttribute("data-session")).toBe(true);
     }).pipe(Effect.scoped),
   );
@@ -397,7 +406,7 @@ describe("the pill for a session that needs the user", () => {
         const scroll = yield* outOfView(reduced);
         const { daemon, element } = yield* many(12);
         yield* daemon.set.unread([marked(8, "needs you")]);
-        yield* settled(() => pillOf(element) !== null);
+        yield* reached(() => pillOf(element) !== null);
         click(element, "button[data-pill]");
         expect(scroll).toStrictEqual([{ block: "center", behavior: reduced ? "auto" : "smooth" }]);
       }

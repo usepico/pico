@@ -8,6 +8,8 @@ import { needsYouFirst } from "../test/row-plugins.ts";
 import { pointerAway, treeOf } from "../test/session-menus.ts";
 import {
   drawn,
+  drawnCount,
+  moreOf,
   idle,
   idOf,
   markOf,
@@ -96,6 +98,38 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* pointerAway(window, treeOf(window));
         yield* settled(headings(window), (texts) => texts[0] === "Needs you", "30 seconds");
+        yield* quit(window);
+      }).pipe(Effect.scoped),
+    360_000,
+  );
+
+  it.effect(
+    "draws five rows, not all, when a workspace is archived from its menu and brought back by Undo with the pointer on the list",
+    () =>
+      Effect.gen(function* () {
+        const all = Array.from({ length: 8 }, (_, n) => idOf(n));
+        const { home } = yield* start(all, false);
+        const window = yield* openWindow(home.home);
+        yield* drawnCount(window, 5);
+        const { page } = window;
+        const tree = treeOf(window);
+        yield* promise(async () => {
+          await tree.locator("h2 button").first().click({ button: "right" });
+          await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
+        });
+        yield* drawnCount(window, 0);
+        // The Undo button has the focus, and the pointer goes back on the list while the workspace is gone.
+        yield* promise(async () => {
+          const box = await tree.boundingBox();
+          if (box === null) throw new Error("no list");
+          await page.mouse.move(box.x + box.width / 2, box.y + 40);
+        });
+        yield* idle(window, 500);
+        yield* promise(() => tree.getByRole("button", { name: "Undo" }).press("Enter"));
+        yield* drawnCount(window, 5);
+        yield* idle(window, 1500);
+        expect(yield* drawn(window)).toHaveLength(5);
+        expect(yield* moreOf(window)).toBe("Show 3 more");
         yield* quit(window);
       }).pipe(Effect.scoped),
     360_000,

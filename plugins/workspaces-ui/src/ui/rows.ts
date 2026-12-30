@@ -189,12 +189,13 @@ export const groupSection = (
     readonly collapsed: boolean;
     readonly restored: SessionId | null;
     readonly current: SessionId | null;
+    readonly focused: SessionId | null;
     readonly drafts: ReadonlyMap<SessionId, DraftNode>;
     readonly now: number | null;
   },
 ) => {
   const { id, title, sessions } = group;
-  const { collapsed, restored, current, drafts, now } = options;
+  const { collapsed, restored, current, focused, drafts, now } = options;
   return h.section
     .key(id)
     .class(styles.group)
@@ -202,7 +203,7 @@ export const groupSection = (
     .children(
       (isWorkspace(id) ? trigger({ _tag: "Workspace", id }) : h.div)
         .key("heading")
-        .children(heading(h, group, collapsed)),
+        .children(heading(h, group, collapsed, focused)),
       collapsed
         ? null
         : sessions.length === 0 && button === null

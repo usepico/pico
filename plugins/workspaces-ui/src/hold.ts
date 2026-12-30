@@ -3,8 +3,14 @@ import { SessionId } from "@usepico/transcript/api";
 import { closedRows, rowsOf, type Seen } from "./fold.ts";
 import type { Group } from "./groups.ts";
 
+// `closed` is what the group draws when nothing is held, before the current session and the focus are added.
 export const Order = Schema.Array(
-  Schema.Struct({ id: Schema.String, title: Schema.String, sessions: Schema.Array(SessionId) }),
+  Schema.Struct({
+    id: Schema.String,
+    title: Schema.String,
+    sessions: Schema.Array(SessionId),
+    closed: Schema.Array(SessionId),
+  }),
 );
 export type Order = typeof Order.Type;
 
@@ -26,6 +32,7 @@ export const orderOf = (groups: ReadonlyArray<Group>): Order =>
     id,
     title,
     sessions: sessions.map((session) => session.id),
+    closed: closedRows(sessions, { current: null, focus: null }).map((session) => session.id),
   }));
 
 export const entered = (
@@ -65,7 +72,8 @@ const settle = <K>(held: ReadonlyArray<K>, now: ReadonlyArray<K>): Array<K> => {
 // - A session pico has had since the pointer entered keeps its group, also when the value now lists it in another
 //   group or in none. What was drawn stays drawn, what was folded stays folded, and an archived one keeps its place
 //   for an Undo.
-// - A session that no group had is new to pico and is drawn, and so is each one in `bring`.
+// - A session that no group had is new to pico. In a group that was held it is drawn at once, and so is each one
+//   in `bring`. A group that was not held draws what its closed rule gives it, and keeps that from then on.
 // - A group keeps its place and its rows when it goes and returns.
 // - A group that is new in the value joins at once only when it holds a session new to pico or no session at all.
 //   Otherwise it waits for the pointer to leave.
@@ -97,8 +105,9 @@ export const folded = (held: Held, now: Order, bring: ReadonlySet<SessionId>): H
       sessions,
       drawn: [
         ...new Set([
-          ...(group?.drawn ?? []),
-          ...mine.filter((session) => !known.has(session)),
+          ...(group === undefined
+            ? (listed?.closed ?? []).filter((session) => mine.includes(session))
+            : [...group.drawn, ...mine.filter((session) => !known.has(session))]),
           ...sessions.filter((session) => bring.has(session)),
         ]),
       ],

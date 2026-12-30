@@ -22,6 +22,7 @@ import {
   sessions,
   titlesOf,
   twoGroups,
+  reached,
 } from "../test/folding.ts";
 
 const needsYou = plugin(
@@ -59,7 +60,7 @@ describe("a held list, with a group that exists only while sessions ask", () => 
         }
         yield* daemon.set.unread([marked(2, "needs you")]);
         pointer(element, "pointerleave");
-        yield* settled(() => sections(element) === 2);
+        yield* reached(() => sections(element) === 2);
         expect(titlesOf(element)).toStrictEqual(names(2, 0, 1, 3, 4, 5));
       }).pipe(Effect.scoped),
   );
@@ -70,7 +71,7 @@ describe("a held list, with a group that exists only while sessions ask", () => 
       Effect.gen(function* () {
         const { daemon, element } = yield* many(8, needsYou);
         yield* daemon.set.unread([marked(2, "needs you")]);
-        yield* settled(() => sections(element) === 2);
+        yield* reached(() => sections(element) === 2);
         pointer(element, "pointerenter");
         yield* daemon.set.unread([]);
         yield* settled(() => false, 20);
@@ -81,7 +82,7 @@ describe("a held list, with a group that exists only while sessions ask", () => 
         ]);
         expect(titlesOf(element)).toStrictEqual(names(2, 0, 1, 3, 4, 5));
         pointer(element, "pointerleave");
-        yield* settled(() => sections(element) === 1);
+        yield* reached(() => sections(element) === 1);
       }).pipe(Effect.scoped),
   );
 
@@ -99,7 +100,7 @@ describe("a held list, with a group that exists only while sessions ask", () => 
         ),
       );
       click(element, "button[data-more]");
-      yield* settled(() => titlesOf(element).length === 15);
+      yield* reached(() => titlesOf(element).length === 15);
       pointer(element, "pointerenter");
       merged = true;
       yield* daemon.set.states(
@@ -119,7 +120,7 @@ describe("a group that is new while the pointer is on the list", () => {
       const { daemon, element } = yield* many(3);
       pointer(element, "pointerenter");
       yield* daemon.set.workspaces([demo, site]);
-      yield* settled(() => sections(element) === 2);
+      yield* reached(() => sections(element) === 2);
       expect(sections(element)).toBe(2);
     }).pipe(Effect.scoped),
   );
@@ -132,7 +133,7 @@ describe("a group that is new while the pointer is on the list", () => {
       yield* daemon.set.members(site.id, [idOf(10)]);
       yield* daemon.set.titles([...sessions(3), idOf(10)].map(titled));
       yield* daemon.set.states([...ranked(3), ended(10, minute)]);
-      yield* settled(() => titlesOf(element).length === 4);
+      yield* reached(() => titlesOf(element).length === 4);
       expect(sections(element)).toBe(2);
     }).pipe(Effect.scoped),
   );
@@ -144,9 +145,9 @@ describe("the menu of a held heading", () => {
       const { daemon, element } = yield* twoGroups();
       pointer(element, "pointerenter");
       rightClick(element, "section:nth-of-type(2) h2 button");
-      yield* settled(() => menuLabels(element).length > 0);
+      yield* reached(() => menuLabels(element).length > 0);
       yield* daemon.set.workspaces([demo]);
-      yield* settled(() => sections(element) === 1);
+      yield* reached(() => sections(element) === 1);
       pick(element, "Archive");
       yield* settled(() => false, 20);
       expect(sections(element)).toBe(1);
@@ -165,12 +166,12 @@ describe("the button of a held group", () => {
         ended(5, 6 * minute, true),
         ended(6, 7 * minute, true),
       ]);
-      yield* settled(() => moreOf(element) === "Show more");
+      yield* reached(() => moreOf(element) === "Show more");
       click(element, "button[data-more]");
       yield* settled(() => false, 20);
       expect(moreOf(element)).toBe("Show less");
       pointer(element, "pointerleave");
-      yield* settled(() => moreOf(element) === null);
+      yield* reached(() => moreOf(element) === null);
     }).pipe(Effect.scoped),
   );
 });
@@ -181,12 +182,98 @@ describe("the pill that has the focus", () => {
       yield* outOfView(false);
       const { daemon, element } = yield* many(6);
       yield* daemon.set.unread([marked(5, "needs you")]);
-      yield* settled(() => pillOf(element) !== null);
+      yield* reached(() => pillOf(element) !== null);
       (pillOf(element) as unknown as HTMLElement).focus();
       yield* daemon.set.states(ranked(6).map((each) => ({ ...each, archived: true })));
-      yield* settled(() => pillOf(element) === null);
-      yield* settled(() => dom.document.activeElement?.closest("h2") != null);
+      yield* reached(() => pillOf(element) === null);
+      yield* reached(() => dom.document.activeElement?.closest("h2") != null);
       expect(dom.document.activeElement?.closest("h2")).not.toBeNull();
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("the focus on a heading or a row that a handler takes away", () => {
+  const focusOn = (element: DomElement, selector: string) =>
+    (element.querySelector(selector) as unknown as HTMLElement).focus();
+  const headingsOf = (element: DomElement) =>
+    [...element.querySelectorAll("h2")].map((each) => each.textContent);
+
+  it.effect("goes to the heading after the one whose group is gone, else the one before", () =>
+    Effect.gen(function* () {
+      const { daemon, element } = yield* many(8, needsYou);
+      yield* daemon.set.unread([marked(2, "needs you")]);
+      yield* reached(() => sections(element) === 2);
+      expect(headingsOf(element)).toStrictEqual(["Needs you", "demo"]);
+      focusOn(element, "section:nth-of-type(1) h2 button");
+      yield* daemon.set.unread([]);
+      yield* reached(() => sections(element) === 1);
+      yield* reached(() => dom.document.activeElement?.closest("h2") != null);
+      expect(dom.document.activeElement?.closest("h2")?.textContent).toBe("demo");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("goes to the heading before the one whose group is gone, when none is after", () =>
+    Effect.gen(function* () {
+      const { daemon, element } = yield* twoGroups();
+      focusOn(element, "section:nth-of-type(2) h2 button");
+      yield* daemon.set.workspaces([demo]);
+      yield* reached(() => sections(element) === 1);
+      yield* reached(() => dom.document.activeElement?.closest("h2") != null);
+      expect(dom.document.activeElement?.closest("h2")?.textContent).toBe("demo");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("goes to the heading after a heading that goes, with one before it too", () =>
+    Effect.gen(function* () {
+      const { daemon, element } = yield* twoGroups(needsYou);
+      yield* daemon.set.unread([marked(12, "needs you")]);
+      yield* reached(() => headingsOf(element).join() === "Needs you,demo,site");
+      focusOn(element, "section:nth-of-type(2) h2 button");
+      yield* daemon.set.workspaces([site]);
+      yield* reached(() => headingsOf(element).includes("demo") === false);
+      yield* reached(() => dom.document.activeElement?.closest("h2") != null);
+      expect(dom.document.activeElement?.closest("h2")?.textContent).toBe("site");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("goes to the heading of the collapsed group that a handler moves the session to", () =>
+    Effect.gen(function* () {
+      let moved = false;
+      const { daemon, element } = yield* many(
+        8,
+        plugin(
+          "acme/away-ui",
+          extend((all) =>
+            all.flatMap((group) => {
+              const away = group.sessions.filter(({ id }) => id === idOf(2));
+              return !moved || away.length === 0
+                ? [group]
+                : [
+                    { ...group, sessions: group.sessions.filter(({ id }) => id !== idOf(2)) },
+                    { id: "acme/away-ui/away", title: "Away", sessions: away },
+                  ];
+            }),
+          ),
+        ),
+      );
+      const bump = (by: number) =>
+        daemon.set.states(
+          ranked(8).map((each) => ({ ...each, lastMessage: each.lastMessage - by })),
+        );
+      moved = true;
+      yield* bump(1);
+      yield* reached(() => sections(element) === 2);
+      click(element, "section:nth-of-type(2) h2 button");
+      yield* reached(() => titlesOf(element).length === 5);
+      moved = false;
+      yield* bump(2);
+      yield* reached(() => sections(element) === 1);
+      focusOn(element, `[title$="${idOf(2)}"] > button`);
+      moved = true;
+      yield* bump(3);
+      yield* reached(() => sections(element) === 2);
+      yield* reached(() => dom.document.activeElement?.closest("h2") != null);
+      expect(dom.document.activeElement?.closest("h2")?.textContent).toBe("Away");
     }).pipe(Effect.scoped),
   );
 });

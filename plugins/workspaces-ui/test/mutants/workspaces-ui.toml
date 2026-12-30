@@ -1382,7 +1382,7 @@ catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "d
 [[mutant]]
 id = 'workspaces-ui: a row that moves to another group keeps no focus'
 file = 'plugins/workspaces-ui/src/ui/row-events.ts'
-find = 'if (focused === null || focused.element.isConnected) return;'
+find = 'if (focused === null) return;'
 replace = 'return;'
 catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "gives the focus of the row's button to the button in its new place" }
 
@@ -1667,8 +1667,8 @@ catcher = { test = 'plugins/ui/desktop/src/session-list.large.test.ts', harness 
 [[mutant]]
 id = 'workspaces-ui: a row that moves to another group loses the focus'
 file = 'plugins/workspaces-ui/src/ui/row-events.ts'
-find = 'if (button.dataset.session === session) button.focus();'
-replace = ''
+find = 'if (button.dataset.session === session) {'
+replace = 'if (button.dataset.session === session && false) {'
 catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "gives the focus of the row's button to the button in its new place" }
 
 [[mutant]]
@@ -1786,8 +1786,8 @@ catcher = { test = 'plugins/ui/desktop/src/session-folding.large.test.ts', harne
 [[mutant]]
 id = 'workspaces-ui: a session that is new to pico is folded while the pointer is on the list, in the rows drawn'
 file = 'plugins/workspaces-ui/src/hold.ts'
-find = '...mine.filter((session) => !known.has(session)),'
-replace = ''
+find = ': [...group.drawn, ...mine.filter((session) => !known.has(session))]'
+replace = ': [...group.drawn]'
 catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = 'keeps a row drawn when a new session pushes it to sixth place, and draws the new one at once' }
 
 [[mutant]]
@@ -2041,3 +2041,31 @@ file = 'plugins/workspaces-ui/src/ui.ts'
 find = 'PaletteUi.hooks["new-tab"].on("extend", (all) => [...searchGroups, ...all])'
 replace = 'PaletteUi.hooks["new-tab"].on("extend", (all) => all)'
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = 'lists its Sessions and Workspaces groups of the new-tab hook of the search box before the others' }
+
+[[mutant]]
+id = 'workspaces-ui: a group that comes back draws all its sessions as new'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = '''? (listed?.closed ?? []).filter((session) => mine.includes(session))'''
+replace = '''? mine'''
+catcher = { test = 'plugins/workspaces-ui/src/folding-return.test.ts', title = 'draws what the five-row rule gives it, though the pointer is on the list again' }
+
+[[mutant]]
+id = 'workspaces-ui: the focus on a heading whose group goes falls to the page'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
+find = 'nearestHeading(group)?.focus();'
+replace = 'void nearestHeading(group);'
+catcher = { test = 'plugins/workspaces-ui/src/folding-groups.test.ts', title = 'goes to the heading after the one whose group is gone, else the one before' }
+
+[[mutant]]
+id = 'workspaces-ui: the focus on a heading goes to the one before when it could go to the one after'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
+find = 'return [...headings.slice(at + 1), ...headings.slice(0, at).reverse()]'
+replace = 'return [...headings.slice(0, at).reverse(), ...headings.slice(at + 1)]'
+catcher = { test = 'plugins/workspaces-ui/src/folding-groups.test.ts', title = 'goes to the heading after a heading that goes, with one before it too' }
+
+[[mutant]]
+id = 'workspaces-ui: the focus on a row moved into a collapsed group falls to the page'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
+find = '''node.querySelector<HTMLElement>('h2 button[data-lists-focused="true"]')?.focus();'''
+replace = '''void 0;'''
+catcher = { test = 'plugins/workspaces-ui/src/folding-groups.test.ts', title = 'goes to the heading of the collapsed group that a handler moves the session to' }

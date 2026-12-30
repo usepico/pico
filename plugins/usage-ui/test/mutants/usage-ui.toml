@@ -149,8 +149,8 @@ catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "reads nothing 
 [[mutant]]
 id = 'usage-ui: a press does not open the panel'
 file = 'plugins/usage-ui/src/ui/usage-item.ts'
-find = 'RequestedOpen: () => ItemMessage.Opened(),'
-replace = 'RequestedOpen: () => undefined,'
+find = '.on("click", ItemMessage.Opened())'
+replace = '.on("click", ItemMessage.Closed())'
 catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "reads nothing while closed, and reads the numbers when the button is pressed" }
 
 [[mutant]]
@@ -163,8 +163,8 @@ catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "closes on Esca
 [[mutant]]
 id = 'usage-ui: the button has another name'
 file = 'plugins/usage-ui/src/ui/usage-item.ts'
-find = '"aria-label": "Usage"'
-replace = '"aria-label": "Stats"'
+find = '"aria-label": "Usage", "aria-expanded": "false"'
+replace = '"aria-label": "Stats", "aria-expanded": "false"'
 catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "reads nothing while closed, and reads the numbers when the button is pressed" }
 
 [[mutant]]
@@ -220,4 +220,18 @@ id = 'usage-ui: the columns are not column headers'
 file = 'plugins/usage-ui/src/ui/usage-item.ts'
 find = 'h.th.attr("scope", "col").children("This message")'
 replace = 'h.td.children("This message")'
+catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "shows the reply's own numbers and the sum since the question, one stored cost per reply, closes on Escape and on a click outside with the focus back on the button, and keeps its footer shown while open" }
+
+[[mutant]]
+id = 'usage-ui: the open item has another name'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '.attrs({ type: "button", "aria-label": "Usage" })'
+replace = '.attrs({ type: "button", "aria-label": "Stats" })'
+catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "shows the reply's own numbers and the sum since the question, one stored cost per reply, closes on Escape and on a click outside with the focus back on the button, and keeps its footer shown while open" }
+
+[[mutant]]
+id = 'usage-ui: the focus does not return to the button when the panel closes'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = 'Closed: ($) => $.evolve({ open: false }).run(focusButton),'
+replace = 'Closed: ($) => $.evolve({ open: false }),'
 catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "shows the reply's own numbers and the sum since the question, one stored cost per reply, closes on Escape and on a click outside with the focus back on the button, and keeps its footer shown while open" }

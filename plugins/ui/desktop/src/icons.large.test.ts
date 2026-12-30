@@ -143,6 +143,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const window = yield* launch(home.home);
         yield* openS1(window);
         const swapped = (name: string) => symbolPaths(window, name);
+        yield* settled(swapped("plus"), (paths) => paths?.[0] === "M12 3v18");
         expect(yield* swapped("plus")).toStrictEqual(["M12 3v18", "M3 12h18"]);
         expect(yield* swapped("panel-left")).toStrictEqual(["M16 40h224v176H16z"]);
         for (const [name, drawing] of Object.entries(Icons.defaults))

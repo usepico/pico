@@ -25,6 +25,7 @@
     "@usepico/models": "workspace:*",
     "@usepico/models-ui": "workspace:*",
     "@usepico/titles": "workspace:*",
+    "@usepico/tools": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ui": "workspace:*",
     "@usepico/unread": "workspace:*",

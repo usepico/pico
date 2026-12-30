@@ -17,6 +17,7 @@ import { RowListView } from "./ui/row-list.ts";
 import { seen } from "./seen/ui.ts";
 import { rowViews } from "./ui/row-views.ts";
 import { conversationTitle } from "./ui/title.ts";
+import { toolViewList } from "./ui/tool-views.ts";
 import { workspaces } from "./ui/workspaces.ts";
 
 export default UiPlugin.define(ConversationUi, {
@@ -33,6 +34,7 @@ export default UiPlugin.define(ConversationUi, {
     ),
   ).pipe(
     Layer.provideMerge(RowFooter.toLayer(RowFooterView).pipe(Layer.provide(footerList))),
+    Layer.provideMerge(toolViewList),
     Layer.provideMerge(Layer.provideMerge(rows, HeldEntries.layer)),
     Layer.merge(newWorkspace.pipe(Layer.provide(workspaces))),
   ),

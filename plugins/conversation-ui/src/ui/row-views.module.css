@@ -169,10 +169,21 @@
 }
 
 .detail {
+  margin: 2px 0 10px 24px;
+}
+
+.content {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin: 2px 0 10px 24px;
+}
+
+.slot {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
 }
 
 .block {

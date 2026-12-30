@@ -3,6 +3,14 @@ import * as Schema from "effect/Schema";
 import { Action, ActionName, Hook, Plugin, PluginName } from "@usepico/kernel-api";
 import { SessionId } from "@usepico/transcript/api";
 
+export const toolRunName = "tool_run";
+
+export const ToolRunInput = Schema.Struct({
+  name: Schema.String,
+  args: Schema.Record(Schema.String, Schema.Json),
+});
+export type ToolRunInput = typeof ToolRunInput.Type;
+
 export const ToolDefinition = Schema.Struct({
   tool: Schema.String,
   action: ActionName,

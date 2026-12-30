@@ -1157,14 +1157,14 @@ id = "workspaces-ui palette: its groups are not listed"
 file = 'plugins/workspaces-ui/src/ui.ts'
 find = '{ type: ActionName.make(workspacesType), title: "Workspaces" },'
 replace = ''
-catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists its Sessions and Workspaces groups of the search box before the others" }
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists its Sessions and Workspaces groups of the sources hook of the search box before the others" }
 
 [[mutant]]
 id = "workspaces-ui palette: its Sessions type is another"
 file = 'plugins/workspaces-ui/src/api.ts'
 find = 'sessionsType = "pico/workspaces-ui/sessions"'
 replace = 'sessionsType = "pico/workspaces-ui/recent"'
-catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists its Sessions and Workspaces groups of the search box before the others" }
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists its Sessions and Workspaces groups of the sources hook of the search box before the others" }
 
 [[mutant]]
 id = "workspaces-ui palette: a draft is a recent session"

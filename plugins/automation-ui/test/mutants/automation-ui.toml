@@ -846,7 +846,7 @@ id = "automation-ui palette: its group has another type"
 file = 'plugins/automation-ui/src/api.ts'
 find = 'automationsType = "pico/automation-ui/automations"'
 replace = 'automationsType = "pico/automation-ui/found"'
-catcher = { test = 'plugins/automation-ui/src/palette.test.ts', title = "lists its group of the search box before the others" }
+catcher = { test = 'plugins/automation-ui/src/palette.test.ts', title = "lists its group of the sources hook of the search box before the others" }
 
 [[mutant]]
 id = 'automation-ui: the search box does not say pico is away'

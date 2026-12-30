@@ -6,14 +6,18 @@ const defaultHome = ".pico-next";
 // macOS keeps the name its user chose, such as Harbor, where the hostname is a network name such as
 // Harbor.local. Any failure of scutil, and every other platform, gives the hostname.
 const computerName = Effect.acquireUseRelease(
-  Effect.try(() =>
-    Bun.spawn(["scutil", "--get", "ComputerName"], {
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "ignore",
-      env: process.env,
-    }),
-  ),
+  Effect.try(() => {
+    const env = { ...process.env };
+    return Bun.spawn(
+      [Bun.which("scutil", { PATH: env["PATH"] ?? "" }) ?? "scutil", "--get", "ComputerName"],
+      {
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "ignore",
+        env,
+      },
+    );
+  }),
   (scutil) =>
     Effect.tryPromise(async () => {
       const [text, exitCode] = await Promise.all([

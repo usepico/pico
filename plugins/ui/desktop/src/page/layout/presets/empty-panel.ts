@@ -3,7 +3,15 @@ import type { UiPlugin } from "@usepico/ui/client";
 import { element } from "@usepico/ui-page/element";
 import type { ReadyPreset } from "@usepico/ui-page/front-end";
 import { icon } from "@usepico/ui-page/icons";
-import { openTabCommand, panelsOf, reopenCommand, type Space } from "../space.ts";
+import {
+  type GroupId,
+  groupIdOf,
+  noGroup,
+  openTabCommand,
+  panelsOf,
+  reopenCommand,
+  type Space,
+} from "../space.ts";
 import { areaOf, type Layout, layoutOf, outlineOf, pictureOf } from "./picture.ts";
 
 export interface EmptyPanelHost {
@@ -16,8 +24,8 @@ export interface EmptyPanelHost {
   readonly reopenLabel: () => string | undefined;
   readonly choose: (space: Space, preset: ReadyPreset, picture: HTMLElement) => void;
   readonly rename: (space: Space, name: string) => void;
-  readonly start: (space: Space, group: string, open: UiPlugin.Opener["open"]) => void;
-  readonly openMenu: (space: Space, group: string) => void;
+  readonly start: (space: Space, group: GroupId, open: UiPlugin.Opener["open"]) => void;
+  readonly openMenu: (space: Space, group: GroupId) => void;
   readonly reopen: () => void;
   // The user typed in the name field.
   readonly touched: () => void;
@@ -40,7 +48,7 @@ export const makeEmptyPanels = (host: EmptyPanelHost) => {
   };
   const watermark = (spaceOf: () => Space | undefined): IWatermarkRenderer => {
     const root = element("div", "pico-empty");
-    let group = "";
+    let group = noGroup;
     let inPanel = true;
     let key = "";
     let title: HTMLInputElement | undefined;
@@ -230,7 +238,7 @@ export const makeEmptyPanels = (host: EmptyPanelHost) => {
     return {
       element: root,
       init: (params) => {
-        group = params.group?.id ?? "";
+        group = params.group === undefined ? noGroup : groupIdOf(params.group);
         inPanel = params.group?.api.location.type !== "edge";
         live.add(render);
         render();

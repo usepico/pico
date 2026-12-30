@@ -2,32 +2,34 @@ import type { OpenRequest } from "@usepico/ui-page/front-end";
 import { PanelId, type ShownTab } from "@usepico/ui/client";
 import { identityOf } from "@usepico/ui-page/tab";
 import * as Effect from "effect/Effect";
-import { panelsOf, type Space } from "./space.ts";
+import { type GroupId, panelsOf, type Space, type TabId } from "./space.ts";
+
+export { GroupId, TabId } from "./space.ts";
 
 export interface PanelState {
-  readonly id: string;
-  readonly active: string | undefined;
+  readonly id: GroupId;
+  readonly active: TabId | undefined;
   readonly tabs: ReadonlyArray<{
-    readonly id: string;
+    readonly id: TabId;
     readonly feature: string;
     readonly identity: string;
   }>;
 }
 
 export type Decision =
-  | { readonly _tag: "Focus"; readonly tab: string }
-  | { readonly _tag: "Add"; readonly panel: string }
-  | { readonly _tag: "SplitRight"; readonly panel: string }
-  | { readonly _tag: "Replace"; readonly tab: string }
+  | { readonly _tag: "Focus"; readonly tab: TabId }
+  | { readonly _tag: "Add"; readonly panel: GroupId }
+  | { readonly _tag: "SplitRight"; readonly panel: GroupId }
+  | { readonly _tag: "Replace"; readonly tab: TabId }
   | { readonly _tag: "NewSpace" };
 
 // The tabs of a Panel, the one reuse takes for their Feature before the others: the active one, then from
 // the last to the first.
-export const inOrder = <T extends { readonly id: string }>({
+export const inOrder = <T extends { readonly id: TabId }>({
   active,
   tabs,
 }: {
-  readonly active: string | undefined;
+  readonly active: TabId | undefined;
   readonly tabs: ReadonlyArray<T>;
 }): ReadonlyArray<T> => [
   ...tabs.filter((tab) => tab.id === active),
@@ -37,9 +39,9 @@ export const inOrder = <T extends { readonly id: string }>({
 // The tabs of the Panels as a plugin sees them, in that order.
 export const shownIn = (
   panels: ReadonlyArray<{
-    readonly active: string | undefined;
+    readonly active: TabId | undefined;
     readonly tabs: ReadonlyArray<{
-      readonly id: string;
+      readonly id: TabId;
       readonly feature: string;
       readonly props: ShownTab["props"];
     }>;
@@ -53,9 +55,10 @@ export const callerOf = (
   panels: readonly [PanelState, ...Array<PanelState>],
   caller: string | null,
   from: string | undefined,
-): string | null => {
+): TabId | null => {
   const open = panels.flatMap((panel) => panel.tabs);
-  if (open.some((tab) => tab.id === caller)) return caller;
+  const called = open.find((tab) => tab.id === caller);
+  if (called !== undefined) return called.id;
   return from === undefined ? null : (open.find((tab) => tab.identity === from)?.id ?? null);
 };
 
@@ -64,9 +67,10 @@ export const callerOf = (
 // beside starts from that tab's Panel when its caller is in none.
 export const decide = (
   panels: readonly [PanelState, ...Array<PanelState>],
-  request: Pick<OpenRequest, "feature" | "where" | "caller"> & {
+  request: Pick<OpenRequest, "feature" | "where"> & {
+    readonly caller: TabId | null;
     readonly identity: string;
-    readonly into?: string | undefined;
+    readonly into?: GroupId | undefined;
   },
 ): Decision => {
   if (request.where === "space") return { _tag: "NewSpace" };
@@ -108,10 +112,10 @@ export interface SpaceState {
   readonly panels: ReadonlyArray<PanelState>;
 }
 
-export const panelId = (space: string, panel: string) => PanelId.make(`${space}/${panel}`);
+export const panelId = (space: string, panel: GroupId) => PanelId.make(`${space}/${panel}`);
 
 // The id, within its Space, of the Panel that into names, or undefined when the Space has none such.
-export const localPanel = (space: SpaceState, into: string | undefined): string | undefined =>
+export const localPanel = (space: SpaceState, into: string | undefined): GroupId | undefined =>
   space.panels.find((panel) => panelId(space.id, panel.id) === into)?.id;
 
 export const holdsPanel = (space: Space, into: string) =>

@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import type { NewTabRequest, PanelId, ShownTab } from "@usepico/ui/client";
 import { newTabIn, type Plugin } from "@usepico/ui-page/front-end";
 import { panelId } from "../open.ts";
-import type { Space } from "../space.ts";
+import { groupIdOf, type Space } from "../space.ts";
 
 export const makeNewTab = (
   send: (id: string, request: NewTabRequest) => boolean,
@@ -16,7 +16,7 @@ export const makeNewTab = (
         named = id;
       }),
     ask: (space: Space, group: DockviewGroupPanel, menu: () => void) => {
-      const panel = panelId(space.id, group.id);
+      const panel = panelId(space.id, groupIdOf(group));
       const request = { panel, tabs: tabsOf(panel) };
       if (named === null || !send(named, request)) menu();
     },

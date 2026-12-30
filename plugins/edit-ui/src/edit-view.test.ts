@@ -239,7 +239,7 @@ describe("the diff of an edit", () => {
                 failed: false,
                 text: "ok",
                 action: "acme/files/edit",
-                output: { diff: "" },
+                output: { path: "/a.txt", tag: "ABCD", diff: " 1|a" },
               },
             },
           ],

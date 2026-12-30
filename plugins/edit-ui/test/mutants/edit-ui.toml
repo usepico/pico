@@ -1,0 +1,99 @@
+select = ['plugins/edit-ui/**', '!plugins/edit-ui/test/mutants/**']
+
+[[mutant]]
+id = "edit-ui: no jump between hunks is found"
+file = 'plugins/edit-ui/src/diff.ts'
+find = 'jump: old && after !== undefined && at !== after,'
+replace = 'jump: false,'
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "shows the path, then each stored row with its number, sign and text, whole, and marks the jump between hunks" }
+
+[[mutant]]
+id = "edit-ui: an added row moves the expected old line"
+file = 'plugins/edit-ui/src/diff.ts'
+find = 'if (old) after = at + 1;'
+replace = 'after = at + 1;'
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "shows the path, then each stored row with its number, sign and text, whole, and marks the jump between hunks" }
+
+[[mutant]]
+id = "edit-ui: a cut diff keeps the row the cut may have split"
+file = 'plugins/edit-ui/src/diff.ts'
+find = 'lines.splice(-2)'
+replace = 'lines.splice(-1)'
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "shows the whole rows of a cut diff, leaves out the row the cut may have split, and says the diff is cut" }
+
+[[mutant]]
+id = "edit-ui: a CRLF line keeps its carriage return"
+file = 'plugins/edit-ui/src/diff.ts'
+find = 'text: text.endsWith("\r") ? text.slice(0, -1) : text,'
+replace = 'text,'
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "keeps a line's tabs and bars and drops the carriage return of a CRLF file, and shows a line of any length as one row" }
+
+[[mutant]]
+id = "edit-ui: a row that does not read is skipped"
+file = 'plugins/edit-ui/src/diff.ts'
+find = 'if (found === null) return undefined;'
+replace = 'if (found === null) continue;'
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "leaves a call to pico/conversation-ui's content when it failed, ran another action, still runs or has an output it cannot read" }
+
+[[mutant]]
+id = "edit-ui: added and removed rows are plain divs"
+file = 'plugins/edit-ui/src/ui/edit.ts'
+find = 'const element = sign === "+" ? h.ins : sign === "-" ? h.del : h.div;'
+replace = 'const element = h.div;'
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "shows the path, then each stored row with its number, sign and text, whole, and marks the jump between hunks" }
+
+[[mutant]]
+id = "edit-ui: the diff cannot be reached by keyboard"
+file = 'plugins/edit-ui/src/ui/edit.ts'
+find = 'tabindex: "0"'
+replace = 'tabindex: "-1"'
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "shows the path, then each stored row with its number, sign and text, whole, and marks the jump between hunks" }
+
+[[mutant]]
+id = "edit-ui: a failed call is drawn as a diff"
+file = 'plugins/edit-ui/src/ui/edit.ts'
+find = 'result === null || result.failed ||'
+replace = 'result === null ||'
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "leaves a call to pico/conversation-ui's content when it failed, ran another action, still runs or has an output it cannot read" }
+
+[[mutant]]
+id = "edit-ui: a call of another action is drawn as a diff"
+file = 'plugins/edit-ui/src/ui/edit.ts'
+find = 'result.action !== FilesToolsApi.actions.edit.name'
+replace = 'false'
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "leaves a call to pico/conversation-ui's content when it failed, ran another action, still runs or has an output it cannot read" }
+
+[[mutant]]
+id = "edit-ui: a deleted file is not named"
+file = 'plugins/edit-ui/src/ui/edit.ts'
+find = 'output.tag === undefined &&'
+replace = 'false &&'
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "names a deleted file's path with Deleted and shows its removed rows, and a moved file by its new path" }
+
+[[mutant]]
+id = "edit-ui: an empty diff shows an empty block"
+file = 'plugins/edit-ui/src/ui/edit.ts'
+find = 'diff.rows.length === 0 && h.p.class(styles.note).children(result.text),'
+replace = 'false,'
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "says what the tool said when the diff is empty, in place of an empty block" }
+
+[[mutant]]
+id = "edit-ui: a cut diff does not say so"
+file = 'plugins/edit-ui/src/ui/edit.ts'
+find = 'diff.cut !== undefined &&'
+replace = 'false &&'
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "shows the whole rows of a cut diff, leaves out the row the cut may have split, and says the diff is cut" }
+
+[[mutant]]
+id = "edit-ui: the sign is not shown as text"
+file = 'plugins/edit-ui/src/ui/edit.ts'
+find = 'h.span.class(styles.sign).children(sign),'
+replace = 'h.span.class(styles.sign).children(""),'
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "shows the signs as text beside each row, so that a copy reads as a diff, and no sign on a context row" }
+
+[[mutant]]
+id = "edit-ui: edit has no view"
+file = 'plugins/edit-ui/src/ui.ts'
+find = '{ tool: "edit", type'
+replace = '{ tool: "edit-not", type'
+catcher = { test = 'plugins/ui/desktop/src/edit-ui.large.test.ts', harness = 'vitest-large', title = "shows an edit run by pico's tool as the stored diff, a failed one and a deleted file as they are, also after pico restarts and the page loads again" }

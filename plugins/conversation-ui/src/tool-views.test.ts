@@ -221,12 +221,15 @@ describe("the views of tools in a conversation", () => {
           said("go", 1_000),
           reply(2_000, [{ type: "call", id: "a", name: "bash", input: { command: "sleep 5" } }]),
         ]);
+        let draws = 0;
         const shell = looks("acme/shell-ui", {
           bash: {
-            view: (h, { result }) =>
-              h.p
+            view: (h, { result }) => {
+              draws += 1;
+              return h.p
                 .attr("data-view", "")
-                .children(result === null ? "running" : `done: ${result.text}`),
+                .children(result === null ? "running" : `done: ${result.text}`);
+            },
           },
         });
         yield* daemon.answering.close;
@@ -234,6 +237,8 @@ describe("the views of tools in a conversation", () => {
         yield* settled(() => stepsButton(element) !== undefined);
         press(stepsButton(element));
         yield* settled(() => stepsOf(element).length === 1);
+        yield* idle;
+        expect(draws).toBe(0);
         clickText(element, "bash");
         yield* settled(() => blocksOf(element).length > 0);
         expect(blocksOf(element)[0]).toBe("Input: Loading…");

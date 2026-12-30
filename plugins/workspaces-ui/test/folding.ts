@@ -146,7 +146,7 @@ export const reached = (check: () => boolean, times = 1_000) =>
   Effect.andThen(
     settled(check, times),
     Effect.sync(() => {
-      if (!check()) throw new Error(`never reached: ${check}`);
+      if (!check()) throw new Error(`never reached: ${check.toString()}`);
     }),
   );
 

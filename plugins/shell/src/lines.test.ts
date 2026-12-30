@@ -55,14 +55,14 @@ describe("lastLines", () => {
   it("skips the broken half of a character at the start of the window", () => {
     const all = bytes("é");
     expect(lastLines(all.subarray(1), false)).toStrictEqual([]);
-    expect(lastLines(new Uint8Array([...all.subarray(1), ...bytes("ok")]), false)).toStrictEqual([
-      "ok",
+    expect(lastLines(new Uint8Array([...all.subarray(1), ...bytes("ü ok")]), false)).toStrictEqual([
+      "ü ok",
     ]);
   });
 
-  it("starts a window with no line break at its first escape sequence", () => {
+  it("drops what can be the rest of an escape sequence at the start of a window with no line break", () => {
     expect(lastLines(bytes("1;31mold \u001b[32mgreen\u001b[0m tail"), false)).toStrictEqual([
-      "green tail",
+      "old green tail",
     ]);
   });
 
@@ -88,5 +88,24 @@ describe("lastLines", () => {
       "\uE000 build",
       "\uE001\uE002 done",
     ]);
+  });
+
+  it("accepts escape sequences of two bytes and with intermediate bytes", () => {
+    expect(shown("\u001b[32mok\u001b(B\u001b[m\n")).toStrictEqual(["ok"]);
+    expect(shown("a\u001b7b\u001b8c\u001b=d\n")).toStrictEqual(["abcd"]);
+    expect(shown("work\u001b(")).toStrictEqual(["work"]);
+    expect(shown("work\u001b#")).toStrictEqual(["work"]);
+  });
+
+  it("gives wide characters two columns and blanks the other half of one that is overwritten", () => {
+    expect(shown("界X\rA")).toStrictEqual(["A X"]);
+    expect(shown("ab\r界")).toStrictEqual(["界"]);
+    expect(shown("a界b\r\u001b[Cx")).toStrictEqual(["x界b"]);
+    expect(shown("界界\r a")).toStrictEqual([" a界"]);
+  });
+
+  it("joins a character without width to the cell before it, also across an escape sequence", () => {
+    expect(shown("e\u001b[31m\u0301\rX")).toStrictEqual(["X"]);
+    expect(shown("e\u001b[31m\u0301f")).toStrictEqual(["e\u0301f"]);
   });
 });

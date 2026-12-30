@@ -726,15 +726,15 @@ catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'cuts a line to 20
 [[mutant]]
 id = 'shell: escape sequences show in the tail'
 file = 'plugins/shell/src/lines.ts'
-find = 'if (matched !== undefined) {'
-replace = 'if (false && matched !== undefined) {'
+find = 'if (matched === undefined) at = found + 1;'
+replace = 'if (true) at = found + 1;'
 catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'removes colour codes and other escape sequences' }
 
 [[mutant]]
 id = 'shell: control characters show in the tail'
 file = 'plugins/shell/src/lines.ts'
-find = 'else if (!controlCodes.has(segment.codePointAt(0) ?? 0)) row()[column++] = segment;'
-replace = 'else row()[column++] = segment;'
+find = 'else if (!controlCodes.has(segment.codePointAt(0) ?? 0)) {'
+replace = 'else {'
 catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'drops control characters that a terminal does not show' }
 
 [[mutant]]
@@ -768,9 +768,9 @@ catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'starts at a whole
 [[mutant]]
 id = 'shell: the broken start of a window with no line break shows'
 file = 'plugins/shell/src/lines.ts'
-find = 'if (separator < 0) return afterEscape(text);'
+find = 'if (separator < 0) return withoutEscapeTail(text);'
 replace = 'if (separator < 0) return text;'
-catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'starts a window with no line break at its first escape sequence' }
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'drops what can be the rest of an escape sequence at the start of a window with no line break' }
 
 [[mutant]]
 id = 'shell: the first item of a tail has no command'
@@ -849,22 +849,22 @@ catcher = { test = 'plugins/shell/src/tail.test.ts', title = 'tells the model th
 [[mutant]]
 id = 'shell: erase to the end of the line keeps the end'
 file = 'plugins/shell/src/lines.ts'
-find = 'if (piece.erase === 0) rows[rows.length - 1] = row().slice(0, column);'
-replace = 'if (piece.erase === 0) rows[rows.length - 1] = row();'
+find = 'row.length = Math.min(row.length, column);'
+replace = ''
 catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'applies the erase-line codes at the column of the cursor' }
 
 [[mutant]]
 id = 'shell: erase to the start of the line spares the cursor'
 file = 'plugins/shell/src/lines.ts'
-find = '(at <= column ? " " : each)'
-replace = '(at < column ? " " : each)'
+find = 'for (let cell = 0; cell <= column && cell < row.length; cell++)'
+replace = 'for (let cell = 0; cell < column && cell < row.length; cell++)'
 catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'applies the erase-line codes at the column of the cursor' }
 
 [[mutant]]
 id = 'shell: erase of the whole line keeps the line'
 file = 'plugins/shell/src/lines.ts'
-find = 'else rows[rows.length - 1] = [];'
-replace = 'else rows[rows.length - 1] = row();'
+find = 'else row.length = 0;'
+replace = 'else row.length = row.length;'
 catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'applies the erase-line codes at the column of the cursor' }
 
 [[mutant]]
@@ -884,8 +884,8 @@ catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'shows the end of 
 [[mutant]]
 id = 'shell: an escape sequence cut off at the end of the output shows'
 file = 'plugins/shell/src/lines.ts'
-find = 'else if (cutShort.test(text.slice(found))) return;'
-replace = 'else if (false) return;'
+find = 'if (cutShort.test(text.slice(found))) return;'
+replace = 'if (false) return;'
 catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'leaves out an escape sequence that the output ends in the middle of' }
 
 [[mutant]]
@@ -901,3 +901,38 @@ file = 'plugins/shell/src/commands.ts'
 find = '() => Effect.succeed({ bytes: new Uint8Array(), whole: true }),'
 replace = '() => Effect.die("the output is gone"),'
 catcher = { test = 'plugins/shell/src/commands.test.ts', title = "reads as empty, for the tail and for the window, when the file goes between the check and the read" }
+
+[[mutant]]
+id = 'shell: a two-byte escape sequence shows in the tail'
+file = 'plugins/shell/src/lines.ts'
+find = '|[ -/]*[0-Z\\\\^-~])`'
+replace = '|[@-Z\\\\-_])`'
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'accepts escape sequences of two bytes and with intermediate bytes' }
+
+[[mutant]]
+id = 'shell: an escape sequence cut off after its intermediate bytes shows'
+file = 'plugins/shell/src/lines.ts'
+find = '|[ -/]+)?$`'
+replace = '|)?$`'
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'accepts escape sequences of two bytes and with intermediate bytes' }
+
+[[mutant]]
+id = 'shell: a wide character takes one column'
+file = 'plugins/shell/src/lines.ts'
+find = 'const width = Bun.stringWidth(segment);'
+replace = 'const width = 1;'
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'gives wide characters two columns and blanks the other half of one that is overwritten' }
+
+[[mutant]]
+id = 'shell: a character without width takes a cell'
+file = 'plugins/shell/src/lines.ts'
+find = 'if (width === 0) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'joins a character without width to the cell before it, also across an escape sequence' }
+
+[[mutant]]
+id = 'shell: the first half of an overwritten wide character stays'
+file = 'plugins/shell/src/lines.ts'
+find = 'else if (row[cell + 1] === "") row[cell + 1] = " ";'
+replace = ''
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'gives wide characters two columns and blanks the other half of one that is overwritten' }

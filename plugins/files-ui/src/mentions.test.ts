@@ -255,12 +255,10 @@ describe("the groups of the list of @", () => {
         tabs: [],
       });
       const run = yield* MentionsUi.hooks.sources.runner.pipe(
-        Effect.provide(
-          Layer.succeed(UiPlugin.Loaded, {
-            changes: SubscriptionRef.changes(loaded),
-            openers: Stream.empty,
-          }),
-        ),
+        Effect.provideService(UiPlugin.Loaded, {
+          changes: SubscriptionRef.changes(loaded),
+          openers: Stream.empty,
+        }),
       );
       expect(yield* Stream.runHead(run(Stream.succeed([])))).toStrictEqual(
         Option.some([

@@ -103,12 +103,10 @@ describe("the skills source", () => {
         tabs: [],
       });
       const run = yield* MentionsUi.hooks.sources.runner.pipe(
-        Effect.provide(
-          Layer.succeed(UiPlugin.Loaded, {
-            changes: SubscriptionRef.changes(loaded),
-            openers: Stream.empty,
-          }),
-        ),
+        Effect.provideService(UiPlugin.Loaded, {
+          changes: SubscriptionRef.changes(loaded),
+          openers: Stream.empty,
+        }),
       );
       const first = yield* Stream.runHead(run(Stream.succeed([])));
       expect(first).toStrictEqual(Option.some([{ type: skillsSourceType, title: "Skills" }]));

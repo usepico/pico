@@ -82,8 +82,8 @@ export const filesSource = MentionSource(filesSourceType).toLayer({
         const failed = answers.find(Exit.isFailure);
         if (lists.length === 0 && failed !== undefined) {
           const error = failed.cause.reasons.find((reason) => reason._tag === "Fail");
-          return yield* Effect.fail(
-            commandFailed(error?._tag === "Fail" ? error.error : { _tag: "Offline", reason: "" }),
+          return yield* commandFailed(
+            error?._tag === "Fail" ? error.error : { _tag: "Offline", reason: "" },
           );
         }
         return inTurns(lists);

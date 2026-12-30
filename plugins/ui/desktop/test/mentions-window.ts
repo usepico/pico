@@ -1,5 +1,4 @@
 // A desktop window over a home whose sessions hold three skills, and what a test reads of its message field and its list.
-import { mkdir } from "node:fs/promises";
 import * as Effect from "effect/Effect";
 import { tempDir } from "@usepico/kernel/testing";
 import { writeMention } from "@usepico/mentions/api";
@@ -57,7 +56,7 @@ export const opened = (
   Effect.gen(function* () {
     const { home, daemon } = yield* project(extraToml, (dir) => [work(dir)]);
     yield* withSkills(home.dir, names);
-    yield* Effect.promise(() => mkdir(work(home.dir), { recursive: true }));
+    yield* Effect.promise(() => Bun.$`mkdir -p ${work(home.dir)}`.quiet());
     yield* Effect.promise(() =>
       Promise.all(files.map((file) => Bun.write(`${work(home.dir)}/${file}`, "text\n"))),
     );
@@ -155,8 +154,8 @@ export const slowPico = ({ page }: { readonly page: import("playwright").Page },
     promise(() =>
       page.routeWebSocket(/.*/u, (client) => {
         const server = client.connectToServer();
-        client.onMessage((message) => void setTimeout(() => server.send(message), oneWay));
-        server.onMessage((message) => void setTimeout(() => client.send(message), oneWay));
+        client.onMessage((message) => void Bun.sleep(oneWay).then(() => server.send(message)));
+        server.onMessage((message) => void Bun.sleep(oneWay).then(() => client.send(message)));
         server.onClose(() => void client.close());
       }),
     ),

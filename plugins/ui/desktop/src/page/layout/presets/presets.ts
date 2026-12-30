@@ -77,17 +77,16 @@ export const makePresets = (host: {
   // Runs an opener of the + menu for a Panel, and opens the tab it answers in that Panel, or in the Panel in
   // use once that is gone. The place is looked up again when the tab is ready, and the window stays in its
   // Space.
-  const opened = (panel: PanelId, make: UiPlugin.Opener["open"]) =>
-    Effect.suspend(() => {
-      const start = placeOf(panel);
-      if (start === undefined) return Effect.void;
-      return Effect.flatMap(make(start.tabs), (tab) => {
-        const end = placeOf(panel);
-        return end === undefined
-          ? Effect.void
-          : host.open(end.space, { ...tab, where: "tab", caller: null, focus: true, into: panel });
-      });
+  const opened = (panel: PanelId, make: UiPlugin.Opener["open"]) => {
+    const start = placeOf(panel);
+    if (start === undefined) return Effect.void;
+    return Effect.flatMap(make(start.tabs), (tab) => {
+      const end = placeOf(panel);
+      return end === undefined
+        ? Effect.void
+        : host.open(end.space, { ...tab, where: "tab", caller: null, focus: true, into: panel });
     });
+  };
 
   const startFor = (panel: PanelId, make: UiPlugin.Opener["open"]) => {
     endFirstOpen();

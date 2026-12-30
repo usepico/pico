@@ -1056,3 +1056,104 @@ file = 'plugins/files-tools/src/paths.ts'
 find = 'split(drive === "" ? "/" : /[\\/]/u)'
 replace = 'split(/[\\/]/u)'
 catcher = { test = 'plugins/files-tools/src/paths.test.ts', title = 'keep a backslash in a POSIX file name' }
+
+[[mutant]]
+id = 'files-tools: junk files are listed'
+file = 'plugins/files-tools/src/listing.ts'
+find = 'const junkNames = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);'
+replace = 'const junkNames = new Set<string>();'
+catcher = { test = 'plugins/files-tools/src/find.test.ts', title = "ranks by name before folders, leaves out what is ignored, and matches decoded text and # literally" }
+
+[[mutant]]
+id = 'files-tools: a name prefix ranks like a name part'
+file = 'plugins/files-tools/src/find.ts'
+find = 'if (key.startsWith(word, nameAt)) return 1;'
+replace = 'if (key.startsWith(word, nameAt)) return 2;'
+catcher = { test = 'plugins/files-tools/src/find.test.ts', title = "ranks a name equal to the word, then a prefix, a part, letters in order, and folders" }
+
+[[mutant]]
+id = 'files-tools: a whole name ranks like a prefix'
+file = 'plugins/files-tools/src/find.ts'
+find = 'if (length === word.length && key.startsWith(word, nameAt)) return 0;'
+replace = 'if (length === word.length && key.startsWith(word, nameAt)) return 1;'
+catcher = { test = 'plugins/files-tools/src/find.test.ts', title = "ranks a name equal to the word, then a prefix, a part, letters in order, and folders" }
+
+[[mutant]]
+id = 'files-tools: find answers 20 matches by default'
+file = 'plugins/files-tools/src/api.ts'
+find = 'export const findLimit = { default: 50, max: 200 } as const;'
+replace = 'export const findLimit = { default: 20, max: 200 } as const;'
+catcher = { test = 'plugins/files-tools/src/find.test.ts', title = "answers 50 matches by default and at most 200, and rejects a larger limit" }
+
+[[mutant]]
+id = 'files-tools: find accepts a limit over 200'
+file = 'plugins/files-tools/src/api.ts'
+find = 'PositiveInt.check(Schema.isLessThanOrEqualTo(findLimit.max))'
+replace = 'PositiveInt'
+catcher = { test = 'plugins/files-tools/src/find.test.ts', title = "answers 50 matches by default and at most 200, and rejects a larger limit" }
+
+[[mutant]]
+id = 'files-tools: a link to a folder is a file row'
+file = 'plugins/files-tools/src/listing.ts'
+find = 'const target = link ? targets.get(path) : folder;'
+replace = 'const target = link ? (targets.get(path) === undefined ? undefined : false) : folder;'
+catcher = { test = 'plugins/files-tools/src/find.test.ts', title = "lists a link as a row, a folder when it points to a folder, and never enters it" }
+
+[[mutant]]
+id = 'files-tools: a broken link is a row'
+file = 'plugins/files-tools/src/listing.ts'
+find = 'if (target === undefined) continue;'
+replace = 'if (target === undefined && !link) continue;'
+catcher = { test = 'plugins/files-tools/src/find.test.ts', title = "lists a link as a row, a folder when it points to a folder, and never enters it" }
+
+[[mutant]]
+id = 'files-tools: the list of a folder lives 50 seconds'
+file = 'plugins/files-tools/src/walks.ts'
+find = 'Duration.seconds(5);'
+replace = 'Duration.seconds(50);'
+catcher = { test = 'plugins/files-tools/src/find.test.ts', title = "sees a new file after the list is 5 seconds old, and a folder that appears after a failure" }
+
+[[mutant]]
+id = 'files-tools: Library is entered from the home folder'
+file = 'plugins/files-tools/src/listing.ts'
+find = '''const homeProtected = [
+  "Library",
+'''
+replace = '''const homeProtected = [
+'''
+catcher = { test = 'plugins/files-tools/src/find.test.ts', title = "does not enter the protected folders of the home folder from the home folder, and searches one opened itself" }
+
+[[mutant]]
+id = 'files-tools: the home folder is reported complete'
+file = 'plugins/files-tools/src/listing.ts'
+find = 'complete = skip.length === 0;'
+replace = 'complete = true;'
+catcher = { test = 'plugins/files-tools/src/find.test.ts', title = "does not enter the protected folders of the home folder from the home folder, and searches one opened itself" }
+
+[[mutant]]
+id = 'files-tools: the matched range is empty'
+file = 'plugins/files-tools/src/find.ts'
+find = 'if (tier >= 0 && tier <= 2) ranges.push({ from: start, to: start + word.length });'
+replace = 'if (tier >= 0 && tier <= 2) ranges.push({ from: start, to: start });'
+catcher = { test = 'plugins/files-tools/src/find.test.ts', title = "ranks by name before folders, leaves out what is ignored, and matches decoded text and # literally" }
+
+[[mutant]]
+id = 'files-tools: a query matches case-sensitively'
+file = 'plugins/files-tools/src/find.ts'
+find = 'const keyOf = (path: string) => path.normalize("NFC").toLowerCase();'
+replace = 'const keyOf = (path: string) => path.normalize("NFC");'
+catcher = { test = 'plugins/files-tools/src/find.test.ts', title = "ranks by name before folders, leaves out what is ignored, and matches decoded text and # literally" }
+
+[[mutant]]
+id = 'files-tools: a query matches without Unicode normalization'
+file = 'plugins/files-tools/src/find.ts'
+find = 'path.normalize("NFC").toLowerCase()'
+replace = 'path.toLowerCase()'
+catcher = { test = 'plugins/files-tools/src/find.test.ts', title = "ranks by name before folders, leaves out what is ignored, and matches decoded text and # literally" }
+
+[[mutant]]
+id = 'files-tools: a relative folder is searched'
+file = 'plugins/files-tools/src/index.ts'
+find = 'root === undefined'
+replace = 'false'
+catcher = { test = 'plugins/files-tools/src/find.test.ts', title = "fails for a relative, missing or unreadable folder or a file, each in its own words, and skips an unreadable inner folder" }

@@ -115,18 +115,16 @@ const rowsOf = async (
   return out;
 };
 
-const linksResolved = async (root: string, rows: ReadonlyArray<Row>, signal: AbortSignal) => {
-  const out: Array<Row> = [];
+const linkTargets = async (root: string, rows: ReadonlyArray<Row>, signal: AbortSignal) => {
   const links = rows.filter((row) => row.link);
   const targets = new Map<string, boolean | undefined>();
   for (let from = 0; from < links.length; from += 64) {
     signal.throwIfAborted();
     await Promise.all(
       links.slice(from, from + 64).map(async ({ path }) => {
-        const joined = `${root === "/" ? "" : root}/${path}`;
         targets.set(
           path,
-          await Bun.file(joined)
+          await Bun.file(`${root === "/" ? "" : root}/${path}`)
             .stat()
             .then(
               (info) => info.isDirectory(),
@@ -136,14 +134,7 @@ const linksResolved = async (root: string, rows: ReadonlyArray<Row>, signal: Abo
       }),
     );
   }
-  for (const row of rows) {
-    if (!row.link) out.push(row);
-    else {
-      const folder = targets.get(row.path);
-      if (folder !== undefined) out.push({ ...row, folder });
-    }
-  }
-  return out;
+  return targets;
 };
 
 const checkRoot = async (root: string, signal: AbortSignal) => {
@@ -202,8 +193,16 @@ export const walk = async (root: string, home: string, signal: AbortSignal): Pro
       }
     }
   }
-  const kept = (await linksResolved(root, rows ?? base, signal)).filter(
-    ({ path }) => !junkNames.has(path.slice(path.lastIndexOf("/") + 1)),
-  );
-  return { paths: kept.map(({ path }) => path), folders: kept.map(({ folder }) => folder), complete };
+  const all = rows ?? base;
+  const targets = await linkTargets(root, all, signal);
+  const paths: Array<string> = [];
+  const folders: Array<boolean> = [];
+  for (const { path, folder, link } of all) {
+    if (junkNames.has(path.slice(path.lastIndexOf("/") + 1))) continue;
+    const target = link ? targets.get(path) : folder;
+    if (target === undefined) continue;
+    paths.push(path);
+    folders.push(target);
+  }
+  return { paths, folders, complete };
 };

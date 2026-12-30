@@ -98,6 +98,25 @@ describe("find", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("answers 50 matches by default and at most 200, and rejects a larger limit", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      for (let at = 0; at < 230; at++) yield* writeText(`${dir}/r/f${at}.txt`, "");
+      const { result } = yield* withFiles(
+        dir,
+        Effect.all({
+          standard: find({ folder: `${dir}/r`, query: "f" }),
+          most: find({ folder: `${dir}/r`, query: "f", limit: 200 }),
+          over: failureOf(find({ folder: `${dir}/r`, query: "f", limit: 201 })),
+        }),
+      );
+      expect(result.standard.matches).toHaveLength(50);
+      expect(result.standard.more).toBe(true);
+      expect(result.most.matches).toHaveLength(200);
+      expect(result.over).toContain("limit");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("ranks a name equal to the word, then a prefix, a part, letters in order, and folders", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;
@@ -231,8 +250,8 @@ describe("find", () => {
       const { result } = yield* withFiles(
         dir,
         Effect.gen(function* () {
-          const fibers = yield* Effect.all(
-            Array.from("abcdefghij", (letter) => Effect.forkChild(find({ folder: `${dir}/r`, query: letter }))),
+          const fibers = yield* Effect.forEach(Array.from("abcdefghij"), (letter) =>
+            Effect.forkChild(find({ folder: `${dir}/r`, query: letter })),
           );
           yield* Fiber.interrupt(fibers[0]!);
           const rest = yield* Effect.all(fibers.slice(1).map((fiber) => Fiber.join(fiber)));

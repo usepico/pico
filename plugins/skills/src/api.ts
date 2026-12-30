@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
-import { Hook, Plugin } from "@usepico/kernel-api";
+import { Action, Hook, Plugin } from "@usepico/kernel-api";
+import { SessionId } from "@usepico/transcript/api";
 import { absolute } from "./absolute.ts";
 
 export const skillMention = "pico/skills/skill";
@@ -10,7 +11,21 @@ const Folder = Schema.String.check(
   }),
 );
 
+export const ListedSkill = Schema.Struct({
+  name: Schema.String,
+  description: Schema.String,
+  path: Schema.String,
+});
+
 export const SkillsApi = Plugin.api("pico/skills", {
+  actions: {
+    list: Action.define({
+      description:
+        "Lists the skills a session may use, as the model's request holds them: the same paths, sorted by name and then path. A session pico does not have, such as a draft, gets the user's folders and the skills of the plugins that are on in pico, with no project folder. Fails when pico/loop/plugins-on does.",
+      input: Schema.Struct({ session: SessionId }),
+      output: Schema.Array(ListedSkill),
+    }),
+  },
   hooks: {
     roots: Hook.define({
       description:

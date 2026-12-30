@@ -299,6 +299,7 @@
         "@usepico/images": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
+        "@usepico/mentions": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/models-ui": "workspace:*",
         "@usepico/transcript": "workspace:*",
@@ -357,6 +358,7 @@
       },
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
+        "@usepico/mentions": "workspace:*",
         "happy-dom": "catalog:",
       },
     },
@@ -646,6 +648,22 @@
         "@usepico/skills": "workspace:*",
         "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
+      },
+    },
+    "plugins/mentions-ui": {
+      "name": "@usepico/mentions-ui",
+      "dependencies": {
+        "@usepico/composer-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/mentions": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "@usepico/workspaces": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
       },
     },
     "plugins/mermaid-ui": {
@@ -967,6 +985,7 @@
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/mentions": "workspace:*",
+        "@usepico/transcript": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -975,6 +994,20 @@
         "@usepico/models": "workspace:*",
         "@usepico/pi-providers": "workspace:*",
         "@usepico/tools": "workspace:*",
+      },
+    },
+    "plugins/skills-ui": {
+      "name": "@usepico/skills-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/mentions-ui": "workspace:*",
+        "@usepico/palette-ui": "workspace:*",
+        "@usepico/skills": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
         "@usepico/transcript": "workspace:*",
       },
     },
@@ -2392,6 +2425,8 @@
 
     "@usepico/mentions": ["@usepico/mentions@workspace:plugins/mentions"],
 
+    "@usepico/mentions-ui": ["@usepico/mentions-ui@workspace:plugins/mentions-ui"],
+
     "@usepico/mermaid-ui": ["@usepico/mermaid-ui@workspace:plugins/mermaid-ui"],
 
     "@usepico/models": ["@usepico/models@workspace:plugins/models"],
@@ -2439,6 +2474,8 @@
     "@usepico/shell": ["@usepico/shell@workspace:plugins/shell"],
 
     "@usepico/skills": ["@usepico/skills@workspace:plugins/skills"],
+
+    "@usepico/skills-ui": ["@usepico/skills-ui@workspace:plugins/skills-ui"],
 
     "@usepico/sqlite": ["@usepico/sqlite@workspace:packages/sqlite"],
 

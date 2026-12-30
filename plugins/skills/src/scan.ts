@@ -8,7 +8,7 @@ import type * as PlatformError from "effect/PlatformError";
 import { type Skill, type SkillFile, skillFile } from "./skill-file.ts";
 
 export interface Places {
-  readonly cwd: string;
+  readonly cwd: string | undefined;
   readonly user: string;
   readonly homedir: string;
 }
@@ -31,12 +31,14 @@ export const warnOnce = (warned: Warned, key: string, message: string) =>
 
 const skipped = (file: string, reason: string) => `skipped skill ${file}: ${reason}`;
 
-const anchored = (path: Path.Path, cwd: string, homedir: string) =>
-  cwd === "~" || cwd.startsWith("~/")
-    ? path.join(homedir, cwd.slice(1))
-    : path.isAbsolute(cwd)
-      ? path.normalize(cwd)
-      : undefined;
+const anchored = (path: Path.Path, cwd: string | undefined, homedir: string) =>
+  cwd === undefined
+    ? undefined
+    : cwd === "~" || cwd.startsWith("~/")
+      ? path.join(homedir, cwd.slice(1))
+      : path.isAbsolute(cwd)
+        ? path.normalize(cwd)
+        : undefined;
 
 const projectDirs = (start: string) =>
   Effect.gen(function* () {

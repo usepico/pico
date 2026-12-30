@@ -473,7 +473,7 @@ catcher = { test = 'plugins/shell/src/resume.test.ts', title = "answers Running 
 id = "shell: resume does not declare timeout"
 file = 'plugins/shell/src/api.ts'
 find = '''
-        ...commandInput(resumeText.timeout),
+        ...commandInput(resumeText.timeout, resumeText.title),
         session: SessionId.annotate'''
 replace = '''
         command: Schema.String,
@@ -656,3 +656,48 @@ file = 'plugins/shell/src/windows.ts'
 find = 'platform !== "win32"'
 replace = 'true'
 catcher = { test = 'plugins/shell/src/windows.test.ts', title = 'starts its wrapper detached everywhere but on Windows' }
+
+[[mutant]]
+id = 'shell: a job is titled with its command, not its title'
+file = 'plugins/shell/src/keeper.ts'
+find = 'title: command.meta.title?.trim() || command.meta.command,'
+replace = 'title: command.meta.command,'
+catcher = { test = 'plugins/shell/src/loop.large.test.ts', harness = 'vitest-large', title = "a command with a title becomes a job with that title, in the jobs tool's text and in the notice" }
+
+[[mutant]]
+id = 'shell: a job takes a blank title'
+file = 'plugins/shell/src/keeper.ts'
+find = 'title: command.meta.title?.trim() || command.meta.command,'
+replace = 'title: command.meta.title ?? command.meta.command,'
+catcher = { test = 'plugins/shell/src/handoff.large.test.ts', harness = 'vitest-large', title = 'starts its job again when the answer to the first start is lost, keeps the command running, and the job ends with one report' }
+
+[[mutant]]
+id = 'shell: a command forgets its title when it is recorded'
+file = 'plugins/shell/src/index.ts'
+find = '...(title === undefined ? {} : { title }),'
+replace = ''
+catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'keeps a command in the foreground and one in the background running, and each ends with one report after the next start, also when pico/jobs fails a finish' }
+
+[[mutant]]
+id = 'shell: resume finds only a command that has no title'
+file = 'plugins/shell/src/resume.ts'
+find = '(meta) => meta.call === call && meta.command === command,'
+replace = '(meta) => meta.call === call && meta.command === command && meta.title === undefined,'
+catcher = { test = 'plugins/shell/src/resume.test.ts', title = 'finds a command with a title by its call and command, whatever title the resume call carries' }
+
+[[mutant]]
+id = 'shell: the title field does not say what to write'
+file = 'plugins/shell/src/model-text.ts'
+find = 'A short phrase in plain words that says what the command does, for a person who does not see the command'
+replace = 'A title'
+catcher = { test = 'plugins/shell/src/loop.large.test.ts', harness = 'vitest-large', title = 'a command still running after 30 seconds returns Running with its job, which jobs lists; when it ends, the session gets one notice with its output and exit code, and a pending wait wakes' }
+
+[[mutant]]
+id = 'shell: a command record has no title'
+file = 'plugins/shell/src/commands.ts'
+find = '''
+  title: Schema.optionalKey(Schema.String),
+  cwd'''
+replace = '''
+  cwd'''
+catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'keeps a command in the foreground and one in the background running, and each ends with one report after the next start, also when pico/jobs fails a finish' }

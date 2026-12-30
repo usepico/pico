@@ -9,6 +9,7 @@ import { shownLimit } from "./limits.ts";
 
 export const Meta = Schema.Struct({
   command: Schema.String,
+  title: Schema.optionalKey(Schema.String),
   cwd: Schema.String,
   timeout: Schema.Int,
   session: Schema.NullOr(SessionId),

@@ -7,8 +7,9 @@ import { maxTimeout } from "./limits.ts";
 import { absolutePath } from "./platform.ts";
 import { resumeText, runText, stopText } from "./model-text.ts";
 
-const commandInput = (timeout: string) => ({
+const commandInput = (timeout: string, title: string) => ({
   command: Schema.String,
+  title: Schema.optionalKey(Schema.String.annotate({ description: title })),
   timeout: Schema.optionalKey(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxTimeout })).annotate({
       description: timeout,
@@ -38,7 +39,7 @@ export const ShellApi = Plugin.api("pico/shell", {
     run: Action.define({
       description: runText.description,
       input: Schema.Struct({
-        ...commandInput(runText.timeout),
+        ...commandInput(runText.timeout, runText.title),
         session: Schema.optionalKey(SessionId.annotate({ description: runText.session })),
         call: Schema.optionalKey(Schema.String.annotate({ description: runText.call })),
       }),
@@ -47,7 +48,7 @@ export const ShellApi = Plugin.api("pico/shell", {
     resume: Action.define({
       description: resumeText.description,
       input: Schema.Struct({
-        ...commandInput(resumeText.timeout),
+        ...commandInput(resumeText.timeout, resumeText.title),
         session: SessionId.annotate({ description: resumeText.session }),
         call: Schema.String.annotate({ description: resumeText.call }),
       }),

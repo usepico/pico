@@ -18,6 +18,7 @@ interface Planted {
   readonly id: number;
   readonly session?: typeof S1;
   readonly command: string;
+  readonly title?: string;
   readonly call?: string;
   readonly live?: boolean;
   readonly job?: boolean;
@@ -41,6 +42,7 @@ const plant = (dir: string, cwd: string, commands: ReadonlyArray<Planted>) =>
         `${path}/meta.json`,
         toJson({
           command: each.command,
+          ...(each.title === undefined ? {} : { title: each.title }),
           cwd,
           timeout: 300,
           session,
@@ -64,9 +66,15 @@ const listing = (dir: string) =>
     return names.toSorted();
   }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
 
-const resume = (cwd: string, command: string, call: string) =>
+const resume = (cwd: string, command: string, call: string, title?: string) =>
   Effect.map(
-    Kernel.call(ShellApi.actions.resume.name, { command, cwd, session: S1, call }),
+    Kernel.call(ShellApi.actions.resume.name, {
+      command,
+      ...(title === undefined ? {} : { title }),
+      cwd,
+      session: S1,
+      call,
+    }),
     (outcome) => (outcome._tag === "Success" ? outcome.output : { failed: outcome.message }),
   );
 
@@ -111,6 +119,40 @@ describe("pico/shell/resume", () => {
           },
         ]);
         expect(after).toStrictEqual(before);
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "finds a command with a title by its call and command, whatever title the resume call carries",
+    () =>
+      Effect.gen(function* () {
+        const { result } = yield* resumedWith(
+          [
+            {
+              id: 1,
+              command: "echo a",
+              title: "Say a",
+              call: "call_1",
+              exit: "exited 0\n",
+              out: "a\n",
+            },
+          ],
+          (cwd) =>
+            Effect.all([
+              resume(cwd, "echo a", "call_1", "Say a"),
+              resume(cwd, "echo a", "call_1"),
+              resume(cwd, "echo a", "call_1", "Another title"),
+            ]),
+        );
+        expect(result).toStrictEqual(
+          Array(3).fill({
+            _tag: "Done",
+            exit: { _tag: "Exited", code: 0 },
+            output: "a\n",
+            cut: false,
+            text: "a\n[exit code 0]",
+          }),
+        );
       }).pipe(Effect.scoped),
   );
 

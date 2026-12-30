@@ -150,7 +150,9 @@ describe("pico/conversation-ui/outline", () => {
 
           const answer = yield* Actions.call(details, {
             session: s1,
-            seqs: yield* Schema.decodeUnknownEffect(details.input.fields.seqs)([entries[0]?.seq]),
+            seqs: yield* Effect.orDie(
+              Schema.decodeUnknownEffect(details.input.fields.seqs)([entries[0]?.seq]),
+            ),
           });
           expect(answer).toStrictEqual([entries[0]]);
         }),

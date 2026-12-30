@@ -1142,12 +1142,12 @@ find = '''
 (word, { key }) => letters(word, key, 0),
 ];
 
-const matchWord'''
+const inOrder'''
 replace = '''
 () => undefined,
 ];
 
-const matchWord'''
+const inOrder'''
 catcher = { test = 'plugins/files-tools/src/find/find.test.ts', title = 'ranks a word with a slash by its best match: the path prefix, part, pieces in later folders, then letters' }
 
 [[mutant]]
@@ -1167,8 +1167,8 @@ catcher = { test = 'plugins/files-tools/src/find/find.test.ts', title = 'takes a
 [[mutant]]
 id = 'files-tools: a capital letter does not start a word'
 file = 'plugins/files-tools/src/find/rank.ts'
-find = '|| isCapital(folded, at);'
-replace = ';'
+find = '(isCapital(folded, at) && !isCapital(folded, at - 1));'
+replace = 'false;'
 catcher = { test = 'plugins/files-tools/src/find/find.test.ts', title = 'takes a run of letters as a word start after a space, - _ or ., or at a capital, and ranks it above scattered letters' }
 
 [[mutant]]
@@ -1438,3 +1438,10 @@ file = 'plugins/files-tools/src/natives.ts'
 find = '(replacement ?? nativeGlob)(options)'
 replace = 'nativeGlob(options)'
 catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = "serves ten callers of one folder with one walk, which goes on while one waits" }
+
+[[mutant]]
+id = 'files-tools: every capital letter of a name in capitals starts a word'
+file = 'plugins/files-tools/src/find/rank.ts'
+find = ' && !isCapital(folded, at - 1));'
+replace = ');'
+catcher = { test = 'plugins/files-tools/src/find/find.test.ts', title = "takes a run of letters as a word start after a space, - _ or ., or at a capital, and ranks it above scattered letters" }

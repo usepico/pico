@@ -84,13 +84,15 @@ const letters = (word: string, key: string, from: number): Spans | undefined => 
 };
 
 // Letters in order in the name where every run of letters that touch begins at a word start: the
-// start of the name, after a space, "-", "_" or ".", or at a capital letter.
+// start of the name, after a space, "-", "_" or ".", or at a capital letter that does not follow one.
 const wordStarts: Tier = (word, folded, nameAt) => {
   const { key } = folded;
   const chars = Array.from(word);
   const dead = new Set<number>();
   const startsAt = (at: number) =>
-    at === nameAt || " -_.".includes(key[at - 1] ?? "") || isCapital(folded, at);
+    at === nameAt ||
+    " -_.".includes(key[at - 1] ?? "") ||
+    (isCapital(folded, at) && !isCapital(folded, at - 1));
   const place = (index: number, from: number): Spans | undefined => {
     const char = chars[index];
     if (char === undefined) return [];

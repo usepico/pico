@@ -203,6 +203,7 @@ describe("find", () => {
         const dir = yield* tempDir;
         for (const file of [
           "mxtxs",
+          "MAINTAINERS",
           "main.test.ts",
           "m_t_s.ts",
           "m-t-s.ts",
@@ -223,6 +224,7 @@ describe("find", () => {
           "m_t_s.ts",
           "main.test.ts",
           "mxtxs",
+          "MAINTAINERS",
         ]);
         expect(insides(result.fb)).toStrictEqual(["FooBar.ts", "foo bar.ts", "fxb"]);
       }).pipe(Effect.scoped),

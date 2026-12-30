@@ -36,7 +36,7 @@ const openerOfRow = (element: Element) =>
 // - While a row's menu is open, a click on its plugin content is swallowed: some browsers send one when the
 //   finger of a long press lifts, and the kit's menu cannot stop it from running a plugin's button.
 // - A row that moves to another group is made again, and pico gives the focus it had to the session's own
-//   button in the new place, only when the element that had it is gone from the page and did not give it up.
+//   button in the new place, only when the element that had it is gone from the page and the page's focus is on no element.
 export const RowEvents = Mount.makeStream(
   "pico/workspaces-ui/RowEvents",
   { args: {} },
@@ -47,6 +47,11 @@ export const RowEvents = Mount.makeStream(
       let focused: { readonly element: Element; readonly session: string | null } | null = null;
       const observer = new MutationObserver(() => {
         if (focused === null || focused.element.isConnected) return;
+        const { activeElement } = node.ownerDocument;
+        if (activeElement !== null && activeElement !== node.ownerDocument.body) {
+          focused = null;
+          return;
+        }
         const { session } = focused;
         focused = null;
         if (session === null) return;
@@ -79,8 +84,10 @@ export const RowEvents = Mount.makeStream(
                 node.contains(target) &&
                 target.closest(`.${styles.content}`) !== null &&
                 target.closest("[data-popup-open]") !== null
-              )
+              ) {
+                click.preventDefault();
                 click.stopPropagation();
+              }
             },
             { signal, capture: true },
           );

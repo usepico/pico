@@ -154,7 +154,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await page.keyboard.press("ContextMenu");
           await menuOpen(page).waitFor();
         });
-        yield* promise(() => page.keyboard.press("Escape"));
+        yield* promise(async () => {
+          await page.keyboard.press("Escape");
+          await menuOpen(page).waitFor({ state: "hidden" });
+        });
 
         // A tap on the button, in touch emulation, runs it alone.
         const cdp = yield* promise(() => page.context().newCDPSession(page));
@@ -178,7 +181,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* touch("touchStart");
         yield* touch("touchEnd");
         yield* promise(() =>
-          page.waitForFunction(() => Reflect.get(globalThis, "copied") !== undefined),
+          page
+            .waitForFunction(() => Reflect.get(globalThis, "copied") !== undefined, undefined, {
+              timeout: 5_000,
+            })
+            .catch((cause: unknown) => {
+              throw new Error("the tap right after the menu closed did not run the button", {
+                cause,
+              });
+            }),
         );
         expect(yield* copiedIn(window)).toBe(firstId);
         expect(yield* promise(() => opened(page).count())).toBe(count);

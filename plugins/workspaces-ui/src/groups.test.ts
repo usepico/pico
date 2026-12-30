@@ -235,6 +235,29 @@ describe("a draft that the handlers left out", () => {
   );
 });
 
+describe("a handler that throws", () => {
+  it.effect("is warned about once while the marks of the list change", () =>
+    Effect.gen(function* () {
+      const warnings: Array<string> = [];
+      const daemon = yield* withPlugins(
+        plugin(
+          "acme/bad-ui",
+          extend(() => {
+            throw new Error("no pins");
+          }),
+        ),
+      ).pipe(Effect.provide(warningsInto(warnings)));
+      const element = yield* show(daemon.layer).pipe(Effect.provide(warningsInto(warnings)));
+      yield* settled(() => titlesOf(element).length === 1);
+      for (const mark of ["unread", "needs you", "failed"] as const) {
+        yield* daemon.set.unread([{ session: s1, mark, readThrough: 0 }]);
+        yield* settled(() => marksOf(element).some((row) => row.mark === mark));
+      }
+      expect(warnings.filter((each) => each.includes("acme/bad-ui"))).toHaveLength(1);
+    }).pipe(Effect.scoped),
+  );
+});
+
 const created = (day: number, n: number) => {
   const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
   let time = Date.UTC(2025, 0, day);

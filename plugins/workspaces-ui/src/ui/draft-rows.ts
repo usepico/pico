@@ -156,12 +156,15 @@ export const groups = Groups.toLayer(
           }),
           Stream.provideContext(sources),
         );
-        // Each value runs through the handlers on its own, so that its answer is paired with the drafts and the
-        // groups that it was made from.
-        return given.pipe(
-          Stream.switchMap(({ groups, drafts }) =>
-            run(Stream.succeed(groups)).pipe(
-              Stream.map((out) => ({ groups: withDraftsBack(groups, out), drafts })),
+        // The handlers run once over the whole stream of groups. Each answer is put together with the newest
+        // value, so a draft that value has is never missing, and a draft that it no longer has is left out.
+        return Stream.unwrap(
+          Effect.map(Stream.share(given, { capacity: 16, replay: 1 }), (shared) =>
+            Stream.zipLatest(shared, run(Stream.map(shared, ({ groups }) => groups))).pipe(
+              Stream.map(([{ groups, drafts }, out]) => ({
+                groups: withDraftsBack(groups, out),
+                drafts,
+              })),
             ),
           ),
         );

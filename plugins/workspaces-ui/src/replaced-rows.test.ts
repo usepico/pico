@@ -242,6 +242,14 @@ describe("a replaced session row", () => {
         button.dispatchEvent(
           new TouchEvent("touchend", { bubbles: true, touches: [], changedTouches: [touch] }),
         );
+        const link = document.createElement("a");
+        link.href = "#plugin-link";
+        button.parentElement?.append(link);
+        const linkClick = new (
+          globalThis as unknown as { MouseEvent: typeof MouseEvent }
+        ).MouseEvent("click", { bubbles: true, cancelable: true });
+        link.dispatchEvent(linkClick);
+        expect(linkClick.defaultPrevented).toBe(true);
         button.click();
         yield* settled(() => button.textContent === "Copied", 40);
         expect(button.textContent).toBe("Copy");
@@ -309,16 +317,36 @@ describe("a replaced session row", () => {
       }).pipe(Effect.scoped),
     );
 
-    it.effect("takes no focus from an element outside the list that the row's focus went to", () =>
+    it.effect(
+      "takes no focus from an element outside the list when the list did not hear it leave",
+      () =>
+        Effect.gen(function* () {
+          const outside = document.createElement("input");
+          document.body.append(outside);
+          const deaf = (event: Event) => event.stopPropagation();
+          document.addEventListener("focusout", deaf, { capture: true });
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => {
+              outside.remove();
+              document.removeEventListener("focusout", deaf, { capture: true });
+            }),
+          );
+          yield* moved((el) => {
+            (el.querySelector(`${rowOf(1)} > button[title]`) as unknown as HTMLElement).focus();
+            outside.focus();
+          });
+          expect(document.activeElement).toBe(outside);
+        }).pipe(Effect.scoped),
+    );
+
+    it.effect("gives no focus to a row after the focus was let go of on purpose", () =>
       Effect.gen(function* () {
-        const outside = document.createElement("input");
-        document.body.append(outside);
-        yield* Effect.addFinalizer(() => Effect.sync(() => outside.remove()));
-        yield* moved((el) => {
-          (el.querySelector(`${rowOf(1)} > button[title]`) as unknown as HTMLElement).focus();
-          outside.focus();
+        const element = yield* moved((el) => {
+          const button = el.querySelector(`${rowOf(1)} > button[title]`) as unknown as HTMLElement;
+          button.focus();
+          button.blur();
         });
-        expect(document.activeElement).toBe(outside);
+        expect(document.activeElement).not.toBe(own(element, "Unread"));
       }).pipe(Effect.scoped),
     );
   });

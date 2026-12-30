@@ -160,16 +160,12 @@ export const UsageItem = Html.component({
   view: (h, { open }) => {
     const glyph = icon(h, "chart-no-axes-column", styles.icon);
     if (!open)
-      return h.span
-        .class(styles.item)
-        .children(
-          h.button
-            .ref(ButtonRef)
-            .class(styles.button)
-            .attrs({ type: "button", "aria-label": "Usage", "aria-expanded": "false" })
-            .on("click", ItemMessage.Opened())
-            .children(glyph),
-        );
+      return h.button
+        .ref(ButtonRef)
+        .class(styles.button)
+        .attrs({ type: "button", "aria-label": "Usage", "aria-expanded": "false" })
+        .on("click", ItemMessage.Opened())
+        .children(glyph);
     return Popover.Popover(h, {
       props: { open, side: "bottom", align: "start", sideOffset: 4 },
       onEmit: {

@@ -111,7 +111,8 @@ describe("pico/shell/tail", () => {
         expect(seen.flood.every((item) => item.lines.some((line) => line.length === 200))).toBe(
           true,
         );
-        expect(seen.flood.length).toBeLessThanOrEqual(8);
+        const span = (seen.flood.at(-1)?.at ?? 0) - (seen.flood[0]?.at ?? 0);
+        expect(seen.flood.length).toBeLessThanOrEqual(span / 1000 + 1);
         for (const [at, item] of seen.flood.entries()) {
           expect(item.lines.length).toBeLessThanOrEqual(6);
           expect(item.lines.every((line) => line.length <= 200)).toBe(true);

@@ -2,22 +2,17 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as Html from "effect/ui/html/Html";
 import { warningsInto } from "@usepico/kernel/testing";
 import { SessionId } from "@usepico/transcript/api";
 import { type UiHook, UiPlugin } from "@usepico/ui/client";
-import { type Group, type Listed, SessionRow, WorkspacesUi } from "./api.ts";
-import { withDraftsBack } from "./groups.ts";
+import { type Group, type Listed, WorkspacesUi } from "./api.ts";
 import {
-  click,
   daemonDouble,
   Device,
   newDevice,
   Plugins,
-  send,
   sessionId,
   settled,
   marksOf,
@@ -26,7 +21,8 @@ import {
   titled,
   treeOf,
 } from "../test/tree.ts";
-import { demo, rowOf, s0, s1 } from "../test/menus.ts";
+import { extend, loadedWith, plugin } from "../test/groups.ts";
+import { demo, s0, s1 } from "../test/menus.ts";
 
 const [s2, s3] = [sessionId(2), sessionId(3)];
 
@@ -74,10 +70,6 @@ const ran = (
       warnings,
     };
   });
-
-const plugin = (name: string, ...hooks: ReadonlyArray<UiHook.Handler>) => ({ name, hooks });
-const extend = (handler: (all: ReadonlyArray<Group>) => ReadonlyArray<Group>) =>
-  WorkspacesUi.hooks.groups.on("extend", handler);
 
 const value = [
   group("pico/workspaces-ui/unplaced", record(s0)),
@@ -182,34 +174,56 @@ describe("the groups hook", () => {
 });
 
 describe("a draft that the handlers left out", () => {
-  const draft = record(s3, { draft: true });
-  const original = [group("w", draft, record(s1)), group("x", record(s2))];
+  const dropsDrafts = plugin(
+    "acme/drafts-ui",
+    extend((all) =>
+      all.map((each) => ({ ...each, sessions: each.sessions.filter((s) => !s.draft) })),
+    ),
+  );
+  const dropsWorkspace = plugin(
+    "acme/drafts-ui",
+    extend((all) => all.filter((each) => each.id !== demo.id)),
+  );
 
-  it("comes back at the top of its own group while that group is still there", () => {
-    expect(
-      withDraftsBack(original, [group("w", record(s1))]).map(({ id, sessions }) => [
-        id,
-        sessions.map((s) => s.id),
-      ]),
-    ).toStrictEqual([["w", [s3, s1]]]);
-  });
+  const withDraft = (...plugins: ReadonlyArray<ReturnType<typeof plugin>>) =>
+    Effect.gen(function* () {
+      const daemon = yield* withPlugins(...plugins);
+      const element = yield* show(daemon.layer);
+      yield* settled(() => titlesOf(element).length === 1);
+      yield* daemon.drafts.begin(s3, demo.id);
+      yield* daemon.drafts.update(s3, (draft) => ({ ...draft, text: "later" }));
+      return { daemon, element };
+    });
 
-  it("comes back in its group's heading put back on top when the group is gone", () => {
-    expect(
-      withDraftsBack(original, [group("x", record(s2))]).map(({ id, sessions }) => [
-        id,
-        sessions.map((s) => s.id),
-      ]),
-    ).toStrictEqual([
-      ["w", [s3]],
-      ["x", [s2]],
-    ]);
-  });
+  it.effect("comes back at the top of its own group while that group is still there", () =>
+    Effect.gen(function* () {
+      const { element } = yield* withDraft(dropsDrafts);
+      yield* settled(() => element.querySelectorAll("nav li").length === 4);
+      expect(titlesOf(element)[0]?.slice(0, 2)).toStrictEqual([
+        "demo",
+        expect.stringContaining("Draft"),
+      ]);
+    }).pipe(Effect.scoped),
+  );
 
-  it("leaves the value as it is when every draft is there", () => {
-    const out = [group("x", record(s2), draft)];
-    expect(withDraftsBack(original, out)).toBe(out);
-  });
+  it.effect("comes back under its group's heading when the group is gone", () =>
+    Effect.gen(function* () {
+      const { element } = yield* withDraft(dropsWorkspace);
+      yield* settled(() => element.querySelectorAll("nav li").length === 1);
+      expect(titlesOf(element)).toStrictEqual([["demo", expect.stringContaining("Draft")]]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("is gone from the list once it is discarded, and no earlier value brings it back", () =>
+    Effect.gen(function* () {
+      const { daemon, element } = yield* withDraft(dropsDrafts);
+      yield* settled(() => element.querySelectorAll("nav li").length === 4);
+      yield* daemon.drafts.discard(s3);
+      yield* settled(() => element.querySelectorAll("nav li").length === 3);
+      yield* settled(() => false, 40);
+      expect(element.querySelectorAll("nav li")).toHaveLength(3);
+    }).pipe(Effect.scoped),
+  );
 });
 
 const created = (day: number, n: number) => {
@@ -251,9 +265,6 @@ const pinned = (name: string, ...ids: ReadonlyArray<SessionId>) =>
       ];
     }),
   );
-
-const loadedWith = (...plugins: ReadonlyArray<ReturnType<typeof plugin>>) =>
-  plugins.map(({ name, hooks }) => ({ api: { name }, hooks }));
 
 const withPlugins = (...plugins: ReadonlyArray<ReturnType<typeof plugin>>) =>
   Effect.provideService(
@@ -364,7 +375,7 @@ describe("the session tree with a plugin's groups", () => {
           yield* settled(() => element.querySelectorAll("nav li").length === 4);
           yield* settled(() => false, 200);
         }).pipe(Effect.provideService(Device, device), Effect.scoped);
-        expect(JSON.stringify(yield* stored(device))).not.toContain("secret");
+        expect(Object.values(yield* stored(device)).join("\n")).not.toContain("secret");
         expect(Object.keys(yield* stored(device)).length).toBeGreaterThan(0);
 
         const second = yield* withPlugins(pinned("acme/pins-ui", s2)).pipe(
@@ -405,217 +416,5 @@ describe("the session tree with a plugin's groups", () => {
         ["2025-01-01", "Title 1", "Title 2"],
       ]);
     }).pipe(Effect.scoped),
-  );
-});
-
-const Stacked = Html.component({
-  name: "Stacked",
-  props: SessionRow.props,
-  model: Schema.Struct({ copied: Schema.Boolean }),
-  message: Schema.Literal("copied"),
-}).make({
-  init: () => ({ copied: false }),
-  update: ($) => $.set({ copied: true }),
-  view: (h, { copied }) =>
-    h.div.children(
-      h.span.attr("data-line", "first").children(h.props.session.title),
-      h.small.attr("data-line", "second").children(`made ${h.props.session.created}`),
-      h.button
-        .attr("data-extra", "copy")
-        .on("click", "copied")
-        .children(copied ? "Copied" : "Copy"),
-    ),
-});
-
-const Crashing = Html.component({
-  name: "Crashing",
-  props: SessionRow.props,
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: ($) => $.model,
-  view: () => {
-    throw new Error("the row crashed");
-  },
-});
-
-const CrashesWhenFailed = Html.component({
-  name: "CrashesWhenFailed",
-  props: SessionRow.props,
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: ($) => $.model,
-  view: (h) => {
-    if (h.props.session.mark === "failed") throw new Error("the row crashed at a later update");
-    return h.span.attr("data-line", "first").children(h.props.session.title);
-  },
-});
-
-const conversation = (session: string, where: string) => ({
-  feature: "pico/conversation-ui/conversation",
-  props: { session },
-  where,
-});
-
-describe("the buttons of pico other than a session's", () => {
-  it.effect(
-    "opens a draft and the New session button beside at Enter with the key that a click takes for it",
-    () =>
-      Effect.gen(function* () {
-        const { element, drafts, opened } = yield* Effect.gen(function* () {
-          const daemon = yield* daemonDouble;
-          yield* daemon.set.workspaces([demo]);
-          yield* daemon.set.members(demo.id, [s0]);
-          yield* daemon.set.titles([titled(s0)]);
-          const element = yield* show(daemon.layer);
-          yield* settled(() => treeOf(element).length === 1);
-          return { element, drafts: daemon.drafts, opened: daemon.opened };
-        });
-        yield* drafts.begin(s3, demo.id);
-        yield* drafts.update(s3, (draft) => ({ ...draft, text: "later" }));
-        yield* settled(() => element.querySelectorAll("nav li").length === 2);
-        const draft = "nav li:first-child > div > button";
-        expect(send(element, draft, "keydown", { key: "Enter" })).toBe("left to the browser");
-        expect(send(element, draft, "keydown", { key: "Enter", ctrlKey: true })).toBe("taken");
-        yield* settled(() => opened.length > 0);
-        expect(opened).toStrictEqual([conversation(s3, "beside")]);
-        expect(send(element, "nav > button", "keydown", { key: "c", ctrlKey: true })).toBe(
-          "left to the browser",
-        );
-        expect(send(element, "nav > button", "keydown", { key: "Enter", ctrlKey: true })).toBe(
-          "taken",
-        );
-      }).pipe(Effect.scoped),
-  );
-});
-
-describe("the session row of pico", () => {
-  it.effect("draws pico's own content in the row of each session while no plugin replaces it", () =>
-    Effect.gen(function* () {
-      const daemon = yield* daemonDouble;
-      yield* daemon.set.workspaces([demo]);
-      yield* daemon.set.members(demo.id, [s0, s1]);
-      yield* daemon.set.titles([titled(s0), titled(s1)]);
-      yield* daemon.set.unread([{ session: s1, mark: "needs you", readThrough: 0 }]);
-      const element = yield* show(daemon.layer);
-      yield* settled(() =>
-        [...element.querySelectorAll("[data-own]")].some((own) =>
-          own.textContent?.includes("Needs"),
-        ),
-      );
-      expect(
-        [...element.querySelectorAll("[data-own]")].map((own) => own.textContent),
-      ).toStrictEqual(["Title 0", "Title 1Needs you"]);
-    }).pipe(Effect.scoped),
-  );
-});
-
-describe("a replaced session row", () => {
-  const shown = (view: typeof Stacked | typeof Crashing | typeof CrashesWhenFailed) =>
-    Effect.gen(function* () {
-      const daemon = yield* daemonDouble;
-      yield* daemon.set.workspaces([demo]);
-      yield* daemon.set.members(demo.id, [s0, s1]);
-      yield* daemon.set.titles([titled(s0), titled(s1)]);
-      yield* daemon.set.unread([{ session: s1, mark: "unread", readThrough: 0 }]);
-      const element = yield* show(Layer.merge(daemon.layer, SessionRow.toLayer(view)));
-      yield* settled(() => marksOf(element).some(({ mark }) => mark === "unread"));
-      return { daemon, element };
-    });
-
-  it.effect(
-    "draws its own two lines and a button beside the one control that opens the session, which a click or Enter on the button does not press",
-    () =>
-      Effect.gen(function* () {
-        const { daemon, element } = yield* shown(Stacked);
-        const row = `${rowOf(1)}`;
-        const opener = element.querySelector(`${row} > button[title]`);
-        expect(opener?.textContent).toBe("Title 1 Unread");
-        expect(opener?.querySelector("button")).toBeNull();
-        expect(
-          [...element.querySelectorAll(`${row} [data-line]`)].map((line) => line.tagName),
-        ).toStrictEqual(["SPAN", "SMALL"]);
-        expect(element.querySelectorAll("nav li button[title]")).toHaveLength(2);
-
-        click(element, `${row} [data-extra]`);
-        yield* settled(
-          () => element.querySelector(`${row} [data-extra]`)?.textContent === "Copied",
-        );
-        expect(
-          send(element, `${row} [data-extra]`, "keydown", { key: "Enter", ctrlKey: true }),
-        ).toBe("left to the browser");
-        yield* settled(() => daemon.opened.length > 0, 20);
-        expect(daemon.opened).toStrictEqual([]);
-
-        click(element, `${row} > button[title]`);
-        yield* settled(() => daemon.opened.length > 0);
-        expect(daemon.opened).toStrictEqual([conversation(s1, "reuse")]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "opens a menu from a right click on the plugin's button as it does from the rest of the row",
-    () =>
-      Effect.gen(function* () {
-        const { element } = yield* shown(Stacked);
-        const target = element.querySelector(`${rowOf(1)} [data-extra]`);
-        const event = new (globalThis as unknown as { MouseEvent: typeof MouseEvent }).MouseEvent(
-          "contextmenu",
-          {
-            bubbles: true,
-            cancelable: true,
-            clientX: 20,
-            clientY: 20,
-            button: 2,
-          },
-        );
-        (target as unknown as EventTarget).dispatchEvent(event);
-        expect(event.defaultPrevented).toBe(true);
-        yield* settled(() => element.querySelectorAll('[role="menuitem"]').length > 0);
-        expect(
-          [...element.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent),
-        ).toStrictEqual(["Open to the side", "Copy ID", "Archive"]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect("opens beside at Command+Enter on the row's button and on none of the plugin's", () =>
-    Effect.gen(function* () {
-      const { daemon, element } = yield* shown(Stacked);
-      expect(
-        send(element, `${rowOf(1)} > button[title]`, "keydown", { key: "Enter", ctrlKey: true }),
-      ).toBe("taken");
-      yield* settled(() => daemon.opened.length > 0);
-      expect(daemon.opened).toStrictEqual([conversation(s1, "beside")]);
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "falls back to pico's own row of the one session whose later update throws, and the others keep the plugin's view",
-    () =>
-      Effect.gen(function* () {
-        const { daemon, element } = yield* shown(CrashesWhenFailed);
-        expect(element.querySelectorAll("[data-own]")).toHaveLength(0);
-        yield* daemon.set.unread([{ session: s1, mark: "failed", readThrough: 0 }]);
-        yield* settled(() => element.querySelectorAll("[data-own]").length > 0);
-        expect(
-          [...element.querySelectorAll("[data-own]")].map((own) => own.textContent),
-        ).toStrictEqual(["Title 1"]);
-        expect(
-          [...element.querySelectorAll("[data-line]")].map((line) => line.textContent),
-        ).toStrictEqual(["Title 0"]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "falls back to pico's own row where the view throws, and the other parts of the tree stand",
-    () =>
-      Effect.gen(function* () {
-        const { element } = yield* shown(Crashing);
-        expect(treeOf(element)).toStrictEqual([["demo", "Title 0", "Title 1 Unread"]]);
-        expect(element.querySelectorAll("[data-own]")).toHaveLength(2);
-      }).pipe(Effect.scoped),
   );
 });

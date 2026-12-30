@@ -1283,7 +1283,7 @@ id = "workspaces-ui: a lost draft's group goes to the end"
 file = 'plugins/workspaces-ui/src/groups.ts'
 find = 'return [...lost.filter((group) => back.has(group.id)), ...stayed];'
 replace = 'return [...stayed, ...lost.filter((group) => back.has(group.id))];'
-catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "comes back in its group's heading put back on top when the group is gone" }
+catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "comes back under its group's heading when the group is gone" }
 
 [[mutant]]
 id = 'workspaces-ui: a group of a plugin shows a folder icon'
@@ -1295,8 +1295,8 @@ catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = 'shows tw
 [[mutant]]
 id = 'workspaces-ui: the tree ignores the groups hook'
 file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
-find = 'return run(given).pipe('
-replace = 'return given.pipe('
+find = 'run(Stream.succeed(groups)).pipe('
+replace = 'Stream.succeed(groups).pipe('
 catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = 'shows two pinned sessions on top, and follows a session that is made, titled, archived or deleted' }
 
 [[mutant]]
@@ -1316,9 +1316,9 @@ catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = 'groups b
 [[mutant]]
 id = "workspaces-ui: Command+Enter on a plugin's button opens the session"
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = 'press.target.closest("[data-session]")'
-replace = 'press.target.closest("li")?.querySelector("[data-session]")'
-catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "draws its own two lines and a button beside the one control that opens the session, which a click or Enter on the button does not press" }
+find = 'isOpener(press.target) ? press.target.dataset.session : undefined'
+replace = 'press.target instanceof Element ? press.target.closest("[data-session]")?.getAttribute("data-session") : undefined'
+catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "opens nothing at Command+Enter on a plugin's button or content that carries data-session" }
 
 [[mutant]]
 id = 'workspaces-ui: the groups hook keeps no rule of its own'
@@ -1385,3 +1385,38 @@ file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
 find = '          Archived.changes({}),'
 replace = '          Stream.prepend(Archived.changes({}), [AsyncResult.initial()]),'
 catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "waits for the archived ids, so that an archived session is never drawn" }
+
+[[mutant]]
+id = "workspaces-ui: a plugin's button runs with the click that a long press sends when the finger lifts"
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = 'click.stopPropagation();'
+replace = 'void 0;'
+catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "does not run a plugin's button with the click that a browser sends when the finger of a long press lifts" }
+
+[[mutant]]
+id = 'workspaces-ui: a row that moves to another group keeps no focus'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = 'if (focused === null || focused.element.isConnected) return;'
+replace = 'return;'
+catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "gives the focus of the row's button to the button in its new place" }
+
+[[mutant]]
+id = 'workspaces-ui: the focus of a plugin button in a row that moves is not given to the row button'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = 'session: own === null ? null : (own.dataset.session ?? null),'
+replace = 'session: target.matches(`button.${styles.opener}`) ? (target.getAttribute("data-session") ?? null) : null,'
+catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "gives the focus of the plugin's button in the row to the row's own button" }
+
+[[mutant]]
+id = 'workspaces-ui: a row that moves takes the focus from an element that the focus went to'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = 'if (focused?.element === target && focused.element.isConnected) focused = null;'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "takes no focus from an element outside the list that the row's focus went to" }
+
+[[mutant]]
+id = 'workspaces-ui: a draft that a handler left out is put back from no group'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = 'withDraftsBack(groups, out)'
+replace = 'withDraftsBack([], out)'
+catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "comes back at the top of its own group while that group is still there" }

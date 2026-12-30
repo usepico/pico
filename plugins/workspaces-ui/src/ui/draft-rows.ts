@@ -125,8 +125,6 @@ export const groups = Groups.toLayer(
     const sources = yield* Effect.context<Archived | DraftRows | Lists | Marks | Query.Cache>();
     return () =>
       Stream.suspend(() => {
-        let original: ReadonlyArray<Group> = [];
-        let drafts: ReadonlyArray<DraftNode> = [];
         // The marks only add to the list, so it does not wait for them. The lists and the archived ids decide
         // which sessions it shows.
         const given = Stream.zipLatestAll(
@@ -157,14 +155,15 @@ export const groups = Groups.toLayer(
             });
           }),
           Stream.provideContext(sources),
-          Stream.map((value) => {
-            original = value.groups;
-            drafts = value.drafts;
-            return value.groups;
-          }),
         );
-        return run(given).pipe(
-          Stream.map((out) => ({ groups: withDraftsBack(original, out), drafts })),
+        // Each value runs through the handlers on its own, so that its answer is paired with the drafts and the
+        // groups that it was made from.
+        return given.pipe(
+          Stream.switchMap(({ groups, drafts }) =>
+            run(Stream.succeed(groups)).pipe(
+              Stream.map((out) => ({ groups: withDraftsBack(groups, out), drafts })),
+            ),
+          ),
         );
       });
   }),

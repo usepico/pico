@@ -22,33 +22,96 @@ const TakeFocus = Mount.make(
   (row: { readonly focus: () => void }) => Effect.sync(() => row.focus()),
 );
 
-// Command+Enter on a session's own button, heard once for the whole list: a press that a plugin's button in
-// the row gets must not open the session, and the Menu key must still reach the element that opens the row's
-// menu, which a handler of keydown on the button would stop.
-export const ModEnter = Mount.makeStream(
-  "pico/workspaces-ui/ModEnter",
+// A session's own button, which a plugin's content cannot be mistaken for.
+const isOpener = (element: EventTarget | null): element is HTMLElement =>
+  element instanceof HTMLElement && element.matches(`button.${styles.opener}`);
+
+const openerOfRow = (element: Element) =>
+  element.closest("li")?.querySelector<HTMLElement>(`button.${styles.opener}`) ?? null;
+
+// What the whole list hears, once, as its rows are made by plugins:
+// - Command+Enter on a session's own button opens that session beside, and one that a plugin's button in the
+//   row gets does not. The Menu key still reaches the element that opens the row's menu, which a handler of
+//   keydown on the button would stop.
+// - While a row's menu is open, a click on its plugin content is swallowed: some browsers send one when the
+//   finger of a long press lifts, and the kit's menu cannot stop it from running a plugin's button.
+// - A row that moves to another group is made again, and pico gives the focus it had to the session's own
+//   button in the new place, only when the element that had it is gone from the page and did not give it up.
+export const RowEvents = Mount.makeStream(
+  "pico/workspaces-ui/RowEvents",
   { args: {} },
   (node: HTMLElement) =>
     Stream.callback<SessionId>((queue) => {
       const controller = new AbortController();
+      const { signal } = controller;
+      let focused: { readonly element: Element; readonly session: string | null } | null = null;
+      const observer = new MutationObserver(() => {
+        if (focused === null || focused.element.isConnected) return;
+        const { session } = focused;
+        focused = null;
+        if (session === null) return;
+        node
+          .querySelector<HTMLElement>(`button.${styles.opener}[data-session="${session}"]`)
+          ?.focus();
+      });
       return Effect.acquireRelease(
-        Effect.sync(() =>
+        Effect.sync(() => {
           node.addEventListener(
             "keydown",
             (press) => {
               if (press.key !== "Enter" || !isMod({ ctrl: press.ctrlKey, meta: press.metaKey }))
                 return;
-              const opener =
-                press.target instanceof Element ? press.target.closest("[data-session]") : null;
-              const session = opener?.getAttribute("data-session");
-              if (session === null || session === undefined) return;
+              const session = isOpener(press.target) ? press.target.dataset.session : undefined;
+              if (session === undefined) return;
               press.preventDefault();
               Queue.offerUnsafe(queue, SessionId.make(session));
             },
-            { signal: controller.signal },
-          ),
-        ),
-        () => Effect.sync(() => controller.abort()),
+            { signal },
+          );
+          // The window's events are heard on the element it is mounted in, in the capture phase, so this has to
+          // come first, from the document.
+          node.ownerDocument.addEventListener(
+            "click",
+            (click) => {
+              const { target } = click;
+              if (
+                target instanceof Element &&
+                node.contains(target) &&
+                target.closest(`.${styles.content}`) !== null &&
+                target.closest("[data-popup-open]") !== null
+              )
+                click.stopPropagation();
+            },
+            { signal, capture: true },
+          );
+          node.addEventListener(
+            "focusin",
+            ({ target }) => {
+              if (!(target instanceof Element)) return;
+              const own = openerOfRow(target);
+              focused = {
+                element: target,
+                session: own === null ? null : (own.dataset.session ?? null),
+              };
+            },
+            { signal },
+          );
+          // The focus left on purpose when its element is still on the page after the event.
+          node.addEventListener(
+            "focusout",
+            ({ target }) =>
+              queueMicrotask(() => {
+                if (focused?.element === target && focused.element.isConnected) focused = null;
+              }),
+            { signal },
+          );
+          observer.observe(node, { childList: true, subtree: true });
+        }),
+        () =>
+          Effect.sync(() => {
+            observer.disconnect();
+            controller.abort();
+          }),
       );
     }),
 );

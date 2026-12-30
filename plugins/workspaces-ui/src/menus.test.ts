@@ -274,7 +274,7 @@ describe("the menu of a session row", () => {
       yield* settled(() => status(element) === "Archived Title 0");
       daemon.answer("pico/loop/archive", () => Effect.fail(offline));
       click(element, "nav > div > button");
-      yield* settled(() => alert(element) !== undefined);
+      yield* settled(() => alert(element) !== undefined && rows(element).length === 1);
       expect(alert(element)).toBe("Could not undo archiving Title 0: pico is not reachable");
       expect(rows(element)).toStrictEqual(["Title 1"]);
       expect(element.querySelector("nav > div > button")?.textContent).toBe("Try again");

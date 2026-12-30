@@ -4,16 +4,21 @@ import * as Layer from "effect/Layer";
 import type { Page } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp } from "../test/electron.ts";
-import { launch, pickSidebar, promise } from "../test/layout-window.ts";
+import { launch, pickSidebar, promise, sessionRow, settled } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 import { pins, rows } from "../test/row-plugins.ts";
-import { standInForClipboard, copiedIn, treeOf } from "../test/session-menus.ts";
+import { newPage, pressNew } from "../test/new-session.ts";
+import { standInForClipboard, copiedIn, noticeOf, treeOf } from "../test/session-menus.ts";
 import { written } from "../test/user-plugins.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
 const ids = [1, 2, 3].map((n) => `01KDVDNA006WS0A7AS7VS1T4S${n}`) as [string, string, string];
 
-const start = (plugins: ReadonlyArray<ReturnType<typeof rows>>, extra?: ReturnType<typeof pins>) =>
+const start = (
+  plugins: ReadonlyArray<ReturnType<typeof rows>>,
+  extra?: ReturnType<typeof pins>,
+  made: ReadonlyArray<string> = ids,
+) =>
   Effect.gen(function* () {
     const home = yield* picoHomeWith();
     for (const [at, files] of plugins.entries()) yield* written(home.home, `rows${at}`, files);
@@ -26,7 +31,7 @@ const start = (plugins: ReadonlyArray<ReturnType<typeof rows>>, extra?: ReturnTy
       name: "harbor",
       projects: [home.dir],
     })) as { readonly id: string };
-    for (const session of ids) {
+    for (const session of made) {
       yield* script("pico/loop/create", { id: session, cwd: home.dir, model });
       yield* script("pico/workspaces/open", { workspace, session });
     }
@@ -34,7 +39,7 @@ const start = (plugins: ReadonlyArray<ReturnType<typeof rows>>, extra?: ReturnTy
     yield* standInForClipboard(window);
     yield* pickSidebar(window, "Sessions");
     yield* promise(() => treeOf(window).locator("section").first().waitFor());
-    return { window, script };
+    return { window, script, workspace, dir: home.dir };
   });
 
 const opened = (page: Page) => page.locator('section[aria-label^="Session "]');
@@ -183,9 +188,107 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* touch("touchStart");
         yield* promise(() => menuOpen(page).waitFor());
         yield* touch("touchEnd");
+        // The click that some browsers send when the finger lifts is swallowed too.
+        // The menu hides the button from a role query, so it is found by its label.
+        yield* promise(() =>
+          page.evaluate(() =>
+            document.querySelector<HTMLElement>("nav li button[aria-label^='Copy ID of']")?.click(),
+          ),
+        );
         yield* promise(() => page.waitForTimeout(400));
         expect(yield* copiedIn(window)).toBeUndefined();
         expect(yield* promise(() => opened(page).count())).toBe(count);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "puts a session that is made, titled, archived and brought back, deleted, or started as a draft without a workspace in the right group of a plugin",
+    () =>
+      Effect.gen(function* () {
+        const at = (n: number) => `01KDVDNA0${n}6WS0A7AS7VS1T4S${n}`;
+        const { window, script, workspace, dir } = yield* start([], pins("pins"), [
+          at(1),
+          at(2),
+          at(3),
+        ]);
+        const { page } = window;
+        const tree = treeOf(window);
+        // Each group by its heading, each row by its title and the id after it.
+        const groups = () =>
+          promise(() =>
+            tree
+              .locator("section")
+              .evaluateAll((sections) =>
+                sections.map((section) => [
+                  section.getAttribute("aria-label"),
+                  ...[...section.querySelectorAll("li > div > button:first-child")].map((row) =>
+                    (row.getAttribute("title") ?? row.textContent ?? "").replace("\n", " "),
+                  ),
+                ]),
+              ),
+          );
+        const until = (check: (shown: ReadonlyArray<ReadonlyArray<string | null>>) => boolean) =>
+          settled(groups(), check);
+        const named = (n: number, title = "New session") => `${title} ${at(n)}`;
+
+        expect(yield* groups()).toStrictEqual([
+          ["Pinned", named(3), named(2)],
+          ["harbor", named(1)],
+        ]);
+
+        // A session that is made, the newest, is pinned and pushes the oldest pinned one down.
+        yield* script("pico/loop/create", { id: at(4), cwd: dir, model });
+        yield* script("pico/workspaces/open", { workspace, session: at(4) });
+        yield* until((shown) => shown[0]?.length === 3 && shown[0][1] === named(4));
+        expect(yield* groups()).toStrictEqual([
+          ["Pinned", named(4), named(3)],
+          ["harbor", named(1), named(2)],
+        ]);
+
+        // A title it is given shows in the row.
+        yield* script("pico/titles/set", { session: at(2), title: "Retitled" });
+        yield* until((shown) => shown[1]?.[2] === named(2, "Retitled"));
+
+        // An archived session leaves every group, and Undo puts it back in its own.
+        yield* promise(async () => {
+          await sessionRow(window, at(4)).click({ button: "right" });
+          await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
+        });
+        yield* until((shown) => !JSON.stringify(shown).includes(at(4)));
+        expect(yield* groups()).toStrictEqual([
+          ["Pinned", named(3), named(2, "Retitled")],
+          ["harbor", named(1)],
+        ]);
+        expect(yield* noticeOf(window)).toContain("Archived");
+        yield* promise(() => tree.getByRole("button", { name: "Undo" }).click());
+        yield* until((shown) => shown[0]?.[1] === named(4));
+        expect(yield* groups()).toStrictEqual([
+          ["Pinned", named(4), named(3)],
+          ["harbor", named(1), named(2, "Retitled")],
+        ]);
+
+        // A session that is deleted is gone, and does not come back.
+        yield* script("pico/loop/archive", { session: at(3), archived: true });
+        yield* script("pico/loop/delete", { session: at(3) });
+        yield* until((shown) => !JSON.stringify(shown).includes(at(3)));
+        expect(yield* groups()).toStrictEqual([
+          ["Pinned", named(4), named(2, "Retitled")],
+          ["harbor", named(1)],
+        ]);
+
+        // A draft that has no workspace, as none is open, is in No workspace, which the plugin leaves where it is.
+        yield* script("pico/workspaces/patch", { id: workspace, archived: true });
+        yield* until((shown) => JSON.stringify(shown) === '[["Pinned"]]');
+        yield* pressNew(window);
+        yield* promise(() => newPage(window).field.fill("a draft"));
+        yield* until((shown) => shown.some(([heading]) => heading === "No workspace"));
+        const [pinned, unplaced] = yield* groups();
+        expect(pinned).toStrictEqual(["Pinned"]);
+        expect(unplaced).toStrictEqual([
+          "No workspace",
+          expect.stringMatching(/^a draft [0-9A-Z]{26}$/u),
+        ]);
       }).pipe(Effect.scoped),
     240_000,
   );

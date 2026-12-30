@@ -24,7 +24,7 @@ import {
 } from "./menu-actions.ts";
 import { IsRunning } from "./menu-commands.ts";
 import { icon } from "@usepico/ui/client";
-import { groupSection, ModEnter, opener, TreeMessage } from "./rows.ts";
+import { groupSection, RowEvents, opener, TreeMessage } from "./rows.ts";
 import { failure, Notice, noticeView, TreeRoot, undoable } from "./notice.ts";
 import { choiceOf, itemsOf, menuOf, Target } from "./row-menu.ts";
 import styles from "./tree.module.css";
@@ -212,7 +212,7 @@ export const Tree = Html.component({
                 return h.div
                   .class(styles.groups)
                   .onMount(
-                    ModEnter({}).pipe(
+                    RowEvents({}).pipe(
                       Mount.map((session) =>
                         TreeMessage.ClickedSession({ session, where: "beside" }),
                       ),

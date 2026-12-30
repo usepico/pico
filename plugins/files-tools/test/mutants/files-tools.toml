@@ -1157,3 +1157,10 @@ file = 'plugins/files-tools/src/find/text.ts'
 find = 'for 5 seconds after it was made'
 replace = 'for 50 seconds after it was made'
 catcher = { test = 'plugins/files-tools/src/find/find.test.ts', title = 'tells a caller the limits, the order and what is left out' }
+
+[[mutant]]
+id = 'files-tools: find says a list holds 100000 entries'
+file = 'plugins/files-tools/src/limits.ts'
+find = 'export const entryCap = 200_000;'
+replace = 'export const entryCap = 100_000;'
+catcher = { test = 'plugins/files-tools/src/find/find.test.ts', title = 'tells a caller the limits, the order and what is left out' }

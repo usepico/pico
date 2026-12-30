@@ -119,6 +119,11 @@ export class Groups extends Query.StreamService<Groups>()("pico/workspaces-ui/Gr
   error: Schema.String,
 }) {}
 
+interface Given {
+  readonly groups: ReadonlyArray<Group>;
+  readonly drafts: ReadonlyArray<DraftNode>;
+}
+
 export const groups = Groups.toLayer(
   Effect.gen(function* () {
     const run = yield* WorkspacesUi.hooks.groups.runner;
@@ -156,18 +161,27 @@ export const groups = Groups.toLayer(
           }),
           Stream.provideContext(sources),
         );
-        // The handlers run once over the whole stream of groups. Each answer is put together with the newest
-        // value, so a draft that value has is never missing, and a draft that it no longer has is left out.
-        return Stream.unwrap(
-          Effect.map(Stream.share(given, { capacity: 16, replay: 1 }), (shared) =>
-            Stream.zipLatest(shared, run(Stream.map(shared, ({ groups }) => groups))).pipe(
-              Stream.map(([{ groups, drafts }, out]) => ({
-                groups: withDraftsBack(groups, out),
-                drafts,
-              })),
-            ),
-          ),
-        );
+        // The handlers run once over the whole stream of groups. Each answer comes with the newest value they
+        // were given, so a draft that value has is never missing, and one it no longer has is left out. An
+        // answer may meet a newer value in a burst, and the next answer corrects it.
+        return Stream.suspend(() => {
+          const newest: { value?: Given } = {};
+          const answers = run(
+            Stream.map(given, (value) => {
+              newest.value = value;
+              return value.groups;
+            }),
+          );
+          return Stream.flatMap(answers, (out) => {
+            const { value } = newest;
+            return value === undefined
+              ? Stream.empty
+              : Stream.succeed({
+                  groups: withDraftsBack(value.groups, out),
+                  drafts: value.drafts,
+                });
+          });
+        });
       });
   }),
 );

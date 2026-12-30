@@ -492,14 +492,14 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws each
 [[mutant]]
 id = 'workspaces-ui: the name of a row leaves out its mark'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = '.children(mark === null ? title : `${title} ${markWords[mark]}`),'
-replace = '.children(title),'
+find = 'mark !== null && h.span.class(styles.visuallyHidden).children(markWords[mark]),'
+replace = 'false,'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws each mark pico/unread gives a listed session, with the mark at the end of the name of the row for a screen reader, and nothing for a session without one' }
 
 [[mutant]]
 id = 'workspaces-ui: a session id on the button that a delegated Command+Enter reads is not set'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = '.attr("data-session", id)'
+find = '.attr("data-session", session)'
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens beside, once, at Enter pressed on a session with the key that a click takes for it, and leaves any other key press to the browser" }
 
@@ -1295,8 +1295,8 @@ catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = 'shows tw
 [[mutant]]
 id = 'workspaces-ui: the tree ignores the groups hook'
 file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
-find = 'run(Stream.map(shared, ({ groups }) => groups))'
-replace = 'Stream.map(shared, ({ groups }) => groups)'
+find = 'groups: withDraftsBack(value.groups, out),'
+replace = 'groups: value.groups,'
 catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = 'shows two pinned sessions on top, and follows a session that is made, titled, archived or deleted' }
 
 [[mutant]]
@@ -1417,7 +1417,7 @@ catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "g
 [[mutant]]
 id = 'workspaces-ui: a draft that a handler left out is put back from no group'
 file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
-find = 'withDraftsBack(groups, out)'
+find = 'withDraftsBack(value.groups, out)'
 replace = 'withDraftsBack([], out)'
 catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "comes back at the top of its own group while that group is still there" }
 
@@ -1438,6 +1438,46 @@ catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "t
 [[mutant]]
 id = 'workspaces-ui: a broken handler is warned about again at each change of the list'
 file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
-find = 'Stream.zipLatest(shared, run(Stream.map(shared, ({ groups }) => groups)))'
-replace = 'Stream.zipLatest(shared, Stream.switchMap(Stream.map(shared, ({ groups }) => groups), (each) => run(Stream.succeed(each))))'
+find = '''
+          const answers = run(
+            Stream.map(given, (value) => {
+              newest.value = value;
+              return value.groups;
+            }),
+          );
+'''
+replace = '''
+          const answers = Stream.switchMap(
+            Stream.map(given, (value) => {
+              newest.value = value;
+              return value.groups;
+            }),
+            (each) => run(Stream.succeed(each)),
+          );
+'''
 catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "is warned about once while the marks of the list change" }
+
+[[mutant]]
+id = 'workspaces-ui: a draft that moves loses the focus of its button'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = ', button.${styles.session}[data-session]`'
+replace = '`'
+catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "keeps the focus of its button when it moves as the group of the plugin changes" }
+
+[[mutant]]
+id = "workspaces-ui: the row of a plugin's own list is taken for the row of pico's"
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = 'element.closest(`.${styles.listed}`)'
+replace = 'element.closest("li")'
+catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "gives the focus of a button in a list of the plugin's own to the row's button" }
+
+[[mutant]]
+id = 'workspaces-ui: the rows of pico on a touch screen are as high as on a mouse'
+file = 'plugins/workspaces-ui/src/ui/tree.module.css'
+find = '''
+  .own {
+    min-height: 44px;
+  }
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/session-rows.large.test.ts', harness = 'vitest-large', title = "keeps pico's own rows and headings 44 px high on a touch screen, with no plugin and where a plugin's view throws" }

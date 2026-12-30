@@ -42,6 +42,22 @@ const Stacked = Html.component({
     ),
 });
 
+const Nested = Html.component({
+  name: "Nested",
+  props: SessionRow.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) =>
+    h.ul.children(
+      h.li.children(
+        h.button.attr("data-extra", "nested").children(`more of ${h.props.session.title}`),
+      ),
+    ),
+});
+
 const Crashing = Html.component({
   name: "Crashing",
   props: SessionRow.props,
@@ -276,7 +292,10 @@ describe("a replaced session row", () => {
         ];
       }),
     );
-    const moved = (focus: (element: Parameters<typeof treeOf>[0]) => void) =>
+    const moved = (
+      focus: (element: Parameters<typeof treeOf>[0]) => void,
+      view: typeof Stacked = Stacked,
+    ) =>
       Effect.gen(function* () {
         const daemon = yield* Effect.provideService(
           Effect.gen(function* () {
@@ -289,7 +308,7 @@ describe("a replaced session row", () => {
           Plugins,
           loadedWith(byMark),
         );
-        const element = yield* show(Layer.merge(daemon.layer, SessionRow.toLayer(Stacked)));
+        const element = yield* show(Layer.merge(daemon.layer, SessionRow.toLayer(view)));
         yield* settled(() => element.querySelectorAll("nav li").length === 2);
         focus(element);
         yield* daemon.set.unread([{ session: s1, mark: "unread", readThrough: 0 }]);
@@ -312,6 +331,16 @@ describe("a replaced session row", () => {
       Effect.gen(function* () {
         const element = yield* moved((el) =>
           (el.querySelector(`${rowOf(1)} [data-extra]`) as unknown as HTMLElement).focus(),
+        );
+        expect(document.activeElement).toBe(own(element, "Unread"));
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("gives the focus of a button in a list of the plugin's own to the row's button", () =>
+      Effect.gen(function* () {
+        const element = yield* moved(
+          (el) => (el.querySelector(`${rowOf(1)} [data-extra]`) as unknown as HTMLElement).focus(),
+          Nested as unknown as typeof Stacked,
         );
         expect(document.activeElement).toBe(own(element, "Unread"));
       }).pipe(Effect.scoped),
@@ -376,5 +405,104 @@ describe("a replaced session row", () => {
         expect(treeOf(element)).toStrictEqual([["demo", "Title 0", "Title 1 Unread"]]);
         expect(element.querySelectorAll("[data-own]")).toHaveLength(2);
       }).pipe(Effect.scoped),
+  );
+});
+
+describe("a draft that a handler moves to a group of its own", () => {
+  const mine = plugin(
+    "acme/mine-ui",
+    extend((all) => {
+      const sessions = all.flatMap((each) => each.sessions);
+      return [
+        {
+          id: "acme/mine-ui/drafts",
+          title: "Mine",
+          sessions: sessions.filter((each) => each.draft),
+        },
+        {
+          id: "acme/mine-ui/rest",
+          title: "Rest",
+          sessions: sessions.filter((each) => !each.draft),
+        },
+      ];
+    }),
+  );
+  const whenMarked = plugin(
+    "acme/mine-ui",
+    extend((all) => {
+      const sessions = all.flatMap((each) => each.sessions);
+      if (!sessions.some((each) => each.mark === "unread")) return all;
+      return [
+        { id: "acme/mine-ui/drafts", title: "Mine", sessions: sessions.filter((e) => e.draft) },
+        { id: "acme/mine-ui/rest", title: "Rest", sessions: sessions.filter((e) => !e.draft) },
+      ];
+    }),
+  );
+  const start = (handler = mine) =>
+    Effect.gen(function* () {
+      const daemon = yield* Effect.provideService(
+        Effect.gen(function* () {
+          const daemon = yield* daemonDouble;
+          yield* daemon.set.workspaces([demo]);
+          yield* daemon.set.members(demo.id, [s0, s1]);
+          yield* daemon.set.titles([titled(s0), titled(s1)]);
+          return daemon;
+        }),
+        Plugins,
+        loadedWith(handler),
+      );
+      const element = yield* show(daemon.layer);
+      yield* settled(() => element.querySelectorAll("nav li").length === 2);
+      return { daemon, element };
+    });
+  const draftsIn = (element: Parameters<typeof treeOf>[0], section: string) =>
+    [...element.querySelectorAll(`section[aria-label="${section}"] li`)].filter((li) =>
+      li.textContent?.includes("Draft"),
+    );
+
+  it.effect("is never drawn in the group it was made in, new or restored", () =>
+    Effect.gen(function* () {
+      const { daemon, element } = yield* start();
+      const seen: Array<string> = [];
+      const observer = new MutationObserver(() => {
+        for (const section of element.querySelectorAll("section")) {
+          if (draftsIn(element, section.getAttribute("aria-label") ?? "").length > 0)
+            seen.push(section.getAttribute("aria-label") ?? "");
+        }
+      });
+      observer.observe(element as unknown as Node, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(() => observer.disconnect()));
+      yield* daemon.drafts.begin(s3, demo.id);
+      yield* daemon.drafts.update(s3, (draft) => ({ ...draft, text: "later" }));
+      yield* settled(() => draftsIn(element, "Mine").length === 1);
+      yield* daemon.drafts.discard(s3);
+      yield* settled(() => draftsIn(element, "Mine").length === 0);
+      yield* daemon.drafts.begin(s3, demo.id);
+      yield* daemon.drafts.update(s3, (draft) => ({ ...draft, text: "later" }));
+      yield* settled(() => draftsIn(element, "Mine").length === 1);
+      expect(new Set(seen)).toStrictEqual(new Set(["Mine"]));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps the focus of its button when it moves as the group of the plugin changes", () =>
+    Effect.gen(function* () {
+      const { daemon, element } = yield* start(whenMarked);
+      yield* daemon.drafts.begin(s3, demo.id);
+      yield* daemon.drafts.update(s3, (draft) => ({ ...draft, text: "later" }));
+      yield* settled(() => draftsIn(element, "demo").length === 1);
+      const button = (section: string) =>
+        element.querySelector(
+          `section[aria-label="${section}"] li > div > button[title*="${s3}"]`,
+        ) as unknown as HTMLElement;
+      button("demo").focus();
+      // A mark on a session makes the handler move the draft to its own group.
+      yield* daemon.set.unread([{ session: s1, mark: "unread", readThrough: 0 }]);
+      yield* settled(() => draftsIn(element, "Mine").length === 1);
+      expect(document.activeElement).toBe(button("Mine"));
+    }).pipe(Effect.scoped),
   );
 });

@@ -26,8 +26,11 @@ const TakeFocus = Mount.make(
 const isOpener = (element: EventTarget | null): element is HTMLElement =>
   element instanceof HTMLElement && element.matches(`button.${styles.opener}`);
 
-const openerOfRow = (element: Element) =>
-  element.closest("li")?.querySelector<HTMLElement>(`button.${styles.opener}`) ?? null;
+// The button of pico's own that opens a session or a draft, in the row that holds the element.
+const ownButtons = `button.${styles.opener}[data-session], button.${styles.session}[data-session]`;
+
+const ownButtonOfRow = (element: Element) =>
+  element.closest(`.${styles.listed}`)?.querySelector<HTMLElement>(ownButtons) ?? null;
 
 // What the whole list hears, once, as its rows are made by plugins:
 // - Command+Enter on a session's own button opens that session beside, and one that a plugin's button in the
@@ -55,9 +58,9 @@ export const RowEvents = Mount.makeStream(
         const { session } = focused;
         focused = null;
         if (session === null) return;
-        node
-          .querySelector<HTMLElement>(`button.${styles.opener}[data-session="${session}"]`)
-          ?.focus();
+        for (const button of node.querySelectorAll<HTMLElement>(ownButtons)) {
+          if (button.dataset.session === session) button.focus();
+        }
       });
       return Effect.acquireRelease(
         Effect.sync(() => {
@@ -79,11 +82,11 @@ export const RowEvents = Mount.makeStream(
             "click",
             (click) => {
               const { target } = click;
+              // The element that opens the menu is the parent of the row's content.
               if (
                 target instanceof Element &&
                 node.contains(target) &&
-                target.closest(`.${styles.content}`) !== null &&
-                target.closest("[data-popup-open]") !== null
+                target.closest(`.${styles.content}`)?.parentElement?.hasAttribute("data-popup-open")
               ) {
                 click.preventDefault();
                 click.stopPropagation();
@@ -95,7 +98,7 @@ export const RowEvents = Mount.makeStream(
             "focusin",
             ({ target }) => {
               if (!(target instanceof Element)) return;
-              const own = openerOfRow(target);
+              const own = ownButtonOfRow(target);
               focused = {
                 element: target,
                 session: own === null ? null : (own.dataset.session ?? null),
@@ -180,6 +183,7 @@ const rowOpens = (session: SessionId) =>
 const openerOf = (h: H, session: SessionId, title: string, current: boolean) =>
   h.button
     .attr("type", "button")
+    .attr("data-session", session)
     .on("click", (click) =>
       clicked(({ where }) => TreeMessage.ClickedSession({ session, where }), click),
     )
@@ -214,26 +218,28 @@ const ownContent = <Msg>(h: Html.H<Msg>, { title, mark }: Session) =>
 
 const sessionItem = (h: H, trigger: Trigger, session: Session, current: boolean) => {
   const { id, title, mark } = session;
-  return h.li.key(id).children(
-    trigger({ _tag: "Session", id }).children(
-      openerOf(h, id, title, current)
-        .class(styles.opener)
-        .attr("data-session", id)
-        .attr("data-mark", mark ?? undefined)
-        .children(
-          h.span
-            .class(styles.visuallyHidden)
-            .children(mark === null ? title : `${title} ${markWords[mark]}`),
+  return h.li
+    .key(id)
+    .class(styles.listed)
+    .children(
+      trigger({ _tag: "Session", id }).children(
+        openerOf(h, id, title, current)
+          .class(styles.opener)
+          .attr("data-mark", mark ?? undefined)
+          .children(
+            h.span.class(styles.visuallyHidden).children(title),
+            mark !== null && " ",
+            mark !== null && h.span.class(styles.visuallyHidden).children(markWords[mark]),
+          ),
+        h.div.class(styles.content).children(
+          SessionRow.render(h, {
+            key: id,
+            props: { session, current },
+            fallback: () => ownContent(h, session),
+          }),
         ),
-      h.div.class(styles.content).children(
-        SessionRow.render(h, {
-          key: id,
-          props: { session, current },
-          fallback: () => ownContent(h, session),
-        }),
       ),
-    ),
-  );
+    );
 };
 
 const draftItem = (
@@ -252,7 +258,7 @@ const draftItem = (
     );
   return h.li
     .key(id)
-    .class(styles.draftItem)
+    .class(styles.listed, styles.draftItem)
     .children(
       trigger({ _tag: "Draft", id }, rowOpens(id)).children(
         restored ? row.onMount(TakeFocus().pipe(Mount.map(() => TreeMessage.TookFocus()))) : row,

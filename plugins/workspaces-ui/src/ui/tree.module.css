@@ -144,6 +144,10 @@
   position: relative;
 }
 
+.listed {
+  list-style: none;
+}
+
 .opener {
   position: absolute;
   inset: 0;
@@ -417,6 +421,10 @@
     height: 44px;
   }
 
+  .own {
+    min-height: 44px;
+  }
+
   .new {
     height: 40px;
   }
@@ -442,6 +450,8 @@
 
   .new,
   .session,
+  .opener,
+  .own,
   .discard {
     transition: none;
   }

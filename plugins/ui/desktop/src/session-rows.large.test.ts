@@ -355,4 +355,29 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }).pipe(Effect.scoped),
     240_000,
   );
+  it.effect(
+    "keeps pico's own rows and headings 44 px high on a touch screen, with no plugin and where a plugin's view throws",
+    () =>
+      Effect.gen(function* () {
+        for (const files of [[], [rows("rows", "crash")]]) {
+          const { window } = yield* start(files);
+          const { page } = window;
+          const cdp = yield* promise(() => page.context().newCDPSession(page));
+          yield* promise(() =>
+            cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 }),
+          );
+          yield* promise(() => page.waitForFunction(() => matchMedia("(pointer: coarse)").matches));
+          const tree = treeOf(window);
+          const heights = (selector: string) =>
+            promise(() =>
+              tree
+                .locator(selector)
+                .evaluateAll((all) => all.map((each) => each.getBoundingClientRect().height)),
+            );
+          expect(yield* heights("li > div > button")).toStrictEqual([44, 44, 44]);
+          expect(yield* heights("section > div > h2")).toStrictEqual([44]);
+        }
+      }).pipe(Effect.scoped),
+    240_000,
+  );
 });

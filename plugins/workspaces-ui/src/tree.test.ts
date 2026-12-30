@@ -389,6 +389,9 @@ describe("the marks of the session tree", () => {
           { name: "Title 5", mark: null, drawn: false },
           { name: "Title 6", mark: null, drawn: false },
         ]);
+        expect(element.querySelector("li > div > button > span:last-child")?.textContent).toBe(
+          "Needs you",
+        );
       }).pipe(Effect.scoped),
   );
 

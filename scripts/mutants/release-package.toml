@@ -707,7 +707,7 @@ catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.p
 [[mutant]]
 id = "install.ps1: a failure before anything is replaced stops pico"
 file = 'scripts/release/install.ps1'
-find = '''if ($replaced.Count -gt 0) {'''
+find = '''if ($stopped -or $replaced.Count -gt 0) {'''
 replace = '''if ($true) {'''
 catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > does not stop a running pico when it fails before it replaces anything" }
 
@@ -738,3 +738,10 @@ file = 'scripts/release/install.ps1'
 find = '''Write-Host "warning: could not delete $path; delete it yourself"'''
 replace = '''throw "could not delete $path"'''
 catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > keeps its outcome and restores the caller's session when it cannot delete its temporary directory" }
+
+[[mutant]]
+id = "install.ps1: the launcher of a failed release is not stopped when no binary was replaced"
+file = 'scripts/release/install.ps1'
+find = '''if ($stopped -or $replaced.Count -gt 0) {'''
+replace = '''if ($replaced.Count -gt 0) {'''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > stops the failed release's launcher before it starts pico again when the new package has the same binaries" }

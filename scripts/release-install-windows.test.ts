@@ -215,6 +215,25 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     expect(leftovers(home)).toEqual([]);
   });
 
+  it("stops the failed release's launcher before it starts pico again when the new package has the same binaries", () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const run = install(
+      packaged(
+        "2026.1229.1",
+        ["fail-start"],
+        `${picoStub}# 2026.1229.0\n`,
+        `${launcherStub}# 2026.1229.0\n`,
+      ),
+      env,
+    );
+    expect(run.code).not.toBe(0);
+    expect(run.stdout).toContain("starting pico again");
+    expect(state(home, "start-while-launcher-alive")).toBe("");
+    expect(state(home, "running")).not.toBe("");
+    expect(leftovers(home)).toEqual([]);
+  });
+
   it("asks the old launcher for the status in recovery, and recovers when the new launcher cannot report one", () => {
     const { home, env } = setup();
     expect(install(packaged("2026.1229.0"), env).code).toBe(0);

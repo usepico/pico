@@ -256,6 +256,8 @@ try {
       Write-Host "== $($case.name): $hung stages and hangs on every command, and the $next binaries come back with the hung pico stopped"
       Expect-Refused $shellExe $home_ (Join-Path $packages 'hung') 'pico did not start'
       Expect-Hashes $home_ $hashesNext "the upgrade to $hung that hangs"
+      $after = Running $home_
+      if (-not $after -or $after -eq $hung) { Fail "pico runs $after after the recovery, not the version it had" }
       if (Get-ChildItem -LiteralPath $home_ -Force -Filter '.install-*') { Fail 'an installer left its temporary directory in the home' }
     }
 

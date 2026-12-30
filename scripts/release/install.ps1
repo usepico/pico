@@ -174,7 +174,7 @@
     if (-not $finished -and $tmp) {
       try {
         $replaced = @('pico.exe', 'pico-launcher.exe' | Where-Object { Test-Path -LiteralPath ([IO.Path]::Combine($tmp, 'old', $_)) })
-        if ($replaced.Count -gt 0) {
+        if ($stopped -or $replaced.Count -gt 0) {
           $oldLauncher = [IO.Path]::Combine($tmp, 'old', 'pico-launcher.exe')
           Stop-Launcher $(if (Test-Path -LiteralPath $oldLauncher) { $oldLauncher } else { Launcher-Exe })
         }
@@ -188,7 +188,7 @@
           if ($LASTEXITCODE -ne 0) { Write-Host "error: could not start it; run: pico --home $(Quote $home_) start" }
         }
       } catch { Write-Host "error: $_" }
-      if (@(Get-ChildItem -LiteralPath ([IO.Path]::Combine($tmp, 'old')) -ErrorAction SilentlyContinue).Count -gt 0) {
+      if (@(Get-ChildItem -Force -LiteralPath ([IO.Path]::Combine($tmp, 'old')) -ErrorAction SilentlyContinue).Count -gt 0) {
         Write-Host "warning: the old binaries are still in $([IO.Path]::Combine($tmp, 'old')); keeping $tmp"
         $tmp = $null
       }

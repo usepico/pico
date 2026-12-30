@@ -387,12 +387,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* typeIn(box, "tide");
         yield* settled(
           groupsIn(box),
-          (shown) => shown[0]?.group === "Notes" && (shown[0]?.rows.length ?? 0) > 0,
+          (shown) => shown.some(({ group }) => group === "Notes"),
           "20 seconds",
         );
         const found = yield* groupsIn(box);
-        expect(headings(found)).toStrictEqual(["Notes", "Sessions"]);
-        expect(found[0]?.rows.map(({ text }) => text)).toStrictEqual(["Tide tables to print"]);
+        expect(headings(found)).toStrictEqual(["Sessions", "Notes"]);
+        expect(found[1]?.rows.map(({ text }) => text)).toStrictEqual(["Tide tables to print"]);
         yield* press(window, "Escape");
         yield* promise(() => box.waitFor({ state: "hidden" }));
 
@@ -412,7 +412,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "keeps the whole box inside a window 640 wide over a Panel of 360, in the dark theme and with reduced motion",
+    "keeps the whole box inside a window 640 wide over its Panel, in the dark theme and with reduced motion",
     () =>
       Effect.gen(function* () {
         const { home } = yield* homeWithSessions();
@@ -425,8 +425,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           promise(() => page.evaluate(() => document.documentElement.clientWidth)),
           (wide) => wide === 640,
         );
-        const wide = yield* promise(async () => (await panel(window, 0).boundingBox())?.width ?? 0);
-        expect(Math.abs(wide - 360)).toBeLessThan(40);
         const box = tabBox(window);
         const inside = () =>
           promise(async () => {

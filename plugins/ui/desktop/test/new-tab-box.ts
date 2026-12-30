@@ -134,8 +134,8 @@ export default UiPlugin.define(
   UiPlugin.api("me/notes", { features: [PaletteSource(notes), PaletteSource(more)] }),
   {
     features: Layer.merge(
-      PaletteSource(notes).toLayer(source("sail", "Sail plan for Friday")),
-      PaletteSource(more).toLayer(source("tide", "Tide tables to print")),
+      PaletteSource(notes).toLayer(source("tide", "Tide tables to print")),
+      PaletteSource(more).toLayer(source("log", "Tide log of the tug")),
     ),
     hooks: [
       PaletteUi.hooks["new-tab"].on("extend", (all) => [

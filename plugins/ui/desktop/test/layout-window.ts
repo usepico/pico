@@ -204,7 +204,12 @@ export const sessionRow = ({ page }: Window, session: string) =>
 // box adds "Go to open tab" to the name of a row whose tab is open.
 export const chosen = ({ page }: Window, entry: string) =>
   page
-    .getByRole("option", { name: new RegExp(`^${entry}\\s*(Go to open tab)?$`, "u") })
+    .getByRole("option", {
+      name: new RegExp(
+        `^${entry.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}\\s*(Go to open tab)?$`,
+        "u",
+      ),
+    })
     .or(page.getByRole("menuitem", { name: entry, exact: true }));
 
 // Opens an entry of the + of Panel n. The tab of a row of the box opens a moment after the box has closed, so

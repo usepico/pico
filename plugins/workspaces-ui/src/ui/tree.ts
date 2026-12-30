@@ -18,7 +18,7 @@ import { Focus, rowsOf, type Seen } from "../fold.ts";
 import { entered, folded, Held, orderOf, reworked, withHeld } from "../hold.ts";
 import { FoldsQuery, SetFold } from "./folds.ts";
 import { Now } from "./times/clock.ts";
-import { Groups, Lists } from "./draft-rows.ts";
+import { DraftRows, Groups, Lists } from "./draft-rows.ts";
 import {
   archiveSession,
   archiveWorkspace,
@@ -111,6 +111,15 @@ export const Tree = Html.component({
       onChange: () => TreeMessage.CurrentChanged(),
     },
     folds: { query: FoldsQuery, args: () => ({}) },
+    draftRows: {
+      query: DraftRows,
+      args: () => ({}),
+      onChange: (result) =>
+        Option.match(AsyncResult.value(result), {
+          onNone: () => undefined,
+          onSome: ({ rows }) => TreeMessage.DraftsRead({ drafts: rows.map(({ id }) => id) }),
+        }),
+    },
     now: { query: Now, args: () => ({}) },
     groups: {
       query: Groups,
@@ -229,7 +238,8 @@ export const Tree = Html.component({
       );
       const step = $.evolve({
         held: held && folded(held, groups, bringOf($.queries.current)),
-        draftsSeen: drafts.map(({ session }) => session),
+        draftsSeen:
+          draftsSeen === null ? null : [...draftsSeen, ...drafts.map(({ session }) => session)],
       });
       return open.length === 0
         ? step
@@ -237,6 +247,9 @@ export const Tree = Html.component({
             SetFold.make({ kind: "collapsed", groups: open, on: false }).pipe(Command.asNoop),
           );
     },
+    // The drafts of the start are those of the first read, which comes after the first groups.
+    DraftsRead: ($, { drafts }) =>
+      $.model.draftsSeen === null ? $.evolve({ draftsSeen: drafts }) : $.model,
     CurrentChanged: ($) => {
       const { held } = $.model;
       const { groups } = AsyncResult.getOrElse($.queries.groups, () => noGroups);

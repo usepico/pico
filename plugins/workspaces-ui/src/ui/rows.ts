@@ -41,6 +41,7 @@ export const TreeMessage = UiSchema.TaggedEnum({
     groups: Order,
     drafts: Schema.Array(Schema.Struct({ session: SessionId, group: Schema.String })),
   },
+  DraftsRead: { drafts: Schema.Array(SessionId) },
   CurrentChanged: {},
   ClickedHeading: { group: Schema.String },
   ClickedMore: { group: Schema.String },

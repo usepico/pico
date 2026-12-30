@@ -50,7 +50,7 @@ export class FoldState extends Context.Service<FoldState, SubscriptionRef.Subscr
 ) {
   static readonly layer = Layer.effect(
     FoldState,
-    SubscriptionRef.make<Folds>({ collapsed: load(), more: [] }),
+    Effect.suspend(() => SubscriptionRef.make<Folds>({ collapsed: load(), more: [] })),
   );
 }
 

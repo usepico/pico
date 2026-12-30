@@ -28,6 +28,9 @@ const packaged = (
   mkdirSync(release, { recursive: true });
   writeFileSync(join(release, "release.json"), `{"version":"${version}","commit":"abc"}\n`);
   for (const marker of markers) writeFileSync(join(release, marker), "");
+  mkdirSync(join(root, "stage", "app"), { recursive: true });
+  writeFileSync(join(root, "stage", "app", "pico.exe"), "");
+  writeFileSync(join(root, "stage", "app", "version"), `${version}\n`);
   const out = join(root, "out");
   const { archive } = packageRelease({
     target: "windows-x64",
@@ -68,10 +71,16 @@ const setup = (linkable = true) => {
   };
 };
 
+// Get-CimInstance is Windows only: the double lists the executable paths that FAKE_PROCESSES holds, one a line, or fails when FAKE_CIM_FAILS is set.
+const processes = `function Get-CimInstance { [CmdletBinding()] param([Parameter(Position = 0)]$ClassName) if ($env:FAKE_CIM_FAILS) { Write-Error 'Access denied' } elseif ($env:FAKE_PROCESSES) { Get-Content -LiteralPath $env:FAKE_PROCESSES | ForEach-Object { [pscustomobject]@{ ExecutablePath = $_ } } } };`;
+
 const powershell = (script: string, env: Record<string, string>) => {
-  const run = Bun.spawnSync(["pwsh", "-NoProfile", "-NonInteractive", "-Command", script], {
-    env,
-  });
+  const run = Bun.spawnSync(
+    ["pwsh", "-NoProfile", "-NonInteractive", "-Command", `${processes} ${script}`],
+    {
+      env,
+    },
+  );
   return { code: run.exitCode, stdout: run.stdout.toString(), stderr: run.stderr.toString() };
 };
 
@@ -85,6 +94,17 @@ const state = (home: string, name: string) =>
   existsSync(join(home, "state", name))
     ? readFileSync(join(home, "state", name), "utf8").trim()
     : "";
+
+const appVersion = (home: string) => {
+  const file = join(home, "app", "version");
+  return existsSync(file) ? readFileSync(file, "utf8").trim() : "";
+};
+
+const openApps = (root: string, ...paths: ReadonlyArray<string>) => {
+  const file = join(root, "processes.txt");
+  writeFileSync(file, paths.join("\n"));
+  return { FAKE_PROCESSES: file };
+};
 
 const leftovers = (home: string) =>
   readdirSync(home).filter((name) => name.startsWith(".install-"));
@@ -173,6 +193,127 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     expect(leftovers(home)).toEqual([]);
   });
 
+  it("installs the app into the home and prints the command that opens it for that home", () => {
+    const { home, env } = setup();
+    const run = install(packaged("2026.1229.0"), env);
+    expect(run.code).toBe(0);
+    expect(appVersion(home)).toBe("2026.1229.0");
+    expect(run.stdout).toContain(
+      `Open pico's window:\n  & '${home}/app/pico.exe' --home '${home}'\n`,
+    );
+    const odd = `${home} it's`;
+    const second = install(packaged("2026.1229.0"), { ...env, PICO_HOME: odd });
+    expect(second.stdout).toContain(
+      `  & '${odd.replaceAll("'", "''")}/app/pico.exe' --home '${odd.replaceAll("'", "''")}'\n`,
+    );
+  });
+
+  it("replaces the app together with the daemon on an upgrade", () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    expect(install(packaged("2026.1229.1"), env).code).toBe(0);
+    expect(appVersion(home)).toBe("2026.1229.1");
+    expect(state(home, "running")).toBe("2026.1229.1");
+    expect(leftovers(home)).toEqual([]);
+  });
+
+  it("refuses while a process runs from the app of that home, before it stops pico or changes a file, and ignores processes of other apps", () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const second = packaged("2026.1229.1");
+    const other = openApps(
+      join(home, ".."),
+      join(home, "bin", "pico.exe"),
+      `${home}-app/app/pico.exe`,
+      `${home}/application/pico.exe`,
+    );
+    const quiet = install(second, { ...env, ...other });
+    expect(quiet.code).toBe(0);
+    expect(appVersion(home)).toBe("2026.1229.1");
+    const third = packaged("2026.1229.2");
+    const open = openApps(join(home, ".."), join(home, "app", "pico.exe"));
+    const stops = state(home, "stops");
+    const run = install(third, { ...env, ...open });
+    expect(run.code).not.toBe(0);
+    expect(run.stderr).toContain("pico's window is open. Close it, then run this command again");
+    expect(state(home, "running")).toBe("2026.1229.1");
+    expect(state(home, "stops")).toBe(stops);
+    expect(appVersion(home)).toBe("2026.1229.1");
+    expect(readFileSync(join(home, "bin", "pico.exe"), "utf8")).toContain("# 2026.1229.1");
+    expect(leftovers(home)).toEqual([]);
+  });
+
+  it("finds the open app of a home whose path has spaces and characters a pattern would read", () => {
+    const { home, env } = setup();
+    const odd = `${home}/a b[1].*(x)`;
+    expect(install(packaged("2026.1229.0"), { ...env, PICO_HOME: odd }).code).toBe(0);
+    const run = install(packaged("2026.1229.1"), {
+      ...env,
+      PICO_HOME: odd,
+      ...openApps(join(home, ".."), join(odd, "app", "pico.exe")),
+    });
+    expect(run.code).not.toBe(0);
+    expect(run.stderr).toContain("window is open");
+    expect(appVersion(odd)).toBe("2026.1229.0");
+  });
+
+  it("puts the old app back with the old binaries when the new pico fails after the app was replaced, and removes the new app when there was none", () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0", ["refuse-stage"]), env).code).not.toBe(0);
+    expect(existsSync(join(home, "app"))).toBe(false);
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const run = install(packaged("2026.1229.1", ["refuse-stage"]), env);
+    expect(run.code).not.toBe(0);
+    expect(run.stderr).toContain("could not stage 2026.1229.1");
+    expect(appVersion(home)).toBe("2026.1229.0");
+    expect(state(home, "running")).toBe("2026.1229.0");
+    expect(leftovers(home)).toEqual([]);
+  });
+
+  it("keeps the old app and the old binaries when the app cannot be moved aside because a window opened after the check", () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    // A directory that a program holds open cannot be renamed on Windows; here one that is not writable cannot.
+    chmodSync(join(home, "app"), 0o555);
+    const run = install(packaged("2026.1229.1"), env);
+    chmodSync(join(home, "app"), 0o755);
+    expect(run.code).not.toBe(0);
+    expect(run.stderr).toContain("could not move");
+    expect(appVersion(home)).toBe("2026.1229.0");
+    expect(state(home, "running")).toBe("2026.1229.0");
+    expect(readFileSync(join(home, "bin", "pico.exe"), "utf8")).toContain("# 2026.1229.0");
+    expect(leftovers(home)).toEqual([]);
+  });
+
+  it("keeps the new app when pico was not running and the new pico fails after staging, and starts nothing", () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    Bun.spawnSync([join(home, "bin", "pico.exe"), "--home", home, "stop"]);
+    expect(state(home, "running")).toBe("");
+    const run = install(packaged("2026.1229.1", [], "#!/bin/sh\nexit 1\n"), env);
+    expect(run.code).not.toBe(0);
+    expect(run.stderr).toContain("pico did not start");
+    expect(run.stdout).toContain(
+      "pico runs 2026.1229.1, or starts it next, so its app stays. Run this command again",
+    );
+    expect(state(home, "running")).toBe("");
+    expect(state(home, "staged")).toBe("2026.1229.1");
+    expect(appVersion(home)).toBe("2026.1229.1");
+    expect(existsSync(join(home, "app", "app"))).toBe(false);
+  });
+
+  it("refuses before it changes anything when it cannot tell whether the window is open", () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const run = install(packaged("2026.1229.1"), { ...env, FAKE_CIM_FAILS: "1" });
+    expect(run.code).not.toBe(0);
+    expect(run.stderr).toContain("could not check whether pico's window is open");
+    expect(state(home, "running")).toBe("2026.1229.0");
+    expect(state(home, "stops")).toBe("");
+    expect(appVersion(home)).toBe("2026.1229.0");
+    expect(leftovers(home)).toEqual([]);
+  });
+
   it("puts the old binaries back and starts the previous version again when it fails to stage after stopping pico", () => {
     const { home, env } = setup();
     expect(install(packaged("2026.1229.0"), env).code).toBe(0);
@@ -181,6 +322,7 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     expect(staged.stderr).toContain("could not stage 2026.1229.1");
     expect(staged.stdout).toContain("starting pico again");
     expect(state(home, "running")).toBe("2026.1229.0");
+    expect(appVersion(home)).toBe(state(home, "running"));
     expect(readFileSync(join(home, "bin", "pico.exe"), "utf8")).toContain("# 2026.1229.0");
     expect(readFileSync(join(home, "bin", "pico-launcher.exe"), "utf8")).toContain("# 2026.1229.0");
     expect(leftovers(home)).toEqual([]);
@@ -193,6 +335,7 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     expect(broken.code).not.toBe(0);
     expect(broken.stderr).toContain("pico did not start");
     expect(state(home, "running")).not.toBe("");
+    expect(appVersion(home)).toBe(state(home, "running"));
     expect(readFileSync(join(home, "bin", "pico.exe"), "utf8")).toContain("# 2026.1229.0");
     expect(leftovers(home)).toEqual([]);
   });
@@ -257,6 +400,7 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     expect(readFileSync(join(home, "bin", "pico.exe"), "utf8")).toContain("# 2026.1229.0");
     expect(readFileSync(join(home, "bin", "pico-launcher.exe"), "utf8")).toContain("# 2026.1229.0");
     expect(state(home, "running")).not.toBe("");
+    expect(appVersion(home)).toBe(state(home, "running"));
     expect(leftovers(home)).toEqual([]);
   });
 
@@ -382,6 +526,7 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     expect(run.code).not.toBe(0);
     expect(run.stderr).toContain("pico runs 2026.1229.0, not 2026.1229.1");
     expect(state(home, "running")).toBe("2026.1229.0");
+    expect(appVersion(home)).toBe(state(home, "running"));
   });
 
   it("stops before it changes anything, and names Developer Mode, when it cannot create a symbolic link", () => {

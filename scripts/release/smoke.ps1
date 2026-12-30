@@ -1,4 +1,4 @@
-# usage: smoke.ps1 -Stage <dir with release/> -Binaries <dir> -Dist <dir> -Version <version> -Repo <owner/name>
+# usage: smoke.ps1 -Stage <dir with release/ and app/> -Binaries <dir> -Dist <dir> -Version <version> -Repo <owner/name>
 param(
   [Parameter(Mandatory)][string]$Stage,
   [Parameter(Mandatory)][string]$Binaries,
@@ -27,7 +27,9 @@ $Stage = (Resolve-Path -LiteralPath $Stage).Path
 $Binaries = (Resolve-Path -LiteralPath $Binaries).Path
 $Dist = (Resolve-Path -LiteralPath $Dist).Path
 $result = Join-Path $work 'result.txt'
+$installed = Join-Path $work 'install.txt'
 $homes = @()
+$desktop = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\plugins\ui\desktop\scripts')).Path
 
 function Fail($message) { throw "smoke: $message" }
 
@@ -76,6 +78,65 @@ function Expect-Stopped($home_) {
   if ($clock.Elapsed.TotalSeconds -gt 0.5) { Write-Host "processes of the home took $([int]$clock.Elapsed.TotalMilliseconds) ms to exit after stop" }
 }
 
+function Open-App($home_, $version, [string[]]$extra = @()) {
+  $code = Spawn $bun (@((Join-Path $desktop 'smoke-app.ts'), '--exe', (Join-Path $home_ 'app\pico.exe'), '--home', $home_, '--version', $version, '--path', $env:Path) + $extra)
+  if ($code -ne 0) { Fail "the app of $home_ did not open as $version" }
+}
+
+function App-Processes($home_) {
+  $prefix = (Join-Path $home_ 'app') + '\'
+  @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) })
+}
+
+function Close-Window($home_) {
+  foreach ($each in @(App-Processes $home_ | Where-Object { $_.CommandLine -notmatch '--type=' })) {
+    Stop-Process -Id $each.ProcessId -Force -ErrorAction SilentlyContinue
+  }
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  while ((App-Processes $home_).Count -gt 0 -and $clock.Elapsed.TotalSeconds -lt 30) { Start-Sleep -Milliseconds 250 }
+  if ((App-Processes $home_).Count -gt 0) { Fail "the app of $home_ is still running 30 s after it was closed" }
+}
+
+# Runs the command that install.ps1 printed, with --background and --user-data-dir added, in a new shell, and waits for the app of the home.
+function Open-Printed($shellExe, $home_, $printed, $userData) {
+  $code = Spawn $shellExe @('-NoProfile', '-Command', "$printed --background --user-data-dir=$userData")
+  if ($code -ne 0) { Fail "the printed command failed: $printed" }
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  do {
+    $main = @(App-Processes $home_ | Where-Object { $_.CommandLine -notmatch '--type=' -and $_.CommandLine.Contains("--user-data-dir=$userData") })
+    if ($main.Count -gt 0) { break }
+    Start-Sleep -Milliseconds 250
+  } while ($clock.Elapsed.TotalSeconds -lt 60)
+  if ($main.Count -eq 0) { Fail "the printed command did not open the app: $printed" }
+  if (-not $main[0].CommandLine.Contains($home_)) { Fail "the app was not opened for $home_`: $($main[0].CommandLine)" }
+  # The window is connected when a process of the app holds an established connection to the port in the home's server.json.
+  $port = $null
+  $connected = @()
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  do {
+    if (-not $port) {
+      $serverFile = Join-Path $home_ 'data\@usepico\server\server.json'
+      if (Test-Path -LiteralPath $serverFile) { $port = (Get-Content -Raw -LiteralPath $serverFile | ConvertFrom-Json).port }
+    }
+    if ($port) {
+      $ids = @(App-Processes $home_ | ForEach-Object ProcessId)
+      $connected = @(Get-NetTCPConnection -State Established -RemotePort $port -ErrorAction SilentlyContinue | Where-Object { $ids -contains $_.OwningProcess })
+    }
+    if ($connected.Count -gt 0) { break }
+    Start-Sleep -Milliseconds 250
+  } while ($clock.Elapsed.TotalSeconds -lt 60)
+  if ($connected.Count -eq 0) { Fail "the window opened by the printed command holds no connection to the daemon of $home_ on port $port" }
+  Write-Host "the window opened by the printed command is connected to the daemon of $home_ on port $port"
+  # A directory that a running program has files open in cannot be renamed on Windows, which is what keeps an upgrade from replacing the app under the window.
+  $app = Join-Path $home_ 'app'
+  $renamed = Join-Path $home_ 'app-renamed'
+  $moved = $true
+  try { [IO.Directory]::Move($app, $renamed) } catch { $moved = $false }
+  if ($moved) { Fail "the app of $home_ was renamed while its window was open" }
+  if (-not (Test-Path -LiteralPath (Join-Path $app 'pico.exe')) -or (Test-Path -LiteralPath $renamed)) { Fail "the failed rename left $app in pieces" }
+  Write-Host "renaming $app failed while its window was open, and left it whole"
+}
+
 function FileHashes($dir) {
   (Get-FileHash -Algorithm SHA256 (Join-Path $dir 'pico.exe'), (Join-Path $dir 'pico-launcher.exe') | ForEach-Object Hash) -join ','
 }
@@ -91,6 +152,8 @@ function Package($version, $out) {
     try { $bytes = [Text.Encoding]::ASCII.GetBytes("`n# $version"); $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
   }
   Set-Content -LiteralPath (Join-Path $Stage 'release\release.json') -Value ('{"version":"' + $version + '"}') -Encoding ascii
+  & $bun (Join-Path $desktop 'package-app.ts') --platform win32 --version $version --out (Join-Path $Stage 'app') | Out-Host
+  if ($LASTEXITCODE -ne 0) { Fail "could not package the app of $version" }
   & $bun (Join-Path $PSScriptRoot '..\release-package.ts') --target windows-x64 --stage $Stage --binaries $bin --version $version --repo $Repo --out $out | Out-Host
   if ($LASTEXITCODE -ne 0) { Fail "could not package $version" }
   FileHashes $bin
@@ -111,6 +174,8 @@ await Bun.write(portFile, String(server.port))
 # command the user runs.
 $child = @'
 Set-StrictMode -Version Latest
+# What the installer writes with Write-Host is kept in a file as well. A pipeline that reads the installer's output would never see the end of it while pico's daemon runs (#508).
+function Write-Host { Add-Content -LiteralPath $env:SMOKE_SAID -Value ($args -join ' ') -Encoding ascii; Microsoft.PowerShell.Utility\Write-Host @args }
 $had = [bool](Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue)
 try {
   if ($env:SMOKE_HTTP) { $url = $env:SMOKE_HTTP; irm "$url/install.ps1" | iex } else { Get-Content -Raw -LiteralPath $env:SMOKE_INSTALL | iex }
@@ -122,7 +187,7 @@ Set-Content -LiteralPath $env:SMOKE_RESULT -Value ($r, 'session open', "lastexit
 $encodedChild = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($child))
 
 function Install($shellExe, $home_, $package, [switch]$Http) {
-  Remove-Item -LiteralPath $result -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $result, $installed -ErrorAction SilentlyContinue
   $env:PICO_HOME = $home_
   $env:PICO_RELEASE_URL = ([Uri]$package).AbsoluteUri.TrimEnd('/')
   if ($Http) {
@@ -131,11 +196,12 @@ function Install($shellExe, $home_, $package, [switch]$Http) {
   }
   $env:SMOKE_INSTALL = Join-Path $package 'install.ps1'
   $env:SMOKE_RESULT = $result
+  $env:SMOKE_SAID = $installed
   $modulePath = $env:PSModulePath
   if ($shellExe -eq $powershellExe) { Remove-Item Env:PSModulePath }
   $null = Spawn $shellExe @('-NoProfile', '-OutputFormat', 'Text', '-EncodedCommand', $encodedChild)
   $env:PSModulePath = $modulePath
-  Remove-Item Env:PICO_HOME, Env:PICO_RELEASE_URL, Env:SMOKE_INSTALL, Env:SMOKE_RESULT, Env:SMOKE_HTTP -ErrorAction SilentlyContinue
+  Remove-Item Env:PICO_HOME, Env:PICO_RELEASE_URL, Env:SMOKE_INSTALL, Env:SMOKE_RESULT, Env:SMOKE_SAID, Env:SMOKE_HTTP -ErrorAction SilentlyContinue
   if (-not (Test-Path -LiteralPath $result)) { Fail 'the calling session did not stay open' }
   $lines = Get-Content -LiteralPath $result
   if ($lines[1] -ne 'session open') { Fail 'the calling session did not stay open' }
@@ -166,9 +232,11 @@ function Changed-Copy($package, $out) {
   $archive = Get-ChildItem -LiteralPath $out -Filter '*.tar.gz' | Select-Object -First 1
   $stream = [IO.File]::Open($archive.FullName, 'Open', 'ReadWrite')
   try {
-    $stream.Position = 100
+    # The app is at the end of the archive.
+    $at = $stream.Length - 100000
+    $stream.Position = $at
     $byte = $stream.ReadByte()
-    $stream.Position = 100
+    $stream.Position = $at
     $stream.WriteByte(($byte + 1) % 256)
   } finally { $stream.Dispose() }
 }
@@ -189,7 +257,18 @@ function Expect-Page($home_) {
 
 $packages = Join-Path $work 'packages'
 $server = $null
+$model = $null
 try {
+  $modelUrlFile = Join-Path $work 'model-url'
+  $info = New-Object Diagnostics.ProcessStartInfo
+  $info.FileName = $bun
+  $info.Arguments = '"' + (Join-Path $desktop '..\test\smoke-model.ts') + '" serve "' + $modelUrlFile + '"'
+  $info.UseShellExecute = $false
+  $model = [Diagnostics.Process]::Start($info)
+  for ($try = 0; -not (Test-Path -LiteralPath $modelUrlFile) -and $try -lt 100; $try++) { Start-Sleep -Milliseconds 100 }
+  if (-not (Test-Path -LiteralPath $modelUrlFile)) { Fail 'the fake model did not start' }
+  $env:ANTHROPIC_BASE_URL = (Get-Content -Raw -LiteralPath $modelUrlFile).Trim()
+
   Write-Host "== package $next, $hung and $broken, which are only built here and never published"
   $hashesNext = Package $next (Join-Path $packages 'next')
   # $hung answers the version check and hangs on every other command, `pico stop` included, as a release can.
@@ -225,12 +304,24 @@ try {
     Expect-Installed $shellExe $home_ $first $Version -Http
     Expect-Hashes $home_ $hashesFirst "installing $Version"
     Expect-Page $home_
+    $printed = @(Get-Content -LiteralPath $installed | Where-Object { $_ -like '  & *' })
+    if ($printed.Count -ne 1 -or -not $printed[0].Contains("& '" + (Join-Path $home_ 'app\pico.exe').Replace("'", "''") + "' --home '" + $home_.Replace("'", "''") + "'")) { Fail "install.ps1 did not print the open command: $printed" }
+    $printed = $printed[0].Trim()
+
+    Write-Host "== $($case.name): pico calls the fake model, and the window shows its reply"
+    Pico-Ok $home_ 'stop'
+    Expect-Stopped $home_
+    if ((Spawn $bun @((Join-Path $desktop '..\test\smoke-model.ts'), 'seed', $home_, (Join-Path $work 'agent.db'))) -ne 0) { Fail 'could not seed the fake model' }
+    Pico-Ok $home_ 'start'
+    Expect-Running $home_ $Version
+    Open-App $home_ $Version @('--message', "hello from $Version")
 
     Write-Host "== $($case.name): stop, then start again"
     Pico-Ok $home_ 'stop'
     Expect-Stopped $home_
     Pico-Ok $home_ 'start'
     Expect-Running $home_ $Version
+    Open-App $home_ $Version
 
     Write-Host "== $($case.name): install $Version again over the running $Version"
     Expect-Installed $shellExe $home_ $first $Version
@@ -240,15 +331,37 @@ try {
     Expect-Refused $shellExe $home_ (Join-Path $packages 'changed') 'has sha256'
     Expect-Running $home_ $Version
     if ((Hashes $home_) -ne $before) { Fail 'the refused package changed the binaries' }
+    Open-App $home_ $Version
 
     Write-Host "== $($case.name): upgrade to $next over the running $Version"
     Expect-Installed $shellExe $home_ (Join-Path $packages 'next') $next
     Expect-Hashes $home_ $hashesNext "upgrading to $next"
+    Open-App $home_ $next
+
+    Write-Host "== $($case.name): the printed command opens the app for the home, and an upgrade refuses while that window is open"
+    Open-Printed $shellExe $home_ $printed (Join-Path $work "open-data-$($case.name.Replace(' ', '-'))")
+    Expect-Refused $shellExe $home_ (Join-Path $packages 'broken') 'window is open'
+    Expect-Running $home_ $next
+    Expect-Hashes $home_ $hashesNext "the upgrade refused for the open window"
+    Close-Window $home_
+
+    Write-Host "== $($case.name): a window that opens after the check keeps the app from being replaced, and $next keeps running with its app"
+    $lock = [IO.File]::Open((Join-Path $home_ 'app\LICENSE'), 'Open', 'Read', 'None')
+    try { Expect-Refused $shellExe $home_ (Join-Path $packages 'broken') 'could not move' } finally { $lock.Dispose() }
+    Expect-Running $home_ $next
+    Expect-Hashes $home_ $hashesNext "the upgrade whose app could not be replaced"
+    Open-App $home_ $next
+
+    Write-Host "== $($case.name): install $next again into a home that has pico but no app, as 2026.1230.0 left it"
+    Remove-Item -LiteralPath (Join-Path $home_ 'app') -Recurse -Force
+    Expect-Installed $shellExe $home_ (Join-Path $packages 'next') $next
+    Open-App $home_ $next
 
     Write-Host "== $($case.name): $broken fails after pico was stopped, and $next keeps running with its binaries"
     Expect-Refused $shellExe $home_ (Join-Path $packages 'broken') 'could not stage'
     Expect-Running $home_ $next
     Expect-Hashes $home_ $hashesNext "the failed upgrade to $broken"
+    Open-App $home_ $next
     if (Get-ChildItem -LiteralPath $home_ -Force -Filter '.install-*') { Fail 'an installer left its temporary directory in the home' }
 
     # The wait for the daemon that never answers is two minutes, so only one shell runs it.
@@ -258,6 +371,8 @@ try {
       Expect-Hashes $home_ $hashesNext "the upgrade to $hung that hangs"
       $after = Running $home_
       if (-not $after -or $after -eq $hung) { Fail "pico runs $after after the recovery, not the version it had" }
+      # The launcher may roll a version that hung back to the one before $next; the app is the one of $next, which this installer put back.
+      Open-App $home_ $next
       if (Get-ChildItem -LiteralPath $home_ -Force -Filter '.install-*') { Fail 'an installer left its temporary directory in the home' }
     }
 
@@ -267,6 +382,8 @@ try {
   }
 } finally {
   if ($server -and -not $server.HasExited) { $server.Kill() }
+  if ($model -and -not $model.HasExited) { $model.Kill() }
+  foreach ($home_ in $homes) { if (Test-Path -LiteralPath (Join-Path $home_ 'app')) { Close-Window $home_ } }
   foreach ($home_ in $homes) {
     if (Test-Path -LiteralPath (Join-Path $home_ 'bin\pico.exe')) { $null = Pico $home_ 'stop' }
   }

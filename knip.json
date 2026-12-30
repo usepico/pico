@@ -27,7 +27,9 @@
         "src/page/page.ts",
         "test/blank-page.ts",
         "test/electron-main.ts",
-        "test/leak-owner.ts"
+        "test/leak-owner.ts",
+        "scripts/smoke-app.ts",
+        "test/smoke-model.ts"
       ]
     },
     "plugins/ui/page": { "entry": ["src/worker.ts"] }

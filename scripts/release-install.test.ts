@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { packageRelease } from "./release-package.ts";
-import { launcherStub, picoStub, tempDir, written } from "./test/release-stubs.ts";
+import { packaged, repo } from "./test/release-mac-package.ts";
+import { tempDir, written } from "./test/release-stubs.ts";
 
 const unameStub = `#!/bin/sh
 case $1 in
@@ -17,39 +17,12 @@ sleep 1
 exit 1
 `;
 
-const repo = "example/pico";
-
 const stubsIn = (dir: string) => {
   mkdirSync(join(dir, "curl-bin"));
   written(join(dir, "curl-bin", "curl"), curlStub);
   mkdirSync(join(dir, "uname-bin"));
   written(join(dir, "uname-bin", "uname"), unameStub);
   return { uname: join(dir, "uname-bin"), curl: join(dir, "curl-bin") };
-};
-
-const packaged = (
-  version: string,
-  markers: ReadonlyArray<string> = [],
-  pico = `${picoStub}# ${version}\n`,
-) => {
-  const root = tempDir();
-  mkdirSync(join(root, "binaries"));
-  written(join(root, "binaries", "pico"), pico);
-  written(join(root, "binaries", "pico-launcher"), `${launcherStub}# ${version}\n`);
-  const release = join(root, "stage", "release");
-  mkdirSync(release, { recursive: true });
-  writeFileSync(join(release, "release.json"), `{"version":"${version}","commit":"abc"}\n`);
-  for (const marker of markers) writeFileSync(join(release, marker), "");
-  const out = join(root, "out");
-  const { archive } = packageRelease({
-    target: "darwin-arm64",
-    stage: join(root, "stage"),
-    binaries: join(root, "binaries"),
-    version,
-    repo,
-    out,
-  });
-  return { out, archive, version };
 };
 
 interface Setup {
@@ -90,10 +63,29 @@ const state = (home: string, name: string) =>
     ? readFileSync(join(home, "state", name), "utf8").trim()
     : "";
 
+const appVersion = (home: string) => {
+  const file = join(home, "app", "pico.app", "Contents", "version");
+  return existsSync(file) ? readFileSync(file, "utf8").trim() : "";
+};
+
+// The app's executable of a home, open as a window is: it runs until the test kills it.
+const openApp = (home: string) => {
+  const executable = join(home, "app", "pico.app", "Contents", "MacOS", "pico");
+  // A sleep that ps lists under the app's path, as it lists Electron.
+  const window = Bun.spawn(["sleep", "300"], {
+    argv0: executable,
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+  const listed = Bun.spawnSync(["ps", "-A", "-o", "command="]).stdout.toString();
+  expect(listed).toContain(`${executable} 300`);
+  return window;
+};
+
 const leftovers = (home: string) =>
   readdirSync(home).filter((name) => name.startsWith(".install-"));
 
-describe("install.sh", () => {
+describe("install.sh", { timeout: 60_000 }, () => {
   it("installs into an empty home, starts that version, and prints how to put pico on PATH for the home it used", () => {
     const first = packaged("2026.1229.0");
     const { home, env } = setup();
@@ -178,6 +170,7 @@ describe("install.sh", () => {
     expect(run.code).not.toBe(0);
     expect(run.stderr).toContain("error: pico runs 2026.1229.0, not 2026.1229.1");
     expect(state(home, "running")).toBe("2026.1229.0");
+    expect(appVersion(home)).toBe(state(home, "running"));
     expect(leftovers(home)).toEqual([]);
   });
 
@@ -189,6 +182,7 @@ describe("install.sh", () => {
     expect(run.stderr).toContain("error: could not stage 2026.1229.1");
     expect(run.stderr).toContain("starting pico again");
     expect(state(home, "running")).toBe("2026.1229.0");
+    expect(appVersion(home)).toBe(state(home, "running"));
     expect(leftovers(home)).toEqual([]);
   });
 
@@ -200,6 +194,7 @@ describe("install.sh", () => {
     expect(run.stderr).toContain("error: pico did not start");
     expect(state(home, "running")).not.toBe("");
     expect(readFileSync(join(home, "bin", "pico"), "utf8")).toContain("# 2026.1229.0");
+    expect(appVersion(home)).toBe(state(home, "running"));
     expect(leftovers(home)).toEqual([]);
   });
 
@@ -239,6 +234,7 @@ describe("install.sh", () => {
     expect(await new Response(child.stderr).text()).toContain("starting pico again");
     expect(state(home, "running")).toBe("2026.1229.0");
     expect(readFileSync(join(home, "bin", "pico"), "utf8")).toContain("# 2026.1229.0");
+    expect(appVersion(home)).toBe(state(home, "running"));
     expect(leftovers(home)).toEqual([]);
   });
 
@@ -258,6 +254,8 @@ describe("install.sh", () => {
     expect(await child.exited).toBe(143);
     expect(readFileSync(join(home, "bin", "pico"), "utf8")).toContain("# 2026.1229.0");
     expect(state(home, "running")).toBe("2026.1229.1");
+    expect(appVersion(home)).toBe("2026.1229.1");
+    expect(existsSync(join(home, "app", "app"))).toBe(false);
     const stops = state(home, "stops");
     const run = install(second, env);
     expect(run.code).toBe(0);
@@ -265,6 +263,7 @@ describe("install.sh", () => {
     expect(readFileSync(join(home, "bin", "pico-launcher"), "utf8")).toContain("# 2026.1229.1");
     expect(state(home, "running")).toBe("2026.1229.1");
     expect(state(home, "stops")).toBe(stops);
+    expect(appVersion(home)).toBe(state(home, "running"));
     expect(leftovers(home)).toEqual([]);
   });
 
@@ -289,6 +288,289 @@ describe("install.sh", () => {
     expect(run.code).toBe(0);
     expect(existsSync(join(home, "state", "starting"))).toBe(false);
     expect(state(home, "stops")).toBe("");
+  });
+
+  it("installs the app into the home and prints the command that opens it for that home", () => {
+    const { home, env } = setup();
+    const run = install(packaged("2026.1229.0"), env);
+    expect(run.code).toBe(0);
+    expect(appVersion(home)).toBe("2026.1229.0");
+    expect(run.stdout).toContain(
+      `Open pico's window:\n  open '${home}/app/pico.app' --args --home '${home}'\n`,
+    );
+    const odd = `${home} it's`;
+    const second = install(packaged("2026.1229.0"), { ...env, PICO_HOME: odd });
+    expect(second.stdout).toContain(
+      `  open '${odd.replaceAll("'", "'\\''")}/app/pico.app' --args --home '${odd.replaceAll("'", "'\\''")}'\n`,
+    );
+  });
+
+  it("replaces the app together with the daemon on an upgrade", () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    expect(install(packaged("2026.1229.1"), env).code).toBe(0);
+    expect(appVersion(home)).toBe("2026.1229.1");
+    expect(state(home, "running")).toBe("2026.1229.1");
+    expect(leftovers(home)).toEqual([]);
+  });
+
+  it("installs the app into a home that has pico but no app", () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    Bun.spawnSync(["rm", "-rf", join(home, "app")]);
+    expect(install(packaged("2026.1229.1"), env).code).toBe(0);
+    expect(appVersion(home)).toBe("2026.1229.1");
+  });
+
+  it("refuses while the app of that home is open, before it stops pico or changes a file, and installs once the app is closed", async () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const window = openApp(home);
+    try {
+      const second = packaged("2026.1229.1");
+      const run = install(second, env);
+      expect(run.code).not.toBe(0);
+      expect(run.stderr).toContain(
+        "error: pico's window is open. Close it, then run this command again",
+      );
+      expect(state(home, "running")).toBe("2026.1229.0");
+      expect(state(home, "stops")).toBe("");
+      expect(appVersion(home)).toBe("2026.1229.0");
+      expect(readFileSync(join(home, "bin", "pico"), "utf8")).toContain("# 2026.1229.0");
+      expect(leftovers(home)).toEqual([]);
+      window.kill();
+      await window.exited;
+      expect(install(second, env).code).toBe(0);
+      expect(appVersion(home)).toBe("2026.1229.1");
+    } finally {
+      window.kill();
+    }
+  });
+
+  it("does not count the open app of another home, nor one whose path only looks like this home's, as this home's window", async () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const other = setup();
+    const nested = `${home}.app-of-another/x`;
+    const decoy = `${other.home}`;
+    expect(install(packaged("2026.1229.0"), { ...other.env, PICO_HOME: decoy }).code).toBe(0);
+    expect(install(packaged("2026.1229.0"), { ...env, PICO_HOME: nested }).code).toBe(0);
+    const windows = [openApp(decoy), openApp(nested)];
+    try {
+      expect(install(packaged("2026.1229.1"), env).code).toBe(0);
+      expect(appVersion(home)).toBe("2026.1229.1");
+    } finally {
+      for (const window of windows) window.kill();
+    }
+  });
+
+  it("finds the open app of a home whose path has spaces and characters a pattern would read", () => {
+    const { home, env } = setup();
+    const odd = `${home}/a b[1].*(x)`;
+    const mine = { ...env, PICO_HOME: odd };
+    expect(install(packaged("2026.1229.0"), mine).code).toBe(0);
+    const window = openApp(odd);
+    try {
+      const run = install(packaged("2026.1229.1"), mine);
+      expect(run.code).not.toBe(0);
+      expect(run.stderr).toContain("window is open");
+      expect(appVersion(odd)).toBe("2026.1229.0");
+    } finally {
+      window.kill();
+    }
+  });
+
+  it("puts the old app back with the old binaries when the new pico fails after the app was replaced, and removes the new app when there was none", () => {
+    const { home, env } = setup();
+    const refused = install(packaged("2026.1229.0", ["refuse-stage"]), env);
+    expect(refused.code).not.toBe(0);
+    expect(existsSync(join(home, "app"))).toBe(false);
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const run = install(packaged("2026.1229.1", ["refuse-stage"]), env);
+    expect(run.code).not.toBe(0);
+    expect(run.stderr).toContain("error: could not stage 2026.1229.1");
+    expect(appVersion(home)).toBe("2026.1229.0");
+    expect(state(home, "running")).toBe("2026.1229.0");
+    expect(leftovers(home)).toEqual([]);
+  });
+
+  // A mv that does the move and then runs `after`, as a signal or a window arriving right after that line.
+  const wrappedMv = (user: string, when: string, after: string) => {
+    const bin = join(user, "mv-bin");
+    mkdirSync(bin);
+    written(
+      join(bin, "mv"),
+      `#!/bin/sh\n/bin/mv "$@" || exit $?\ncase "$*" in\n  ${when}) ${after} ;;\nesac\n`,
+    );
+    return bin;
+  };
+
+  it("puts the old app and daemon back when it is terminated right after the new app was moved in", () => {
+    const { home, env, user } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const mv = wrappedMv(user, "*/.install-*/app?*/app", 'kill -TERM "$PPID"; sleep 1');
+    const run = install(packaged("2026.1229.1"), { ...env, PATH: `${mv}:${env.PATH}` });
+    expect(run.code).toBe(143);
+    expect(state(home, "running")).toBe("2026.1229.0");
+    expect(appVersion(home)).toBe("2026.1229.0");
+    expect(existsSync(join(home, "app", "app"))).toBe(false);
+    expect(readFileSync(join(home, "bin", "pico"), "utf8")).toContain("# 2026.1229.0");
+    expect(leftovers(home)).toEqual([]);
+  });
+
+  it("puts the old app back when it is terminated right after the old app was moved aside", () => {
+    const { home, env, user } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const mv = wrappedMv(user, "*/app?*/old/app", 'kill -TERM "$PPID"; sleep 1');
+    const run = install(packaged("2026.1229.1"), { ...env, PATH: `${mv}:${env.PATH}` });
+    expect(run.code).toBe(143);
+    expect(state(home, "running")).toBe("2026.1229.0");
+    expect(appVersion(home)).toBe("2026.1229.0");
+    expect(existsSync(join(home, "app", "app"))).toBe(false);
+    expect(leftovers(home)).toEqual([]);
+  });
+
+  it("keeps the new app when it is terminated after the new version was staged, and the daemon runs it", async () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const second = packaged("2026.1229.1", ["hang-start"]);
+    const child = Bun.spawn(["/bin/sh"], {
+      stdin: Buffer.from(readFileSync(join(second.out, "install.sh"))),
+      env: { PICO_RELEASE_URL: `file://${second.out}`, ...env },
+      stdout: "ignore",
+      stderr: "pipe",
+    });
+    for (let wait = 0; wait < 1000 && !existsSync(join(home, "hung-start")); wait++)
+      await Bun.sleep(10);
+    child.kill("SIGTERM");
+    expect(await child.exited).toBe(143);
+    expect(state(home, "running")).toBe("2026.1229.1");
+    expect(appVersion(home)).toBe("2026.1229.1");
+    expect(existsSync(join(home, "app", "app"))).toBe(false);
+    expect(await new Response(child.stderr).text()).toContain(
+      "pico runs 2026.1229.1, or starts it next, so its app stays. Run this command again",
+    );
+  });
+
+  it("keeps the new app when it is terminated after staging in a home where pico was not running, and starts nothing", async () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    Bun.spawnSync([join(home, "bin", "pico"), "--home", home, "stop"]);
+    expect(state(home, "running")).toBe("");
+    const second = packaged("2026.1229.1", ["hang-start"]);
+    const child = Bun.spawn(["/bin/sh"], {
+      stdin: Buffer.from(readFileSync(join(second.out, "install.sh"))),
+      env: { PICO_RELEASE_URL: `file://${second.out}`, ...env },
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    for (let wait = 0; wait < 1000 && !existsSync(join(home, "hung-start")); wait++)
+      await Bun.sleep(10);
+    child.kill("SIGTERM");
+    expect(await child.exited).toBe(143);
+    expect(state(home, "running")).toBe("");
+    expect(state(home, "staged")).toBe("2026.1229.1");
+    expect(appVersion(home)).toBe("2026.1229.1");
+    expect(install(second, env).code).toBe(0);
+    expect(state(home, "running")).toBe("2026.1229.1");
+    expect(appVersion(home)).toBe("2026.1229.1");
+  });
+
+  it("puts the old app and daemon back when a window opens after the first check, while the app is moved aside", () => {
+    const { home, env, user } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const executable = join(home, "app", "pico.app", "Contents", "MacOS", "pico");
+    const mv = wrappedMv(
+      user,
+      "*/app?*/old/app",
+      `perl -e 'exec {"/bin/sleep"} $ARGV[0], "300"' "${executable}" >/dev/null 2>&1 </dev/null & echo $! > "${user}/window-pid"`,
+    );
+    try {
+      const run = install(packaged("2026.1229.1"), { ...env, PATH: `${mv}:${env.PATH}` });
+      expect(run.code).not.toBe(0);
+      expect(run.stderr).toContain("window is open");
+      expect(state(home, "running")).toBe("2026.1229.0");
+      expect(appVersion(home)).toBe("2026.1229.0");
+      expect(existsSync(join(home, "app", "app"))).toBe(false);
+      expect(readFileSync(join(home, "bin", "pico"), "utf8")).toContain("# 2026.1229.0");
+      expect(leftovers(home)).toEqual([]);
+    } finally {
+      if (existsSync(join(user, "window-pid")))
+        Bun.spawnSync(["kill", readFileSync(join(user, "window-pid"), "utf8").trim()]);
+    }
+  });
+
+  // A ps that fails from its `from`th call on.
+  const failingPs = (user: string, from: number) => {
+    const bin = join(user, "ps-bin");
+    mkdirSync(bin);
+    written(
+      join(bin, "ps"),
+      `#!/bin/sh\nn=$(cat "${user}/ps-calls" 2>/dev/null || echo 0)\nn=$((n + 1))\necho $n > "${user}/ps-calls"\n[ "$n" -ge ${from} ] && exit 1\nexec /bin/ps "$@"\n`,
+    );
+    return bin;
+  };
+
+  it("refuses before it changes anything when it cannot list the processes", () => {
+    const { home, env, user } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const run = install(packaged("2026.1229.1"), {
+      ...env,
+      PATH: `${failingPs(user, 1)}:${env.PATH}`,
+    });
+    expect(run.code).not.toBe(0);
+    expect(run.stderr).toContain("could not check whether pico's window is open");
+    expect(state(home, "running")).toBe("2026.1229.0");
+    expect(appVersion(home)).toBe("2026.1229.0");
+    expect(readFileSync(join(home, "bin", "pico"), "utf8")).toContain("# 2026.1229.0");
+    expect(leftovers(home)).toEqual([]);
+  });
+
+  it("puts the old app and daemon back when it cannot list the processes after the app was moved aside", () => {
+    const { home, env, user } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const run = install(packaged("2026.1229.1"), {
+      ...env,
+      PATH: `${failingPs(user, 2)}:${env.PATH}`,
+    });
+    expect(run.code).not.toBe(0);
+    expect(run.stderr).toContain("could not check whether pico's window is open");
+    expect(state(home, "running")).toBe("2026.1229.0");
+    expect(appVersion(home)).toBe("2026.1229.0");
+    expect(existsSync(join(home, "app", "app"))).toBe(false);
+    expect(leftovers(home)).toEqual([]);
+  });
+
+  it("keeps the old app and says where it is when it cannot put it back", () => {
+    const { home, env, user } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const bin = join(user, "mv-fail");
+    mkdirSync(bin);
+    written(
+      join(bin, "mv"),
+      `#!/bin/sh\ncase "$*" in\n  */.install-*/old/app?*/app) exit 1 ;;\nesac\nexec /bin/mv "$@"\n`,
+    );
+    const run = install(packaged("2026.1229.1", ["refuse-stage"]), {
+      ...env,
+      PATH: `${bin}:${env.PATH}`,
+    });
+    expect(run.code).not.toBe(0);
+    const kept = leftovers(home);
+    expect(kept).toHaveLength(1);
+    const old = join(home, kept[0] ?? "", "old", "app");
+    expect(run.stderr).toContain(`could not put back the app; the old one is ${old}`);
+    expect(existsSync(join(old, "pico.app"))).toBe(true);
+  });
+
+  it("changes nothing about the app when the download is refused", () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const second = packaged("2026.1229.1");
+    const bytes = readFileSync(second.archive);
+    bytes[bytes.length - 20] = (bytes[bytes.length - 20] ?? 0) ^ 1;
+    writeFileSync(second.archive, bytes);
+    expect(install(second, env).code).not.toBe(0);
+    expect(appVersion(home)).toBe("2026.1229.0");
   });
 
   it("stops without touching the home when this is not macOS on Apple silicon", () => {
@@ -348,56 +630,5 @@ describe("install.sh", () => {
     });
     expect(run.exitCode).not.toBe(0);
     expect(existsSync(home)).toBe(false);
-  });
-});
-
-describe("packageRelease", () => {
-  it("writes the archive with bin/ and release/, its sha256 in shasum's format, and an install.sh that names that version and sha256", () => {
-    const pkg = packaged("2026.1229.0");
-    expect(readdirSync(pkg.out).toSorted()).toEqual([
-      "install.sh",
-      "pico-2026.1229.0-darwin-arm64.tar.gz",
-      "pico-2026.1229.0-darwin-arm64.tar.gz.sha256",
-    ]);
-    const listing = Bun.spawnSync(["tar", "-tzf", pkg.archive]).stdout.toString();
-    expect(
-      listing
-        .split("\n")
-        .filter((path) => /^(\.\/)?(bin|release)\/[^/]+$/u.test(path))
-        .map((path) => path.replace(/^\.\//u, ""))
-        .toSorted(),
-    ).toEqual(["bin/pico", "bin/pico-launcher", "release/release.json"]);
-    const sha = readFileSync(`${pkg.archive}.sha256`, "utf8");
-    const check = Bun.spawnSync(["shasum", "-a", "256", "-c", "-"], {
-      cwd: pkg.out,
-      stdin: Buffer.from(sha),
-    });
-    expect(check.exitCode).toBe(0);
-    const script = readFileSync(join(pkg.out, "install.sh"), "utf8");
-    expect(script).toContain(
-      `version='2026.1229.0'\nsha256='${sha.split(" ")[0]}'\nrepo='${repo}'\n`,
-    );
-    expect(script.trimEnd().split("\n").at(-1)).toBe("main");
-  });
-
-  it("refuses a release of another version and a name that is no published version", () => {
-    const root = tempDir();
-    mkdirSync(join(root, "binaries"));
-    mkdirSync(join(root, "stage", "release"), { recursive: true });
-    writeFileSync(join(root, "stage", "release", "release.json"), '{"version":"2026.1229.0"}\n');
-    const options = {
-      target: "darwin-arm64" as const,
-      stage: join(root, "stage"),
-      binaries: join(root, "binaries"),
-      repo,
-      out: join(root, "out"),
-    };
-    expect(() => packageRelease({ ...options, version: "2026.1229.1" })).toThrow(
-      "is version 2026.1229.0, not 2026.1229.1",
-    );
-    expect(() => packageRelease({ ...options, version: "f28009b90c7f" })).toThrow(
-      "f28009b90c7f is not a version of the form YYYY.MMDD.N",
-    );
-    expect(existsSync(join(root, "out"))).toBe(false);
   });
 });

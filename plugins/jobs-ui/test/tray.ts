@@ -87,10 +87,37 @@ class FakeResizeObserver {
   }
 }
 
+const sight = { hidden: false };
+
 const fakeResizeObserver = () => {
   (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = FakeResizeObserver;
   FakeResizeObserver.watching.clear();
+  sight.hidden = false;
+  (dom.HTMLElement.prototype as unknown as Record<string, unknown>)["checkVisibility"] = () =>
+    !sight.hidden;
+  Reflect.deleteProperty(dom.document, "visibilityState");
 };
+
+// A tab or Space hides the page, which changes an attribute of an ancestor of the tray, or shows it again.
+export const tabShown = (element: DomElement, shown: boolean) =>
+  Effect.sync(() => {
+    sight.hidden = !shown;
+    element.toggleAttribute("hidden", !shown);
+  });
+
+// Another page covers the page, as on the phone: the page is made inert, which no visibility check reports.
+export const pageCovered = (element: DomElement, covered: boolean) =>
+  Effect.sync(() => element.toggleAttribute("inert", covered));
+
+// The window is hidden, as when it is minimized, or shown again.
+export const windowShown = (shown: boolean) =>
+  Effect.sync(() => {
+    Object.defineProperty(dom.document, "visibilityState", {
+      get: () => (shown ? "visible" : "hidden"),
+      configurable: true,
+    });
+    dom.document.dispatchEvent(new dom.Event("visibilitychange"));
+  });
 
 // Tells every tray in the window that it is this wide.
 export const widthOf = (width: number) =>

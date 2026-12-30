@@ -13,12 +13,11 @@ import * as UiSchema from "effect/ui/UiSchema";
 import type * as View from "effect/ui/View";
 import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
-import { Daemon } from "@usepico/ui/client";
+import { Daemon, WatchShown } from "@usepico/ui/client";
 import { FilesUiApi } from "./actions.ts";
 import { type Entry, FileViewProps, type Line, Listing } from "./schemas.ts";
 import { basename } from "./ui/names.ts";
 import { Listed, Offline, queries } from "./ui/queries.ts";
-import { WatchShown } from "./ui/shown.ts";
 import { mebibytes } from "./ui/size.ts";
 import styles from "./ui/files.module.css";
 

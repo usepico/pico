@@ -2,17 +2,19 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
+import * as Mount from "effect/ui/Mount";
 import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { JobId, JobsApi } from "@usepico/jobs/api";
 import { ShellApi } from "@usepico/shell/api";
 import { SessionId } from "@usepico/transcript/api";
-import { Daemon } from "@usepico/ui/client";
+import { Daemon, WatchShown } from "@usepico/ui/client";
 import styles from "./tray.module.css";
 import { failedLine } from "./words.ts";
 
 const Message = UiSchema.TaggedEnum({
+  Shown: { shown: Schema.Boolean },
   Tailed: { command: Schema.optionalKey(Schema.String), lines: Schema.Array(Schema.String) },
   PressedStop: {},
   Stopped: {},
@@ -20,6 +22,7 @@ const Message = UiSchema.TaggedEnum({
 });
 
 const Model = Schema.Struct({
+  shown: Schema.Boolean,
   command: Schema.NullOr(Schema.String),
   lines: Schema.NullOr(Schema.Array(Schema.String)),
   stopping: Schema.Boolean,
@@ -45,8 +48,9 @@ export const peekOver = (daemon: typeof Daemon.Service) => {
     model: Model,
     message: Message,
   }).make({
-    init: () => ({ command: null, lines: null, stopping: false, problem: null }),
+    init: () => ({ shown: false, command: null, lines: null, stopping: false, problem: null }),
     update: {
+      Shown: ($, { shown }) => $.evolve({ shown: () => shown }),
       Tailed: ($, { command, lines }) =>
         $.evolve({ command: (before) => command ?? before, lines: () => lines }),
       PressedStop: ($) => {
@@ -58,8 +62,8 @@ export const peekOver = (daemon: typeof Daemon.Service) => {
       Stopped: ($) => $.model,
       FailedStop: ($, { message }) => $.evolve({ stopping: () => false, problem: () => message }),
     },
-    subscriptions: ({ props: { job, live } }) => [
-      live
+    subscriptions: ({ props: { job, live }, model: { shown } }) => [
+      live && shown
         ? Subscription.make("tail", [job], () =>
             daemon.subscribe(ShellApi.actions.tail, { job }).pipe(
               Stream.map((item) => Message.Tailed(item)),
@@ -69,31 +73,34 @@ export const peekOver = (daemon: typeof Daemon.Service) => {
         : null,
     ],
     view: (h, { command, lines, stopping, problem }) =>
-      h.div.class(styles.peek).children(
-        command !== null &&
-          h.div
-            .class(styles.command)
-            .attrs({ role: "region", "aria-label": "Command", tabindex: "0" })
-            .children(h.code.children(command)),
-        h.props.live &&
-          h.div
-            .class(styles.tail)
-            .attrs({ role: "group", "aria-label": "Latest output" })
-            .children(
-              lines === null
-                ? h.p.children("Loading…")
-                : lines.length === 0
-                  ? h.p.children("No output yet")
-                  : lines.map((line, at) => h.p.key(`${at}`).children(line === "" ? " " : line)),
-            ),
-        problem !== null && h.p.class(styles.problem).attr("role", "alert").children(problem),
-        h.div.class(styles.actions).children(
-          h.button
-            .class(styles.stop)
-            .attrs({ type: "button", "aria-disabled": stopping ? "true" : undefined })
-            .on("click", Message.PressedStop())
-            .children(stopping ? "Stopping" : "Stop"),
+      h.div
+        .class(styles.peek)
+        .onMount(WatchShown().pipe(Mount.map((shown) => Message.Shown({ shown }))))
+        .children(
+          command !== null &&
+            h.div
+              .class(styles.command)
+              .attrs({ role: "region", "aria-label": "Command", tabindex: "0" })
+              .children(h.code.children(command)),
+          h.props.live &&
+            h.div
+              .class(styles.tail)
+              .attrs({ role: "group", "aria-label": "Latest output" })
+              .children(
+                lines === null
+                  ? h.p.children("Loading…")
+                  : lines.length === 0
+                    ? h.p.children("No output yet")
+                    : lines.map((line, at) => h.p.key(`${at}`).children(line === "" ? " " : line)),
+              ),
+          problem !== null && h.p.class(styles.problem).attr("role", "alert").children(problem),
+          h.div.class(styles.actions).children(
+            h.button
+              .class(styles.stop)
+              .attrs({ type: "button", "aria-disabled": stopping ? "true" : undefined })
+              .on("click", Message.PressedStop())
+              .children(stopping ? "Stopping" : "Stop"),
+          ),
         ),
-      ),
   });
 };

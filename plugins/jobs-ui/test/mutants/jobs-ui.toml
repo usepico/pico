@@ -151,7 +151,7 @@ catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'show 3 rows and 
 id = 'jobs-ui: the tail of an opened row follows when the row is not a shell'
 file = 'plugins/jobs-ui/src/ui/peek.ts'
 find = '''
-      live
+      live && shown
         ? Subscription.make'''
 replace = '''
       true
@@ -294,3 +294,20 @@ find = '''
 replace = '''
   white-space: pre-wrap;'''
 catcher = { test = 'plugins/ui/desktop/src/jobs-ui.large.test.ts', harness = 'vitest-large', title = 'keeps the tray, a long command and long lines within bounds at both widths, and reaches every row by keyboard' }
+
+[[mutant]]
+id = 'jobs-ui: an open row follows the output of a page nobody sees'
+file = 'plugins/jobs-ui/src/ui/peek.ts'
+find = '      live && shown'
+replace = '      live'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = "ends the subscription while a tab or Space hides it, keeps the row open with its lines, and follows again, with the newest lines, when it is shown" }
+
+[[mutant]]
+id = 'jobs-ui: a page that another page covers counts as seen'
+file = 'plugins/ui/src/tabs/shown.ts'
+find = '''
+              element.checkVisibility({ visibilityProperty: true }) &&
+              element.closest("[inert]") === null,'''
+replace = '''
+              element.checkVisibility({ visibilityProperty: true }),'''
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = "ends the subscription while another page covers it, keeps the row open with its lines, and follows again, with the newest lines, when it is shown" }

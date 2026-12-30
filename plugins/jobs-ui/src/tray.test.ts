@@ -12,9 +12,12 @@ import {
   jobId,
   lineButton,
   open,
+  pageCovered,
   rows,
   settled,
   summaryOf,
+  tabShown,
+  windowShown,
   tailText,
   widthOf,
 } from "../test/tray.ts";
@@ -100,6 +103,44 @@ describe("a shell row", () => {
         expect(double.tailsOpened).toStrictEqual([jobId(1)]);
       }).pipe(Effect.scoped),
   );
+
+  for (const [cause, hide, show] of [
+    ["a tab or Space hides it", tabShown, tabShown],
+    [
+      "another page covers it",
+      (element: Parameters<typeof pageCovered>[0], shown: boolean) => pageCovered(element, !shown),
+      (element: Parameters<typeof pageCovered>[0], shown: boolean) => pageCovered(element, !shown),
+    ],
+    [
+      "the window is hidden",
+      (_: unknown, shown: boolean) => windowShown(shown),
+      (_: unknown, shown: boolean) => windowShown(shown),
+    ],
+  ] as const)
+    it.effect(
+      `ends the subscription while ${cause}, keeps the row open with its lines, and follows again, with the newest lines, when it is shown`,
+      () =>
+        Effect.gen(function* () {
+          const double = yield* daemonDouble;
+          const element = yield* open(double);
+          yield* double.show([shell(1, "Run the slow test suite")]);
+          yield* settled(() => rows(element).length === 1);
+          click(lineButton(element, "Run the slow test suite"));
+          yield* settled(() => double.tails().length === 1);
+          yield* double.feed(jobId(1), { command: "bun test", lines: ["tick 1", "tick 2"] });
+          yield* settled(() => tailText(element).length === 2);
+          yield* hide(element, false);
+          yield* settled(() => double.tails().length === 0);
+          expect(rows(element)[0]?.expanded).toBe("true");
+          expect(tailText(element)).toStrictEqual(["tick 1", "tick 2"]);
+          yield* show(element, true);
+          yield* settled(() => double.tails().length === 1);
+          expect(double.tailsOpened).toStrictEqual([jobId(1), jobId(1)]);
+          yield* double.feed(jobId(1), { command: "bun test", lines: ["tick 9", "tick 10"] });
+          yield* settled(() => tailText(element)[1] === "tick 10");
+          expect(rows(element)[0]?.expanded).toBe("true");
+        }).pipe(Effect.scoped),
+    );
 
   it.effect("says so when the command printed nothing", () =>
     Effect.gen(function* () {

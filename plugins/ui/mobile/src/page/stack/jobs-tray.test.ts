@@ -60,6 +60,7 @@ beforeEach(() => {
   window.matchMedia = () => ({ matches: true }) as never;
   Element.prototype.animate = () => ({ onfinish: null, cancel: () => {} }) as never;
   observers.clear();
+  (HTMLElement.prototype as unknown as Record<string, unknown>)["checkVisibility"] = () => true;
   (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
     readonly callback: (entries: Array<unknown>) => void;
     constructor(callback: (entries: Array<unknown>) => void) {
@@ -213,23 +214,36 @@ it.effect(
       expect(pages.querySelector("section[aria-label='Running jobs'] code")?.textContent).toBe(
         "bun run test:large",
       );
-      lineOf(pages, tests.title)?.click();
-      yield* settled(() => tails.size === 0);
       expect(opened).toStrictEqual([tests.id]);
 
       yield* SubscriptionRef.set(jobs, [tests, review]);
       yield* Effect.sync(() => {
         for (const observer of observers) observer.width(390);
       });
-      yield* settled(() => lineOf(pages, tests.title) === undefined);
+      yield* settled(
+        () => pages.querySelector("section[aria-label='Running jobs'] > button") !== null,
+      );
+      expect(tails.size).toBe(1);
       const summary = pages.querySelector<HTMLElement>(
         "section[aria-label='Running jobs'] > button",
       );
       expect(summary?.textContent).toContain("2 running");
+      expect(lineOf(pages, tests.title)).toBeDefined();
       summary?.click();
       yield* settled(() => lineOf(pages, review.title) !== undefined);
       lineOf(pages, review.title)?.click();
       yield* settled(() => pages.querySelector(`[aria-label="Session ${child}"]`) !== null);
       expect(pages.querySelector(`[aria-label="Session ${child}"]`)).not.toBeNull();
+      yield* settled(() => tails.size === 0);
+      expect(tails.size).toBe(0);
+      const back = [...bar.querySelectorAll("button")].find(
+        (each) => each.getAttribute("aria-label") === "Back" && !each.hidden,
+      );
+      back?.click();
+      yield* settled(() => tails.size === 1);
+      expect(opened).toStrictEqual([tests.id, tests.id]);
+      expect(pages.querySelector("section[aria-label='Running jobs'] code")?.textContent).toBe(
+        "bun run test:large",
+      );
     }).pipe(Effect.provide(store), Effect.scoped),
 );

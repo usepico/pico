@@ -30,7 +30,7 @@ describe("the pairing code", () => {
         expect(pico.calls).toStrictEqual([]);
 
         yield* page.press("New code");
-        expect(pico.calls).toStrictEqual(["pico/relay/offer"]);
+        expect(pico.calls).toStrictEqual(["pico/devices/offer"]);
         expect(page.code()).toBe(drawn(link));
         const time = new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(600_000);
         expect(page.statuses()).toStrictEqual([`Expires at ${time}`]);
@@ -150,7 +150,7 @@ describe("the pairing code", () => {
         pico.answers.offer = Effect.as(Deferred.await(made), { link, expiresAt: 600_000 });
         yield* page.press("New code");
         yield* page.press("New code");
-        expect(pico.calls).toStrictEqual(["pico/relay/offer"]);
+        expect(pico.calls).toStrictEqual(["pico/devices/offer"]);
         yield* pico.lists([]);
         yield* settled();
         yield* Deferred.succeed(made, undefined);
@@ -196,7 +196,7 @@ describe("the paired phones", () => {
 
         yield* page.press("Revoke Other phone");
         yield* page.press("Revoke");
-        expect(pico.calls).toStrictEqual([`pico/relay/revoke ${phone(2, "").id}`]);
+        expect(pico.calls).toStrictEqual([`pico/devices/revoke ${phone(2, "").id}`]);
         expect(page.question()).toBeNull();
         expect(page.focused()).toBe("Paired phones");
         yield* pico.lists([one]);
@@ -282,12 +282,13 @@ describe("without a relay or without pico", () => {
         const page = yield* show(pico.layer);
         expect(page.settings()).toBe(block);
         expect(page.alerts()).toStrictEqual([
-          "The paired phones could not be read: action pico/relay/watch not found",
+          "The paired phones could not be read: pico/relay is off",
         ]);
         expect(page.text()).toContain("If pico/relay is off");
         expect(page.text()).toContain("user/pico.toml");
         expect(page.text()).toContain("restart pico");
         expect(page.buttons()).toStrictEqual([]);
+        yield* pico.turnRelayOn;
         yield* pico.lists([one]);
         yield* TestClock.adjust("2 seconds");
         yield* settled();
@@ -325,6 +326,7 @@ describe("without a relay or without pico", () => {
       yield* settled();
       expect(page.settings()).toBe(block);
       expect(page.code()).toBeNull();
+      yield* pico.turnRelayOn;
       yield* pico.lists([one]);
       yield* TestClock.adjust("2 seconds");
       yield* settled();

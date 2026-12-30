@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
-import { DeviceId, RelayApi } from "@usepico/relay/api";
+import { DeviceId, DevicesApi } from "@usepico/devices/api";
 import { Daemon, type DaemonFailed } from "@usepico/ui/client";
 
 export const Link = Schema.Redacted(Schema.String);
@@ -22,7 +22,7 @@ export class Offer extends Command.Service<Offer>()("pico/relay-ui/Offer", {
 const offer = Offer.toLayer(
   Daemon.useSync(
     (daemon) => () =>
-      daemon.call(RelayApi.actions.offer, {}).pipe(
+      daemon.call(DevicesApi.actions.offer, {}).pipe(
         Effect.map(({ link, expiresAt }) => ({ link: Redacted.make(link), expiresAt })),
         Effect.mapError((failed) => ({
           offline: failed._tag === "Offline",
@@ -44,7 +44,7 @@ const revoke = Revoke.toLayer(
     (daemon) =>
       ({ id }) =>
         daemon
-          .call(RelayApi.actions.revoke, { id })
+          .call(DevicesApi.actions.revoke, { id })
           .pipe(
             Effect.asVoid,
             Effect.mapError(reasonOf),

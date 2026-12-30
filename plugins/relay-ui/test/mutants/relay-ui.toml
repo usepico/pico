@@ -243,7 +243,7 @@ catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'says pico is 
 
 [[mutant]]
 id = 'relay-ui: the page takes a pico it is still connecting to for a stopped one'
-file = 'plugins/relay-ui/src/ui/phones.ts'
+file = 'plugins/relay-ui/src/ui/lists.ts'
 find = '''
   Effect.delay("1 second"),
 '''
@@ -290,14 +290,14 @@ catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'send one revo
 
 [[mutant]]
 id = 'relay-ui: the page stays on Loading while pico/relay is off'
-file = 'plugins/relay-ui/src/ui/phones.ts'
+file = 'plugins/relay-ui/src/ui/lists.ts'
 find = 'Stream.catch((failed) => Stream.succeed(Message.FailedList({ reason: reasonOf(failed) }))),'
 replace = 'Stream.catch(() => Stream.empty),'
 catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'shows the lines for pico.toml and no button while pico/relay is off, and the phones once it is on' }
 
 [[mutant]]
 id = 'relay-ui: the page never looks again for pico/relay'
-file = 'plugins/relay-ui/src/ui/phones.ts'
+file = 'plugins/relay-ui/src/ui/lists.ts'
 find = '''
   Stream.repeat(Schedule.spaced("2 seconds")),
 '''
@@ -390,3 +390,10 @@ file = 'plugins/relay-ui/src/ui.ts'
 find = 'titles: [UiPlugin.title(Phones, "Phones")],'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/relay-ui.large.test.ts', harness = 'vitest-large', title = 'is offered in the + menu while pico/relay is off, offers a code without a reload once pico restarts with a relay, copies its link, drops it when pico restarts again, and asks for none when the window reloads' }
+
+[[mutant]]
+id = 'relay-ui: a list from pico/devices is shown while pico/relay is off'
+file = 'plugins/relay-ui/src/ui/lists.ts'
+find = 'status._tag === "On"'
+replace = 'status._tag !== undefined'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'shows the lines for pico.toml and no button while pico/relay is off, and the phones once it is on' }

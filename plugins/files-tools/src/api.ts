@@ -7,6 +7,7 @@ import { SessionId } from "@usepico/transcript/api";
 import { editGrammarText, editText } from "./edit-text.ts";
 import { answerLimit, outputLimit, readLimit } from "./limits.ts";
 import { Reader } from "./reader.ts";
+import { findText } from "./find-text.ts";
 
 export { Reader, ReaderAnswer, ReaderInput } from "./reader.ts";
 
@@ -31,6 +32,18 @@ const PositiveInt = Schema.Number.check(
 );
 
 const timeout = Duration.minutes(1);
+
+export const findLimit = { default: 50, max: 200 } as const;
+
+export const FileMatch = Schema.Struct({
+  path: Schema.String.annotate({ description: "Absolute path" }),
+  inside: Schema.String.annotate({ description: "Path relative to the folder, with `/` separators" }),
+  folder: Schema.Boolean,
+  ranges: Schema.Array(Schema.Struct({ from: Schema.Int, to: Schema.Int })).annotate({
+    description:
+      "The parts of `inside` the query matched, as UTF-16 offsets from, to (exclusive); empty for an empty query, and for a name whose Unicode form differs in length from its lowercase composed form",
+  }),
+});
 
 export const FilesToolsApi = Plugin.api("pico/files-tools", {
   actions: {
@@ -69,6 +82,29 @@ export const FilesToolsApi = Plugin.api("pico/files-tools", {
         }),
         Schema.Struct({ path: Schema.String, text: Schema.String }),
       ]),
+    }),
+    find: Action.define({
+      description: findText,
+      timeout: Duration.seconds(10),
+      input: Schema.Struct({
+        folder: Schema.String.annotate({ description: "Absolute path of the folder to search" }),
+        query: Schema.String.annotate({
+          description: "What the person typed after @; empty for the shallowest entries",
+        }),
+        limit: Schema.optionalKey(
+          PositiveInt.check(Schema.isLessThanOrEqualTo(findLimit.max)).annotate({
+            description: `At most this many matches; default ${findLimit.default}, at most ${findLimit.max}`,
+          }),
+        ),
+      }),
+      output: Schema.Struct({
+        matches: Schema.Array(FileMatch),
+        more: Schema.Boolean.annotate({ description: "There are more matches than `limit`" }),
+        complete: Schema.Boolean.annotate({
+          description:
+            "False when the list of the folder the query searched is partial; true says no file of the folder is missing from it",
+        }),
+      }),
     }),
     edit: Action.define({
       description: editText,

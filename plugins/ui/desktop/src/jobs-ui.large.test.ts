@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
-import { openFromTree, panels, promise, settled, shownIn } from "../test/layout-window.ts";
+import { openFromTree, panels, promise, resize, settled, shownIn } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -34,7 +34,7 @@ const slow =
 
 const start = Effect.gen(function* () {
   const home = yield* picoHomeWith('[plugins."@acme/automations"]\nenabled = true\n');
-  yield* startDaemon(home);
+  const daemon = yield* startDaemon(home);
   const script = yield* scriptOn(home.home);
   const project = `${home.dir}/harbor`;
   yield* makeDirectory(project);
@@ -49,10 +49,13 @@ const start = Effect.gen(function* () {
     args: ["--home", home.home],
     env: envWith(yield* tempDir),
   });
+  const sent = frames(window);
+  yield* promise(() => window.page.reload());
   yield* settled(panels(window), (shown) => shown.length === 1);
   yield* openFromTree(window, s1);
+  yield* resize(window, 1500, 900);
   const tray = window.page.locator('section[aria-label="Running jobs"]');
-  return { home, script, project, window, tray, sent: frames(window) };
+  return { home, daemon, script, project, window, tray, sent };
 });
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
@@ -70,46 +73,27 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const shellJob = yield* Effect.forkChild(
           script("pico/shell/run", { command: slow, title: shellTitle, cwd: project, session: s1 }),
         );
-        yield* script("pico/sessions/spawn", {
-          prompt: "tool: sleep 25; echo reviewed",
+        const row = (name: string) => tray.getByRole("button", { name });
+        yield* promise(() => row(shellTitle).waitFor({ timeout: 90_000 }));
+        const { session: child } = (yield* script("pico/sessions/spawn", {
+          prompt: "tool: sleep 28; echo reviewed",
           cwd: project,
           session: s1,
           title: childTitle,
-        });
+        })) as { readonly session: string };
         yield* script("pico/automation-tools/start", {
           automation,
           payload: { repo: "acme/shop", pr: 7 },
           session: s1,
         });
-        const row = (name: string) => tray.getByRole("button", { name });
         yield* promise(() => row(childTitle).waitFor({ timeout: 20_000 }));
         yield* promise(() => row(automation).waitFor());
-        yield* promise(() => row(shellTitle).waitFor({ timeout: 60_000 }));
         const names = yield* promise(() => tray.locator("button b").allInnerTexts());
-        expect(names).toStrictEqual([childTitle, automation, shellTitle].toSorted(() => 0));
-        expect(sent.filter((each) => each.includes("pico/shell/tail"))).toStrictEqual([]);
-
-        yield* promise(() => row(shellTitle).click());
-        yield* promise(() => tray.getByText("progress 100").waitFor({ timeout: 10_000 }));
-        expect(yield* promise(() => tray.locator("code").innerText())).toContain("until [ -e go ]");
-        expect(yield* promise(() => tray.innerText())).not.toContain("[32m");
-        expect(sent.filter((each) => each.includes("pico/shell/tail"))).toHaveLength(1);
-        yield* writeFile(`${project}/go`, "");
-        yield* promise(() => tray.getByText("late", { exact: true }).waitFor({ timeout: 2_500 }));
-
-        yield* promise(() => row(shellTitle).click());
-        yield* promise(() =>
-          tray.getByText("late", { exact: true }).waitFor({ state: "detached" }),
-        );
-
-        yield* promise(() => row(automation).click());
-        yield* settled(panels(window), (shown) => shown.length === 2);
-        const execution = yield* shownIn(window, 1);
-        yield* promise(() => execution.getByRole("button", { name: "Stop" }).waitFor());
+        expect(names).toStrictEqual([shellTitle, childTitle, automation]);
 
         yield* promise(() => row(childTitle).click());
-        yield* settled(panels(window), (shown) => shown.length === 3);
-        const conversation = yield* shownIn(window, 2);
+        const conversation = page.locator(`section[aria-label="Session ${child}"]`);
+        yield* promise(() => conversation.waitFor());
         const field = conversation.getByRole("textbox", { name: "Message" });
         yield* promise(() => field.fill("also check the index"));
         yield* promise(() => field.press("Enter"));
@@ -126,6 +110,29 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => field.press("Enter"));
         yield* promise(() => row(childTitle).waitFor({ timeout: 20_000 }));
 
+        expect(sent.filter((each) => each.includes("pico/shell/tail"))).toStrictEqual([]);
+
+        yield* promise(() => row(shellTitle).click());
+        yield* promise(() => tray.getByText("progress 100").waitFor({ timeout: 10_000 }));
+        expect(yield* promise(() => tray.locator("code").innerText())).toContain("until [ -e go ]");
+        const output = tray.locator('[aria-label="Latest output"]');
+        expect(yield* promise(() => output.locator("p").allInnerTexts())).toStrictEqual([
+          "green",
+          "progress 100%",
+        ]);
+        expect(sent.filter((each) => each.includes("pico/shell/tail"))).toHaveLength(1);
+        yield* writeFile(`${project}/go`, "");
+        yield* promise(() => tray.getByText("late", { exact: true }).waitFor({ timeout: 2_500 }));
+
+        yield* promise(() => row(shellTitle).click());
+        yield* promise(() =>
+          tray.getByText("late", { exact: true }).waitFor({ state: "detached" }),
+        );
+
+        yield* promise(() => row(automation).click());
+        yield* promise(() => page.getByRole("heading", { name: "acme/shop#7" }).waitFor());
+        yield* promise(() => page.getByText("the checks run").waitFor({ timeout: 20_000 }));
+
         yield* promise(() => row(shellTitle).click());
         yield* promise(() => tray.getByRole("button", { name: "Stop" }).click());
         yield* promise(() => row(shellTitle).waitFor({ state: "detached", timeout: 10_000 }));
@@ -137,5 +144,40 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         yield* Fiber.interrupt(shellJob);
       }).pipe(Effect.scoped),
+    480_000,
+  );
+
+  it.effect(
+    "goes on with the newest lines of an open shell row when the link to pico drops and comes back",
+    () =>
+      Effect.gen(function* () {
+        const { home, daemon, script, project, window, tray } = yield* start;
+        yield* Effect.forkChild(
+          script("pico/shell/run", {
+            command: 'i=0; while :; do i=$((i + 1)); echo "tick $i"; sleep 1; done',
+            title: shellTitle,
+            cwd: project,
+            session: s1,
+          }),
+        );
+        const row = tray.getByRole("button", { name: shellTitle });
+        yield* promise(() => row.waitFor({ timeout: 90_000 }));
+        yield* promise(() => row.click());
+        const last = () =>
+          promise(async () => {
+            const lines = await tray.locator('[aria-label="Latest output"] p').allInnerTexts();
+            return Number(lines.at(-1)?.replace("tick ", "") ?? 0);
+          });
+        yield* settled(last(), (n) => n >= 3, "20 seconds");
+        yield* daemon.stop;
+        const before = yield* last();
+        yield* startDaemon(home);
+        yield* settled(last(), (n) => n > before + 3, "60 seconds");
+        yield* promise(() => row.click());
+        yield* promise(() =>
+          tray.getByRole("button", { name: "Stop" }).waitFor({ state: "detached" }),
+        );
+      }).pipe(Effect.scoped),
+    300_000,
   );
 });

@@ -56,8 +56,10 @@ describe("the tray", () => {
       expect(rows(element)[0]?.time).toBe("59s");
       yield* TestClock.adjust("1 second");
       yield* settled(() => rows(element)[0]?.time === "1m 0s");
+      expect(rows(element)[0]?.time).toBe("1m 0s");
       yield* TestClock.adjust("2 minutes");
       yield* settled(() => rows(element)[0]?.time === "3m 0s");
+      expect(rows(element)[0]?.time).toBe("3m 0s");
     }).pipe(Effect.scoped),
   );
 });
@@ -105,6 +107,7 @@ describe("a shell row", () => {
       yield* settled(() => double.tails().length === 1);
       yield* double.feed(jobId(1), { command: "sleep 600", lines: [] });
       yield* settled(() => tailText(element)[0] === "No output yet");
+      expect(tailText(element)).toStrictEqual(["No output yet"]);
     }).pipe(Effect.scoped),
   );
 

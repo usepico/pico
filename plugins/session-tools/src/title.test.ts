@@ -64,9 +64,13 @@ describe("session_spawn when the title cannot be set", () => {
           expect(seen.result).toMatchObject({ failed: false, output: { _tag: "Spawned" } });
           expect(seen.sessions).toBe(2);
           expect(seen.jobs).toBe(1);
-          expect(lines.filter((line) => line.includes("could not give it its title"))).toHaveLength(
-            1,
-          );
+          expect(
+            lines.filter(
+              (line) =>
+                line.includes("pico/sessions started session") &&
+                line.includes("could not give it its title"),
+            ),
+          ).toHaveLength(1);
           expect(lines.join("\n")).toContain(warning);
         }).pipe(Effect.scoped),
     );
@@ -99,7 +103,13 @@ describe("session_spawn when the title cannot be set", () => {
       ).pipe(Effect.provide(warningsInto(lines)));
       expect(seen.result).toMatchObject({ failed: false, output: { _tag: "Spawned" } });
       expect(seen.sessions).toBe(2);
-      expect(lines.filter((line) => line.includes("could not give it its title"))).toHaveLength(1);
+      expect(
+        lines.filter(
+          (line) =>
+            line.includes("pico/sessions started session") &&
+            line.includes("could not give it its title"),
+        ),
+      ).toHaveLength(1);
     }).pipe(Effect.scoped),
   );
 });

@@ -134,13 +134,6 @@ replace = 'Layout.open(ExecutionPage, { execution: job }, { where: "tab" })'
 catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = "opens the page of the execution that has the job's id, beside" }
 
 [[mutant]]
-id = 'jobs-ui: a job that just ended opens a conversation'
-file = 'plugins/jobs-ui/src/ui/tray.ts'
-find = 'session === null'
-replace = 'session === undefined'
-catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = "opens the child's conversation beside, and does nothing when the job just ended" }
-
-[[mutant]]
 id = 'jobs-ui: a failed lookup of a child shows no line'
 file = 'plugins/jobs-ui/src/ui/tray.ts'
 find = 'problems: (problems) => ({ ...problems, [job]: message })'

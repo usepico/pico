@@ -8,7 +8,13 @@ const fable = { provider: "anthropic", model: "claude-fable-5" };
 const found = (cost?: number, sinceCost?: number) => ({
   _tag: "Found",
   model: fable,
-  usage: { input: 1200, output: 640, cacheRead: 52000, cacheWrite: 3100, ...(cost === undefined ? {} : { cost }) },
+  usage: {
+    input: 1200,
+    output: 640,
+    cacheRead: 52000,
+    cacheWrite: 3100,
+    ...(cost === undefined ? {} : { cost }),
+  },
   since: {
     input: 4600,
     output: 2350,
@@ -77,25 +83,27 @@ describe("the usage item in the footer", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("says it cannot read the numbers while pico is away, and reads again when opened once pico is back", () =>
-    Effect.gen(function* () {
-      const double = yield* daemonDouble;
-      yield* double.answerWith({ _tag: "Offline", reason: "connection closed" });
-      const { button, panel, cells } = yield* show(double);
-      yield* settled(() => button() !== null);
-      button()?.click();
-      yield* settled(() => panel()?.textContent?.includes("could not be read") === true);
-      expect(panel()?.textContent).toBe(
-        "The usage could not be read: pico is not reachable (connection closed). Try again once it is running.",
-      );
-      expect(panel()?.querySelector("[role='alert']")).not.toBeNull();
-      button()?.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-      yield* settled(() => panel() === null);
-      yield* double.answerWith(found(0.03, 0.09));
-      button()?.click();
-      yield* settled(() => cells().length === 6);
-      expect(double.usageCalls()).toHaveLength(2);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "says it cannot read the numbers while pico is away, and reads again when opened once pico is back",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        yield* double.answerWith({ _tag: "Offline", reason: "connection closed" });
+        const { button, panel, cells } = yield* show(double);
+        yield* settled(() => button() !== null);
+        button()?.click();
+        yield* settled(() => panel()?.textContent?.includes("could not be read") === true);
+        expect(panel()?.textContent).toBe(
+          "The usage could not be read: pico is not reachable (connection closed). Try again once it is running.",
+        );
+        expect(panel()?.querySelector("[role='alert']")).not.toBeNull();
+        button()?.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        yield* settled(() => panel() === null);
+        yield* double.answerWith(found(0.03, 0.09));
+        button()?.click();
+        yield* settled(() => cells().length === 6);
+        expect(double.usageCalls()).toHaveLength(2);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("closes on Escape and returns the focus to the button", () =>
@@ -106,9 +114,31 @@ describe("the usage item in the footer", () => {
       yield* settled(() => button() !== null);
       button()?.click();
       yield* settled(() => cells().length === 6);
-      dom.document.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      dom.document.dispatchEvent(
+        new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
       yield* settled(() => panel() === null);
       expect(button()?.getAttribute("aria-expanded")).toBe("false");
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "says why the usage could not be read when pico answers with a failure, and that a reply with no stored usage has none",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        yield* double.answerWith({ _tag: "Failed", message: "the session is locked" });
+        const { button, panel } = yield* show(double);
+        yield* settled(() => button() !== null);
+        button()?.click();
+        yield* settled(() => panel()?.textContent?.includes("could not be read") === true);
+        expect(panel()?.textContent).toBe("The usage could not be read: the session is locked");
+        button()?.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        yield* settled(() => panel() === null);
+        yield* double.answerWith({ _tag: "NotFound" });
+        button()?.click();
+        yield* settled(() => panel()?.textContent === "This reply has no stored usage.");
+        expect(panel()?.textContent).toBe("This reply has no stored usage.");
+      }).pipe(Effect.scoped),
   );
 });

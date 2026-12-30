@@ -127,15 +127,20 @@ describe("pico/usage-ui/usage", () => {
       inSession((written) =>
         Effect.gen(function* () {
           const seqs = yield* written(S1, [
+            message("earlier"),
+            replyOf(used(100, 100, 1)),
             message("long"),
+            ...Array.from({ length: 120 }, (_, at) => notice(`build ${at}`)),
             ...Array.from({ length: 250 }, () => replyOf(used(1, 1, 0.01))),
             failedReply,
+            { kind: "tool-result", data: { call: "c1", failed: false, text: "ok" } },
           ]);
-          const last = seqs[250]!;
+          const last = seqs[372]!;
           const answer = yield* usageOf(S1, last);
           expect(answer).toMatchObject({ since: { input: 250, output: 250 } });
           expect(yield* usageOf(S1, seqs[0]!)).toStrictEqual({ _tag: "NotFound" });
-          expect(yield* usageOf(S1, seqs[251]!)).toStrictEqual({ _tag: "NotFound" });
+          expect(yield* usageOf(S1, seqs[373]!)).toStrictEqual({ _tag: "NotFound" });
+          expect(yield* usageOf(S1, seqs[374]!)).toStrictEqual({ _tag: "NotFound" });
           expect(yield* usageOf(S2, last)).toStrictEqual({ _tag: "NotFound" });
         }),
       ),

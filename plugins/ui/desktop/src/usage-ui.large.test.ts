@@ -14,10 +14,7 @@ import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts
 type NewEntry = (typeof TranscriptApi.actions.write.input.Type)["entries"][number];
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
-const reply = (
-  content: ReadonlyArray<Schema.Json>,
-  usage: Record<string, number>,
-): NewEntry => ({
+const reply = (content: ReadonlyArray<Schema.Json>, usage: Record<string, number>): NewEntry => ({
   kind: "model-result",
   data: { _tag: "Reply", model, content, stop: "end", usage, seen: 1 },
 });
@@ -40,7 +37,11 @@ const tokens = (input: number, cost?: number) => ({
 // reply has no stored cost.
 const entries: ReadonlyArray<NewEntry> = [
   { kind: "model", key: "model", data: { model } },
-  { kind: "input", key: "01KDVDNAZ9GMVY4WD7SY5WW002", data: { from: "pico/server", text: "fix login" } },
+  {
+    kind: "input",
+    key: "01KDVDNAZ9GMVY4WD7SY5WW002",
+    data: { from: "pico/server", text: "fix login" },
+  },
   { kind: "run-start", data: {} },
   reply([text("First text"), call("c1")], tokens(1000, 0.01)),
   { kind: "tool-result", data: { call: "c1", failed: false, text: "ok" } },
@@ -48,7 +49,11 @@ const entries: ReadonlyArray<NewEntry> = [
   { kind: "tool-result", data: { call: "c2", failed: false, text: "ok" } },
   reply([text("Final text")], tokens(4000, 0.04)),
   { kind: "run-end", data: { _tag: "Done" } },
-  { kind: "input", key: "01KDVDNAZ9GMVY4WD7SY5WW003", data: { from: "pico/server", text: "and again" } },
+  {
+    kind: "input",
+    key: "01KDVDNAZ9GMVY4WD7SY5WW003",
+    data: { from: "pico/server", text: "and again" },
+  },
   { kind: "run-start", data: {} },
   reply([text("Old text")], tokens(500)),
   { kind: "run-end", data: { _tag: "Done" } },
@@ -87,7 +92,13 @@ const opened = Effect.gen(function* () {
     (count) => count === 0,
     "15 seconds",
   );
-  return { window, daemon, picoHome, footers, usage: (footer: Locator) => footer.getByRole("button", { name: "Usage" }) };
+  return {
+    window,
+    daemon,
+    picoHome,
+    footers,
+    usage: (footer: Locator) => footer.getByRole("button", { name: "Usage" }),
+  };
 });
 
 const panelOf = ({ page }: Window) => page.getByRole("dialog");
@@ -135,14 +146,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => panelOf(window).getByRole("columnheader").count())).toBe(3);
 
         yield* promise(() => window.page.keyboard.press("Escape"));
-        yield* settled(promise(() => panelOf(window).count()), (count) => count === 0);
+        yield* settled(
+          promise(() => panelOf(window).count()),
+          (count) => count === 0,
+        );
         expect(yield* focusIsOn(usage(last))).toBe(true);
 
         yield* promise(() => usage(first).click());
         yield* settled(tableOf(window), (rows) => rows.length === 6);
         expect((yield* tableOf(window)).at(1)).toStrictEqual(["Input", "1,000", "1,000"]);
         yield* promise(() => window.page.mouse.click(2, 2));
-        yield* settled(promise(() => panelOf(window).count()), (count) => count === 0);
+        yield* settled(
+          promise(() => panelOf(window).count()),
+          (count) => count === 0,
+        );
         expect(yield* focusIsOn(usage(first))).toBe(true);
 
         yield* promise(() => usage(old).click());

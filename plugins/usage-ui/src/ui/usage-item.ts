@@ -27,7 +27,10 @@ const State = UiSchema.TaggedEnum({
 
 const BodyMessage = UiSchema.TaggedEnum({ Became: { state: State } });
 
-const statesOf = (session: typeof UsageFooter.props.Type.session, seq: typeof UsageFooter.props.Type.seq) =>
+const statesOf = (
+  session: typeof UsageFooter.props.Type.session,
+  seq: typeof UsageFooter.props.Type.seq,
+) =>
   Stream.fromEffect(
     Effect.gen(function* () {
       const daemon = yield* Daemon;
@@ -98,33 +101,35 @@ const UsageBody = Html.component({
         const name = Option.getOrElse(AsyncResult.value(h.queries.name), () => model.model);
         return h.div.children(
           h.p.class(styles.model).children(modelLabel(name, model.effort)),
-          h.table.class(styles.table).children(
-            h.thead.children(
-              h.tr.children(
-                h.th.attr("scope", "col").children(h.span.class(styles.hidden).children("Kind")),
-                h.th.attr("scope", "col").children("This message"),
-                h.th.attr("scope", "col").children("Since you asked"),
-              ),
-            ),
-            h.tbody.children(
-              ...rows.map(([label, field]) =>
+          h.table
+            .class(styles.table)
+            .children(
+              h.thead.children(
                 h.tr.children(
-                  h.th.attr("scope", "row").children(label),
-                  h.td.children(tokens(usage[field])),
-                  h.td.children(tokens(since[field])),
+                  h.th.attr("scope", "col").children(h.span.class(styles.hidden).children("Kind")),
+                  h.th.attr("scope", "col").children("This message"),
+                  h.th.attr("scope", "col").children("Since you asked"),
                 ),
               ),
-              usage.cost === undefined
-                ? undefined
-                : h.tr
-                    .class(styles.total)
-                    .children(
-                      h.th.attr("scope", "row").children("Estimated cost"),
-                      h.td.children(dollars(usage.cost)),
-                      h.td.children(since.cost === undefined ? "" : dollars(since.cost)),
-                    ),
+              h.tbody.children(
+                ...rows.map(([label, field]) =>
+                  h.tr.children(
+                    h.th.attr("scope", "row").children(label),
+                    h.td.children(tokens(usage[field])),
+                    h.td.children(tokens(since[field])),
+                  ),
+                ),
+                usage.cost === undefined
+                  ? undefined
+                  : h.tr
+                      .class(styles.total)
+                      .children(
+                        h.th.attr("scope", "row").children("Estimated cost"),
+                        h.td.children(dollars(usage.cost)),
+                        h.td.children(since.cost === undefined ? "" : dollars(since.cost)),
+                      ),
+              ),
             ),
-          ),
         );
       }
     }
@@ -144,8 +149,8 @@ export const UsageItem = Html.component({
     Opened: ($) => $.evolve({ open: true }),
     Closed: ($) => $.evolve({ open: false }),
   },
-  view: (h, { open }) => {
-    return Popover.Popover(h, {
+  view: (h, { open }) =>
+    Popover.Popover(h, {
       props: { open, side: "bottom", align: "start", sideOffset: 4 },
       onEmit: {
         RequestedOpen: () => ItemMessage.Opened(),
@@ -171,6 +176,5 @@ export const UsageItem = Html.component({
                 ),
             ),
         ),
-    });
-  },
+    }),
 });

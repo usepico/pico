@@ -69,9 +69,7 @@ export const usageUi = Plugin.define(UsageUiApi, {
                 const result = decodeResult(data);
                 if (Option.isSome(result) && result.value._tag === "Reply")
                   since =
-                    since === undefined
-                      ? result.value.usage
-                      : addUsage(since, result.value.usage);
+                    since === undefined ? result.value.usage : addUsage(since, result.value.usage);
               }
               const last = entries.at(-1);
               if (last === undefined) break;

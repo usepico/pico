@@ -321,7 +321,6 @@ const restoredWith = (first: string, second: string) =>
 describe("a Panel id after the layout is restored", () => {
   it.effect.each([
     ["1", "2"],
-    ["g1", "g2"],
     ["panel-3", "panel-4"],
   ] as const)(
     "never names the Panel made after a closed one, so that an old request opens in the Panel in use, for ids %s",

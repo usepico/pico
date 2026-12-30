@@ -2752,3 +2752,38 @@ file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
 find = 'Queue.unbounded<NewTabRequest>()'
 replace = 'Queue.dropping<NewTabRequest>(1)'
 catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "keeps every request for a stream that is busy, in the order sent" }
+
+[[mutant]]
+id = 'page new tab: a request nobody listened for is replayed to a later listener'
+file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
+find = '''
+  const listening = new Map<string, Set<(request: NewTabRequest) => void>>();
+  return {
+    send: (id: string, request: NewTabRequest) => {
+      const listeners = listening.get(id);
+      listeners?.forEach((listener) => listener(request));
+      return listeners !== undefined && listeners.size > 0;
+    },
+    listen: (id: string): Stream.Stream<NewTabRequest> =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const queue = yield* Queue.unbounded<NewTabRequest>();
+'''
+replace = '''
+  const missed = new Map<string, NewTabRequest>();
+  const listening = new Map<string, Set<(request: NewTabRequest) => void>>();
+  return {
+    send: (id: string, request: NewTabRequest) => {
+      const listeners = listening.get(id);
+      if (listeners === undefined) missed.set(id, request);
+      listeners?.forEach((listener) => listener(request));
+      return listeners !== undefined && listeners.size > 0;
+    },
+    listen: (id: string): Stream.Stream<NewTabRequest> =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const queue = yield* Queue.unbounded<NewTabRequest>();
+          const old = missed.get(id);
+          if (old !== undefined) Queue.offerUnsafe(queue, old);
+'''
+catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "no longer counts a stream that ended, and does not replay a request to a later one" }

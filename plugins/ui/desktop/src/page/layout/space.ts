@@ -83,6 +83,7 @@ export const reopenCommand = "pico/ui/reopen-closed";
 
 export const tabOf = (panel: IDockviewPanel) => decodeTab(panel.params);
 
+// Panels sit 8 px apart, which is the gap between the Panels and the sidebar too.
 const theme: DockviewTheme = { ...themeLight, gap, dndPanelOverlay: "group" };
 
 const isPanel = (group: DockviewGroupPanel) => group.api.location.type === "grid";

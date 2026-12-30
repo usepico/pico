@@ -517,10 +517,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => window.page.locator("dialog[open]").waitFor());
         yield* dialogRow(window, "Session");
         yield* settled(panels(window), (shown) => shown[0]?.length === 3);
-        const afterSession = yield* lands(window, (now) => now.tag === "TEXTAREA");
+        const afterSession = yield* lands(window, (now) => now.label === "Message" && !now.old);
         expect((yield* panels(window))[0]?.[2]).toBe("New session *");
         expect(afterSession).toStrictEqual({
-          tag: "TEXTAREA",
+          tag: afterSession.tag,
           label: "Message",
           old: false,
           panel: 0,

@@ -4,10 +4,9 @@ import { ActionFailed, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-a
 import { LoopApi } from "@usepico/loop/api";
 import { MentionsApi } from "@usepico/mentions/api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
-import { FilesToolsApi, fileMention } from "./api.ts";
+import { FilesToolsApi, fileMention, findLimit } from "./api.ts";
 import { edit } from "./edit.ts";
 import { find } from "./find/rank.ts";
-import { findLimit } from "./api.ts";
 import { makeWalks } from "./find/walks.ts";
 import { localOf, placeOf } from "./paths.ts";
 import { read } from "./read.ts";

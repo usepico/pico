@@ -1,3 +1,4 @@
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Scope from "effect/Scope";
@@ -5,7 +6,8 @@ import * as Duration from "effect/Duration";
 import { ActionFailed } from "@usepico/kernel-api";
 import { type Listing, RootFailed, walk } from "./listing.ts";
 
-const listingLifetime = Duration.seconds(5);
+const listingLifetime = Duration.seconds(10);
+const refreshAfter = Duration.seconds(3);
 const idleGrace = Duration.seconds(2);
 const keptFolders = 4;
 
@@ -17,6 +19,7 @@ interface Running {
 
 interface Held {
   readonly listing: Listing;
+  readonly begun: number;
   readonly expiry: Fiber.Fiber<void>;
 }
 
@@ -43,26 +46,27 @@ export const makeWalks = (home: string) =>
       return entry === undefined ? Effect.void : Fiber.interrupt(entry.expiry);
     };
 
-    const keep = (root: string, listing: Listing) =>
+    const keep = (root: string, listing: Listing, begun: number) =>
       Effect.gen(function* () {
         for (const old of [...held.keys()].slice(0, Math.max(0, held.size + 1 - keptFolders)))
           yield* drop(old);
         yield* drop(root);
-        const expiry = yield* Effect.sleep(listingLifetime).pipe(
-          Effect.andThen(Effect.sync(() => void held.delete(root))),
-          Effect.forkIn(scope),
-        );
-        held.set(root, { listing, expiry });
+        const age = (yield* Clock.currentTimeMillis) - begun;
+        const expiry = yield* Effect.sleep(
+          Duration.millis(Math.max(0, Duration.toMillis(listingLifetime) - age)),
+        ).pipe(Effect.andThen(Effect.sync(() => void held.delete(root))), Effect.forkIn(scope));
+        held.set(root, { listing, begun, expiry });
       });
 
     const start = (root: string) =>
       Effect.gen(function* () {
         let slot: Running | undefined;
+        const begun = yield* Clock.currentTimeMillis;
         const fiber = yield* Effect.tryPromise({
           try: (signal) => walk(root, home, signal),
           catch: (error) => failureOf(root, error),
         }).pipe(
-          Effect.tap((listing) => keep(root, listing)),
+          Effect.tap((listing) => keep(root, listing, begun)),
           Effect.ensuring(
             Effect.sync(() => {
               if (running.get(root) === slot) running.delete(root);
@@ -103,12 +107,14 @@ export const makeWalks = (home: string) =>
       );
 
     return (root: string): Effect.Effect<Listing, ActionFailed> =>
-      Effect.suspend(() => {
-        const listing = held.get(root)?.listing;
-        if (listing !== undefined) return Effect.succeed(listing);
-        const slot = running.get(root);
-        return slot === undefined
-          ? Effect.flatMap(start(root), (started) => join(root, started))
-          : join(root, slot);
+      Effect.gen(function* () {
+        const entry = held.get(root);
+        if (entry !== undefined) {
+          const age = (yield* Clock.currentTimeMillis) - entry.begun;
+          if (age >= Duration.toMillis(refreshAfter) && !running.has(root)) yield* start(root);
+          return entry.listing;
+        }
+        const slot = running.get(root) ?? (yield* start(root));
+        return yield* join(root, slot);
       });
   });

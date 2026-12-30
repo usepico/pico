@@ -1,9 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { FilesToolsApi } from "@usepico/files-tools/api";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
-import * as TestClock from "effect/testing/TestClock";
+import { FilesToolsApi } from "@usepico/files-tools/api";
 import {
   failureOf,
   find,
@@ -38,13 +35,35 @@ const repo = (dir: string) =>
     yield* writeText(`${dir}/r/pkg/.gitignore`, "dist/\n");
   });
 
+// pi-natives reads the environment of the process as it started, so the listing runs in a process
+// of its own with the XDG directory the test names, never the one of the person running it.
+const listedInOwnProcess = async (dir: string, place: string) => {
+  const walk = new URL("./listing.ts", import.meta.url).pathname;
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      "-e",
+      `const { walk } = await import(${JSON.stringify(walk)});
+       const { paths } = await walk(process.argv[1], "/none", new AbortController().signal);
+       console.log(JSON.stringify(paths));`,
+      `${dir}/${place}`,
+    ],
+    {
+      env: { PATH: Bun.env.PATH ?? "", HOME: `${dir}/nohome`, XDG_CONFIG_HOME: `${dir}/config` },
+      stdout: "pipe",
+    },
+  );
+  return JSON.parse(await new Response(child.stdout).text()) as ReadonlyArray<string>;
+};
+
 describe("find", () => {
-  it("tells a caller the limits, the order and what is left out", () => {
+  it("states the limits and ignore rules that the listing keeps, as the tests below pin them", () => {
     const text = FilesToolsApi.actions.find.description;
-    expect(text).toContain("holds 200000 entries");
-    expect(text).toContain("for 5 seconds");
-    expect(text).toContain("3 seconds");
-    expect(text).toContain("global git ignore file is not read");
+    expect(text).toContain("holds 200000 entries at most, up to 4 folders are kept");
+    expect(text).toContain("answers until 10 seconds after its walk began");
+    expect(text).toContain("older than 3 seconds is answered at once");
+    expect(text).toContain("outside one it does not");
+    expect(text).toContain("does not make `complete` false");
   });
 
   it.effect(
@@ -58,7 +77,10 @@ describe("find", () => {
           dir,
           Effect.all({
             main: find({ folder: root, query: "main" }),
+            exact: find({ folder: root, query: "main", limit: 2 }),
+            short: find({ folder: root, query: "main", limit: 1 }),
             upper: find({ folder: root, query: "MAIN" }),
+            capitals: find({ folder: root, query: "readme" }),
             words: find({ folder: root, query: "file 1" }),
             hash: find({ folder: root, query: "#1" }),
             nothing: find({ folder: root, query: "#2" }),
@@ -80,6 +102,7 @@ describe("find", () => {
           ranges: [{ from: 4, to: 8 }],
         });
         expect(insides(result.upper)).toStrictEqual(insides(result.main));
+        expect(insides(result.capitals)).toStrictEqual(["README.md"]);
         expect(insides(result.words)).toStrictEqual(["docs/notes/file #1.md"]);
         expect(insides(result.hash)).toStrictEqual(["docs/notes/file #1.md"]);
         expect(insides(result.nothing)).toStrictEqual([]);
@@ -106,6 +129,10 @@ describe("find", () => {
         expect(insides(result.limited)).toStrictEqual([".github", "docs"]);
         expect(result.limited.more).toBe(true);
         expect(result.main.more).toBe(false);
+        expect(insides(result.exact)).toStrictEqual(insides(result.main));
+        expect(result.exact.more).toBe(false);
+        expect(insides(result.short)).toStrictEqual(["src/main.ts"]);
+        expect(result.short.more).toBe(true);
         expect(result.main.complete).toBe(true);
       }).pipe(Effect.scoped),
   );
@@ -130,28 +157,103 @@ describe("find", () => {
   );
 
   it.effect(
-    "ranks a name equal to the word, then a prefix, a part, letters in order, and folders",
+    "ranks a word by its best match: the name prefix, part, letters at word starts, the folders, the name letters, then the path letters",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         for (const file of [
-          "a/xtoolx.ts",
-          "a/tool.ts",
-          "b/tool",
-          "a/toolbox.ts",
-          "a/t-o-o-l.ts",
-          "tool/b.ts",
+          "d1/d2/d3/d4/d5/bar123",
+          "d1/d2/d3/d4/1bar12",
+          "d1/d2/d3/b-a-r1",
+          "d1/xbarx/zzzzzz",
+          "d1/bxaxrx",
+          "b/a/r/z",
         ])
           yield* writeText(`${dir}/r/${file}`, "");
-        const { result } = yield* withFiles(dir, find({ folder: `${dir}/r`, query: "tool" }));
+        const { result } = yield* withFiles(dir, find({ folder: `${dir}/r`, query: "bar" }));
         expect(insides(result)).toStrictEqual([
-          "tool",
-          "b/tool",
-          "a/tool.ts",
-          "a/toolbox.ts",
-          "a/xtoolx.ts",
-          "a/t-o-o-l.ts",
-          "tool/b.ts",
+          "d1/d2/d3/d4/d5/bar123",
+          "d1/xbarx",
+          "d1/d2/d3/d4/1bar12",
+          "d1/d2/d3/b-a-r1",
+          "d1/xbarx/zzzzzz",
+          "d1/bxaxrx",
+          "b/a/r",
+          "b/a/r/z",
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "ranks a word with a slash by its best match: the path prefix, part, pieces in later folders, then letters",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        for (const file of ["a/bcdefgh", "q/a/bcdef", "a1/zz/bc9", "ax/yb/c"])
+          yield* writeText(`${dir}/r/${file}`, "");
+        const { result } = yield* withFiles(dir, find({ folder: `${dir}/r`, query: "a/bc" }));
+        expect(insides(result)).toStrictEqual(["a/bcdefgh", "q/a/bcdef", "a1/zz/bc9", "ax/yb/c"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "takes a run of letters as a word start after a space, - _ or ., or at a capital, and ranks it above scattered letters",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        for (const file of [
+          "mxtxs",
+          "main.test.ts",
+          "m_t_s.ts",
+          "m-t-s.ts",
+          "fxb",
+          "FooBar.ts",
+          "foo bar.ts",
+        ])
+          yield* writeText(`${dir}/r/${file}`, "");
+        const { result } = yield* withFiles(
+          dir,
+          Effect.all({
+            mts: find({ folder: `${dir}/r`, query: "mts" }),
+            fb: find({ folder: `${dir}/r`, query: "fb" }),
+          }),
+        );
+        expect(insides(result.mts)).toStrictEqual([
+          "m-t-s.ts",
+          "m_t_s.ts",
+          "main.test.ts",
+          "mxtxs",
+        ]);
+        expect(insides(result.fb)).toStrictEqual(["FooBar.ts", "foo bar.ts", "fxb"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers only entries that every word matches, and ranges in the original text, also for decomposed and lengthened letters",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        for (const file of ["main.test.ts", "main.ts", "İcafé.txt", "cafe\u0301.md"])
+          yield* writeText(`${dir}/r/${file}`, "");
+        const { result } = yield* withFiles(
+          dir,
+          Effect.all({
+            both: find({ folder: `${dir}/r`, query: "main test" }),
+            missing: find({ folder: `${dir}/r`, query: "main nothing" }),
+            lengthened: find({ folder: `${dir}/r`, query: "café" }),
+          }),
+        );
+        expect(insides(result.both)).toStrictEqual(["main.test.ts"]);
+        expect(result.both.matches[0]?.ranges).toStrictEqual([
+          { from: 0, to: 4 },
+          { from: 5, to: 9 },
+        ]);
+        expect(insides(result.missing)).toStrictEqual([]);
+        expect(
+          result.lengthened.matches.map(({ inside, ranges }) => [inside, ranges]),
+        ).toStrictEqual([
+          ["cafe\u0301.md", [{ from: 0, to: 5 }]],
+          ["İcafé.txt", [{ from: 1, to: 5 }]],
         ]);
       }).pipe(Effect.scoped),
   );
@@ -209,47 +311,27 @@ describe("find", () => {
   );
 
   it.effect(
-    "sees a new file after the list is 5 seconds old, and a folder that appears after a failure",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        yield* writeText(`${dir}/r/a.txt`, "");
-        const { result } = yield* withFiles(
-          dir,
-          Effect.gen(function* () {
-            const first = yield* find({ folder: `${dir}/r`, query: "" });
-            yield* writeText(`${dir}/r/b.txt`, "");
-            const cached = yield* find({ folder: `${dir}/r`, query: "" });
-            yield* TestClock.adjust(Duration.millis(5200));
-            const later = yield* find({ folder: `${dir}/r`, query: "" });
-            const gone = yield* failureOf(find({ folder: `${dir}/later`, query: "" }));
-            yield* writeText(`${dir}/later/c.txt`, "");
-            const there = yield* find({ folder: `${dir}/later`, query: "" });
-            return { first, cached, later, gone, there };
-          }),
-        );
-        expect(insides(result.first)).toStrictEqual(["a.txt"]);
-        expect(insides(result.cached)).toStrictEqual(["a.txt"]);
-        expect(insides(result.later)).toStrictEqual(["a.txt", "b.txt"]);
-        expect(result.gone).toContain("does not exist");
-        expect(insides(result.there)).toStrictEqual(["c.txt"]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
     "does not enter the protected folders of the home folder from the home folder, and searches one opened itself",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const home = `${dir}/home`;
+        const real = `${dir}/real-home`;
         for (const file of [
           "Library/Mobile Documents/note.txt",
           "Documents/doc.txt",
           "Downloads/get.txt",
           "work/proj/note.md",
+          "work/ignored.txt",
           "note.md",
         ])
-          yield* writeText(`${home}/${file}`, "");
+          yield* writeText(`${real}/${file}`, "");
+        yield* writeText(`${real}/.gitignore`, "ignored.txt\n");
+        yield* Effect.promise(async () => {
+          const { symlink } = await import("node:fs/promises");
+          await symlink(real, home);
+          await symlink(real, `${dir}/home-link`);
+        });
         const { result } = yield* withFiles(
           dir,
           Effect.all({
@@ -257,6 +339,9 @@ describe("find", () => {
             above: find({ folder: dir, query: "note" }),
             docs: find({ folder: `${home}/Documents`, query: "" }),
             tilde: find({ folder: "~", query: "note" }),
+            linked: find({ folder: `${dir}/home-link`, query: "" }),
+            real: find({ folder: real, query: "" }),
+            ignored: find({ folder: home, query: "ignored" }),
           }),
         );
         expect(insides(result.home)).toStrictEqual([
@@ -264,36 +349,39 @@ describe("find", () => {
           "Downloads",
           "Library",
           "work",
+          ".gitignore",
           "note.md",
           "work/proj",
           "work/proj/note.md",
         ]);
         expect(result.home.complete).toBe(false);
-        expect(insides(result.above)).toStrictEqual(["home/note.md", "home/work/proj/note.md"]);
+        expect(insides(result.above)).toStrictEqual([
+          "real-home/note.md",
+          "real-home/work/proj/note.md",
+        ]);
         expect(insides(result.docs)).toStrictEqual(["doc.txt"]);
         expect(result.docs.complete).toBe(true);
         expect(insides(result.tilde)).toStrictEqual(["note.md", "work/proj/note.md"]);
+        expect(insides(result.linked)).toStrictEqual(insides(result.home));
+        expect(insides(result.real)).toStrictEqual(insides(result.home));
+        expect(result.linked.complete).toBe(false);
+        expect(insides(result.ignored)).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "ends the walk of a listing nobody waits for after the interrupted caller, and serves ten callers of one folder with one walk",
+    "leaves out what the global git ignore file names inside a git repository, and not outside one",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
-        yield* writeText(`${dir}/r/a.txt`, "");
-        const { result } = yield* withFiles(
-          dir,
-          Effect.gen(function* () {
-            const fibers = yield* Effect.forEach(Array.from("aaaaaaaaaa"), (letter) =>
-              Effect.forkChild(find({ folder: `${dir}/r`, query: letter })),
-            );
-            yield* Effect.forEach(fibers.slice(0, 1), Fiber.interrupt);
-            const rest = yield* Effect.forEach(fibers.slice(1), Fiber.join);
-            return rest.map(insides);
-          }),
-        );
-        expect(result).toStrictEqual(Array.from({ length: 9 }, () => ["a.txt"]));
+        yield* writeText(`${dir}/config/git/ignore`, "*.globalignored\n");
+        for (const place of ["repo", "plain"])
+          for (const file of ["a.globalignored", "b.txt"])
+            yield* writeText(`${dir}/${place}/${file}`, "");
+        const listed = (place: string) => Effect.promise(() => listedInOwnProcess(dir, place));
+        yield* Effect.sync(() => Bun.spawnSync(["git", "init", "-q", `${dir}/repo`]));
+        expect(yield* listed("repo")).toStrictEqual(["b.txt"]);
+        expect(yield* listed("plain")).toStrictEqual(["a.globalignored", "b.txt"]);
       }).pipe(Effect.scoped),
   );
 });

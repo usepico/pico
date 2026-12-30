@@ -20,69 +20,160 @@ interface Found {
 const sliceMs = 5;
 const checkEvery = 256;
 
-const keyOf = (path: string) => path.normalize("NFC").toLowerCase();
+const keyOf = (text: string) => text.normalize("NFC").toLowerCase();
 
-const isSubsequence = (word: string, text: string, from: number) => {
-  let at = from;
-  for (const char of word) {
-    at = text.indexOf(char, at);
-    if (at < 0) return false;
-    at += char.length;
+// A path in matching form. `key` is the NFC, lower-cased text; for a text with other than ASCII
+// characters each unit of `key` also records the original characters it came from, so a range found
+// in `key` maps back to the text that was given.
+interface Folded {
+  readonly text: string;
+  readonly key: string;
+  readonly origin:
+    | {
+        readonly from: ReadonlyArray<number>;
+        readonly to: ReadonlyArray<number>;
+        readonly capital: ReadonlyArray<boolean>;
+      }
+    | undefined;
+}
+
+const plain = /^\p{ASCII}*$/u;
+const cluster = /\P{M}\p{M}*|\p{M}+/gu;
+
+const fold = (text: string): Folded => {
+  if (plain.test(text)) return { text, key: text.toLowerCase(), origin: undefined };
+  let key = "";
+  const from: Array<number> = [];
+  const to: Array<number> = [];
+  const capital: Array<boolean> = [];
+  for (const match of text.matchAll(cluster)) {
+    const piece = keyOf(match[0]);
+    for (let at = 0; at < piece.length; at++) {
+      from.push(match.index);
+      to.push(match.index + match[0].length);
+      capital.push(match[0] !== match[0].toLowerCase());
+    }
+    key += piece;
   }
-  return true;
+  return { text, key, origin: { from, to, capital } };
 };
 
-// 0 whole path, 1 prefix, 2 contains, 3 subsequence of the name, 4 subsequence of the
-// folders and name; -1 no match. A word with "/" is matched along the path and has no tier 3.
-const tierOf = (word: string, key: string, nameAt: number) => {
-  if (word.includes("/")) {
-    if (key === word) return 0;
-    if (key.startsWith(word)) return 1;
-    if (key.includes(word)) return 2;
-    return isSubsequence(word, key, 0) ? 3 : -1;
-  }
-  if (key.startsWith(word, nameAt)) return 1;
-  if (key.indexOf(word, nameAt) >= 0) return 2;
-  if (isSubsequence(word, key, nameAt)) return 3;
-  return isSubsequence(word, key, 0) ? 4 : -1;
+const isCapital = (folded: Folded, at: number) =>
+  folded.origin === undefined
+    ? folded.text[at] !== folded.key[at]
+    : folded.origin.capital[at] === true;
+
+type Spans = ReadonlyArray<readonly [number, number]>;
+type Tier = (word: string, folded: Folded, nameAt: number) => Spans | undefined;
+
+const part = (word: string, key: string, from: number, to: number): Spans | undefined => {
+  const at = key.slice(0, to).indexOf(word, from);
+  return at < 0 ? undefined : [[at, at + word.length]];
 };
 
-const merged = (ranges: Array<Range>) => {
-  const out: Array<Range> = [];
-  for (const range of ranges.toSorted((a, b) => a.from - b.from || a.to - b.to)) {
-    const last = out.at(-1);
-    if (last !== undefined && range.from <= last.to)
-      out[out.length - 1] = { from: last.from, to: Math.max(last.to, range.to) };
-    else out.push(range);
-  }
-  return out;
-};
-
-const subsequenceRanges = (word: string, key: string, from: number) => {
-  const ranges: Array<Range> = [];
+const letters = (word: string, key: string, from: number): Spans | undefined => {
+  const spans: Array<readonly [number, number]> = [];
   let at = from;
   for (const char of word) {
     at = key.indexOf(char, at);
-    ranges.push({ from: at, to: at + char.length });
+    if (at < 0) return undefined;
+    spans.push([at, at + char.length]);
     at += char.length;
   }
-  return ranges;
+  return spans;
 };
 
-const rangesOf = (words: ReadonlyArray<string>, path: string) => {
-  const key = keyOf(path);
-  if (key.length !== path.length) return [];
-  const nameAt = key.lastIndexOf("/") + 1;
-  const ranges: Array<Range> = [];
-  for (const word of words) {
-    const tier = tierOf(word, key, nameAt);
-    const along = word.includes("/");
-    const start = along ? key.indexOf(word) : key.indexOf(word, nameAt);
-    if (tier >= 0 && tier <= 2) ranges.push({ from: start, to: start + word.length });
-    else if (tier === 3) ranges.push(...subsequenceRanges(word, key, along ? 0 : nameAt));
-    else if (tier === 4) ranges.push(...subsequenceRanges(word, key, 0));
+// Letters in order in the name where every run of letters that touch begins at a word start: the
+// start of the name, after a space, "-", "_" or ".", or at a capital letter.
+const wordStarts: Tier = (word, folded, nameAt) => {
+  const { key } = folded;
+  const chars = Array.from(word);
+  const dead = new Set<number>();
+  const startsAt = (at: number) =>
+    at === nameAt || " -_.".includes(key[at - 1] ?? "") || isCapital(folded, at);
+  const place = (index: number, from: number): Spans | undefined => {
+    const char = chars[index];
+    if (char === undefined) return [];
+    const id = index * (key.length + 1) + from;
+    if (dead.has(id)) return undefined;
+    for (let at = key.indexOf(char, from); at >= 0; at = key.indexOf(char, at + 1)) {
+      if (!(at === from && index > 0) && !startsAt(at)) continue;
+      const rest = place(index + 1, at + char.length);
+      if (rest !== undefined) return [[at, at + char.length], ...rest];
+    }
+    dead.add(id);
+    return undefined;
+  };
+  return place(0, nameAt);
+};
+
+// Folders that follow one another, each holding the next piece of a word with "/" in it.
+const pieces: Tier = (word, { key }) => {
+  const spans: Array<readonly [number, number]> = [];
+  let segment = 0;
+  for (const piece of word.split("/").filter((each) => each !== "")) {
+    for (;;) {
+      if (segment > key.length) return undefined;
+      const end = key.indexOf("/", segment);
+      const stop = end < 0 ? key.length : end;
+      const at = key.slice(0, stop).indexOf(piece, segment);
+      segment = stop + 1;
+      if (at >= 0) {
+        spans.push([at, at + piece.length]);
+        break;
+      }
+    }
   }
-  return merged(ranges);
+  return spans.length > 0 ? spans : undefined;
+};
+
+// From best to worst; a word's tier is the position of the first that matches. The first set is for
+// a word without "/", which matches the name; the second is for a word with "/", which matches
+// along the path. A whole name or path has no tier of its own: it is the shortest prefix match, and
+// the shorter name wins a tie.
+const nameTiers: ReadonlyArray<Tier> = [
+  (word, { key }, nameAt) =>
+    key.startsWith(word, nameAt) ? [[nameAt, nameAt + word.length]] : undefined,
+  (word, { key }, nameAt) => part(word, key, nameAt, key.length),
+  wordStarts,
+  (word, { key }, nameAt) => part(word, key, 0, nameAt),
+  (word, { key }, nameAt) => letters(word, key, nameAt),
+  (word, { key }) => letters(word, key, 0),
+];
+
+const pathTiers: ReadonlyArray<Tier> = [
+  (word, { key }) => (key.startsWith(word) ? [[0, word.length]] : undefined),
+  (word, { key }) => part(word, key, 0, key.length),
+  pieces,
+  (word, { key }) => letters(word, key, 0),
+];
+
+const matchWord = (word: string, folded: Folded) => {
+  const tiers = word.includes("/") ? pathTiers : nameTiers;
+  const nameAt = folded.key.lastIndexOf("/") + 1;
+  for (const [tier, match] of tiers.entries()) {
+    const spans = match(word, folded, nameAt);
+    if (spans !== undefined) return { tier, spans };
+  }
+  return undefined;
+};
+
+const rangesOf = (words: ReadonlyArray<string>, folded: Folded) => {
+  const spans: Array<readonly [number, number]> = [];
+  for (const word of words) spans.push(...(matchWord(word, folded)?.spans ?? []));
+  const { origin } = folded;
+  const ranges: Array<Range> = [];
+  for (const [from, to] of spans.toSorted((x, y) => x[0] - y[0] || x[1] - y[1])) {
+    const range = {
+      from: origin === undefined ? from : (origin.from[from] ?? from),
+      to: origin === undefined ? to : (origin.to[to - 1] ?? to),
+    };
+    const last = ranges.at(-1);
+    if (last !== undefined && range.from <= last.to)
+      ranges[ranges.length - 1] = { from: last.from, to: Math.max(last.to, range.to) };
+    else ranges.push(range);
+  }
+  return ranges;
 };
 
 interface Candidate {
@@ -140,15 +231,15 @@ export const find = (listing: Listing, query: string, limit: number) =>
             path,
           };
       } else {
-        const key = keyOf(path);
+        const folded = fold(path);
         let worst = 0;
         for (const word of words) {
-          const tier = tierOf(word, key, key.lastIndexOf("/") + 1);
-          if (tier < 0) {
+          const matched = matchWord(word, folded);
+          if (matched === undefined) {
             worst = -1;
             break;
           }
-          worst = Math.max(worst, tier);
+          worst = Math.max(worst, matched.tier);
         }
         if (worst < 0) continue;
         total += 1;
@@ -172,7 +263,7 @@ export const find = (listing: Listing, query: string, limit: number) =>
       hits: kept.map(({ at, path }) => ({
         inside: path,
         folder: folders[at] === true,
-        ranges: rangesOf(words, path),
+        ranges: rangesOf(words, fold(path)),
       })),
       more: total > limit,
     } satisfies Found;

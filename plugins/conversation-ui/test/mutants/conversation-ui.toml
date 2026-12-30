@@ -2001,6 +2001,7 @@ find = '"data-seqs": seqs.join(" "),'
 replace = '"data-seq": seqs.join(" "),'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls to the row and marks it when the list puts rowAttributes on it" }
 
+[[mutant]]
 id = 'conversation-ui: an assistant row has a zero time'
 file = 'plugins/conversation-ui/src/rows.ts'
 find = 'const data = { text: part.text, ...pictures, at };'

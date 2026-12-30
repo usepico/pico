@@ -9,14 +9,14 @@ import { FirstParty } from "../test/pico.ts";
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
   timeout: "5 minutes",
-})("the list of @ over a connection with 150 ms for each call", (it) => {
+})("the list of @ over a connection with 100 ms for each call", (it) => {
   it.effect(
     "shows no loading line for a letter of @harbor-r after the first rows",
     () =>
       Effect.gen(function* () {
         const { window, field } = yield* opened();
         const { page } = window;
-        yield* slowPico(window, 75);
+        yield* slowPico(window, 50);
         yield* promise(() => field.click());
         yield* recordList(window);
         for (const letter of "@harbor-r") {

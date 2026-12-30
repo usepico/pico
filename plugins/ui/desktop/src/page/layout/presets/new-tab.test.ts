@@ -29,14 +29,8 @@ const picking =
           ? {
               ...plugin,
               hooks: [
-                ...(throwing
-                  ? [
-                      NewTab.on("init", () => {
-                        throw new Error("no hook today");
-                      }),
-                    ]
-                  : []),
                 NewTab.on("final", () => named),
+                ...(throwing ? [NewTab.on("final", () => 7 as never)] : []),
               ],
               openers: opening
                 ? Stream.make([
@@ -161,7 +155,7 @@ describe("a click on the + of a Panel", () => {
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
-  it.effect("skips a handler that throws and answers with the others", () =>
+  it.effect("skips a handler whose value is no id and answers with the others", () =>
     Effect.gen(function* () {
       asked.length = 0;
       const { container, requests, listen } = yield* showWith(

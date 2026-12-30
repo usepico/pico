@@ -1,8 +1,6 @@
-import { randomBytes } from "@noble/hashes/utils.js";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Base64Url from "effect/encoding/Base64Url";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import type * as Socket from "effect/socket/Socket";
@@ -11,29 +9,22 @@ import {
   AuthRejected,
   HandshakeFailed,
   HandshakeTimeout,
-  type RelayUnreachable,
+  type WebSocketNotOpened,
 } from "./connect-error.ts";
-import { describe, dial, type Link } from "./link.ts";
+import { type HostId, hostIdOf } from "./host-id.ts";
+import { adopt, describe, dial, type Link } from "./link.ts";
 import {
   createNoiseInitiator,
   createNoiseResponder,
   type NoiseHandshake,
   type NoiseKeyPair,
 } from "./noise/index.ts";
-import {
-  ConnectionId,
-  relayUrl,
-  serverDial,
-  type ServerId,
-  serverIdOf,
-  type ServerRoute,
-} from "./route.ts";
 import { type SealedSocket, sealedSocket } from "./sealed-socket.ts";
 
 const handshakeDeadline = Duration.seconds(15);
 const maxAuthBytes = 4096;
 const noPayload = new Uint8Array(0);
-const prologue = (serverId: ServerId) => new TextEncoder().encode(`usepico-relay:${serverId}`);
+const prologue = (hostId: HostId) => new TextEncoder().encode(`usepico-device-channel:${hostId}`);
 
 const authFrame = Schema.fromJsonString(AuthFrame);
 const authReply = Schema.fromJsonString(AuthReply);
@@ -76,9 +67,8 @@ const takeAuth = <S extends Schema.Codec<unknown, string>>(channel: SealedSocket
   );
 
 export interface ConnectOptions {
-  readonly relay: string;
-  readonly serverId: ServerId;
-  readonly serverKey: Uint8Array;
+  readonly url: string;
+  readonly hostKey: Uint8Array;
   readonly auth: AuthFrame;
 }
 
@@ -88,21 +78,19 @@ export interface Connected {
 }
 
 export const connect = ({
-  relay,
-  serverId,
-  serverKey,
+  url,
+  hostKey,
   auth,
 }: ConnectOptions): Effect.Effect<
   Connected,
-  RelayUnreachable | HandshakeTimeout | HandshakeFailed | AuthRejected,
+  WebSocketNotOpened | HandshakeTimeout | HandshakeFailed | AuthRejected,
   Scope.Scope | Socket.WebSocketConstructor
 > =>
   withinDeadline((scope) =>
     Effect.gen(function* () {
-      const connectionId = ConnectionId.make(Base64Url.encode(randomBytes(16)));
-      const link = yield* dial(relayUrl(relay, serverId, { role: "client", connectionId }));
+      const link = yield* dial(url);
       const noise = yield* attempt(() =>
-        createNoiseInitiator({ remoteStatic: serverKey, prologue: prologue(serverId) }),
+        createNoiseInitiator({ remoteStatic: hostKey, prologue: prologue(hostIdOf(hostKey)) }),
       );
       yield* sendHandshake(link, noise);
       yield* receiveHandshake(link, noise);
@@ -117,9 +105,9 @@ export const connect = ({
     }),
   );
 
-export interface AcceptOptions extends ServerRoute {
+export interface AcceptOptions {
+  readonly websocket: Socket.WebSocketLike;
   readonly keyPair: NoiseKeyPair;
-  readonly connectionId: ConnectionId;
 }
 
 export interface Accepted {
@@ -129,22 +117,20 @@ export interface Accepted {
 }
 
 export const accept = ({
+  websocket,
   keyPair,
-  connectionId,
-  ...route
 }: AcceptOptions): Effect.Effect<
   Accepted,
-  RelayUnreachable | HandshakeTimeout | HandshakeFailed,
-  Scope.Scope | Socket.WebSocketConstructor
+  WebSocketNotOpened | HandshakeTimeout | HandshakeFailed,
+  Scope.Scope
 > =>
   withinDeadline((scope) =>
     Effect.gen(function* () {
-      const { url, headers } = serverDial(route, connectionId);
-      const link = yield* dial(url, { headers });
+      const link = yield* adopt(websocket);
       const noise = yield* attempt(() =>
         createNoiseResponder({
           localStatic: keyPair,
-          prologue: prologue(serverIdOf(route.routeSecret)),
+          prologue: prologue(hostIdOf(keyPair.publicKey)),
         }),
       );
       yield* receiveHandshake(link, noise);

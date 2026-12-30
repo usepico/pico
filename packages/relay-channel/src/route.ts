@@ -1,5 +1,5 @@
 import { sha256 } from "@noble/hashes/sha2.js";
-import { concatBytes } from "@noble/hashes/utils.js";
+import { concatBytes, randomBytes } from "@noble/hashes/utils.js";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -30,6 +30,12 @@ export const relayUrl = (relay: string, serverId: ServerId, peer: Peer): string 
   });
   return `${relay}${relayPath}?${query.toString()}`;
 };
+
+export const clientUrl = (relay: string, serverId: ServerId): string =>
+  relayUrl(relay, serverId, {
+    role: "client",
+    connectionId: ConnectionId.make(Base64Url.encode(randomBytes(16))),
+  });
 
 const routeSecretBytes = 32;
 const serverIdDomain = new TextEncoder().encode("usepico-relay-route:");

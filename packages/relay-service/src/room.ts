@@ -10,7 +10,7 @@ import {
   routeSecretIn,
   ServerId,
   serverIdOf,
-} from "@usepico/relay-channel/route";
+} from "@usepico/relay-channel";
 
 export type Frame = string | Uint8Array;
 

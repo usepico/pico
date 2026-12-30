@@ -6,7 +6,6 @@ import {
   NOISE_MAX_MESSAGE_BYTES,
   NOISE_TAG_BYTES,
 } from "./noise/index.ts";
-import { maxMessageBytes } from "./route.ts";
 
 export type FrameKind = "text" | "binary";
 
@@ -20,6 +19,8 @@ const LENGTH_PREFIX_BYTES = 2;
 const EMPTY_AD = new Uint8Array(0);
 
 export const MAX_CHUNK_DATA_BYTES = NOISE_MAX_MESSAGE_BYTES - NOISE_TAG_BYTES - HEADER_BYTES;
+// Cloudflare closes a websocket that sends a Durable Object a larger message.
+export const maxRecordBytes = 32 * 1024 * 1024;
 export const MAX_FRAME_BYTES = 64 * 1024 * 1024;
 export const COMPRESS_MIN_BYTES = 2048;
 const CHUNK_OVERHEAD_BYTES = LENGTH_PREFIX_BYTES + HEADER_BYTES + NOISE_TAG_BYTES;
@@ -39,7 +40,7 @@ export function encodeProtectedRecord(
 ): Uint8Array<ArrayBuffer> {
   if (frame.byteLength > MAX_FRAME_BYTES) throw new NoiseProtocolError("frame too large");
   const { payload, compressed } = pack(frame);
-  if (protectedRecordByteLength(payload.byteLength) > maxMessageBytes) {
+  if (protectedRecordByteLength(payload.byteLength) > maxRecordBytes) {
     throw new NoiseProtocolError("record too large");
   }
   const chunks = chunkCount(payload.byteLength);

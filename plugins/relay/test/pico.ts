@@ -15,7 +15,8 @@ import { tempDir } from "@usepico/kernel/testing";
 import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@usepico/kernel-api";
 import { relay } from "@usepico/relay";
 import { DeviceId, OfferLink, RelayApi } from "@usepico/relay/api";
-import { type AuthFrame, connect } from "@usepico/relay-channel";
+import { type AuthFrame, connect } from "@usepico/device-channel";
+import { clientUrl } from "@usepico/relay-channel";
 import { server } from "@usepico/server";
 import { settings } from "@usepico/settings";
 import { Setting, SettingsApi } from "@usepico/settings/api";
@@ -124,8 +125,14 @@ export const paired = Effect.gen(function* () {
 
 const dial = (link: string, auth: (secret: string) => AuthFrame, relay?: string) =>
   Effect.gen(function* () {
-    const { secret, ...offer } = yield* Effect.orDie(Schema.decodeEffect(OfferLink)(link));
-    return yield* connect({ ...offer, relay: relay ?? offer.relay, auth: auth(secret) });
+    const { secret, serverKey, ...offer } = yield* Effect.orDie(
+      Schema.decodeEffect(OfferLink)(link),
+    );
+    return yield* connect({
+      url: clientUrl(relay ?? offer.relay, offer.serverId),
+      hostKey: serverKey,
+      auth: auth(secret),
+    });
   }).pipe(Effect.provide(BunSocket.layerWebSocketConstructor));
 
 export interface Credential {

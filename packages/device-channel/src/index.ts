@@ -4,14 +4,8 @@ export {
   AuthRejected,
   HandshakeFailed,
   HandshakeTimeout,
-  RelayUnreachable,
+  WebSocketNotOpened,
 } from "./connect-error.ts";
+export { HostId, hostIdOf } from "./host-id.ts";
 export { generateNoiseKeyPair, type NoiseKeyPair } from "./noise/index.ts";
-export {
-  ConnectionId,
-  ControlMessage,
-  serverDial,
-  ServerId,
-  serverIdOf,
-  type ServerRoute,
-} from "./route.ts";
+export { maxRecordBytes } from "./protected-records.ts";

@@ -1,20 +1,14 @@
 import { assert } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Socket from "effect/socket/Socket";
-import {
-  accept,
-  type AuthFrame,
-  connect,
-  ConnectionId,
-  generateNoiseKeyPair,
-  serverIdOf,
-} from "../src/index.ts";
+import { accept, type AuthFrame, connect, generateNoiseKeyPair } from "../src/index.ts";
 import type { pipeRelay } from "./pipe-relay.ts";
 
 export type Relay = ReturnType<typeof pipeRelay>;
 
 export const keyPair = generateNoiseKeyPair();
-export const route = { relay: "ws://relay.test", routeSecret: new Uint8Array(32).fill(7) };
+export const clientUrl = "ws://relay.test/ws?role=client";
+export const serverUrl = "ws://relay.test/ws?role=server";
 export const resume: AuthFrame = { _tag: "Resume", deviceId: "phone", token: "the-credential" };
 
 export const through =
@@ -24,13 +18,14 @@ export const through =
 
 export const client = (options: { readonly auth?: AuthFrame; readonly key?: Uint8Array } = {}) =>
   connect({
-    relay: route.relay,
-    serverId: serverIdOf(route.routeSecret),
-    serverKey: options.key ?? keyPair.publicKey,
+    url: clientUrl,
+    hostKey: options.key ?? keyPair.publicKey,
     auth: options.auth ?? resume,
   });
 
-export const server = accept({ ...route, keyPair, connectionId: ConnectionId.make("phone") });
+export const server = Socket.WebSocketConstructor.use((construct) =>
+  accept({ websocket: construct(serverUrl), keyPair }),
+);
 
 export const io = Effect.fnUntraced(function* (socket: Socket.Socket) {
   const { pull } = yield* socket.reader;

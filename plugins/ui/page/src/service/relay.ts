@@ -9,9 +9,9 @@ import {
   connect,
   type HandshakeFailed,
   type HandshakeTimeout,
-  type RelayUnreachable,
-  type ServerId,
-} from "@usepico/relay-channel";
+  type WebSocketNotOpened,
+} from "@usepico/device-channel";
+import { clientUrl, type ServerId } from "@usepico/relay-channel";
 import { connectOver, type Disconnected } from "@usepico/server/protocol";
 import type { Target } from "./connection.ts";
 
@@ -31,10 +31,10 @@ export interface Credential {
 export type RelayFailure = "unreachable" | "noAnswer" | "dropped" | "expired" | "refused";
 
 const failureOf = (
-  error: RelayUnreachable | HandshakeTimeout | HandshakeFailed | AuthRejected | Disconnected,
+  error: WebSocketNotOpened | HandshakeTimeout | HandshakeFailed | AuthRejected | Disconnected,
 ): RelayFailure => {
   switch (error._tag) {
-    case "RelayUnreachable":
+    case "WebSocketNotOpened":
       return "unreachable";
     case "HandshakeTimeout":
       return "noAnswer";
@@ -47,7 +47,7 @@ const failureOf = (
 };
 
 const dial = ({ relay, serverId, serverKey }: RelayRoute, auth: AuthFrame) =>
-  connect({ relay, serverId, serverKey, auth }).pipe(
+  connect({ url: clientUrl(relay, serverId), hostKey: serverKey, auth }).pipe(
     Effect.provide(Socket.layerWebSocketConstructorGlobal),
   );
 

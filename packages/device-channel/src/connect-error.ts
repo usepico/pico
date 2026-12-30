@@ -2,12 +2,12 @@ import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import { RejectReason } from "./auth.ts";
 
-export class RelayUnreachable extends Schema.TaggedError<
-  RelayUnreachable,
+export class WebSocketNotOpened extends Schema.TaggedError<
+  WebSocketNotOpened,
   { readonly brand: unique symbol }
->()("RelayUnreachable", { detail: Schema.String }) {
+>()("WebSocketNotOpened", { host: Schema.optional(Schema.String), detail: Schema.String }) {
   override get message() {
-    return `cannot reach the relay: ${this.detail}`;
+    return `cannot open a websocket${this.host === undefined ? "" : ` to ${this.host}`}: ${this.detail}`;
   }
 }
 

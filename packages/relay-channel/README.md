@@ -1,14 +1,11 @@
 # @usepico/relay-channel
 
-Joins a phone and a pico daemon through a relay with an end-to-end encrypted, compressed websocket that the relay can carry but not read; a port of pico2's relay package, partly derived from Paseo (LICENSE).
+The addresses and messages that a pico daemon, a client and `@usepico/relay-service` share to meet through a relay; a port of pico2's relay package (LICENSE).
 
-Owns: the client end (`connect`) and the server end (`accept`), the frames they authenticate with, how a server id derives from a route secret, and the URLs, ids and control messages both ends use with `@usepico/relay-service`.
+Owns: the server id that derives from a route secret, connection ids, the relay URLs for a control, server and client connection, the Authorization header that carries the route secret, the control messages, and `maxMessageBytes`, the largest message a relay takes.
 
 Rules for other plugins:
 
-- Keep the route secret and the key pair on the daemon. A phone needs only the server id and the public key.
-- `accept` proves nothing about the client: anyone with the public key gets that far. Check `auth`, then call `admit` or `reject`.
-- The relay still sees who connects to which server, when, and how long each message is after compression.
-- A record holds one message, up to 64 MiB, and the relay takes records up to 32 MiB. A write over either fails and leaves the channel open.
-- Import `./noise` and `./records` only in tests of this package.
-- The relay can end a channel at any point with any close code, so a close never proves that the last message arrived.
+- Keep the route secret on the daemon. A client needs only the server id, which reveals nothing of the secret.
+- A relay takes messages up to `maxMessageBytes`. The channel of `@usepico/device-channel` sends records up to its `maxRecordBytes`, so keep the first at least the second.
+- The relay sees who connects to which server, when, and how long each message is.

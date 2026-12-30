@@ -176,7 +176,7 @@ describe("an opener of the + menu run for a Panel", () => {
       const left = asked[0]?.panel;
       const [opener] = yield* openers;
       if (left === undefined || opener === undefined) return yield* Effect.die("nothing offered");
-      expect(opener.label).toBe("New item");
+      expect([opener.plugin, opener.label]).toStrictEqual(["acme/todo", "New item"]);
       yield* opener.run(left);
       yield* settled(() => shownIn(container).panels[0]?.length === 2);
       expect(shownIn(container).panels.map((panel) => panel.length)).toStrictEqual([2, 1]);

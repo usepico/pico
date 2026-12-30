@@ -30,7 +30,7 @@ const plugin = (
   { picks, offers }: { readonly picks: string | null; readonly offers: ReadonlyArray<string> },
   ran: Array<string> = [],
   hold: Effect.Effect<boolean> = Effect.succeed(true),
-): Plugin => ({
+): Extract<Plugin, { readonly _tag: "Loaded" }> => ({
   _tag: "Loaded",
   plugin: name,
   id: "a".repeat(64),
@@ -150,6 +150,9 @@ it.effect(
       const source = listing(importBundle);
       source.set([{ plugin: "acme/todo", text: textA }]);
       const { until, openers } = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
+      const early = yield* until(loaded("acme/todo", sha256Of(textA)));
+      yield* pickerOf(early, "acme/todo/box")?.open(request) ?? Effect.die("no picker");
+      expect(seen).toStrictEqual([]);
       yield* SubscriptionRef.set(openers, [
         { plugin: "acme/mine", label: "New session", run: () => Effect.void },
       ]);

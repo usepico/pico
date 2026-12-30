@@ -16,14 +16,15 @@ export const Input = Schema.Struct({
 
 export const RunStart = Schema.Struct({});
 
-export const ReplyImage = Schema.Struct({
+export const ReplyEmbed = Schema.Struct({
   path: Schema.String.annotate({
     description:
-      "The image's destination as the reply's markdown gives it: without angle brackets, its escapes and entities decoded, but neither percent-decoded nor resolved",
+      "The destination of the image syntax as the reply's markdown gives it: without angle brackets, its escapes and entities decoded, but neither percent-decoded nor resolved",
   }),
-  ...ImageRef.fields,
+  type: ActionName,
+  data: Schema.Json,
 });
-export type ReplyImage = typeof ReplyImage.Type;
+export type ReplyEmbed = typeof ReplyEmbed.Type;
 
 const StartedAt = Schema.optionalKey(Schema.Int);
 
@@ -32,7 +33,7 @@ export const ModelResult = Schema.Union([
     ...Reply.fields,
     seen: Seq,
     startedAt: StartedAt,
-    images: Schema.optionalKey(Schema.Array(ReplyImage)),
+    embeds: Schema.optionalKey(Schema.Array(ReplyEmbed)),
   }),
   Schema.Struct({ ...ReplyError.fields, seen: Seq, startedAt: StartedAt }),
 ]);

@@ -1,0 +1,16 @@
+{
+  "name": "@acme/csv-ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/markdown-ui": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  }
+}

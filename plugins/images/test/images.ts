@@ -7,15 +7,17 @@ import * as FileSystem from "effect/FileSystem";
 import * as Formatter from "effect/Formatter";
 import type * as Schema from "effect/Schema";
 import { type KernelOptions, type Script, withKernel } from "@usepico/kernel/testing";
-import { type ActionFailed, Actions } from "@usepico/kernel-api";
+import { type ActionFailed, Actions, Plugin } from "@usepico/kernel-api";
 import { images } from "@usepico/images";
 import { ImagesApi } from "@usepico/images/api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
 import { answer, fable, type ScriptedModels, scriptedModels, text } from "@usepico/models/testing";
+import markdownUi from "@usepico/markdown-ui";
 import { transcript } from "@usepico/transcript";
 import { SessionId } from "@usepico/transcript/api";
+import { UiApi } from "@usepico/ui/api";
 
 export { tempDir } from "@usepico/kernel/testing";
 
@@ -68,6 +70,8 @@ export const withReplies = <A>(
         ["models", models.definition],
         ["loop", loop],
         ["images", images],
+        ["ui", Plugin.define(UiApi, { setup: () => Effect.succeed({}) })],
+        ["markdown-ui", markdownUi],
       ],
       script(models),
       { dir, ...(handlers === undefined ? {} : { handlers }) },
@@ -138,7 +142,7 @@ export const replied = (models: ScriptedModels, cwd: string, said: string) =>
     const entries = yield* until(S1, runEnds(1));
     return entries.find(({ kind }) => kind === "model-result")?.data as {
       readonly content: Schema.Json;
-      readonly images?: ReadonlyArray<{ readonly path: string; readonly hash: string }>;
+      readonly embeds?: ReadonlyArray<{ readonly path: string; readonly data: Schema.Json }>;
     };
   });
 

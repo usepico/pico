@@ -3,9 +3,8 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
-import { Image, ImagesUi } from "@usepico/images-ui/api";
 import { ActionName } from "@usepico/kernel-api";
-import { type Block, BlockView, MarkdownImage, MarkdownUi } from "@usepico/markdown-ui/api";
+import { type Block, BlockView, EmbedView, MarkdownUi } from "@usepico/markdown-ui/api";
 import { Layout, Links, UiPlugin } from "@usepico/ui/client";
 import type { Element, HTMLInputElement } from "happy-dom";
 import { settled, show, showChanging, shownAs } from "@usepico/markdown-ui/testing";
@@ -70,19 +69,24 @@ const squatterUi = UiPlugin.define(UiPlugin.api("acme/squatter-ui", {}), {
   ],
 });
 
-// Draws an image as its alt text and the first letter of its hash.
-const framesUi = UiPlugin.define(ImagesUi, {
-  features: Image.toLayer(
+const frame = "acme/frame-ui/frame";
+const Frame = EmbedView(frame);
+
+// Draws an embed of type acme/frame-ui/frame as its alt text and its data.
+const framesUi = UiPlugin.define(UiPlugin.api("acme/frame-ui", { features: [Frame] }), {
+  features: Frame.toLayer(
     Html.component({
       name: "Frame",
-      props: Image.props,
+      props: Frame.props,
       model: Schema.Struct({}),
       message: Schema.Never,
     }).make({
       init: () => ({}),
       update: ($) => $.model,
       view: (h) =>
-        h.span.attr("role", "img").children(`${h.props.alt} ${h.props.image.hash.slice(0, 1)}`),
+        h.span
+          .attr("role", "img")
+          .children(`${h.props.alt} ${typeof h.props.data === "string" ? h.props.data : ""}`),
     }),
   ),
 });
@@ -104,15 +108,11 @@ const notesUi = UiPlugin.define(UiPlugin.api("acme/notes-ui", {}), {
   ],
 });
 
-const imageAt = (path: string, hash: string) =>
-  Schema.decodeSync(MarkdownImage)({
-    path,
-    session: "01KDVDNA006WS0A7AS7VS1T4T1",
-    hash: hash.repeat(64),
-    mime: "image/png",
-    width: 40,
-    height: 20,
-  });
+const imageAt = (path: string, mark: string) => ({
+  path,
+  type: ActionName.make(frame),
+  data: mark,
+});
 
 describe("Markdown", () => {
   it.effect(
@@ -244,19 +244,19 @@ describe("Markdown", () => {
   );
 
   it.effect(
-    "draws each image with a reference by pico/images-ui's Image between the words around it, also the same one twice, two in one link and one that comes later, and leaves the others links",
+    "draws each embed between the words around it, also the same one twice, two in one link and one that comes later, and leaves the others links",
     () =>
       Effect.gen(function* () {
         const said =
           "a ![x](/a.png) b ![y](/b.png) c ![x](/a.png) d ![w](https://example.com/w.png)\n\n- [![p](/a.png)![q](/b.png)](https://example.com)";
         const { element, change } = yield* showChanging(
-          { text: said, images: [imageAt("/a.png", "a")] },
+          { text: said, embeds: [imageAt("/a.png", "a")] },
           [framesUi],
         );
         const paragraphs = () => [...element.querySelectorAll("p")].map((each) => each.textContent);
         yield* settled(() => element.querySelectorAll('[role="img"]').length === 3);
         expect(paragraphs()).toStrictEqual(["a x a b y c x a d w", "p aq"]);
-        change({ text: said, images: [imageAt("/a.png", "a"), imageAt("/b.png", "b")] });
+        change({ text: said, embeds: [imageAt("/a.png", "a"), imageAt("/b.png", "b")] });
         yield* settled(() => element.querySelectorAll('[role="img"]').length === 5);
         expect(paragraphs()).toStrictEqual(["a x a b y b c x a d w", "p aq b"]);
         expect(
@@ -272,12 +272,12 @@ describe("Markdown", () => {
   );
 
   it.effect(
-    "shows an image with a reference as the link it was, and one inside a link as its alt text, while no plugin provides Image",
+    "shows an image with a reference as the link it was, and one inside a link as its alt text, while no plugin draws its embed",
     () =>
       Effect.gen(function* () {
         const element = yield* show({
           text: "a ![x](/a.png) b [![p](/a.png)](https://example.com)",
-          images: [imageAt("/a.png", "a")],
+          embeds: [imageAt("/a.png", "a")],
         });
         yield* settled(() => element.querySelectorAll("a").length === 2);
         expect(element.querySelector("p")?.textContent).toBe("a x b p");
@@ -302,7 +302,7 @@ describe("Markdown", () => {
             "**![a](/a.png)** *![b](/a.png)* [![c](/a.png)](https://example.com) **x *![d](/a.png)***",
             "| ![e](/a.png) | ![f](/a.png) |\n|-|-|\n| ![g](/a.png) | ![h](/a.png) |\n| ![i](/a.png) | ![j](/a.png) |",
           ].join("\n\n"),
-          images: [imageAt("/a.png", "a")],
+          embeds: [imageAt("/a.png", "a")],
         },
         [framesUi],
       );
@@ -385,7 +385,7 @@ describe("Markdown", () => {
               text: ["- [l](l.md)", "> [q](q.md)", "| h |\n|-|\n| [t](t.md) |", "![i](i.png)"].join(
                 "\n\n",
               ),
-              images: [imageAt("i.png", "a")],
+              embeds: [imageAt("i.png", "a")],
               base: "/tmp/w",
             },
             [notesUi],

@@ -495,15 +495,14 @@
         "@usepico/files-tools": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
+        "@usepico/markdown-ui": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "effect": "catalog:",
-        "entities": "catalog:",
-        "marked": "catalog:",
       },
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
-        "@usepico/markdown-ui": "workspace:*",
         "@usepico/models": "workspace:*",
+        "@usepico/ui": "workspace:*",
       },
     },
     "plugins/images-ui": {
@@ -511,6 +510,7 @@
       "dependencies": {
         "@usepico/images": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/markdown-ui": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
       },
@@ -596,9 +596,9 @@
       "name": "@usepico/markdown-ui",
       "dependencies": {
         "@pierre/highlights": "catalog:",
-        "@usepico/images": "workspace:*",
-        "@usepico/images-ui": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/transcript": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
         "entities": "catalog:",
@@ -1102,7 +1102,9 @@
         "@effect/platform-bun": "catalog:",
         "@usepico/composer-ui": "workspace:*",
         "@usepico/conversation-ui": "workspace:*",
+        "@usepico/images-ui": "workspace:*",
         "@usepico/kernel": "workspace:*",
+        "@usepico/markdown-ui": "workspace:*",
         "@usepico/models-ui": "workspace:*",
         "@usepico/relay-service": "workspace:*",
         "@usepico/transcript": "workspace:*",
@@ -1213,6 +1215,16 @@
       "dependencies": {
         "@usepico/conversation-ui": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/csv-ui": {
+      "name": "@acme/csv-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/markdown-ui": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
       },
@@ -1686,6 +1698,8 @@
     "@acme/crashing-md-ui": ["@acme/crashing-md-ui@workspace:plugins/ui/test/fixtures/crashing-md-ui"],
 
     "@acme/crashing-row-ui": ["@acme/crashing-row-ui@workspace:plugins/ui/test/fixtures/crashing-row-ui"],
+
+    "@acme/csv-ui": ["@acme/csv-ui@workspace:plugins/ui/test/fixtures/csv-ui"],
 
     "@acme/db-skin-ui": ["@acme/db-skin-ui@workspace:plugins/ui/test/fixtures/db-skin-ui"],
 

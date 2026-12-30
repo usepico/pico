@@ -8,15 +8,16 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
-import { ImageRef } from "@usepico/images/api";
+import { ImageRef, imageEmbedType } from "@usepico/images/api";
 import { Image } from "@usepico/images-ui/api";
+import { EmbedView, type EmbedViewOf } from "@usepico/markdown-ui/api";
 import { imagesUi } from "@usepico/images-ui/testing";
 import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
 import type { Window } from "happy-dom";
 
 const Root = Html.component({
   name: "Root",
-  props: Schema.Struct({ image: Schema.NullOr(ImageRef) }),
+  props: Schema.Struct({ image: Schema.NullOr(ImageRef), embed: Schema.optionalKey(Schema.Json) }),
   model: Schema.Struct({}),
   message: Schema.Never,
 }).make({
@@ -28,6 +29,12 @@ const Root = Html.component({
         Image.render(h, {
           key: "image",
           props: { image: h.props.image, alt: "A chart" },
+          fallback: () => h.span("Loading the Feature"),
+        }),
+      h.props.embed !== undefined &&
+        EmbedView(imageEmbedType).render(h, {
+          key: "embed",
+          props: { data: h.props.embed, alt: "A chart" },
           fallback: () => h.span("Loading the Feature"),
         }),
     ),
@@ -62,7 +69,11 @@ const objectUrls = Effect.acquireRelease(
 
 type Read = { readonly mime: "image/png" | "image/jpeg"; readonly data: Uint8Array<ArrayBuffer> };
 
-export const show = (image: ImageRef) =>
+export const show = (
+  image: ImageRef | null,
+  embed?: Schema.Json,
+  replacement?: Layer.Layer<Image>,
+) =>
   Effect.gen(function* () {
     const live = yield* objectUrls;
     const asked: Array<unknown> = [];
@@ -76,23 +87,29 @@ export const show = (image: ImageRef) =>
         })) as never,
       subscribe: () => Stream.die("images-ui follows no action"),
     });
-    const context = yield* Layer.build(
-      imagesUi.features.pipe(
-        Layer.provide(
-          Layer.mergeAll(
-            Layer.succeed(Daemon, daemon),
-            Layout.toLayer(() => Effect.void),
-            Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
-          ),
+    const features = imagesUi.features.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.succeed(Daemon, daemon),
+          Layout.toLayer(() => Effect.void),
+          Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
         ),
-      ) as Layer.Layer<Image>,
+      ),
+    ) as Layer.Layer<Image | EmbedViewOf<typeof imageEmbedType>>;
+    const context = yield* Layer.build(
+      replacement === undefined ? features : Layer.mergeAll(features, replacement),
     );
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
-    const root = yield* BrowserHost.mountEffect(Root, { image }, element as never, {
-      head: false,
-    }).pipe(Effect.provideContext(context));
+    const root = yield* BrowserHost.mountEffect(
+      Root,
+      { image, ...(embed !== undefined && { embed }) },
+      element as never,
+      {
+        head: false,
+      },
+    ).pipe(Effect.provideContext(context));
     return {
       element,
       live,

@@ -2,7 +2,7 @@
 
 Draws an image from its reference in the desktop window, at its own size or as wide as the space it is in.
 
-Owns: the Feature `pico/images-ui/image`.
+Owns: the Feature `pico/images-ui/image`, and the embed type `pico/images-ui/image` with its EmbedView `pico/images-ui/image/embed-view`, which draws the pictures in replies through `Image`.
 
 Rules for other plugins:
 

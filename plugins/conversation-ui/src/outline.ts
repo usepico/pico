@@ -2,7 +2,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
-import { Input, ModelResult, ReplyImage, ToolResult } from "@usepico/loop/api";
+import { Input, ModelResult, ReplyEmbed, ToolResult } from "@usepico/loop/api";
 import { CallPart, ReplyPart } from "@usepico/models/api";
 import type { Entry } from "@usepico/transcript/api";
 
@@ -31,7 +31,7 @@ const OutlineEntry = Schema.Union([
     kind: Schema.Literal("model-result"),
     data: Schema.TaggedStruct("Reply", {
       content: Schema.Array(OutlinePart),
-      images: Schema.optionalKey(Schema.Array(ReplyImage)),
+      embeds: Schema.optionalKey(Schema.Array(ReplyEmbed)),
     }),
   }),
   Schema.Struct({
@@ -84,10 +84,10 @@ export const outlined = (entry: Entry): Entry => {
     return { ...entry, data: { call, failed } };
   }
   if (own?.data._tag === "Reply") {
-    const { _tag, content, images } = own.data;
+    const { _tag, content, embeds } = own.data;
     return {
       ...entry,
-      data: { _tag, content: content.map(outlinedPart), ...(images !== undefined && { images }) },
+      data: { _tag, content: content.map(outlinedPart), ...(embeds !== undefined && { embeds }) },
     };
   }
   return entry;

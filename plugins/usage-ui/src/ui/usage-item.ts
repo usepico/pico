@@ -5,19 +5,13 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
-import * as Component from "effect/ui/Component";
 import * as Html from "effect/ui/html/Html";
-import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import * as Popover from "effect/ui/kit/Popover";
 import { modelLabel, ModelName } from "@usepico/models-ui/api";
 import { icon, Daemon } from "@usepico/ui/client";
-import { Usage } from "@usepico/models/api";
-import { ModelRef } from "@usepico/models/api";
-import { UsageFooter, UsageUiApi } from "../api.ts";
+import { Found, UsageFooter, UsageUiApi } from "../api.ts";
 import { dollars, tokens } from "../words.ts";
 import styles from "./usage.module.css";
-
-const Found = Schema.Struct({ model: ModelRef, usage: Usage, since: Usage });
 
 const State = UiSchema.TaggedEnum({
   Loading: {},
@@ -140,61 +134,62 @@ const UsageBody = Html.component({
 
 const ItemMessage = UiSchema.TaggedEnum({ Opened: {}, Closed: {} });
 
-const ButtonRef = Html.ref("UsageButton", "button");
+// A footer carries a plain button until its panel is first opened, so that the thousand footers of a long
+// session carry no popover. From then on the popover stays mounted and its trigger is the one button,
+// which gets the focus back from the popover itself.
+const Phase = Schema.Literals(["Idle", "Open", "Shut"]);
 
-const focusButton = HtmlCommand.focus(ButtonRef, () => Component.noop);
-
-// The popover is mounted only while the panel is open, so that the thousand footers of a long session
-// carry a button each and no popover.
 export const UsageItem = Html.component({
   name: "UsageItem",
   props: UsageFooter.props,
-  model: Schema.Struct({ open: Schema.Boolean }),
+  model: Schema.Struct({ phase: Phase }),
   message: ItemMessage,
 }).make({
-  init: () => ({ open: false }),
+  init: () => ({ phase: "Idle" as const }),
   update: {
-    Opened: ($) => $.evolve({ open: true }).run(focusButton),
-    Closed: ($) => $.evolve({ open: false }).run(focusButton),
+    Opened: ($) => $.evolve({ phase: () => "Open" as const }),
+    Closed: ($) => $.evolve({ phase: () => "Shut" as const }),
   },
-  view: (h, { open }) => {
+  view: (h, { phase }) => {
     const glyph = icon(h, "chart-no-axes-column", styles.icon);
-    if (!open)
+    if (phase === "Idle")
       return h.button
-        .ref(ButtonRef)
         .class(styles.button)
         .attrs({ type: "button", "aria-label": "Usage", "aria-expanded": "false" })
         .on("click", ItemMessage.Opened())
         .children(glyph);
+    const anchor = h.id("anchor");
     return Popover.Popover(h, {
-      props: { open, side: "bottom", align: "start", sideOffset: 4 },
+      props: {
+        open: phase === "Open",
+        side: "bottom",
+        align: "start",
+        sideOffset: 4,
+        anchor,
+        topLayer: false,
+      },
       onEmit: {
-        RequestedOpen: () => undefined,
+        RequestedOpen: () => ItemMessage.Opened(),
         RequestedClose: () => ItemMessage.Closed(),
         Settled: () => undefined,
       },
       view: (popover) =>
-        h.span
-          .class(styles.item)
-          .children(
-            popover
-              .trigger({ element: h.button })
-              .ref(ButtonRef)
-              .class(styles.button)
-              .attrs({ type: "button", "aria-label": "Usage" })
-              .children(glyph),
-            popover
-              .portal(h.div)
-              ?.children(
-                popover
-                  .positioner(h.div.class(styles.positioner))
-                  .children(
-                    popover
-                      .popup(h.div.class(styles.popup))
-                      .children(UsageBody(h, { key: "body", props: h.props })),
-                  ),
-              ),
+        h.span.class(styles.item).children(
+          h.span.class(styles.anchor).attrs({ id: anchor, "aria-hidden": "true" }),
+          popover
+            .trigger({ element: h.button })
+            .class(styles.button)
+            .attrs({ type: "button", "aria-label": "Usage" })
+            .children(glyph),
+          popover.portal(h.div)?.children(
+            popover.positioner(h.div.class(styles.positioner)).children(
+              popover
+                .popup(h.div.class(styles.popup))
+                .attr("aria-label", "Usage")
+                .children(UsageBody(h, { key: "body", props: h.props })),
+            ),
           ),
+        ),
     });
   },
 });

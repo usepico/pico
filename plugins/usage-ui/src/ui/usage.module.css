@@ -39,13 +39,19 @@
   height: 15px;
 }
 
+.anchor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 .positioner {
   z-index: 30;
 }
 
 .popup {
   box-sizing: border-box;
-  width: min(360px, calc(100vw - 24px));
+  width: min(360px, var(--available-width, 100%));
   padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: 10px;

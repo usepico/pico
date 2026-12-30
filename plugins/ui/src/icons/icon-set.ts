@@ -57,7 +57,7 @@ export const iconSet = {
   "arrow-up": stroke("m5 12 7-7 7 7", "M12 19V5"),
   "arrow-up-right": stroke("M7 7h10v10", "M7 17 17 7"),
   bell: stroke("M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9", "M10.3 21a2 2 0 0 0 3.4 0"),
-  "chart-no-axes-column": stroke("M18 20V10", "M12 20V4", "M6 20v-6"),
+  "chart-no-axes-column": stroke("M5 21v-6", "M12 21V3", "M19 21V9"),
   check: stroke("M20 6 9 17l-5-5"),
   "chevron-down": stroke("m6 9 6 6 6-6"),
   "chevron-left": stroke("m15 18-6-6 6-6"),

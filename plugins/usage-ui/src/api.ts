@@ -5,7 +5,7 @@ import { ModelRef, Usage } from "@usepico/models/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
 import { UiPlugin } from "@usepico/ui/client";
 
-const Found = Schema.TaggedStruct("Found", { model: ModelRef, usage: Usage, since: Usage });
+export const Found = Schema.TaggedStruct("Found", { model: ModelRef, usage: Usage, since: Usage });
 const NotFound = Schema.TaggedStruct("NotFound", {});
 
 export const UsageUiApi = Plugin.api("pico/usage-ui", {

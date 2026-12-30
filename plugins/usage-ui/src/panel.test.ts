@@ -119,6 +119,8 @@ describe("the usage item in the footer", () => {
       );
       yield* settled(() => panel() === null);
       expect(button()?.getAttribute("aria-expanded")).toBe("false");
+      yield* settled(() => dom.document.activeElement === button());
+      expect(dom.document.activeElement).toBe(button());
     }).pipe(Effect.scoped),
   );
 

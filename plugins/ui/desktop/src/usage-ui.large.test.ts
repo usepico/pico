@@ -8,7 +8,17 @@ import { makeDirectory } from "@usepico/ui-page/testing";
 import { s1 } from "@usepico/conversation-ui/testing";
 import type { TranscriptApi } from "@usepico/transcript/api";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
-import { openFromTree, panels, promise, settled, statusOf } from "../test/layout-window.ts";
+import {
+  boxOf,
+  openFromTree,
+  panels,
+  pickSidebar,
+  promise,
+  resize,
+  settled,
+  sidebar,
+  statusOf,
+} from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 type NewEntry = (typeof TranscriptApi.actions.write.input.Type)["entries"][number];
@@ -198,6 +208,150 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => usage(last).click());
         yield* settled(tableOf(window), (rows) => rows.length === 6, "30 seconds");
         expect((yield* tableOf(window)).at(-1)).toStrictEqual(["Estimated cost", "$0.04", "$0.07"]);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+  it.effect(
+    "keeps the focus where a click on something focusable puts it, and returns it to the button for a second press and a click on nothing",
+    () =>
+      Effect.gen(function* () {
+        const { window, footers, usage } = yield* opened;
+        const { page } = window;
+        yield* resize(window, 1400, 1000);
+        const last = footers.nth(1);
+        const field = page.getByRole("textbox", { name: "Message" });
+        const closed = settled(
+          promise(() => panelOf(window).count()),
+          (count) => count === 0,
+        );
+        const open = Effect.gen(function* () {
+          yield* promise(() => usage(last).click());
+          yield* settled(tableOf(window), (rows) => rows.length === 6);
+        });
+
+        yield* open;
+        yield* promise(() => field.click());
+        yield* closed;
+        yield* promise(() => page.keyboard.type("hello"));
+        expect(yield* promise(() => field.inputValue())).toBe("hello");
+
+        yield* open;
+        yield* promise(() => usage(last).click());
+        yield* closed;
+        expect(yield* focusIsOn(usage(last))).toBe(true);
+
+        yield* open;
+        yield* promise(() => page.mouse.click(2, 2));
+        yield* closed;
+        expect(yield* focusIsOn(usage(last))).toBe(true);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "opens another reply's panel with one click and closes the first",
+    () =>
+      Effect.gen(function* () {
+        const { window, footers, usage } = yield* opened;
+        const [first, last] = [footers.nth(0), footers.nth(1)] as const;
+        yield* resize(window, 1400, 1000);
+        yield* promise(() => usage(last).click());
+        yield* settled(tableOf(window), (rows) => rows.length === 6);
+        yield* promise(() => usage(first).click());
+        yield* settled(tableOf(window), (rows) => rows.at(1)?.at(1) === "1,000");
+        yield* settled(
+          promise(() => panelOf(window).count()),
+          (count) => count === 1,
+        );
+        expect(yield* promise(() => usage(first).getAttribute("aria-expanded"))).toBe("true");
+        expect(yield* promise(() => usage(last).getAttribute("aria-expanded"))).toBe("false");
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "names the dialog Usage",
+    () =>
+      Effect.gen(function* () {
+        const { window, footers, usage } = yield* opened;
+        yield* promise(() => usage(footers.nth(1)).click());
+        yield* settled(tableOf(window), (rows) => rows.length === 6);
+        expect(
+          yield* promise(() => window.page.getByRole("dialog", { name: "Usage" }).count()),
+        ).toBe(1);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  const placed = (width: number) =>
+    Effect.gen(function* () {
+      const { window, footers, usage } = yield* opened;
+      const { page } = window;
+      yield* resize(window, width, 900);
+      yield* pickSidebar(window, "Sessions");
+      yield* promise(() => usage(footers.nth(0)).click());
+      yield* settled(tableOf(window), (rows) => rows.length === 6);
+      yield* Effect.sleep("300 millis");
+      return {
+        conversation: yield* boxOf(page.locator('[aria-label="Conversation"]')),
+        sidebarBox: yield* boxOf(sidebar(window)),
+        panelBox: yield* boxOf(panelOf(window)),
+        footerBox: yield* boxOf(footers.nth(0)),
+      };
+    }).pipe(Effect.scoped);
+
+  it.effect(
+    "starts the panel at the footer's left edge, within the conversation and clear of the sidebar",
+    () =>
+      Effect.gen(function* () {
+        const { conversation, sidebarBox, panelBox, footerBox } = yield* placed(1400);
+        expect(sidebarBox.x + sidebarBox.width).toBeLessThanOrEqual(conversation.x + 1);
+        expect(Math.abs(panelBox.x - footerBox.x)).toBeLessThan(2);
+        expect(panelBox.width).toBeLessThanOrEqual(360);
+        expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(
+          conversation.x + conversation.width,
+        );
+      }),
+    240_000,
+  );
+
+  it.effect(
+    "keeps the panel within a conversation too narrow for 360 px, beside the sidebar",
+    () =>
+      Effect.gen(function* () {
+        const { conversation, sidebarBox, panelBox } = yield* placed(760);
+        expect(conversation.width).toBeLessThan(360);
+        expect(sidebarBox.x + sidebarBox.width).toBeLessThanOrEqual(conversation.x + 1);
+        expect(panelBox.x).toBeGreaterThanOrEqual(conversation.x);
+        expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(
+          conversation.x + conversation.width,
+        );
+      }),
+    240_000,
+  );
+
+  it.effect(
+    "shows no full date under the time after a click on the button, with the panel open or closed by the mouse",
+    () =>
+      Effect.gen(function* () {
+        const { window, footers, usage } = yield* opened;
+        const first = footers.nth(0);
+        const dateShown = promise(() =>
+          first
+            .locator("[data-full]")
+            .evaluate((time) => getComputedStyle(time, "::after").display),
+        );
+        yield* promise(() => usage(first).click());
+        yield* settled(tableOf(window), (rows) => rows.length === 6);
+        yield* promise(() => window.page.mouse.move(0, 0));
+        expect(yield* dateShown).toBe("none");
+        yield* promise(() => usage(first).click());
+        yield* settled(
+          promise(() => panelOf(window).count()),
+          (count) => count === 0,
+        );
+        yield* promise(() => window.page.mouse.move(0, 0));
+        expect(yield* dateShown).toBe("none");
       }).pipe(Effect.scoped),
     240_000,
   );

@@ -223,8 +223,46 @@ replace = '.attrs({ type: "button", "aria-label": "Stats" })'
 catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "shows the reply's own numbers and the sum since the question, one stored cost per reply, closes on Escape and on a click outside with the focus back on the button, and keeps its footer shown while open" }
 
 [[mutant]]
-id = 'usage-ui: the focus does not return to the button when the panel closes'
+id = 'usage-ui: a closed panel goes back to the plain button'
 file = 'plugins/usage-ui/src/ui/usage-item.ts'
-find = 'Closed: ($) => $.evolve({ open: false }).run(focusButton),'
-replace = 'Closed: ($) => $.evolve({ open: false }),'
-catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "shows the reply's own numbers and the sum since the question, one stored cost per reply, closes on Escape and on a click outside with the focus back on the button, and keeps its footer shown while open" }
+find = '''Closed: ($) => $.evolve({ phase: () => "Shut" as const }),'''
+replace = '''Closed: ($) => $.evolve({ phase: () => "Idle" as const }),'''
+catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "keeps the focus where a click on something focusable puts it, and returns it to the button for a second press and a click on nothing" }
+
+[[mutant]]
+id = 'usage-ui: a press on the button of a closed panel does not open it'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '''RequestedOpen: () => ItemMessage.Opened(),'''
+replace = '''RequestedOpen: () => undefined,'''
+catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "keeps the focus where a click on something focusable puts it, and returns it to the button for a second press and a click on nothing" }
+
+[[mutant]]
+id = 'usage-ui: a press outside does not close the panel'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '''RequestedClose: () => ItemMessage.Closed(),'''
+replace = '''RequestedClose: ({ reason }) => (reason === "outside-press" ? undefined : ItemMessage.Closed()),'''
+catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "opens another reply's panel with one click and closes the first" }
+
+[[mutant]]
+id = 'usage-ui: the dialog has no name'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '''.attr("aria-label", "Usage")
+'''
+replace = '''
+'''
+catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "names the dialog Usage" }
+
+[[mutant]]
+id = 'usage-ui: the panel is not placed against the footer'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '''        anchor,
+'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "starts the panel at the footer's left edge, within the conversation and clear of the sidebar" }
+
+[[mutant]]
+id = 'usage-ui: the panel leaves the conversation for the top layer'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '''topLayer: false,'''
+replace = '''topLayer: true,'''
+catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "keeps the panel within a conversation too narrow for 360 px, beside the sidebar" }

@@ -1,6 +1,6 @@
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
-import type * as Stream from "effect/Stream";
+import * as Stream from "effect/Stream";
 import type { Stage } from "@usepico/kernel-api";
 import type { Ready } from "./command/command.ts";
 import type { PanelId } from "./tabs/panel.ts";
@@ -39,3 +39,18 @@ export class Loaded extends Context.Service<
     readonly openers: Stream.Stream<ReadonlyArray<ReadyOpener>>;
   }
 >()("pico/ui/Loaded") {}
+
+// A plugin whose front-end code the window tried to load and that failed for good, with why, in a
+// sentence that follows "Its UI did not load: ".
+export interface LoadFailure {
+  readonly plugin: string;
+  readonly reason: string;
+}
+
+// The plugins that failed to load in this window, now and after each change. A plugin still loading, and
+// one that pico lists as off, are not among them; one tried again after a reconnect keeps its last failure for up to half
+// a second. Empty where the shell runs no plugin code.
+export const LoadFailures = Context.Reference<Stream.Stream<ReadonlyArray<LoadFailure>>>(
+  "pico/ui/LoadFailures",
+  { defaultValue: () => Stream.succeed([]) },
+);

@@ -159,6 +159,7 @@ export const picoDouble = (
       | undefined
       | (() => Effect.Effect<ReadonlyArray<Setting>, DaemonFailed>),
   };
+  const failures = Effect.runSync(SubscriptionRef.make<ReadonlyArray<UiPlugin.LoadFailure>>([]));
   const watchers = new Map<
     Queue.Queue<Schema.Json, Cause.Done>,
     { readonly keys: ReadonlyArray<string> | null; last: Schema.Json }
@@ -291,6 +292,8 @@ export const picoDouble = (
       ([queue, watcher]) => Queue.offer(queue, valuesOf(watcher.keys)),
       { discard: true },
     ),
+    // The plugins whose UI the window failed to load, from now on.
+    loadFailed: (list: ReadonlyArray<UiPlugin.LoadFailure>) => SubscriptionRef.set(failures, list),
     // Another device saved these values: the double changes them and tells every watcher.
     savedElsewhere: (changes: Record<string, Schema.Json>) =>
       Effect.andThen(
@@ -333,6 +336,7 @@ export const picoDouble = (
           noEntries,
           memoryDrafts(),
           memoryTabs(),
+          Layer.succeed(UiPlugin.LoadFailures, SubscriptionRef.changes(failures)),
         ),
       ),
     ),

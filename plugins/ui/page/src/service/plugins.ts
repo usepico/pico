@@ -25,8 +25,15 @@ import { readyCommands } from "./contributions/commands.ts";
 import { readyPresets } from "./contributions/presets.ts";
 import { loadedFromShell } from "./contributions/loaded.ts";
 import { OpenRequests } from "./contributions/open-requests.ts";
-import type { Plugin } from "./contributions/plugin.ts";
-import { isCode, keyOf, type Listed, type PluginCode, PluginSource } from "./plugin-source.ts";
+import { loadFailuresOf, type Plugin } from "./contributions/plugin.ts";
+import {
+  type Failure,
+  isCode,
+  keyOf,
+  type Listed,
+  type PluginCode,
+  PluginSource,
+} from "./plugin-source.ts";
 
 export type { OfferedFeature, Plugin } from "./contributions/plugin.ts";
 
@@ -84,7 +91,10 @@ export class Plugins extends Context.Service<
             Tabs,
           )(yield* Effect.context<Daemon | Drafts | Entries | Layout | Tabs>()),
           yield* loadedFromShell(published),
-        ).pipe(Context.add(FolderDialog, yield* FolderDialog));
+        ).pipe(
+          Context.add(FolderDialog, yield* FolderDialog),
+          Context.add(UiPlugin.LoadFailures, published.pipe(Stream.map(loadFailuresOf))),
+        );
         const source = yield* PluginSource;
         const connection = yield* Connection;
         const outer = yield* Effect.scope;
@@ -145,7 +155,10 @@ export class Plugins extends Context.Service<
             ).pipe(
               Effect.setContext(services),
               Effect.catchCause((cause) =>
-                Effect.fail(`the ui layer of ${plugin} failed to build: ${Cause.pretty(cause)}`),
+                Effect.fail<Failure>({
+                  problem: `the ui layer of ${plugin} failed to build: ${Cause.pretty(cause)}`,
+                  reason: String(Cause.squash(cause)),
+                }),
               ),
             );
             const lease = yield* leaseOn(scope);
@@ -174,15 +187,16 @@ export class Plugins extends Context.Service<
           Effect.gen(function* () {
             const exports = yield* code.load;
             const ui = uiPluginOf(code.plugin, exports);
-            if (typeof ui === "string") return yield* Effect.fail(ui);
+            if (!UiPlugin.isDefined(ui)) return yield* Effect.fail(ui);
             const scope = yield* Scope.fork(outer, "sequential");
             return yield* build({ code, exports, ui, scope });
           }).pipe(
-            Effect.catch((problem) =>
+            Effect.catch(({ problem, reason }) =>
               Effect.succeed<Plugin>({
                 _tag: "Broken",
                 plugin: code.plugin,
                 problem,
+                reason,
                 loading: false,
               }),
             ),
@@ -224,7 +238,7 @@ export class Plugins extends Context.Service<
                 );
               }),
             );
-            const publish = (late: string, loading: false | "brief" | "slow") =>
+            const publish = (late: string, loading: false | "brief" | "slow", reason?: string) =>
               SubscriptionRef.set(
                 state,
                 listed.map((each) =>
@@ -234,6 +248,7 @@ export class Plugins extends Context.Service<
                         _tag: "Broken",
                         plugin: each.plugin,
                         problem: `the ui module of ${each.plugin} ${late}`,
+                        ...(reason === undefined ? {} : { reason }),
                         loading,
                       }),
                 ),
@@ -253,7 +268,8 @@ export class Plugins extends Context.Service<
                 yield* Effect.timeoutOption(all, Duration.subtract(limit, together));
               }),
             );
-            yield* publish(`did not finish loading within ${Duration.format(limit)}`, false);
+            const within = `did not finish loading within ${Duration.format(limit)}`;
+            yield* publish(within, false, `it ${within}`);
           });
 
         // Loads go on beside the window's connection, until the next list takes their place.

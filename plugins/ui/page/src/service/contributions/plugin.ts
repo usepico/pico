@@ -35,9 +35,21 @@ export type Plugin =
     }
   // loading is "brief" while the code of a plugin that was just replaced loads, "slow" once that took
   // over half a second, and false once the plugin has failed for good. Only "slow" is worth telling.
+  // reason is given for a plugin whose code the window tried to load and that failed for good, not for one
+  // pico lists as off.
   | {
       readonly _tag: "Broken";
       readonly plugin: string;
       readonly problem: string;
+      readonly reason?: string;
       readonly loading: false | "brief" | "slow";
     };
+
+export const loadFailuresOf = (
+  plugins: ReadonlyArray<Plugin>,
+): ReadonlyArray<UiPlugin.LoadFailure> =>
+  plugins.flatMap((plugin) =>
+    plugin._tag === "Broken" && plugin.reason !== undefined
+      ? [{ plugin: plugin.plugin, reason: plugin.reason }]
+      : [],
+  );

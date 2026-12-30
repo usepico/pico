@@ -85,12 +85,16 @@ export const SettingsMessage = UiSchema.TaggedEnum({
   },
 });
 
+const LoadFailure = Schema.Struct({ plugin: Schema.String, reason: Schema.String });
+
 export const PluginsMessage = UiSchema.TaggedEnum({
   ...shared,
   Flipped: { package: Schema.String, on: Schema.Boolean },
   UndonePlugin: { package: Schema.String },
   SwitchedPlugins: { switches: Schema.NullOr(Switches) },
   RefusedSwitch: { message: Schema.String },
+  // The plugins whose UI the window failed to load, now and after each change.
+  FailedToLoad: { failures: Schema.Array(LoadFailure) },
 });
 
 export type H<Msg> = Html.H<Msg>;
@@ -177,6 +181,7 @@ export const PluginsModel = Schema.Struct({
   ...BaseModel.fields,
   chosen: Schema.Record(Schema.String, Schema.Boolean),
   sent: Schema.Record(Schema.String, Schema.Boolean),
+  failures: Schema.Array(LoadFailure),
 });
 export type PluginsModel = typeof PluginsModel.Type;
 

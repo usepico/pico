@@ -75,6 +75,9 @@ export const pluginsPane = (
       blockedAtStart.length > 0 &&
       blockedAtStart.every((required) => isChosenOn(required, model.chosen));
     const crashed = failed !== null && !idle && !outdated ? failed : null;
+    // The plugin's daemon half runs, so its row stays as it is and only says its UI is not in the window.
+    const unloaded =
+      chosen && !idle ? model.failures.find((each) => each.plugin === one.name)?.reason : undefined;
     const why =
       stops.length > 0
         ? stopsText(stops)
@@ -82,9 +85,12 @@ export const pluginsPane = (
           ? causeText(offBelow(all, model.chosen, one))
           : crashed !== null
             ? `Off: ${crashed}`
-            : outdated || (!unsaved && !locked && one.enabled !== one.enabledAtStart)
-              ? "Applies after a restart."
-              : "";
+            : unloaded !== undefined
+              ? `Its UI did not load: ${unloaded}`
+              : outdated || (!unsaved && !locked && one.enabled !== one.enabledAtStart)
+                ? "Applies after a restart."
+                : "";
+    const redLine = crashed !== null || unloaded !== undefined;
     const hintId = `${model.id}:plugin:${one.package}:hint`;
     const whyId = `${model.id}:plugin:${one.package}:why`;
     const description = [
@@ -99,16 +105,14 @@ export const pluginsPane = (
       .children(
         h.div.children(
           h.h3.children(titleOf(one)),
-          h.div
-            .class(styles.note, why !== "" && styles.over, crashed !== null && styles.long)
-            .children(
-              h.p.class(styles.hint).attr("id", hintId).children(description),
-              why !== "" &&
-                h.p
-                  .class(styles.why, crashed !== null && styles.problem)
-                  .attrs({ id: whyId, title: why })
-                  .children(why),
-            ),
+          h.div.class(styles.note, why !== "" && styles.over, redLine && styles.long).children(
+            h.p.class(styles.hint).attr("id", hintId).children(description),
+            why !== "" &&
+              h.p
+                .class(styles.why, redLine && styles.problem)
+                .attrs({ id: whyId, title: why })
+                .children(why),
+          ),
         ),
         locked
           ? h.span.class(styles.lock).children(icon(h, "lock", styles.icon), lockedText(one))

@@ -10,6 +10,8 @@ import { picoHome, startServer } from "@usepico/ui-page/testing";
 import {
   bundles,
   deviceStore,
+  failureReader,
+  failuresWhere,
   listing,
   loaded,
   notesText,
@@ -120,6 +122,48 @@ describe("the window while it loads its plugins", () => {
         const last = yield* window.until(loaded("acme/notes", sha256Of(fixed)));
         expect(problems(last)).toStrictEqual(["Loaded", "Loaded"]);
         expect(served.events).toStrictEqual(["build A"]);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.effect(
+    "tells through UiPlugin.LoadFailures that a plugin did not finish loading only after the 10 seconds, and tells of it no more once its next version loads",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        const server = yield* startServer(home, serverDir, []);
+        const fixed = "// acme/notes, fixed\n";
+        const served = bundles([], {
+          reader: failureReader,
+          [fixed]: uiModule("acme/notes", Layer.empty),
+        });
+        const source = listing((text) =>
+          text === notesText ? Effect.never : served.importBundle(text),
+        );
+        source.set([notes, { plugin: "acme/reader", text: "reader" }]);
+        const window = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
+        const lists: Array<ReadonlyArray<Plugin>> = [];
+        yield* window.plugins.pipe(
+          Stream.runForEach((list) => Effect.sync(() => lists.push(list))),
+          Effect.forkScoped,
+        );
+        yield* settled(() => served.imported.length === 1);
+        yield* TestClock.adjust("500 millis");
+        const reader = () => lists.at(-1) ?? [];
+        expect(yield* failuresWhere(reader(), () => true)).toStrictEqual([]);
+        yield* TestClock.adjust("9500 millis");
+        expect(yield* failuresWhere(reader(), (list) => list.length > 0)).toStrictEqual([
+          { plugin: "acme/notes", reason: "it did not finish loading within 10s" },
+        ]);
+
+        yield* server.stop;
+        source.set([
+          { plugin: "acme/notes", text: fixed },
+          { plugin: "acme/reader", text: "reader" },
+        ]);
+        yield* window.reconnect(startServer(home, serverDir, []));
+        const last = yield* window.until(loaded("acme/notes", sha256Of(fixed)));
+        expect(yield* failuresWhere(last, () => true)).toStrictEqual([]);
       }).pipe(Effect.scoped),
     30_000,
   );

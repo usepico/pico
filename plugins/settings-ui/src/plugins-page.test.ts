@@ -227,6 +227,52 @@ describe("the Plugins page", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "says on the row of a plugin whose UI did not load why, leaves its switch on and its title as it is, and drops the line while the plugin is chosen off, once its UI loads, and for a plugin pico lists as off",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble([], all);
+        pico.state.statuses.set(fold.package, {
+          _tag: "Off",
+          reason: "its setup threw: boom",
+          problem: true,
+        });
+        const page = yield* mount(pico);
+        const line = "Its UI did not load: Error: no city is set";
+        const whyBox = (text: string) =>
+          page.all('[id$=":why"]').find((each) => each.textContent === text);
+        expect(page.text()).not.toContain("Its UI did not load");
+
+        yield* pico.loadFailed([
+          { plugin: "acme/notes", reason: "Error: no city is set" },
+          { plugin: "pico/fold", reason: "Error: no city is set" },
+        ]);
+        yield* wait("1 second");
+        const row = switchOf(page, "acme/notes") as HTMLInputElement;
+        expect(page.texts('[id$=":why"]')).toContain(line);
+        expect(page.text().split("Its UI did not load").length).toBe(2);
+        expect(whyBox(line)?.className).toContain("_problem_");
+        expect(whyBox(line)?.parentElement?.className).toContain("_long_");
+        expect(row.checked).toBe(true);
+        expect(row.className).not.toContain("_idle_");
+        expect(row.parentElement?.className).not.toContain("_dark_");
+        const described = (row.getAttribute("aria-describedby") ?? "").split(" ");
+        expect(
+          described.map((id) => page.element.querySelector(`[id="${id}"]`)?.textContent),
+        ).toContain(line);
+        expect(page.text()).toContain("Off: its setup threw: boom");
+
+        yield* page.toggle(row);
+        expect(page.text()).not.toContain("Its UI did not load");
+        yield* page.toggle(row);
+        expect(page.text()).toContain(line);
+
+        yield* pico.loadFailed([]);
+        yield* wait("1 second");
+        expect(page.text()).not.toContain("Its UI did not load");
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("searches by every word of the name, description or package", () =>
     Effect.gen(function* () {
       const page = yield* mount(picoDouble([], all));

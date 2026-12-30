@@ -40,9 +40,7 @@ const commandDir = (root: string, session: SessionId | undefined, id: JobId) =>
 
 export const outPath = (dir: string) => `${dir}/out`;
 
-// The last bytes of a file, at most most of them, and whether they are the whole file. A file that
-// is gone reads as an empty one, as a command that ends and is cleaned up may remove it while a
-// reader looks.
+// A file that is gone reads as an empty one.
 const lastBytes = (path: string, most: number) =>
   Effect.scoped(
     Effect.gen(function* () {

@@ -13,6 +13,7 @@ import {
   resizedTo,
   settled,
 } from "../test/layout-window.ts";
+import { endingCommands } from "../test/jobs.ts";
 import { asking, FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -49,6 +50,7 @@ const startWith = (off: string) =>
   Effect.gen(function* () {
     const home = yield* picoHomeWith(`[plugins."@acme/automations"]\nenabled = true\n${off}`);
     const daemon = yield* startDaemon(home);
+    yield* endingCommands(home);
     const script = yield* scriptOn(home.home);
     const project = `${home.dir}/harbor`;
     yield* makeDirectory(project);
@@ -164,7 +166,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ]);
         expect(sent.filter((each) => each.includes("pico/shell/tail"))).toHaveLength(1);
         yield* writeFile(`${project}/go`, "");
-        yield* promise(() => tray.getByText("late", { exact: true }).waitFor({ timeout: 2_500 }));
+        yield* promise(() => tray.getByText("late", { exact: true }).waitFor({ timeout: 2_000 }));
 
         yield* promise(() => row(shellTitle).click());
         yield* promise(() =>

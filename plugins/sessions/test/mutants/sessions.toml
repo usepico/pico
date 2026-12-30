@@ -1132,8 +1132,8 @@ catcher = { test = 'plugins/sessions/src/title.test.ts', title = 'is the title s
 [[mutant]]
 id = 'sessions: a child without a stored title has a job with an empty name'
 file = 'plugins/sessions/src/titles.ts'
-find = '({ entries }) => titleIn(entries) ?? child,'
-replace = '({ entries }) => titleIn(entries) ?? "",'
+find = 'Effect.map(storedTitle(child), (stored) => stored ?? child);'
+replace = 'Effect.map(storedTitle(child), (stored) => stored ?? "");'
 catcher = { test = 'plugins/sessions/src/title.test.ts', title = "is the first line of the prompt when spawn got no title, and the child's id while pico/titles is off" }
 
 [[mutant]]
@@ -1220,17 +1220,9 @@ catcher = { test = 'plugins/sessions/src/title.test.ts', title = "keeps the chil
 [[mutant]]
 id = 'sessions: a child recovered after a restart is named by its id'
 file = 'plugins/sessions/src/index.ts'
-find = '''
-            yield* giveTitle(child, undefined, pending.prompt, true);'''
+find = 'if (row.reported === 0) yield* nameFromPrompt(child, pending.prompt);'
 replace = ''
 catcher = { test = 'plugins/sessions/src/title.test.ts', title = "keeps the child when spawn is interrupted while it waits for its title, and a restart delivers the prompt to a child named by its prompt's first line, with no warning" }
-
-[[mutant]]
-id = 'sessions: a title already set is a warning on the recovery path'
-file = 'plugins/sessions/src/titles.ts'
-find = 'if (answer._tag === "AlreadyTitled" && recovering) return;'
-replace = ''
-catcher = { test = 'plugins/sessions/src/title.test.ts', title = "keeps the child when spawn is interrupted while it waits for its title, and a restart delivers the prompt to a child named by the title that was stored, with no warning" }
 
 [[mutant]]
 id = 'sessions: a later message names a child that has no title'

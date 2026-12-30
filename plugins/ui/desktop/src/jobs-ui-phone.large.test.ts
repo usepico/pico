@@ -8,6 +8,7 @@ import { ownedBy } from "../test/owner.ts";
 import { makeDirectory, readFile, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp } from "../test/electron.ts";
 import { promise } from "../test/layout-window.ts";
+import { endingCommands } from "../test/jobs.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -163,6 +164,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const home = yield* picoHomeWith();
         const daemon = yield* startDaemon(home);
+        yield* endingCommands(home);
         const script = yield* scriptOn(home.home);
         const project = `${home.dir}/harbor`;
         yield* makeDirectory(project);
@@ -230,8 +232,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(subscribed).toHaveLength(1);
         const wrote = now();
         yield* writeFile(`${project}/go`, "");
-        yield* promise(() => tray.getByText("late", { exact: true }).waitFor({ timeout: 2_500 }));
-        expect(now() - wrote).toBeLessThan(2_500);
+        yield* promise(() => tray.getByText("late", { exact: true }).waitFor({ timeout: 2_000 }));
+        expect(now() - wrote).toBeLessThan(2_000);
         yield* Effect.sleep("3 seconds");
         const last = Number((yield* lines()).at(-1)?.replace("tick ", "") ?? 0);
         const age = yield* timeOf(shellTitle);

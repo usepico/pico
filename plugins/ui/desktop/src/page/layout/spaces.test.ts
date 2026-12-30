@@ -115,11 +115,17 @@ describe("the window's layout", () => {
           where: "tab",
           caller: null,
         });
-        yield* settled(() => shownIn(second.container).panels[0]?.length === 3);
+        yield* Queue.offer(second.requests, {
+          feature: "acme/todo/item",
+          props: { id: "4" },
+          where: "tab",
+          caller: null,
+        });
+        yield* settled(() => shownIn(second.container).panels[0]?.length === 4);
         expect(shownIn(second.container).panels).toStrictEqual([
-          ["acme/todo/item", "acme/todo/item", "acme/todo/item"],
+          ["acme/todo/item", "acme/todo/item", "acme/todo/item", "acme/todo/item"],
         ]);
-        expect(document.querySelectorAll(".pico-tab").length).toBe(4);
+        expect(document.querySelectorAll(".pico-tab").length).toBe(5);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

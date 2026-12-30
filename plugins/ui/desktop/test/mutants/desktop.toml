@@ -2788,8 +2788,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts',
 [[mutant]]
 id = 'desktop new tab: the request names the Panel by its number in the Space'
 file = 'plugins/ui/desktop/src/page/layout/presets/new-tab.ts'
-find = 'panel: panelId(space.id, group.id)'
-replace = 'panel: group.id as never'
+find = 'const panel = panelId(space.id, group.id);'
+replace = 'const panel = group.id as never;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "opens in the Panel of the Space the id names, and shows that Space" }
 
 [[mutant]]
@@ -2809,8 +2809,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts',
 [[mutant]]
 id = 'desktop presets: a click on the + never reaches a listener'
 file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
-find = 'makeNewTab(host.send)'
-replace = 'makeNewTab(() => false)'
+find = 'makeNewTab(host.send, (panel) => placeOf(panel)?.tabs ?? [])'
+replace = 'makeNewTab(() => false, (panel) => placeOf(panel)?.tabs ?? [])'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "gives the request once to the listener, with no menu and no tab" }
 
 [[mutant]]
@@ -2840,13 +2840,6 @@ file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
 find = 'where: "tab", caller: null, focus: true, into: panel }'
 replace = 'where: "tab", caller: null, into: panel }'
 catcher = { test = 'plugins/ui/desktop/src/new-tab-focus.large.test.ts', harness = 'vitest-large', title = "takes the typing from Mod+T and Enter on New session" }
-
-[[mutant]]
-id = 'desktop new tab: the request carries no box'
-file = 'plugins/ui/desktop/src/page/layout/presets/new-tab.ts'
-find = 'at: { left, top, width, height }'
-replace = 'at: { left: 0, top: 0, width: 0, height: 0 }'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "gives the box of the Panel that asked, as the window measures it" }
 
 [[mutant]]
 id = 'desktop presets: an opener run for a Panel that is gone does nothing'
@@ -2889,3 +2882,10 @@ file = 'plugins/ui/desktop/src/page/layout/open.ts'
 find = '?? named() ?? here;'
 replace = '?? here;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "opens in its own Space, also when another Space is the current one" }
+
+[[mutant]]
+id = 'desktop new tab: a request carries the tabs of the Panel in use, not of the Panel that asked'
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = 'makeNewTab(host.send, (panel) => placeOf(panel)?.tabs ?? [])'
+replace = 'makeNewTab(host.send, () => placeOf("" as PanelId)?.tabs ?? [])'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "gives the tabs of the Panel that asked, whichever Panel is in use" }

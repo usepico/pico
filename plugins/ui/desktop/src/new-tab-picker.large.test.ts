@@ -13,7 +13,7 @@ import {
   spaces,
 } from "../test/layout-window.ts";
 import { focused, mod, press } from "../test/keys-home.ts";
-import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
+import { FirstParty, paletteOff, picoHomeWith, startDaemon } from "../test/pico.ts";
 import { readFile, writeFile } from "@usepico/ui-page/testing";
 import { panel as pluginPanel, written } from "../test/user-plugins.ts";
 
@@ -173,7 +173,7 @@ export default UiPlugin.define(UiPlugin.api("me/demo", { features: [Panel, Box, 
 
 const demoFiles = (hook: string) => ({ ...pluginPanel("demo"), "src/ui.ts": uiOf(hook) });
 
-type Request = { panel: string; at: Record<string, number> };
+type Request = { panel: string };
 
 const asked = ({ page }: Window) =>
   promise(() =>
@@ -182,14 +182,6 @@ const asked = ({ page }: Window) =>
 
 const demo = ({ page }: Window, call: string) =>
   promise(() => page.evaluate(`(async () => { const demo = globalThis.demo; ${call} })()`));
-
-const boxOf = (window: Window, n: number) =>
-  promise(() =>
-    panel(window, n).evaluate((element) => {
-      const { left, top, width, height } = element.getBoundingClientRect();
-      return { left, top, width, height };
-    }),
-  );
 
 const dropdownShown = ({ page }: Window) =>
   promise(() => page.locator(".pico-menu:popover-open").count());
@@ -263,7 +255,7 @@ const dialogRow = ({ page }: Window, name: string) =>
 
 const homeWith = (hook: string, more: Record<string, ReturnType<typeof pluginPanel>> = {}) =>
   Effect.gen(function* () {
-    const home = yield* picoHomeWith();
+    const home = yield* picoHomeWith(paletteOff);
     yield* written(home.home, "demo", demoFiles(hook));
     for (const [name, files] of Object.entries({
       other: pluginPanel("other"),
@@ -299,7 +291,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   timeout: "4 minutes",
 })("a plugin that answers the + of a Panel and Mod+T", (it) => {
   it.effect(
-    "gets one request for the Panel asked, from the + and from Open… in an empty Panel, with its box, opens a tab in that Panel and not the one in use, shows a tab that is open already in any Space, and opens in the Panel in use when its Panel is gone",
+    "gets one request for the Panel asked, from the + and from Open… in an empty Panel, opens a tab in that Panel and not the one in use, shows a tab that is open already in any Space, and opens in the Panel in use when its Panel is gone",
     () =>
       Effect.gen(function* () {
         const window = yield* started(yield* homeWith('() => "me/demo/box"'));
@@ -325,9 +317,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* dropdownShown(window)).toBe(0);
         const right = (yield* asked(window))[2];
         expect(right?.panel).not.toBe(first);
-        const box = yield* boxOf(window, 1);
-        for (const key of ["left", "top", "width", "height"] as const)
-          expect(Math.abs((right?.at[key] ?? 0) - (box[key] ?? 0))).toBeLessThanOrEqual(1);
         expect(yield* sizes(window)).toStrictEqual(["me/other/panel *", "me/demo/panel *"]);
 
         yield* promise(() => panel(window, 0).getByRole("tab").first().click());

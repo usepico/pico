@@ -1,6 +1,6 @@
 # @usepico/images
 
-Keeps the images of a session as files, small enough for a model request, hands them to other plugins by reference, reads image files for `pico/files-tools`, and, in the loop's reply hook, copies the local images a reply shows in its markdown into the reply's embeds.
+Keeps the images of a session as files, small enough for a model request, hands them to other plugins by reference, reads image files for `pico/files-tools`, and, in the loop's reply hook, copies the local and web images a reply shows into the reply's embeds.
 
 Owns: the term image reference. The embeds it writes into replies have the type `pico/images-ui/image`, whose data is an image reference.
 

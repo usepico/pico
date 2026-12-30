@@ -3,8 +3,8 @@ select = ['plugins/palette-ui/**', '!plugins/palette-ui/test/mutants/**']
 [[mutant]]
 id = "palette-ui: a picked row does not run"
 file = 'plugins/palette-ui/src/ui/box.ts'
-find = 'Run.make({ seq: picked?.seq ?? 0, id: picked?.id ?? "" }),'
-replace = 'Run.make({ seq: 0, id: "" }),'
+find = 'seq: picked?.seq ?? 0,'
+replace = 'seq: 0,'
 catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "finds rows by the words typed, and runs the selected one after the box has closed" }
 
 [[mutant]]
@@ -38,8 +38,8 @@ catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "opens a page w
 [[mutant]]
 id = "palette-ui: an opened tab is not opened"
 file = 'plugins/palette-ui/src/ui/box.ts'
-find = ': $.run(Layout.make(opened)),'
-replace = ': $.model,'
+find = ': opened === null'
+replace = ': true'
 catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "opens a page where it is shown, and tells why a command could not act" }
 
 [[mutant]]
@@ -66,8 +66,8 @@ catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "says so in one
 [[mutant]]
 id = "palette-ui: the box is not told its command"
 file = 'plugins/palette-ui/src/ui/box.ts'
-find = '"data-command": openId'
-replace = '"data-command": ""'
+find = '"data-command": newTab ? openTabId : openId'
+replace = '"data-command": newTab ? openTabId : ""'
 catcher = { test = 'plugins/ui/desktop/src/palette-ui.large.test.ts', harness = 'vitest-large', title = "opens on Mod+K from a message field with the focus in it, lists sessions, commands and pages, and closes on the same key with the focus and the text back" }
 
 [[mutant]]
@@ -193,8 +193,8 @@ catcher = { test = 'plugins/palette-ui/src/match.test.ts', title = "marks the ra
 [[mutant]]
 id = "palette-ui: a source that throws as it is called breaks every group"
 file = 'plugins/palette-ui/src/key.ts'
-find = 'Stream.suspend(() => source.search(query)).pipe('
-replace = 'source.search(query).pipe('
+find = 'Stream.suspend(() => source.search(query, asker)).pipe('
+replace = 'source.search(query, asker).pipe('
 catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "has a group that says so or none, while every other group works, and a warning names its plugin" }
 
 [[mutant]]
@@ -222,8 +222,8 @@ catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "finds rows by 
 [[mutant]]
 id = "palette-ui: a failed item does not tell why"
 file = 'plugins/palette-ui/src/ui/run.ts'
-find = 'onFailure: ({ message }) => Message.Ran({ opened: null, problem: message }),'
-replace = 'onFailure: () => Message.Ran({ opened: null, problem: null }),'
+find = 'onFailure: ({ message }) => Message.Ran({ opened: null, problem: message, into }),'
+replace = 'onFailure: () => Message.Ran({ opened: null, problem: null, into }),'
 catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "opens a page where it is shown, and tells why a command could not act" }
 
 [[mutant]]
@@ -395,3 +395,222 @@ file = 'plugins/palette-ui/src/ui/box.ts'
 find = 'keepHighlight: true,'
 replace = ''
 catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "keeps the selection when a pointer leaves a row that an answer moved away" }
+
+[[mutant]]
+id = 'palette-ui new tab: the New tab box is not told its command'
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = '"data-command": newTab ? openTabId : openId'
+replace = '"data-command": newTab ? "" : openId'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'opens on a request as New tab, with its marker, field and the key that closes it, and Mod+K opens the Search box with none of them' }
+
+[[mutant]]
+id = 'palette-ui new tab: the box is not named New tab'
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = '"aria-label": newTab ? "New tab" : "Search"'
+replace = '"aria-label": "Search"'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'opens on a request as New tab, with its marker, field and the key that closes it, and Mod+K opens the Search box with none of them' }
+
+[[mutant]]
+id = 'palette-ui new tab: the box has no marker'
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = '''newTab &&
+                      h.span'''
+replace = '''false &&
+                      h.span'''
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'opens on a request as New tab, with its marker, field and the key that closes it, and Mod+K opens the Search box with none of them' }
+
+[[mutant]]
+id = 'palette-ui new tab: the field keeps the placeholder of Search'
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = '? "Search sessions and pages"'
+replace = '? "Search sessions and commands"'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'opens on a request as New tab, with its marker, field and the key that closes it, and Mod+K opens the Search box with none of them' }
+
+[[mutant]]
+id = 'palette-ui new tab: a pick does not name the Panel that asked'
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = '{ ...opened, where: "reveal", into }'
+replace = '{ ...opened, where: "reveal" }'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'opens what a row picked in the Panel that asked, and what a row of Search picked in no Panel' }
+
+[[mutant]]
+id = 'palette-ui new tab: the Search box lists the groups of the New tab box'
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = 'why._tag === "Search" ? model.searchSources : model.newTabSources'
+replace = 'model.newTabSources'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'opens on a request as New tab, with its marker, field and the key that closes it, and Mod+K opens the Search box with none of them' }
+
+[[mutant]]
+id = 'palette-ui new tab: the New tab box lists the groups of Search'
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = 'newTab ? model.newTabSources : model.searchSources'
+replace = 'model.searchSources'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "lists the openers of the + menu first, with a heading for assistive technology only" }
+
+[[mutant]]
+id = 'palette-ui new tab: the New tab box opens at another place than the Search box'
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = '.class(styles.sheet)'
+replace = '.class(styles.sheet).style(newTab ? { "margin-top": "0" } : {})'
+catcher = { test = 'plugins/ui/desktop/src/new-tab-box.large.test.ts', title = 'opens at the place of the Mod+K box, with its left, top and width, from Mod+T and the + of each Panel, with the sidebar shown or hidden and in a window 640 wide, and inside the window', harness = 'vitest-large' }
+
+[[mutant]]
+id = 'palette-ui new tab: New session has a visible heading'
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = '[styles.heading, styles.unseen]'
+replace = '[styles.heading]'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'lists the openers of the + menu first, with a heading for assistive technology only' }
+
+[[mutant]]
+id = 'palette-ui new tab: a source is not told who asked'
+file = 'plugins/palette-ui/src/ui/search.ts'
+find = 'service.search(query, ask?.asker)'
+replace = 'service.search(query)'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'asks each source for the Panel that asked and its tabs, and Search asks for none' }
+
+[[mutant]]
+id = 'palette-ui new tab: a source layer drops who asked'
+file = 'plugins/palette-ui/src/key.ts'
+find = 'source.search(query, asker)'
+replace = 'source.search(query)'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'asks each source for the Panel that asked and its tabs, and Search asks for none' }
+
+[[mutant]]
+id = 'palette-ui new tab: a row of an open tab says nothing'
+file = 'plugins/palette-ui/src/ui/search.ts'
+find = 'tab !== undefined && ask?.isOpen(tab) === true ? goToOpenTab : detail'
+replace = 'detail'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "says Go to open tab where a row's tab is open, in any Space, and only in the New tab box" }
+
+[[mutant]]
+id = 'palette-ui new tab: Search says Go to open tab'
+file = 'plugins/palette-ui/src/ui/search.ts'
+find = 'ask?.isOpen(tab) === true'
+replace = 'true'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "says Go to open tab where a row's tab is open, in any Space, and only in the New tab box" }
+
+[[mutant]]
+id = 'palette-ui new tab: a tab of another Space is not open'
+file = 'plugins/palette-ui/src/ui/ask.ts'
+find = '[...near, ...others]'
+replace = 'near'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "says Go to open tab where a row's tab is open, in any Space, and only in the New tab box" }
+
+[[mutant]]
+id = 'palette-ui new tab: a tab of the current Space is not open'
+file = 'plugins/palette-ui/src/ui/ask.ts'
+find = '[...near, ...others]'
+replace = 'others'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'also says it for a tab open in the current Space' }
+
+[[mutant]]
+id = 'palette-ui new tab: the props of a tab are not compared'
+file = 'plugins/palette-ui/src/ui/ask.ts'
+find = 'Equal.equals(each.props, tab.props)'
+replace = 'true'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "says Go to open tab where a row's tab is open, in any Space, and only in the New tab box" }
+
+[[mutant]]
+id = 'palette-ui new tab: the Feature of a tab is not compared'
+file = 'plugins/palette-ui/src/ui/ask.ts'
+find = 'Equal.equals(each.feature, tab.feature)'
+replace = 'true'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "says Go to open tab where a row's tab is open, in any Space, and only in the New tab box" }
+
+[[mutant]]
+id = 'palette-ui new tab: an opener does not run for the Panel that asked'
+file = 'plugins/palette-ui/src/ui/sources.ts'
+find = 'Effect.as(run(asker.panel), null)'
+replace = 'Effect.as(Effect.void, null)'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'lists the openers of the + menu first, with a heading for assistive technology only' }
+
+[[mutant]]
+id = 'palette-ui new tab: the New tab box lists the groups of Search at start'
+file = 'plugins/palette-ui/src/ui/listing.ts'
+find = 'resolveNewTab(Stream.succeed(baseNewTab))'
+replace = 'resolveNewTab(Stream.succeed(baseSources))'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'opens on a request as New tab, with its marker, field and the key that closes it, and Mod+K opens the Search box with none of them' }
+
+[[mutant]]
+id = 'palette-ui new tab: the box does not answer the request'
+file = 'plugins/palette-ui/src/ui.ts'
+find = 'NewTab.on("extend", () => newTabId)'
+replace = 'NewTab.on("extend", () => null)'
+catcher = { test = 'plugins/palette-ui/src/api.test.ts', title = 'names the box as what answers the + of a Panel and Mod+T' }
+
+[[mutant]]
+id = 'palette-ui new tab: New session is not moved to the front'
+file = 'plugins/palette-ui/src/ui.ts'
+find = '''...all.filter(({ type }) => type === openersType),
+      ...all.filter(({ type }) => type !== openersType),'''
+replace = '...all,'
+catcher = { test = 'plugins/palette-ui/src/api.test.ts', title = 'puts New session first after plugins that put their groups first, and leaves the stage final to a plugin that wants another order' }
+
+[[mutant]]
+id = 'palette-ui new tab: the New tab hook starts without New session'
+file = 'plugins/palette-ui/src/api.ts'
+find = '''  { type: ActionName.make(openersType), title: "New session" },
+'''
+replace = ''
+catcher = { test = 'plugins/palette-ui/src/api.test.ts', title = 'starts with the groups New session and Pages' }
+
+[[mutant]]
+id = "palette-ui new tab: a handler may add another plugin's group to the New tab box"
+file = 'plugins/palette-ui/src/api.ts'
+find = '''value: Schema.Array(Source),
+  onFailure: "skip",
+  check: outsideOwnTypes,
+});
+
+export class PaletteBox'''
+replace = '''value: Schema.Array(Source),
+  onFailure: "skip",
+});
+
+export class PaletteBox'''
+catcher = { test = 'plugins/palette-ui/src/api.test.ts', title = 'skips a handler that adds a type of another plugin, as the sources hook does' }
+
+[[mutant]]
+id = 'palette-ui new tab: the box sends no message for a request'
+file = 'plugins/palette-ui/src/ui/message.ts'
+find = '''  Requested: { panel: PanelId, tabs: Tabs },
+'''
+replace = ''
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "asks each source for the Panel that asked and its tabs, and Search asks for none" }
+
+[[mutant]]
+id = 'palette-ui new tab: the model forgets which row was picked'
+file = 'plugins/palette-ui/src/ui/model.ts'
+find = 'picked: next.picked,'
+replace = ''
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "finds rows by the words typed, and runs the selected one after the box has closed" }
+
+[[mutant]]
+id = 'palette-ui new tab: a second request leaves the New tab box open'
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = '''      Requested: ($, { panel, tabs }) =>
+        $.model.open'''
+replace = '''      Requested: ($, { panel, tabs }) =>
+        false && $.model.open'''
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "closes on a second request, also from another Panel" }
+
+[[mutant]]
+id = 'palette-ui new tab: a run takes the Panel of the box open when it ends'
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = 'into: $.model.why._tag === "NewTab" ? $.model.why.panel : null,'
+replace = 'into: null,'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "opens the tab of a row that is slow to run in the Panel that was asked, though the box has opened again for another Panel" }
+
+[[mutant]]
+id = "palette-ui: a pick of the New tab box keeps the where of its row"
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = '{ ...opened, where: "reveal", into }'
+replace = '{ ...opened, into }'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "reveals a picked tab in the Panel that asked whatever its row answers, and Search keeps the row's own where" }
+
+[[mutant]]
+id = "palette-ui: two openers with one label share a row id"
+file = 'plugins/palette-ui/src/ui/sources.ts'
+find = 'id: `${plugin}/${label}/${at}`,'
+replace = 'id: `${plugin}/${label}`,'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "lists two openers of one plugin with the same label as two rows" }

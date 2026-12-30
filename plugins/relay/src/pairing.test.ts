@@ -4,7 +4,20 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { OfferLink } from "@usepico/relay/api";
-import { linesInto, pair, paired, pairClient, rejection, resume } from "../test/pico.ts";
+import { generateNoiseKeyPair } from "@usepico/device-channel";
+import { serve, type ObservedFrame } from "@usepico/relay-service/local";
+import { tempDir } from "@usepico/kernel/testing";
+import {
+  boot,
+  dial,
+  linesInto,
+  pair,
+  paired,
+  pairClient,
+  rejection,
+  resume,
+} from "../test/pico.ts";
+import { relayProxy } from "../test/proxy.ts";
 import { secretsIn } from "../test/files.ts";
 import { elapse } from "../test/time.ts";
 
@@ -60,6 +73,38 @@ describe("pairing", { timeout: 20_000 }, () => {
         expect(yield* pico.devices).toStrictEqual(devices);
         expect(yield* rejection(pair(link))).toBe("unknown");
         expect(yield* pico.devices).toStrictEqual(devices);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "fails a client that holds another host key at the handshake, shows the relay one handshake frame without the secret or the name, lists no device, and still takes the link's secret from the right key",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const seen: Array<ObservedFrame> = [];
+        const { url } = yield* serve({ observe: (frame) => void seen.push(frame) });
+        const pico = yield* boot(root, (yield* relayProxy(url)).url);
+        const link = yield* pico.link;
+        const { secret } = yield* Effect.orDie(Schema.decodeEffect(OfferLink)(link));
+        const wrong = yield* Effect.flip(
+          dial(
+            link,
+            (secret) => ({ _tag: "Pair", secret, deviceName: "intruder" }),
+            undefined,
+            generateNoiseKeyPair().publicKey,
+          ),
+        );
+        expect(wrong._tag).toBe("HandshakeFailed");
+        const clientFrames = seen.filter(({ role }) => role === "client");
+        expect(clientFrames).toHaveLength(1);
+        for (const { data } of clientFrames) {
+          const text = Buffer.from(data).toString("latin1");
+          expect(text).not.toContain(secret);
+          expect(text).not.toContain("intruder");
+        }
+        expect(yield* pico.devices).toStrictEqual([]);
+        yield* pair(link, "phone");
+        expect((yield* pico.devices).map(({ name }) => name)).toStrictEqual(["phone"]);
       }).pipe(Effect.scoped),
   );
 

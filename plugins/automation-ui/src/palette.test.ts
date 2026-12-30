@@ -38,6 +38,10 @@ it.effect(
       expect(
         items?.map(({ id, label, detail, marks }) => [id, label, detail, marks]),
       ).toStrictEqual([["acme/ci/check", "check", "acme/ci", [[0, 5]]]]);
+      expect(items?.[0]?.tab).toStrictEqual({
+        feature: AutomationPage[Feature.TypeId].name,
+        props: { automation: "acme/ci/check" },
+      });
       expect(yield* items?.[0]?.run ?? Effect.die("no row")).toStrictEqual({
         feature: AutomationPage[Feature.TypeId].name,
         props: { automation: "acme/ci/check" },
@@ -60,18 +64,21 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
-it("lists its group of the search box before the others", () => {
-  const listed = automationUi.hooks
-    .filter(({ hook }) => hook === "pico/palette-ui/sources")
-    .flatMap(
-      ({ run }) =>
-        run([{ type: "acme/notes/notes", title: "Notes" }]) as ReadonlyArray<{
-          type: string;
-          title: string;
-        }>,
-    );
-  expect(listed.map(({ type, title }) => [type, title])).toStrictEqual([
-    ["pico/automation-ui/automations", "Automations"],
-    ["acme/notes/notes", "Notes"],
-  ]);
-});
+it.each(["sources", "new-tab"])(
+  "lists its group of the %s hook of the search box before the others",
+  (hook) => {
+    const listed = automationUi.hooks
+      .filter((each) => each.hook === `pico/palette-ui/${hook}`)
+      .flatMap(
+        ({ run }) =>
+          run([{ type: "acme/notes/notes", title: "Notes" }]) as ReadonlyArray<{
+            type: string;
+            title: string;
+          }>,
+      );
+    expect(listed.map(({ type, title }) => [type, title])).toStrictEqual([
+      ["pico/automation-ui/automations", "Automations"],
+      ["acme/notes/notes", "Notes"],
+    ]);
+  },
+);

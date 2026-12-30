@@ -38,7 +38,7 @@ const enabled = (name: string, on: boolean) => `[plugins."${name}"]\nenabled = $
 // tables.
 const demoHome = (extraToml = "") =>
   Effect.gen(function* () {
-    const home = yield* picoHomeWith(extraToml);
+    const home = yield* picoHomeWith(enabled("@usepico/palette-ui", false) + extraToml);
     const daemon = yield* startDaemon(home);
     const script = yield* scriptOn(home.home);
     const project = `${home.dir}/demo`;

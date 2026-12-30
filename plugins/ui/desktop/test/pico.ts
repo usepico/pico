@@ -176,6 +176,10 @@ const scripted = (body: unknown, at: number): Reply => {
 // A home of the release, whose pico/pi-providers calls the fake through the login file saved for it, with
 // extraToml as pico.toml and each fixture that extraToml names in user/plugins/. requests holds what
 // the fake was asked, and titleRequests the requests for a session's title.
+// Turns palette-ui off, so that Mod+T and the + of a Panel show the window's dropdown, which is what a test of
+// the dropdown needs.
+export const paletteOff = '[plugins."@usepico/palette-ui"]\nenabled = false\n';
+
 export const picoHomeWith = (extraToml = "") =>
   Effect.gen(function* () {
     const release = yield* FirstParty;

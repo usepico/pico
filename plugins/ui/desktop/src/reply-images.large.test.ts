@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
-import { drawn, plain, quarters } from "@usepico/images/testing";
+import { certificate, drawn, plain, quarters, secureSite } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
@@ -93,7 +93,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   timeout: "3 minutes",
 })("the images of a reply in the desktop window", (it) => {
   it.effect(
-    "show between the words, in a list item and side by side in a table, where neither it nor a table in a task item with a short label scrolls, also after the file is overwritten or gone and pico and the window start again, while a web image stays a link that nothing requests",
+    "show between the words, in a list item and side by side in a table, where neither it nor a table in a task item with a short label scrolls, also after the file is overwritten or gone and pico and the window start again, while an http image that answers 404 stays a link that pico requested once",
     () =>
       Effect.gen(function* () {
         const { web, requested } = yield* recordingServer;
@@ -145,12 +145,118 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* startDaemon(home);
         expect(yield* shownWith(yield* launch(home.home), 4)).toStrictEqual(shown);
 
-        expect(requested).toStrictEqual([]);
+        expect(requested).toStrictEqual(["/a.png"]);
         yield* HttpClient.get(`${web}/a.png`).pipe(
           Effect.provide(FetchHttpClient.layer),
           Effect.orDie,
         );
-        expect(requested).toStrictEqual(["/a.png"]);
+        expect(requested).toStrictEqual(["/a.png", "/a.png"]);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "show a picture of an https address between the words, also after the server serves another picture or is gone and pico and the window start again, while pages, errors, vectors, huge bodies and hosts that do not resolve stay links",
+    () =>
+      Effect.gen(function* () {
+        const cut = Promise.withResolvers<void>();
+        const jpeg = yield* drawn(quarters(40, 40), "jpeg");
+        const served = { picture: Uint8Array.from(jpeg) };
+        const jpegHead = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0]);
+        const site = yield* secureSite({
+          "/lamp.jpg": () =>
+            new Response(served.picture, { headers: { "content-type": "image/jpeg" } }),
+          "/page.jpg": () =>
+            new Response("<html>no picture</html>", { headers: { "content-type": "text/html" } }),
+          "/vector.svg": () =>
+            new Response("<svg xmlns='http://www.w3.org/2000/svg'/>", {
+              headers: { "content-type": "image/svg+xml" },
+            }),
+          "/huge.jpg": ({ signal }) => {
+            signal.addEventListener("abort", () => cut.resolve());
+            let first = true;
+            return new Response(
+              new ReadableStream({
+                pull: (controller) => {
+                  controller.enqueue(first ? jpegHead : new Uint8Array(1024 * 1024));
+                  first = false;
+                },
+              }),
+              { headers: { "content-type": "image/jpeg" } },
+            );
+          },
+        });
+        const home = yield* picoHomeWith();
+        const withCertificate = { ...home, env: { ...home.env, NODE_EXTRA_CA_CERTS: certificate } };
+        const daemon = yield* startDaemon(withCertificate);
+        const script = yield* scriptOn(home.home);
+        const project = `${home.dir}/demo`;
+        yield* makeDirectory(project);
+        const { id } = (yield* script("pico/workspaces/create", {
+          name: "demo",
+          projects: [project],
+        })) as { readonly id: string };
+        yield* script("pico/loop/create", { id: s1, cwd: project, model });
+        yield* script("pico/workspaces/open", { workspace: id, session: s1 });
+        const said = [
+          `Here: ![lamp](${site.at}/lamp.jpg) done`,
+          `![gone](${site.at}/missing.jpg) ![page](${site.at}/page.jpg) ![vector](${site.at}/vector.svg)`,
+          `![huge](${site.at}/huge.jpg) ![nohost](https://pico-test.invalid/x.jpg)`,
+        ].join(" ");
+        yield* script("pico/loop/send", {
+          session: s1,
+          id: "01KDVDNAZ9GMVY4WD7SY5WV001",
+          text: saying(said),
+        });
+        const entries = script("pico/transcript/read", { session: s1, limit: 1000 });
+        yield* settled(entries, (read) => JSON.stringify(read).includes('"kind":"run-end"'));
+        yield* promise(() => cut.promise);
+
+        const stored = (
+          (yield* entries) as {
+            entries: ReadonlyArray<{
+              kind: string;
+              data: { embeds: ReadonlyArray<{ path: string; type: string }> };
+            }>;
+          }
+        ).entries.find(({ kind }) => kind === "model-result")?.data;
+        expect(stored?.embeds.map(({ path, type }) => [path, type])).toStrictEqual([
+          [`${site.at}/lamp.jpg`, "pico/images-ui/image"],
+        ]);
+        const lampRequests = () => site.seen.filter(({ path }) => path === "/lamp.jpg").length;
+        expect(lampRequests()).toBe(1);
+
+        const links = ["gone", "page", "vector", "huge", "nohost"];
+        const showsLamp = (shown: Effect.Success<ReturnType<typeof shownWith>>) => {
+          const [lamp, ...others] = shown.pictures;
+          const [red = 0, green = 255, blue = 255] = (lamp?.color ?? "").split(" ").map(Number);
+          expect(others).toStrictEqual([]);
+          expect([lamp?.alt, lamp?.fits, red > 240, green < 15, blue < 15]).toStrictEqual([
+            "lamp",
+            true,
+            true,
+            true,
+            true,
+          ]);
+          expect(shown.first.slice(0, 3)).toStrictEqual(["Here: ", "lamp", " done "]);
+          expect(shown.links).toStrictEqual(links);
+        };
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            showsLamp(yield* shownWith(yield* launch(home.home), 1));
+          }),
+        );
+
+        served.picture = Uint8Array.from(yield* drawn(plain(40, 40), "jpeg"));
+        yield* daemon.stop;
+        const second = yield* startDaemon(withCertificate);
+        showsLamp(yield* shownWith(yield* launch(home.home), 1));
+        expect(lampRequests()).toBe(1);
+
+        yield* second.stop;
+        yield* site.stop;
+        yield* startDaemon(withCertificate);
+        showsLamp(yield* shownWith(yield* launch(home.home), 1));
       }).pipe(Effect.scoped),
     180_000,
   );

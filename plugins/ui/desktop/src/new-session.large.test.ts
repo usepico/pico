@@ -7,6 +7,7 @@ import { a, attach, kept, open } from "../test/drafts.ts";
 import { BuiltApp, quit } from "../test/electron.ts";
 import {
   boxOf,
+  chosen,
   click,
   contentOf,
   drag,
@@ -282,9 +283,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         );
         expect(yield* workspacesOf(home.home)).toStrictEqual([]);
         yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
-        yield* promise(() =>
-          window.page.getByRole("menuitem", { name: "New session" }).first().waitFor(),
-        );
+        yield* promise(() => chosen(window, "New session").first().waitFor());
         expect(errors).toStrictEqual([]);
       }).pipe(Effect.scoped),
     180_000,

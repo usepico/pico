@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp } from "../test/electron.ts";
-import { fieldValue, launch, promise, settled, statusOf } from "../test/layout-window.ts";
+import { chosen, fieldValue, launch, promise, settled, statusOf } from "../test/layout-window.ts";
 import {
   chooseModel,
   chooseWorkspace,
@@ -116,9 +116,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const window = yield* launch(home.home, yield* tempDir);
         const openChat = Effect.gen(function* () {
           yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
-          yield* promise(() =>
-            window.page.getByRole("menuitem", { name: "New session" }).first().click(),
-          );
+          yield* promise(() => chosen(window, "New session").first().click());
           yield* promise(() => newPage(window).field.waitFor());
         });
         yield* openChat;

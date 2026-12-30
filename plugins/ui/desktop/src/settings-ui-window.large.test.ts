@@ -5,6 +5,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, envWith, openApp, quit } from "../test/electron.ts";
 import { writeFile } from "@usepico/ui-page/testing";
 import {
+  chosen,
   newSpace,
   openFromMenu,
   panels,
@@ -13,14 +14,15 @@ import {
   promise,
   settled,
 } from "../test/layout-window.ts";
-import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
+import { FirstParty, paletteOff, picoHomeWith, startDaemon } from "../test/pico.ts";
 
 const notesOnly = `
 [plugins."@acme/settings-notes"]
 enabled = true
 `;
 
-const launched = (toml: string) => Effect.flatMap(picoHomeWith(toml), (home) => launchedOn(home));
+const launched = (toml: string) =>
+  Effect.flatMap(picoHomeWith(paletteOff + toml), (home) => launchedOn(home));
 
 const launchedOn = (home: Effect.Success<ReturnType<typeof picoHomeWith>>) =>
   Effect.gen(function* () {
@@ -226,12 +228,15 @@ enabled = false
             .getByRole("button", { name: "Open a tab" })
             .click(),
         );
+        yield* promise(() =>
+          fourth.window.page
+            .getByRole("option")
+            .or(fourth.window.page.getByRole("menuitem"))
+            .first()
+            .waitFor(),
+        );
         for (const name of ["Settings", "Plugins"])
-          expect(
-            yield* promise(() =>
-              fourth.window.page.getByRole("menuitem", { name, exact: true }).count(),
-            ),
-          ).toBe(0);
+          expect(yield* promise(() => chosen(fourth.window, name).count())).toBe(0);
       }).pipe(Effect.scoped),
     240_000,
   );

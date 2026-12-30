@@ -309,8 +309,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* count).toBe(sessions);
 
         // A run that ends while another field has the focus leaves it there.
-        yield* promise(() => page.getByRole("button", { name: "Open a tab" }).first().click());
-        yield* promise(() => page.getByRole("menuitem", { name: "Settings", exact: true }).click());
+        yield* openTab(window, "Settings");
         yield* promise(() => page.getByRole("button", { name: "Space 1", exact: true }).dblclick());
         yield* promise(() => page.keyboard.type("dock"));
         const typing = yield* focused(window);

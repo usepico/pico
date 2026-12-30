@@ -3,7 +3,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
-import { generateNoiseKeyPair } from "@usepico/relay-channel";
+import { generateNoiseKeyPair } from "@usepico/device-channel";
 import { Key } from "./offer-link.ts";
 
 // What makes this pico the one its phones paired with: a new one unpairs them all.

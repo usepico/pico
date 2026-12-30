@@ -80,8 +80,8 @@ describe("the local images of a reply", () => {
         large.set(yield* drawn(plain(4, 4)));
         yield* writeBytes(`${dir}/large.png`, large);
         yield* makeFolder(`${dir}/folder.png`);
-        yield* makeFolder(`${dir}/https:`);
-        yield* writeBytes(`${dir}/https:/a.png`, yield* drawn(plain(4, 4)));
+        yield* makeFolder(`${dir}/ftp:`);
+        yield* writeBytes(`${dir}/ftp:/a.png`, yield* drawn(plain(4, 4)));
         yield* link(`${dir}/good.png`, `${dir}/link.png`);
         const said = [
           "text.png",
@@ -90,7 +90,7 @@ describe("the local images of a reply", () => {
           "large.png",
           "/dev/zero",
           "",
-          "https:/a.png",
+          "ftp:/a.png",
           `file://${dir}/good.png`,
           "link.png",
           "good.png",

@@ -90,7 +90,7 @@ const valueOf = <A, E extends string>(result: AsyncResult.AsyncResult<A, E>) =>
   });
 
 const sessions = PaletteSource(sessionsType).toLayer({
-  search: (query) =>
+  search: (query, asker) =>
     Stream.unwrap(
       Effect.map(Tabs, (tabs) =>
         Stream.merge(
@@ -114,13 +114,14 @@ const sessions = PaletteSource(sessionsType).toLayer({
               const shown = yield* Stream.runHead(tabs.all);
               const inUse = Option.match(shown, {
                 onNone: () => null,
-                onSome: ({ panel }) => currentOf(panel.slice(0, 1)),
+                onSome: ({ panel }) => currentOf((asker?.tabs ?? panel).slice(0, 1)),
               });
               const items = (found: typeof rows) =>
                 found.map(({ id, label, detail }) => ({
                   id,
                   label,
                   detail,
+                  tab: conversationOf(id),
                   run: Effect.succeed({ ...conversationOf(id), where: "reveal" as const }),
                 }));
               return query.trim() === ""
@@ -138,7 +139,7 @@ const sessions = PaletteSource(sessionsType).toLayer({
 const workspaces = PaletteSource(workspacesType).toLayer<
   Daemon | Drafts | Members | Query.Cache | Tabs
 >({
-  search: (query) =>
+  search: (query, asker) =>
     query.trim() === ""
       ? Stream.make([])
       : Stream.merge(
@@ -162,8 +163,9 @@ const workspaces = PaletteSource(workspacesType).toLayer<
                 const { panel } = Option.getOrThrow(yield* Stream.runHead(all));
                 const open = yield* newSession;
                 return {
-                  ...conversationOf(yield* open(panel, id)),
+                  ...conversationOf(yield* open(asker?.tabs ?? panel, id)),
                   where: "tab" as const,
+                  focus: true,
                 };
               }),
             })),

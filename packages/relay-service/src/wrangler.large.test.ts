@@ -1,7 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { ConnectionId, serverDial, serverIdOf } from "@usepico/relay-channel";
-import { relayUrl } from "@usepico/relay-channel/route";
+import { ConnectionId, relayUrl, serverDial, serverIdOf } from "@usepico/relay-channel";
 import { dialByHand } from "../test/by-hand.ts";
 import { dialRaw } from "../test/raw-socket.ts";
 import { relayContract } from "../test/relay-contract.ts";

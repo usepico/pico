@@ -120,7 +120,7 @@ export const makePresets = (host: {
     ...presets.filter(({ id }) => id !== named),
   ];
 
-  const newTab = makeNewTab(host.send);
+  const newTab = makeNewTab(host.send, (panel) => placeOf(panel)?.tabs ?? []);
 
   const empty = makeEmptyPanels({
     docks: host.docks,

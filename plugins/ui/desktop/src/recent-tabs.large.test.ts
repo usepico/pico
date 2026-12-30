@@ -16,7 +16,7 @@ import {
   show,
 } from "../test/keys-home.ts";
 import { newSpace, panels, promise, settled, spaces, textIn } from "../test/layout-window.ts";
-import { FirstParty } from "../test/pico.ts";
+import { FirstParty, paletteOff } from "../test/pico.ts";
 
 const rows = ({ page }: Window) =>
   promise(() =>
@@ -72,7 +72,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "goes back with a quick Ctrl+Tab and returns, across Panels and Spaces, and keeps the focus where typing works",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* homeWithAutomations();
+        const { home } = yield* homeWithAutomations(paletteOff);
         const window = yield* launchWithKeys(home.home, yield* tempDir);
         const { page } = window;
         yield* tabsOpened(window);
@@ -104,7 +104,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "shows the list while Ctrl is held, with Space names, moves with Tab and Shift+Tab, opens at the release, and closes on Escape",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* homeWithAutomations();
+        const { home } = yield* homeWithAutomations(paletteOff);
         const window = yield* launchWithKeys(home.home, yield* tempDir);
         const { page } = window;
         yield* tabsOpened(window);

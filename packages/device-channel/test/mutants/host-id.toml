@@ -1,0 +1,8 @@
+select = ['packages/device-channel/src/host-id.ts', 'packages/device-channel/src/host-id.test.ts']
+
+[[mutant]]
+id = 'host id: it is the hex of the key itself'
+file = 'packages/device-channel/src/host-id.ts'
+find = 'bytesToHex(sha256(publicKey))'
+replace = 'bytesToHex(publicKey)'
+catcher = { test = 'packages/device-channel/src/host-id.test.ts', title = 'is the SHA-256 of the 32 key bytes in 64 lowercase hex characters' }

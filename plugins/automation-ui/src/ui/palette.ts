@@ -56,6 +56,7 @@ export const automationSource = PaletteSource(automationsType).toLayer({
                 id: automation,
                 label: shortName(automation),
                 detail: pluginOf(automation),
+                tab: { feature: AutomationPage[Feature.TypeId].name, props: { automation } },
                 run: Effect.succeed({
                   feature: AutomationPage[Feature.TypeId].name,
                   props: { automation },

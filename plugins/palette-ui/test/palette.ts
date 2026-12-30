@@ -4,6 +4,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
+import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -13,9 +14,22 @@ import * as Html from "effect/ui/html/Html";
 import * as Query from "effect/ui/Query";
 import { KeyHint, KeysNotice } from "@usepico/keys-ui/api";
 import { ActionName } from "@usepico/kernel-api";
-import { PaletteBox, PaletteSource, PaletteUi, type SourceImpl } from "@usepico/palette-ui/api";
+import {
+  newTabId,
+  PaletteBox,
+  PaletteSource,
+  PaletteUi,
+  type SourceImpl,
+} from "@usepico/palette-ui/api";
 import paletteUi from "@usepico/palette-ui/ui";
-import { Daemon, Layout, UiPlugin } from "@usepico/ui/client";
+import {
+  Daemon,
+  Layout,
+  NewTabRequests,
+  type NewTabRequest,
+  type ShownTabs,
+  UiPlugin,
+} from "@usepico/ui/client";
 import { memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
 import type { Element as DomElement, Window } from "happy-dom";
 
@@ -68,17 +82,28 @@ export interface Window2 {
   readonly plugins?: ReadonlyArray<UiPlugin.Defined>;
   readonly commands?: ReadonlyArray<UiPlugin.Ready>;
   readonly tabs?: UiPlugin.Contributions["tabs"];
+  readonly openers?: ReadonlyArray<UiPlugin.ReadyOpener>;
+  readonly shown?: Partial<ShownTabs>;
 }
 
 export const show = ({
   plugins = [],
   commands = [command("acme/a/go", "Go")],
   tabs = [],
+  openers = [],
+  shown: held = {},
 }: Window2 = {}) =>
   Effect.gen(function* () {
     const opened: Array<unknown> = [];
     const defined = [paletteUi, ...plugins];
-    const shown = yield* SubscriptionRef.make({ near: [], panel: [], others: [], sidebar: null });
+    const shown = yield* SubscriptionRef.make<ShownTabs>({
+      near: [],
+      panel: [],
+      others: [],
+      sidebar: null,
+      ...held,
+    });
+    const requests = yield* PubSub.unbounded<NewTabRequest>();
     const ready: ReadonlyArray<UiPlugin.Ready> = [
       ...defined.flatMap(({ api, commands: own }) =>
         own.map(({ id, label, run }) => ({
@@ -100,7 +125,7 @@ export const show = ({
           sidebars: [],
           tabs,
         }),
-        openers: Stream.never,
+        openers: Stream.make(openers),
       }),
       memoryTabs(SubscriptionRef.changes(shown)),
       Query.layer(),
@@ -108,6 +133,9 @@ export const show = ({
       memoryDrafts(),
       Layout.toLayer((args) => Effect.sync(() => void opened.push(args))),
       Layer.succeed(Daemon, {} as never),
+      Layer.succeed(NewTabRequests, (id: string) =>
+        id === newTabId ? Stream.fromPubSub(requests) : Stream.never,
+      ),
     );
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
@@ -124,7 +152,13 @@ export const show = ({
     );
     yield* settle;
     const run = (id: string) => ready.find((each) => each.id === id)?.run ?? Effect.void;
-    return { element, opened, run };
+    const request = (panel: string, more: Partial<NewTabRequest> = {}) =>
+      PubSub.publish(requests, {
+        panel: panel as NewTabRequest["panel"],
+        tabs: [],
+        ...more,
+      });
+    return { element, opened, run, request };
   });
 
 // A UI plugin that provides one source, lists it first in the box, and puts nothing else in the window.
@@ -134,17 +168,15 @@ export const sourceOf = <R>(
   title: string,
   source: SourceImpl<R>,
   layers: Layer.Layer<R> = Layer.empty as never,
+  lists: ReadonlyArray<"sources" | "new-tab"> = ["sources"],
 ) => {
   const type = `${plugin}/${name}`;
   const api = UiPlugin.api(plugin, { features: [PaletteSource(type)] });
   return UiPlugin.define(api, {
     features: PaletteSource(type).toLayer(source).pipe(Layer.provide(layers)),
-    hooks: [
-      PaletteUi.hooks.sources.on("extend", (all) => [
-        { type: ActionName.make(type), title },
-        ...all,
-      ]),
-    ],
+    hooks: lists.map((list) =>
+      PaletteUi.hooks[list].on("extend", (all) => [{ type: ActionName.make(type), title }, ...all]),
+    ),
   });
 };
 

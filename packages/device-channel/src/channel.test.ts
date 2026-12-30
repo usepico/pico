@@ -2,26 +2,34 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as Scheduler from "effect/Scheduler";
 import * as Scope from "effect/Scope";
 import * as Socket from "effect/socket/Socket";
 import * as TestClock from "effect/testing/TestClock";
 import { incompressible } from "../test/bytes.ts";
 import {
   client,
+  clientUrl,
   flipByte,
   io,
   joined,
   keyPair,
   resume,
-  route,
   server,
+  serverUrl,
   through,
 } from "../test/ends.ts";
 import { pipeRelay } from "../test/pipe-relay.ts";
-import { type Accepted, type AuthFrame, generateNoiseKeyPair, serverIdOf } from "./index.ts";
+import {
+  accept,
+  type Accepted,
+  type AuthFrame,
+  connect,
+  generateNoiseKeyPair,
+  hostIdOf,
+} from "./index.ts";
 import { createNoiseInitiator, createNoiseResponder, type TransportKeys } from "./noise/index.ts";
 import { encodeProtectedRecord } from "./protected-records.ts";
-import { ConnectionId, relayUrl } from "./route.ts";
 
 const mebibyte = 1024 * 1024;
 const text = (data: string) => new TextEncoder().encode(data);
@@ -79,13 +87,10 @@ describe("a client and a server end", () => {
 
   it.effect("messages that arrive together with the auth reply are not lost", () => {
     const relay = pipeRelay({ atOnce: true });
-    const serverId = serverIdOf(route.routeSecret);
-    const daemon = relay.construct(
-      relayUrl(route.relay, serverId, { role: "server", connectionId: ConnectionId.make("phone") }),
-    );
+    const daemon = relay.construct(serverUrl);
     const noise = createNoiseResponder({
       localStatic: keyPair,
-      prologue: text(`usepico-relay:${serverId}`),
+      prologue: text(`usepico-device-channel:${hostIdOf(keyPair.publicKey)}`),
     });
     let keys: TransportKeys | undefined;
     daemon.addEventListener("message", ({ data }) => {
@@ -161,6 +166,70 @@ describe("a client and a server end", () => {
 });
 
 describe("connect", () => {
+  it.effect.each([
+    "wss://relay.test:8443/ws?serverId=secret-id&connectionId=other-id",
+    "WS://relay.test/ws?serverId=secret-id&connectionId=other-id",
+    "wss://relay.test:99999/ws?serverId=secret-id&connectionId=other-id",
+  ])("never puts the query of %s in what it says", (url) =>
+    connect({ url, hostKey: keyPair.publicKey, auth: resume }).pipe(
+      Effect.flip,
+      Effect.provideService(Socket.WebSocketConstructor, (refused) => {
+        throw new Error(`WebSocket connection to '${refused}' failed: Failed to connect`);
+      }),
+      Effect.map((error) => {
+        assert(error._tag === "WebSocketNotOpened");
+        assert.notInclude(error.message, "secret-id");
+        assert.notInclude(error.message, "other-id");
+        assert.include(error.message, "failed: Failed to connect");
+      }),
+    ),
+  );
+
+  it.effect("names the host of an address the runtime refuses", () =>
+    connect({
+      url: "wss://relay.test:8443/ws?serverId=secret-id",
+      hostKey: keyPair.publicKey,
+      auth: resume,
+    }).pipe(
+      Effect.flip,
+      Effect.provideService(Socket.WebSocketConstructor, () => {
+        throw new Error("Failed to connect");
+      }),
+      Effect.map((error) => {
+        assert.strictEqual(
+          error.message,
+          "cannot open a websocket to relay.test:8443: Failed to connect",
+        );
+      }),
+    ),
+  );
+
+  it.effect("closes the websocket it dialed however early it is interrupted", () =>
+    Effect.gen(function* () {
+      const relay = pipeRelay();
+      const dialed: Array<{ readonly readyState: number }> = [];
+      for (let yields = 0; yields < 40; yields++) {
+        const fiber = yield* Effect.forkChild(
+          client().pipe(
+            Effect.provideService(Socket.WebSocketConstructor, (url) => {
+              const websocket = relay.construct(url);
+              dialed.push(websocket);
+              return websocket;
+            }),
+            Effect.scoped,
+          ),
+        );
+        for (let step = 0; step < yields; step++) yield* Effect.yieldNow;
+        yield* Fiber.interrupt(fiber);
+      }
+      assert.isAbove(dialed.length, 0);
+      assert.deepStrictEqual(
+        dialed.filter((websocket) => websocket.readyState < 2),
+        [],
+      );
+    }).pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, 1)),
+  );
+
   it.effect("fails with HandshakeFailed on the wrong server key, and sends no auth frame", () => {
     const relay = pipeRelay();
     return Effect.gen(function* () {
@@ -220,32 +289,68 @@ describe("connect", () => {
     }).pipe(through(relay));
   });
 
-  it.effect("fails with RelayUnreachable when the websocket does not open in 10 seconds", () => {
+  it.effect("fails with WebSocketNotOpened when the websocket does not open in 10 seconds", () => {
     const relay = pipeRelay();
     return Effect.gen(function* () {
       const connecting = yield* Effect.forkScoped(Effect.flip(client()), {
         startImmediately: true,
       });
       yield* TestClock.adjust("10 seconds");
-      assert.strictEqual((yield* Fiber.join(connecting))._tag, "RelayUnreachable");
+      assert.strictEqual((yield* Fiber.join(connecting))._tag, "WebSocketNotOpened");
     }).pipe(through(relay));
   });
 
-  it.effect("fails with RelayUnreachable when the runtime refuses to dial the address", () =>
+  it.effect("fails with WebSocketNotOpened when the runtime refuses to dial the address", () =>
     client().pipe(
       Effect.flip,
       Effect.provideService(Socket.WebSocketConstructor, () => {
         throw new SyntaxError("Invalid url for WebSocket");
       }),
       Effect.map((error) => {
-        assert(error._tag === "RelayUnreachable");
-        assert.strictEqual(error.message, "cannot reach the relay: Invalid url for WebSocket");
+        assert(error._tag === "WebSocketNotOpened");
+        assert.strictEqual(
+          error.message,
+          "cannot open a websocket to relay.test: Invalid url for WebSocket",
+        );
       }),
     ),
   );
 });
 
 describe("accept", () => {
+  it.effect("takes a websocket that is already open", () => {
+    const relay = pipeRelay();
+    return Effect.gen(function* () {
+      const websocket = relay.construct(serverUrl);
+      const [{ reply }] = yield* Effect.all(
+        [
+          client(),
+          Effect.gen(function* () {
+            relay.open("server");
+            const accepted = yield* accept({ websocket, keyPair });
+            return yield* accepted.admit({ _tag: "Accepted" });
+          }),
+        ],
+        { concurrency: 2 },
+      );
+      assert.deepStrictEqual(reply, { _tag: "Accepted" });
+    }).pipe(through(relay));
+  });
+
+  it.effect("fails with WebSocketNotOpened for a websocket that is already closed", () => {
+    const relay = pipeRelay();
+    return Effect.gen(function* () {
+      const websocket = relay.construct(serverUrl);
+      websocket.close();
+      const error = yield* Effect.flip(accept({ websocket, keyPair }));
+      assert(error._tag === "WebSocketNotOpened");
+      assert.strictEqual(
+        error.message,
+        "cannot open a websocket: the connection closed with code 1006",
+      );
+    });
+  });
+
   it.effect("fails with HandshakeTimeout after 15 seconds of a client that says nothing", () => {
     const relay = pipeRelay();
     return Effect.gen(function* () {
@@ -266,16 +371,6 @@ describe("accept", () => {
       yield* Effect.forkScoped(Effect.flip(client()), { startImmediately: true });
       yield* TestClock.adjust("15 seconds");
       assert.strictEqual((yield* Fiber.join(accepting))._tag, "HandshakeTimeout");
-    }).pipe(through(relay));
-  });
-
-  it.effect("sends the route secret in the Authorization header, and never in the URL", () => {
-    const relay = pipeRelay();
-    return Effect.gen(function* () {
-      yield* joined;
-      const secret = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc";
-      assert.deepStrictEqual(relay.headers, [{ authorization: `Bearer ${secret}` }]);
-      assert.isTrue(relay.urls.every((url) => !url.includes(secret)));
     }).pipe(through(relay));
   });
 
@@ -335,17 +430,11 @@ describe("accept", () => {
         through(relay),
         Effect.forkScoped({ startImmediately: true }),
       );
-      const serverId = serverIdOf(new Uint8Array(32).fill(7));
-      const socket = yield* Socket.makeWebSocket(
-        relayUrl("ws://relay.test", serverId, {
-          role: "client",
-          connectionId: ConnectionId.make("phone"),
-        }),
-      ).pipe(through(relay));
+      const socket = yield* Socket.makeWebSocket(clientUrl).pipe(through(relay));
       const { pull, write } = yield* io(socket);
       const noise = createNoiseInitiator({
         remoteStatic: keyPair.publicKey,
-        prologue: text(options.prologue ?? `usepico-relay:${serverId}`),
+        prologue: text(options.prologue ?? `usepico-device-channel:${hostIdOf(keyPair.publicKey)}`),
       });
       yield* write(noise.writeMessage(new Uint8Array(0)));
       const answer = yield* Effect.exit(pull);
@@ -360,7 +449,7 @@ describe("accept", () => {
   const authJson = (deviceName: string) =>
     text(JSON.stringify({ _tag: "Pair", secret: "s", deviceName }));
 
-  it.effect("answers a handshake with the prologue usepico-relay:<serverId>", () =>
+  it.effect("answers a handshake with the prologue usepico-device-channel:<hostId>", () =>
     Effect.gen(function* () {
       const accepted = yield* byHand({ auth: (seal) => seal("text", authJson("phone")) });
       assert(accepted._tag === "Success");

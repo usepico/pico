@@ -33,6 +33,19 @@
         "effect": "catalog:",
       },
     },
+    "packages/device-channel": {
+      "name": "@usepico/device-channel",
+      "dependencies": {
+        "@noble/ciphers": "catalog:",
+        "@noble/curves": "catalog:",
+        "@noble/hashes": "catalog:",
+        "effect": "catalog:",
+        "pako": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/vitest": "catalog:",
+      },
+    },
     "packages/fts": {
       "name": "@usepico/fts",
     },
@@ -78,11 +91,8 @@
     "packages/relay-channel": {
       "name": "@usepico/relay-channel",
       "dependencies": {
-        "@noble/ciphers": "catalog:",
-        "@noble/curves": "catalog:",
         "@noble/hashes": "catalog:",
         "effect": "catalog:",
-        "pako": "catalog:",
       },
       "devDependencies": {
         "@effect/vitest": "catalog:",
@@ -97,6 +107,7 @@
       "devDependencies": {
         "@effect/platform-bun": "catalog:",
         "@effect/vitest": "catalog:",
+        "@usepico/device-channel": "workspace:*",
         "playwright": "catalog:",
         "wrangler": "4.177.0",
       },
@@ -766,6 +777,7 @@
       "name": "@usepico/relay",
       "dependencies": {
         "@effect/platform-bun": "catalog:",
+        "@usepico/device-channel": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/relay-channel": "workspace:*",
         "@usepico/server": "workspace:*",
@@ -1153,6 +1165,7 @@
         "@effect/sql-sqlite-wasm": "catalog:",
         "@effect/wa-sqlite": "catalog:",
         "@usepico/conversation-ui": "workspace:*",
+        "@usepico/device-channel": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/page-build": "workspace:*",
         "@usepico/relay-channel": "workspace:*",
@@ -2363,6 +2376,8 @@
     "@usepico/conversation-ui": ["@usepico/conversation-ui@workspace:plugins/conversation-ui"],
 
     "@usepico/daemon": ["@usepico/daemon@workspace:packages/daemon"],
+
+    "@usepico/device-channel": ["@usepico/device-channel@workspace:packages/device-channel"],
 
     "@usepico/edit-ui": ["@usepico/edit-ui@workspace:plugins/edit-ui"],
 

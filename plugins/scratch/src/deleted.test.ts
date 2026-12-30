@@ -209,6 +209,7 @@ describe("deleting a session", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         let release = () => {};
+        Object.assign(disk, { started: 0, running: 0, mostAtOnce: 0 });
         disk.gate = new Promise<void>((resolve) => (release = resolve));
         const seen = yield* asUi(
           dir,

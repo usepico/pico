@@ -2238,3 +2238,17 @@ file = 'plugins/conversation-ui/src/ui/tool/call.ts'
 find = 'view: (h) => h.div.class(styles.content).children(...blocks(h, h.props, "")),'
 replace = 'view: (h) => h.div.class(styles.content),'
 catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "lets a view render today's content for a call it cannot draw, through ToolContent with its own props" }
+
+[[mutant]]
+id = "conversation-ui: the tools hook is not read"
+file = 'plugins/conversation-ui/src/ui.ts'
+find = 'Layer.provideMerge(toolViewList),'
+replace = 'Layer.provideMerge(Layer.empty),'
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "draws one tool with a view that renders Markdown, and leaves the other as before" }
+
+[[mutant]]
+id = "conversation-ui: a row cannot be opened"
+file = 'plugins/conversation-ui/src/ui/toggle.ts'
+find = 'Toggled: {}'
+replace = 'Untoggled: {}'
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "draws one tool with a view that renders Markdown, and leaves the other as before" }

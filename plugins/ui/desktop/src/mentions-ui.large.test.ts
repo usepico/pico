@@ -108,16 +108,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* type("-n");
         yield* Effect.sleep("300 millis");
         expect((yield* listOf(window)).text).toBeNull();
+        const sent = (count: number) =>
+          settled(inputsOf(home.home, a), (messages) => messages.length === count);
         yield* press("Enter");
+        yield* sent(1);
         yield* type("@zzz");
-        yield* Effect.sleep("300 millis");
         yield* press("Enter");
+        yield* sent(2);
         yield* type("@types/node");
-        yield* Effect.sleep("300 millis");
         yield* press("Enter");
-        expect(
-          yield* settled(inputsOf(home.home, a), (messages) => messages.length === 3),
-        ).toStrictEqual(["@kelp-n +0", "@zzz +0", "@types/node +0"]);
+        expect(yield* sent(3)).toStrictEqual(["@kelp-n +0", "@zzz +0", "@types/node +0"]);
 
         yield* type("\u4f60");
         yield* type("@");

@@ -44,6 +44,7 @@ type State = {
   readonly running: boolean;
   readonly needsUser: boolean;
   readonly archived?: boolean;
+  readonly lastMessage?: number | null;
 };
 
 type Opened = Parameters<typeof Layout.make>[0];
@@ -223,7 +224,12 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
               failure === null
                 ? SubscriptionRef.changes(states).pipe(
                     Stream.map((rows) =>
-                      rows.map((row) => ({ archived: false, end: null, ...row })),
+                      rows.map((row) => ({
+                        archived: false,
+                        end: null,
+                        lastMessage: null,
+                        ...row,
+                      })),
                     ),
                   )
                 : Stream.fail(failure),
@@ -477,8 +483,7 @@ export const marksOf = (element: DomElement) =>
   [...element.querySelectorAll("nav li > div > button")].map((button) => ({
     name: button.textContent,
     mark: button.getAttribute("data-mark"),
-    drawn:
-      button.closest("li")?.querySelector('[data-own][aria-hidden="true"] > span > span') != null,
+    drawn: button.closest("li")?.querySelector('[data-own] [aria-hidden="true"] > span') != null,
   }));
 
 // A right click on the element, which opens the menu of the row or the heading under it.

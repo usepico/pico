@@ -2414,16 +2414,15 @@ catcher = { test = 'plugins/loop/src/states.test.ts', title = "counts an entry o
 [[mutant]]
 id = 'loop: states takes a notice for the answer'
 file = 'plugins/loop/src/states.ts'
-find = 'if (own?.kind === "input" && own.data.notice !== true)'
-replace = 'if (own?.kind === "input")'
+find = 'if (own.kind === "input" && own.data.notice !== true) return'
+replace = 'if (own.kind === "input") return'
 catcher = { test = 'plugins/loop/src/states.test.ts', title = "finds the question of a session that notices have run on, from the stored entries, and drops it once an input that is not a notice follows, however many notices come first" }
 
 [[mutant]]
 id = 'loop: states reads only the newest page of entries for a question'
 file = 'plugins/loop/src/states.ts'
-find = '''      if (entries.length < pageSize || oldest === undefined)
-        return since.reduceRight(turnAfter, noTurn);'''
-replace = '      return since.reduceRight(turnAfter, noTurn);'
+find = 'if (entries.length < pageSize || oldest === undefined) return Option.none();'
+replace = 'return Option.none();'
 catcher = { test = 'plugins/loop/src/states.test.ts', title = "finds the question of a session that notices have run on, from the stored entries, and drops it once an input that is not a notice follows, however many notices come first" }
 
 [[mutant]]
@@ -2683,3 +2682,73 @@ file = 'plugins/loop/src/entry.ts'
 find = '  data: Schema.Json,'
 replace = '  data: Schema.Null,'
 catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = "gets the reply's session, cwd and content with no embeds before the reply is written; the model-result keeps the embeds the last handler returns and the content as the model wrote it, and the next request carries neither the embeds nor a sign of them" }
+
+[[mutant]]
+id = 'loop: states counts a notice as a message'
+file = 'plugins/loop/src/states.ts'
+find = '(own.kind === "input" && own.data.notice !== true) ||'
+replace = '(own.kind === "input") ||'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "moves lastMessage for a message of the user and the end of a run that is Done, WaitingForUser or Failed, and for no notice, run-start, stop or other entry" }
+
+[[mutant]]
+id = 'loop: states counts an interrupted run as a message'
+file = 'plugins/loop/src/states.ts'
+find = 'own.kind === "run-end" && own.data._tag !== "Interrupted"'
+replace = 'own.kind === "run-end"'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "moves lastMessage for a message of the user and the end of a run that is Done, WaitingForUser or Failed, and for no notice, run-start, stop or other entry" }
+
+[[mutant]]
+id = 'loop: states does not count the end of a run as a message'
+file = 'plugins/loop/src/states.ts'
+find = '(own.kind === "run-end" && own.data._tag !== "Interrupted")'
+replace = 'false'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "moves lastMessage for a message of the user and the end of a run that is Done, WaitingForUser or Failed, and for no notice, run-start, stop or other entry" }
+
+[[mutant]]
+id = 'loop: states does not count an input as a message'
+file = 'plugins/loop/src/states.ts'
+find = '(own.kind === "input" && own.data.notice !== true) ||'
+replace = 'false ||'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "moves lastMessage for a message of the user and the end of a run that is Done, WaitingForUser or Failed, and for no notice, run-start, stop or other entry" }
+
+[[mutant]]
+id = 'loop: states does not move lastMessage for an entry that the tail brings'
+file = 'plugins/loop/src/states.ts'
+find = 'own !== undefined && countsAsMessage(own) ? entry.at : held.state.lastMessage'
+replace = 'held.state.lastMessage'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "moves lastMessage for a message of the user and the end of a run that is Done, WaitingForUser or Failed, and for no notice, run-start, stop or other entry" }
+
+[[mutant]]
+id = 'loop: states reads no entry before the newest input and run-end when neither counts'
+file = 'plugins/loop/src/states.ts'
+find = 'if (countsAsMessage(latest.own)) return latest.at;'
+replace = 'return latest.at;'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "gives lastMessage from the stored entries after a restart: the newest that counts, however many notices and stopped runs come after it, and null when none counts" }
+
+[[mutant]]
+id = 'loop: states takes the older of the newest input and run-end'
+file = 'plugins/loop/src/states.ts'
+find = '.toSorted((a, b) => b.own.seq - a.own.seq)[0];'
+replace = '.toSorted((a, b) => a.own.seq - b.own.seq)[0];'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "gives lastMessage from the stored entries after a restart: the newest that counts, however many notices and stopped runs come after it, and null when none counts" }
+
+[[mutant]]
+id = 'loop: states does not read the newest input of a session'
+file = 'plugins/loop/src/states.ts'
+find = '"wait-for-user", "input"]'
+replace = '"wait-for-user"]'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "gives lastMessage from the stored entries after a restart: the newest that counts, however many notices and stopped runs come after it, and null when none counts" }
+
+[[mutant]]
+id = 'loop: states leaves the time out of the row'
+file = 'plugins/loop/src/states.ts'
+find = '              lastMessage,'
+replace = '              lastMessage: null,'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "gives lastMessage from the stored entries after a restart: the newest that counts, however many notices and stopped runs come after it, and null when none counts" }
+
+[[mutant]]
+id = 'loop: the states schema leaves out the time of the last message'
+file = 'plugins/loop/src/api.ts'
+find = '  lastMessage: Schema.NullOr(Schema.Int),'
+replace = ''
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "gives lastMessage from the stored entries after a restart: the newest that counts, however many notices and stopped runs come after it, and null when none counts" }

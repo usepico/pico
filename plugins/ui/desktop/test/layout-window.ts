@@ -198,7 +198,7 @@ export const sidebarMenu = (window: Window, entry: string) =>
 
 // The row of a session in the session tree, whose tooltip ends with the session's id.
 export const sessionRow = ({ page }: Window, session: string) =>
-  page.getByRole("navigation", { name: "Sessions" }).locator(`button[title$="${session}"]`);
+  page.getByRole("navigation", { name: "Sessions" }).locator(`[title$="${session}"] > button`);
 
 export const openFromMenu = (window: Window, n: number, feature: string) =>
   promise(async () => {

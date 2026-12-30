@@ -71,7 +71,7 @@ const markOf = (window: Window, session: string) =>
   // By CSS, which also finds a row in a Space that is not shown, where a role would find none.
   promise(() =>
     window.page
-      .locator(`nav[aria-label="Sessions"] button[title$="${session}"]`)
+      .locator(`nav[aria-label="Sessions"] [title$="${session}"] > button`)
       .first()
       .getAttribute("data-mark"),
   );
@@ -136,7 +136,7 @@ const recordMarks = (window: Window) =>
           const row = target as Element;
           log.push({
             at: performance.now(),
-            session: row.getAttribute("title")?.split("\n")[1] ?? "",
+            session: row.parentElement?.getAttribute("title")?.split("\n").at(-1) ?? "",
             mark: row.getAttribute("data-mark"),
           });
         }

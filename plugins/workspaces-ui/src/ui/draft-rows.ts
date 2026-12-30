@@ -10,7 +10,7 @@ import type { SessionId } from "@usepico/transcript/api";
 import { Drafts, Entries } from "@usepico/ui/client";
 import { Group, valueOf, withDraftsBack } from "../groups.ts";
 import { WorkspacesUi } from "../api.ts";
-import { Archived, withoutArchived } from "./archived.ts";
+import { States, withoutArchived } from "./times/states.ts";
 import { Marks } from "./marks.ts";
 import {
   DraftNode,
@@ -127,7 +127,7 @@ interface Given {
 export const groups = Groups.toLayer(
   Effect.gen(function* () {
     const run = yield* WorkspacesUi.hooks.groups.runner;
-    const sources = yield* Effect.context<Archived | DraftRows | Lists | Marks | Query.Cache>();
+    const sources = yield* Effect.context<States | DraftRows | Lists | Marks | Query.Cache>();
     return () =>
       Stream.suspend(() => {
         // The marks only add to the list, so it does not wait for them. The lists and the archived ids decide
@@ -135,7 +135,7 @@ export const groups = Groups.toLayer(
         const given = Stream.zipLatestAll(
           Lists.changes({}),
           DraftRows.changes({}),
-          Archived.changes({}),
+          States.changes({}),
           Stream.prepend(Marks.changes({}), [AsyncResult.initial()]),
         ).pipe(
           Stream.flatMap(([lists, rowsResult, archived, marked]) => {
@@ -143,7 +143,13 @@ export const groups = Groups.toLayer(
             if (Option.isNone(held)) return Stream.empty;
             const rows = AsyncResult.getOrElse(rowsResult, () => ({ rows: [], titles: [] }));
             const hidden = new Set(
-              AsyncResult.getOrElse(archived, (): ReadonlyArray<SessionId> => []),
+              AsyncResult.getOrElse(archived, () => ({ archived: [] as ReadonlyArray<SessionId> }))
+                .archived,
+            );
+            const messages = new Map(
+              AsyncResult.getOrElse(archived, () => ({ messages: [] })).messages.map(
+                ({ session, at }) => [session, at] as const,
+              ),
             );
             const marks = new Map(
               AsyncResult.getOrElse(marked, () => []).map(
@@ -156,6 +162,7 @@ export const groups = Groups.toLayer(
                 withoutArchived(treeOf(held.value, rows), hidden),
                 held.value.workspaces,
                 marks,
+                messages,
               ),
             });
           }),

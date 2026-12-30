@@ -140,7 +140,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* appearance(window, "light");
         yield* openS1(window);
         const bubble = `[aria-label="User"] > p`;
-        const session = `nav[aria-label="Sessions"] li button:not([aria-current])`;
+        const session = `nav[aria-label="Sessions"] li [title] > button:not([aria-current])`;
 
         for (const scheme of ["light", "dark"] as const) {
           yield* appearance(window, scheme);

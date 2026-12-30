@@ -94,12 +94,6 @@
   font-weight: 500;
 }
 
-.heading .icon {
-  width: 15px;
-  margin-inline: 0.5px;
-  height: 15px;
-}
-
 .headingName {
   min-width: 0;
   overflow: hidden;
@@ -132,7 +126,7 @@
   width: 100%;
   min-width: 0;
   height: 32px;
-  padding: 0 9px 0 34px;
+  padding: 0 9px;
   color: var(--text2);
   text-align: left;
   transition:
@@ -190,7 +184,7 @@
   gap: 9px;
   box-sizing: border-box;
   min-height: 32px;
-  padding: 0 9px 0 34px;
+  padding: 0 9px;
   color: var(--text2);
   transition: color 0.14s;
 }
@@ -271,26 +265,92 @@
   font-size: 12px;
 }
 
-.word {
+.slot {
+  position: relative;
+  display: grid;
   flex: none;
-  color: var(--primary);
-  font-size: 12px;
-  font-weight: 550;
+  place-items: center end;
+  align-self: stretch;
+  min-width: 26px;
 }
 
-.session:is([data-mark="needs you"], [data-mark="failed"], [data-mark="unread"]) .name,
+.shown {
+  display: grid;
+  place-items: center end;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.opener[aria-current="true"] + .content .shown,
+.opener:active + .content .shown {
+  color: var(--text2);
+}
+
+.archive {
+  position: absolute;
+  top: 50%;
+  right: -4px;
+  display: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted-foreground);
+  opacity: 0;
+  transform: translateY(-50%);
+  cursor: pointer;
+  transition:
+    background-color 0.14s,
+    color 0.14s;
+}
+
+.archive:hover {
+  background: var(--hover);
+  color: var(--foreground);
+}
+
+.archive:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .archive {
+    display: grid;
+  }
+
+  .listed:is(:hover, :has(:focus-visible)) .archive {
+    opacity: 1;
+  }
+
+  .listed:is(:hover, :has(:focus-visible)) .slot:has(.archive) .shown {
+    visibility: hidden;
+  }
+}
+
+.asks {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
 .opener:is([data-mark="needs you"], [data-mark="failed"], [data-mark="unread"]) + .content .name {
   color: var(--foreground);
   font-weight: 550;
-}
-
-.lead {
-  position: absolute;
-  inset-block: 0;
-  left: 9px;
-  display: grid;
-  place-items: center;
-  width: 16px;
 }
 
 .unread {

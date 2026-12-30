@@ -79,6 +79,7 @@ export const phoneWith = (open: ReadonlyArray<Workspace>, options: PhoneOptions 
       subscribe: ({ name }: { readonly name: string }) => {
         if (name === "pico/workspaces/watch") return Stream.make(open);
         if (name === "pico/sessions/children") return Stream.make([]);
+        if (name === "pico/loop/states") return Stream.make([]);
         const all = SubscriptionRef.changes(sessions);
         return name === "pico/titles/list"
           ? all

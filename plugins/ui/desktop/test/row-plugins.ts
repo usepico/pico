@@ -81,6 +81,7 @@ const Stacked = Html.component({
         h.button
           .attr("type", "button")
           .attr("aria-label", "Copy ID of " + title)
+          .attr("title", "Copy the id")
           .style({
             border: "1px solid var(--border)",
             borderRadius: "6px",
@@ -103,7 +104,7 @@ export default UiPlugin.define(UiPlugin.api("me/${name}", {}), {
 `,
 });
 
-// A Pinned group on top with the two sessions made last, which the handler picks from the data alone.
+// A Pinned group on top with the two sessions that were written to last, which the handler picks from the data alone.
 export const pins = (name: string): Files => ({
   ...packageOf(name),
   "src/ui.ts": `import { WorkspacesUi } from "@usepico/workspaces-ui/api";
@@ -117,7 +118,7 @@ export default UiPlugin.define(Api, {
       const pinned = groups
         .flatMap((group) => group.sessions)
         .filter((session) => !session.draft)
-        .toSorted((a, b) => b.created - a.created)
+        .toSorted((a, b) => b.lastMessage - a.lastMessage)
         .slice(0, 2);
       const ids = new Set(pinned.map((session) => session.id));
       return [

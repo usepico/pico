@@ -133,9 +133,9 @@ describe("the session tree", () => {
     Effect.gen(function* () {
       const { element } = yield* oneSession;
       const row = element.querySelector("nav li > div > button");
-      expect([row?.textContent, row?.getAttribute("title")]).toStrictEqual([
+      expect([row?.textContent, row?.parentElement?.getAttribute("title")]).toStrictEqual([
         "Title 0",
-        `Title 0\n${s0}`,
+        `Title 0\nCreated just now\n${s0}`,
       ]);
     }).pipe(Effect.scoped),
   );
@@ -170,12 +170,15 @@ describe("the session tree", () => {
   );
 
   it.effect(
-    "draws a folder before each workspace and a pen in New session, all hidden from assistive technology",
+    "draws a pen in New session and an archive icon in the row of a session, all hidden from assistive technology",
     () =>
       Effect.gen(function* () {
         const { element } = yield* oneSession;
         const icons = [...element.querySelectorAll("svg")];
-        expect(icons.map((icon) => icon.parentElement?.tagName)).toStrictEqual(["BUTTON", "H2"]);
+        expect(icons.map((icon) => icon.closest("li, nav > button")?.tagName)).toStrictEqual([
+          "BUTTON",
+          "LI",
+        ]);
         expect(icons.map((icon) => icon.getAttribute("aria-hidden"))).toStrictEqual([
           "true",
           "true",
@@ -382,16 +385,14 @@ describe("the marks of the session tree", () => {
         const element = yield* show(daemon.layer);
         yield* settled(() => marksOf(element).some(({ mark }) => mark !== null));
         expect(marksOf(element)).toStrictEqual([
-          { name: "Title 1 Needs you", mark: "needs you", drawn: false },
+          { name: "Title 1 Needs you", mark: "needs you", drawn: true },
           { name: "Title 2 Running", mark: "running", drawn: true },
           { name: "Title 3 Failed", mark: "failed", drawn: true },
           { name: "Title 4 Unread", mark: "unread", drawn: true },
           { name: "Title 5", mark: null, drawn: false },
           { name: "Title 6", mark: null, drawn: false },
         ]);
-        expect(element.querySelector("li > div > button > span:last-child")?.textContent).toBe(
-          "Needs you",
-        );
+        expect(element.querySelector("[data-own]")?.textContent).toBe("Title 1?");
       }).pipe(Effect.scoped),
   );
 

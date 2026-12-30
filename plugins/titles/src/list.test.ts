@@ -313,12 +313,13 @@ describe("titles", () => {
   );
 
   describe("when the transcript cannot be read", () => {
-    // pico/transcript, except that its first and read answer a defect while broken holds their name.
+    // pico/transcript, except that its first and read answer a defect while broken holds their name. A read that
+    // pages back from a seq is pico/loop's, which reads the transcript too; it breaks but is not counted in failed.
     const breaking = (broken: () => string, failed: Array<string>): typeof transcript => {
-      const unless = <A, E, R>(name: string, answer: Effect.Effect<A, E, R>) =>
+      const unless = <A, E, R>(name: string, answer: Effect.Effect<A, E, R>, counted = true) =>
         Effect.suspend(() => {
           if (name !== broken()) return answer;
-          failed.push(name);
+          if (counted) failed.push(name);
           return Effect.die("the disk is busy");
         });
       return {
@@ -327,7 +328,10 @@ describe("titles", () => {
           Effect.map(transcript.setup(), (handlers) => ({
             ...handlers,
             first: { run: (request, call) => unless("first", handlers.first.run(request, call)) },
-            read: { run: (request, call) => unless("read", handlers.read.run(request, call)) },
+            read: {
+              run: (request, call) =>
+                unless("read", handlers.read.run(request, call), request.before === undefined),
+            },
           })),
       };
     };

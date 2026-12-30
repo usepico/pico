@@ -373,15 +373,15 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'names a 
 [[mutant]]
 id = 'workspaces-ui: a row has no tooltip with the id of its session'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = '`${title}\n${session}`'
-replace = 'title'
+find = '[title, stateLine(session, now), id]'
+replace = '[title]'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'shows a session by its title, with the whole title and the id in the tooltip' }
 
 [[mutant]]
 id = "workspaces-ui: the tooltip of a draft does not have its name"
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = 'openerOf(h, id, name, current)'
-replace = 'openerOf(h, id, "", current)'
+find = '.attr("title", `${name}\n${id}`)'
+replace = '.attr("title", "")'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'has its whole name and the id of its session in the tooltip' }
 
 [[mutant]]
@@ -462,13 +462,6 @@ file = 'plugins/workspaces-ui/src/new-session.ts'
 find = 'sessionsIn(near)[0] ?? null'
 replace = 'sessionsIn(near).at(-1) ?? null'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'marks as current the row of the conversation that a click would replace, and follows the tabs' }
-
-[[mutant]]
-id = 'workspaces-ui: a workspace has no folder before its name'
-file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = 'icon(h, "folder", styles.icon),'
-replace = ''
-catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws a folder before each workspace and a pen in New session, all hidden from assistive technology' }
 
 [[mutant]]
 id = 'workspaces-ui: the tree does not know the conversation in use'
@@ -582,14 +575,14 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "copies th
 
 [[mutant]]
 id = 'workspaces-ui: the tree leaves archived sessions in'
-file = 'plugins/workspaces-ui/src/ui/archived.ts'
+file = 'plugins/workspaces-ui/src/ui/times/states.ts'
 find = '!hidden.has(id)'
 replace = 'hidden.has(id)'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "never shows an archived session, and lists the sessions while pico/loop is off" }
 
 [[mutant]]
 id = 'workspaces-ui: the tree hides the sessions that are not archived'
-file = 'plugins/workspaces-ui/src/ui/archived.ts'
+file = 'plugins/workspaces-ui/src/ui/times/states.ts'
 find = '.filter((row) => row.archived)'
 replace = '.filter((row) => !row.archived)'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "never shows an archived session, and lists the sessions while pico/loop is off" }
@@ -759,7 +752,7 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "keeps the
 
 [[mutant]]
 id = 'workspaces-ui: the archived sessions are not kept for the next start'
-file = 'plugins/workspaces-ui/src/ui/archived.ts'
+file = 'plugins/workspaces-ui/src/ui/times/states.ts'
 find = 'persist: true,'
 replace = 'persist: false,'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "stay out of the tree at the next start while pico has not answered, as the device kept them" }
@@ -844,7 +837,7 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "asks befo
 [[mutant]]
 id = 'workspaces-ui: the tree has no archived ids to hide'
 file = 'plugins/workspaces-ui/src/ui.ts'
-find = 'archivedIds,'
+find = 'sessionStates,'
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "never shows an archived session, and lists the sessions while pico/loop is off" }
 
@@ -871,9 +864,9 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "offers Op
 
 [[mutant]]
 id = 'workspaces-ui: a failure of pico/loop that is not its absence counts as nobody archived'
-file = 'plugins/workspaces-ui/src/ui/archived.ts'
-find = ': Effect.map(Archived.peek({}), (known) => AsyncResult.getOrElse(known, () => [])),'
-replace = ': Effect.succeed<typeof Ids.Type>([]),'
+file = 'plugins/workspaces-ui/src/ui/times/states.ts'
+find = ': Effect.map(States.peek({}), (known) => AsyncResult.getOrElse(known, () => nothing)),'
+replace = ': Effect.succeed(nothing),'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "stay out of the tree when pico/loop fails in a way that does not say it is off, as the device kept them" }
 
 [[mutant]]
@@ -892,16 +885,16 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "takes the
 
 [[mutant]]
 id = 'workspaces-ui: an ordinary failure of pico/loop ends the query when the next one comes'
-file = 'plugins/workspaces-ui/src/ui/archived.ts'
+file = 'plugins/workspaces-ui/src/ui/times/states.ts'
 find = 'const ask = ids.pipe(Stream.catch(shown));'
 replace = 'const ask = ids;'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "ask again at each new list of sessions however often pico/loop failed, and show an unarchived session again" }
 
 [[mutant]]
 id = 'workspaces-ui: the tree never asks pico/loop again after it was found off'
-file = 'plugins/workspaces-ui/src/ui/archived.ts'
+file = 'plugins/workspaces-ui/src/ui/times/states.ts'
 find = 'Stream.catch(() => retry)'
-replace = 'Stream.catch((failed) => (isMissing(failed) ? Stream.concat(Stream.succeed<typeof Ids.Type>([]), Stream.never) : retry))'
+replace = 'Stream.catch((failed) => (isMissing(failed) ? Stream.concat(Stream.succeed(nothing), Stream.never) : retry))'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "hide a session archived after pico/loop came back on, at the next list of sessions" }
 
 [[mutant]]
@@ -1286,13 +1279,6 @@ replace = 'return [...stayed, ...lost.filter((group) => back.has(group.id))];'
 catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "comes back under its group's heading, above the others, when the group is gone" }
 
 [[mutant]]
-id = 'workspaces-ui: a group of a plugin shows a folder icon'
-file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = 'isOwn(id) &&'
-replace = 'true &&'
-catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = 'shows two pinned sessions on top, and follows a session that is made, titled, archived or deleted' }
-
-[[mutant]]
 id = 'workspaces-ui: the tree ignores the groups hook'
 file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
 find = 'groups: withDraftsBack(value.groups, out),'
@@ -1315,7 +1301,7 @@ catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = 'groups b
 
 [[mutant]]
 id = "workspaces-ui: Command+Enter on a plugin's button opens the session"
-file = 'plugins/workspaces-ui/src/ui/rows.ts'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
 find = 'isOpener(press.target) ? press.target.dataset.session : undefined'
 replace = 'press.target instanceof Element ? press.target.closest("[data-session]")?.getAttribute("data-session") : undefined'
 catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "opens nothing at Command+Enter on a plugin's button or content that carries data-session" }
@@ -1330,27 +1316,27 @@ catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = 'skips a 
 [[mutant]]
 id = 'workspaces-ui: pico draws no content in a row that no plugin replaces'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = 'view: (h) => ownContent(h, h.props.session),'
-replace = 'view: (h) => h.span,'
+find = 'return ownContent(h, h.props.session, now);'
+replace = 'return h.span;'
 catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "draws pico's own content in the row of each session while no plugin replaces it" }
 
 [[mutant]]
 id = "workspaces-ui: Enter with the Mod key on a session's button does nothing"
-file = 'plugins/workspaces-ui/src/ui/rows.ts'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
 find = 'press.key !== "Enter" || !isMod({ ctrl: press.ctrlKey, meta: press.metaKey })'
 replace = 'true'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens beside, once, at Enter pressed on a session with the key that a click takes for it, and leaves any other key press to the browser" }
 
 [[mutant]]
 id = "workspaces-ui: any key with the Mod key on a session's button opens it"
-file = 'plugins/workspaces-ui/src/ui/rows.ts'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
 find = 'press.key !== "Enter" || !isMod({ ctrl: press.ctrlKey, meta: press.metaKey })'
 replace = '!isMod({ ctrl: press.ctrlKey, meta: press.metaKey })'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens beside, once, at Enter pressed on a session with the key that a click takes for it, and leaves any other key press to the browser" }
 
 [[mutant]]
 id = "workspaces-ui: Enter with the Mod key on a session's button also clicks it"
-file = 'plugins/workspaces-ui/src/ui/rows.ts'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
 find = 'press.preventDefault();'
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens beside, once, at Enter pressed on a session with the key that a click takes for it, and leaves any other key press to the browser" }
@@ -1358,8 +1344,8 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens besi
 [[mutant]]
 id = 'workspaces-ui: the sessions are drawn before pico/loop says which are archived'
 file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
-find = 'Archived.changes({}),'
-replace = 'Stream.succeed(AsyncResult.success<ReadonlyArray<SessionId>, string>([])),'
+find = 'States.changes({}),'
+replace = 'Stream.succeed(AsyncResult.success({ archived: [], ended: [] })),'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "are not drawn while pico/loop has not told them apart yet" }
 
 [[mutant]]
@@ -1382,34 +1368,34 @@ catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "draws th
 [[mutant]]
 id = 'workspaces-ui: the groups do not wait for the archived ids'
 file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
-find = '          Archived.changes({}),'
-replace = '          Stream.prepend(Archived.changes({}), [AsyncResult.initial()]),'
+find = '          States.changes({}),'
+replace = '          Stream.prepend(States.changes({}), [AsyncResult.initial()]),'
 catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "waits for the archived ids, so that an archived session is never drawn" }
 
 [[mutant]]
 id = "workspaces-ui: a plugin's button runs with the click that a long press sends when the finger lifts"
-file = 'plugins/workspaces-ui/src/ui/rows.ts'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
 find = 'click.stopPropagation();'
 replace = 'void 0;'
 catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "does not run a plugin's button with the click that a browser sends when the finger of a long press lifts" }
 
 [[mutant]]
 id = 'workspaces-ui: a row that moves to another group keeps no focus'
-file = 'plugins/workspaces-ui/src/ui/rows.ts'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
 find = 'if (focused === null || focused.element.isConnected) return;'
 replace = 'return;'
 catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "gives the focus of the row's button to the button in its new place" }
 
 [[mutant]]
 id = 'workspaces-ui: the focus of a plugin button in a row that moves is not given to the row button'
-file = 'plugins/workspaces-ui/src/ui/rows.ts'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
 find = 'session: own === null ? null : (own.dataset.session ?? null),'
 replace = 'session: target.matches(`button.${styles.opener}`) ? (target.getAttribute("data-session") ?? null) : null,'
 catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "gives the focus of the plugin's button in the row to the row's own button" }
 
 [[mutant]]
 id = 'workspaces-ui: a row that moves takes back a focus that was let go of'
-file = 'plugins/workspaces-ui/src/ui/rows.ts'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
 find = 'if (focused?.element === target && focused.element.isConnected) focused = null;'
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "gives no focus to a row after the focus was let go of on purpose" }
@@ -1423,14 +1409,14 @@ catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "comes ba
 
 [[mutant]]
 id = "workspaces-ui: the click that a long press sends on a plugin's link follows the link"
-file = 'plugins/workspaces-ui/src/ui/rows.ts'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
 find = 'click.preventDefault();'
 replace = 'void 0;'
 catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "does not run a plugin's button with the click that a browser sends when the finger of a long press lifts" }
 
 [[mutant]]
 id = 'workspaces-ui: a row that moves takes the focus from an element that the list did not hear take it'
-file = 'plugins/workspaces-ui/src/ui/rows.ts'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
 find = 'if (activeElement !== null && activeElement !== node.ownerDocument.body) {'
 replace = 'if (false) {'
 catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "takes no focus from an element outside the list when the list did not hear it leave" }
@@ -1459,14 +1445,14 @@ catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "is warne
 
 [[mutant]]
 id = 'workspaces-ui: a draft that moves loses the focus of its button'
-file = 'plugins/workspaces-ui/src/ui/rows.ts'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
 find = ', button.${styles.session}[data-session]`'
 replace = '`'
 catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "keeps the focus of its button when it moves as the group of the plugin changes" }
 
 [[mutant]]
 id = "workspaces-ui: the row of a plugin's own list is taken for the row of pico's"
-file = 'plugins/workspaces-ui/src/ui/rows.ts'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
 find = 'element.closest(`.${styles.listed}`)'
 replace = 'element.closest("li")'
 catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "gives the focus of a button in a list of the plugin's own to the row's button" }
@@ -1488,3 +1474,220 @@ file = 'plugins/workspaces-ui/src/ui/new-session-command.ts'
 find = 'where: "tab" as const, focus: true as const }'
 replace = 'where: "tab" as const }'
 catcher = { test = 'plugins/ui/desktop/src/new-tab-focus.large.test.ts', harness = 'vitest-large', title = "takes the typing from Mod+N" }
+
+[[mutant]]
+id = 'workspaces-ui: a time under two minutes shows as now'
+file = 'plugins/workspaces-ui/src/age.ts'
+find = 'if (age < minute) return "now";'
+replace = 'if (age < 2 * minute) return "now";'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "labels the floor of the age as now, minutes, hours, days and weeks, and says in the tooltip when the session last had a message" }
+
+[[mutant]]
+id = 'workspaces-ui: an age of a day shows in hours'
+file = 'plugins/workspaces-ui/src/age.ts'
+find = 'if (age < day) return'
+replace = 'if (age < 2 * day) return'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "labels the floor of the age as now, minutes, hours, days and weeks, and says in the tooltip when the session last had a message" }
+
+[[mutant]]
+id = 'workspaces-ui: a week shows in days'
+file = 'plugins/workspaces-ui/src/age.ts'
+find = 'if (age < 7 * day) return'
+replace = 'if (age < 14 * day) return'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "labels the floor of the age as now, minutes, hours, days and weeks, and says in the tooltip when the session last had a message" }
+
+[[mutant]]
+id = 'workspaces-ui: a session with no message is said to have a last message'
+file = 'plugins/workspaces-ui/src/age.ts'
+find = 'lastMessage === created'
+replace = 'lastMessage !== created'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "labels the floor of the age as now, minutes, hours, days and weeks, and says in the tooltip when the session last had a message" }
+
+[[mutant]]
+id = 'workspaces-ui: sessions are ordered by creation, not by the last message'
+file = 'plugins/workspaces-ui/src/groups.ts'
+find = 'b.lastMessage - a.lastMessage'
+replace = 'b.created - a.created'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "moves a session above the others when it has a newer message, and shows a session with none by its creation time" }
+
+[[mutant]]
+id = 'workspaces-ui: a session with no message gets the time 0'
+file = 'plugins/workspaces-ui/src/groups.ts'
+find = 'messages.get(id) ?? createdOf(id)'
+replace = 'messages.get(id) ?? 0'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "moves a session above the others when it has a newer message, and shows a session with none by its creation time" }
+
+[[mutant]]
+id = 'workspaces-ui: a handler may edit the time of the last message'
+file = 'plugins/workspaces-ui/src/groups.ts'
+find = 'a.lastMessage === b.lastMessage &&'
+replace = 'true &&'
+catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "changes the time of the last message of a session" }
+
+[[mutant]]
+id = 'workspaces-ui: the groups are made without the times of the messages'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = '                messages,'
+replace = '                new Map(),'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "gives the groups hook the time of the last message, or the creation time before the first" }
+
+[[mutant]]
+id = 'workspaces-ui: the window reads the wrong time of a message'
+file = 'plugins/workspaces-ui/src/ui/times/states.ts'
+find = 'at: row.lastMessage'
+replace = 'at: 0'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "gives the groups hook the time of the last message, or the creation time before the first" }
+
+[[mutant]]
+id = 'workspaces-ui: the times of the messages are not kept for the next start'
+file = 'plugins/workspaces-ui/src/ui/times/states.ts'
+find = '  persist: true,'
+replace = '  persist: false,'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "shows the saved times and order at the next start while pico is away" }
+
+[[mutant]]
+id = 'workspaces-ui: the order is not held while the pointer is on the list'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'held === null'
+replace = 'true'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "keeps the order while the pointer is on the list, still shows new marks and rows, and settles when it leaves" }
+
+[[mutant]]
+id = 'workspaces-ui: a session that was not drawn goes to the top of its group'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'if (id === group.id) previous = session.id;'
+replace = 'if (id === group.id) previous = null;'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "puts a session that was not drawn where the new order has it: after the nearest session before it that is drawn, or first" }
+
+[[mutant]]
+id = 'workspaces-ui: a session that was not drawn is left out'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = '[session, ...(after.get(session.id) ?? [])]'
+replace = '[session]'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "puts a session that was not drawn where the new order has it: after the nearest session before it that is drawn, or first" }
+
+[[mutant]]
+id = 'workspaces-ui: the drawn sessions of a group are in the reverse order'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = '(place.get(a.id) ?? 0) - (place.get(b.id) ?? 0)'
+replace = '(place.get(b.id) ?? 0) - (place.get(a.id) ?? 0)'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "puts a session that was not drawn where the new order has it: after the nearest session before it that is drawn, or first" }
+
+[[mutant]]
+id = 'workspaces-ui: a session that a handler moves to another group leaves its group at once'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'if (open.has(id))'
+replace = 'if (false)'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "keeps a session in the group and place it was drawn in when a handler moves it to another group, until the pointer leaves" }
+
+[[mutant]]
+id = 'workspaces-ui: a session stays in a group that is gone'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'if (open.has(id))'
+replace = 'if (true)'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "draws a known session in the group a handler moved it to when the group it was drawn in is gone" }
+
+[[mutant]]
+id = 'workspaces-ui: the order is not released when the pointer leaves'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
+find = '() => Queue.offerUnsafe(queue, { _tag: "Hover", over: false })'
+replace = '() => Queue.offerUnsafe(queue, { _tag: "Hover", over: true })'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "keeps the order while the pointer is on the list, still shows new marks and rows, and settles when it leaves" }
+
+[[mutant]]
+id = 'workspaces-ui: the order is not held at the pointer entering'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
+find = '() => Queue.offerUnsafe(queue, { _tag: "Hover", over: true })'
+replace = '() => Queue.offerUnsafe(queue, { _tag: "Hover", over: false })'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "keeps the order while the pointer is on the list, still shows new marks and rows, and settles when it leaves" }
+
+[[mutant]]
+id = 'workspaces-ui: the labels do not follow the clock'
+file = 'plugins/workspaces-ui/src/ui/times/clock.ts'
+find = 'Stream.tick("1 minute")'
+replace = 'Stream.tick("1 day")'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "follows the clock, a minute at a time, without a new list" }
+
+[[mutant]]
+id = 'workspaces-ui: a session that runs has an archive button'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = 'mark !== "running" &&'
+replace = 'true &&'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "archives an idle session without opening it, and has none on a session that runs or asks" }
+
+[[mutant]]
+id = 'workspaces-ui: a session that asks has an archive button'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = 'mark !== "needs you" &&'
+replace = 'true &&'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "archives an idle session without opening it, and has none on a session that runs or asks" }
+
+[[mutant]]
+id = 'workspaces-ui: the archive button archives without asking about a child that runs'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '''
+    ClickedArchive: ($, { session }) => {
+      const groups = AsyncResult.getOrElse($.queries.groups, () => ({ groups: [] })).groups;
+      return $.evolve({ notice: null }).run(askToArchive(groups, session));
+    },
+'''
+replace = '''
+    ClickedArchive: ($, { session }) => $.evolve({ notice: null }).run(archiveSession(session, "it")),
+'''
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "asks first when the session has a child that runs" }
+
+[[mutant]]
+id = "workspaces-ui palette: the search lists the sessions the window saw archived"
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = 'Stream.map(({ archived }) => archived),'
+replace = 'Stream.map(() => []),'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "leaves out archived sessions and the children of other sessions, as the sidebar does" }
+
+[[mutant]]
+id = 'workspaces-ui: a tap on the archive button archives'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
+find = 'click.pointerType === "touch"'
+replace = 'false'
+catcher = { test = 'plugins/ui/desktop/src/session-list.large.test.ts', harness = 'vitest-large', title = "opens the session on a tap at the end of a row where the device has a mouse and a touch screen" }
+
+[[mutant]]
+id = 'workspaces-ui: a row that moves to another group loses the focus'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
+find = 'if (button.dataset.session === session) button.focus();'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "gives the focus of the row's button to the button in its new place" }
+
+[[mutant]]
+id = 'workspaces-ui: the tooltip of a row is on its button'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = '.attr("aria-current", current ? "true" : undefined);'
+replace = '.attr("aria-current", current ? "true" : undefined).attr("title", "tooltip");'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "shows the time of the last message at the end of the title, newest message first, and the line of the tooltip" }
+
+[[mutant]]
+id = 'workspaces-ui: the button of a row has no description of its state'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = '"aria-description",'
+replace = '"data-description",'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "shows the time of the last message at the end of the title, newest message first, and the line of the tooltip" }
+
+[[mutant]]
+id = 'workspaces-ui: a list of rows is drawn anew when the rows change places'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = 'h.ul.class(styles.sessions)'
+replace = 'h.ul.key(sessions.map((each) => each.id).join()).class(styles.sessions)'
+catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "keeps the state and the elements of a plugin's row when the order of the rows changes" }
+
+[[mutant]]
+id = 'workspaces-ui: the button of a row with a mark repeats the mark as its description'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = 'mark === null ? (stateLine(session, now) ?? undefined) : undefined,'
+replace = 'stateLine(session, now) ?? undefined,'
+catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "draws its own two lines and a button beside the one control that opens the session, which a click or Enter on the button does not press" }
+
+[[mutant]]
+id = 'workspaces-ui: the archive button of a row has no tooltip of its own'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = 'title: "Archive",'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "archives an idle session without opening it, and has none on a session that runs or asks" }

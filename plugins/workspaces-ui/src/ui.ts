@@ -19,7 +19,8 @@ import { type Workspace, WorkspacesApi } from "@usepico/workspaces/api";
 import { SessionRow, SessionTree, sessionsType, WorkspacesUi, workspacesType } from "./api.ts";
 import { conversationOf, discardLeft, Members, newSession } from "./new-session.ts";
 import { type SessionLists, statesAsMarks } from "./tree.ts";
-import { archivedIds } from "./ui/archived.ts";
+import { sessionStates } from "./ui/times/states.ts";
+import { clock } from "./ui/times/clock.ts";
 import { draftRows, groups, Lists } from "./ui/draft-rows.ts";
 import { editWorkspace } from "./ui/edit-workspace.ts";
 import { isMissing, menuCommands } from "./ui/menu-commands.ts";
@@ -178,9 +179,9 @@ const chat = UiPlugin.preset({
   }).pipe(Effect.provide(members)),
 });
 
-const treeSources = Layer.mergeAll(marks, archivedIds, Layer.provideMerge(lists, members));
+const treeSources = Layer.mergeAll(marks, sessionStates, Layer.provideMerge(lists, members));
 
-const searchable = Layer.mergeAll(draftRows, used, archivedIds).pipe(
+const searchable = Layer.mergeAll(draftRows, used, sessionStates).pipe(
   Layer.provideMerge(Layer.provideMerge(lists, members)),
 );
 
@@ -194,6 +195,7 @@ export default UiPlugin.define(WorkspacesUi, {
       ),
       discarded,
       current,
+      clock,
     ]),
     Layer.merge(Layer.effectDiscard(Effect.forkScoped(discardLeft))),
     Layer.merge(editWorkspace),

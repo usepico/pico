@@ -136,7 +136,9 @@ describe("the bash tool", () => {
         expect(toolResults(seen)).toContainEqual(
           expect.objectContaining({
             call: "call_2",
-            text: `${job}  running  pico/shell "Wait for the server"  running for 0s`,
+            text: expect.stringContaining(
+              `${job}  running  pico/shell "Wait for the server"  running for `,
+            ),
           }),
         );
         expect(

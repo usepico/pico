@@ -116,6 +116,35 @@ describe("session_spawn", () => {
   );
 
   it.effect(
+    "starts a child whose title is blank, which is named by the first line of its prompt",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* started(R1, dir);
+            const spawned = yield* spawnVia(models, R1, {
+              prompt: "Find the slow query\nit is in the report page",
+              cwd: dir,
+              title: "  ",
+            });
+            return {
+              spawned,
+              jobTitles: (yield* Actions.call(JobsApi.actions.list, { session: R1 })).jobs.map(
+                ({ title }) => title,
+              ),
+            };
+          }),
+        );
+        expect(seen.spawned.result).toMatchObject({ failed: false, output: { _tag: "Spawned" } });
+        expect(seen.jobTitles).toStrictEqual(["Find the slow query"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "gives the child the model the model asked for, and the parent's when it asked for none",
     () =>
       Effect.gen(function* () {

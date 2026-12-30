@@ -7,6 +7,8 @@ import { Entry, Seq, SessionId } from "@usepico/transcript/api";
 import { UiHook, UiPlugin } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
 
+export { duration } from "./duration.ts";
+
 export const ConversationUiApi = Plugin.api("pico/conversation-ui", {
   actions: {
     outline: Action.define({

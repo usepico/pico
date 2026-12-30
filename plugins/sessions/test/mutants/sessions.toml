@@ -889,8 +889,12 @@ catcher = { test = 'plugins/sessions/src/parent.test.ts', title = "answers the s
 [[mutant]]
 id = 'sessions: parent answers a string'
 file = 'plugins/sessions/src/api.ts'
-find = '      output: Schema.NullOr(SessionId),'
-replace = '      output: Schema.String,'
+find = '''
+      input: Schema.Struct({ session: SessionId }),
+      output: Schema.NullOr(SessionId),'''
+replace = '''
+      input: Schema.Struct({ session: SessionId }),
+      output: Schema.String,'''
 catcher = { test = 'plugins/sessions/src/parent.test.ts', title = "answers the session that spawned a child, and null for a session that spawned nothing, for the parent itself, for a session that does not exist and for a child once it is deleted" }
 
 [[mutant]]
@@ -1117,3 +1121,82 @@ replace = '''
         yield* cancelled(parent, child, deletingReport(child));
         return true;'''
 catcher = { test = 'plugins/sessions/src/orphan.test.ts', title = "fails spawn with the no-parent message and leaves nothing when the parent's delete deletes the child after the job was accepted and before the prompt is sent" }
+
+[[mutant]]
+id = 'sessions: a job is named by the child id'
+file = 'plugins/sessions/src/delivery.ts'
+find = '        title: yield* childTitle(child),'
+replace = '        title: child,'
+catcher = { test = 'plugins/sessions/src/title.test.ts', title = 'is the title spawn was given, in the jobs list and the notice, for the first job and for a job a later message starts; child answers the child of a running job and null once the job ended' }
+
+[[mutant]]
+id = 'sessions: a child without a stored title has a job with an empty name'
+file = 'plugins/sessions/src/titles.ts'
+find = '({ entries }) => titleIn(entries) ?? child,'
+replace = '({ entries }) => titleIn(entries) ?? "",'
+catcher = { test = 'plugins/sessions/src/title.test.ts', title = "is the first line of the prompt when spawn got no title, and the child's id while pico/titles is off" }
+
+[[mutant]]
+id = 'sessions: a child spawned without a title keeps the id of its prompt out of the title'
+file = 'plugins/sessions/src/titles.ts'
+find = 'const stored = title ?? titleOf({ text: prompt });'
+replace = 'const stored = title ?? null;'
+catcher = { test = 'plugins/sessions/src/title.test.ts', title = "is the first line of the prompt when spawn got no title, and the child's id while pico/titles is off" }
+
+[[mutant]]
+id = 'sessions: spawn does not store the title'
+file = 'plugins/sessions/src/index.ts'
+find = '''
+                  yield* giveTitle(child, title, prompt);
+'''
+replace = ''
+catcher = { test = 'plugins/sessions/src/title.test.ts', title = 'is the title spawn was given, in the jobs list and the notice, for the first job and for a job a later message starts; child answers the child of a running job and null once the job ended' }
+
+[[mutant]]
+id = 'sessions: child answers nothing for a running job'
+file = 'plugins/sessions/src/index.ts'
+find = '(open) => open?.child ?? null'
+replace = '() => null'
+catcher = { test = 'plugins/sessions/src/title.test.ts', title = 'is the title spawn was given, in the jobs list and the notice, for the first job and for a job a later message starts; child answers the child of a running job and null once the job ended' }
+
+[[mutant]]
+id = 'sessions: child answers a text for an ended job'
+file = 'plugins/sessions/src/index.ts'
+find = '(open) => open?.child ?? null'
+replace = '(open) => open?.child ?? ("" as never)'
+catcher = { test = 'plugins/sessions/src/title.test.ts', title = 'is the title spawn was given, in the jobs list and the notice, for the first job and for a job a later message starts; child answers the child of a running job and null once the job ended' }
+
+[[mutant]]
+id = 'sessions: a failed title fails the spawn'
+file = 'plugins/sessions/src/titles.ts'
+find = '.pipe(Effect.catchTag("ActionFailed", (failed) => warn(child, failed.message)));'
+replace = ';'
+catcher = { test = 'plugins/session-tools/src/title.test.ts', title = 'starts the child once, logs a warning and answers as started when pico/titles/set fails' }
+
+[[mutant]]
+id = 'sessions: a title that is not set is not logged'
+file = 'plugins/sessions/src/titles.ts'
+find = 'if (answer._tag !== "Set") yield* warn('
+replace = 'if (false) yield* warn('
+catcher = { test = 'plugins/session-tools/src/title.test.ts', title = 'starts the child once, logs a warning and answers as started when pico/titles/set answers AlreadyTitled' }
+
+[[mutant]]
+id = 'sessions: a title that fails is logged as debug'
+file = 'plugins/sessions/src/titles.ts'
+find = 'Effect.logWarning(titleNotSet(child, reason));'
+replace = 'Effect.logDebug(titleNotSet(child, reason));'
+catcher = { test = 'plugins/session-tools/src/title.test.ts', title = 'starts the child once, logs a warning and answers as started when pico/titles/set fails' }
+
+[[mutant]]
+id = 'sessions: a child is started without a title when pico/titles is on'
+file = 'plugins/sessions/src/titles.ts'
+find = '    if (Option.isNone(set)) return;'
+replace = '    return;'
+catcher = { test = 'plugins/sessions/src/title.test.ts', title = 'is the title spawn was given, in the jobs list and the notice, for the first job and for a job a later message starts; child answers the child of a running job and null once the job ended' }
+
+[[mutant]]
+id = 'sessions: spawn waits for a title without a limit'
+file = 'plugins/sessions/src/titles.ts'
+find = 'const setTitleWait = Duration.seconds(5);'
+replace = 'const setTitleWait = Duration.minutes(30);'
+catcher = { test = 'plugins/session-tools/src/title.test.ts', title = 'starts the child once and answers as started when pico/titles/set times out' }

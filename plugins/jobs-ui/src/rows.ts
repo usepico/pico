@@ -11,7 +11,7 @@ export type Kind = (typeof kinds)[keyof typeof kinds] | "other";
 export const kindOf = (owner: string): Kind =>
   (kinds as Record<string, Kind | undefined>)[owner] ?? "other";
 
-export const wideLimit = 3;
+const wideLimit = 3;
 export const narrowWidth = 560;
 
 export interface Arrangement {
@@ -36,6 +36,6 @@ export const arrange = (
   const hidden = jobs.length - rows.length;
   return {
     rows,
-    line: narrow || hidden === 0 ? `${jobs.length} running` : `${hidden} more running`,
+    line: narrow ? `${jobs.length} running` : `${hidden} more running`,
   };
 };

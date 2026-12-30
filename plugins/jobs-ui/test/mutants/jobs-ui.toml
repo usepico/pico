@@ -1,0 +1,208 @@
+select = ['plugins/jobs-ui/**', '!plugins/jobs-ui/test/mutants/**']
+
+[[mutant]]
+id = 'jobs-ui: a shell job opens like an unknown owner'
+file = 'plugins/jobs-ui/src/rows.ts'
+find = '"pico/shell": "shell",'
+replace = '"pico/shell": "other",'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'holds no subscription while closed, subscribes when it opens with the command and the lines as they come, and ends the subscription when it closes' }
+
+[[mutant]]
+id = 'jobs-ui: a child job opens in place'
+file = 'plugins/jobs-ui/src/rows.ts'
+find = '"pico/sessions": "child",'
+replace = '"pico/sessions": "other",'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = "opens the child's conversation beside, and does nothing when the job just ended" }
+
+[[mutant]]
+id = 'jobs-ui: an automation job opens in place'
+file = 'plugins/jobs-ui/src/rows.ts'
+find = '"pico/automation-tools": "execution",'
+replace = '"pico/automation-tools": "other",'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = "opens the page of the execution that has the job's id, beside" }
+
+[[mutant]]
+id = 'jobs-ui: an unknown owner is taken for a shell'
+file = 'plugins/jobs-ui/src/rows.ts'
+find = '?? "other";'
+replace = '?? "shell";'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'opens in place to Stop alone, with no subscription' }
+
+[[mutant]]
+id = 'jobs-ui: a wide tray shows 4 rows'
+file = 'plugins/jobs-ui/src/rows.ts'
+find = 'const wideLimit = 3;'
+replace = 'const wideLimit = 4;'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'show 3 rows and 5 more running when wide, and all of them folded into 8 running on a narrow tray' }
+
+[[mutant]]
+id = 'jobs-ui: a narrow tray folds one job'
+file = 'plugins/jobs-ui/src/rows.ts'
+find = 'narrow && jobs.length > 1 ? 0 : wideLimit'
+replace = 'narrow ? 0 : wideLimit'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'show three rows and no extra line when wide and 3 running when narrow, and one job is never folded' }
+
+[[mutant]]
+id = 'jobs-ui: a narrow tray folds nothing'
+file = 'plugins/jobs-ui/src/rows.ts'
+find = 'narrow && jobs.length > 1 ? 0 : wideLimit'
+replace = 'wideLimit'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'show 3 rows and 5 more running when wide, and all of them folded into 8 running on a narrow tray' }
+
+[[mutant]]
+id = 'jobs-ui: an unfolded tray hides rows'
+file = 'plugins/jobs-ui/src/rows.ts'
+find = 'unfolded || at < limit'
+replace = 'at < limit'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'unfold with the line, and folding closes every opened row and its subscription' }
+
+[[mutant]]
+id = 'jobs-ui: an opened row is hidden with the rows folded'
+file = 'plugins/jobs-ui/src/rows.ts'
+find = '|| opened.includes(job.id)'
+replace = ''
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'keep an opened row on the page when the tray gets narrow, and count only the hidden rows' }
+
+[[mutant]]
+id = 'jobs-ui: the tray is narrow up to 300 pixels'
+file = 'plugins/jobs-ui/src/rows.ts'
+find = 'export const narrowWidth = 560;'
+replace = 'export const narrowWidth = 300;'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'show 3 rows and 5 more running when wide, and all of them folded into 8 running on a narrow tray' }
+
+[[mutant]]
+id = 'jobs-ui: the unfolded line does not offer to fold'
+file = 'plugins/jobs-ui/src/rows.ts'
+find = '"Show less"'
+replace = '"Show more"'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'unfold with the line, and folding closes every opened row and its subscription' }
+
+[[mutant]]
+id = 'jobs-ui: the narrow line counts the hidden rows only'
+file = 'plugins/jobs-ui/src/rows.ts'
+find = 'narrow ? `${jobs.length} running`'
+replace = 'narrow ? `${jobs.length - rows.length} running`'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'keep an opened row on the page when the tray gets narrow, and count only the hidden rows' }
+
+[[mutant]]
+id = 'jobs-ui: the wide line counts every job'
+file = 'plugins/jobs-ui/src/rows.ts'
+find = '`${hidden} more running`'
+replace = '`${jobs.length} more running`'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'show 3 rows and 5 more running when wide, and all of them folded into 8 running on a narrow tray' }
+
+[[mutant]]
+id = 'jobs-ui: the tray shows a job that ended'
+file = 'plugins/jobs-ui/src/ui/tray.ts'
+find = '.filter(({ state }) => state === "running");'
+replace = '.filter(() => true);'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'shows nothing while no job runs, takes no room, and shows each running job with its name' }
+
+[[mutant]]
+id = 'jobs-ui: the clock does not tick while jobs run'
+file = 'plugins/jobs-ui/src/ui/tray.ts'
+find = 'Schedule.spaced("1 second")'
+replace = 'Schedule.spaced("1 hour")'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = "counts up the time a job has run, in the format of the conversation's durations" }
+
+[[mutant]]
+id = 'jobs-ui: a row press does not close an opened row'
+file = 'plugins/jobs-ui/src/ui/tray.ts'
+find = 'opened.includes(job) ? opened.filter((id) => id !== job) : [...opened, job],'
+replace = '[...opened, job],'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'holds no subscription while closed, subscribes when it opens with the command and the lines as they come, and ends the subscription when it closes' }
+
+[[mutant]]
+id = 'jobs-ui: folding keeps the opened rows'
+file = 'plugins/jobs-ui/src/ui/tray.ts'
+find = 'opened: (opened) => ($.model.unfolded ? [] : opened)'
+replace = 'opened: (opened) => opened'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'unfold with the line, and folding closes every opened row and its subscription' }
+
+[[mutant]]
+id = 'jobs-ui: a child opens in a tab of its own'
+file = 'plugins/jobs-ui/src/ui/tray.ts'
+find = '$.run(Layout.open(Conversation, { session }, { where: "beside" }))'
+replace = '$.run(Layout.open(Conversation, { session }, { where: "tab" }))'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = "opens the child's conversation beside, and does nothing when the job just ended" }
+
+[[mutant]]
+id = 'jobs-ui: an execution opens in a tab of its own'
+file = 'plugins/jobs-ui/src/ui/tray.ts'
+find = 'Layout.open(ExecutionPage, { execution: job }, { where: "beside" })'
+replace = 'Layout.open(ExecutionPage, { execution: job }, { where: "tab" })'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = "opens the page of the execution that has the job's id, beside" }
+
+[[mutant]]
+id = 'jobs-ui: a job that just ended opens a conversation'
+file = 'plugins/jobs-ui/src/ui/tray.ts'
+find = 'session === null'
+replace = 'session === undefined'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = "opens the child's conversation beside, and does nothing when the job just ended" }
+
+[[mutant]]
+id = 'jobs-ui: a failed lookup of a child shows no line'
+file = 'plugins/jobs-ui/src/ui/tray.ts'
+find = 'problems: (problems) => ({ ...problems, [job]: message })'
+replace = 'problems: (problems) => problems'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'shows a line in the row when pico cannot say which session it is' }
+
+[[mutant]]
+id = 'jobs-ui: the tray measures its width as always wide'
+file = 'plugins/jobs-ui/src/ui/tray.ts'
+find = 'narrow: width <= narrowWidth'
+replace = 'narrow: false'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'show 3 rows and 5 more running when wide, and all of them folded into 8 running on a narrow tray' }
+
+[[mutant]]
+id = 'jobs-ui: the tail of an opened row follows when the row is not a shell'
+file = 'plugins/jobs-ui/src/ui/peek.ts'
+find = '''
+      live
+        ? Subscription.make'''
+replace = '''
+      true
+        ? Subscription.make'''
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'opens in place to Stop alone, with no subscription' }
+
+[[mutant]]
+id = 'jobs-ui: the tail shows nothing while it loads'
+file = 'plugins/jobs-ui/src/ui/peek.ts'
+find = '? h.p.children("Loading…")'
+replace = '? h.p.children("")'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'holds no subscription while closed, subscribes when it opens with the command and the lines as they come, and ends the subscription when it closes' }
+
+[[mutant]]
+id = 'jobs-ui: an empty tail shows nothing'
+file = 'plugins/jobs-ui/src/ui/peek.ts'
+find = '? h.p.children("No output yet")'
+replace = '? h.p.children("")'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'says so when the command printed nothing' }
+
+[[mutant]]
+id = 'jobs-ui: a later item of the tail takes the command away'
+file = 'plugins/jobs-ui/src/ui/peek.ts'
+find = 'command: (before) => command ?? before'
+replace = 'command: () => command ?? null'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'holds no subscription while closed, subscribes when it opens with the command and the lines as they come, and ends the subscription when it closes' }
+
+[[mutant]]
+id = 'jobs-ui: Stop can be pressed while it waits'
+file = 'plugins/jobs-ui/src/ui/peek.ts'
+find = 'if ($.model.stopping) return $.model;'
+replace = ''
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'stops the job once at a press, shows Stopping meanwhile, and shows a refusal as a line with Stop pressable again' }
+
+[[mutant]]
+id = 'jobs-ui: a refused stop leaves Stop pressed'
+file = 'plugins/jobs-ui/src/ui/peek.ts'
+find = 'FailedStop: ($, { message }) => $.evolve({ stopping: () => false,'
+replace = 'FailedStop: ($, { message }) => $.evolve({ stopping: () => true,'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'stops the job once at a press, shows Stopping meanwhile, and shows a refusal as a line with Stop pressable again' }
+
+[[mutant]]
+id = 'jobs-ui: Stop does not name the job'
+file = 'plugins/jobs-ui/src/ui/peek.ts'
+find = 'daemon.call(JobsApi.actions.cancel, { session, job })'
+replace = 'daemon.call(JobsApi.actions.cancel, { session, job: session as never })'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'stops the job once at a press, shows Stopping meanwhile, and shows a refusal as a line with Stop pressable again' }

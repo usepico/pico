@@ -13,8 +13,7 @@ import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { ExecutionPage } from "@usepico/automation-ui/api";
-import { Conversation } from "@usepico/conversation-ui/api";
-import { duration } from "@usepico/conversation-ui/duration";
+import { Conversation, duration } from "@usepico/conversation-ui/api";
 import { type Job, JobId } from "@usepico/jobs/api";
 import { SessionsApi } from "@usepico/sessions/api";
 import { SessionId } from "@usepico/transcript/api";
@@ -84,14 +83,11 @@ const viewOver = (daemon: typeof Daemon.Service) => {
   }).make({
     init: () => ({ unfolded: false, opened: [], narrow: false, now: 0, problems: {} }),
     update: {
-      Pressed: ($, { job }) => {
-        const { [job]: _gone, ...problems } = $.model.problems;
-        return $.evolve({
+      Pressed: ($, { job }) =>
+        $.evolve({
           opened: (opened) =>
             opened.includes(job) ? opened.filter((id) => id !== job) : [...opened, job],
-          problems: () => problems,
-        });
-      },
+        }),
       Entered: ($, { job, kind }) =>
         kind === "execution"
           ? $.run(Layout.open(ExecutionPage, { execution: job }, { where: "beside" }))
@@ -166,7 +162,7 @@ const viewOver = (daemon: typeof Daemon.Service) => {
                     .children(
                       h.span.class(styles.mark),
                       h.b.children(job.title),
-                      h.time.children(duration(Math.max(0, now - job.started))),
+                      h.time.children(duration(now - job.started)),
                       icon(
                         h,
                         inPlace ? (open ? "chevron-up" : "chevron-down") : "chevron-right",

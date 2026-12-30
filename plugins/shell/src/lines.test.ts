@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lastLines } from "./lines.ts";
+import { lastLines } from "@usepico/shell/lines";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 const shown = (text: string) => lastLines(bytes(text), true);

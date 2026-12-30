@@ -1,10 +1,12 @@
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { Actions } from "@usepico/kernel-api";
 import { TitlesApi, titleIn, titleKind, titleOf } from "@usepico/titles/api";
 import { TranscriptApi, type SessionId } from "@usepico/transcript/api";
 import { titleNotSet } from "./model-text.ts";
-import { setTitleWait } from "./limits.ts";
+
+const setTitleWait = Duration.seconds(5);
 
 export const childTitle = (child: SessionId) =>
   Effect.map(

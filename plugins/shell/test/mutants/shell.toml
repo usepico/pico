@@ -701,3 +701,112 @@ find = '''
 replace = '''
   cwd'''
 catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'keeps a command in the foreground and one in the background running, and each ends with one report after the next start, also when pico/jobs fails a finish' }
+
+[[mutant]]
+id = 'shell: a tail shows 7 lines'
+file = 'plugins/shell/src/limits.ts'
+find = 'export const liveLines = 6;'
+replace = 'export const liveLines = 7;'
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'keeps the last 6 lines, oldest first, and leaves out trailing blank lines' }
+
+[[mutant]]
+id = 'shell: a tail line is cut at 201 characters'
+file = 'plugins/shell/src/limits.ts'
+find = 'export const liveWidth = 200;'
+replace = 'export const liveWidth = 201;'
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'cuts a line to 200 characters between graphemes' }
+
+[[mutant]]
+id = 'shell: a line is cut inside a grapheme'
+file = 'plugins/shell/src/lines.ts'
+find = 'if (cut.length + segment.length > liveWidth) break;'
+replace = 'if (cut.length >= liveWidth) break;'
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'cuts a line to 200 characters between graphemes' }
+
+[[mutant]]
+id = 'shell: escape sequences show in the tail'
+file = 'plugins/shell/src/lines.ts'
+find = '''
+    .replace(escapes, "")
+'''
+replace = ''
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'removes colour codes and other escape sequences' }
+
+[[mutant]]
+id = 'shell: control characters show in the tail'
+file = 'plugins/shell/src/lines.ts'
+find = '''
+    .replace(controls, "")
+'''
+replace = ''
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'removes colour codes and other escape sequences' }
+
+[[mutant]]
+id = 'shell: a carriage return starts a new column after the line'
+file = 'plugins/shell/src/lines.ts'
+find = 'if (char === "\r") column = 0;'
+replace = 'if (char === "\r") column = shown.length;'
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'shows a line as a terminal does after carriage returns' }
+
+[[mutant]]
+id = 'shell: trailing blank lines take places in the tail'
+file = 'plugins/shell/src/lines.ts'
+find = 'while (lines.length > 0 && lines.at(-1)?.trim() === "") lines.pop();'
+replace = ''
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'keeps the last 6 lines, oldest first, and leaves out trailing blank lines' }
+
+[[mutant]]
+id = 'shell: the broken half of a character shows at the start of the window'
+file = 'plugins/shell/src/lines.ts'
+find = 'while (start < bytes.length && ((bytes[start] ?? 0) & 0xc0) === 0x80) start++;'
+replace = ''
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'skips the broken half of a character at the start of the window' }
+
+[[mutant]]
+id = 'shell: the broken first line of a window shows'
+file = 'plugins/shell/src/lines.ts'
+find = 'return text.slice(separator + 1);'
+replace = 'return text.slice(separator);'
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'starts at a whole line when the window starts inside the output' }
+
+[[mutant]]
+id = 'shell: the broken start of a window with no line break shows'
+file = 'plugins/shell/src/lines.ts'
+find = 'return escape >= 0 ? text.slice(escape) : text;'
+replace = 'return text;'
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'starts a window with no line break at its first escape sequence' }
+
+[[mutant]]
+id = 'shell: the first item of a tail has no command'
+file = 'plugins/shell/src/tail.ts'
+find = 'state.first ? { command: meta.command, lines } : { lines }'
+replace = '{ lines }'
+catcher = { test = 'plugins/shell/src/tail.large.test.ts', harness = 'vitest-large', title = "streams the last 6 lines of a job's output as a terminal shows them, with the command in the first item, a line written later within 2 seconds, and ends after a last item when the command ends" }
+
+[[mutant]]
+id = 'shell: every item of a tail has the command'
+file = 'plugins/shell/src/tail.ts'
+find = 'state.first ? { command: meta.command, lines } : { lines }'
+replace = '{ command: meta.command, lines }'
+catcher = { test = 'plugins/shell/src/tail.large.test.ts', harness = 'vitest-large', title = "streams the last 6 lines of a job's output as a terminal shows them, with the command in the first item, a line written later within 2 seconds, and ends after a last item when the command ends" }
+
+[[mutant]]
+id = 'shell: a tail sends the lines again when they did not change'
+file = 'plugins/shell/src/tail.ts'
+find = 'const changed = state.first || lines.join("\n") !== state.shown?.join("\n");'
+replace = 'const changed = true;'
+catcher = { test = 'plugins/shell/src/tail.large.test.ts', harness = 'vitest-large', title = "streams the last 6 lines of a job's output as a terminal shows them, with the command in the first item, a line written later within 2 seconds, and ends after a last item when the command ends" }
+
+[[mutant]]
+id = 'shell: a tail looks for new lines each 10 ms'
+file = 'plugins/shell/src/limits.ts'
+find = 'export const livePoll = Duration.seconds(1);'
+replace = 'export const livePoll = Duration.millis(10);'
+catcher = { test = 'plugins/shell/src/tail.large.test.ts', harness = 'vitest-large', title = "streams the last 6 lines of a job's output as a terminal shows them, with the command in the first item, a line written later within 2 seconds, and ends after a last item when the command ends" }
+
+[[mutant]]
+id = 'shell: a tail of a command that ended stays open'
+file = 'plugins/shell/src/tail.ts'
+find = 'over ? Option.none() : Option.some({ first: false, shown: lines })'
+replace = 'Option.some({ first: false, shown: lines })'
+catcher = { test = 'plugins/shell/src/tail.large.test.ts', harness = 'vitest-large', title = "streams the last 6 lines of a job's output as a terminal shows them, with the command in the first item, a line written later within 2 seconds, and ends after a last item when the command ends" }

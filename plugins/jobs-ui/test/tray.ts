@@ -20,8 +20,8 @@ import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
 import jobsUi from "@usepico/jobs-ui/ui";
 import type { Element as DomElement, Window } from "happy-dom";
 
-export const session = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1");
-export const dom = globalThis as unknown as Window;
+const session = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1");
+const dom = globalThis as unknown as Window;
 
 export const jobId = (n: number) =>
   JobId.make(`01KDVDNAZ9GMVY4WD7SY5WW${String(n).padStart(3, "0")}`);
@@ -63,7 +63,7 @@ export interface Tail {
   readonly lines: ReadonlyArray<string>;
 }
 
-export interface Opened {
+interface Opened {
   readonly feature: string;
   readonly props: unknown;
   readonly where: string;
@@ -71,7 +71,10 @@ export interface Opened {
 
 class FakeResizeObserver {
   static readonly watching = new Set<FakeResizeObserver>();
-  constructor(private readonly callback: (entries: Array<unknown>) => void) {}
+  readonly callback: (entries: Array<unknown>) => void;
+  constructor(callback: (entries: Array<unknown>) => void) {
+    this.callback = callback;
+  }
   observe() {
     FakeResizeObserver.watching.add(this);
   }
@@ -84,7 +87,7 @@ class FakeResizeObserver {
   }
 }
 
-export const fakeResizeObserver = () => {
+const fakeResizeObserver = () => {
   (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = FakeResizeObserver;
   FakeResizeObserver.watching.clear();
 };

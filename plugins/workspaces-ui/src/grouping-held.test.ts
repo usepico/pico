@@ -66,6 +66,28 @@ describe("Needs you first while the pointer is on the list", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "puts a session that is new to pico and already asks in Needs you at once, and one that asks later in Recent",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, element } = yield* grouped("needs-you", { count: 16 });
+        yield* daemon.set.unread(asking);
+        yield* reached(() => rows(element).length === 2);
+        pointer(element, "pointerenter");
+        const all = Array.from({ length: 17 }, (_, n) => idOf(n));
+        yield* daemon.set.members(site.id, [...siteOf(16), idOf(16)]);
+        yield* daemon.set.titles(all.map(titled));
+        yield* daemon.set.unread([...asking, marked(16, "needs you")]);
+        yield* daemon.set.states([ended(16, 0), ...ranked(16)]);
+        yield* reached(() => rows(element)[0]?.length === 3);
+        expect(rows(element)[0]).toStrictEqual(names(16, 1, 4));
+        yield* daemon.set.unread([...asking, marked(16, "needs you"), marked(6, "needs you")]);
+        yield* settled(() => false, 20);
+        expect(rows(element)[0]).toStrictEqual(names(16, 1, 4));
+        expect(rows(element)[1]).toContain(names(6)[0]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("applies a choice of grouping at once, and holds the groups it drew", () =>
     Effect.gen(function* () {
       const { daemon, element } = yield* grouped(null);

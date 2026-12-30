@@ -1,59 +1,22 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
-import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 import { warningsInto } from "@usepico/kernel/testing";
+import { fieldText, pressEnter, pressKey, settled, typeInto } from "@usepico/composer-ui/testing";
 import {
-  fieldText,
-  pressEnter,
-  pressKey,
-  sessionId,
-  settled,
-  typeInto,
-} from "@usepico/composer-ui/testing";
-import type { SessionId } from "@usepico/transcript/api";
-import { Drafts } from "@usepico/ui/client";
-import { memoryDrafts } from "@usepico/ui/testing";
-import type { Element as DomElement, Window } from "happy-dom";
-import { daemonDouble, openWindow } from "../test/composer.ts";
+  a,
+  chips,
+  dom,
+  focus,
+  listbox,
+  marker,
+  options,
+  rows,
+  undone,
+  window,
+} from "../test/popup.ts";
 import { choice, wordsPopup } from "../test/popup.ts";
-
-const a = sessionId(1);
-const dom = globalThis as unknown as Window;
-
-const window = (...popups: ReadonlyArray<ReturnType<typeof wordsPopup>["plugin"]>) =>
-  Effect.gen(function* () {
-    const daemon = yield* daemonDouble;
-    const context = yield* Layer.build(memoryDrafts());
-    const drafts = Context.get(context, Drafts);
-    const open = yield* openWindow(daemon, undefined, Layer.succeed(Drafts, drafts), popups);
-    // The popups of a window reach a field in a task of their own.
-    const ready = Effect.yieldNow.pipe(Effect.repeat({ times: 20 }));
-    return {
-      daemon,
-      drafts,
-      ...open,
-      show: (session: SessionId) => Effect.tap(open.show(session), () => ready),
-    };
-  });
-
-const listbox = () => document.querySelector('[role="listbox"]:not([hidden])');
-const options = () => [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent);
-const chips = (element: DomElement) => [...element.querySelectorAll("[data-mention]")];
-const undone = (field: DomElement) =>
-  field.dispatchEvent(
-    new dom.InputEvent("beforeinput", {
-      inputType: "historyUndo",
-      bubbles: true,
-      cancelable: true,
-    }),
-  );
-const focus = (field: object) => (field as { focus: () => void }).focus();
-const marker = (label: string) => `[@${label}](mention:acme/words/word?id=${label})`;
-
-const rows = (...labels: ReadonlyArray<string>) => ({ rows: labels.map((label) => choice(label)) });
 
 describe("the list a popup opens over the message field", () => {
   it.effect(
@@ -355,6 +318,7 @@ describe("the list a popup opens over the message field", () => {
       expect(document.querySelectorAll('[role="listbox"]')).toHaveLength(1);
       one.close();
       yield* settled(() => document.querySelectorAll('[role="listbox"]').length === 0);
+      expect(document.querySelectorAll('[role="listbox"]')).toHaveLength(0);
     }).pipe(Effect.scoped),
   );
 
@@ -402,107 +366,6 @@ describe("the list a popup opens over the message field", () => {
         expect(daemon.sent.map(({ text }) => text)).toStrictEqual(["plain"]);
       }).pipe(Effect.scoped),
   );
-
-  describe("a chip in the field", () => {
-    const harbor = marker("harbor");
-
-    const withDraft = (text: string) =>
-      Effect.gen(function* () {
-        const opened = yield* window();
-        yield* opened.drafts.update(a, (draft) => ({ ...draft, text }));
-        const shown = yield* opened.show(a);
-        focus(shown.field);
-        return { ...opened, ...shown };
-      });
-
-    // Puts the caret in the text before the first chip of the first line, `offset` characters in, as the browser
-    // does, and lets the editor read it.
-    const caretAt = (field: DomElement, offset: number) => {
-      const text = field.querySelector("p")?.firstChild;
-      if (text == null) throw new Error("no text");
-      dom.getSelection().collapse(text, offset);
-      document.dispatchEvent(new dom.Event("selectionchange") as never);
-    };
-
-    it.effect("draws one chip, named by its label, for each marker the draft holds", () =>
-      Effect.gen(function* () {
-        const { element, field } = yield* withDraft(`a ${harbor}${marker("kelp")} b`);
-        expect(
-          chips(element).map((chip) => [
-            chip.getAttribute("role"),
-            chip.getAttribute("aria-label"),
-          ]),
-        ).toStrictEqual([
-          ["img", "harbor"],
-          ["img", "kelp"],
-        ]);
-        expect(fieldText(field)).toBe("a @harbor@kelp b");
-      }).pipe(Effect.scoped),
-    );
-
-    it.effect(
-      "removes the whole chip with Backspace, Option+Backspace and Ctrl+Backspace beside it, and undo brings it back",
-      () =>
-        Effect.gen(function* () {
-          for (const details of [{}, { altKey: true }, { ctrlKey: true }]) {
-            const { element, field, drafts } = yield* withDraft(`x ${harbor}`);
-            expect(pressKey(field, "Backspace", details)).toBe(true);
-            yield* settled(() => chips(element).length === 0);
-            expect((yield* drafts.of(a)).text).toBe("x ");
-            undone(field);
-            yield* settled(() => chips(element).length === 1);
-            expect((yield* drafts.of(a)).text).toBe(`x ${harbor}`);
-          }
-        }).pipe(Effect.scoped),
-    );
-
-    it.effect(
-      "removes the whole chip with Delete before it, and the line up to it with Cmd+Backspace",
-      () =>
-        Effect.gen(function* () {
-          const forward = yield* withDraft(`a${harbor}x`);
-          caretAt(forward.field, 1);
-          expect(pressKey(forward.field, "Delete")).toBe(true);
-          yield* settled(() => chips(forward.element).length === 0);
-          expect((yield* forward.drafts.of(a)).text).toBe("ax");
-          const line = yield* withDraft(`abc ${harbor}`);
-          expect(pressKey(line.field, "Backspace", { metaKey: true })).toBe(true);
-          yield* settled(() => chips(line.element).length === 0);
-          expect((yield* line.drafts.of(a)).text).toBe("");
-        }).pipe(Effect.scoped),
-    );
-
-    it.effect(
-      "removes the whole chip when the on-screen keyboard deletes with beforeinput and no useful keydown",
-      () =>
-        Effect.gen(function* () {
-          const { element, field, drafts } = yield* withDraft(`x ${harbor}`);
-          const event = new dom.InputEvent("beforeinput", {
-            inputType: "deleteContentBackward",
-            bubbles: true,
-            cancelable: true,
-          });
-          field.dispatchEvent(event);
-          expect(event.defaultPrevented).toBe(true);
-          yield* settled(() => chips(element).length === 0);
-          expect((yield* drafts.of(a)).text).toBe("x ");
-        }).pipe(Effect.scoped),
-    );
-
-    it.effect("leaves a deletion that is not beside a chip to the browser", () =>
-      Effect.gen(function* () {
-        const { field } = yield* withDraft(`x ${harbor}`);
-        caretAt(field, 1);
-        const event = new dom.InputEvent("beforeinput", {
-          inputType: "deleteContentBackward",
-          bubbles: true,
-          cancelable: true,
-        });
-        field.dispatchEvent(event);
-        expect(event.defaultPrevented).toBe(false);
-      }).pipe(Effect.scoped),
-    );
-  });
 
   it.effect(
     "keeps the undo history of the view that picks, and shows the chip in the other view of the same session",
@@ -600,5 +463,76 @@ describe("the list a popup opens over the message field", () => {
         viewport.dispatchEvent(new dom.Event("resize"));
         expect(box()).toStrictEqual(["508px", "28px", "284px"]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "shows a row without text as a line that is never picked, and Up, Down and Enter pass over it",
+    () =>
+      Effect.gen(function* () {
+        const line = { id: "notes!", label: "Notes could not be searched.", group: "Notes" };
+        const { plugin } = wordsPopup("acme/words-ui", ({ query }) => ({
+          rows: query === "x" ? [line] : [line, choice("kelp", "Words"), choice("tide", "Words")],
+        }));
+        const { show, daemon } = yield* window(plugin);
+        const { field, element } = yield* show(a);
+        focus(field);
+        typeInto(field, "@");
+        yield* settled(() => options().length === 2);
+        expect(listbox()?.textContent).toContain("Notes could not be searched.");
+        expect(document.querySelector('[role="option"][aria-selected="true"]')?.textContent).toBe(
+          "kelp",
+        );
+        pressKey(field, "ArrowUp");
+        expect(document.querySelector('[role="option"][aria-selected="true"]')?.textContent).toBe(
+          "tide",
+        );
+        pressKey(field, "ArrowDown");
+        expect(document.querySelector('[role="option"][aria-selected="true"]')?.textContent).toBe(
+          "kelp",
+        );
+        typeInto(field, "@x");
+        yield* settled(() => listbox()?.textContent === line.label);
+        pressEnter(field, {});
+        yield* settled(() => daemon.sent.length === 1);
+        expect(daemon.sent.map(({ text }) => text)).toStrictEqual(["@x"]);
+        expect(chips(element)).toHaveLength(0);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps a key that waits for the answer when the browser reports the same selection again, ",
+    () =>
+      Effect.gen(function* () {
+        const { plugin } = wordsPopup("acme/words-ui", () => ({
+          ...rows("kelp"),
+          after: "50 millis",
+        }));
+        const { show, daemon } = yield* window(plugin);
+        const { field, element } = yield* show(a);
+        focus(field);
+        typeInto(field, "@kel");
+        pressKey(field, "Enter");
+        field.dispatchEvent(new dom.Event("focus"));
+        yield* settled(() => chips(element).length === 1);
+        expect(daemon.sent).toHaveLength(0);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps an edit right after a pick apart from the pick in the undo history", () =>
+    Effect.gen(function* () {
+      const { plugin } = wordsPopup("acme/words-ui", () => rows("kelp"));
+      const { show, drafts } = yield* window(plugin);
+      const { field, element } = yield* show(a);
+      focus(field);
+      typeInto(field, "@k");
+      yield* settled(() => options().length === 1);
+      pressKey(field, "Enter");
+      yield* settled(() => chips(element).length === 1);
+      typeInto(field, `${marker("kelp")} more`);
+      yield* settled(() => fieldText(field) === "@kelp more");
+      undone(field);
+      yield* settled(() => fieldText(field) === "@kelp ");
+      expect((yield* drafts.of(a)).text).toBe(`${marker("kelp")} `);
+    }).pipe(Effect.scoped),
   );
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   docOf,
+  lineOf,
   offsetAt,
   offsetIn,
   posAt,
@@ -145,5 +146,10 @@ describe("the text of the message field", () => {
   it("puts a position of a line with a chip in a word by the line's characters", () => {
     expect(snappedToWord("\uFFFC mountain", 5)).toBe(10);
     expect(snappedToWord("\uFFFC\uFFFC mountain", 6)).toBe(11);
+  });
+
+  it("counts a chip as one character in the text of its line, so that an offset of it is a position of the line", () => {
+    const doc = docOf(`ab${mention("harbor")}cd`);
+    expect(lineOf(doc.firstChild as never)).toBe("ab\uFFFCcd");
   });
 });

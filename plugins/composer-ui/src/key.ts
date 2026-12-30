@@ -47,9 +47,7 @@ export interface PopupKey<T extends string> extends Context.Key<PopupOf<T>, Popu
   readonly toLayer: <R>(popup: PopupImpl<R>) => Layer.Layer<PopupOf<T>, never, R>;
 }
 
-const popups = new Map<string, unknown>();
-
-const popupOf = <const T extends string>(type: T): PopupKey<T> => {
+export const Popup = <const T extends string>(type: T): PopupKey<T> => {
   const key = Context.Service<PopupOf<T>, PopupService>(`feature/${type}/popup`);
   return Object.assign(key, {
     key: `feature/${type}/popup` as const,
@@ -65,12 +63,4 @@ const popupOf = <const T extends string>(type: T): PopupKey<T> => {
         })),
       ),
   });
-};
-
-export const Popup = <const T extends string>(type: T): PopupKey<T> => {
-  const known = popups.get(type);
-  if (known !== undefined) return known as PopupKey<T>;
-  const made = popupOf(type);
-  popups.set(type, made);
-  return made;
 };

@@ -1,0 +1,105 @@
+[[mutant]]
+id = 'mentions-ui: an @ after a letter opens the list'
+file = 'plugins/mentions-ui/src/trigger.ts'
+find = 'if (lead === "" || opening.test(lead))'
+replace = 'if (true as boolean)'
+catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "opens for an @ at a line start, after white space, opening punctuation and a Han, Hiragana, Katakana or Hangul character, and after a chip" }
+
+[[mutant]]
+id = 'mentions-ui: an @ inside a chip opens the list'
+file = 'plugins/mentions-ui/src/trigger.ts'
+find = 'if (start < caret && caret < end) return null;'
+replace = ''
+catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "opens for an @ at a line start, after white space, opening punctuation and a Han, Hiragana, Katakana or Hangul character, and after a chip" }
+
+[[mutant]]
+id = 'mentions-ui: the popup does not tell the character after the range'
+file = 'plugins/mentions-ui/src/trigger.ts'
+find = 'next: text.slice(caret, caret + 1)'
+replace = 'next: ""'
+catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "tells the range, the query and the character after it" }
+
+[[mutant]]
+id = 'mentions-ui: a pick always adds a space'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = '${closing.test(opened.next) ? "" : " "}'
+replace = '${" "}'
+catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "lists the groups in the order of the hook, each row picking its mention, with a space after it unless white space or closing punctuation follows" }
+
+[[mutant]]
+id = 'mentions-ui: a failed group shows no line'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'return [{ id: `${source.type}!`, label: group.text, group: source.title }];'
+replace = 'return [];'
+catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "shows a line in the place of a source that fails, asks it again every second until it answers, and leaves the other groups working" }
+
+[[mutant]]
+id = 'mentions-ui: a failed source is not asked again'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'const retryAfter = "1 second";'
+replace = 'const retryAfter = "1 hour";'
+catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "shows a line in the place of a source that fails, asks it again every second until it answers, and leaves the other groups working" }
+
+[[mutant]]
+id = 'mentions-ui: a late source is never warned about'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'const silentFor = "10 seconds";'
+replace = 'const silentFor = "10 hours";'
+catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "lists the rows of the groups that answered at once, and a source that is late joins when it answers, after more than 3 seconds, warned about once" }
+
+[[mutant]]
+id = 'mentions-ui: the list shows before a group has a row'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'state.every(({ _tag }) => _tag !== "Pending") ||'
+replace = 'true ||'
+catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "answers nothing while no group has a row to choose and a source is still answering" }
+
+[[mutant]]
+id = 'mentions-ui: an id sent twice shows twice'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = '''
+if (seen.has(key)) repeated.push(id);
+    else {'''
+replace = '''
+if (seen.has(key)) repeated.push(id);
+    {'''
+catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "says a source could not be searched when it throws, dies or sends an item of another shape, shows an id sent twice once, and warns with the plugin's name" }
+
+[[mutant]]
+id = 'mentions-ui: a draft that chose a workspace reports none'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'workspace: workspaces.find(({ id }) => id === chosen) ?? null,'
+replace = 'workspace: null,'
+catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "tells a draft that chose a workspace the workspace, and that pico has no session yet" }
+
+[[mutant]]
+id = 'mentions-ui: a session pico has is told it has not started'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = '''
+        started: true,
+'''
+replace = '''
+        started: false,
+'''
+catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "tells a draft that chose no workspace null, and a session pico has its workspace and that it started" }
+
+[[mutant]]
+id = 'mentions-ui: pico being away reads as no workspace'
+file = 'plugins/mentions-ui/src/key.ts'
+find = 'message: failed._tag === "Offline" ? "pico is not connected." : failed.message,'
+replace = 'message: failed._tag === "Offline" ? "" : failed.message,'
+catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "says pico is not connected, in the place of the rows, while pico is away, and does not take it for a session pico lacks" }
+
+[[mutant]]
+id = 'mentions-ui: the plugin needs no mentions'
+file = 'plugins/mentions-ui/src/index.ts'
+find = 'requires: [UiApi, ComposerUiApi, MentionsApi],'
+replace = 'requires: [UiApi, ComposerUiApi],'
+catcher = { test = 'plugins/mentions-ui/src/requires.test.ts', title = "is on beside pico/ui, pico/composer-ui and pico/mentions, and off without any" }
+
+[[mutant]]
+id = 'mentions-ui: the popup is not added to the composer'
+file = 'plugins/mentions-ui/src/ui.ts'
+find = 'ComposerUi.hooks.popups.on("extend", (all) => [...all, { type: ActionName.make(popupType) }]),'
+replace = 'ComposerUi.hooks.popups.on("extend", (all) => all),'
+catcher = { test = 'plugins/ui/desktop/src/mentions-ui.large.test.ts', harness = 'vitest-large', title = "sends a skill picked with @ as its marker, and the model's request, the row and the draft show it" }

@@ -1,0 +1,248 @@
+[[mutant]]
+id = 'composer-ui: an Enter typed in the task of a letter sends the text before the popup answers'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = 'if (!current.answered) {'
+replace = 'if (false as boolean) {'
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "decides Enter in the task of its keydown: a letter and Enter typed in one task pick the row the popup answers later, and send nothing" }
+
+[[mutant]]
+id = 'composer-ui: a key waits for a source that never answers'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = 'const keyWaitsFor = "1 second";'
+replace = 'const keyWaitsFor = "1 hour";'
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "sends the text after one second of a key that waits for a source which never answers, shows that it loads after 200 ms, and gives up a Tab" }
+
+[[mutant]]
+id = 'composer-ui: an Enter that waited for an answer with no row sends nothing'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = 'else if (asked === "Enter") host.enter();'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "sends the text on Enter when the new text matches nothing, also when the key comes before the popup answers" }
+
+[[mutant]]
+id = 'composer-ui: the rows of the earlier range never say they load'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = 'const staleFor = "200 millis";'
+replace = 'const staleFor = "1 hour";'
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "keeps the rows of the earlier range, which cannot be chosen, for 200 ms, and then says it loads until the new rows come" }
+
+[[mutant]]
+id = 'composer-ui: the list is recomputed during a composition'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = '''
+    if (view.composing) return;
+    const { state } = view;'''
+replace = '    const { state } = view;'
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "does not recompute the list while a composition goes on, and finds the range when it ends" }
+
+[[mutant]]
+id = 'composer-ui: Escape does not keep the list closed for that @'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = '''
+      dismissed = { type: current.handler.type, from: current.opened.from };
+'''
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "closes only the list on Escape, keeps it closed for that @ while typing on, and opens it for the next @" }
+
+[[mutant]]
+id = 'composer-ui: a pick joins the undo step of the text typed before it'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = 'closeHistory(state.tr.replace(a, b, sliceOf(row.text)))'
+replace = 'state.tr.replace(a, b, sliceOf(row.text))'
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "replaces the range the text has at the pick, also for a click, and one undo brings back the text the user typed" }
+
+[[mutant]]
+id = 'composer-ui: a popup that fails is warned about at each key'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = '''
+    host.skipped.add(handler.type);
+'''
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "skips a popup that throws, answers a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable" }
+
+[[mutant]]
+id = 'composer-ui: a range outside the text is taken'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = '''
+  opened.to <= text.length &&
+'''
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "skips a popup that throws, answers a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable" }
+
+[[mutant]]
+id = 'composer-ui: malformed rows reach the list'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = 'const rows = Option.getOrUndefined(decodeRows(answered));'
+replace = 'const rows = answered as ReadonlyArray<Row>;'
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "skips a popup that throws, answers a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable" }
+
+[[mutant]]
+id = 'composer-ui: the rows of an earlier range can be chosen'
+file = 'plugins/composer-ui/src/ui/field/popup-list.ts'
+find = '''
+    if (display._tag !== "Live") return option;
+'''
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "keeps the rows of the earlier range, which cannot be chosen, for 200 ms, and then says it loads until the new rows come" }
+
+[[mutant]]
+id = 'composer-ui: the field does not name the row that Enter takes'
+file = 'plugins/composer-ui/src/ui/field/popup-list.ts'
+find = 'if (display.active >= 0) dom.setAttribute'
+replace = 'if (display.active < 0) dom.setAttribute'
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "gives the field the attributes of a combobox while the list shows its rows, and takes them away with the list" }
+
+[[mutant]]
+id = 'composer-ui: the field keeps the attributes of a list that went'
+file = 'plugins/composer-ui/src/ui/field/popup-list.ts'
+find = '''
+        dom.removeAttribute(name);
+      return;'''
+replace = '''
+        void name;
+      return;'''
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "gives the field the attributes of a combobox while the list shows its rows, and takes them away with the list" }
+
+[[mutant]]
+id = 'composer-ui: the list ignores the offset of the visual viewport'
+file = 'plugins/composer-ui/src/ui/field/popup-list.ts'
+find = 'top: vv?.offsetTop ?? 0,'
+replace = 'top: 0,'
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "keeps the list inside the visual viewport, which a keyboard or a zoom moves, and places it again when the viewport moves or the window resizes" }
+
+[[mutant]]
+id = 'composer-ui: the list is not placed again when the visual viewport moves'
+file = 'plugins/composer-ui/src/ui/field/popup-list.ts'
+find = 'win?.visualViewport?.addEventListener("scroll", placeAgain);'
+replace = 'void placeAgain;'
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "keeps the list inside the visual viewport, which a keyboard or a zoom moves, and places it again when the viewport moves or the window resizes" }
+
+[[mutant]]
+id = 'composer-ui: the list is not placed again when the visual viewport resizes'
+file = 'plugins/composer-ui/src/ui/field/popup-list.ts'
+find = 'win?.visualViewport?.addEventListener("resize", placeAgain);'
+replace = 'void placeAgain;'
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "keeps the list inside the visual viewport, which a keyboard or a zoom moves, and places it again when the viewport moves or the window resizes" }
+
+[[mutant]]
+id = 'composer-ui: the list stays in the document after its field'
+file = 'plugins/composer-ui/src/ui/field/popup-list.ts'
+find = '''
+    list.remove();
+'''
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "removes the list from the document with its field" }
+
+[[mutant]]
+id = 'composer-ui: Up and Down stop on a line that cannot be chosen'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = '      if (rows[at] !== undefined && isChoice(rows[at] as Row)) break;'
+replace = '      break;'
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "shows a row without text as a line that is never picked, and Up, Down and Enter pass over it" }
+
+[[mutant]]
+id = 'composer-ui: a Cmd+Backspace beside a chip takes the chip only'
+file = 'plugins/composer-ui/src/ui/field/keys.ts'
+find = 'const edge = byLine ? (dir < 0 ? $from.start() : $from.end()) : $from.pos + dir * beside.nodeSize;'
+replace = 'const edge = $from.pos + dir * beside.nodeSize;'
+catcher = { test = 'plugins/composer-ui/src/chips.test.ts', title = "removes the whole chip with Delete before it, and the line up to it with Cmd+Backspace" }
+
+[[mutant]]
+id = 'composer-ui: a deletion beside text is taken for one beside a chip'
+file = 'plugins/composer-ui/src/ui/field/keys.ts'
+find = 'if (beside?.type.name !== "mention") return false;'
+replace = 'if (beside === null || beside === undefined) return false;'
+catcher = { test = 'plugins/composer-ui/src/chips.test.ts', title = "leaves a deletion that is not beside a chip to the browser" }
+
+[[mutant]]
+id = 'composer-ui: the on-screen keyboard deletes half a chip'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = '!deleteBesideChip(editor, dir, event.inputType.includes("Line"))'
+replace = 'true'
+catcher = { test = 'plugins/composer-ui/src/chips.test.ts', title = "removes the whole chip when the on-screen keyboard deletes with beforeinput and no useful keydown" }
+
+[[mutant]]
+id = 'composer-ui: the caret of a draft change lands inside a marker'
+file = 'plugins/composer-ui/src/ui/field/text.ts'
+find = 'outsideMarkers(next, offsetBetween(current, next, offset))'
+replace = 'offsetBetween(current, next, offset)'
+catcher = { test = 'plugins/composer-ui/src/text.test.ts', title = "keeps the caret outside every marker when the draft changes under it, for markers that share a prefix or a suffix" }
+
+[[mutant]]
+id = 'composer-ui: an offset inside a marker goes to its start'
+file = 'plugins/composer-ui/src/ui/field/text.ts'
+find = 'return rest - at < width / 2 ? pos : pos + 1;'
+replace = 'return pos;'
+catcher = { test = 'plugins/composer-ui/src/text.test.ts', title = "puts an offset inside a marker on the nearer side of the chip" }
+
+[[mutant]]
+id = 'composer-ui: a copied chip gives no marker'
+file = 'plugins/composer-ui/src/ui/field/text.ts'
+find = 'slice.content.textBetween(0, slice.content.size, "\n", markerOf)'
+replace = 'slice.content.textBetween(0, slice.content.size, "\n")'
+catcher = { test = 'plugins/composer-ui/src/text.test.ts', title = "gives the marker of a chip in a copied selection, so that pasting it gives the chip back" }
+
+[[mutant]]
+id = 'composer-ui: a chip is no character of its line'
+file = 'plugins/composer-ui/src/ui/field/text.ts'
+find = '"\uFFFC"'
+replace = '""'
+catcher = { test = 'plugins/composer-ui/src/text.test.ts', title = "counts a chip as one character in the text of its line, so that an offset of it is a position of the line" }
+
+[[mutant]]
+id = 'composer-ui: a chip has no accessible role'
+file = 'plugins/composer-ui/src/ui/chip/chip.ts'
+find = '  role: "img",'
+replace = '  role: "presentation",'
+catcher = { test = 'plugins/composer-ui/src/chips.test.ts', title = "draws one chip, named by its label, for each marker the draft holds" }
+
+[[mutant]]
+id = 'composer-ui: the chip of a row keeps no marker'
+file = 'plugins/composer-ui/src/ui/chip/chip.ts'
+find = '"data-marker": piece.marker,'
+replace = '"data-marker": "",'
+catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "gives the marker of a chip when a selection across it is copied, so that a paste gives the chip back" }
+
+[[mutant]]
+id = 'composer-ui: the text of a message is not copied with markers'
+file = 'plugins/composer-ui/src/ui/chip/message-text.ts'
+find = 'h.span.onMount(CopiedChips()).children'
+replace = 'h.span.children'
+catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "gives the marker of a chip when a selection across it is copied, so that a paste gives the chip back" }
+
+[[mutant]]
+id = 'composer-ui: an unsent message draws its mentions as text'
+file = 'plugins/composer-ui/src/ui/unsent.ts'
+find = '.children(...withChips(h, text))'
+replace = '.children(text)'
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "draws the chips of a message that could not be sent in its unsent message, and sent the marker" }
+
+[[mutant]]
+id = 'composer-ui: the popups hook is not run'
+file = 'plugins/composer-ui/src/ui/field/popup-host.ts'
+find = 'list: run(Stream.succeed<ReadonlyArray<Popup>>([])),'
+replace = 'list: Stream.succeed<ReadonlyArray<Popup>>([]),'
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "lists the rows with their group headings, takes Up, Down and Enter, and picks the row as a chip that the draft holds as its marker" }
+
+[[mutant]]
+id = 'composer-ui: a key that waited for a row never sends'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'enter: () => emit("entered", { held: false }),'
+replace = 'enter: () => undefined,'
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "sends the text after one second of a key that waits for a source which never answers, shows that it loads after 200 ms, and gives up a Tab" }
+
+[[mutant]]
+id = 'composer-ui: the same selection reported again drops a key that waits'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = '!pending.state.selection.eq(state.selection)'
+replace = 'true'
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "keeps a key that waits for the answer when the browser reports the same selection again" }
+
+[[mutant]]
+id = 'composer-ui: an edit right after a pick joins the undo step of the pick'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = '''
+    view.dispatch(closeHistory(view.state.tr));
+'''
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "keeps an edit right after a pick apart from the pick in the undo history" }

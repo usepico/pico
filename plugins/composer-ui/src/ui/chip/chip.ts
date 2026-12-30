@@ -4,7 +4,7 @@ import type * as Html from "effect/ui/html/Html";
 import { parseMentions } from "@usepico/mentions/api";
 import styles from "./chip.module.css";
 
-export const chipClass = styles.chip ?? "";
+const chipClass = styles.chip ?? "";
 
 const chipAttributes = (label: string) => ({
   "data-mention": "",

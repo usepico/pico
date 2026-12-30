@@ -17,6 +17,7 @@ export { default as composerUi } from "@usepico/composer-ui/ui";
 export { buttonOf, openRun } from "../ui/run.ts";
 export {
   docOf,
+  lineOf,
   offsetAt,
   offsetIn,
   posAt,

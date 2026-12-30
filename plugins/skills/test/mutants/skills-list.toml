@@ -1,0 +1,6 @@
+[[mutant]]
+id = 'skills: list ignores the working directory of the session'
+file = 'plugins/skills/src/index.ts'
+find = 'skillsOf(found?.cwd, plugins)'
+replace = 'skillsOf(undefined, plugins)'
+catcher = { test = 'plugins/skills/src/list.test.ts', title = "gives the paths that the system part of the session's request holds, with its project folder and without the skills of a plugin that is off for it" }

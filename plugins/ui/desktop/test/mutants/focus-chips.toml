@@ -1,0 +1,10 @@
+[[mutant]]
+id = 'ui-desktop: a chip counts as its text when the selection is given back'
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = '''
+  isUnit(node)
+    ? 1'''
+replace = '''
+  isUnit(node)
+    ? (node.textContent?.length ?? 0)'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = "counts an element the user cannot edit in a line as one character when it gives a field its selection back" }

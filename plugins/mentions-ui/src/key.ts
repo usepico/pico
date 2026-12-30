@@ -50,13 +50,9 @@ export interface MentionSourceOf<T extends string> extends Context.Key<SourceOf<
   readonly toLayer: <R>(source: SourceImpl<R>) => Layer.Layer<SourceOf<T>, never, R>;
 }
 
-const sources = new Map<string, unknown>();
-
 export const MentionSource = <const T extends string>(type: T): MentionSourceOf<T> => {
-  const known = sources.get(type);
-  if (known !== undefined) return known as MentionSourceOf<T>;
   const key = Context.Service<SourceOf<T>, SourceService>(`feature/${type}/mention-source`);
-  const made = Object.assign(key, {
+  return Object.assign(key, {
     key: `feature/${type}/mention-source` as const,
     [Feature.TypeId]: { name: `${type}/mention-source` } as const,
     props: Schema.Struct({}),
@@ -69,6 +65,4 @@ export const MentionSource = <const T extends string>(type: T): MentionSourceOf<
         })),
       ),
   });
-  sources.set(type, made);
-  return made;
 };

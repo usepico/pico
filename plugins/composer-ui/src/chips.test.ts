@@ -1,0 +1,104 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { fieldText, pressKey, settled } from "@usepico/composer-ui/testing";
+import type { Element as DomElement } from "happy-dom";
+import { a, chips, dom, focus, marker, undone, window } from "../test/popup.ts";
+
+describe("a chip in the field of a message", () => {
+  const harbor = marker("harbor");
+
+  const withDraft = (text: string) =>
+    Effect.gen(function* () {
+      const opened = yield* window();
+      yield* opened.drafts.update(a, (draft) => ({ ...draft, text }));
+      const shown = yield* opened.show(a);
+      focus(shown.field);
+      return { ...opened, ...shown };
+    });
+
+  // Puts the caret in the text before the first chip of the first line, `offset` characters in, as the browser
+  // does, and lets the editor read it.
+  const caretAt = (field: DomElement, offset: number) => {
+    const text = field.querySelector("p")?.firstChild;
+    if (text == null) throw new Error("no text");
+    dom.getSelection().collapse(text, offset);
+    document.dispatchEvent(new dom.Event("selectionchange") as never);
+  };
+
+  it.effect("draws one chip, named by its label, for each marker the draft holds", () =>
+    Effect.gen(function* () {
+      const { element, field } = yield* withDraft(`a ${harbor}${marker("kelp")} b`);
+      expect(
+        chips(element).map((chip) => [chip.getAttribute("role"), chip.getAttribute("aria-label")]),
+      ).toStrictEqual([
+        ["img", "harbor"],
+        ["img", "kelp"],
+      ]);
+      expect(fieldText(field)).toBe("a @harbor@kelp b");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "removes the whole chip with Backspace, Option+Backspace and Ctrl+Backspace beside it, and undo brings it back",
+    () =>
+      Effect.gen(function* () {
+        for (const details of [{}, { altKey: true }, { ctrlKey: true }]) {
+          const { element, field, drafts } = yield* withDraft(`x ${harbor}`);
+          expect(pressKey(field, "Backspace", details)).toBe(true);
+          yield* settled(() => chips(element).length === 0);
+          expect((yield* drafts.of(a)).text).toBe("x ");
+          undone(field);
+          yield* settled(() => chips(element).length === 1);
+          expect((yield* drafts.of(a)).text).toBe(`x ${harbor}`);
+        }
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "removes the whole chip with Delete before it, and the line up to it with Cmd+Backspace",
+    () =>
+      Effect.gen(function* () {
+        const forward = yield* withDraft(`a${harbor}x`);
+        caretAt(forward.field, 1);
+        expect(pressKey(forward.field, "Delete")).toBe(true);
+        yield* settled(() => chips(forward.element).length === 0);
+        expect((yield* forward.drafts.of(a)).text).toBe("ax");
+        const line = yield* withDraft(`abc ${harbor}`);
+        expect(pressKey(line.field, "Backspace", { metaKey: true })).toBe(true);
+        yield* settled(() => chips(line.element).length === 0);
+        expect((yield* line.drafts.of(a)).text).toBe("");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "removes the whole chip when the on-screen keyboard deletes with beforeinput and no useful keydown",
+    () =>
+      Effect.gen(function* () {
+        const { element, field, drafts } = yield* withDraft(`x ${harbor}`);
+        const event = new dom.InputEvent("beforeinput", {
+          inputType: "deleteContentBackward",
+          bubbles: true,
+          cancelable: true,
+        });
+        field.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
+        yield* settled(() => chips(element).length === 0);
+        expect((yield* drafts.of(a)).text).toBe("x ");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("leaves a deletion that is not beside a chip to the browser", () =>
+    Effect.gen(function* () {
+      const { field } = yield* withDraft(`x ${harbor}`);
+      caretAt(field, 1);
+      const event = new dom.InputEvent("beforeinput", {
+        inputType: "deleteContentBackward",
+        bubbles: true,
+        cancelable: true,
+      });
+      field.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    }).pipe(Effect.scoped),
+  );
+});

@@ -33,6 +33,7 @@ describe("the rows of the popup of pico/mentions-ui", () => {
           `${marker("harbor")}@k`,
         ])
           expect(range(text)?.query, text).toBe(text.endsWith("@k") ? "k" : "");
+        expect(popup.open({ text: marker("harbor"), caret: 5 })).toBeNull();
         for (const text of ["me@example.com", "a1@k", "x)@k", "@ k", "a @k b"])
           expect(range(text), text).toBeNull();
       }),

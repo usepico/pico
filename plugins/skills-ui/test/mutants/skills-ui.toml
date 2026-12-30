@@ -1,0 +1,17 @@
+[[mutant]]
+id = 'skills-ui: skills are not ranked'
+file = 'plugins/skills-ui/src/ui.ts'
+find = '''
+        return matchItems(
+          query,'''
+replace = '''
+        return ((_query: string, items: ReadonlyArray<{ readonly type: string; readonly id: string; readonly label: string; readonly detail: string }>) => items)(
+          query,'''
+catcher = { test = 'plugins/skills-ui/src/skills.test.ts', title = "asks pico/skills/list for the session and answers a skill mention of each skill's path, a name match before a description match" }
+
+[[mutant]]
+id = 'skills-ui: the plugin needs no skills'
+file = 'plugins/skills-ui/src/index.ts'
+find = 'requires: [UiApi, MentionsUiApi, SkillsApi],'
+replace = 'requires: [UiApi, MentionsUiApi],'
+catcher = { test = 'plugins/skills-ui/src/requires.test.ts', title = "is off without pico/skills or pico/mentions-ui, and on beside both" }

@@ -1,3 +1,11 @@
+import * as Context from "effect/Context";
+import * as Layer from "effect/Layer";
+import { sessionId } from "@usepico/composer-ui/testing";
+import type { SessionId } from "@usepico/transcript/api";
+import { Drafts } from "@usepico/ui/client";
+import { memoryDrafts } from "@usepico/ui/testing";
+import type { Element as DomElement, Window } from "happy-dom";
+import { daemonDouble, openWindow } from "./composer.ts";
 // A popup of a test plugin for the message field: it opens on the @word before the caret, and answers
 // each range with the rows a test gives, after the time the test gives.
 import * as Duration from "effect/Duration";
@@ -58,3 +66,41 @@ export const wordsPopup = (
   });
   return { plugin, asked };
 };
+
+export const a = sessionId(1);
+export const dom = globalThis as unknown as Window;
+
+export const window = (...popups: ReadonlyArray<ReturnType<typeof wordsPopup>["plugin"]>) =>
+  Effect.gen(function* () {
+    const daemon = yield* daemonDouble;
+    const context = yield* Layer.build(memoryDrafts());
+    const drafts = Context.get(context, Drafts);
+    const open = yield* openWindow(daemon, undefined, Layer.succeed(Drafts, drafts), popups);
+    // The popups of a window reach a field in a task of their own.
+    const ready = Effect.yieldNow.pipe(Effect.repeat({ times: 20 }));
+    return {
+      daemon,
+      drafts,
+      ...open,
+      show: (session: SessionId) => Effect.tap(open.show(session), () => ready),
+    };
+  });
+
+export const listbox = () => document.querySelector('[role="listbox"]:not([hidden])');
+export const options = () =>
+  [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent);
+export const chips = (element: DomElement) => [...element.querySelectorAll("[data-mention]")];
+export const undone = (field: DomElement) =>
+  field.dispatchEvent(
+    new dom.InputEvent("beforeinput", {
+      inputType: "historyUndo",
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+export const focus = (field: object) => (field as { focus: () => void }).focus();
+export const marker = (label: string) => `[@${label}](mention:acme/words/word?id=${label})`;
+
+export const rows = (...labels: ReadonlyArray<string>) => ({
+  rows: labels.map((label) => choice(label)),
+});

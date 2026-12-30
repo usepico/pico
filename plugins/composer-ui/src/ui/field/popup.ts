@@ -84,7 +84,11 @@ export const makePopup = (host: {
   let current: Current | null = null;
   let fiber: Fiber.Fiber<void> | null = null;
   let dismissed: { readonly type: string; readonly from: number } | null = null;
-  let pending: { readonly key: "Enter" | "Tab"; readonly cancel: () => void } | null = null;
+  let pending: {
+    readonly key: "Enter" | "Tab";
+    readonly cancel: () => void;
+    readonly state: EditorView["state"];
+  } | null = null;
   let stopWaiting: (() => void) | null = null;
 
   const later = (after: Duration.Input, run: () => void) => {
@@ -93,7 +97,7 @@ export const makePopup = (host: {
   };
 
   const display = (): Display => {
-    if (current === null || !view.hasFocus()) return { _tag: "Hidden" };
+    if (current === null) return { _tag: "Hidden" };
     if (current.answered)
       return current.rows.length === 0
         ? { _tag: "Hidden" }
@@ -149,6 +153,7 @@ export const makePopup = (host: {
     current = null;
     draw();
     view.dispatch(tr.scrollIntoView().setMeta("uiEvent", "input"));
+    view.dispatch(closeHistory(view.state.tr));
     view.focus();
   }
 
@@ -219,7 +224,12 @@ export const makePopup = (host: {
   // Run after every change of the state or the focus: finds the range a popup would replace, and the rows for it.
   const refresh = () => {
     if (view.composing) return;
-    cancelPending();
+    const { state } = view;
+    if (
+      pending !== null &&
+      (pending.state.doc !== state.doc || !pending.state.selection.eq(state.selection))
+    )
+      cancelPending();
     const { selection, doc: content } = view.state;
     const caret = selection.empty && view.hasFocus() ? offsetAt(content, selection.head) : null;
     const next = caret === null ? null : found(textOf(content), caret);
@@ -282,10 +292,6 @@ export const makePopup = (host: {
       return true;
     }
     if (event.key !== "Enter" && event.key !== "Tab") return false;
-    if (event.key === "Enter" && event.repeat && (shown || pending !== null)) {
-      event.preventDefault();
-      return true;
-    }
     if (pending !== null) {
       event.preventDefault();
       return true;
@@ -293,6 +299,7 @@ export const makePopup = (host: {
     if (!current.answered) {
       const asked = event.key;
       pending = {
+        state: view.state,
         key: asked,
         cancel: later(keyWaitsFor, () => {
           pending = null;

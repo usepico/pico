@@ -10,6 +10,7 @@
   $tmp = $null
   $home_ = $null
   $stopped = $false
+  $unpacked = $false
   $finished = $false
 
   function Fail($message) { throw "pico install: $message" }
@@ -54,6 +55,23 @@
     $ok -and -not (Launcher-Alive)
   }
 
+  # Compares paths as text, because a home may hold spaces and characters a pattern would read.
+  function App-Open {
+    $prefix = (Join-Path $home_ 'app') + [IO.Path]::DirectorySeparatorChar
+    @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+  }
+
+  # The version this home runs, or starts next: what pico-launcher runs, else what it staged, else the current one.
+  function Target-Version {
+    $exe = Launcher-Exe
+    if (-not (Test-Path -LiteralPath $exe)) { return '' }
+    try { $status = (& $exe status --home $home_ 2>$null | Out-String) | ConvertFrom-Json } catch { return '' }
+    if ($status.running) { return $status.running }
+    if ($status.staged -and $status.staged.version) { return $status.staged.version }
+    if ($status.current) { return $status.current }
+    return ''
+  }
+
   function Remove-Tree($path) {
     for ($try = 1; ; $try++) {
       try {
@@ -80,6 +98,37 @@
         Start-Sleep -Milliseconds 500
       }
     }
+  }
+
+  # Move-Item moves the files of a directory one by one when it cannot rename the directory, and leaves it half moved.
+  function Move-Dir($from, $to) {
+    for ($try = 1; ; $try++) {
+      try {
+        [IO.Directory]::Move($from, $to)
+        return
+      } catch {
+        if ($try -ge 20) { throw }
+        Start-Sleep -Milliseconds 500
+      }
+    }
+  }
+
+  # The new app is in place exactly when the directory it was unpacked to is gone, and each move is one rename, so an interruption at any line leaves the home to read this from.
+  function Restore-App {
+    $moved = -not (Test-Path -LiteralPath ([IO.Path]::Combine($tmp, 'app')))
+    $target = Target-Version
+    $app = Join-Path $home_ 'app'
+    $oldApp = [IO.Path]::Combine($tmp, 'old', 'app')
+    if ($moved -and $target -eq $version) {
+      if (Test-Path -LiteralPath $oldApp) { Remove-Tree $oldApp }
+      Write-Host "pico runs $version, or starts it next, so its app stays. Run this command again to finish installing"
+      return
+    }
+    if ($moved) { Remove-Tree $app }
+    if (Test-Path -LiteralPath $oldApp) {
+      try { Move-Dir $oldApp $app } catch { Write-Host "error: could not put back the app; the old one is $oldApp" }
+    }
+    Write-Host "pico runs $(if ($target) { $target } else { 'no version' }); the app is the one of that version"
   }
 
   function Same-File($a, $b) {
@@ -130,6 +179,10 @@
     if ($actual -ne $sha256) { Fail "$asset has sha256 $actual, expected $sha256" }
     & $tar -xzf $archive -C $tmp
     if ($LASTEXITCODE -ne 0) { Fail "could not unpack $asset" }
+    $unpacked = $true
+
+    try { $open = App-Open } catch { Fail "could not check whether pico's window is open: $_" }
+    if ($open) { Fail "pico's window is open. Close it, then run this command again" }
 
     $bin = Join-Path $home_ 'bin'
     $names = 'pico.exe', 'pico-launcher.exe'
@@ -154,6 +207,11 @@
       }
       try { Move-Retry ([IO.Path]::Combine($tmp, 'bin', $name)) $installed } catch { Fail "could not install $installed" }
     }
+    $app = Join-Path $home_ 'app'
+    if (Test-Path -LiteralPath $app) {
+      try { Move-Dir $app ([IO.Path]::Combine($tmp, 'old', 'app')) } catch { Fail "could not move $app aside; is pico's window open?" }
+    }
+    try { Move-Dir ([IO.Path]::Combine($tmp, 'app')) $app } catch { Fail "could not install $app" }
     & (Join-Path $bin 'pico-launcher.exe') stage --home $home_ ([IO.Path]::Combine($tmp, 'release'))
     if ($LASTEXITCODE -ne 0) { Fail "could not stage $version" }
     & (Join-Path $bin 'pico.exe') --home $home_ start
@@ -163,6 +221,9 @@
 
     $finished = $true
     Write-Host "pico $version is running in $home_"
+    Write-Host ''
+    Write-Host 'Open pico''s window:'
+    Write-Host ('  & ' + (Quote ([IO.Path]::Combine($home_, 'app', 'pico.exe'))) + ' --home ' + (Quote $home_))
     Write-Host ''
     Write-Host 'Add pico to your PATH. For this window:'
     Write-Host ('  $env:Path = ' + (Quote "$bin;") + ' + $env:Path')
@@ -187,6 +248,7 @@
           & ([IO.Path]::Combine($home_, 'bin', 'pico.exe')) --home $home_ start
           if ($LASTEXITCODE -ne 0) { Write-Host "error: could not start it; run: pico --home $(Quote $home_) start" }
         }
+        if ($unpacked) { Restore-App }
       } catch { Write-Host "error: $_" }
       if (@(Get-ChildItem -Force -LiteralPath ([IO.Path]::Combine($tmp, 'old')) -ErrorAction SilentlyContinue).Count -gt 0) {
         Write-Host "warning: the old binaries are still in $([IO.Path]::Combine($tmp, 'old')); keeping $tmp"

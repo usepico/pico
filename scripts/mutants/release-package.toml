@@ -89,28 +89,28 @@ id = "package: a release of another version is packed"
 file = 'scripts/release-package.ts'
 find = 'if (built !== version)'
 replace = 'if (false)'
-catcher = { test = 'scripts/release-install.test.ts', title = "packageRelease > refuses a release of another version and a name that is no published version" }
+catcher = { test = 'scripts/release-package.test.ts', title = "packageRelease > refuses a release of another version and a name that is no published version" }
 
 [[mutant]]
 id = "package: any name is a published version"
 file = 'scripts/release-package.ts'
 find = 'if (!publishedVersionPattern.test(version))'
 replace = 'if (false)'
-catcher = { test = 'scripts/release-install.test.ts', title = "packageRelease > refuses a release of another version and a name that is no published version" }
+catcher = { test = 'scripts/release-package.test.ts', title = "packageRelease > refuses a release of another version and a name that is no published version" }
 
 [[mutant]]
 id = "package: the sha256 file is not in shasum format"
 file = 'scripts/release-package.ts'
 find = '`${sha256}  ${asset}\n`'
 replace = '`${sha256}\n`'
-catcher = { test = 'scripts/release-install.test.ts', title = "packageRelease > writes the archive with bin/ and release/, its sha256 in shasum's format, and an install.sh that names that version and sha256" }
+catcher = { test = 'scripts/release-package.test.ts', title = "packageRelease > writes the archive with bin/, release/ and app/, its sha256 in shasum's format, and an install.sh that names that version and sha256" }
 
 [[mutant]]
 id = "package: the release is left out of the archive"
 file = 'scripts/release-package.ts'
-find = '"bin", "release"]'
-replace = '"bin"]'
-catcher = { test = 'scripts/release-install.test.ts', title = "packageRelease > writes the archive with bin/ and release/, its sha256 in shasum's format, and an install.sh that names that version and sha256" }
+find = '"bin", "release", "app"]'
+replace = '"bin", "app"]'
+catcher = { test = 'scripts/release-package.test.ts', title = "packageRelease > writes the archive with bin/, release/ and app/, its sha256 in shasum's format, and an install.sh that names that version and sha256" }
 
 [[mutant]]
 id = "package: install.sh names no sha256"
@@ -124,7 +124,7 @@ id = "package: install.sh names no version"
 file = 'scripts/release-package.ts'
 find = '.replace("@version@", version)'
 replace = '.replace("@version@", "")'
-catcher = { test = 'scripts/release-install.test.ts', title = "packageRelease > writes the archive with bin/ and release/, its sha256 in shasum's format, and an install.sh that names that version and sha256" }
+catcher = { test = 'scripts/release-package.test.ts', title = "packageRelease > writes the archive with bin/, release/ and app/, its sha256 in shasum's format, and an install.sh that names that version and sha256" }
 
 [[mutant]]
 id = "install: a package with another sha256 is installed"
@@ -772,3 +772,189 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > restores the cache of every mutant shard in each shard" }
+
+[[mutant]]
+id = "package: the app is left out of the archive"
+file = 'scripts/release-package.ts'
+find = '''"release", "app"]'''
+replace = '''"release"]'''
+catcher = { test = 'scripts/release-package.test.ts', title = "packageRelease > writes the archive with bin/, release/ and app/, its sha256 in shasum's format, and an install.sh that names that version and sha256" }
+
+[[mutant]]
+id = "package: a stage with no app is packed"
+file = 'scripts/release-package.ts'
+find = '''if (!existsSync(join(stage, "app", app)))'''
+replace = '''if (false)'''
+catcher = { test = 'scripts/release-package.test.ts', title = "packageRelease > refuses a stage that has no app and writes nothing" }
+
+[[mutant]]
+id = "install: pico is stopped while the app is open"
+file = 'scripts/release/install.sh'
+find = '''if app_is_open; then
+    fail "pico's window is open. Close it, then run this command again"
+  fi
+
+  running='''
+replace = '''if false; then
+    fail "pico's window is open. Close it, then run this command again"
+  fi
+
+  running='''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > refuses while the app of that home is open, before it stops pico or changes a file, and installs once the app is closed" }
+
+[[mutant]]
+id = "install: any process counts as the open app"
+file = 'scripts/release/install.sh'
+find = '''P="$dir/app/pico.app/Contents/" awk'''
+replace = '''P="/" awk'''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > does not count the open app of another home, nor one whose path only looks like this home's, as this home's window" }
+
+[[mutant]]
+id = "install: the old app is not put back"
+file = 'scripts/release/install.sh'
+find = '''if [ -d "$tmp/old/app" ]; then mv "$tmp/old/app" "$home/app"; fi'''
+replace = '''true'''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > puts the old app back with the old binaries when the new pico fails after the app was replaced, and removes the new app when there was none" }
+
+[[mutant]]
+id = "install: the new app stays after a failure"
+file = 'scripts/release/install.sh'
+find = '''if [ -n "$moved" ]; then rm -rf "$home/app"; fi'''
+replace = '''true'''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > puts the old app back with the old binaries when the new pico fails after the app was replaced, and removes the new app when there was none" }
+
+[[mutant]]
+id = "install: the old app is deleted instead of kept aside"
+file = 'scripts/release/install.sh'
+find = '''mv "$home/app" "$tmp/old/app" || fail "could not move $home/app aside"'''
+replace = '''rm -rf "$home/app"'''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > puts the old app back with the old binaries when the new pico fails after the app was replaced, and removes the new app when there was none" }
+
+[[mutant]]
+id = "install: the app is not installed"
+file = 'scripts/release/install.sh'
+find = '''mv "$tmp/app" "$home/app" || fail "could not install $home/app"'''
+replace = '''mkdir -p "$home/app"'''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > replaces the app together with the daemon on an upgrade" }
+
+[[mutant]]
+id = "install: the open command is not printed"
+file = 'scripts/release/install.sh'
+find = '''echo "  open $(quote "$home/app/pico.app") --args --home $(quote "$home")"'''
+replace = ''':'''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > installs the app into the home and prints the command that opens it for that home" }
+
+[[mutant]]
+id = "install.ps1: pico is stopped while the app is open"
+file = 'scripts/release/install.ps1'
+find = '''if ($open) { Fail'''
+replace = '''if ($false) { Fail'''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > refuses while a process runs from the app of that home, before it stops pico or changes a file, and ignores processes of other apps" }
+
+[[mutant]]
+id = "install.ps1: a process of a path that only starts like the app's counts"
+file = 'scripts/release/install.ps1'
+find = '''[IO.Path]::DirectorySeparatorChar'''
+replace = ''''''''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > refuses while a process runs from the app of that home, before it stops pico or changes a file, and ignores processes of other apps" }
+
+[[mutant]]
+id = "install.ps1: the old app is not put back"
+file = 'scripts/release/install.ps1'
+find = '''try { Move-Dir $oldApp $app }'''
+replace = '''try { $null = 0 }'''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > puts the old app back with the old binaries when the new pico fails after the app was replaced, and removes the new app when there was none" }
+
+[[mutant]]
+id = "install.ps1: the new app stays after a failure"
+file = 'scripts/release/install.ps1'
+find = '''if ($moved) { Remove-Tree $app }'''
+replace = '''$null = 0'''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > puts the old app back with the old binaries when the new pico fails after the app was replaced, and removes the new app when there was none" }
+
+[[mutant]]
+id = "install.ps1: a failed move of the app lets the install go on"
+file = 'scripts/release/install.ps1'
+find = '''catch { Fail "could not move $app aside; is pico's window open?" }'''
+replace = '''catch { }'''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > keeps the old app and the old binaries when the app cannot be moved aside because a window opened after the check" }
+
+[[mutant]]
+id = "install.ps1: the open command is not printed"
+file = 'scripts/release/install.ps1'
+find = '''Write-Host ('  & ' + '''
+replace = '''Write-Host ('  ' + '''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > installs the app into the home and prints the command that opens it for that home" }
+
+[[mutant]]
+id = "release workflow: the Windows app is packaged for macOS"
+file = '.github/workflows/release.yml'
+find = '''platform: win32'''
+replace = '''platform: darwin'''
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > packages the desktop app for each platform before it archives, and builds on a pull request that changes the app's packaging" }
+
+[[mutant]]
+id = "install: a window that opens while the app is moved aside is not seen"
+file = 'scripts/release/install.sh'
+find = '''# A window opened since the first check keeps its path in ps after the move.
+    if app_is_open; then'''
+replace = '''if false; then'''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > puts the old app and daemon back when a window opens after the first check, while the app is moved aside" }
+
+[[mutant]]
+id = "install: the new app stays when the home runs the old version"
+file = 'scripts/release/install.sh'
+find = '''if [ -n "$moved" ] && [ "$target" = "$version" ]; then'''
+replace = '''if [ -n "$moved" ]; then'''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > puts the old app and daemon back when it is terminated right after the new app was moved in" }
+
+[[mutant]]
+id = "install: the new app is put back whatever version the home runs"
+file = 'scripts/release/install.sh'
+find = '''if [ -n "$moved" ] && [ "$target" = "$version" ]; then'''
+replace = '''if false; then'''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > keeps the new app when it is terminated after the new version was staged, and the daemon runs it" }
+
+[[mutant]]
+id = "install: a staged version is not the one the home runs next"
+file = 'scripts/release/install.sh'
+find = ''''"staged":{"version":"' ''''
+replace = ''''"staged-x":{"version":"' ''''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > keeps the new app when it is terminated after staging in a home where pico was not running, and starts nothing" }
+
+[[mutant]]
+id = "install: an interrupted unpack restores nothing"
+file = 'scripts/release/install.sh'
+find = '''  unpacked=1
+'''
+replace = ''':
+'''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > puts the old app and daemon back when it is terminated right after the new app was moved in" }
+
+[[mutant]]
+id = "install: the new app counts as not moved in"
+file = 'scripts/release/install.sh'
+find = '''[ -e "$tmp/app" ] || moved=1'''
+replace = '''[ -e "$tmp/app" ] || moved='''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > puts the old app and daemon back when it is terminated right after the new app was moved in" }
+
+[[mutant]]
+id = "install.ps1: the new app stays when the home runs the old version"
+file = 'scripts/release/install.ps1'
+find = '''if ($moved -and $target -eq $version) {'''
+replace = '''if ($moved) {'''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > puts the old app back with the old binaries when the new pico fails after the app was replaced, and removes the new app when there was none" }
+
+[[mutant]]
+id = "install.ps1: the new app is put back whatever version the home runs"
+file = 'scripts/release/install.ps1'
+find = '''if ($moved -and $target -eq $version) {'''
+replace = '''if ($false) {'''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > keeps the new app when pico was not running and the new pico fails after staging, and starts nothing" }
+
+[[mutant]]
+id = "install.ps1: a failure to list processes counts as no window"
+file = 'scripts/release/install.ps1'
+find = '''Get-CimInstance Win32_Process -ErrorAction Stop'''
+replace = '''Get-CimInstance Win32_Process'''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > refuses before it changes anything when it cannot tell whether the window is open" }

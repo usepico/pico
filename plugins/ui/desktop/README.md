@@ -2,7 +2,7 @@
 
 Shows pico in a desktop window, an Electron app that lays out the front end of @usepico/ui-page in Spaces, each with a sidebar and Panels of tabs, and connects it to a running pico daemon.
 
-Owns: the window with its Spaces, sidebars, Panels and tabs, their right-click menus, Space names and reopening of what the user closed, the blank Space with its page of layouts to start from, the chevron beside the Space strip's +, the first open of a device that has no saved layout for a home, its fonts, Onest and Geist Mono, with their licence texts, `src/shell.ts`, which each start of pico builds the window's page from, the page that waits while a home has none, and `bun run desktop`.
+Owns: the window with its Spaces, sidebars, Panels and tabs, their right-click menus, Space names and reopening of what the user closed, the blank Space with its page of layouts to start from, the chevron beside the Space strip's +, the first open of a device that has no saved layout for a home, its fonts, Onest and Geist Mono, with their licence texts, `src/shell.ts`, which each start of pico builds the window's page from, the page that waits while a home has none, `bun run desktop`, and `scripts/package-app.ts`, which makes the app that the release installs as `<home>/app/pico.app` or `<home>\app\pico.exe`.
 
 Rules:
 

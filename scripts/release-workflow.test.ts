@@ -14,7 +14,11 @@ interface Job {
   readonly name?: string;
   readonly strategy?: {
     readonly matrix: {
-      readonly include: ReadonlyArray<{ readonly target: string; readonly runner: string }>;
+      readonly include: ReadonlyArray<{
+        readonly target: string;
+        readonly runner: string;
+        readonly platform: string;
+      }>;
     };
   };
   readonly needs?: string | ReadonlyArray<string>;
@@ -75,6 +79,25 @@ describe("release workflow", () => {
     const packaged = order.findIndex((run) => run.includes("scripts/release-package.ts"));
     expect(check).toBeGreaterThan(-1);
     expect(packaged).toBeGreaterThan(check);
+  });
+
+  it("packages the desktop app for each platform before it archives, and builds on a pull request that changes the app's packaging", () => {
+    const { build } = release.jobs;
+    expect(build?.strategy?.matrix.include.map((entry) => entry.platform)).toEqual([
+      "darwin",
+      "win32",
+    ]);
+    const order = (build?.steps ?? []).map((step) => step.run ?? "");
+    const app = order.findIndex((run) => run.includes("plugins/ui/desktop/scripts/package-app.ts"));
+    const archive = order.findIndex((run) => run.includes("scripts/release-package.ts"));
+    expect(app).toBeGreaterThan(-1);
+    expect(archive).toBeGreaterThan(app);
+    for (const path of [
+      "plugins/ui/desktop/package.json",
+      "plugins/ui/desktop/scripts/**",
+      "plugins/ui/desktop/src/main/**",
+    ])
+      expect(release.on.pull_request.paths).toContain(path);
   });
 
   it("publishes one release with both installers and both commands in its notes", () => {

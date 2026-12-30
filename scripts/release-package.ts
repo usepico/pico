@@ -1,16 +1,20 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { publishedVersionPattern } from "./release/published.ts";
 
 const usage =
-  "usage: bun scripts/release-package.ts --target <darwin-arm64|windows-x64> --stage <dir with release/> --binaries <dir> --version <version> --repo <owner/name> --out <dir>";
+  "usage: bun scripts/release-package.ts --target <darwin-arm64|windows-x64> --stage <dir with release/ and app/> --binaries <dir> --version <version> --repo <owner/name> --out <dir>";
 
 const targets = {
-  "darwin-arm64": { binaries: ["pico", "pico-launcher"], installer: "install.sh" },
-  "windows-x64": { binaries: ["pico.exe", "pico-launcher.exe"], installer: "install.ps1" },
+  "darwin-arm64": { binaries: ["pico", "pico-launcher"], app: "pico.app", installer: "install.sh" },
+  "windows-x64": {
+    binaries: ["pico.exe", "pico-launcher.exe"],
+    app: "pico.exe",
+    installer: "install.ps1",
+  },
 } as const;
 
 export type Target = keyof typeof targets;
@@ -37,7 +41,7 @@ export const packageRelease = (options: {
   readonly out: string;
 }): Packaged => {
   const { target, stage, binaries, version, repo, out } = options;
-  const { binaries: names, installer } = targets[target];
+  const { binaries: names, app, installer } = targets[target];
   if (!publishedVersionPattern.test(version))
     throw new Error(`${version} is not a version of the form YYYY.MMDD.N`);
   const built = (
@@ -47,6 +51,8 @@ export const packageRelease = (options: {
   ).version;
   if (built !== version)
     throw new Error(`${join(stage, "release")} is version ${built}, not ${version}`);
+  if (!existsSync(join(stage, "app", app)))
+    throw new Error(`${join(stage, "app", app)} is missing`);
   mkdirSync(join(stage, "bin"), { recursive: true });
   for (const name of names) {
     copyFileSync(join(binaries, name), join(stage, "bin", name));
@@ -54,7 +60,7 @@ export const packageRelease = (options: {
   mkdirSync(out, { recursive: true });
   const asset = `pico-${version}-${target}.tar.gz`;
   const archive = join(out, asset);
-  const tar = spawnSync(tarProgram(), ["-czf", archive, "-C", stage, "bin", "release"], {
+  const tar = spawnSync(tarProgram(), ["-czf", archive, "-C", stage, "bin", "release", "app"], {
     env: { ...process.env, COPYFILE_DISABLE: "1" },
     stdio: ["ignore", "inherit", "inherit"],
   });

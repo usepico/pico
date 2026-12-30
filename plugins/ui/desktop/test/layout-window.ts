@@ -105,20 +105,29 @@ export const resize = ({ app }: Window, width: number, height: number) =>
 
 export const resizedTo = (win: Window, width: number, height: number) =>
   Effect.gen(function* () {
-    yield* resize(win, width, height);
     const read = () =>
       promise(() =>
-        win.page.evaluate(() => ({
-          width: window.innerWidth,
-          height: window.innerHeight,
-          client: document.querySelector('[aria-label="Conversation"]')?.clientHeight ?? 0,
-        })),
+        win.page.evaluate(() => {
+          const box = document
+            .querySelector('[aria-label="Conversation"]')
+            ?.getBoundingClientRect();
+          return {
+            width: window.innerWidth,
+            height: window.innerHeight,
+            right: box ? window.innerWidth - box.right : Number.NaN,
+            bottom: box ? window.innerHeight - box.bottom : Number.NaN,
+          };
+        }),
       );
-    yield* settled(read(), (now) => now.width === width && now.height === height, "15 seconds");
-    let last = -1;
+    const before = yield* read();
+    yield* resize(win, width, height);
     yield* settled(
-      read().pipe(Effect.map((now) => (now.client === last ? true : ((last = now.client), false)))),
-      (same) => same,
+      read(),
+      (now) =>
+        now.width === width &&
+        now.height === height &&
+        Math.abs(now.right - before.right) <= 1 &&
+        Math.abs(now.bottom - before.bottom) <= 1,
       "15 seconds",
     );
   });

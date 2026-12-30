@@ -2723,4 +2723,4 @@ id = 'page roots: a component hears no new-tab requests'
 file = 'plugins/ui/page/src/roots.ts'
 find = 'Context.add(NewTabRequests, Context.get(window, NewTabRequests)),'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/new-tab-picker.large.test.ts', harness = 'vitest-large', title = "gives a component that listens for the id each request, one for each Panel clicked" }
+catcher = { test = 'plugins/ui/desktop/src/new-tab-picker.large.test.ts', harness = 'vitest-large', title = "gets one request for the Panel asked, from the + and from Open… in an empty Panel, with its box, opens a tab in that Panel and not the one in use, shows a tab that is open already in any Space, and opens in the Panel in use when its Panel is gone" }

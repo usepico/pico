@@ -148,6 +148,23 @@ describe("a click on the + of a Panel", () => {
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
+  it.effect(
+    "follows the hook as the plugins change, so that an id it no longer names gets no request",
+    () =>
+      Effect.gen(function* () {
+        asked.length = 0;
+        const lists = (plugins: ReadonlyArray<Plugin>) =>
+          Stream.concat(picking("acme/todo/box")(plugins), picking(null)(plugins));
+        const { container, listen } = yield* showWith(lists);
+        yield* listening(listen, "acme/todo/box");
+        yield* idle;
+        plusOf(container, 0).click();
+        yield* settled(() => entriesIn(container).length > 0);
+        expect(entriesIn(container)).toStrictEqual(menuRows);
+        expect(asked).toStrictEqual([]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
   it.effect("gives every request, in order, to a listener that is busy with the first", () =>
     Effect.gen(function* () {
       const { container, requests, listen } = yield* showWith(picking("acme/todo/box"));

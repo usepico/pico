@@ -577,3 +577,10 @@ file = 'plugins/devices/src/host-name.ts'
 find = 'folder.replace(/^\./u, "")'
 replace = 'folder'
 catcher = { test = 'plugins/devices/src/host-name.test.ts', title = "is the computer's name that scutil answers on macOS, with the home's folder when the home is not ~/.pico-next" }
+
+[[mutant]]
+id = "devices: a connection that is ended for a newer one is closed, not ended"
+file = 'plugins/devices/src/host-socket.ts'
+find = 'this.#peer.terminate();'
+replace = 'this.#peer.close(1000);'
+catcher = { test = 'plugins/devices/src/handshakes.test.ts', title = "hold 32 connections at most, the oldest making room for the newest, while a paired device keeps working and another gets in" }

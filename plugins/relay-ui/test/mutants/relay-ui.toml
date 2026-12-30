@@ -397,3 +397,10 @@ file = 'plugins/relay-ui/src/ui/lists.ts'
 find = 'status._tag === "On"'
 replace = 'status._tag !== undefined'
 catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'shows the lines for pico.toml and no button while pico/relay is off, and the phones once it is on' }
+
+[[mutant]]
+id = 'relay-ui: the page has no message for a list it cannot show'
+file = 'plugins/relay-ui/src/ui/model.ts'
+find = 'FailedList: { reason: Schema.String },'
+replace = ''
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'shows the lines for pico.toml and no button while pico/relay is off, and the phones once it is on' }

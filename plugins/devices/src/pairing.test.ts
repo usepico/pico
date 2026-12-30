@@ -162,7 +162,7 @@ describe("a pico with no transport", { timeout: 20_000 }, () => {
 });
 
 describe("the answer to a pairing", { timeout: 20_000 }, () => {
-  it.effect("holds the name of the host, the computer's name and then the home's folder", () =>
+  it.live("holds the name of the host, the computer's name and then the home's folder", () =>
     Effect.gen(function* () {
       const { pico, root } = yield* booted;
       const link = yield* pico.link;
@@ -172,7 +172,7 @@ describe("the answer to a pairing", { timeout: 20_000 }, () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("holds the name the computer has at each pairing, not the one it had at boot", () =>
+  it.live("holds the name the computer has at each pairing, not the one it had at boot", () =>
     Effect.gen(function* () {
       const { pico } = yield* booted;
       yield* computer("darwin", 'echo "$TEST_COMPUTER_NAME"');

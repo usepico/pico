@@ -1,0 +1,102 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
+import { writeMention } from "@usepico/mentions/api";
+import { openMentions, sourceOf } from "../test/mentions.ts";
+
+const item = (label: string, detail?: string) => ({
+  type: "acme/words/word",
+  id: label,
+  label,
+  ...(detail === undefined ? {} : { detail }),
+});
+const marker = (label: string) => writeMention({ label, type: "acme/words/word", id: label });
+
+describe("the rows of the popup of pico/mentions-ui", () => {
+  it.effect(
+    "opens for an @ at a line start, after white space, opening punctuation and a Han, Hiragana, Katakana or Hangul character, and after a chip",
+    () =>
+      Effect.gen(function* () {
+        const { popup } = yield* openMentions([]);
+        const range = (text: string) => popup.open({ text, caret: text.length });
+        for (const text of [
+          "@",
+          "a @k",
+          "a\n@k",
+          "(@k",
+          "\u300c@k",
+          "\u201c@k",
+          "\u4f60\u597d@k",
+          "\u3042@k",
+          "\u30a2@k",
+          "\ud55c@k",
+          `${marker("harbor")}@k`,
+        ])
+          expect(range(text)?.query, text).toBe(text.endsWith("@k") ? "k" : "");
+        for (const text of ["me@example.com", "a1@k", "x)@k", "@ k", "a @k b"])
+          expect(range(text), text).toBeNull();
+      }),
+  );
+
+  it.effect("tells the range, the query and the character after it", () =>
+    Effect.gen(function* () {
+      const { popup } = yield* openMentions([]);
+      expect(popup.open({ text: "ab @ke cd", caret: 6 })).toStrictEqual({
+        from: 3,
+        to: 6,
+        query: "ke",
+        next: " ",
+      });
+      expect(popup.open({ text: "ab @ke", caret: 6 })).toStrictEqual({
+        from: 3,
+        to: 6,
+        query: "ke",
+        next: "",
+      });
+    }),
+  );
+
+  it.effect(
+    "lists the groups in the order of the hook, each row picking its mention, with a space after it unless white space or closing punctuation follows",
+    () =>
+      Effect.gen(function* () {
+        const words = sourceOf("acme/a-words-ui/words", "Words", (query) =>
+          Stream.make(
+            [item("harbor", "a place"), item("kelp")].filter((one) => one.label.includes(query)),
+          ),
+        );
+        const more = sourceOf("acme/b-more-ui/more", "More", () => Stream.make([item("tide")]));
+        const { rowsFor } = yield* openMentions([words, more]);
+        const answered = yield* rowsFor("see @");
+        expect(answered?.lists.at(-1)).toStrictEqual([
+          {
+            id: "acme/words/word?harbor",
+            label: "harbor",
+            detail: "a place",
+            group: "Words",
+            text: `${marker("harbor")} `,
+          },
+          { id: "acme/words/word?kelp", label: "kelp", group: "Words", text: `${marker("kelp")} ` },
+          { id: "acme/words/word?tide", label: "tide", group: "More", text: `${marker("tide")} ` },
+        ]);
+        for (const [after, space] of [
+          [" ", ""],
+          [")", ""],
+          ["\u3002", ""],
+          [",", ""],
+          ["x", " "],
+          ["", " "],
+        ] as const) {
+          const text = `@k${after}`;
+          const answered = yield* rowsFor(text, "0 millis", 2);
+          expect(
+            answered?.lists
+              .at(-1)
+              ?.filter((row) => row.label === "kelp")
+              .map((row) => row.text),
+            after,
+          ).toStrictEqual([`${marker("kelp")}${space}`]);
+        }
+      }),
+  );
+});

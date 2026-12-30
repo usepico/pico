@@ -1,0 +1,23 @@
+{
+  "name": "@usepico/skills-ui",
+  "private": true,
+  "description": "Offers the user's skills when typing @ in the message field.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/mentions-ui": "workspace:*",
+    "@usepico/palette-ui": "workspace:*",
+    "@usepico/skills": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*",
+    "@usepico/transcript": "workspace:*"
+  }
+}

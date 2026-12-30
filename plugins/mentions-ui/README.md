@@ -1,0 +1,12 @@
+# @usepico/mentions-ui
+
+Opens a list in the message field when the user types @, and turns the item the user picks into a chip.
+
+Owns: the term source, a group of that list that a plugin provides with `MentionSource(type).toLayer({ search })`, the hook `pico/mentions-ui/sources`, which lists the groups in the order they show, and the popup `pico/mentions-ui/popup`, which it adds to `pico/composer-ui/popups`.
+
+Rules for other plugins:
+
+- A plugin adds a group by adding `{ type, title }` to the hook, with a type under its own plugin name, and providing the source of that type. An item becomes the marker `writeMention` writes for its mention type and id, so the daemon half of that plugin expands the type in `pico/mentions/expand`.
+- `@` opens the list at a line start, after white space, after opening punctuation or a Han, Hiragana, Katakana or Hangul character, and after a chip. It stays closed after a letter, a digit or closing punctuation.
+- A source that fails, throws, sends a bad item or answers late costs its own group a line or its rows and leaves the others working. The list waits for a group with a row to choose or for every group to answer.
+- With this plugin off, `@` is a plain character, and the chips that drafts and rows hold still draw.

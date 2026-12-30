@@ -327,6 +327,16 @@ const tabOf = (n: number) => ({
 });
 
 describe("the open session in a group", () => {
+  it.effect("is drawn in its place beyond the fifth", () =>
+    Effect.gen(function* () {
+      const { daemon, element } = yield* many(12);
+      yield* daemon.set.tabs([tabOf(9)]);
+      yield* settled(() => titlesOf(element).length === 6);
+      expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4, 9));
+      expect(moreOf(element)).toBe("Show 6 more");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "is drawn at once, also while the pointer is on the list, and stays drawn until it leaves",
     () =>

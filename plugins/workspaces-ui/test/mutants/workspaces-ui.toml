@@ -1732,7 +1732,7 @@ id = 'workspaces-ui: the current session can be folded'
 file = 'plugins/workspaces-ui/src/fold.ts'
 find = 'session.id === current || session.id === focus?.session'
 replace = 'session.id === focus?.session'
-catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "is drawn at once, also while the pointer is on the list, and stays drawn until it leaves" }
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "is drawn in its place beyond the fifth" }
 
 [[mutant]]
 id = 'workspaces-ui: a draft can be folded'

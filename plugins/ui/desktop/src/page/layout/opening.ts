@@ -5,7 +5,7 @@ import type { OpenRequest } from "@usepico/ui-page/front-end";
 import type { TabRoots } from "@usepico/ui-page/roots";
 import { identityOf, type Tab } from "@usepico/ui-page/tab";
 import { focusOpened, focusShown } from "./focus.ts";
-import { callerOf, decide } from "./open.ts";
+import { callerOf, decide, localPanel } from "./open.ts";
 import { panelsOf, type Space, tabOf } from "./space.ts";
 
 // What carries a tab to a Space, and what carries out a Layout.open request in one. addTab gets a
@@ -70,18 +70,17 @@ export const makeOpening = ({
     run(pull ? focusShown(content, title, true) : focusOpened(content));
   };
 
-  const open = (space: Space, request: OpenRequest, into?: string) =>
+  const open = (space: Space, request: OpenRequest) =>
     Effect.gen(function* () {
       const tab: Tab = { feature: request.feature, props: request.props };
       const panels = panelsOf(space);
       if (panels === undefined) return;
-      if (request.where === "reveal") switchTo(space);
       const decision = decide(panels, {
         feature: tab.feature,
         identity: identityOf(tab),
         where: request.where,
         caller: callerOf(panels, request.caller, request.from && identityOf(request.from)),
-        into,
+        into: localPanel({ id: space.id, panels }, request.into),
       });
       switch (decision._tag) {
         case "Focus":

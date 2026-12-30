@@ -350,7 +350,10 @@ export const show = (
       drafts,
       memoryTabs(),
       Layout.toLayer((args) => Effect.sync(() => void opened.push(args))),
-      Layer.succeed(UiPlugin.Loaded, { changes: SubscriptionRef.changes(loaded) }),
+      Layer.succeed(UiPlugin.Loaded, {
+        changes: SubscriptionRef.changes(loaded),
+        openers: Stream.never,
+      }),
       Layer.succeed(FolderDialog, dialog),
     );
     const shared = Layer.succeedContext(yield* Layer.build(services));

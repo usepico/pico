@@ -86,10 +86,10 @@ describe("layer table", () => {
         "packages/sqlite/src/db.ts":
           'import * as Effect from "effect/Effect";\nimport "./migrate.ts";\n',
         "plugins/title/src/index.ts":
-          'import "@usepico/kernel-api";\nimport "@usepico/sqlite";\nimport "@usepico/chat/api";\nimport "./api.ts";\nimport "@usepico/title";\nimport "@usepico/fts/words";\nimport "@usepico/time-text";\nimport "@usepico/ulid";\nimport "@usepico/relay-channel";\n',
+          'import "@usepico/kernel-api";\nimport "@usepico/sqlite";\nimport "@usepico/chat/api";\nimport "./api.ts";\nimport "@usepico/title";\nimport "@usepico/fts/words";\nimport "@usepico/time-text";\nimport "@usepico/ulid";\nimport "@usepico/device-channel";\nimport "@usepico/relay-channel";\n',
         "packages/kernel-api/src/index.ts":
           'import * as Effect from "effect/Effect";\nimport "node:fs";\nimport "./context.ts";\n',
-        "packages/relay-service/src/room.ts": 'import "@usepico/relay-channel/route";\n',
+        "packages/relay-service/src/room.ts": 'import "@usepico/relay-channel";\n',
       }),
     ).toEqual([]);
   });

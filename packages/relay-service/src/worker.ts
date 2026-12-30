@@ -1,6 +1,6 @@
 // Derived from Paseo packages/relay@d13438b src/cloudflare-adapter.ts (Apache-2.0, Copyright (c) 2025-present Mohamed Boudra); modified for pico.
 import * as Effect from "effect/Effect";
-import type { Peer } from "@usepico/relay-channel/route";
+import type { Peer } from "@usepico/relay-channel";
 import { makeRoom, route, type Room } from "./room.ts";
 
 interface CloudflareWebSocket {

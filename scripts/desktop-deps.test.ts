@@ -79,9 +79,13 @@ describe("desktop layer", () => {
 });
 
 const relays = {
+  "packages/device-channel/package.json": {
+    name: "@usepico/device-channel",
+    exports: { ".": "./src/index.ts" },
+  },
   "packages/relay-channel/package.json": {
     name: "@usepico/relay-channel",
-    exports: { ".": "./src/index.ts" },
+    exports: { ".": "./src/route.ts" },
   },
   "packages/relay-service/package.json": {
     name: "@usepico/relay-service",
@@ -133,20 +137,23 @@ describe("the relay in the page and mobile layers", () => {
       messages({
         ...server,
         ...relays,
+        "packages/device-channel/src/channel.ts": channel,
+        "packages/relay-service/src/local.test.ts": 'import "@usepico/device-channel";\n',
         "plugins/ui/desktop/src/page/relay.test.ts": service,
         "plugins/ui/desktop/src/page/relay.ts": channel,
         "plugins/ui/mobile/src/page/pico.test.ts": service,
         "plugins/ui/mobile/src/page/pico.ts": channel,
         "plugins/ui/mobile/src/page/serve.ts": service,
         "plugins/ui/page/src/service/relay.test.ts": service,
-        "plugins/ui/page/src/service/relay.ts": channel,
+        "plugins/ui/page/src/service/relay.ts": `${channel}import "@usepico/device-channel";\n`,
         "plugins/ui/page/src/service/serve.ts": service,
       }),
     ).toEqual([
+      `packages/device-channel/src/channel.ts:1 imports @usepico/relay-channel: it is layer relay-channel, and layer device-channel imports no other pico package ${table}`,
       `plugins/ui/desktop/src/page/relay.test.ts:1 imports @usepico/relay-service/local: it is layer relay-service, ${only("desktop", "page, plugins' exported entries, page-build, daemon")}`,
       `plugins/ui/desktop/src/page/relay.ts:1 imports @usepico/relay-channel: it is layer relay-channel, ${only("desktop", "page, plugins' exported entries, page-build, daemon")}`,
       `plugins/ui/mobile/src/page/serve.ts:1 imports @usepico/relay-service/local: it is layer relay-service, ${only("mobile", "page, plugins' exported entries, relay-channel, page-build, daemon")}`,
-      `plugins/ui/page/src/service/serve.ts:1 imports @usepico/relay-service/local: it is layer relay-service, ${only("page", "plugins' exported entries, relay-channel, page-build")}`,
+      `plugins/ui/page/src/service/serve.ts:1 imports @usepico/relay-service/local: it is layer relay-service, ${only("page", "plugins' exported entries, device-channel, relay-channel, page-build")}`,
     ]);
   });
 });
@@ -168,7 +175,7 @@ describe("page layer", () => {
   });
 
   it("fails the shared front end importing the desktop app, in code or in a test, or the kernel in code", () => {
-    const only = `layer page imports only plugins' exported entries, relay-channel, page-build ${table}`;
+    const only = `layer page imports only plugins' exported entries, device-channel, relay-channel, page-build ${table}`;
     expect(
       messages({
         ...server,
@@ -195,7 +202,7 @@ describe("page layer", () => {
         "plugins/files-tools/src/index.ts": 'import "@usepico/ui-page/front-end";\n',
       }),
     ).toEqual([
-      `plugins/files-tools/src/index.ts:1 imports @usepico/ui-page/front-end: it is layer page, and layer plugin imports only kernel-api, sqlite, fts, time-text, ulid, relay-channel, other plugins' /api entries, daemon ${table}`,
+      `plugins/files-tools/src/index.ts:1 imports @usepico/ui-page/front-end: it is layer page, and layer plugin imports only kernel-api, sqlite, fts, time-text, ulid, device-channel, relay-channel, other plugins' /api entries, daemon ${table}`,
       `plugins/ui/desktop/src/page/window.ts:1 imports ../../../page/src/service/front-end.ts: it is not an entry that plugins/ui/page/package.json exports, and layer desktop imports only page, plugins' exported entries, page-build, daemon ${table}`,
     ]);
   });
@@ -441,7 +448,7 @@ describe("ui rule", () => {
         [todo]: 'import "@usepico/ui-page/api";\n',
       }),
     ).toEqual([
-      `${todo}:1 imports @usepico/ui-page/api: it is layer page, and layer plugin imports only kernel-api, sqlite, fts, time-text, ulid, relay-channel, other plugins' /api entries, daemon ${table}`,
+      `${todo}:1 imports @usepico/ui-page/api: it is layer page, and layer plugin imports only kernel-api, sqlite, fts, time-text, ulid, device-channel, relay-channel, other plugins' /api entries, daemon ${table}`,
       `${desktopView}:3 imports @usepico/ui-page/front-end, which ${desktopView} reaches (${desktopView} -> @usepico/ui-page/front-end): ${uiRule}`,
       `${pageView}:2 imports ../service/front-end.ts, which ${pageView} reaches (${pageView} -> ../service/front-end.ts): ${uiRule}`,
       `${todo}:1 imports @usepico/ui-page/api, which ${todo} reaches (${todo} -> @usepico/ui-page/api): ${uiRule}`,

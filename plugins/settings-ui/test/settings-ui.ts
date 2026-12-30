@@ -326,6 +326,7 @@ export const picoDouble = (
                       : Effect.as(Effect.sleep(state.controlsDelay), contributions),
                   ),
                 ),
+                openers: Stream.never,
               }),
             ),
           ),

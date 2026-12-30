@@ -1,6 +1,7 @@
 select = [
   'packages/relay-channel/src/route.ts',
   'packages/relay-channel/src/route.test.ts',
+  'packages/device-channel/src/protected-records.ts',
   'packages/relay-service/src/**',
   'packages/relay-service/test/**',
   '!packages/relay-service/test/mutants/**',
@@ -58,8 +59,15 @@ replace = '{1,}'
 catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'health, unknown paths, bad ids and missing upgrades are answered over HTTP' }
 
 [[mutant]]
-id = 'route: the relay takes messages of 64 MiB'
+id = 'route: the relay takes messages of 16 MiB'
 file = 'packages/relay-channel/src/route.ts'
 find = 'maxMessageBytes = 32 *'
-replace = 'maxMessageBytes = 64 *'
-catcher = { test = 'packages/relay-channel/src/protected-records.test.ts', title = '''refuses to send a frame over 64 MiB, or one whose record is over the relay's 32 MiB, and spends no nonce on it''' }
+replace = 'maxMessageBytes = 16 *'
+catcher = { test = 'packages/relay-service/src/contract.test.ts', title = 'forwards a message as large as the largest record of the channel' }
+
+[[mutant]]
+id = 'route: every client dial has the same connection id'
+file = 'packages/relay-channel/src/route.ts'
+find = 'Base64Url.encode(randomBytes(16))'
+replace = 'Base64Url.encode(new Uint8Array(16))'
+catcher = { test = 'packages/relay-channel/src/route.test.ts', title = 'dials a client under a new connection id each time' }

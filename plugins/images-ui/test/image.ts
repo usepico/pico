@@ -92,7 +92,7 @@ export const show = (
         Layer.mergeAll(
           Layer.succeed(Daemon, daemon),
           Layout.toLayer(() => Effect.void),
-          Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+          Layer.succeed(UiPlugin.Loaded, { changes: Stream.never, openers: Stream.never }),
         ),
       ),
     ) as Layer.Layer<Image | EmbedViewOf<typeof imageEmbedType>>;

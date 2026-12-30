@@ -200,10 +200,23 @@ export const sidebarMenu = (window: Window, entry: string) =>
 export const sessionRow = ({ page }: Window, session: string) =>
   page.getByRole("navigation", { name: "Sessions" }).locator(`[title$="${session}"] > button`);
 
-export const openFromMenu = (window: Window, n: number, feature: string) =>
+// A row of what the + of a Panel offers: of the New tab box, or of the dropdown while palette-ui is off.
+export const chosen = ({ page }: Window, entry: string) =>
+  page
+    .getByRole("option", { name: entry, exact: true })
+    .or(page.getByRole("menuitem", { name: entry, exact: true }));
+
+// Opens an entry of the + of Panel n. The tab of a row of the box opens a moment after the box has closed, so
+// this waits until the Panel has one more.
+export const openFromMenu = (window: Window, n: number, entry: string) =>
   promise(async () => {
-    await panel(window, n).getByRole("button", { name: "Open a tab" }).click();
-    await window.page.getByRole("menuitem", { name: feature, exact: true }).click();
+    const group = panel(window, n);
+    const tabs = group.locator(".dv-tab");
+    const before = await tabs.count();
+    await group.getByRole("button", { name: "Open a tab" }).click();
+    await chosen(window, entry).click();
+    for (let tries = 0; tries < 100 && (await tabs.count()) <= before; tries++)
+      await window.page.waitForTimeout(50);
   });
 
 // Opens the session tree as a tab of the current Space's first Panel, and the session with a click in it.

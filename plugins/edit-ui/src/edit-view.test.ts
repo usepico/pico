@@ -65,7 +65,7 @@ const show = (props: Props) =>
       memoryDrafts(),
       memoryTabs(),
       Layout.toLayer(() => Effect.void),
-      Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+      Layer.succeed(UiPlugin.Loaded, { changes: Stream.never, openers: Stream.never }),
     );
     const context = yield* Layer.build(
       Layer.merge(editUi.features, content).pipe(Layer.provide(services)),

@@ -18,7 +18,6 @@ export type PairingOffer = typeof PairingOffer.Type;
 
 const prefix = "usepico://pair?offer=";
 
-// Decodes to what @usepico/relay-channel's connect takes, beside the secret for its Pair frame.
 export const OfferLink = Schema.String.check(Schema.isStartingWith(prefix)).pipe(
   Schema.decodeTo(
     Schema.StringFromBase64Url,

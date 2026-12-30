@@ -4,13 +4,19 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
-import type { UiPlugin } from "@usepico/ui/client";
+import type { PanelId, ShownTab, UiPlugin } from "@usepico/ui/client";
 import type { Mark } from "./match.ts";
+
+export interface Asker {
+  readonly panel: PanelId;
+  readonly tabs: ReadonlyArray<ShownTab>;
+}
 
 export interface Item<R = never> {
   readonly id: string;
   readonly label: string;
   readonly detail?: string;
+  readonly tab?: ShownTab;
   readonly marks?: ReadonlyArray<Mark>;
   readonly run: Effect.Effect<UiPlugin.Opened | null, UiPlugin.CommandFailed, R>;
 }
@@ -18,11 +24,15 @@ export interface Item<R = never> {
 export interface SourceImpl<R> {
   readonly search: (
     query: string,
+    asker?: Asker,
   ) => Stream.Stream<ReadonlyArray<Item<R>>, UiPlugin.CommandFailed, R>;
 }
 
 export interface SourceService {
-  readonly search: (query: string) => Stream.Stream<ReadonlyArray<Item>, UiPlugin.CommandFailed>;
+  readonly search: (
+    query: string,
+    asker?: Asker,
+  ) => Stream.Stream<ReadonlyArray<Item>, UiPlugin.CommandFailed>;
 }
 
 declare const SourceType: unique symbol;
@@ -50,8 +60,8 @@ const sourceOf = <const T extends string>(type: T): PaletteSourceOf<T> => {
       Layer.effect(
         key,
         Effect.map(Effect.context<R>(), (context): SourceService => ({
-          search: (query) =>
-            Stream.suspend(() => source.search(query)).pipe(
+          search: (query, asker) =>
+            Stream.suspend(() => source.search(query, asker)).pipe(
               Stream.map((items) =>
                 items.map((item): Item =>
                   // An item whose run is no Effect goes on as sent, for the box to refuse by what the plugin sent.

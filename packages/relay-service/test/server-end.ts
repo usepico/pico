@@ -1,11 +1,7 @@
 import * as Effect from "effect/Effect";
-import {
-  accept,
-  type ConnectionId,
-  generateNoiseKeyPair,
-  serverDial,
-  serverIdOf,
-} from "@usepico/relay-channel";
+import * as Socket from "effect/socket/Socket";
+import { accept, generateNoiseKeyPair } from "@usepico/device-channel";
+import { type ConnectionId, serverDial, serverIdOf } from "@usepico/relay-channel";
 import { dialRaw } from "./raw-socket.ts";
 
 export const newRoute = (relay: string) => ({
@@ -30,7 +26,10 @@ export const startServerEnd = Effect.fnUntraced(function* (relay: string) {
     serverId: serverIdOf(route.routeSecret),
     serverKey: keyPair.publicKey,
     accept: Effect.flatMap(acceptNext, (connectionId) =>
-      accept({ ...route, keyPair, connectionId }),
+      Socket.WebSocketConstructor.use((construct) => {
+        const { url, headers } = serverDial(route, connectionId);
+        return accept({ websocket: construct(url, { headers }), keyPair });
+      }),
     ),
   };
 });

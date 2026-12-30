@@ -110,7 +110,7 @@ export const picoDouble = (phones: ReadonlyArray<Device> | "relay off" | "stoppe
           Query.layer(),
           daemon,
           Layout.toLayer(() => Effect.die("the page opens no tab")),
-          Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+          Layer.succeed(UiPlugin.Loaded, { changes: Stream.never, openers: Stream.never }),
           noEntries,
           memoryDrafts(),
           memoryTabs(),

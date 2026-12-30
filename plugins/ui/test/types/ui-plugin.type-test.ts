@@ -11,6 +11,7 @@ import {
   type DaemonFailed,
   FolderDialog,
   Layout,
+  PanelId,
   type ShownTabs,
   UiHook,
   UiPlugin,
@@ -293,3 +294,17 @@ export const tabsOfLoaded: UiPlugin.Contributions["tabs"] = [
   // @ts-expect-error a tab the window lists needs its title
   { feature: "acme/todo/list", props: {} },
 ];
+
+export const intoAPanel: UiPlugin.Opened = {
+  feature: "acme/todo/item",
+  props: {},
+  where: "tab",
+  into: PanelId.make("space-1/2"),
+};
+export const intoAString: UiPlugin.Opened = {
+  feature: "acme/todo/item",
+  props: {},
+  where: "tab",
+  // @ts-expect-error a Panel named by any string
+  into: "space-1/2",
+};

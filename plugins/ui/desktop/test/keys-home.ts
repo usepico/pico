@@ -2,7 +2,7 @@
 // shortcuts in the desktop window.
 import * as Effect from "effect/Effect";
 import type { Window } from "./electron.ts";
-import { launch, panel as panelIn, panels, promise } from "./layout-window.ts";
+import { launch, openFromMenu, panel as panelIn, panels, promise } from "./layout-window.ts";
 import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
 import { type Files, panel, written } from "./user-plugins.ts";
 
@@ -146,11 +146,7 @@ export const leftToBrowser = ({ page }: Window, key: string) =>
 export const plus = (window: Window, n = 0) =>
   panelIn(window, n).getByRole("button", { name: "Open a tab" });
 
-export const openTab = (window: Window, entry: string) =>
-  promise(async () => {
-    await plus(window).click();
-    await window.page.getByRole("menuitem", { name: entry, exact: true }).click();
-  });
+export const openTab = (window: Window, entry: string) => openFromMenu(window, 0, entry);
 
 // What has the focus, by its tag, or by role=textbox for the message field, and its label.
 export const focused = ({ page }: Window) =>

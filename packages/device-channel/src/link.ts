@@ -2,7 +2,7 @@ import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import * as Socket from "effect/socket/Socket";
-import { RelayUnreachable } from "./connect-error.ts";
+import { WebSocketNotOpened } from "./connect-error.ts";
 
 export type Frame = Uint8Array | string;
 export type Frames = Arr.NonEmptyReadonlyArray<Frame>;
@@ -25,19 +25,30 @@ export const describe = (error: unknown): string => {
   return cause instanceof Error || cause instanceof ErrorEvent ? cause.message : reason.message;
 };
 
-const unreachable = (error: unknown) => new RelayUnreachable({ detail: describe(error) });
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return undefined;
+  }
+};
 
-export const dial = Effect.fnUntraced(function* (
-  url: string,
-  options?: Socket.WebSocketClientOptions,
-): Effect.fn.Return<Link, RelayUnreachable, Scope.Scope | Socket.WebSocketConstructor> {
-  const construct = yield* Socket.WebSocketConstructor;
-  const ws = yield* Effect.acquireRelease(
-    Effect.try({ try: () => construct(url, options), catch: unreachable }),
-    (ws) => Effect.sync(() => ws.close(1000)),
-  );
+// A runtime's text for a failed dial quotes the URL in its own spelling, and the query of a URL can hold ids.
+const withoutQuery = (text: string) => text.replace(/(wss?:\/\/[^\s'"?#]*)\?[^\s'"]*/gi, "$1");
+
+const notOpened = (error: unknown, url?: string) =>
+  new WebSocketNotOpened({
+    host: url === undefined ? undefined : hostOf(url),
+    detail: withoutQuery(describe(error)),
+  });
+
+export const adopt = Effect.fnUntraced(function* (
+  acquire: Effect.Effect<Socket.WebSocketLike, WebSocketNotOpened>,
+  url?: string,
+): Effect.fn.Return<Link, WebSocketNotOpened, Scope.Scope> {
+  const ws = yield* Effect.acquireRelease(acquire, (ws) => Effect.sync(() => ws.close(1000)));
   const socket = yield* Socket.fromWebSocket(Effect.succeed(ws), { openTimeout: "10 seconds" });
-  const reader = yield* socket.reader.pipe(Effect.mapError(unreachable));
+  const reader = yield* socket.reader.pipe(Effect.mapError((error) => notOpened(error, url)));
   let queued: ReadonlyArray<Frame> = [];
   const pull = Effect.suspend(() => {
     if (!Arr.isReadonlyArrayNonEmpty(queued)) return reader.pull;
@@ -57,4 +68,14 @@ export const dial = Effect.fnUntraced(function* (
     },
     close: (code = 1000, reason) => ws.close(code, reason),
   };
+});
+
+export const dial = Effect.fnUntraced(function* (
+  url: string,
+): Effect.fn.Return<Link, WebSocketNotOpened, Scope.Scope | Socket.WebSocketConstructor> {
+  const construct = yield* Socket.WebSocketConstructor;
+  return yield* adopt(
+    Effect.try({ try: () => construct(url), catch: (error) => notOpened(error, url) }),
+    url,
+  );
 });

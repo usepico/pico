@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { UiPlugin } from "@usepico/ui/client";
 
@@ -16,6 +17,6 @@ export const loadedOf = (plugins: ReadonlyArray<UiPlugin.Defined>) =>
         sidebars: [],
         tabs: [],
       }),
-      (loaded) => ({ changes: SubscriptionRef.changes(loaded) }),
+      (loaded) => ({ changes: SubscriptionRef.changes(loaded), openers: Stream.never }),
     ),
   );

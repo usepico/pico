@@ -17,6 +17,7 @@ import {
 } from "../test/layout-window.ts";
 import {
   FirstParty,
+  paletteOff,
   picoHomeWith,
   replyTo,
   scriptOn,
@@ -137,7 +138,7 @@ const consoleOf = ({ page }: Window) =>
 // workspace, on a home whose pico.toml has the extra tables.
 const demoHome = (extraToml = "") =>
   Effect.gen(function* () {
-    const home = yield* picoHomeWith(extraToml);
+    const home = yield* picoHomeWith(paletteOff + extraToml);
     const daemon = yield* startDaemon(home);
     const script = yield* scriptOn(home.home);
     const project = `${home.dir}/demo`;

@@ -8,7 +8,7 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Feature from "effect/ui/Feature";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
-import { Arrivals, arrivingAttribute } from "@usepico/ui/client";
+import { Arrivals, arrivingAttribute, NewTabRequests } from "@usepico/ui/client";
 import { makeArrivals } from "./service/arrivals.ts";
 import { CallerTab } from "./service/layout.ts";
 import { chooseFeatures } from "./service/chosen.ts";
@@ -103,6 +103,7 @@ const mounted = (
               Context.merge(plan.context),
               Context.add(CallerTab, id),
               Context.add(Arrivals, arrivals.of(id)),
+              Context.add(NewTabRequests, Context.get(window, NewTabRequests)),
             ),
           ),
         ),

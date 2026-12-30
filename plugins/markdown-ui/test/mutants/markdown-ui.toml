@@ -337,7 +337,7 @@ find = '''
   max-width: 40cqi;
 '''
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/reply-images.large.test.ts', harness = 'vitest-large', title = 'show between the words, in a list item and side by side in a table, where neither it nor a table in a task item with a short label scrolls, also after the file is overwritten or gone and pico and the window start again, while a web image stays a link that nothing requests' }
+catcher = { test = 'plugins/ui/desktop/src/reply-images.large.test.ts', harness = 'vitest-large', title = 'show between the words, in a list item and side by side in a table, where neither it nor a table in a task item with a short label scrolls, also after the file is overwritten or gone and pico and the window start again, while an http image that answers 404 stays a link that pico requested once' }
 
 [[mutant]]
 id = 'markdown-ui: a table in a task item is as narrow as the item text'
@@ -348,7 +348,7 @@ find = '''
 }
 '''
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/reply-images.large.test.ts', harness = 'vitest-large', title = 'show between the words, in a list item and side by side in a table, where neither it nor a table in a task item with a short label scrolls, also after the file is overwritten or gone and pico and the window start again, while a web image stays a link that nothing requests' }
+catcher = { test = 'plugins/ui/desktop/src/reply-images.large.test.ts', harness = 'vitest-large', title = 'show between the words, in a list item and side by side in a table, where neither it nor a table in a task item with a short label scrolls, also after the file is overwritten or gone and pico and the window start again, while an http image that answers 404 stays a link that pico requested once' }
 
 [[mutant]]
 id = 'markdown-ui: a block with an image is not read'
@@ -493,11 +493,8 @@ catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = "read
 [[mutant]]
 id = 'markdown-ui: an embed that cannot be made costs a reply its other embeds'
 file = 'plugins/markdown-ui/src/reply-embeds.ts'
-find = '''
-          Effect.catchCause(embed(path), (cause) =>
-            Effect.logWarning(`the destination ${path} of a reply stays a link`, cause),
-          ),'''
-replace = '          embed(path),'
+find = '(path) => Effect.catchCause(embed(path), staysLink(path)),'
+replace = '(path) => embed(path),'
 catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = "keeps the embeds of the other paths when one cannot be made" }
 
 [[mutant]]
@@ -590,15 +587,36 @@ replace = ''
 catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = 'leaves a reply as it is while pico/markdown-ui is off' }
 
 [[mutant]]
-id = 'markdown-ui: an embed for a web address is drawn'
-file = 'plugins/markdown-ui/src/parse.ts'
-find = 'webHref(href) === undefined ? embeds.get(href) : undefined'
-replace = 'embeds.get(href)'
-catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "puts each image that has a reference where the markdown has it, inside a list item, a table cell, a heading, emphasis and a link too, with the plain text of its alt or else its destination, and leaves an image without one a link" }
+id = 'markdown-ui: the destinations leave out a web address'
+file = 'plugins/markdown-ui/src/destinations.ts'
+find = '      found.add(href);'
+replace = '      if (!/^https?:/u.test(href)) found.add(href);'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = 'finds the images pico/markdown-ui shows for a text, and no other' }
 
 [[mutant]]
-id = 'markdown-ui: the destinations list the web addresses'
-file = 'plugins/markdown-ui/src/destinations.ts'
-find = 'if (webHref(href) === undefined) found.add(href);'
-replace = 'found.add(href);'
-catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = "finds the images pico/markdown-ui shows for a text, and no other" }
+id = 'markdown-ui: an image of a web address with an embed shows as a link'
+file = 'plugins/markdown-ui/src/parse.ts'
+find = 'const embed = embeds.get(href);'
+replace = 'const embed = /^https?:/u.test(href) ? undefined : embeds.get(href);'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'puts each image that has a reference where the markdown has it, inside a list item, a table cell, a heading, emphasis and a link too, with the plain text of its alt or else its destination, and leaves an image without one a link' }
+
+[[mutant]]
+id = 'markdown-ui: replyEmbeds hands web a destination that is no http or https address'
+file = 'plugins/markdown-ui/src/reply-embeds.ts'
+find = 'if (url?.protocol !== "https:" && url?.protocol !== "http:") return;'
+replace = 'if (url === null) return;'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = "hands each http and https destination to web as a URL, once, and no other destination, keeps the destination as written as the embed's path, and gives embed only the paths" }
+
+[[mutant]]
+id = 'markdown-ui: pictures of files and of web addresses share their slots'
+file = 'plugins/markdown-ui/src/reply-embeds.ts'
+find = '{ concurrency: 2, discard: true },'
+replace = '{ concurrency: 1, discard: true },'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = 'keeps a web embed when four files never read' }
+
+[[mutant]]
+id = 'markdown-ui: replyEmbeds asks web for an address that already has an embed'
+file = 'plugins/markdown-ui/src/reply-embeds.ts'
+find = 'const paths = new Set(listed.filter((path) => !taken.has(path)));'
+replace = 'const paths = new Set(listed);'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = "does not ask web for an address that already has an embed, also another plugin's" }

@@ -13,7 +13,7 @@ import * as Query from "effect/ui/Query";
 import * as QueryPersistence from "effect/ui/QueryPersistence";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
-import { PaletteSource } from "@usepico/palette-ui/api";
+import { type Asker, PaletteSource } from "@usepico/palette-ui/api";
 import { SessionId } from "@usepico/transcript/api";
 import {
   Daemon,
@@ -284,6 +284,7 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
           sidebars: [],
           tabs: [],
         }).pipe(Stream.concat(Stream.never)),
+        openers: Stream.never,
       }),
       Layer.succeed(Entries, entries),
       Layer.succeed(FolderDialog, dialog),
@@ -381,10 +382,13 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
       // What a source of the search box sends to a query, as far as it has when the effect that reads it ends.
       searchStream: (type: string, query: string) =>
         Option.getOrThrow(Context.getOption(featureContext, PaletteSource(type))).search(query),
-      // What a source of the search box answers first to a query.
-      searched: (type: string, query: string) =>
+      // What a source of the search box answers first to a query, for the Panel that asked when one did.
+      searched: (type: string, query: string, asker?: Asker) =>
         Stream.runHead(
-          Option.getOrThrow(Context.getOption(featureContext, PaletteSource(type))).search(query),
+          Option.getOrThrow(Context.getOption(featureContext, PaletteSource(type))).search(
+            query,
+            asker,
+          ),
         ).pipe(Effect.map(Option.getOrUndefined)),
     };
   });

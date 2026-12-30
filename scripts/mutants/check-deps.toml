@@ -29,6 +29,20 @@ replace = '"kernel-api": { dir: "packages/kernel-api", imports: ["kernel"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails kernel-api importing any other pico package' }
 
 [[mutant]]
+id = 'layer table: device-channel imports relay-channel'
+file = 'scripts/imports/layers.ts'
+find = '"device-channel": { dir: "packages/device-channel", imports: [] }'
+replace = '"device-channel": { dir: "packages/device-channel", imports: ["relay-channel"] }'
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes both importing @usepico/relay-channel, and their tests importing @usepico/relay-service, which their code may not, and fails the desktop app importing either" }
+
+[[mutant]]
+id = 'layer table: relay-service tests may not import device-channel'
+file = 'scripts/imports/layers.ts'
+find = '    testImports: ["device-channel"],'
+replace = ''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes both importing @usepico/relay-channel, and their tests importing @usepico/relay-service, which their code may not, and fails the desktop app importing either" }
+
+[[mutant]]
 id = 'layer table: relay-channel imports relay-service'
 file = 'scripts/imports/layers.ts'
 find = '"relay-channel": { dir: "packages/relay-channel", imports: [] }'
@@ -38,8 +52,12 @@ catcher = { test = 'scripts/check-deps.test.ts', title = 'fails relay-channel im
 [[mutant]]
 id = 'layer table: relay-service may not import relay-channel'
 file = 'scripts/imports/layers.ts'
-find = '"relay-service": { dir: "packages/relay-service", imports: ["relay-channel"] }'
-replace = '"relay-service": { dir: "packages/relay-service", imports: [] }'
+find = '''
+    dir: "packages/relay-service",
+    imports: ["relay-channel"],'''
+replace = '''
+    dir: "packages/relay-service",
+    imports: [],'''
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction the layer table allows' }
 
 [[mutant]]
@@ -580,9 +598,11 @@ file = 'scripts/imports/layers.ts'
 find = '''
       "time-text",
       "ulid",
+      "device-channel",
       "relay-channel",'''
 replace = '''
       "time-text",
+      "device-channel",
       "relay-channel",'''
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction the layer table allows' }
 
@@ -604,12 +624,24 @@ catcher = { test = 'scripts/check-deps.test.ts', title = 'fails ulid importing' 
 id = 'layer table: plugins may not import relay-channel'
 file = 'scripts/imports/layers.ts'
 find = '''
-      "ulid",
+      "device-channel",
       "relay-channel",
       "plugin",'''
 replace = '''
-      "ulid",
+      "device-channel",
       "plugin",'''
+catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction the layer table allows' }
+
+[[mutant]]
+id = 'layer table: plugins may not import device-channel'
+file = 'scripts/imports/layers.ts'
+find = '''
+      "ulid",
+      "device-channel",
+      "relay-channel",'''
+replace = '''
+      "ulid",
+      "relay-channel",'''
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction the layer table allows' }
 
 [[mutant]]
@@ -667,14 +699,14 @@ id = 'layer table: plugins/ui/page reads as the plugin plugins/ui'
 file = 'scripts/imports/layers.ts'
 find = '''  page: {
     dir: "plugins/ui/page",
-    imports: ["plugin", "relay-channel", "page-build"],
+    imports: ["plugin", "device-channel", "relay-channel", "page-build"],
     testImports: ["kernel", "relay-service"],
     pluginEntries: "exported",
   },
 '''
 replace = '''  page: {
     dir: "plugins/ui/none",
-    imports: ["plugin", "relay-channel", "page-build"],
+    imports: ["plugin", "device-channel", "relay-channel", "page-build"],
     testImports: ["kernel", "relay-service"],
     pluginEntries: "exported",
   },
@@ -686,14 +718,14 @@ id = 'layer table: the shared front end imports the desktop app'
 file = 'scripts/imports/layers.ts'
 find = '''  page: {
     dir: "plugins/ui/page",
-    imports: ["plugin", "relay-channel", "page-build"],
+    imports: ["plugin", "device-channel", "relay-channel", "page-build"],
     testImports: ["kernel", "relay-service"],
     pluginEntries: "exported",
   },
 '''
 replace = '''  page: {
     dir: "plugins/ui/page",
-    imports: ["plugin", "relay-channel", "desktop"],
+    imports: ["plugin", "device-channel", "relay-channel", "desktop"],
     testImports: ["kernel", "relay-service"],
     pluginEntries: "exported",
   },
@@ -705,14 +737,14 @@ id = "layer table: the shared front end's code imports the kernel"
 file = 'scripts/imports/layers.ts'
 find = '''  page: {
     dir: "plugins/ui/page",
-    imports: ["plugin", "relay-channel", "page-build"],
+    imports: ["plugin", "device-channel", "relay-channel", "page-build"],
     testImports: ["kernel", "relay-service"],
     pluginEntries: "exported",
   },
 '''
 replace = '''  page: {
     dir: "plugins/ui/page",
-    imports: ["plugin", "relay-channel", "kernel"],
+    imports: ["plugin", "device-channel", "relay-channel", "kernel"],
     testImports: ["kernel", "relay-service"],
     pluginEntries: "exported",
   },
@@ -745,10 +777,21 @@ id = "layer table: the shared front end may not import relay-channel"
 file = 'scripts/imports/layers.ts'
 find = '''
     dir: "plugins/ui/page",
-    imports: ["plugin", "relay-channel", "page-build"],'''
+    imports: ["plugin", "device-channel", "relay-channel", "page-build"],'''
 replace = '''
     dir: "plugins/ui/page",
-    imports: ["plugin", "page-build"],'''
+    imports: ["plugin", "device-channel", "page-build"],'''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes both importing @usepico/relay-channel, and their tests importing @usepico/relay-service, which their code may not, and fails the desktop app importing either" }
+
+[[mutant]]
+id = "layer table: the shared front end may not import device-channel"
+file = 'scripts/imports/layers.ts'
+find = '''
+    dir: "plugins/ui/page",
+    imports: ["plugin", "device-channel", "relay-channel", "page-build"],'''
+replace = '''
+    dir: "plugins/ui/page",
+    imports: ["plugin", "relay-channel", "page-build"],'''
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes both importing @usepico/relay-channel, and their tests importing @usepico/relay-service, which their code may not, and fails the desktop app importing either" }
 
 [[mutant]]
@@ -756,11 +799,11 @@ id = "layer table: the shared front end's code may import relay-service"
 file = 'scripts/imports/layers.ts'
 find = '''
     dir: "plugins/ui/page",
-    imports: ["plugin", "relay-channel", "page-build"],
+    imports: ["plugin", "device-channel", "relay-channel", "page-build"],
     testImports: ["kernel", "relay-service"],'''
 replace = '''
     dir: "plugins/ui/page",
-    imports: ["plugin", "relay-channel", "page-build", "relay-service"],
+    imports: ["plugin", "device-channel", "relay-channel", "page-build", "relay-service"],
     testImports: ["kernel"],'''
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes both importing @usepico/relay-channel, and their tests importing @usepico/relay-service, which their code may not, and fails the desktop app importing either" }
 

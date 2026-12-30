@@ -13,13 +13,18 @@ import * as TestClock from "effect/testing/TestClock";
 import {
   type AuthFrame,
   connect,
-  ConnectionId,
   generateNoiseKeyPair,
+  maxRecordBytes,
+} from "@usepico/device-channel";
+import {
+  clientUrl,
+  ConnectionId,
+  maxMessageBytes,
+  relayUrl,
   serverDial,
   ServerId,
   serverIdOf,
 } from "@usepico/relay-channel";
-import { maxMessageBytes, relayUrl } from "@usepico/relay-channel/route";
 import { dialByHand } from "./by-hand.ts";
 import { dialRaw } from "./raw-socket.ts";
 import { newRoute, type ServerEnd, startServerEnd } from "./server-end.ts";
@@ -42,7 +47,7 @@ const io = Effect.fnUntraced(function* (socket: Socket.Socket) {
 });
 
 const dialIn = (relay: string, { serverId, serverKey }: ServerEnd) =>
-  connect({ relay, serverId, serverKey, auth });
+  connect({ url: clientUrl(relay, serverId), hostKey: serverKey, auth });
 
 const join = Effect.fnUntraced(function* (relay: string, server: ServerEnd) {
   const [{ socket }, admitted] = yield* Effect.all(
@@ -149,9 +154,8 @@ export const relayContract = (
           const { url } = yield* Relay;
           const serverId = serverIdOf(newRoute(url).routeSecret);
           const connecting = yield* connect({
-            relay: url,
-            serverId,
-            serverKey: generateNoiseKeyPair().publicKey,
+            url: clientUrl(url, serverId),
+            hostKey: generateNoiseKeyPair().publicKey,
             auth,
           }).pipe(Effect.flip, Effect.forkScoped({ startImmediately: true }));
           yield* wire.firstSent;
@@ -224,6 +228,26 @@ export const relayContract = (
           }
           yield* client.send(new Uint8Array(maxMessageBytes + 1));
           assert.strictEqual(yield* client.closed, 1009);
+        }),
+      patience,
+    );
+
+    it.effect(
+      "forwards a message as large as the largest record of the channel",
+      () =>
+        Effect.gen(function* () {
+          const { url } = yield* Relay;
+          const route = newRoute(url);
+          const client = yield* dialRaw(clientDial(url, serverIdOf(route.routeSecret)));
+          const data = yield* dialRaw(serverDial(route, ConnectionId.make("raw")));
+          const largest = new Uint8Array(maxRecordBytes);
+          for (const [from, to] of [
+            [client, data],
+            [data, client],
+          ] as const) {
+            yield* from.send(largest);
+            assert.strictEqual((yield* to.next).length, largest.length);
+          }
         }),
       patience,
     );

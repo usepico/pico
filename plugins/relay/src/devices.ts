@@ -8,7 +8,7 @@ import * as Fiber from "effect/Fiber";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import type { Admission, AuthFrame, RejectReason } from "@usepico/relay-channel";
+import type { Admission, AuthFrame, RejectReason } from "@usepico/device-channel";
 import { newUlid } from "@usepico/ulid";
 import { type Device, DeviceId } from "./api.ts";
 import { openStore } from "./store.ts";

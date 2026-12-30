@@ -203,7 +203,7 @@ export const frame = <Features, Props>(
       Layer.succeed(Drafts, pico.drafts),
       memoryTabs(),
       Layout.toLayer(() => Effect.void),
-      Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+      Layer.succeed(UiPlugin.Loaded, { changes: Stream.never, openers: Stream.never }),
     );
     const context = yield* Layer.build(features.pipe(Layer.provide(services)));
     const element = dom.document.createElement("div");

@@ -133,11 +133,11 @@ export const makeFolder = (path: string) =>
 export const link = (target: string, path: string) => inFiles((fs) => fs.symlink(target, path));
 
 // The session's run whose reply is said, and the model-result it stores.
-export const replied = (models: ScriptedModels, cwd: string, said: string) =>
+export const replied = (models: ScriptedModels, cwd: string, said: string, asked = "show me") =>
   Effect.gen(function* () {
     yield* Actions.call(LoopApi.actions.create, { id: S1, cwd, model: fable });
     const id = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
-    yield* Actions.call(LoopApi.actions.send, { session: S1, id, text: "show me" });
+    yield* Actions.call(LoopApi.actions.send, { session: S1, id, text: asked });
     yield* answer(models, text(said));
     const entries = yield* until(S1, runEnds(1));
     return entries.find(({ kind }) => kind === "model-result")?.data as {

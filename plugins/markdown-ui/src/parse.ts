@@ -4,7 +4,6 @@ import { ActionName } from "@usepico/kernel-api";
 import { type Block, type BlockName, blockTypes, type Embed, type Inline } from "./api.ts";
 import { marked } from "./marked.ts";
 import { memo } from "./memo.ts";
-import { webHref } from "./web.ts";
 
 type Embeds = ReadonlyMap<string, Embed>;
 
@@ -67,7 +66,7 @@ const inline = (token: Token, embeds: Embeds): ReadonlyArray<Inline> => {
     case "image": {
       const href = decode(known.href);
       const alt = plain(inlines(known.tokens, noEmbeds)) || known.href;
-      const embed = webHref(href) === undefined ? embeds.get(href) : undefined;
+      const embed = embeds.get(href);
       return embed === undefined
         ? linkTo(known.href, [{ kind: "text", text: alt }])
         : [{ kind: "embed", href, alt, type: embed.type, data: embed.data }];

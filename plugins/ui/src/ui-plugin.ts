@@ -19,7 +19,7 @@ import type { Mark, Title } from "./tabs/tab-labels.ts";
 
 export { type Mark, mark, type Title, title, type Unsaved } from "./tabs/tab-labels.ts";
 export { type Command, CommandFailed, type Opened, type Ready } from "./command/command.ts";
-export { type Contributions, Loaded } from "./loaded.ts";
+export { type Contributions, Loaded, type ReadyOpener } from "./loaded.ts";
 export { type PanelTree, type Preset, preset, type Size } from "./presets/preset.ts";
 
 const TypeId = "~pico/ui/UiPlugin";

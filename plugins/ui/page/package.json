@@ -27,6 +27,7 @@
     "@effect/sql-sqlite-wasm": "catalog:",
     "@effect/wa-sqlite": "catalog:",
     "@usepico/conversation-ui": "workspace:*",
+    "@usepico/device-channel": "workspace:*",
     "@usepico/models": "workspace:*",
     "@usepico/page-build": "workspace:*",
     "@usepico/relay-channel": "workspace:*",

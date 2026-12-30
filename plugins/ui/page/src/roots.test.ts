@@ -50,7 +50,7 @@ const todoFrom = (
             Layer.provide(
               Layer.mergeAll(
                 Query.layer(),
-                Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+                Layer.succeed(UiPlugin.Loaded, { changes: Stream.never, openers: Stream.never }),
                 noEntries,
                 memoryDrafts(),
                 memoryTabs(),
@@ -489,7 +489,7 @@ describe("the content of a tab", () => {
           ],
         });
         const services = Layer.mergeAll(
-          Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+          Layer.succeed(UiPlugin.Loaded, { changes: Stream.never, openers: Stream.never }),
           Layer.succeed(Daemon, {} as never),
           noEntries,
           memoryDrafts(),

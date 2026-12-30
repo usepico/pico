@@ -55,17 +55,22 @@ export const tabsOf = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Tab> =>
 export const sidebarsOf = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Tab> =>
   plugins.flatMap((plugin) => (plugin._tag === "Loaded" ? offeredTabs(plugin.sidebars) : []));
 
+export interface OfferedOpener extends UiPlugin.Opener {
+  readonly plugin: string;
+}
+
 // What the + menu offers: the plugins, and their openers in plugin list order.
 interface Offer {
   readonly plugins: ReadonlyArray<Plugin>;
-  readonly openers: ReadonlyArray<UiPlugin.Opener>;
+  readonly openers: ReadonlyArray<OfferedOpener>;
 }
 
 // The openers of a plugin until they fail, which leaves the menu the entries of the others.
 const openersOf = ({ plugin, openers, hold }: Extract<Plugin, { readonly _tag: "Loaded" }>) =>
   Stream.concat(Stream.succeed<Offer["openers"]>([]), openers).pipe(
     Stream.map((all) =>
-      all.map(({ label, open }): UiPlugin.Opener => ({
+      all.map(({ label, open }): OfferedOpener => ({
+        plugin,
         label,
         open: (panel) =>
           Effect.tapDefect(

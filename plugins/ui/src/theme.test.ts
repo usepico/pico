@@ -16,7 +16,10 @@ const themedFrom = (tokens: Tokens, handlers: ReadonlyArray<ReturnType<typeof pl
   Effect.gen(function* () {
     const warnings: Array<string> = [];
     const runner = yield* Theme.runner.pipe(
-      Effect.provideService(UiPlugin.Loaded, { changes: Stream.make({ handlers }) }),
+      Effect.provideService(UiPlugin.Loaded, {
+        changes: Stream.make({ handlers, commands: [], sidebars: [], tabs: [] }),
+        openers: Stream.never,
+      }),
     );
     const [given] = yield* runner(Stream.make(tokens)).pipe(
       Stream.take(1),

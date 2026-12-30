@@ -64,13 +64,9 @@ export const pipeRelay = ({
 }: PipeOptions = {}) => {
   const sockets: Partial<Record<End, PipeSocket>> = {};
   const seen: Record<End, Array<Data>> = { client: [], server: [] };
-  const headers: Array<unknown> = [];
-  const urls: Array<string> = [];
   let held: Array<() => void> | undefined;
 
-  const construct: Socket.WebSocketConstructor["Service"] = (url, options) => {
-    urls.push(url);
-    if (typeof options === "object" && !Array.isArray(options)) headers.push(options.headers);
+  const construct: Socket.WebSocketConstructor["Service"] = (url) => {
     const role: End = new URL(url).searchParams.get("role") === "client" ? "client" : "server";
     const other: End = role === "client" ? "server" : "client";
     const socket = new PipeSocket(
@@ -102,8 +98,6 @@ export const pipeRelay = ({
   return {
     construct,
     seen,
-    urls,
-    headers,
     closedWith: (end: End) => sockets[end]?.closedWith,
     open: (end: End) => sockets[end]?.open(),
     hold: () => {

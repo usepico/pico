@@ -344,9 +344,15 @@ describe("the form for a new workspace", () => {
         const { element, open } = yield* form([]);
         const button = '[aria-haspopup="menu"]';
         const menu = () => element.querySelector('[role="menu"][data-open]');
+        let opened = false;
+        const watch = new dom.MutationObserver(() => {
+          opened ||= menu() !== null;
+        });
+        watch.observe(element, { subtree: true, childList: true, attributes: true });
         press(element, button);
         yield* settled(() => false);
-        expect(menu()).toBeNull();
+        watch.disconnect();
+        expect([opened, menu()]).toStrictEqual([false, null]);
         clickText(element, "Cancel");
         yield* settled(() => open() === null);
 

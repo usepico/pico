@@ -14,17 +14,27 @@ import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as Html from "effect/ui/html/Html";
 import * as TodoUi from "@acme/todo/ui";
-import { Daemon, type Drafts, type ShownTabs, type UiHook, UiPlugin } from "@usepico/ui/client";
+import {
+  Daemon,
+  type Drafts,
+  NewTabRequests,
+  type ShownTabs,
+  type UiHook,
+  UiPlugin,
+} from "@usepico/ui/client";
 import { memoryDrafts, noEntries, memoryTabs } from "@usepico/ui/testing";
 import { LayoutStore } from "@usepico/ui-desktop/front-end";
 import { showLayout } from "@usepico/ui-desktop/layout";
 import {
   LayoutLive,
+  makeNewTabListeners,
+  NewTabListeners,
   type OpenRequest,
   type Plugin,
   Plugins,
   type ReadyPreset,
   ShellCommands,
+  ShellOpeners,
   shownTabs,
 } from "@usepico/ui-page/front-end";
 
@@ -38,7 +48,7 @@ const todo = Effect.map(
       Layer.provide(
         Layer.mergeAll(
           Query.layer(),
-          Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+          Layer.succeed(UiPlugin.Loaded, { changes: Stream.never, openers: Stream.never }),
           noEntries,
           memoryDrafts(),
           memoryTabs(),
@@ -131,7 +141,9 @@ export const showWith = (
   Effect.gen(function* () {
     const requests = yield* Queue.unbounded<OpenRequest>();
     const shell = yield* SubscriptionRef.make<ReadonlyArray<UiPlugin.Ready>>([]);
+    const shellOpeners = yield* SubscriptionRef.make<ReadonlyArray<UiPlugin.ReadyOpener>>([]);
     const own = yield* Effect.context();
+    const listeners = makeNewTabListeners();
     const plugins = [yield* todo, yield* greeting];
     const scope = yield* Scope.make();
     document.body.replaceChildren();
@@ -150,6 +162,9 @@ export const showWith = (
         }),
       ),
       Effect.provideService(ShellCommands, shell),
+      Effect.provideService(ShellOpeners, shellOpeners),
+      Effect.provideService(NewTabListeners, { send: listeners.send }),
+      Effect.provideService(NewTabRequests, listeners.listen),
       Effect.provide(drafts),
       Scope.provide(scope),
     );
@@ -176,6 +191,10 @@ export const showWith = (
       told,
       run,
       runAsync,
+      // What a component listens for new-tab requests with, as the window gives it.
+      listen: listeners.listen,
+      // The openers the shell hands to the plugins, ready to run for a Panel.
+      openers: SubscriptionRef.get(shellOpeners),
       close: Scope.close(scope, Exit.void),
     };
   });

@@ -50,12 +50,13 @@ export const Saved = Schema.Struct({
 }).check(Schema.makeFilter(({ current, spaces }) => spaces.some((space) => space.id === current)));
 export type Saved = typeof Saved.Type;
 
-// Ids of Spaces and tabs, never reused, so a closed tab's content cannot come back under a new tab.
+// Ids of Spaces, Panels and tabs, never reused, so a closed tab's content cannot come back under a new tab
+// and an old request for a closed Panel cannot reach a new one.
 // after(saved) goes on past the highest number that a saved layout uses.
 export const makeIds = () => {
   let made = 0;
   return {
-    next: (kind: "space" | "tab") => {
+    next: (kind: "space" | "panel" | "tab") => {
       made += 1;
       return `${kind}-${made}`;
     },
@@ -63,12 +64,21 @@ export const makeIds = () => {
       made = Math.max(
         0,
         ...saved.spaces
-          .flatMap(({ id, dock }) => [id, ...Object.keys(dock.panels)])
+          .flatMap(({ id, dock }) => [id, ...Object.keys(dock.panels), ...groupIds(dock.grid.root)])
           .map((id) => Number(/-(\d+)$/u.exec(id)?.[1] ?? 0)),
       );
     },
   };
 };
+
+const groupIds = (node: unknown): ReadonlyArray<string> =>
+  Predicate.hasProperty(node, "data") && Array.isArray(node.data)
+    ? node.data.flatMap(groupIds)
+    : Predicate.hasProperty(node, "data") &&
+        Predicate.hasProperty(node.data, "id") &&
+        typeof node.data.id === "string"
+      ? [node.data.id]
+      : [];
 
 const SavedJson = Schema.fromJsonString(Saved);
 

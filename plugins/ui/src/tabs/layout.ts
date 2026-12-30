@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
 import * as Feature from "effect/ui/Feature";
+import { PanelId } from "./panel.ts";
 
 export const Where = Schema.Literals(["tab", "beside", "replace", "reuse", "space", "reveal"]);
 export type Where = typeof Where.Type;
@@ -14,6 +15,7 @@ export class Layout extends Command.Service<Layout>()("pico/ui/Layout", {
     where: Where,
     from: Schema.optionalKey(From),
     at: Schema.optionalKey(Schema.Unknown),
+    into: Schema.optionalKey(PanelId),
   },
 }) {
   static open<
@@ -28,6 +30,7 @@ export class Layout extends Command.Service<Layout>()("pico/ui/Layout", {
       readonly where?: Where;
       readonly from?: typeof From.Type;
       readonly at?: unknown;
+      readonly into?: PanelId;
     },
   ) {
     return Layout.make({
@@ -36,6 +39,7 @@ export class Layout extends Command.Service<Layout>()("pico/ui/Layout", {
       where: options?.where ?? "tab",
       ...(options?.from === undefined ? {} : { from: options.from }),
       ...(options?.at === undefined ? {} : { at: options.at }),
+      ...(options?.into === undefined ? {} : { into: options.into }),
     });
   }
 }

@@ -171,7 +171,7 @@ export const picoDouble = (
           }),
       ),
     ),
-    Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+    Layer.succeed(UiPlugin.Loaded, { changes: Stream.never, openers: Stream.never }),
     noEntries,
     memoryDrafts(),
     memoryTabs(

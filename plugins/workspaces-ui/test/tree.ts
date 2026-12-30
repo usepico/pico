@@ -278,6 +278,7 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
           sidebars: [],
           tabs: [],
         }).pipe(Stream.concat(Stream.never)),
+        openers: Stream.never,
       }),
       Layer.succeed(Entries, entries),
       Layer.succeed(FolderDialog, dialog),

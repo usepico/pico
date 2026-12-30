@@ -100,6 +100,7 @@ export const show = ({
           sidebars: [],
           tabs,
         }),
+        openers: Stream.never,
       }),
       memoryTabs(SubscriptionRef.changes(shown)),
       Query.layer(),

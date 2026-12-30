@@ -87,7 +87,7 @@ export const picoDouble = Effect.gen(function* () {
       Layer.mergeAll(
         Query.layer(),
         Layer.succeed(Daemon, daemon),
-        Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+        Layer.succeed(UiPlugin.Loaded, { changes: Stream.never, openers: Stream.never }),
         Layout.toLayer(() => Effect.void),
         memoryDrafts(),
         memoryTabs(Stream.never),

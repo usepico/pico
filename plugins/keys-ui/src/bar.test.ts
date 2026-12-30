@@ -92,6 +92,7 @@ const show = (
           sidebars: sidebarsOf,
           tabs: [],
         }),
+        openers: Stream.never,
       }),
       memoryTabs(SubscriptionRef.changes(shown)),
       Query.layer(),

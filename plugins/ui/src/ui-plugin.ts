@@ -14,12 +14,13 @@ import { bind, type Handler, type Hook, type Spec } from "./hook.ts";
 import type { Preset } from "./presets/preset.ts";
 import type { Layout } from "./tabs/layout.ts";
 import type { Loaded } from "./loaded.ts";
+import type { NewTabRequest } from "./tabs/new-tab.ts";
 import type { ShownTab, Tabs } from "./tabs/tabs.ts";
 import type { Mark, Title } from "./tabs/tab-labels.ts";
 
 export { type Mark, mark, type Title, title, type Unsaved } from "./tabs/tab-labels.ts";
 export { type Command, CommandFailed, type Opened, type Ready } from "./command/command.ts";
-export { type Contributions, Loaded } from "./loaded.ts";
+export { type Contributions, Loaded, type ReadyOpener } from "./loaded.ts";
 export { type PanelTree, type Preset, preset, type Size } from "./presets/preset.ts";
 
 const TypeId = "~pico/ui/UiPlugin";
@@ -72,12 +73,19 @@ export interface Opener {
   readonly open: (panel: ReadonlyArray<ShownTab>) => Effect.Effect<ShownTab>;
 }
 
+// What answers the + of a Panel and Mod+T once the NewTab hook names its id. open gets the Panel that
+// asked and where it is in the window, and runs each time one asks, with the plugin's layer held.
+export interface Picker<Id extends string = string> {
+  readonly id: Id;
+  readonly open: (request: NewTabRequest) => Effect.Effect<void, never, Services | Query.Cache>;
+}
+
 // tabs are the Features the + menu offers and sidebars those a Space's sidebar can show, so each must
 // open with no props; other Features open only through Layout.open or an opener. openers are the + menu's
 // entries above those of tabs, now and after each change. titles name the plugin's own Features; one
 // without a title goes by its name. marks tell of the plugin's own Features whether a tab shows a dot.
 // commands are what the plugin offers to run from anywhere in the window, each named under the plugin's
-// name. presets are layouts a Space can start from, each named under the plugin's name. bar are Features,
+// name. pickers are what the NewTab hook can name, each under the plugin's name. presets are layouts a Space can start from, each named under the plugin's name. bar are Features,
 // with no props, that the desktop window shows at the end of its top bar.
 export type Implementation<A extends Api> = FeaturesOf<A> & {
   readonly replaces?: Layer.Layer<never, never, Services | Rendered>;
@@ -88,6 +96,7 @@ export type Implementation<A extends Api> = FeaturesOf<A> & {
   readonly marks?: ReadonlyArray<Mark<FeatureKeys<A>>>;
   readonly hooks?: ReadonlyArray<Handler>;
   readonly commands?: ReadonlyArray<Command<`${A["name"]}/${string}`>>;
+  readonly pickers?: ReadonlyArray<Picker<`${A["name"]}/${string}`>>;
   readonly presets?: ReadonlyArray<Preset & { readonly id: `${A["name"]}/${string}` }>;
   readonly bar?: ReadonlyArray<Feature.Any>;
 };
@@ -104,6 +113,7 @@ export interface Defined<A extends Api = Api> {
   readonly marks: ReadonlyArray<Mark>;
   readonly hooks: ReadonlyArray<Handler>;
   readonly commands: ReadonlyArray<Command>;
+  readonly pickers: ReadonlyArray<Picker>;
   readonly presets: ReadonlyArray<Preset>;
   readonly bar: ReadonlyArray<Feature.Any>;
 }
@@ -153,6 +163,7 @@ export const define = <A extends Api>(api: A, implementation: Implementation<A>)
   marks: implementation.marks ?? [],
   hooks: implementation.hooks ?? [],
   commands: implementation.commands ?? [],
+  pickers: implementation.pickers ?? [],
   presets: implementation.presets ?? [],
   bar: implementation.bar ?? [],
 });

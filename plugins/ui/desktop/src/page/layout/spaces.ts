@@ -6,7 +6,7 @@ import type * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import type { ShownTabs } from "@usepico/ui/client";
 import { element } from "@usepico/ui-page/element";
-import { type OpenRequest, Plugins, tellTabs } from "@usepico/ui-page/front-end";
+import { type OpenRequest, Plugins, ShellOpeners, tellTabs } from "@usepico/ui-page/front-end";
 import { makeMenu } from "@usepico/ui-page/menu";
 import { makeTabRoots } from "@usepico/ui-page/roots";
 import type { Tab } from "@usepico/ui-page/tab";
@@ -20,6 +20,7 @@ import { makeOpening } from "./opening.ts";
 import { makeRecent } from "./recent/switcher.ts";
 import { followPluginLists } from "./plugin-lists.ts";
 import { serveMenus } from "./menus.ts";
+import { makeNewTab } from "./new-tab.ts";
 import { makeNotice } from "./closed/notice.ts";
 import { firstSpace } from "./presets/first-open.ts";
 import { makePresets } from "./presets/presets.ts";
@@ -124,8 +125,11 @@ export const showLayout = (
       notice,
     });
 
+    const newTab = makeNewTab({ run });
+
     const { moveTab, open, dropClosedTabs, focusTab } = makeOpening({
       spaces: () => spaces,
+      current: currentSpace,
       spaceOfTab,
       held: barSlot.has,
       roots,
@@ -149,7 +153,9 @@ export const showLayout = (
         saved,
         show: (tab, shown) => run(roots.show(tab, shown)),
         menu: (target, group, anchor) =>
-          menu.show(anchor, (make) => presets.start(target, group.id, make)),
+          newTab.ask(target, group, () =>
+            menu.show(anchor, (make) => presets.start(target, group.id, make)),
+          ),
         sidebarMenu: sidebars.showMenu,
         marked: marks.has,
         changed: save,
@@ -326,5 +332,7 @@ export const showLayout = (
       roots,
       barSlot,
       presets,
+      newTab,
+      shellOpeners: yield* ShellOpeners,
     });
   });

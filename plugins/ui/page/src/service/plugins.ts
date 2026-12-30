@@ -32,10 +32,11 @@ import { Connection } from "./connection.ts";
 import { leaseOn } from "./lease.ts";
 import { readyCommands } from "./contributions/commands.ts";
 import { stylesheetOf, uiPluginOf } from "./contributions/module.ts";
+import { readyPickers, type ReadyPicker } from "./contributions/pickers.ts";
 import { readyPresets, type ReadyPreset } from "./contributions/presets.ts";
 import { loadedFrom } from "./contributions/loaded.ts";
 import { OpenRequests } from "./contributions/open-requests.ts";
-import { ShellCommands } from "./contributions/shell-commands.ts";
+import { ShellCommands, ShellOpeners } from "./contributions/shell-commands.ts";
 import { isCode, keyOf, type Listed, type PluginCode, PluginSource } from "./plugin-source.ts";
 
 // What the window reads of a Feature a plugin lists in its tabs or sidebars. Feature.Any takes no
@@ -57,6 +58,7 @@ export type Plugin =
       readonly marks: ReadonlyArray<OwnMark>;
       readonly hooks: ReadonlyArray<UiHook.Handler>;
       readonly commands: ReadonlyArray<UiPlugin.Ready>;
+      readonly pickers: ReadonlyArray<ReadyPicker>;
       readonly presets: ReadonlyArray<ReadyPreset>;
       readonly bar: ReadonlyArray<OfferedFeature>;
       readonly stylesheet: string;
@@ -126,7 +128,11 @@ export class Plugins extends Context.Service<
             Layout,
             Tabs,
           )(yield* Effect.context<Daemon | Drafts | Entries | Layout | Tabs>()),
-          loadedFrom(published, SubscriptionRef.changes(yield* ShellCommands)),
+          loadedFrom(
+            published,
+            SubscriptionRef.changes(yield* ShellCommands),
+            SubscriptionRef.changes(yield* ShellOpeners),
+          ),
         ).pipe(Context.add(FolderDialog, yield* FolderDialog));
         const source = yield* PluginSource;
         const connection = yield* Connection;
@@ -206,6 +212,7 @@ export class Plugins extends Context.Service<
               marks,
               hooks: ui.hooks,
               commands: readyCommands(plugin, ui, lease.hold, own, yield* OpenRequests),
+              pickers: readyPickers(plugin, ui, lease.hold, own),
               presets: readyPresets(plugin, ui, lease.hold, own),
               bar: ui.bar,
               stylesheet: stylesheetOf(exports),

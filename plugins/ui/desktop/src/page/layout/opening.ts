@@ -5,13 +5,14 @@ import type { OpenRequest } from "@usepico/ui-page/front-end";
 import type { TabRoots } from "@usepico/ui-page/roots";
 import { identityOf, type Tab } from "@usepico/ui-page/tab";
 import { focusOpened, focusShown } from "./focus.ts";
-import { callerOf, decide } from "./open.ts";
+import { callerOf, decide, localPanel } from "./open.ts";
 import { panelsOf, type Space, tabOf } from "./space.ts";
 
 // What carries a tab to a Space, and what carries out a Layout.open request in one. addTab gets a
 // tab's panel, and a panel that is moved keeps its id and with it its content.
 export const makeOpening = ({
   spaces,
+  current,
   spaceOfTab,
   held,
   roots,
@@ -24,6 +25,7 @@ export const makeOpening = ({
   quietly,
 }: {
   readonly spaces: () => ReadonlyArray<Space>;
+  readonly current: () => Space | undefined;
   readonly spaceOfTab: (id: string) => Space | undefined;
   readonly held: (id: string) => boolean;
   readonly roots: TabRoots;
@@ -70,18 +72,18 @@ export const makeOpening = ({
     run(pull ? focusShown(content, title, true) : focusOpened(content));
   };
 
-  const open = (space: Space, request: OpenRequest, into?: string) =>
+  const open = (space: Space, request: OpenRequest) =>
     Effect.gen(function* () {
       const tab: Tab = { feature: request.feature, props: request.props };
       const panels = panelsOf(space);
       if (panels === undefined) return;
-      if (request.where === "reveal") switchTo(space);
+      if (request.where === "reveal" || space !== current()) switchTo(space);
       const decision = decide(panels, {
         feature: tab.feature,
         identity: identityOf(tab),
         where: request.where,
         caller: callerOf(panels, request.caller, request.from && identityOf(request.from)),
-        into,
+        into: localPanel({ id: space.id, panels }, request.into),
       });
       switch (decision._tag) {
         case "Focus":

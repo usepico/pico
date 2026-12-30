@@ -2,6 +2,7 @@ import * as Data from "effect/Data";
 import type * as Effect from "effect/Effect";
 import type * as Query from "effect/ui/Query";
 import type { Where } from "../tabs/layout.ts";
+import type { PanelId } from "../tabs/panel.ts";
 import type { ShownTab } from "../tabs/tabs.ts";
 import type { Services } from "../ui-plugin.ts";
 
@@ -14,6 +15,7 @@ export interface Opened extends ShownTab {
   readonly from?: ShownTab;
   readonly focus?: true;
   readonly at?: unknown;
+  readonly into?: PanelId;
 }
 
 export interface Command<Id extends string = string> {

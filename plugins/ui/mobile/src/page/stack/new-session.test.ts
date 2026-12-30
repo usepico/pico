@@ -108,6 +108,7 @@ const phoneWith = (open: ReadonlyArray<Workspace>) =>
         changes: Stream.make({ handlers: [], commands: [], sidebars: [], tabs: [] }).pipe(
           Stream.concat(Stream.never),
         ),
+        openers: Stream.never,
       }),
     );
     const plugins = yield* Effect.forEach(
@@ -133,6 +134,7 @@ const phoneWith = (open: ReadonlyArray<Workspace>) =>
           hooks: ui.hooks,
           stylesheet: "",
           commands: [],
+          pickers: [],
           presets: [],
           bar: [],
           hold: Effect.succeed(true),

@@ -48,7 +48,10 @@ const run = (
       tabs: [],
     });
     const runner = yield* items.runner.pipe(
-      Effect.provideService(UiPlugin.Loaded, { changes: SubscriptionRef.changes(loaded) }),
+      Effect.provideService(UiPlugin.Loaded, {
+        changes: SubscriptionRef.changes(loaded),
+        openers: Stream.never,
+      }),
     );
     const given = yield* runner(Stream.fromIterable(values)).pipe(
       Stream.take(values.length + later.length),

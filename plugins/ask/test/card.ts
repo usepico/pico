@@ -142,7 +142,10 @@ export const open = (
       drafts,
       memoryTabs(),
       Layout.toLayer(() => Effect.void),
-      Layer.succeed(UiPlugin.Loaded, { changes: SubscriptionRef.changes(loaded) }),
+      Layer.succeed(UiPlugin.Loaded, {
+        changes: SubscriptionRef.changes(loaded),
+        openers: Stream.never,
+      }),
     );
     const context = yield* Layer.build(
       Layer.merge(

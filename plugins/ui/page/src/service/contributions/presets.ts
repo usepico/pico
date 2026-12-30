@@ -1,15 +1,13 @@
 import type * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
-import * as Stream from "effect/Stream";
 import type * as Query from "effect/ui/Query";
 import type * as Scope from "effect/Scope";
 import { FirstOpen, type ShownTab, type UiPlugin } from "@usepico/ui/client";
 import { offeredTabs } from "../../menu.ts";
 import type { Tab } from "../../tab.ts";
 import type { Plugin } from "../plugins.ts";
-import { loadedFrom } from "./loaded.ts";
+import { idIn } from "./loaded.ts";
 
 export class PresetFailed extends Data.TaggedError("pico/ui-page/PresetFailed")<{
   readonly label: string;
@@ -65,8 +63,4 @@ export const stillLoading = (plugins: ReadonlyArray<Plugin>) =>
   plugins.some((plugin) => plugin._tag === "Broken" && plugin.loading !== false);
 
 // The value of the pico/ui/first-open hook over this list of plugins alone.
-export const firstOpenIn = (plugins: ReadonlyArray<Plugin>) =>
-  Effect.flatMap(FirstOpen.runner, (run) => Stream.runHead(run(Stream.succeed(null)))).pipe(
-    Effect.map(Option.getOrNull),
-    Effect.provideContext(loadedFrom(Stream.succeed(plugins), Stream.succeed([]))),
-  );
+export const firstOpenIn = (plugins: ReadonlyArray<Plugin>) => idIn(FirstOpen, plugins);

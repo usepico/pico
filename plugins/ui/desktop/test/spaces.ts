@@ -25,6 +25,7 @@ import {
   Plugins,
   type ReadyPreset,
   ShellCommands,
+  ShellOpeners,
   shownTabs,
 } from "@usepico/ui-page/front-end";
 
@@ -38,7 +39,7 @@ const todo = Effect.map(
       Layer.provide(
         Layer.mergeAll(
           Query.layer(),
-          Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+          Layer.succeed(UiPlugin.Loaded, { changes: Stream.never, openers: Stream.never }),
           noEntries,
           memoryDrafts(),
           memoryTabs(),
@@ -64,6 +65,7 @@ const todo = Effect.map(
     marks: [],
     hooks: [],
     commands: [],
+    pickers: [],
     presets: [],
     bar: [],
     stylesheet: "",
@@ -112,6 +114,7 @@ const greeting = Effect.map(Layer.build(Greeting.toLayer(Hello)), (context): Plu
   marks: [],
   hooks: [],
   commands: [],
+  pickers: [],
   presets: [],
   bar: [],
   stylesheet: "",
@@ -146,6 +149,10 @@ export const showWith = (
         }),
       ),
       Effect.provideService(ShellCommands, shell),
+      Effect.provideService(
+        ShellOpeners,
+        yield* SubscriptionRef.make<ReadonlyArray<UiPlugin.ReadyOpener>>([]),
+      ),
       Effect.provide(drafts),
       Scope.provide(scope),
     );

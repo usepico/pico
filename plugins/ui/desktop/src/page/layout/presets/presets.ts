@@ -1,7 +1,7 @@
 import type { AddPanelPositionOptions, IDockviewPanel } from "dockview";
 import * as Effect from "effect/Effect";
 import type * as Fiber from "effect/Fiber";
-import type { UiPlugin } from "@usepico/ui/client";
+import type { PanelId, UiPlugin } from "@usepico/ui/client";
 import {
   firstOpenIn,
   type OpenRequest,
@@ -9,7 +9,7 @@ import {
   presetsOf,
   type ReadyPreset,
 } from "@usepico/ui-page/front-end";
-import type { makeMenu, Row } from "@usepico/ui-page/menu";
+import type { makeMenu, OfferedOpener, Row } from "@usepico/ui-page/menu";
 import type { Tab } from "@usepico/ui-page/tab";
 import { layOut } from "./apply.ts";
 import { makeEmptyPanels } from "./empty-panel.ts";
@@ -17,7 +17,7 @@ import { isPristine, resolveFirstOpen } from "./first-open.ts";
 import { type Growth, grow } from "./grow.ts";
 import { areaOf, layoutOf, pictureOf } from "./picture.ts";
 import { sidebarOf } from "../sidebar/sidebar.ts";
-import { shownIn } from "../open.ts";
+import { holdsPanel, panelId, shownIn } from "../open.ts";
 import { addButtonOf, panelsOf, type Space } from "../space.ts";
 
 interface Running {
@@ -53,7 +53,7 @@ export const makePresets = (host: {
     readonly canReopen: () => boolean;
     readonly reopenNewest: () => void;
   };
-  readonly open: (space: Space, request: OpenRequest, into: string) => Effect.Effect<void>;
+  readonly open: (space: Space, request: OpenRequest) => Effect.Effect<void>;
   readonly focusTab: (id: string) => void;
 }) => {
   let presets: ReadonlyArray<ReadyPreset> = [];
@@ -63,15 +63,33 @@ export const makePresets = (host: {
   const running = new Map<string, Running>();
 
   // Runs an opener of the + menu for a Panel, and opens the tab it answers in that Panel.
+  const opened = (space: Space, panel: PanelId, make: UiPlugin.Opener["open"]) =>
+    Effect.flatMap(
+      make(shownIn((panelsOf(space) ?? []).filter(({ id }) => panelId(space.id, id) === panel))),
+      (tab) => host.open(space, { ...tab, where: "tab", caller: null, into: panel }),
+    );
+
   const start = (space: Space, group: string, make: UiPlugin.Opener["open"]) => {
     endFirstOpen();
-    return host.run(
-      Effect.flatMap(
-        make(shownIn((panelsOf(space) ?? []).filter(({ id }) => id === group))),
-        (tab) => host.open(space, { ...tab, where: "tab", caller: null }, group),
-      ),
-    );
+    return host.run(opened(space, panelId(space.id, group), make));
   };
+
+  // The openers as a plugin runs them for any Panel of the window, a Panel that is gone meaning the Panel
+  // in use.
+  const readyOpeners = (
+    offered: ReadonlyArray<OfferedOpener>,
+  ): ReadonlyArray<UiPlugin.ReadyOpener> =>
+    offered.map(({ plugin, label, open }) => ({
+      plugin,
+      label,
+      run: (panel) =>
+        Effect.suspend(() => {
+          const space = host.spaces().find((each) => holdsPanel(each, panel)) ?? host.current();
+          if (space === undefined) return Effect.void;
+          endFirstOpen();
+          return opened(space, panel, open);
+        }),
+    }));
 
   // The preset the first-open hook names comes first, and the rest follow in the order of the plugins.
   const ordered = () => [
@@ -252,6 +270,7 @@ export const makePresets = (host: {
     touched: endFirstOpen,
     drop,
     start,
+    readyOpeners,
     chevron: (anchor: HTMLElement) => host.menu.showRows(anchor, rows),
     offer: (plugins: ReadonlyArray<Plugin>) => {
       presets = presetsOf(plugins);

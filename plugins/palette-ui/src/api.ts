@@ -5,7 +5,13 @@ import { UiHook, UiPlugin } from "@usepico/ui/client";
 
 import { PaletteSource } from "./key.ts";
 
-export { type Asker, type Item, PaletteSource, type SourceImpl, type SourceService } from "./key.ts";
+export {
+  type Asker,
+  type Item,
+  PaletteSource,
+  type SourceImpl,
+  type SourceService,
+} from "./key.ts";
 export { type Mark, matchItems } from "./match.ts";
 
 export const PaletteUiApi = Plugin.api("pico/palette-ui", {});
@@ -67,9 +73,9 @@ export const PaletteUi = UiPlugin.api("pico/palette-ui", {
     PaletteSource(pagesType),
     PaletteSource(openersType),
   ],
-  hooks: { sources: Sources, newTab: NewTabSources },
+  hooks: { sources: Sources, "new-tab": NewTabSources },
 });
 
 export const openId = "pico/palette-ui/open";
-export const newTabId = "pico/palette-ui/new-tab";
+export const newTabId = "pico/palette-ui/box";
 export const openTabId = "pico/ui/open-tab";

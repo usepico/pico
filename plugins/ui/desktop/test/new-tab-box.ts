@@ -2,6 +2,7 @@
 import * as Effect from "effect/Effect";
 import type { Locator } from "playwright";
 import type { Window } from "./electron.ts";
+import type { Files } from "./user-plugins.ts";
 import { launchWithKeys, mod, press } from "./keys-home.ts";
 import { promise, settled } from "./layout-window.ts";
 
@@ -83,3 +84,84 @@ export const fieldsOf = ({ page }: Window) =>
       })),
     ),
   );
+
+const pluginFiles = (name: string, ui: string): Files => ({
+  "package.json": JSON.stringify({
+    name: `@me/${name}`,
+    type: "module",
+    exports: { ".": "./src/index.ts", "./ui": "./src/ui.ts" },
+  }),
+  "src/index.ts": `import * as Effect from "effect/Effect";
+import { Plugin } from "@usepico/kernel-api";
+import { UiApi } from "@usepico/ui/api";
+
+export default Plugin.define(Plugin.api("me/${name}", {}), {
+  requires: [UiApi],
+  setup: () => Effect.succeed({}),
+});
+`,
+  "src/ui.ts": ui,
+});
+
+// A user's plugin that provides the sources me/notes/notes and me/notes/more, and lists the first in the
+// New tab box only.
+export const notesInNewTab = pluginFiles(
+  "notes",
+  `import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
+import { ActionName } from "@usepico/kernel-api";
+import { matchItems, PaletteSource, PaletteUi } from "@usepico/palette-ui/api";
+import { UiPlugin } from "@usepico/ui/client";
+
+const notes = "me/notes/notes";
+const more = "me/notes/more";
+
+const source = (id: string, label: string) => ({
+  search: (query: string) =>
+    Stream.succeed(
+      matchItems(query, [
+        {
+          id,
+          label,
+          run: Effect.succeed({ feature: "pico/settings-ui/settings", props: {}, where: "reveal" as const }),
+        },
+      ]),
+    ),
+});
+
+export default UiPlugin.define(
+  UiPlugin.api("me/notes", { features: [PaletteSource(notes), PaletteSource(more)] }),
+  {
+    features: Layer.merge(
+      PaletteSource(notes).toLayer(source("sail", "Sail plan for Friday")),
+      PaletteSource(more).toLayer(source("tide", "Tide tables to print")),
+    ),
+    hooks: [
+      PaletteUi.hooks["new-tab"].on("extend", (all) => [
+        { type: ActionName.make(notes), title: "Notes" },
+        ...all,
+      ]),
+    ],
+  },
+);
+`,
+);
+
+// A user's plugin that tries to list me/notes/more, a group of another plugin, in the New tab box.
+export const intruder = pluginFiles(
+  "intruder",
+  `import { ActionName } from "@usepico/kernel-api";
+import { PaletteUi } from "@usepico/palette-ui/api";
+import { UiPlugin } from "@usepico/ui/client";
+
+export default UiPlugin.define(UiPlugin.api("me/intruder", {}), {
+  hooks: [
+    PaletteUi.hooks["new-tab"].on("final", (all) => [
+      ...all,
+      { type: ActionName.make("me/notes/more"), title: "More" },
+    ]),
+  ],
+});
+`,
+);

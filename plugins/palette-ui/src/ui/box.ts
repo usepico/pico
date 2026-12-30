@@ -7,7 +7,15 @@ import * as Html from "effect/ui/html/Html";
 import * as Autocomplete from "effect/ui/kit/Autocomplete";
 import { KeyHint, KeysNotice } from "@usepico/keys-ui/api";
 import { Layout, NewTabRequests } from "@usepico/ui/client";
-import { commandsType, newTabId, openersType, openId, openTabId, PaletteBox, Source } from "../api.ts";
+import {
+  commandsType,
+  newTabId,
+  openersType,
+  openId,
+  openTabId,
+  PaletteBox,
+  Source,
+} from "../api.ts";
 import { askOf } from "./ask.ts";
 import { Holding, dropOlder } from "./holding.ts";
 import { listing } from "./listing.ts";
@@ -92,7 +100,11 @@ export const BoxView = Html.component({
           ? $.model.why._tag === "Search"
             ? $.evolve({ open: () => false })
             : $.model
-          : $.evolve({ ...fieldsOf(State.opened($.model)), why: () => ({ _tag: "Search" }), open: true }),
+          : $.evolve({
+              ...fieldsOf(State.opened($.model)),
+              why: () => ({ _tag: "Search" }),
+              open: true,
+            }),
       Requested: ($, { panel, tabs, at }) =>
         $.model.open
           ? $.model.why._tag === "NewTab"
@@ -135,49 +147,49 @@ export const BoxView = Html.component({
       const { why } = model;
       const sources = model.why._tag === "Search" ? model.searchSources : model.newTabSources;
       return [
-      Subscription.make("sources", listing),
-      Subscription.make("opens", opens.pipe(Stream.map(() => Message.Opened()))),
-      Subscription.make(
-        "requests",
-        Stream.unwrap(
-          Effect.map(NewTabRequests, (requests) =>
-            requests(newTabId).pipe(
-              Stream.map(({ panel, tabs, at }) => Message.Requested({ panel, tabs, at })),
+        Subscription.make("sources", listing),
+        Subscription.make("opens", opens.pipe(Stream.map(() => Message.Opened()))),
+        Subscription.make(
+          "requests",
+          Stream.unwrap(
+            Effect.map(NewTabRequests, (requests) =>
+              requests(newTabId).pipe(
+                Stream.map(({ panel, tabs, at }) => Message.Requested({ panel, tabs, at })),
+              ),
             ),
           ),
         ),
-      ),
-      model.open
-        ? Subscription.make(
-            "search",
-            [model.search, sources.map(({ type }) => type).join(" ")],
-            () =>
-              Stream.unwrap(
-                Effect.gen(function* () {
-                  const held = yield* Holding;
-                  held.runs.clear();
-                  const ask = why._tag === "NewTab" ? yield* askOf(why) : null;
-                  return searching(sources, model.query, held, ask).pipe(
-                    Stream.groupedWithin(Math.max(1, sources.length), batchFor),
-                    Stream.map((answers) => {
-                      dropOlder(held.runs, answers);
-                      return Message.Answered({ search: model.search, answers });
-                    }),
-                  );
-                }),
-              ),
-          )
-        : null,
-      model.open
-        ? Subscription.make("waiting", model.search, () =>
-            Stream.fromEffect(Effect.sleep(waitFor).pipe(Effect.as(Message.Waited()))),
-          )
-        : null,
-      model.notice === null
-        ? null
-        : Subscription.make("notice", model.notices, () =>
-            Stream.fromEffect(Effect.sleep(noticeFor).pipe(Effect.as(Message.NoticeEnded()))),
-          ),
+        model.open
+          ? Subscription.make(
+              "search",
+              [model.search, sources.map(({ type }) => type).join(" ")],
+              () =>
+                Stream.unwrap(
+                  Effect.gen(function* () {
+                    const held = yield* Holding;
+                    held.runs.clear();
+                    const ask = why._tag === "NewTab" ? yield* askOf(why) : null;
+                    return searching(sources, model.query, held, ask).pipe(
+                      Stream.groupedWithin(Math.max(1, sources.length), batchFor),
+                      Stream.map((answers) => {
+                        dropOlder(held.runs, answers);
+                        return Message.Answered({ search: model.search, answers });
+                      }),
+                    );
+                  }),
+                ),
+            )
+          : null,
+        model.open
+          ? Subscription.make("waiting", model.search, () =>
+              Stream.fromEffect(Effect.sleep(waitFor).pipe(Effect.as(Message.Waited()))),
+            )
+          : null,
+        model.notice === null
+          ? null
+          : Subscription.make("notice", model.notices, () =>
+              Stream.fromEffect(Effect.sleep(noticeFor).pipe(Effect.as(Message.NoticeEnded()))),
+            ),
       ];
     },
     view: (h, model) => {

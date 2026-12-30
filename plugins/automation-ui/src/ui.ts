@@ -52,7 +52,7 @@ export default UiPlugin.define(AutomationUi, {
       { key: "Mod+N", command: startAutomation.id, sidebar: Automations[Feature.TypeId].name },
     ]),
     PaletteUi.hooks.sources.on("extend", (all) => [automationsGroup, ...all]),
-    PaletteUi.hooks.newTab.on("extend", (all) => [automationsGroup, ...all]),
+    PaletteUi.hooks["new-tab"].on("extend", (all) => [automationsGroup, ...all]),
   ],
   sidebars: [Automations],
   tabs: [Automations],

@@ -66,7 +66,12 @@ const rowsOf = (
       seen.add(id);
       const shown = tab !== undefined && ask?.isOpen(tab) === true ? goToOpenTab : detail;
       rows.push({
-        row: { id, label, ...(shown === undefined ? {} : { detail: shown }), marks: merged(marks ?? []) },
+        row: {
+          id,
+          label,
+          ...(shown === undefined ? {} : { detail: shown }),
+          marks: merged(marks ?? []),
+        },
         item,
       });
     }

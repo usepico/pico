@@ -7,6 +7,7 @@ import { homeWithAutomations, launchWithKeys, mod, plus, press } from "../test/k
 import { homeWithMessages } from "../test/history-home.ts";
 import { homeWithSessions, sessions } from "../test/palette-home.ts";
 import {
+  newSpace,
   panel,
   panels,
   pickSidebar,
@@ -14,6 +15,7 @@ import {
   resize,
   sessionRow,
   settled,
+  spaces,
   textIn,
 } from "../test/layout-window.ts";
 import { newPage } from "../test/new-session.ts";
@@ -23,7 +25,10 @@ import {
   fieldOf,
   groupsIn,
   headings,
+  intruder,
   launchWithTabBox,
+  notesInNewTab,
+  paletteOff,
   shoot,
   searchBox,
   tabBox,
@@ -151,7 +156,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* resize(window, 1500, 800);
         yield* settled(
-          promise(() => page.evaluate(() => window.innerWidth)),
+          promise(() => page.evaluate(() => document.documentElement.clientWidth)),
           (wide) => wide === 1500,
         );
         yield* pickSidebar(window, "Sessions");
@@ -169,7 +174,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const box = tabBox(window);
         yield* promise(() => box.waitFor());
         yield* typeIn(box, "harbor");
-        yield* settled(groupsIn(box), (shown) => headings(shown).includes("Workspaces"), "20 seconds");
+        yield* settled(
+          groupsIn(box),
+          (shown) => headings(shown).includes("Workspaces"),
+          "20 seconds",
+        );
         const over = yield* promise(async () => ({
           box: await box.boundingBox(),
           panel: await panel(window, 1).boundingBox(),
@@ -186,9 +195,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shown) => shown[1]?.length === 2, "20 seconds");
         expect((yield* panels(window))[0]).toStrictEqual(left);
         expect((yield* panels(window))[1]?.at(-1)).toBe("New session *");
-        expect(yield* promise(() => page.locator('section[aria-label="New session"]').count())).toBe(
-          2,
-        );
+        expect(
+          yield* promise(() => page.locator('section[aria-label="New session"]').count()),
+        ).toBe(2);
 
         yield* promise(() => plus(window, 1).click());
         yield* promise(() => box.waitFor());
@@ -282,6 +291,201 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   it.effect(
     "takes the typing from a workspace row picked in the New tab box",
     () => typingIn("tab-workspace"),
+    240_000,
+  );
+
+  it.effect(
+    "says Go to open tab for a session open in another tab or another Space, and shows that tab and adds none",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithSessions();
+        const window = yield* launchWithTabBox(home.home, yield* tempDir);
+        const { page } = window;
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* pickSidebar(window, "Sessions");
+        yield* promise(() => sessionRow(window, sessions.layout[0]).click());
+        yield* settled(panels(window), (shown) => shown[0]?.[0]?.startsWith("Fix flaky") === true);
+        yield* promise(() =>
+          sessionRow(window, sessions.tide[0]).click({ modifiers: ["ControlOrMeta"] }),
+        );
+        yield* settled(panels(window), (shown) => shown.length === 2);
+        yield* promise(() => panel(window, 0).getByRole("tab").first().click());
+        const before = yield* panels(window);
+        const box = tabBox(window);
+        const detailOf = (title: string) =>
+          groupsIn(box).pipe(
+            Effect.map(
+              (shown) =>
+                shown.flatMap(({ rows }) => rows).find(({ text }) => text === title)?.detail,
+            ),
+          );
+
+        yield* press(window, mod("t"));
+        yield* promise(() => box.waitFor());
+        yield* typeIn(box, "tide");
+        yield* settled(detailOf("Check the tide tables"), (detail) => detail !== undefined);
+        expect(yield* detailOf("Check the tide tables")).toBe("Go to open tab");
+        yield* shoot(window, "ntb-open");
+        yield* press(window, "Enter");
+        yield* promise(() => box.waitFor({ state: "hidden" }));
+        yield* settled(panels(window), (shown) => shown[1]?.[0]?.endsWith("*") === true);
+        expect(yield* panels(window)).toStrictEqual([
+          ["Fix flaky layout test *"],
+          ["Check the tide tables *"],
+        ]);
+        expect(before).toStrictEqual([["Fix flaky layout test *"], ["Check the tide tables *"]]);
+
+        yield* newSpace(window);
+        yield* settled(spaces(window), (shown) => shown.at(-1)?.endsWith("*") === true);
+        yield* press(window, mod("t"));
+        yield* promise(() => box.waitFor());
+        yield* typeIn(box, "layout");
+        yield* settled(detailOf("Fix flaky layout test"), (detail) => detail !== undefined);
+        expect(yield* detailOf("Fix flaky layout test")).toBe("Go to open tab");
+        yield* press(window, "Enter");
+        yield* settled(spaces(window), (shown) => shown[0]?.endsWith("*") === true);
+        expect(yield* spaces(window)).toHaveLength(2);
+        expect(yield* panels(window)).toStrictEqual(before);
+        expect(yield* promise(() => page.locator("[data-message-field]:visible").count())).toBe(2);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "opens a page picked from Open… of an empty Panel in that Panel",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithSessions();
+        const window = yield* launchWithTabBox(home.home, yield* tempDir);
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* promise(() => panel(window, 0).getByRole("button", { name: "Open…" }).click());
+        const box = tabBox(window);
+        yield* promise(() => box.waitFor());
+        yield* typeIn(box, "settings");
+        yield* settled(
+          groupsIn(box),
+          (shown) => shown.some(({ group, rows }) => group === "Pages" && rows.length > 0),
+          "20 seconds",
+        );
+        yield* press(window, "Enter");
+        yield* settled(panels(window), (shown) => shown[0]?.[0]?.startsWith("Settings") === true);
+        expect(yield* panels(window)).toStrictEqual([["Settings *"]]);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "shows the group of a user's plugin that lists its source in the New tab box only, and skips a handler that lists a group of another plugin",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithSessions({ notes: notesInNewTab, intruder });
+        const window = yield* launchWithTabBox(home.home, yield* tempDir);
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* press(window, mod("t"));
+        const box = tabBox(window);
+        yield* promise(() => box.waitFor());
+        yield* typeIn(box, "tide");
+        yield* settled(
+          groupsIn(box),
+          (shown) => shown[0]?.group === "Notes" && (shown[0]?.rows.length ?? 0) > 0,
+          "20 seconds",
+        );
+        const found = yield* groupsIn(box);
+        expect(headings(found)).toStrictEqual(["Notes", "Sessions"]);
+        expect(found[0]?.rows.map(({ text }) => text)).toStrictEqual(["Tide tables to print"]);
+        yield* press(window, "Escape");
+        yield* promise(() => box.waitFor({ state: "hidden" }));
+
+        yield* press(window, mod("k"));
+        const search = searchBox(window);
+        yield* promise(() => search.waitFor());
+        yield* typeIn(search, "tide");
+        yield* settled(
+          groupsIn(search),
+          (shown) => shown.some(({ group }) => group === "Sessions"),
+          "20 seconds",
+        );
+        expect(headings(yield* groupsIn(search))).not.toContain("Notes");
+        expect(headings(yield* groupsIn(search))).not.toContain("More");
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "keeps the whole box inside a window 640 wide over a Panel of 360, in the dark theme and with reduced motion",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithSessions();
+        const window = yield* launchWithTabBox(home.home, yield* tempDir);
+        const { page } = window;
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* pickSidebar(window, "Sessions");
+        yield* resize(window, 640, 700);
+        yield* settled(
+          promise(() => page.evaluate(() => document.documentElement.clientWidth)),
+          (wide) => wide === 640,
+        );
+        const wide = yield* promise(async () => (await panel(window, 0).boundingBox())?.width ?? 0);
+        expect(Math.abs(wide - 360)).toBeLessThan(40);
+        const box = tabBox(window);
+        const inside = () =>
+          promise(async () => {
+            const at = await box.boundingBox();
+            return at === null ? null : [at.x, 640 - (at.x + at.width)];
+          });
+        for (const [scheme, motion] of [
+          ["light", "no-preference"],
+          ["dark", "reduce"],
+        ] as const) {
+          yield* promise(() => page.emulateMedia({ colorScheme: scheme, reducedMotion: motion }));
+          yield* promise(() => plus(window, 0).click());
+          yield* promise(() => box.waitFor());
+          yield* settled(fieldFocused(box), (focused) => focused, "20 seconds");
+          const [leftEdge, rightEdge] = (yield* inside()) ?? [Number.NaN, Number.NaN];
+          expect(leftEdge).toBeGreaterThanOrEqual(11.5);
+          expect(rightEdge).toBeGreaterThanOrEqual(11.5);
+          yield* shoot(window, `ntb-narrow-${scheme}`);
+          yield* press(window, "Escape");
+          yield* promise(() => box.waitFor({ state: "hidden" }));
+        }
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "shows the dropdown, with the rows it has with no box, for Mod+T and the + and Open… while palette-ui is off, and a picked row opens its tab",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithAutomations(paletteOff);
+        const window = yield* launchWithKeys(home.home, yield* tempDir);
+        const { page } = window;
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        const shown = () => promise(() => page.locator(".pico-menu:popover-open").count());
+        const rows = () =>
+          promise(() =>
+            page.locator(".pico-menu:popover-open").getByRole("menuitem").allInnerTexts(),
+          );
+        const want = ["New session", "Automations", "Phones", "Settings", "Plugins", "Sessions"];
+        yield* settled(
+          promise(() => plus(window, 0).isVisible()),
+          (visible) => visible,
+        );
+        yield* promise(() => panel(window, 0).getByRole("button", { name: "Open…" }).click());
+        yield* settled(shown(), (n) => n === 1);
+        expect(yield* rows()).toStrictEqual(want);
+        yield* press(window, "Escape");
+        yield* settled(shown(), (n) => n === 0);
+        yield* press(window, mod("t"));
+        yield* settled(shown(), (n) => n === 1);
+        expect(yield* rows()).toStrictEqual(want);
+        expect(yield* promise(() => page.getByRole("dialog", { name: "New tab" }).count())).toBe(0);
+        yield* promise(() => page.getByRole("menuitem", { name: "Settings", exact: true }).click());
+        yield* settled(panels(window), (all) => all[0]?.[0]?.startsWith("Settings") === true);
+        yield* promise(() => plus(window, 0).click());
+        yield* settled(shown(), (n) => n === 1);
+        expect(yield* rows()).toStrictEqual(want);
+        expect(yield* promise(() => page.getByRole("dialog", { name: "New tab" }).count())).toBe(0);
+      }).pipe(Effect.scoped),
     240_000,
   );
 });

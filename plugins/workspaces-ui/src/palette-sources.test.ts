@@ -7,7 +7,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { sessionsType, workspacesType } from "./api.ts";
 import { SessionId } from "@usepico/transcript/api";
-import type { DaemonFailed } from "@usepico/ui/client";
+import { type DaemonFailed, PanelId } from "@usepico/ui/client";
 import workspacesUi from "./ui.ts";
 import { daemonDouble, sessionId, sessionIn, settled, titled, workspace } from "../test/tree.ts";
 
@@ -281,25 +281,74 @@ describe("the Workspaces source of the search box", () => {
       const [chosen] = (yield* double.searched(workspacesType, "web")) ?? [];
       const opened = yield* chosen?.run ?? Effect.die("no row");
       expect(opened?.where).toBe("tab");
+      expect(opened?.focus).toBe(true);
       const session = sessionIn(opened?.props);
       expect((yield* drafts.of(session)).start?.workspace).toBe(site.id);
     }),
   );
+
+  it.effect(
+    "reuses the blank draft of the Panel that asked, and not the one the Panel in use shows",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const { set, drafts } = double;
+        yield* set.workspaces([harbor, site]);
+        yield* Effect.forkScoped(Stream.runDrain(double.openers));
+        const [blank] = ids(1);
+        if (blank === undefined) return yield* Effect.die("no id");
+        yield* drafts.begin(blank, harbor.id);
+        const shown = { feature: "pico/conversation-ui/conversation", props: { session: blank } };
+        yield* set.tabs([shown]);
+        const run = (asker?: {
+          panel: ReturnType<typeof PanelId.make>;
+          tabs: Array<typeof shown>;
+        }) =>
+          Effect.gen(function* () {
+            const [chosen] = (yield* double.searched(workspacesType, "web", asker)) ?? [];
+            return sessionIn((yield* chosen?.run ?? Effect.die("no row"))?.props);
+          });
+        const elsewhere = { panel: PanelId.make("right"), tabs: [] };
+        expect(yield* run(elsewhere)).not.toBe(blank);
+        expect(yield* run({ panel: PanelId.make("left"), tabs: [shown] })).toBe(blank);
+        expect(yield* run()).toBe(blank);
+      }),
+  );
+
+  it.effect("names the tab each row of the Sessions group opens", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const { set } = double;
+      const [a] = ids(1);
+      if (a === undefined) return yield* Effect.die("no id");
+      yield* set.workspaces([harbor]);
+      yield* set.members(harbor.id, [a]);
+      yield* set.titles([titled(a)]);
+      const [row] = (yield* double.searched(sessionsType, "title")) ?? [];
+      expect(row?.tab).toStrictEqual({
+        feature: "pico/conversation-ui/conversation",
+        props: { session: a },
+      });
+    }),
+  );
 });
 
-it("lists its Sessions and Workspaces groups of the search box before the others", () => {
-  const listed = workspacesUi.hooks
-    .filter(({ hook }) => hook === "pico/palette-ui/sources")
-    .flatMap(
-      ({ run }) =>
-        run([{ type: "acme/notes/notes", title: "Notes" }]) as ReadonlyArray<{
-          type: string;
-          title: string;
-        }>,
-    );
-  expect(listed.map(({ type, title }) => [type, title])).toStrictEqual([
-    ["pico/workspaces-ui/sessions", "Sessions"],
-    ["pico/workspaces-ui/workspaces", "Workspaces"],
-    ["acme/notes/notes", "Notes"],
-  ]);
-});
+it.each(["sources", "new-tab"])(
+  "lists its Sessions and Workspaces groups of the %s hook of the search box before the others",
+  (hook) => {
+    const listed = workspacesUi.hooks
+      .filter((each) => each.hook === `pico/palette-ui/${hook}`)
+      .flatMap(
+        ({ run }) =>
+          run([{ type: "acme/notes/notes", title: "Notes" }]) as ReadonlyArray<{
+            type: string;
+            title: string;
+          }>,
+      );
+    expect(listed.map(({ type, title }) => [type, title])).toStrictEqual([
+      ["pico/workspaces-ui/sessions", "Sessions"],
+      ["pico/workspaces-ui/workspaces", "Workspaces"],
+      ["acme/notes/notes", "Notes"],
+    ]);
+  },
+);

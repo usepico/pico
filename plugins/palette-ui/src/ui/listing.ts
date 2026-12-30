@@ -7,7 +7,7 @@ import { missing } from "./search.ts";
 export const listing = Stream.unwrap(
   Effect.gen(function* () {
     const resolveSearch = yield* PaletteUi.hooks.sources.runner;
-    const resolveNewTab = yield* PaletteUi.hooks.newTab.runner;
+    const resolveNewTab = yield* PaletteUi.hooks["new-tab"].runner;
     const warned = new Set<string>();
     return Stream.zipLatest(
       resolveSearch(Stream.succeed(baseSources)),

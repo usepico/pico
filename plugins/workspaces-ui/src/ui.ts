@@ -216,7 +216,7 @@ export default UiPlugin.define(WorkspacesUi, {
       { key: "Mod+N", command: starting.id, sidebar: SessionTree[Feature.TypeId].name },
     ]),
     PaletteUi.hooks.sources.on("extend", (all) => [...searchGroups, ...all]),
-    PaletteUi.hooks.newTab.on("extend", (all) => [...searchGroups, ...all]),
+    PaletteUi.hooks["new-tab"].on("extend", (all) => [...searchGroups, ...all]),
   ],
   sidebars: [SessionTree],
   tabs: [SessionTree],

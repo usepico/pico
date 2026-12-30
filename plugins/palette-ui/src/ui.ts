@@ -13,7 +13,7 @@ export default UiPlugin.define(PaletteUi, {
   hooks: [
     KeysUi.hooks.bindings.on("extend", (all) => [...all, { key: "Mod+K", command: openId }]),
     NewTab.on("extend", () => newTabId),
-    PaletteUi.hooks.newTab.on("filter", (all) => [
+    PaletteUi.hooks["new-tab"].on("filter", (all) => [
       ...all.filter(({ type }) => type === openersType),
       ...all.filter(({ type }) => type !== openersType),
     ]),

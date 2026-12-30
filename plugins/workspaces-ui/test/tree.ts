@@ -25,6 +25,7 @@ import {
   Layout,
   type ShownTab,
   type ShownTabs,
+  type UiHook,
   UiPlugin,
 } from "@usepico/ui/client";
 import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
@@ -98,6 +99,25 @@ export const Device = Context.Reference<KeyValueStore.KeyValueStore | undefined>
   { defaultValue: () => undefined },
 );
 
+// The UI plugins whose hook handlers the window has loaded, by plugin name.
+export const Plugins = Context.Reference<
+  ReadonlyArray<{
+    readonly api: { readonly name: string };
+    readonly hooks: ReadonlyArray<UiHook.Handler>;
+  }>
+>("pico/workspaces-ui/test/Plugins", { defaultValue: () => [] });
+
+// Every value the device keeps, by key.
+export const stored = (device: KeyValueStore.KeyValueStore) =>
+  Effect.gen(function* () {
+    const keys = yield* device.keys;
+    return Object.fromEntries(
+      yield* Effect.forEach(keys, (key) =>
+        Effect.map(device.get(key), (value) => [key, value ?? ""] as const),
+      ),
+    );
+  });
+
 export const newDevice = Effect.map(Layer.build(KeyValueStore.layerMemory), (context) =>
   Context.get(context, KeyValueStore.KeyValueStore),
 );
@@ -105,6 +125,7 @@ export const newDevice = Effect.map(Layer.build(KeyValueStore.layerMemory), (con
 export const daemonDoubleWith = (dialog: FolderDialog | null) =>
   Effect.gen(function* () {
     const device = yield* Device;
+    const plugins = yield* Plugins;
     const open = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
     const archived = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
     const members = new Map<string, SubscriptionRef.SubscriptionRef<ReadonlyArray<SessionId>>>();
@@ -116,6 +137,7 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
     const sessions = yield* SubscriptionRef.make<ReadonlyArray<SessionId>>([]);
     const unread = yield* SubscriptionRef.make<ReadonlyArray<Marked>>([]);
     const unreadFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
+    const unreadHeld = yield* SubscriptionRef.make(false);
     const states = yield* SubscriptionRef.make<ReadonlyArray<State>>([]);
     const statesFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
     const statesHeld = yield* SubscriptionRef.make(false);
@@ -184,7 +206,10 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
             ),
           );
         case "pico/unread/list":
-          return SubscriptionRef.changes(unreadFailure).pipe(
+          return SubscriptionRef.changes(unreadHeld).pipe(
+            Stream.switchMap((held) =>
+              held ? Stream.never : SubscriptionRef.changes(unreadFailure),
+            ),
             Stream.switchMap((failure) =>
               failure === null ? SubscriptionRef.changes(unread) : Stream.fail(failure),
             ),
@@ -244,7 +269,16 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
           ),
       daemon,
       layout,
-      Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+      Layer.succeed(UiPlugin.Loaded, {
+        changes: Stream.make({
+          handlers: plugins.flatMap(({ api, hooks }) =>
+            hooks.map((handler) => ({ ...handler, plugin: api.name })),
+          ),
+          commands: [],
+          sidebars: [],
+          tabs: [],
+        }).pipe(Stream.concat(Stream.never)),
+      }),
       Layer.succeed(Entries, entries),
       Layer.succeed(FolderDialog, dialog),
       Layer.succeedContext(drafts),
@@ -301,6 +335,8 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
         unread: (rows: ReadonlyArray<Marked>) => SubscriptionRef.set(unread, rows),
         unreadFailure: (failure: DaemonFailed | null) =>
           SubscriptionRef.set(unreadFailure, failure),
+        // Whether pico/unread/list sends nothing, as one that has not answered yet.
+        holdUnread: (held: boolean) => SubscriptionRef.set(unreadHeld, held),
         // The states pico/loop/states streams, and what its subscription fails with, or null while it does not.
         states: (rows: ReadonlyArray<State>) => SubscriptionRef.set(states, rows),
         statesFailure: (failure: DaemonFailed | null) =>
@@ -441,7 +477,8 @@ export const marksOf = (element: DomElement) =>
   [...element.querySelectorAll("nav li > div > button")].map((button) => ({
     name: button.textContent,
     mark: button.getAttribute("data-mark"),
-    drawn: button.querySelector("[aria-hidden]") !== null,
+    drawn:
+      button.closest("li")?.querySelector('[data-own][aria-hidden="true"] > span > span') != null,
   }));
 
 // A right click on the element, which opens the menu of the row or the heading under it.

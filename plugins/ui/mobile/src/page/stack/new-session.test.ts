@@ -104,7 +104,11 @@ const phoneWith = (open: ReadonlyArray<Workspace>) =>
       Layer.succeedContext(drafts),
       LayoutLive(requests),
       TabsLive(tabs),
-      Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+      Layer.succeed(UiPlugin.Loaded, {
+        changes: Stream.make({ handlers: [], commands: [], sidebars: [], tabs: [] }).pipe(
+          Stream.concat(Stream.never),
+        ),
+      }),
     );
     const plugins = yield* Effect.forEach(
       [workspacesUi, conversationUi, composerUi, modelsUi],

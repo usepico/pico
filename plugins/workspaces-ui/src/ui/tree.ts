@@ -2,21 +2,18 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
+import * as Mount from "effect/ui/Mount";
 import * as Html from "effect/ui/html/Html";
 import * as ContextMenu from "effect/ui/kit/ContextMenu";
 import { SessionId } from "@usepico/transcript/api";
-import type { Mark } from "@usepico/unread/api";
 import { Layout } from "@usepico/ui/client";
 import { Conversation } from "@usepico/conversation-ui/api";
 import { Workspace } from "@usepico/workspaces/api";
 import { SessionTree } from "../api.ts";
-import { type SessionLists, treeOf } from "../tree.ts";
-import { Archived, withoutArchived } from "./archived.ts";
 import { Current, Discard, Discarded, New, Restore } from "./commands.ts";
 import { confirmArchive } from "./confirm-archive.ts";
 import { EditWorkspace } from "./edit-workspace.ts";
-import { DraftRows, Lists } from "./draft-rows.ts";
-import { type Marked, Marks } from "./marks.ts";
+import { Groups, Lists } from "./draft-rows.ts";
 import {
   archiveSession,
   archiveWorkspace,
@@ -27,23 +24,10 @@ import {
 } from "./menu-actions.ts";
 import { IsRunning } from "./menu-commands.ts";
 import { icon } from "@usepico/ui/client";
-import { groupSection, opener, TreeMessage } from "./rows.ts";
+import { groupSection, RowEvents, opener, TreeMessage } from "./rows.ts";
 import { failure, Notice, noticeView, TreeRoot, undoable } from "./notice.ts";
 import { choiceOf, itemsOf, menuOf, Target } from "./row-menu.ts";
 import styles from "./tree.module.css";
-
-const noDrafts: Parameters<typeof treeOf>[1] = { rows: [], titles: [] };
-const noMarks: Marked = [];
-const noArchived: ReadonlyArray<SessionId> = [];
-
-const visibleGroups = (
-  lists: Parameters<typeof treeOf>[0],
-  drafts: Parameters<typeof treeOf>[1],
-  archived: ReadonlyArray<SessionId>,
-) => withoutArchived(treeOf(lists, drafts), new Set(archived));
-
-const marksOf = (marked: Marked): ReadonlyMap<SessionId, Mark> =>
-  new Map(marked.map(({ session, mark }) => [session, mark] as const));
 
 export const Tree = Html.component({
   name: "SessionTree",
@@ -63,10 +47,8 @@ export const Tree = Html.component({
   message: TreeMessage,
   queries: {
     lists: { query: Lists, args: () => ({}) },
-    drafts: { query: DraftRows, args: () => ({}) },
     current: { query: Current, args: () => ({}) },
-    marks: { query: Marks, args: () => ({}) },
-    archived: { query: Archived, args: () => ({}) },
+    groups: { query: Groups, args: () => ({}) },
     discarded: {
       query: Discarded,
       args: () => ({}),
@@ -132,9 +114,7 @@ export const Tree = Html.component({
       const { target } = $.model.menu;
       if (target === null) return $.model;
       const lists = AsyncResult.getOrElse($.queries.lists, () => null);
-      const drafts = AsyncResult.getOrElse($.queries.drafts, () => noDrafts);
-      const archived = AsyncResult.getOrElse($.queries.archived, () => noArchived);
-      const groups = lists === null ? [] : visibleGroups(lists, drafts, archived);
+      const groups = AsyncResult.getOrElse($.queries.groups, () => ({ groups: [] })).groups;
       if (target._tag === "Workspace") {
         const workspace = lists?.workspaces.find(
           (each) => each.workspace.id === target.id,
@@ -180,14 +160,17 @@ export const Tree = Html.component({
     ClosedEdit: ($) => $.evolve({ editing: null }),
   },
   view: (h, { notice, restored, menu, editing, confirming }) => {
-    const drafts = AsyncResult.getOrElse(h.queries.drafts, () => noDrafts);
-    const archived = AsyncResult.getOrElse(h.queries.archived, () => noArchived);
     const current = AsyncResult.getOrElse(h.queries.current, () => null);
-    const marks = marksOf(AsyncResult.getOrElse(h.queries.marks, () => noMarks));
-    // Sessions that pico/loop has not yet told apart from the archived ones are not drawn.
+    const groups = AsyncResult.value(h.queries.groups);
+    const draftOf = new Map(
+      Option.getOrElse(groups, () => ({ drafts: [] })).drafts.map(
+        (node) => [node.id, node] as const,
+      ),
+    );
+    // The groups wait until pico/loop has told the archived sessions apart from the others.
     const lists =
-      AsyncResult.isInitial(h.queries.archived) && AsyncResult.isSuccess(h.queries.lists)
-        ? AsyncResult.initial<SessionLists, string>()
+      AsyncResult.isSuccess(h.queries.lists) && Option.isNone(groups)
+        ? AsyncResult.initial<unknown, string>()
         : h.queries.lists;
     // The row of each target, by the id its element has in this tree, as a tree in a tab has the same targets.
     const triggers = new Map<string, Target>();
@@ -204,7 +187,7 @@ export const Tree = Html.component({
               .attr("role", "alert")
               .children("The sessions could not be loaded."),
           ],
-          onSuccess: ({ value }) => [
+          onSuccess: () => [
             opener(h, TreeMessage.ClickedNew)
               .key("new")
               .class(styles.new)
@@ -225,33 +208,43 @@ export const Tree = Html.component({
                 Settled: () => undefined,
               },
               view: (parts) => {
-                const groups = visibleGroups(value, drafts, archived);
-                return h.div.class(styles.groups).children(
-                  groups.length === 0 && h.p.class(styles.note).children("No sessions yet"),
-                  ...groups.map((group) =>
-                    groupSection(
-                      h,
-                      (target, opens) => {
-                        // A row has its button to take the focus, and only a heading needs one of its own.
-                        const id = h.id(target._tag, target.id);
-                        triggers.set(id, target);
-                        const row = h.div
-                          .attr("id", id)
-                          .attr("tabindex", target._tag === "Workspace" ? "0" : "-1");
-                        return parts.trigger(
-                          opens === undefined
-                            ? row
-                            : row.on("keydown", opens.handler, opens.options),
-                        );
-                      },
-                      group,
-                      restored,
-                      current,
-                      marks,
+                const shown = Option.getOrElse(groups, () => ({ groups: [] })).groups;
+                return h.div
+                  .class(styles.groups)
+                  .onMount(
+                    RowEvents({}).pipe(
+                      Mount.map((session) =>
+                        TreeMessage.ClickedSession({ session, where: "beside" }),
+                      ),
                     ),
-                  ),
-                  menuOf(h, parts, menu.target),
-                );
+                  )
+                  .children(
+                    shown.length === 0 && h.p.class(styles.note).children("No sessions yet"),
+                    ...shown.map((group) =>
+                      groupSection(
+                        h,
+                        (target, opens) => {
+                          // A row has its button to take the focus, and only a heading needs one of its own.
+                          const id = h.id(target._tag, target.id);
+                          triggers.set(id, target);
+                          const row = h.div
+                            .class(styles.row)
+                            .attr("id", id)
+                            .attr("tabindex", target._tag === "Workspace" ? "0" : "-1");
+                          return parts.trigger(
+                            opens === undefined
+                              ? row
+                              : row.on("keydown", opens.handler, opens.options),
+                          );
+                        },
+                        group,
+                        restored,
+                        current,
+                        draftOf,
+                      ),
+                    ),
+                    menuOf(h, parts, menu.target),
+                  );
               },
             }),
           ],

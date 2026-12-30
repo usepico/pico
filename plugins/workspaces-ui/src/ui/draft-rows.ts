@@ -8,6 +8,10 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Query from "effect/ui/Query";
 import type { SessionId } from "@usepico/transcript/api";
 import { Drafts, Entries } from "@usepico/ui/client";
+import { Group, valueOf, withDraftsBack } from "../groups.ts";
+import { WorkspacesUi } from "../api.ts";
+import { Archived, withoutArchived } from "./archived.ts";
+import { Marks } from "./marks.ts";
 import {
   DraftNode,
   draftNodes,
@@ -15,6 +19,7 @@ import {
   SessionLists,
   titlesAfter,
   titlesMissingIn,
+  treeOf,
 } from "../tree.ts";
 
 export class Lists extends Query.StreamService<Lists>()("pico/workspaces-ui/Lists", {
@@ -105,5 +110,78 @@ export const draftRows = DraftRows.toLayer(
           );
         }),
       );
+  }),
+);
+
+// The rows of the drafts are those that the groups were made from, so a draft in a group never lacks its row.
+export class Groups extends Query.StreamService<Groups>()("pico/workspaces-ui/Groups", {
+  success: Schema.Struct({ groups: Schema.Array(Group), drafts: Schema.Array(DraftNode) }),
+  error: Schema.String,
+}) {}
+
+interface Given {
+  readonly groups: ReadonlyArray<Group>;
+  readonly drafts: ReadonlyArray<DraftNode>;
+}
+
+export const groups = Groups.toLayer(
+  Effect.gen(function* () {
+    const run = yield* WorkspacesUi.hooks.groups.runner;
+    const sources = yield* Effect.context<Archived | DraftRows | Lists | Marks | Query.Cache>();
+    return () =>
+      Stream.suspend(() => {
+        // The marks only add to the list, so it does not wait for them. The lists and the archived ids decide
+        // which sessions it shows.
+        const given = Stream.zipLatestAll(
+          Lists.changes({}),
+          DraftRows.changes({}),
+          Archived.changes({}),
+          Stream.prepend(Marks.changes({}), [AsyncResult.initial()]),
+        ).pipe(
+          Stream.flatMap(([lists, rowsResult, archived, marked]) => {
+            const held = AsyncResult.value(lists);
+            if (Option.isNone(held)) return Stream.empty;
+            const rows = AsyncResult.getOrElse(rowsResult, () => ({ rows: [], titles: [] }));
+            const hidden = new Set(
+              AsyncResult.getOrElse(archived, (): ReadonlyArray<SessionId> => []),
+            );
+            const marks = new Map(
+              AsyncResult.getOrElse(marked, () => []).map(
+                ({ session, mark }) => [session, mark] as const,
+              ),
+            );
+            return Stream.succeed({
+              drafts: rows.rows,
+              groups: valueOf(
+                withoutArchived(treeOf(held.value, rows), hidden),
+                held.value.workspaces,
+                marks,
+              ),
+            });
+          }),
+          Stream.provideContext(sources),
+        );
+        // The handlers run once over the whole stream of groups. Each answer comes with the newest value they
+        // were given, so a draft that value has is never missing, and one it no longer has is left out. An
+        // answer may meet a newer value in a burst, and the next answer corrects it.
+        return Stream.suspend(() => {
+          const newest: { value?: Given } = {};
+          const answers = run(
+            Stream.map(given, (value) => {
+              newest.value = value;
+              return value.groups;
+            }),
+          );
+          return Stream.flatMap(answers, (out) => {
+            const { value } = newest;
+            return value === undefined
+              ? Stream.empty
+              : Stream.succeed({
+                  groups: withDraftsBack(value.groups, out),
+                  drafts: value.drafts,
+                });
+          });
+        });
+      });
   }),
 );

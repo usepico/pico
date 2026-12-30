@@ -266,3 +266,24 @@ file = 'plugins/usage-ui/src/ui/usage-item.ts'
 find = '''topLayer: false,'''
 replace = '''topLayer: true,'''
 catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "keeps the panel within a conversation too narrow for 360 px, beside the sidebar" }
+
+[[mutant]]
+id = 'usage-ui: the opened button does not take the focus'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '''if (args.open) button.focus({ preventScroll: true });'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "opens by Enter, Space and the mouse, the first time and later, without scrolling the conversation, with every row in view" }
+
+[[mutant]]
+id = 'usage-ui: a press on empty space leaves the focus on a container'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '''document.activeElement.tabIndex < 0'''
+replace = '''false'''
+catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "returns the focus to the button after a click on empty conversation space, and lets text be selected" }
+
+[[mutant]]
+id = 'usage-ui: the first opening takes the focus into the popup'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '''initialFocus: false,'''
+replace = '''initialFocus: true,'''
+catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "opens by Enter, Space and the mouse, the first time and later, without scrolling the conversation, with every row in view" }

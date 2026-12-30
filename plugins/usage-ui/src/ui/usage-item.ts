@@ -3,6 +3,8 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as Component from "effect/ui/Component";
+import * as Mount from "effect/ui/Mount";
 import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
@@ -132,6 +134,36 @@ const UsageBody = Html.component({
   },
 });
 
+// A press on empty space in the conversation closes the panel and leaves the focus on a container that Tab
+// cannot reach. The focus then goes back to the button, but one a press put on a field or a link stays.
+const ReturnFocus = Mount.make(
+  "pico/usage-ui/ReturnFocus",
+  { args: { open: Schema.Boolean } },
+  (button: HTMLElement, args, changes) =>
+    Effect.gen(function* () {
+      let wasOpen = args.open;
+      if (args.open) button.focus({ preventScroll: true });
+      yield* Stream.runForEach(changes, ({ open }) =>
+        Effect.sync(() => {
+          const closed = wasOpen && !open;
+          wasOpen = open;
+          if (!closed) return;
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              if (
+                button.isConnected &&
+                document.activeElement instanceof HTMLElement &&
+                document.activeElement.tabIndex < 0
+              )
+                button.focus({ preventScroll: true });
+            }),
+          );
+        }),
+      );
+      return Component.noop;
+    }).pipe(Effect.scoped),
+);
+
 const ItemMessage = UiSchema.TaggedEnum({ Opened: {}, Closed: {} });
 
 // A footer carries a plain button until its panel is first opened, so that the thousand footers of a long
@@ -167,6 +199,7 @@ export const UsageItem = Html.component({
         sideOffset: 4,
         anchor,
         topLayer: false,
+        initialFocus: false,
       },
       onEmit: {
         RequestedOpen: () => ItemMessage.Opened(),
@@ -180,6 +213,7 @@ export const UsageItem = Html.component({
             .trigger({ element: h.button })
             .class(styles.button)
             .attrs({ type: "button", "aria-label": "Usage" })
+            .onMount(ReturnFocus({ open: phase === "Open" }))
             .children(glyph),
           popover.portal(h.div)?.children(
             popover.positioner(h.div.class(styles.positioner)).children(

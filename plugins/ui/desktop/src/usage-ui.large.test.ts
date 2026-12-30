@@ -69,47 +69,50 @@ const entries: ReadonlyArray<NewEntry> = [
   { kind: "run-end", data: { _tag: "Done" } },
 ];
 
-const opened = Effect.gen(function* () {
-  const picoHome = yield* picoHomeWith();
-  const { dir, home, release, env } = picoHome;
-  const daemon = yield* startDaemon({ home, release, env });
-  const script = yield* scriptOn(home);
-  const project = `${dir}/harbor`;
-  yield* makeDirectory(project);
-  const { id: workspace } = (yield* script("pico/workspaces/create", {
-    name: "harbor",
-    projects: [project],
-  })) as { readonly id: string };
-  yield* script("pico/transcript/create", { id: s1, cwd: project });
-  yield* script("pico/transcript/write", { session: s1, entries });
-  yield* script("pico/workspaces/open", { workspace, session: s1 });
-  const window = yield* openApp(yield* BuiltApp, {
-    userData: yield* tempDir,
-    args: ["--home", home],
-    env: envWith(yield* tempDir),
+const openedWith = (entries: ReadonlyArray<NewEntry>, count: number) =>
+  Effect.gen(function* () {
+    const picoHome = yield* picoHomeWith();
+    const { dir, home, release, env } = picoHome;
+    const daemon = yield* startDaemon({ home, release, env });
+    const script = yield* scriptOn(home);
+    const project = `${dir}/harbor`;
+    yield* makeDirectory(project);
+    const { id: workspace } = (yield* script("pico/workspaces/create", {
+      name: "harbor",
+      projects: [project],
+    })) as { readonly id: string };
+    yield* script("pico/transcript/create", { id: s1, cwd: project });
+    yield* script("pico/transcript/write", { session: s1, entries });
+    yield* script("pico/workspaces/open", { workspace, session: s1 });
+    const window = yield* openApp(yield* BuiltApp, {
+      userData: yield* tempDir,
+      args: ["--home", home],
+      env: envWith(yield* tempDir),
+    });
+    yield* settled(panels(window), (shown) => shown.length === 1);
+    yield* openFromTree(window, s1);
+    const conversation = window.page.locator('[aria-label="Conversation"]');
+    const footers = conversation.locator("[data-footer]");
+    yield* settled(
+      promise(() => footers.count()),
+      (shown) => shown === count,
+      "15 seconds",
+    );
+    yield* settled(
+      promise(() => conversation.locator("[data-pending]").count()),
+      (pending) => pending === 0,
+      "15 seconds",
+    );
+    return {
+      window,
+      daemon,
+      picoHome,
+      footers,
+      usage: (footer: Locator) => footer.getByRole("button", { name: "Usage" }),
+    };
   });
-  yield* settled(panels(window), (shown) => shown.length === 1);
-  yield* openFromTree(window, s1);
-  const conversation = window.page.locator('[aria-label="Conversation"]');
-  const footers = conversation.locator("[data-footer]");
-  yield* settled(
-    promise(() => footers.count()),
-    (count) => count === 3,
-    "15 seconds",
-  );
-  yield* settled(
-    promise(() => conversation.locator("[data-pending]").count()),
-    (count) => count === 0,
-    "15 seconds",
-  );
-  return {
-    window,
-    daemon,
-    picoHome,
-    footers,
-    usage: (footer: Locator) => footer.getByRole("button", { name: "Usage" }),
-  };
-});
+
+const opened = openedWith(entries, 3);
 
 const panelOf = ({ page }: Window) => page.getByRole("dialog");
 
@@ -352,6 +355,197 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         yield* promise(() => window.page.mouse.move(0, 0));
         expect(yield* dateShown).toBe("none");
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+});
+
+const many: ReadonlyArray<NewEntry> = [
+  { kind: "model", key: "model", data: { model } },
+  {
+    kind: "input",
+    key: "01KDVDNAZ9GMVY4WD7SY5WW002",
+    data: { from: "pico/server", text: "question" },
+  },
+  { kind: "run-start", data: {} },
+  ...Array.from({ length: 10 }, (_, at) =>
+    reply([text(`Reply ${at}: ${"text ".repeat(90)}`)], tokens(100, 0.01)),
+  ),
+  { kind: "run-end", data: { _tag: "Done" } },
+];
+
+const geometry = ({ page }: Window) =>
+  promise(() =>
+    page.evaluate(() => {
+      const find = (selector: string) => {
+        const found = document.querySelector<HTMLElement>(selector);
+        if (found === null) throw new Error(`no ${selector}`);
+        return found;
+      };
+      const rect = (element: Element) => {
+        const { top, bottom } = element.getBoundingClientRect();
+        return { top, bottom };
+      };
+      const scroller = find('[aria-label="Conversation"]');
+      return {
+        scrollTop: scroller.scrollTop,
+        scroller: rect(scroller),
+        panel: rect(find('[role="dialog"][aria-label="Usage"]')),
+        owner: rect(find('button[aria-label="Usage"][aria-expanded="true"]')),
+      };
+    }),
+  );
+
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
+  excludeTestServices: true,
+  timeout: "4 minutes",
+})("the Usage panel in a long, scrolled conversation", (it) => {
+  const wait = settled;
+  const shown = (window: Window) =>
+    Effect.gen(function* () {
+      yield* wait(tableOf(window), (rows) => rows.length === 6);
+      yield* Effect.sleep("600 millis");
+      return yield* geometry(window);
+    });
+  const closeByEscape = (window: Window) =>
+    Effect.gen(function* () {
+      yield* promise(() => window.page.keyboard.press("Escape"));
+      yield* wait(
+        promise(() => panelOf(window).count()),
+        (count) => count === 0,
+      );
+    });
+  const wholeAndStill = (
+    at: string,
+    before: number,
+    now: Effect.Success<ReturnType<typeof geometry>>,
+  ) => {
+    expect(now.scrollTop, `${at}: scrollTop`).toBe(before);
+    expect(now.panel.top, `${at}: top`).toBeGreaterThanOrEqual(now.scroller.top - 1);
+    expect(now.panel.bottom, `${at}: bottom`).toBeLessThanOrEqual(now.scroller.bottom + 1);
+  };
+
+  it.effect(
+    "opens by Enter, Space and the mouse, the first time and later, without scrolling the conversation, with every row in view",
+    () =>
+      Effect.gen(function* () {
+        const { window, footers, usage } = yield* openedWith(many, 10);
+        yield* resize(window, 1000, 700);
+        const button = usage(footers.nth(6));
+        const scroller = window.page.locator('[aria-label="Conversation"]');
+        yield* promise(() => button.scrollIntoViewIfNeeded());
+        for (const [name, press] of [
+          ["Enter", () => window.page.keyboard.press("Enter")],
+          ["Space", () => window.page.keyboard.press("Space")],
+          ["mouse", () => button.click()],
+          ["Enter again", () => window.page.keyboard.press("Enter")],
+          ["mouse again", () => button.click()],
+        ] as const) {
+          if (name !== "mouse" && name !== "mouse again") yield* promise(() => button.focus());
+          const before = yield* promise(() => scroller.evaluate((each) => each.scrollTop));
+          yield* promise(press);
+          wholeAndStill(name, before, yield* shown(window));
+          expect(yield* focusIsOn(button), `${name}: focus`).toBe(true);
+          yield* closeByEscape(window);
+          expect(yield* focusIsOn(button)).toBe(true);
+        }
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "keeps the panel whole beside the message field, at the top edge, with a reply arriving and when the window is resized",
+    () =>
+      Effect.gen(function* () {
+        const { window, footers, usage, picoHome } = yield* openedWith(many, 10);
+        yield* resize(window, 1000, 700);
+        const scroller = window.page.locator('[aria-label="Conversation"]');
+        const last = usage(footers.nth(9));
+        yield* promise(() => last.scrollIntoViewIfNeeded());
+        yield* promise(() => last.focus());
+        yield* promise(() => window.page.keyboard.press("Enter"));
+        const atBottom = yield* shown(window);
+        expect(atBottom.panel.top).toBeGreaterThanOrEqual(atBottom.scroller.top - 1);
+        expect(atBottom.panel.bottom).toBeLessThanOrEqual(atBottom.scroller.bottom + 1);
+
+        const script = yield* scriptOn(picoHome.home);
+        yield* script("pico/transcript/write", {
+          session: s1,
+          entries: [reply([text("New reply")], tokens(100, 0.01))],
+        });
+        yield* wait(
+          promise(() => footers.count()),
+          (n) => n === 11,
+          "15 seconds",
+        );
+        yield* Effect.sleep("600 millis");
+        const arrived = yield* geometry(window);
+        expect(
+          Math.min(
+            Math.abs(arrived.panel.top - arrived.owner.bottom),
+            Math.abs(arrived.owner.top - arrived.panel.bottom),
+          ),
+        ).toBeLessThan(12);
+        expect(arrived.panel.bottom).toBeLessThanOrEqual(arrived.scroller.bottom + 1);
+
+        yield* resize(window, 900, 600);
+        yield* Effect.sleep("600 millis");
+        const resized = yield* geometry(window);
+        expect(resized.panel.bottom).toBeLessThanOrEqual(resized.scroller.bottom + 1);
+        expect(resized.panel.top).toBeGreaterThanOrEqual(resized.scroller.top - 1);
+        yield* closeByEscape(window);
+
+        yield* promise(() =>
+          scroller.evaluate((each) => {
+            each.scrollTop = -each.scrollHeight;
+          }),
+        );
+        yield* Effect.sleep("300 millis");
+        const first = usage(footers.nth(0));
+        yield* promise(() => first.focus());
+        const before = yield* promise(() => scroller.evaluate((each) => each.scrollTop));
+        yield* promise(() => window.page.keyboard.press("Enter"));
+        const top = yield* shown(window);
+        expect(top.scrollTop).toBe(before);
+        expect(top.panel.top).toBeGreaterThanOrEqual(top.scroller.top - 1);
+        expect(top.panel.bottom).toBeLessThanOrEqual(top.scroller.bottom + 1);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "returns the focus to the button after a click on empty conversation space, and lets text be selected",
+    () =>
+      Effect.gen(function* () {
+        const { window, footers, usage } = yield* openedWith(many, 10);
+        yield* resize(window, 1000, 700);
+        const { page } = window;
+        const button = usage(footers.nth(9));
+        yield* promise(() => button.click());
+        yield* wait(tableOf(window), (rows) => rows.length === 6);
+        const box = yield* boxOf(page.locator('[aria-label="Conversation"]'));
+        yield* promise(() => page.mouse.click(box.x + box.width - 6, box.y + 30));
+        yield* wait(
+          promise(() => panelOf(window).count()),
+          (count) => count === 0,
+        );
+        expect(yield* focusIsOn(button)).toBe(true);
+
+        yield* promise(() => button.click());
+        yield* wait(tableOf(window), (rows) => rows.length === 6);
+        const text = page.getByText("Reply 8:").first();
+        const at = yield* boxOf(text);
+        yield* promise(() => page.mouse.move(at.x + 4, at.y + 120));
+        yield* promise(() => page.mouse.down());
+        yield* promise(() => page.mouse.move(at.x + 300, at.y + 120, { steps: 5 }));
+        yield* promise(() => page.mouse.up());
+        yield* wait(
+          promise(() => panelOf(window).count()),
+          (count) => count === 0,
+        );
+        expect(
+          yield* promise(() => page.evaluate(() => String(getSelection()).length)),
+        ).toBeGreaterThan(5);
       }).pipe(Effect.scoped),
     240_000,
   );

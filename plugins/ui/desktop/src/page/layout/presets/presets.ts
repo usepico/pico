@@ -68,7 +68,7 @@ export const makePresets = (host: {
   const opened = (space: Space, panel: PanelId, make: UiPlugin.Opener["open"]) =>
     Effect.flatMap(
       make(shownIn((panelsOf(space) ?? []).filter(({ id }) => panelId(space.id, id) === panel))),
-      (tab) => host.open(space, { ...tab, where: "tab", caller: null, into: panel }),
+      (tab) => host.open(space, { ...tab, where: "tab", caller: null, focus: true, into: panel }),
     );
 
   const startFor = (space: Space, panel: PanelId, make: UiPlugin.Opener["open"]) => {

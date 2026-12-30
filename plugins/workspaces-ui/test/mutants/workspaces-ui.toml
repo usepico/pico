@@ -1481,3 +1481,10 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/session-rows.large.test.ts', harness = 'vitest-large', title = "keeps pico's own rows and headings 44 px high on a touch screen, with no plugin and where a plugin's view throws" }
+
+[[mutant]]
+id = 'workspaces-ui: the new session command does not ask for the focus'
+file = 'plugins/workspaces-ui/src/ui/new-session-command.ts'
+find = 'where: "tab" as const, focus: true as const }'
+replace = 'where: "tab" as const }'
+catcher = { test = 'plugins/ui/desktop/src/new-tab-focus.large.test.ts', harness = 'vitest-large', title = "takes the typing from Mod+N" }

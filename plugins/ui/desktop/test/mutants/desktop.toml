@@ -2821,3 +2821,10 @@ file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
 find = 'if (space !== host.current()) host.switchTo(space);'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "shows the Space of its Panel when it starts, and a choice in the menu never moves the window" }
+
+[[mutant]]
+id = "desktop focus: a tab a Panel's + menu opens does not ask for the focus"
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = 'where: "tab", caller: null, focus: true, into: panel }'
+replace = 'where: "tab", caller: null, into: panel }'
+catcher = { test = 'plugins/ui/desktop/src/new-tab-focus.large.test.ts', harness = 'vitest-large', title = "takes the typing from Mod+T and Enter on New session" }

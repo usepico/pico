@@ -378,6 +378,25 @@ describe("the focus after Layout.open", () => {
   );
 
   it.effect(
+    "leaves the focus in a field the person moved to while a tab that asked for the focus loads",
+    () =>
+      Effect.gen(function* () {
+        yield* Effect.addFinalizer(() => Effect.sync(() => activation(false)));
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { requests, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        activation(true);
+        elsewhere("textarea");
+        yield* Queue.offer(requests, { ...ada, caller: null, focus: true, where: "tab" });
+        yield* Effect.yieldNow.pipe(Effect.repeat({ times: 100 }));
+        const moved = elsewhere("textarea");
+        yield* Queue.offer(lists, plugins);
+        yield* settled(() => document.body.textContent?.includes("Hello Ada") === true);
+        yield* looked;
+        expect(document.activeElement).toBe(moved);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
     "leaves a focus inside a tab that has no field asking for it where it is, also when the focus is asked for, and falls back to the page only from the page",
     () =>
       Effect.gen(function* () {

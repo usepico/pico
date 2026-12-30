@@ -41,3 +41,45 @@ file = 'node_modules/effect/dist/ui/internal/kernel.js'
 find = 'view.bound === undefined ? envFor(owner) : owner.env'
 replace = 'envFor(owner)'
 catcher = { test = 'plugins/ui/desktop/src/fallback.large.test.ts', harness = 'vitest-large', title = "shows, given a Failure that names the Feature on each render, when no plugin provides the Feature: rendered, as UiPlugin.original, bound as a child, inside another missing Feature's fallback, and below a Layer that has not built or failed to" }
+
+[[mutant]]
+id = "effect patch: compaction keeps the Fibers that ended and drops the ones running"
+file = 'node_modules/effect/dist/ui/internal/closing.js'
+find = 'if (going(fiber)) list[kept++] = fiber;'
+replace = 'if (!going(fiber)) list[kept++] = fiber;'
+catcher = { test = 'plugins/ui/desktop/src/effect-closing.test.ts', title = "waits for a Subscription that stops early after many others have stopped and ended" }
+
+[[mutant]]
+id = "effect patch: every hold compacts the list of each ancestor"
+file = 'node_modules/effect/dist/ui/internal/closing.js'
+find = 'if (list.length >= held.pruneAt) {'
+replace = 'if (list.length >= 0) {'
+catcher = { test = 'plugins/ui/desktop/src/effect-closing.test.ts', title = "polls each Fiber a number of times that does not grow with the Fibers already held" }
+
+[[mutant]]
+id = "effect patch: the compaction threshold grows by a constant"
+file = 'node_modules/effect/dist/ui/internal/closing.js'
+find = 'held.pruneAt = Math.max(16, kept * 2);'
+replace = 'held.pruneAt = kept + 16;'
+catcher = { test = 'plugins/ui/desktop/src/effect-closing.test.ts', title = "polls each Fiber a number of times that does not grow with the Fibers already held" }
+
+[[mutant]]
+id = "effect patch: the list is never compacted"
+file = 'node_modules/effect/dist/ui/internal/closing.js'
+find = 'if (list.length >= held.pruneAt) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/ui/desktop/src/effect-closing.test.ts', title = "keeps no more than a fixed number of Fibers that have ended" }
+
+[[mutant]]
+id = "effect patch: compaction leaves the ended Fibers in the list"
+file = 'node_modules/effect/dist/ui/internal/closing.js'
+find = 'list.length = kept;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/effect-closing.test.ts', title = "keeps no more than a fixed number of Fibers that have ended" }
+
+[[mutant]]
+id = "effect patch: only the Instance that holds, not its ancestors, gets the Fibers"
+file = 'node_modules/effect/dist/ui/internal/closing.js'
+find = 'at = at.parent'
+replace = 'at = undefined'
+catcher = { test = 'plugins/ui/desktop/src/effect-closing.test.ts', title = "stops the Command only after a Subscription two levels down, still stopping, finishes" }

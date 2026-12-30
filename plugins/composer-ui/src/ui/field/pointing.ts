@@ -2,13 +2,37 @@ import { TextSelection, type Transaction } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { lineOf, snappedToWord } from "./text.ts";
 
+// The browser's own, which the types this package is checked with leave out.
+interface Box {
+  readonly left: number;
+  readonly width: number;
+}
+interface Boxed {
+  readonly getBoundingClientRect: () => Box;
+}
+interface Chip extends Boxed {
+  readonly closest: (selector: string) => Chip | null;
+}
+interface Tap {
+  readonly timeStamp: number;
+  readonly touches: ArrayLike<{ readonly clientX: number }>;
+}
+interface Click {
+  readonly timeStamp: number;
+  readonly detail: number;
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly target: unknown;
+  readonly preventDefault: () => void;
+}
+
 // Where a click or a tap puts the caret, which a chip and iOS both need decided apart from the browser.
 export const makePointing = () => {
   let touchedAt = 0;
   let touchedX = 0;
 
-  const caretNextTo = (view: EditorView, chip: Element, x: number) => {
-    const at = view.posAtDOM(chip, 0);
+  const caretNextTo = (view: EditorView, chip: Chip, x: number) => {
+    const at = view.posAtDOM(chip as never, 0);
     const box = chip.getBoundingClientRect();
     view.focus();
     view.dispatch(
@@ -19,7 +43,7 @@ export const makePointing = () => {
   };
 
   return {
-    touchstart: (event: TouchEvent) => {
+    touchstart: (event: Tap) => {
       touchedAt = event.timeStamp;
       touchedX = event.touches[0]?.clientX ?? 0;
       return false;
@@ -27,9 +51,9 @@ export const makePointing = () => {
     // A click on a chip puts the caret beside it. iOS puts the caret of a tap inside a word at the end of the word,
     // and ProseMirror leaves the tap to it. A textarea puts it at the start in the first fifth of the word, as
     // measured on iOS 18.
-    mousedown: (view: EditorView, event: MouseEvent) => {
-      const chip = (event.target as Element | null)?.closest?.("[data-mention]");
-      if (chip !== null && chip !== undefined && view.dom.contains(chip)) {
+    mousedown: (view: EditorView, event: Click) => {
+      const chip = (event.target as Chip | null)?.closest("[data-mention]");
+      if (chip !== null && chip !== undefined && view.dom.contains(chip as never)) {
         event.preventDefault();
         caretNextTo(view, chip, event.clientX);
         return true;
@@ -59,7 +83,7 @@ export const makePointing = () => {
         performance.now() - touchedAt >= 1000
       )
         return false;
-      const box = (view.nodeDOM(from) as Element | null)?.getBoundingClientRect();
+      const box = (view.nodeDOM(from) as Boxed | null)?.getBoundingClientRect();
       const after = box !== undefined && touchedX >= box.left + box.width / 2;
       view.dispatch(
         view.state.tr.setSelection(TextSelection.create(view.state.doc, after ? to : from)),

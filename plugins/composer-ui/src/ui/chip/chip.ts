@@ -44,16 +44,44 @@ export const withChips = <Msg>(h: Html.H<Msg>, text: string) => {
   });
 };
 
+// The browser's own, which the types this package is checked with leave out.
+interface Copied {
+  readonly clipboardData: { readonly setData: (type: "text/plain", data: string) => void } | null;
+  readonly preventDefault: () => void;
+}
+interface Fragment {
+  readonly textContent: string | null;
+  readonly querySelectorAll: (selector: string) => Iterable<{
+    readonly getAttribute: (name: string) => string | null;
+    readonly replaceWith: (text: string) => void;
+  }>;
+}
+interface Copyable {
+  readonly ownerDocument: {
+    readonly getSelection: () => {
+      readonly rangeCount: number;
+      readonly isCollapsed: boolean;
+      readonly getRangeAt: (index: number) => {
+        readonly commonAncestorContainer: unknown;
+        readonly cloneContents: () => Fragment;
+      };
+    } | null;
+  };
+  readonly contains: (node: never) => boolean;
+  readonly addEventListener: (type: "copy", listener: (event: Copied) => void) => void;
+  readonly removeEventListener: (type: "copy", listener: (event: Copied) => void) => void;
+}
+
 // A copy of text drawn by withChips gives the markers of the chips it covers, so that pasting it in a message
 // field gives the chips back. A selection that leaves the element is copied as the browser does.
-export const CopiedChips = Mount.make("pico/composer-ui/CopiedChips", {}, (node: HTMLElement) =>
+export const CopiedChips = Mount.make("pico/composer-ui/CopiedChips", {}, (node: Copyable) =>
   Effect.acquireRelease(
     Effect.sync(() => {
-      const listener = (event: ClipboardEvent) => {
+      const listener = (event: Copied) => {
         const selection = node.ownerDocument.getSelection();
         if (selection === null || selection.rangeCount === 0 || selection.isCollapsed) return;
         const range = selection.getRangeAt(0);
-        if (!node.contains(range.commonAncestorContainer)) return;
+        if (!node.contains(range.commonAncestorContainer as never)) return;
         const copy = range.cloneContents();
         for (const chip of copy.querySelectorAll("[data-marker]"))
           chip.replaceWith(chip.getAttribute("data-marker") ?? "");

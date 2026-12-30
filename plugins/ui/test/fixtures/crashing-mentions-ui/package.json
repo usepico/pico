@@ -1,0 +1,16 @@
+{
+  "name": "@acme/crashing-mentions-ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@usepico/composer-ui": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/mentions-ui": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  }
+}

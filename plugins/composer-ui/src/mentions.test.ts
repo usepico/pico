@@ -503,4 +503,102 @@ describe("the list a popup opens over the message field", () => {
       }).pipe(Effect.scoped),
     );
   });
+
+  it.effect(
+    "keeps the undo history of the view that picks, and shows the chip in the other view of the same session",
+    () =>
+      Effect.gen(function* () {
+        const { plugin } = wordsPopup("acme/words-ui", () => rows("kelp"));
+        const { show, drafts } = yield* window(plugin);
+        const one = yield* show(a);
+        const two = yield* show(a);
+        focus(one.field);
+        typeInto(one.field, "hi @k");
+        yield* settled(() => options().length === 1);
+        pressKey(one.field, "Enter");
+        yield* settled(() => chips(two.element).length === 1);
+        expect(chips(one.element)).toHaveLength(1);
+        yield* settled(() => fieldText(two.field) === "hi @kelp ");
+        undone(one.field);
+        yield* settled(() => chips(one.element).length === 0);
+        expect(fieldText(one.field)).toBe("hi @k");
+        yield* settled(() => chips(two.element).length === 0);
+        expect((yield* drafts.of(a)).text).toBe("hi @k");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "does not recompute the list while a composition goes on, and finds the range when it ends",
+    () =>
+      Effect.gen(function* () {
+        const { plugin, asked } = wordsPopup("acme/words-ui", () => rows("kelp"));
+        const { show } = yield* window(plugin);
+        const { field } = yield* show(a);
+        focus(field);
+        field.dispatchEvent(new dom.Event("compositionstart", { bubbles: true }));
+        typeInto(field, "@k");
+        yield* TestClock.adjust("100 millis");
+        expect(asked).toHaveLength(0);
+        expect(listbox()).toBeNull();
+        field.dispatchEvent(new dom.Event("compositionend", { bubbles: true }));
+        yield* settled(() => options().length === 1);
+        expect(asked.map(({ query }) => query)).toStrictEqual(["k"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "draws the chips of a message that could not be sent in its unsent message, and sent the marker",
+    () =>
+      Effect.gen(function* () {
+        const { show, drafts, daemon } = yield* window();
+        yield* drafts.update(a, (draft) => ({ ...draft, text: `see ${marker("harbor")}` }));
+        const { field, element } = yield* show(a);
+        yield* daemon.answerNext({ _tag: "NoSession" });
+        pressEnter(field, {});
+        yield* settled(
+          () => element.querySelector('[aria-label="Unsent message"] [data-mention]') !== null,
+        );
+        expect(daemon.sent.map(({ text }) => text)).toStrictEqual([`see ${marker("harbor")}`]);
+        expect(
+          element
+            .querySelector('[aria-label="Unsent message"] [data-mention]')
+            ?.getAttribute("aria-label"),
+        ).toBe("harbor");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps the list inside the visual viewport, which a keyboard or a zoom moves, and places it again when the viewport moves or the window resizes",
+    () =>
+      Effect.gen(function* () {
+        const viewport = Object.assign(new dom.EventTarget(), {
+          offsetTop: 300,
+          offsetLeft: 20,
+          width: 400,
+          height: 200,
+        });
+        Reflect.set(dom, "visualViewport", viewport);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => void Reflect.deleteProperty(dom, "visualViewport")),
+        );
+        const { plugin } = wordsPopup("acme/words-ui", () => rows("kelp"));
+        const { show } = yield* window(plugin);
+        const { field } = yield* show(a);
+        focus(field);
+        typeInto(field, "@k");
+        yield* settled(() => listbox() !== null);
+        const box = () => {
+          const { top, left, width } = (listbox() as unknown as HTMLElement).style;
+          return [top, left, width];
+        };
+        expect(box()).toStrictEqual(["308px", "28px", "340px"]);
+        viewport.offsetTop = 500;
+        viewport.dispatchEvent(new dom.Event("scroll"));
+        expect(box()[0]).toBe("508px");
+        viewport.height = 100;
+        viewport.width = 300;
+        viewport.dispatchEvent(new dom.Event("resize"));
+        expect(box()).toStrictEqual(["508px", "28px", "284px"]);
+      }).pipe(Effect.scoped),
+  );
 });

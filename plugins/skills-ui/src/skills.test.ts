@@ -18,13 +18,16 @@ const skills = [
   { name: "notes", description: "Takes notes", path: "/s/notes/SKILL.md" },
 ];
 
+const serviceOf = <I, S>(context: Context.Context<never>, key: Context.Key<I, S>) =>
+  Context.getUnsafe(context as unknown as Context.Context<I>, key);
+
 const search = (
   query: string,
   call: (name: string, input: unknown) => Effect.Effect<unknown, unknown>,
 ) =>
   Effect.gen(function* () {
     const context = yield* Layer.build(
-      skillsUi.features.pipe(
+      (skillsUi.features as Layer.Layer<never, never, Daemon>).pipe(
         Layer.provide(
           Layer.succeed(
             Daemon,
@@ -37,7 +40,7 @@ const search = (
         ),
       ),
     );
-    const source = Context.get(context, MentionSource(skillsSourceType));
+    const source = serviceOf(context, MentionSource(skillsSourceType));
     return yield* Effect.exit(
       Stream.runCollect(source.search(query, { session, workspace: null, started: true })),
     );

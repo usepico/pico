@@ -1007,7 +1007,9 @@
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@usepico/composer-ui": "workspace:*",
         "@usepico/kernel": "workspace:*",
+        "@usepico/mentions": "workspace:*",
         "@usepico/transcript": "workspace:*",
       },
     },
@@ -1256,6 +1258,16 @@
       "dependencies": {
         "@usepico/kernel-api": "workspace:*",
         "@usepico/markdown-ui": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/crashing-mentions-ui": {
+      "name": "@acme/crashing-mentions-ui",
+      "dependencies": {
+        "@usepico/composer-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/mentions-ui": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
       },
@@ -1574,6 +1586,16 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/tickets-ui": {
+      "name": "@acme/tickets-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/mentions": "workspace:*",
+        "@usepico/mentions-ui": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/tide-ui": {
       "name": "@acme/tide-ui",
       "dependencies": {
@@ -1751,6 +1773,8 @@
 
     "@acme/crashing-md-ui": ["@acme/crashing-md-ui@workspace:plugins/ui/test/fixtures/crashing-md-ui"],
 
+    "@acme/crashing-mentions-ui": ["@acme/crashing-mentions-ui@workspace:plugins/ui/test/fixtures/crashing-mentions-ui"],
+
     "@acme/crashing-row-ui": ["@acme/crashing-row-ui@workspace:plugins/ui/test/fixtures/crashing-row-ui"],
 
     "@acme/csv-ui": ["@acme/csv-ui@workspace:plugins/ui/test/fixtures/csv-ui"],
@@ -1822,6 +1846,8 @@
     "@acme/thief-ui": ["@acme/thief-ui@workspace:plugins/ui/test/fixtures/thief-ui"],
 
     "@acme/thin-icons-ui": ["@acme/thin-icons-ui@workspace:plugins/ui/test/fixtures/thin-icons-ui"],
+
+    "@acme/tickets-ui": ["@acme/tickets-ui@workspace:plugins/ui/test/fixtures/tickets-ui"],
 
     "@acme/tide-ui": ["@acme/tide-ui@workspace:plugins/ui/test/fixtures/tide-ui"],
 

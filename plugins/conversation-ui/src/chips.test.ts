@@ -5,7 +5,7 @@ import { settled } from "@usepico/composer-ui/testing";
 import { s1 } from "@usepico/conversation-ui/testing";
 import { writeMention } from "@usepico/mentions/api";
 import type { Window } from "happy-dom";
-import { daemonDouble, entry, show } from "../test/conversation.ts";
+import { daemonDouble, entry, reply, show } from "../test/conversation.ts";
 
 const dom = globalThis as unknown as Window;
 const harbor = writeMention({ label: "harbor", type: "acme/words/word", id: "harbor" });
@@ -54,4 +54,14 @@ it.effect(
       expect(event.defaultPrevented).toBe(true);
       expect(copied).toStrictEqual([["text/plain", `e ${harbor}, then\n\u{1F600} d`]]);
     }),
+);
+
+it.effect("leaves a marker in a reply as text", () =>
+  Effect.gen(function* () {
+    const double = yield* daemonDouble;
+    yield* double.commit([reply(1, [{ type: "text", text: `see ${harbor}` }])]);
+    const { element } = yield* show(double, s1);
+    yield* settled(() => element.textContent?.includes(harbor) === true);
+    expect(element.querySelector("[data-mention]")).toBeNull();
+  }),
 );

@@ -1,0 +1,16 @@
+{
+  "name": "@acme/tickets-ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/mentions": "workspace:*",
+    "@usepico/mentions-ui": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  }
+}

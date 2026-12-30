@@ -67,7 +67,7 @@ describe("pico/skills/list", () => {
             const asked = yield* Actions.call(SkillsApi.actions.list, { session: draft });
             return {
               listed: listed.map(({ path }) => path),
-              rendered: rendered._tag === "NoSession" ? [] : rendered.system.flatMap(pathsIn),
+              rendered: "system" in rendered ? rendered.system.flatMap(pathsIn) : [],
               asked: asked.map(({ name }) => name),
             };
           }),

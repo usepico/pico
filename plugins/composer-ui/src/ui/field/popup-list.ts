@@ -104,7 +104,9 @@ export const makeList = (view: EditorView, pick: (row: Row) => void) => {
     option.id = `${id}-${at}`;
     option.setAttribute("role", "option");
     option.setAttribute("aria-selected", String(at === display.active));
-    option.addEventListener("mousedown", (event) => event.preventDefault());
+    option.addEventListener("mousedown", (event: { readonly preventDefault: () => void }) =>
+      event.preventDefault(),
+    );
     option.addEventListener("click", () => pick(row));
     return option;
   };
@@ -112,7 +114,7 @@ export const makeList = (view: EditorView, pick: (row: Row) => void) => {
   const rowsOf = (display: Display & { readonly rows: ReadonlyArray<Row> }) => {
     const parts: Array<Node> = [];
     let group: string | undefined;
-    let box: Node & ParentNode = list;
+    let box = list;
     display.rows.forEach((row, at) => {
       if (row.group !== group) {
         group = row.group;

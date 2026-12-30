@@ -23,6 +23,7 @@ A user plugin is a folder `<home>/user/plugins/<folder>/` with a `package.json` 
 | Code that other plugins or clients call        | An **action**, without a tool                                                          |
 | A value of yours that other plugins may change | A **hook** of your own                                                                 |
 | A skill that is there while a plugin is on     | A folder handed to `pico/skills/roots`                                                 |
+| Something the user can @-mention in a message  | A mention type: a `pico/mentions/expand` handler, and a source in the page half        |
 | Something in pico's window                     | A page half: read `../../../ui/README.md`                                              |
 
 `head -n 3 <home>/versions/<version>/plugins/*/README.md` says what each of pico's plugins does. The `src/api.ts` beside a README has that plugin's actions and hooks, and their descriptions are the rules for using them. Before you write a handler, read the stages in `../../../../packages/kernel-api/README.md`. Small plugins that define hooks, streams and calls between plugins are in `../../../../packages/kernel-api/example/`. pico uses Effect 4, documented in `../../../../packages/kernel-api/node_modules/effect/AGENTS.md`.

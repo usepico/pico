@@ -15,6 +15,9 @@ import type { SessionId } from "@usepico/transcript/api";
 import { Daemon, Drafts, UiPlugin } from "@usepico/ui/client";
 import { memoryDrafts } from "@usepico/ui/testing";
 
+const serviceOf = <I, S>(context: Context.Context<never>, key: Context.Key<I, S>): S =>
+  Context.getUnsafe(context as unknown as Context.Context<I>, key);
+
 export const session = "01KDVDNA006WS0A7AS7VS1T4T1" as SessionId;
 
 type Call = (action: { readonly name: string }, input: unknown) => Effect.Effect<unknown, unknown>;
@@ -58,10 +61,14 @@ export const openMentions = (
         ),
       ),
     );
+    const provided = (one: UiPlugin.Defined) =>
+      (one.features as Layer.Layer<never, never, Daemon | Drafts | UiPlugin.Loaded>).pipe(
+        Layer.provide(services),
+      );
     const context = yield* Layer.build(
-      Layer.mergeAll(...defined.map((one) => one.features.pipe(Layer.provide(services)))),
+      Layer.mergeAll(provided(mentionsUi), ...sources.map(provided)),
     );
-    const popup = Context.get(context, PopupHandler(popupType));
+    const popup = serviceOf(context, PopupHandler(popupType));
     return {
       context,
       popup,

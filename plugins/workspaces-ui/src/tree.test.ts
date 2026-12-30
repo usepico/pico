@@ -175,16 +175,16 @@ describe("the session tree", () => {
       Effect.gen(function* () {
         const { element } = yield* oneSession;
         const icons = [...element.querySelectorAll("svg")];
-        expect(icons.map((icon) => icon.closest("li, nav > button, h2")?.tagName)).toStrictEqual([
-          "BUTTON",
-          "H2",
-          "LI",
+        expect(
+          icons.map((icon) => icon.querySelector("use")?.getAttribute("href")),
+        ).toStrictEqual([
+          "#pico-icon-square-pen",
+          "#pico-icon-workspaces-ui-grouping",
+          "#pico-icon-check",
+          "#pico-icon-chevron-down",
+          "#pico-icon-archive",
         ]);
-        expect(icons.map((icon) => icon.getAttribute("aria-hidden"))).toStrictEqual([
-          "true",
-          "true",
-          "true",
-        ]);
+        expect(icons.every((icon) => icon.getAttribute("aria-hidden") === "true")).toBe(true);
       }).pipe(Effect.scoped),
   );
 

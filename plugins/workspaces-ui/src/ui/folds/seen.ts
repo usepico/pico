@@ -2,11 +2,14 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { SessionId } from "@usepico/transcript/api";
 import type { Focus, Seen } from "../../fold.ts";
-import type { Group } from "../../groups.ts";
-import { folded, type Held, orderOf, reworked } from "../../hold.ts";
+import { folded, type Held, orderOf, reworked, type Valued } from "../../hold.ts";
 import { TreeMessage } from "../tree-model.ts";
 
-export const noGroups = { groups: [] as ReadonlyArray<Group> };
+export const noGroups: Valued & { readonly drafts: ReadonlyArray<never> } = {
+  grouping: "workspace",
+  groups: [],
+  drafts: [],
+};
 export const noFolds = {
   collapsed: [] as ReadonlyArray<string>,
   more: [] as ReadonlyArray<string>,
@@ -27,7 +30,7 @@ export const seenOf = (current: Queried<SessionId | null>, focus: Focus | null):
 export const reheld = (
   held: Held | null,
   queries: {
-    readonly groups: Queried<{ readonly groups: ReadonlyArray<Group> }>;
+    readonly groups: Queried<Valued>;
     readonly current: Queried<SessionId | null>;
   },
   group: string,
@@ -36,19 +39,19 @@ export const reheld = (
   held === null
     ? null
     : reworked(
-        AsyncResult.getOrElse(queries.groups, () => noGroups).groups,
+        AsyncResult.getOrElse(queries.groups, () => noGroups),
         held,
         group,
         bringOf(queries.current),
         seenOf(queries.current, focus),
       );
 
-export const groupsChanged = (result: Queried<{ readonly groups: ReadonlyArray<Group> }>) =>
+export const groupsChanged = (result: Queried<Valued>) =>
   Option.match(AsyncResult.value(result), {
     onNone: () => undefined,
-    onSome: ({ groups }) =>
+    onSome: ({ grouping, groups }) =>
       TreeMessage.GroupsChanged({
-        groups: orderOf(groups),
+        groups: orderOf({ grouping, groups }),
         drafts: groups.flatMap(({ id, sessions }) =>
           sessions.filter(({ draft }) => draft).map(({ id: session }) => ({ session, group: id })),
         ),
@@ -78,13 +81,13 @@ export const draftsToOpen = (
 export const refolded = (
   held: Held | null,
   queries: {
-    readonly groups: Queried<{ readonly groups: ReadonlyArray<Group> }>;
+    readonly groups: Queried<Valued>;
     readonly current: Queried<SessionId | null>;
   },
 ) =>
   held &&
   folded(
     held,
-    orderOf(AsyncResult.getOrElse(queries.groups, () => noGroups).groups),
+    orderOf(AsyncResult.getOrElse(queries.groups, () => noGroups)),
     bringOf(queries.current),
   );

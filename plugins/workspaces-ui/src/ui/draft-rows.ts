@@ -8,9 +8,10 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Query from "effect/ui/Query";
 import type { SessionId } from "@usepico/transcript/api";
 import { Drafts, Entries } from "@usepico/ui/client";
-import { Group, valueOf, withDraftsBack } from "../groups.ts";
+import { byStatus, Group, Grouping, valueOf, withDraftsBack } from "../groups.ts";
 import { WorkspacesUi } from "../api.ts";
 import { States, withoutArchived } from "./times/states.ts";
+import { GroupingQuery } from "./grouping.ts";
 import { Marks } from "./marks.ts";
 import {
   DraftNode,
@@ -114,8 +115,13 @@ export const draftRows = DraftRows.toLayer(
 );
 
 // The rows of the drafts are those that the groups were made from, so a draft in a group never lacks its row.
+// The value says which grouping its groups were made for, as the choice may be newer than they are.
 export class Groups extends Query.StreamService<Groups>()("pico/workspaces-ui/Groups", {
-  success: Schema.Struct({ groups: Schema.Array(Group), drafts: Schema.Array(DraftNode) }),
+  success: Schema.Struct({
+    grouping: Grouping,
+    groups: Schema.Array(Group),
+    drafts: Schema.Array(DraftNode),
+  }),
   error: Schema.String,
 }) {}
 
@@ -127,68 +133,86 @@ interface Given {
 export const groups = Groups.toLayer(
   Effect.gen(function* () {
     const run = yield* WorkspacesUi.hooks.groups.runner;
-    const sources = yield* Effect.context<States | DraftRows | Lists | Marks | Query.Cache>();
+    const sources = yield* Effect.context<
+      States | DraftRows | Lists | Marks | GroupingQuery | Query.Cache
+    >();
     return () =>
       Stream.suspend(() => {
         // The marks only add to the list, so it does not wait for them. The lists and the archived ids decide
         // which sessions it shows.
-        const given = Stream.zipLatestAll(
-          Lists.changes({}),
-          DraftRows.changes({}),
-          States.changes({}),
-          Stream.prepend(Marks.changes({}), [AsyncResult.initial()]),
-        ).pipe(
-          Stream.flatMap(([lists, rowsResult, archived, marked]) => {
-            const held = AsyncResult.value(lists);
-            if (Option.isNone(held)) return Stream.empty;
-            const rows = AsyncResult.getOrElse(rowsResult, () => ({ rows: [], titles: [] }));
-            const hidden = new Set(
-              AsyncResult.getOrElse(archived, () => ({ archived: [] as ReadonlyArray<SessionId> }))
-                .archived,
-            );
-            const messages = new Map(
-              AsyncResult.getOrElse(archived, () => ({ messages: [] })).messages.map(
-                ({ session, at }) => [session, at] as const,
-              ),
-            );
-            const marks = new Map(
-              AsyncResult.getOrElse(marked, () => []).map(
-                ({ session, mark }) => [session, mark] as const,
-              ),
-            );
-            return Stream.succeed({
-              drafts: rows.rows,
-              groups: valueOf(
+        const given = (grouping: Grouping) =>
+          Stream.zipLatestAll(
+            Lists.changes({}),
+            DraftRows.changes({}),
+            States.changes({}),
+            Stream.prepend(Marks.changes({}), [AsyncResult.initial()]),
+          ).pipe(
+            Stream.flatMap(([lists, rowsResult, archived, marked]) => {
+              const held = AsyncResult.value(lists);
+              if (Option.isNone(held)) return Stream.empty;
+              const rows = AsyncResult.getOrElse(rowsResult, () => ({ rows: [], titles: [] }));
+              const hidden = new Set(
+                AsyncResult.getOrElse(archived, () => ({
+                  archived: [] as ReadonlyArray<SessionId>,
+                })).archived,
+              );
+              const messages = new Map(
+                AsyncResult.getOrElse(archived, () => ({ messages: [] })).messages.map(
+                  ({ session, at }) => [session, at] as const,
+                ),
+              );
+              const marks = new Map(
+                AsyncResult.getOrElse(marked, () => []).map(
+                  ({ session, mark }) => [session, mark] as const,
+                ),
+              );
+              const ofWorkspaces = valueOf(
                 withoutArchived(treeOf(held.value, rows), hidden),
                 held.value.workspaces,
                 marks,
                 messages,
-              ),
-            });
-          }),
-          Stream.provideContext(sources),
-        );
-        // The handlers run once over the whole stream of groups. Each answer comes with the newest value they
-        // were given, so a draft that value has is never missing, and one it no longer has is left out. An
-        // answer may meet a newer value in a burst, and the next answer corrects it.
-        return Stream.suspend(() => {
-          const newest: { value?: Given } = {};
-          const answers = run(
-            Stream.map(given, (value) => {
-              newest.value = value;
-              return value.groups;
+              );
+              return Stream.succeed({
+                drafts: rows.rows,
+                groups: grouping === "workspace" ? ofWorkspaces : byStatus(ofWorkspaces),
+              });
             }),
           );
-          return Stream.flatMap(answers, (out) => {
-            const { value } = newest;
-            return value === undefined
-              ? Stream.empty
-              : Stream.succeed({
-                  groups: withDraftsBack(value.groups, out),
-                  drafts: value.drafts,
-                });
-          });
-        });
+        // The handlers run once over the whole stream of groups of a grouping, and again when the grouping
+        // changes, so that an answer is for the grouping its value was made for. Each answer comes with the
+        // newest value they were given, so a draft that value has is never missing, and one it no longer has is
+        // left out. An answer may meet a newer value in a burst, and the next answer corrects it.
+        return GroupingQuery.changes({}).pipe(
+          Stream.flatMap((chosen) =>
+            Option.match(AsyncResult.value(chosen), {
+              onNone: () => Stream.empty,
+              onSome: (grouping) => Stream.succeed(grouping),
+            }),
+          ),
+          Stream.provideContext(sources),
+          Stream.changes,
+          Stream.switchMap((grouping) =>
+            Stream.suspend(() => {
+              const newest: { value?: Given } = {};
+              const answers = run(
+                Stream.map(Stream.provideContext(given(grouping), sources), (value) => {
+                  newest.value = value;
+                  return value.groups;
+                }),
+              );
+              return Stream.flatMap(answers, (out) => {
+                const { value } = newest;
+                return value === undefined
+                  ? Stream.empty
+                  : Stream.succeed({
+                      grouping,
+                      groups: withDraftsBack(value.groups, out),
+                      drafts: value.drafts,
+                    });
+              });
+            }),
+          ),
+        );
       });
   }),
 );

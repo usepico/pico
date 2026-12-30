@@ -1,22 +1,30 @@
 import * as Schema from "effect/Schema";
 import { SessionId } from "@usepico/transcript/api";
 import { closedRows, rowsOf, type Seen } from "./fold.ts";
-import type { Group } from "./groups.ts";
+import { type Group, Grouping } from "./groups.ts";
+
+export interface Valued {
+  readonly grouping: Grouping;
+  readonly groups: ReadonlyArray<Group>;
+}
 
 // `closed` is what the group draws when nothing is held, before the current session and the focus are added.
-export const Order = Schema.Array(
-  Schema.Struct({
-    id: Schema.String,
-    title: Schema.String,
-    sessions: Schema.Array(SessionId),
-    closed: Schema.Array(SessionId),
-  }),
-);
+export const Order = Schema.Struct({
+  grouping: Grouping,
+  groups: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      title: Schema.String,
+      sessions: Schema.Array(SessionId),
+      closed: Schema.Array(SessionId),
+    }),
+  ),
+});
 export type Order = typeof Order.Type;
 
 // What is drawn while the pointer is over the list: the order of the groups and of the sessions in each, which
 // sessions each group draws, and whether it had a button to show or hide rows.
-export const Held = Schema.Array(
+const HeldGroups = Schema.Array(
   Schema.Struct({
     id: Schema.String,
     title: Schema.String,
@@ -25,22 +33,30 @@ export const Held = Schema.Array(
     more: Schema.Boolean,
   }),
 );
+type HeldGroups = typeof HeldGroups.Type;
+
+// A hold is made from one grouping and holds nothing of another: the groups of the other grouping are drawn as
+// they come.
+export const Held = Schema.Struct({ grouping: Grouping, groups: HeldGroups });
 export type Held = typeof Held.Type;
 
-export const orderOf = (groups: ReadonlyArray<Group>): Order =>
-  groups.map(({ id, title, sessions }) => ({
+export const orderOf = ({ grouping, groups }: Valued): Order => ({
+  grouping,
+  groups: groups.map(({ id, title, sessions }) => ({
     id,
     title,
     sessions: sessions.map((session) => session.id),
-    closed: closedRows(sessions, { current: null, focus: null }).map((session) => session.id),
-  }));
+    closed: closedRows(id, sessions, { current: null, focus: null }).map((session) => session.id),
+  })),
+});
 
 export const entered = (
-  groups: ReadonlyArray<Group>,
+  { grouping, groups }: Valued,
   expanded: ReadonlySet<string>,
   seen: Seen,
-): Held =>
-  groups.map(({ id, title, sessions }) => {
+): Held => ({
+  grouping,
+  groups: groups.map(({ id, title, sessions }) => {
     const { rows, button } = rowsOf(id, sessions, {
       expanded: expanded.has(id),
       drawn: null,
@@ -54,7 +70,8 @@ export const entered = (
       drawn: rows.map((session) => session.id),
       more: button !== null,
     };
-  });
+  }),
+});
 
 // One rule for groups and for the sessions in a group: what was drawn keeps its place, and an entry that
 // was not drawn goes where the new order has it, after the nearest entry before it that was drawn, or first.
@@ -77,43 +94,49 @@ const settle = <K>(held: ReadonlyArray<K>, now: ReadonlyArray<K>): Array<K> => {
 // - A group keeps its place and its rows when it goes and returns.
 // - A group that is new in the value joins at once only when it holds a session new to pico or no session at all.
 //   Otherwise it waits for the pointer to leave.
+// - A hold of another grouping holds nothing: every session is new to pico, so the hold starts anew from the
+//   closed rule of each group of `now`.
 export const folded = (held: Held, now: Order, bring: ReadonlySet<SessionId>): Held => {
-  const before = new Map(held.map((group) => [group.id, group]));
-  const known = new Set(held.flatMap(({ sessions }) => sessions));
-  const admitted = now.filter(
+  const heldGroups = held.grouping === now.grouping ? held.groups : [];
+  const before = new Map(heldGroups.map((group) => [group.id, group]));
+  const known = new Set(heldGroups.flatMap(({ sessions }) => sessions));
+  const admitted = now.groups.filter(
     ({ id, sessions }) =>
       before.has(id) || sessions.length === 0 || sessions.some((session) => !known.has(session)),
   );
   const home = new Map<SessionId, string>();
-  for (const { id, sessions } of [...held, ...admitted])
+  for (const { id, sessions } of [...heldGroups, ...admitted])
     for (const session of sessions) if (!home.has(session)) home.set(session, id);
   const current = new Map(admitted.map((group) => [group.id, group]));
-  return settle(
-    held.map(({ id }) => id),
-    admitted.map(({ id }) => id),
-  ).map((id) => {
-    const group = before.get(id);
-    const listed = current.get(id);
-    const mine = (listed?.sessions ?? []).filter((session) => home.get(session) === id);
-    const sessions = settle(
-      (group?.sessions ?? []).filter((session) => home.get(session) === id),
-      mine,
-    );
-    return {
-      id,
-      title: listed?.title ?? group?.title ?? id,
-      sessions,
-      drawn: [
-        ...new Set([
-          ...(group === undefined
-            ? (listed?.closed ?? []).filter((session) => mine.includes(session))
-            : [...group.drawn, ...mine.filter((session) => !known.has(session))]),
-          ...sessions.filter((session) => bring.has(session)),
-        ]),
-      ],
-      more: group?.more ?? false,
-    };
-  });
+  return {
+    grouping: now.grouping,
+    groups: settle(
+      heldGroups.map(({ id }) => id),
+      admitted.map(({ id }) => id),
+    ).map((id) => {
+      const group = before.get(id);
+      const listed = current.get(id);
+      const mine = (listed?.sessions ?? []).filter((session) => home.get(session) === id);
+      const sessions = settle(
+        (group?.sessions ?? []).filter((session) => home.get(session) === id),
+        mine,
+      );
+      return {
+        id,
+        title: listed?.title ?? group?.title ?? id,
+        sessions,
+        drawn: [
+          ...new Set([
+            ...(group === undefined
+              ? (listed?.closed ?? []).filter((session) => mine.includes(session))
+              : [...group.drawn, ...mine.filter((session) => !known.has(session))]),
+            ...sessions.filter((session) => bring.has(session)),
+          ]),
+        ],
+        more: group?.more ?? false,
+      };
+    }),
+  };
 };
 
 export interface Shown {
@@ -123,48 +146,54 @@ export interface Shown {
 }
 
 export const withHeld = (
-  groups: ReadonlyArray<Group>,
+  { grouping, groups }: Valued,
   held: Held | null,
   bring: ReadonlySet<SessionId>,
 ): ReadonlyArray<Shown> => {
-  if (held === null) return groups.map((group) => ({ group, drawn: null, retained: false }));
+  if (held === null || held.grouping !== grouping)
+    return groups.map((group) => ({ group, drawn: null, retained: false }));
   const listed = new Map(groups.flatMap((group) => group.sessions).map((each) => [each.id, each]));
   const byId = new Map(groups.map((group) => [group.id, group]));
-  return folded(held, orderOf(groups), bring).flatMap(({ id, title, sessions, drawn, more }) => {
-    const rows = sessions.flatMap((session) => listed.get(session) ?? []);
-    const group = byId.get(id);
-    return group === undefined && rows.length === 0
-      ? []
-      : [
-          {
-            group: { id, title: group?.title ?? title, sessions: rows },
-            drawn: new Set(drawn),
-            retained: more,
-          },
-        ];
-  });
+  return folded(held, orderOf({ grouping, groups }), bring).groups.flatMap(
+    ({ id, title, sessions, drawn, more }) => {
+      const rows = sessions.flatMap((session) => listed.get(session) ?? []);
+      const group = byId.get(id);
+      return group === undefined && rows.length === 0
+        ? []
+        : [
+            {
+              group: { id, title: group?.title ?? title, sessions: rows },
+              drawn: new Set(drawn),
+              retained: more,
+            },
+          ];
+    },
+  );
 };
 
 // A click on a heading or on the button of one group works that group out anew from what it shows now, and
 // leaves the others as they are held.
 export const reworked = (
-  groups: ReadonlyArray<Group>,
+  value: Valued,
   held: Held,
   group: string,
   bring: ReadonlySet<SessionId>,
   seen: Seen,
 ): Held => {
-  const shown = withHeld(groups, held, bring);
-  const settled = folded(held, orderOf(groups), bring);
-  return settled.map((each) => {
-    if (each.id !== group) return each;
-    const sessions = shown.find((one) => one.group.id === group)?.group.sessions ?? [];
-    const closed = closedRows(sessions, seen);
-    const gone = each.drawn.filter((id) => !sessions.some((session) => session.id === id));
-    return {
-      ...each,
-      drawn: [...closed.map((session) => session.id), ...gone],
-      more: each.more || closed.length < sessions.length,
-    };
-  });
+  const shown = withHeld(value, held, bring);
+  const settled = folded(held, orderOf(value), bring);
+  return {
+    ...settled,
+    groups: settled.groups.map((each) => {
+      if (each.id !== group) return each;
+      const sessions = shown.find((one) => one.group.id === group)?.group.sessions ?? [];
+      const closed = closedRows(group, sessions, seen);
+      const gone = each.drawn.filter((id) => !sessions.some((session) => session.id === id));
+      return {
+        ...each,
+        drawn: [...closed.map((session) => session.id), ...gone],
+        more: each.more || closed.length < sessions.length,
+      };
+    }),
+  };
 };

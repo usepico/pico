@@ -14,7 +14,7 @@ import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { UnreadApi } from "@usepico/unread/api";
 import { KeysUi } from "@usepico/keys-ui/api";
 import { PaletteUi } from "@usepico/palette-ui/api";
-import { Daemon, type DaemonFailed, Drafts, FirstOpen, UiPlugin } from "@usepico/ui/client";
+import { Daemon, type DaemonFailed, Drafts, FirstOpen, Icons, UiPlugin } from "@usepico/ui/client";
 import { type Workspace, WorkspacesApi } from "@usepico/workspaces/api";
 import { MentionsUi } from "@usepico/mentions-ui/api";
 import {
@@ -40,7 +40,14 @@ import { paletteSources } from "./ui/palette.ts";
 import { used } from "./ui/mention/session-lookup.ts";
 import { OwnRow } from "./ui/rows.ts";
 import { folds } from "./ui/folds/folds.ts";
+import { grouping } from "./ui/grouping.ts";
 import { Tree } from "./ui/tree.ts";
+
+declare module "@usepico/ui/client" {
+  interface PluginIcons {
+    "workspaces-ui-grouping": true;
+  }
+}
 
 const searchGroups = [
   { type: ActionName.make(sessionsType), title: "Sessions" },
@@ -195,7 +202,12 @@ const chat = UiPlugin.preset({
   }).pipe(Effect.provide(members)),
 });
 
-const treeSources = Layer.mergeAll(marks, sessionStates, Layer.provideMerge(lists, members));
+const treeSources = Layer.mergeAll(
+  marks,
+  sessionStates,
+  grouping,
+  Layer.provideMerge(lists, members),
+);
 
 const searchable = Layer.mergeAll(draftRows, used, sessionStates).pipe(
   Layer.provideMerge(Layer.provideMerge(lists, members)),
@@ -222,6 +234,10 @@ export default UiPlugin.define(WorkspacesUi, {
   commands: [starting],
   presets: [chat],
   hooks: [
+    Icons.on("init", (icons) => ({
+      ...icons,
+      "workspaces-ui-grouping": { paint: "stroke", paths: ["M3 6h18", "M7 12h10", "M10 18h4"] },
+    })),
     FirstOpen.on("extend", () => chat.id),
     KeysUi.hooks.bindings.on("extend", (all) => [
       ...all,

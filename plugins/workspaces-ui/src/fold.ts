@@ -1,9 +1,11 @@
 import * as Schema from "effect/Schema";
 import type { Mark } from "@usepico/unread/api";
 import { SessionId } from "@usepico/transcript/api";
-import type { Listed } from "./groups.ts";
+import { type Listed, recentGroup } from "./groups.ts";
 
+const LIMITS: Record<string, number> = { [recentGroup]: 9 };
 const LIMIT = 5;
+export const limitOf = (group: string) => LIMITS[group] ?? LIMIT;
 
 export const Focus = Schema.Struct({
   session: Schema.NullOr(SessionId),
@@ -19,10 +21,10 @@ export interface Seen {
 const mustDraw = (session: Listed, { current, focus }: Seen) =>
   session.draft || session.mark !== null || session.id === current || session.id === focus?.session;
 
-// The rows a closed group draws when nothing is held: the first LIMIT, in the order given, and every row that
+// The rows a closed group draws when nothing is held: the first rows the group's limit allows, in the order given, and every row that
 // has to be drawn, in its place.
-export const closedRows = (sessions: ReadonlyArray<Listed>, seen: Seen) =>
-  sessions.filter((session, at) => at < LIMIT || mustDraw(session, seen));
+export const closedRows = (group: string, sessions: ReadonlyArray<Listed>, seen: Seen) =>
+  sessions.filter((session, at) => at < limitOf(group) || mustDraw(session, seen));
 
 export interface Rows {
   readonly rows: ReadonlyArray<Listed>;
@@ -43,7 +45,7 @@ export const rowsOf = (
   },
 ): Rows => {
   const { expanded, drawn, retained, seen } = options;
-  const closed = closedRows(sessions, seen);
+  const closed = closedRows(group, sessions, seen);
   const rows = expanded
     ? sessions
     : drawn === null

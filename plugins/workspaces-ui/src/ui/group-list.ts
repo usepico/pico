@@ -3,6 +3,7 @@ import type * as Html from "effect/ui/html/Html";
 import type * as ContextMenu from "effect/ui/kit/ContextMenu";
 import type { SessionId } from "@usepico/transcript/api";
 import { rowsOf, type Seen } from "../fold.ts";
+import { type Grouping, namesWorkspace } from "../groups.ts";
 import type { Shown } from "../hold.ts";
 import type { DraftNode } from "../tree.ts";
 import { pill } from "./group-heading.ts";
@@ -14,6 +15,7 @@ import styles from "./tree.module.css";
 
 export interface GroupList {
   readonly shown: ReadonlyArray<Shown>;
+  readonly grouping: Grouping;
   readonly collapsed: ReadonlySet<string>;
   readonly expanded: ReadonlySet<string>;
   readonly seen: Seen;
@@ -76,6 +78,7 @@ export const groupList = (
             focused: list.seen.focus?.session ?? null,
             drafts: list.drafts,
             now: list.now,
+            showsWorkspace: namesWorkspace(list.grouping, group.id),
           },
         ),
       ),

@@ -25,7 +25,12 @@ export const Group = Schema.Struct({
 });
 export type Group = typeof Group.Type;
 
+export const Grouping = Schema.Literals(["workspace", "needs-you"]);
+export type Grouping = typeof Grouping.Type;
+
 const ownPrefix = "pico/workspaces-ui/";
+export const needsYouGroup = `${ownPrefix}needs-you`;
+export const recentGroup = `${ownPrefix}recent`;
 
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
@@ -82,6 +87,35 @@ export const valueOf = (
       ],
     };
   });
+
+// Where a session goes in "Needs you first". A group above these two, such as Pinned, takes its sessions here.
+const statusOf = (session: Listed) =>
+  session.mark === "needs you" || session.mark === "failed" ? needsYouGroup : recentGroup;
+
+const newestFirst = (a: Listed, b: Listed) => b.lastMessage - a.lastMessage;
+
+export const byStatus = (groups: ReadonlyArray<Group>): ReadonlyArray<Group> => {
+  const all = groups.flatMap(({ sessions }) => sessions);
+  const needs = all.filter((session) => statusOf(session) === needsYouGroup);
+  const rest = all.filter((session) => statusOf(session) === recentGroup);
+  return [
+    { id: needsYouGroup, title: "Needs you", sessions: needs.toSorted(newestFirst) },
+    {
+      id: recentGroup,
+      title: "Recent",
+      sessions: [
+        ...rest.filter(({ draft }) => draft).toSorted(newestFirst),
+        ...rest.filter(({ draft }) => !draft).toSorted(newestFirst),
+      ],
+    },
+  ].filter(({ sessions }) => sessions.length > 0);
+};
+
+// Whether a group's rows say their workspace, because no heading of the group does.
+export const namesWorkspace = (grouping: Grouping, _group: string) => grouping === "needs-you";
+
+// The groups whose heading ends with the total of their sessions.
+export const totalled = (group: string) => group === needsYouGroup || group === recentGroup;
 
 const same = (a: Listed, b: Listed) =>
   a.id === b.id &&

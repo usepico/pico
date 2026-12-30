@@ -16,15 +16,21 @@ const automation = "acme/automations/check";
 
 const frames = (window: { readonly page: import("playwright").Page }) => {
   const sent: Array<string> = [];
-  window.page.on("websocket", (socket) =>
+  const arrived: Array<{ readonly at: number; readonly size: number }> = [];
+  window.page.on("websocket", (socket) => {
     socket.on("framesent", ({ payload }) => {
       for (const [, tag, action] of String(payload).matchAll(
         /"tag":"(Call|Subscribe|Unsubscribe|Interrupt|Cancel)"[^}]*?"action":"([^"]+)"/gu,
       ))
         sent.push(`${tag} ${action}`);
-    }),
-  );
-  return sent;
+    });
+    socket.on("framereceived", ({ payload }) => {
+      const text = String(payload);
+      if (text.includes('"lines"'))
+        arrived.push({ at: Number(process.hrtime.bigint() / 1_000_000n), size: text.length });
+    });
+  });
+  return { sent, arrived };
 };
 
 // A command that prints a coloured line and a progress line, waits for the file go, prints one more
@@ -49,13 +55,13 @@ const start = Effect.gen(function* () {
     args: ["--home", home.home],
     env: envWith(yield* tempDir),
   });
-  const sent = frames(window);
+  const { sent, arrived } = frames(window);
   yield* promise(() => window.page.reload());
   yield* settled(panels(window), (shown) => shown.length === 1);
   yield* openFromTree(window, s1);
   yield* resize(window, 1500, 900);
   const tray = window.page.locator('section[aria-label="Running jobs"]');
-  return { home, daemon, script, project, window, tray, sent };
+  return { home, daemon, script, project, window, tray, sent, arrived };
 });
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
@@ -98,6 +104,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => field.fill("also check the index"));
         yield* promise(() => field.press("Enter"));
         yield* promise(() => conversation.getByText("also check the index").waitFor());
+        const childJobs = () =>
+          Effect.map(script("pico/jobs/list", { session: s1 }), (listed) =>
+            (
+              listed as {
+                readonly jobs: ReadonlyArray<{
+                  readonly id: string;
+                  readonly title: string;
+                  readonly state: string;
+                }>;
+              }
+            ).jobs.filter(({ title }) => title === childTitle),
+          );
+        const [firstJob, ...others] = yield* childJobs();
+        expect([firstJob?.state, others]).toStrictEqual(["running", []]);
 
         yield* promise(() => row(childTitle).waitFor({ state: "detached", timeout: 60_000 }));
         yield* promise(() =>
@@ -106,6 +126,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             .first()
             .waitFor(),
         );
+        const [ended, ...rest] = yield* childJobs();
+        expect([ended?.id, ended?.state, rest]).toStrictEqual([firstJob?.id, "done", []]);
+        const notices = (yield* script("pico/transcript/read", {
+          session: s1,
+          where: { _tag: "In", field: "kind", values: ["input"] },
+        })) as { readonly entries: ReadonlyArray<{ readonly data: { readonly text?: string } }> };
+        const report = notices.entries
+          .map(({ data }) => data.text ?? "")
+          .find((text) =>
+            text.includes(`"${childTitle}" done (pico/sessions, job ${firstJob?.id}`),
+          );
+        expect(report).toContain("Reply to: also check the index");
         yield* promise(() => field.fill("one more thing"));
         yield* promise(() => field.press("Enter"));
         yield* promise(() => row(childTitle).waitFor({ timeout: 20_000 }));
@@ -151,7 +183,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "goes on with the newest lines of an open shell row when the link to pico drops and comes back",
     () =>
       Effect.gen(function* () {
-        const { home, daemon, script, project, tray } = yield* start;
+        const { home, daemon, script, project, window, tray } = yield* start;
+        const field = window.page.locator("[data-message-field]").first();
+        const boxBefore = yield* promise(() => field.boundingBox());
         yield* Effect.forkChild(
           script("pico/shell/run", {
             command: 'i=0; while :; do i=$((i + 1)); echo "tick $i"; sleep 1; done',
@@ -173,10 +207,37 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const before = yield* last();
         yield* startDaemon(home);
         yield* settled(last(), (n) => n > before + 3, "60 seconds");
-        yield* promise(() => row.click());
-        yield* promise(() =>
-          tray.getByRole("button", { name: "Stop" }).waitFor({ state: "detached" }),
+        yield* promise(() => tray.getByRole("button", { name: "Stop" }).click());
+        yield* promise(() => tray.waitFor({ state: "detached", timeout: 15_000 }));
+        yield* Effect.sleep("500 millis");
+        expect(yield* promise(() => field.boundingBox())).toStrictEqual(boxBefore);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "receives at most one item a second, of at most 6 lines, for a command that prints 10,000 lines a second",
+    () =>
+      Effect.gen(function* () {
+        const { script, project, tray, arrived } = yield* start;
+        yield* Effect.forkChild(
+          script("pico/shell/run", {
+            command: "i=0; while :; do seq $i $((i + 999)); i=$((i + 1000)); sleep 0.1; done",
+            title: shellTitle,
+            cwd: project,
+            session: s1,
+          }),
         );
+        const row = tray.getByRole("button", { name: shellTitle });
+        yield* promise(() => row.waitFor({ timeout: 90_000 }));
+        yield* promise(() => row.click());
+        yield* Effect.sleep("8 seconds");
+        yield* promise(() => row.click());
+        const seconds = new Set(arrived.map(({ at }) => Math.floor(at / 1000)));
+        expect(arrived.length).toBeGreaterThanOrEqual(4);
+        expect(arrived.length).toBeLessThanOrEqual(10);
+        expect(Math.max(...arrived.map(({ size }) => size))).toBeLessThan(1_500);
+        expect(seconds.size).toBeGreaterThanOrEqual(arrived.length - 1);
       }).pipe(Effect.scoped),
     300_000,
   );

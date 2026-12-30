@@ -129,11 +129,11 @@ const tableOf = ({ page }: Window) =>
 
 const dump = (value: unknown) => JSON.stringify(value);
 
-const stillScroll = (scroller: Locator, atTop = false) =>
+const stillScroll = (scroller: Locator, atTop = false, quiet = 4) =>
   Effect.gen(function* () {
     let last: number | undefined;
     let same = 0;
-    for (let tries = 0; tries < 80 && same < 4; tries++) {
+    for (let tries = 0; tries < 120 && same < quiet; tries++) {
       const now = yield* promise(() =>
         scroller.evaluate((each, top) => {
           if (top) each.scrollTop = -each.scrollHeight;
@@ -144,7 +144,9 @@ const stillScroll = (scroller: Locator, atTop = false) =>
       last = now;
       yield* Effect.sleep("150 millis");
     }
-    expect(same, `the conversation kept scrolling by itself: ${last}`).toBeGreaterThanOrEqual(4);
+    expect(same, `the conversation kept scrolling by itself: ${last}`).toBeGreaterThanOrEqual(
+      quiet,
+    );
   });
 
 const focusIsOn = (button: Locator) =>
@@ -531,7 +533,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             each.scrollTop = -each.scrollHeight;
           }),
         );
-        yield* stillScroll(scroller, true);
+        yield* stillScroll(scroller, true, 15);
         const first = usage(footers.nth(0));
         yield* promise(() => first.focus());
         const before = yield* promise(() => scroller.evaluate((each) => each.scrollTop));

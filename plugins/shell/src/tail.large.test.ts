@@ -65,7 +65,7 @@ describe("pico/shell/tail", () => {
                 ),
                 running("sleep 600", cwd),
                 running(
-                  "printf 'x%.0s' $(seq 1 5000); echo; n=0; while :; do seq $n $((n + 9999)); n=$((n + 10000)); sleep 1; done",
+                  "n=0; while :; do echo \"line $n\"; n=$((n + 1)); if [ $((n % 3)) -eq 0 ]; then printf '%5000s\\n' '' | tr ' ' x; fi; done",
                   cwd,
                 ),
               ],
@@ -108,6 +108,9 @@ describe("pico/shell/tail", () => {
         expect(seen.delay).toBeLessThan(2_000);
         expect(seen.silent).toMatchObject([{ command: "sleep 600", lines: [] }]);
         expect(seen.flood.length).toBeGreaterThan(2);
+        expect(seen.flood.every((item) => item.lines.some((line) => line.length === 200))).toBe(
+          true,
+        );
         expect(seen.flood.length).toBeLessThanOrEqual(8);
         for (const [at, item] of seen.flood.entries()) {
           expect(item.lines.length).toBeLessThanOrEqual(6);

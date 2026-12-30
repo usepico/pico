@@ -230,7 +230,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const { script, project, window, tray } = yield* start;
         const { page } = window;
-        const long = `: "${"c".repeat(5000)}"; while :; do for n in 1 2 3 4 5 6; do printf '%s\\n' "$(head -c 200 /dev/zero | tr '\\0' $n)"; done; sleep 1; done`;
+        const long = `: "${"c".repeat(5000)}"; while :; do for n in 1 2 3 4 5 6; do printf '%s\\n' "$(yes w$n | head -n 60 | tr '\\n' ' ' | head -c 200)"; done; sleep 1; done`;
         for (let pr = 1; pr <= 29; pr++)
           yield* script("pico/automation-tools/start", {
             automation,

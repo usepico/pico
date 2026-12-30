@@ -733,8 +733,8 @@ catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'removes colour co
 [[mutant]]
 id = 'shell: control characters show in the tail'
 file = 'plugins/shell/src/lines.ts'
-find = 'const lines = withoutControls('
-replace = 'const lines = ('
+find = '.filter((char) => !controlCodes.has(char.codePointAt(0) ?? 0))'
+replace = '.filter(() => true)'
 catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'drops control characters that a terminal does not show' }
 
 [[mutant]]

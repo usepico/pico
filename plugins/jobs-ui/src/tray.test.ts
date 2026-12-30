@@ -253,6 +253,7 @@ describe("many jobs", () => {
         expect(summaryOf(element)).toStrictEqual({ text: "5 more running", expanded: "false" });
         yield* widthOf(400);
         yield* settled(() => rows(element).length === 0);
+        expect(rows(element)).toStrictEqual([]);
         expect(summaryOf(element)).toStrictEqual({ text: "8 running", expanded: "false" });
       }).pipe(Effect.scoped),
   );

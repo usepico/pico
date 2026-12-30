@@ -345,7 +345,7 @@ describe("the form for a new workspace", () => {
         const button = '[aria-haspopup="menu"]';
         const menu = () => element.querySelector('[role="menu"][data-open]');
         let opened = false;
-        const watch = new MutationObserver(() => {
+        const watch = new dom.MutationObserver(() => {
           opened ||= menu() !== null;
         });
         watch.observe(element, { subtree: true, childList: true, attributes: true });

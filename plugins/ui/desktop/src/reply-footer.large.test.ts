@@ -102,9 +102,11 @@ const itemsOf = (footers: Locator) =>
         [...footer.children].map((item) =>
           item.querySelector('button[aria-label="Copy"]') !== null
             ? "copy"
-            : item.tagName === "TIME"
-              ? "time"
-              : (item.getAttribute("data-item") ?? item.tagName),
+            : item.matches('button[aria-label="Usage"]')
+              ? "usage"
+              : item.tagName === "TIME"
+                ? "time"
+                : (item.getAttribute("data-item") ?? item.tagName),
         ),
       ),
     ),
@@ -141,7 +143,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const { window, conversation, footers } = yield* opened();
         yield* standInForClipboard(window);
-        expect(yield* itemsOf(footers)).toStrictEqual(Array(3).fill(["copy", "time"]));
+        expect(yield* itemsOf(footers)).toStrictEqual(Array(3).fill(["copy", "time", "usage"]));
         expect(
           yield* promise(() =>
             conversation
@@ -202,7 +204,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { footers, warnings } = yield* opened(
           enabled("@acme/tide-ui") + enabled("@acme/dock-ui") + enabled("@acme/mist-ui"),
         );
-        expect(yield* itemsOf(footers)).toStrictEqual(Array(3).fill(["berth", "time", "tide"]));
+        expect(yield* itemsOf(footers)).toStrictEqual(
+          Array(3).fill(["berth", "time", "tide", "usage"]),
+        );
         const tide = yield* promise(() => footers.locator("[data-item=tide]").allTextContents());
         expect(tide.map((text) => text.split(" ").slice(0, 2).join(" "))).toStrictEqual([
           expect.stringMatching(/^tide \d+$/u),
@@ -229,7 +233,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const replies = conversation.locator("[data-harbor-reply]");
         expect(yield* promise(() => replies.count())).toBe(3);
         expect(yield* promise(() => conversation.getByLabel("Harbor list").count())).toBe(1);
-        expect(yield* itemsOf(footers)).toStrictEqual(Array(3).fill(["copy", "time"]));
+        expect(yield* itemsOf(footers)).toStrictEqual(Array(3).fill(["copy", "time", "usage"]));
         expect(
           yield* promise(() => conversation.locator("[data-harbor-reply] + [data-footer]").count()),
         ).toBe(3);

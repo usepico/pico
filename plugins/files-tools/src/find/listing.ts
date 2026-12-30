@@ -6,7 +6,6 @@ import { glob } from "../natives.ts";
 
 const fullWalkMs = 1500;
 const budgetMs = 3000;
-const depthRounds = [1, 2, 4, 8, 16, 32];
 
 const homeProtected = [
   "Library",
@@ -79,18 +78,30 @@ const globIn = async (
   }));
 };
 
-const unitPattern = (units: ReadonlyArray<string>, depth: number | undefined) => {
-  const alternatives = units.flatMap((unit) => {
-    const at = unit === "" ? "" : `${unit}/`;
-    return depth === undefined
-      ? [unit === "" ? "**/*" : `${at}**`]
-      : Array.from({ length: depth }, (_, level) => `${at}${"*/".repeat(level)}*`);
-  });
-  return alternatives.length === 0
-    ? undefined
-    : alternatives.length === 1
-      ? alternatives[0]
-      : `{${alternatives.join(",")}}`;
+// Native glob has no escape for its special characters: a character in a class matches itself, a
+// "?" matches any one character, and a "{" or "}" breaks a class inside an alternation. So "{", "}"
+// and "\\" become "?", and the rows that match by luck are dropped by `unitRows`.
+const escaped = (path: string) =>
+  Array.from(path, (char) =>
+    char === "\\" || char === "{" || char === "}"
+      ? "?"
+      : "*?[],".includes(char)
+        ? `[${char}]`
+        : char,
+  ).join("");
+
+// Native refuses a pattern of about 300 alternatives.
+const alternativesPerGlob = 100;
+
+type Shape = { readonly below: number } | "whole";
+
+const unitPattern = (unit: string, shape: Shape) => {
+  const at = unit === "" ? "" : `${escaped(unit)}/`;
+  return shape === "whole"
+    ? unit === ""
+      ? "**/*"
+      : `${at}**`
+    : `${at}${"*/".repeat(shape.below - 1)}*`;
 };
 
 // A folder holding one that is not entered cannot be globbed whole: its children are listed, and
@@ -107,7 +118,7 @@ const split = async (
   const visit = async (dir: string) => {
     const children = await globIn(
       root,
-      dir === "" ? "*" : `${dir}/*`,
+      dir === "" ? "*" : `${escaped(dir)}/*`,
       { recursive: false, timeoutMs: left() },
       signal,
       entryCap + 1,
@@ -125,7 +136,42 @@ const split = async (
   return { base, units };
 };
 
-const depthOf = (path: string) => path.split("/").length;
+// Rows of the units at one shape, by as many globs as the units need. A "?" can match a name other
+// than the unit's, so a row is kept once and only when it is not inside a folder that is not entered.
+const unitRows = async (
+  real: string,
+  units: ReadonlyArray<string>,
+  shape: Shape,
+  end: number,
+  signal: AbortSignal,
+  room: number,
+  skip: ReadonlyArray<string>,
+) => {
+  const barred = skip.map((path) => `${path.slice(real === "/" ? 1 : real.length + 1)}/`);
+  const seen = new Set<string>();
+  const rows: Array<Row> = [];
+  for (let from = 0; from < units.length; from += alternativesPerGlob) {
+    const patterns = units
+      .slice(from, from + alternativesPerGlob)
+      .map((unit) => unitPattern(unit, shape));
+    const left = end - performance.now();
+    if (left <= 0) throw new Timeout();
+    const found = await globIn(
+      real,
+      patterns.length === 1 ? (patterns[0] ?? "") : `{${patterns.join(",")}}`,
+      { recursive: shape === "whole", timeoutMs: left },
+      signal,
+      room + 1,
+    );
+    for (const row of found) {
+      if (seen.has(row.path) || barred.some((prefix) => row.path.startsWith(prefix))) continue;
+      seen.add(row.path);
+      rows.push(row);
+    }
+    if (rows.length > room) break;
+  }
+  return rows;
+};
 
 const linkTargets = async (
   root: string,
@@ -184,61 +230,53 @@ export const walk = async (root: string, home: string, signal: AbortSignal): Pro
   const skip = notEntered(await realOf(home)).filter((path) => inside(real, path));
   let base: ReadonlyArray<Row> = [];
   let units: ReadonlyArray<string> = [""];
-  let rows: ReadonlyArray<Row> | undefined;
+  let rows: ReadonlyArray<Row> = [];
   let complete = false;
   try {
     if (skip.length > 0) ({ base, units } = await split(skip, real, left, signal));
-    const room = entryCap + 1 - base.length;
-    const whole = unitPattern(units, undefined);
-    const found =
-      whole === undefined
-        ? []
-        : await globIn(
-            real,
-            whole,
-            { recursive: true, timeoutMs: Math.min(fullWalkMs, left()) },
-            signal,
-            room,
-          ).catch((error: unknown) => {
-            if (error instanceof Timeout) return undefined;
-            throw error;
-          });
-    if (found !== undefined && base.length + found.length <= entryCap) {
-      rows = [...base, ...found];
+    rows = base;
+    const room = entryCap - base.length;
+    const whole = await unitRows(
+      real,
+      units,
+      "whole",
+      performance.now() + Math.min(fullWalkMs, left()),
+      signal,
+      room,
+      skip,
+    ).catch((error: unknown) => {
+      if (error instanceof Timeout) return undefined;
+      throw error;
+    });
+    if (whole !== undefined && whole.length <= room) {
+      rows = [...base, ...whole];
       complete = skip.length === 0;
     } else {
-      rows = base;
-      let previous = -1;
-      for (const depth of depthRounds) {
-        const pattern = unitPattern(units, depth);
-        if (pattern === undefined) {
-          complete = skip.length === 0;
-          break;
-        }
-        const round = await globIn(
+      // Level by level, so the entries nearest the folder come first and a stop keeps them.
+      const end = started + budgetMs;
+      for (let below = 1; ; below++) {
+        const level = await unitRows(
           real,
-          pattern,
-          { recursive: false, timeoutMs: left() },
+          units,
+          { below },
+          end,
           signal,
-          entryCap + 1 - base.length,
+          entryCap - rows.length,
+          skip,
         );
-        const all = [...base, ...round];
-        if (all.length > entryCap) {
-          rows = all.toSorted((a, b) => depthOf(a.path) - depthOf(b.path)).slice(0, entryCap);
-          break;
-        }
-        rows = all;
-        if (all.length === previous) {
+        if (level.length === 0) {
           complete = skip.length === 0;
           break;
         }
-        previous = all.length;
+        const space = entryCap - rows.length;
+        rows = [...rows, ...level.slice(0, space)];
+        if (level.length > space) break;
       }
     }
   } catch (error) {
     if (!(error instanceof Timeout)) throw error;
   }
-  const all = rows ?? base;
+  const all = rows;
   const { targets, missed } = await linkTargets(real, all, left, signal);
   const paths: Array<string> = [];
   const folders: Array<boolean> = [];

@@ -386,4 +386,14 @@ describe("find", () => {
         expect(yield* listed("plain")).toStrictEqual(["a.globalignored", "b.txt"]);
       }).pipe(Effect.scoped),
   );
+
+  it.effect("puts a typed path before the entries inside it, though their names are shorter", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      for (const file of ["src/util/x.c", "src/util/y.ts"])
+        yield* writeText(`${dir}/r/${file}`, "");
+      const { result } = yield* withFiles(dir, find({ folder: `${dir}/r`, query: "src/util" }));
+      expect(insides(result)).toStrictEqual(["src/util", "src/util/x.c", "src/util/y.ts"]);
+    }).pipe(Effect.scoped),
+  );
 });

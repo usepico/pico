@@ -132,8 +132,9 @@ const pieces: Tier = (word, { key }) => {
 
 // From best to worst; a word's tier is the position of the first that matches. The first set is for
 // a word without "/", which matches the name; the second is for a word with "/", which matches
-// along the path. A whole name or path has no tier of its own: it is the shortest prefix match, and
-// the shorter name wins a tie.
+// along the path. A whole name is the shortest prefix match, and the shorter name wins a tie; a whole
+// path needs a tier of its own, because the tie there goes by the name's length and puts the files
+// inside a typed folder before the folder.
 const nameTiers: ReadonlyArray<Tier> = [
   (word, { key }, nameAt) =>
     key.startsWith(word, nameAt) ? [[nameAt, nameAt + word.length]] : undefined,
@@ -145,6 +146,7 @@ const nameTiers: ReadonlyArray<Tier> = [
 ];
 
 const pathTiers: ReadonlyArray<Tier> = [
+  (word, { key }) => (key === word ? [[0, word.length]] : undefined),
   (word, { key }) => (key.startsWith(word) ? [[0, word.length]] : undefined),
   (word, { key }) => part(word, key, 0, key.length),
   pieces,

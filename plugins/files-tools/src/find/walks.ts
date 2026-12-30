@@ -32,7 +32,7 @@ const failureOf = (root: string, error: unknown) =>
             ? `${root} is not a folder. Give the absolute path of a folder; to read a file use read.`
             : `${root} cannot be read: the daemon has no permission to list it.`,
       )
-    : ActionFailed.failed(`cannot list ${root}: ${String(error)}`);
+    : ActionFailed.failed(`cannot list ${root}: the file listing failed.`);
 
 export const makeWalks = (home: string) =>
   Effect.gen(function* () {
@@ -48,9 +48,9 @@ export const makeWalks = (home: string) =>
 
     const keep = (root: string, listing: Listing, begun: number) =>
       Effect.gen(function* () {
+        yield* drop(root);
         for (const old of [...held.keys()].slice(0, Math.max(0, held.size + 1 - keptFolders)))
           yield* drop(old);
-        yield* drop(root);
         const age = (yield* Clock.currentTimeMillis) - begun;
         const expiry = yield* Effect.sleep(
           Duration.millis(Math.max(0, Duration.toMillis(listingLifetime) - age)),

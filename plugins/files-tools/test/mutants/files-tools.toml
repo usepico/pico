@@ -1278,10 +1278,10 @@ catcher = { test = 'plugins/files-tools/src/find/find.test.ts', title = 'does no
 id = 'files-tools: the home folder is reported complete after a whole walk'
 file = 'plugins/files-tools/src/find/listing.ts'
 find = '''
-rows = [...base, ...found];
+rows = [...base, ...whole];
       complete = skip.length === 0;'''
 replace = '''
-rows = [...base, ...found];
+rows = [...base, ...whole];
       complete = true;'''
 catcher = { test = 'plugins/files-tools/src/find/find.test.ts', title = 'does not enter the protected folders of the home folder from the home folder, and searches one opened itself' }
 
@@ -1307,32 +1307,11 @@ replace = 'throw error;'
 catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = 'keeps the entries nearest the folder, and says the list is not complete, when a walk times out' }
 
 [[mutant]]
-id = 'files-tools: a folder over the cap keeps its first entries, not the nearest'
-file = 'plugins/files-tools/src/find/listing.ts'
-find = 'all.toSorted((a, b) => depthOf(a.path) - depthOf(b.path)).slice(0, entryCap)'
-replace = 'all.slice(0, entryCap)'
-catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = 'keeps the 200000 entries nearest the folder of a folder with more, and says the list is not complete' }
-
-[[mutant]]
-id = 'files-tools: a folder over the cap keeps one entry too many'
-file = 'plugins/files-tools/src/find/listing.ts'
-find = '.slice(0, entryCap);'
-replace = '.slice(0, entryCap + 1);'
-catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = 'keeps the 200000 entries nearest the folder of a folder with more, and says the list is not complete' }
-
-[[mutant]]
-id = 'files-tools: a round over the cap is kept whole'
-file = 'plugins/files-tools/src/find/listing.ts'
-find = 'if (all.length > entryCap) {'
-replace = 'if (all.length > entryCap * 2) {'
-catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = 'keeps the 200000 entries nearest the folder of a folder with more, and says the list is not complete' }
-
-[[mutant]]
 id = 'files-tools: a whole walk over the cap is complete'
 file = 'plugins/files-tools/src/find/listing.ts'
-find = 'base.length + found.length <= entryCap'
-replace = 'true'
-catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = 'keeps the 200000 entries nearest the folder of a folder with more, and says the list is not complete' }
+find = 'whole !== undefined && whole.length <= room'
+replace = 'whole !== undefined'
+catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = 'keeps the first 200000 entries of a folder with more, and says the list is not complete' }
 
 [[mutant]]
 id = 'files-tools: the list of a folder lives 100 seconds'
@@ -1395,7 +1374,7 @@ id = 'files-tools: find says a list holds 100000 entries'
 file = 'plugins/files-tools/src/limits.ts'
 find = 'export const entryCap = 200_000;'
 replace = 'export const entryCap = 100_000;'
-catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = 'keeps the 200000 entries nearest the folder of a folder with more, and says the list is not complete' }
+catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = 'keeps the first 200000 entries of a folder with more, and says the list is not complete' }
 
 [[mutant]]
 id = 'files-tools: find says a list holds 100000 entries in 40 folders'
@@ -1445,3 +1424,77 @@ file = 'plugins/files-tools/src/find/rank.ts'
 find = ' && !isCapital(folded, at - 1));'
 replace = ');'
 catcher = { test = 'plugins/files-tools/src/find/find.test.ts', title = "takes a run of letters as a word start after a space, - _ or ., or at a capital, and ranks it above scattered letters" }
+
+[[mutant]]
+id = 'files-tools: a folder over the cap keeps one entry too many'
+file = 'plugins/files-tools/src/find/listing.ts'
+find = '''rows = [...rows, ...level.slice(0, space)];'''
+replace = '''rows = [...rows, ...level.slice(0, space + 1)];'''
+catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = "keeps the first 200000 entries of a folder with more, and says the list is not complete" }
+
+[[mutant]]
+id = 'files-tools: a level over the cap is kept whole'
+file = 'plugins/files-tools/src/find/listing.ts'
+find = '''rows = [...rows, ...level.slice(0, space)];'''
+replace = '''rows = [...rows, ...level];'''
+catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = "keeps the first 200000 entries of a folder with more, and says the list is not complete" }
+
+[[mutant]]
+id = 'files-tools: a path equal to the word ranks like a prefix'
+file = 'plugins/files-tools/src/find/rank.ts'
+find = '''(word, { key }) => (key === word ? [[0, word.length]] : undefined),'''
+replace = '''() => undefined,'''
+catcher = { test = 'plugins/files-tools/src/find/find.test.ts', title = "puts a typed path before the entries inside it, though their names are shorter" }
+
+[[mutant]]
+id = 'files-tools: a bracket, star, question mark or comma in a folder name is not escaped'
+file = 'plugins/files-tools/src/find/listing.ts'
+find = '''"*?[],".includes(char)'''
+replace = '''false'''
+catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = "enters folders whose names hold glob characters, once, in a whole walk and level by level, and never a folder that is not entered" }
+
+[[mutant]]
+id = 'files-tools: a brace or backslash in a folder name is not replaced'
+file = 'plugins/files-tools/src/find/listing.ts'
+find = '''char === "\\" || char === "{" || char === "}"'''
+replace = '''false'''
+catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = "enters folders whose names hold glob characters, once, in a whole walk and level by level, and never a folder that is not entered" }
+
+[[mutant]]
+id = 'files-tools: a row found twice is kept twice'
+file = 'plugins/files-tools/src/find/listing.ts'
+find = '''seen.has(row.path) || '''
+replace = ''''''
+catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = "lists a folder once when a name with a backslash also matches another unit's glob" }
+
+[[mutant]]
+id = 'files-tools: a row inside a folder that is not entered is kept'
+file = 'plugins/files-tools/src/find/listing.ts'
+find = '''barred.some((prefix) => row.path.startsWith(prefix))'''
+replace = '''false'''
+catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = "enters folders whose names hold glob characters, once, in a whole walk and level by level, and never a folder that is not entered" }
+
+[[mutant]]
+id = 'files-tools: 300 alternatives go to one glob'
+file = 'plugins/files-tools/src/find/listing.ts'
+find = '''const alternativesPerGlob = 100;'''
+replace = '''const alternativesPerGlob = 1000;'''
+catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = "lists a home of 300 folders level by level without a glob native refuses" }
+
+[[mutant]]
+id = 'files-tools: a failure of native names its pattern'
+file = 'plugins/files-tools/src/find/walks.ts'
+find = '''the file listing failed.`'''
+replace = '''${String(error)}`'''
+catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = "fails with a short message that holds no glob pattern when native fails" }
+
+[[mutant]]
+id = 'files-tools: a refreshed folder pushes out the oldest of four'
+file = 'plugins/files-tools/src/find/walks.ts'
+find = '''        yield* drop(root);
+        for (const old of [...held.keys()].slice(0, Math.max(0, held.size + 1 - keptFolders)))
+          yield* drop(old);'''
+replace = '''        for (const old of [...held.keys()].slice(0, Math.max(0, held.size + 1 - keptFolders)))
+          yield* drop(old);
+        yield* drop(root);'''
+catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = "keeps four folders when one that is not the oldest is listed again" }

@@ -6,4 +6,4 @@ Owns: the `files` tool group, the hook `pico/files-tools/readers` and the term r
 
 Rules for other plugins:
 
-- `find` is for a person's @ list and is not a tool for the model. Its listing of a folder is shared and cached for 5 seconds; call it for each change of the typed text and interrupt the older call, which stops its ranking.
+- `find` is for a person's @ list and is not a tool for the model. Call it for each change of the typed text and interrupt the older call, which stops its ranking.

@@ -503,3 +503,10 @@ file = 'plugins/images/src/index.ts'
 find = 'return image;'
 replace = 'return added;'
 catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'are kept without the source of a picture that was made smaller' }
+
+[[mutant]]
+id = 'images: a refused web address is logged with its user name and password'
+file = 'plugins/images/src/web-picture.ts'
+find = '        if (!permitted(url)) return undefined;'
+replace = '        if (!permitted(url)) return yield* ActionFailed.failed(`refused ${url.href}`);'
+catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'are not requested when the address has a user name or a password, or a scheme that is not http or https, also after a redirect' }

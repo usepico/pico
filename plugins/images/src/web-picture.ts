@@ -22,7 +22,8 @@ const isRedirect = (status: number) => [301, 302, 303, 307, 308].includes(status
 const permitted = ({ protocol, username, password }: URL) =>
   (protocol === "https:" || protocol === "http:") && username === "" && password === "";
 
-// Bytes of a picture served at an http or https address, or undefined when the first bytes are none. Reading
+// Bytes of a picture served at an http or https address, or undefined when the first bytes are none or
+// an address, a redirect target included, has another scheme or a user name or password. Reading
 // stops once there are more than sourceLimit bytes, which is enough for add to refuse the picture.
 export const downloadPicture = (start: URL) =>
   Effect.suspend(() => {
@@ -58,10 +59,7 @@ export const downloadPicture = (start: URL) =>
     );
     return Effect.gen(function* () {
       for (let redirects = 0; ; redirects++) {
-        if (!permitted(url))
-          return yield* ActionFailed.failed(
-            "it is not an http or https address without a user name or password",
-          );
+        if (!permitted(url)) return undefined;
         const answered = yield* answer;
         if ("data" in answered) return answered.data;
         if (redirects === redirectLimit)

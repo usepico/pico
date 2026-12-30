@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Logger from "effect/Logger";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
 import { drawn, plainSite, plain, quarters, secureSite } from "@usepico/images/testing";
@@ -198,6 +199,12 @@ describe("the web pictures of a reply", () => {
           "/to-file": redirect(`file://${file}`),
           "/to-ftp": redirect("ftp://127.0.0.1/a.png"),
         });
+        const logged: Array<string> = [];
+        const capture = Logger.layer([
+          Logger.make<unknown, void>(({ message, cause }) => {
+            logged.push(JSON.stringify([message, cause]));
+          }),
+        ]);
         const result = yield* saying(
           [
             `![x](${withUser(target.at)})`,
@@ -207,8 +214,9 @@ describe("the web pictures of a reply", () => {
             `![x](${at}/to-file)`,
             `![x](${at}/to-ftp)`,
           ].join(" "),
-        );
+        ).pipe(Effect.provide(capture));
         expect(result).not.toHaveProperty("embeds");
+        expect(logged.join("\n")).not.toContain("pw");
         expect(target.seen).toStrictEqual([]);
         expect(seen.map(({ path }) => path).toSorted()).toStrictEqual([
           "/to-file",

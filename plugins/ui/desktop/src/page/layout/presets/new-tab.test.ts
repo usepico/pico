@@ -21,14 +21,23 @@ const asked: Array<NewTabRequest> = [];
 // The first plugin of the list, whose hook names the id as given, and which offers the opener New item once
 // opening is set. gate holds the opener back until it is done.
 const picking =
-  (named: string | null, opening = false, gate?: Deferred.Deferred<void>) =>
+  (named: string | null, opening = false, gate?: Deferred.Deferred<void>, throwing = false) =>
   (plugins: ReadonlyArray<Plugin>) =>
     Stream.make(
       plugins.map((plugin, at) =>
         at === 0 && plugin._tag === "Loaded"
           ? {
               ...plugin,
-              hooks: [NewTab.on("final", () => named)],
+              hooks: [
+                ...(throwing
+                  ? [
+                      NewTab.on("init", () => {
+                        throw new Error("no hook today");
+                      }),
+                    ]
+                  : []),
+                NewTab.on("final", () => named),
+              ],
               openers: opening
                 ? Stream.make([
                     {
@@ -127,10 +136,41 @@ describe("a click on the + of a Panel", () => {
       yield* listening(listen, "acme/todo/box");
       const right = yield* panelAsked(container, 1);
       expect(asked).toHaveLength(1);
-      expect(asked[0]?.at).toStrictEqual({ left: 0, top: 0, width: 0, height: 0 });
       expect(entriesIn(container)).toStrictEqual([]);
       expect(shownIn(container).panels).toStrictEqual([["acme/todo/item"], ["acme/todo/item"]]);
       expect(yield* panelAsked(container, 0)).not.toBe(right);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("gives the box of the Panel that asked, as the window measures it", () =>
+    Effect.gen(function* () {
+      asked.length = 0;
+      const { container, requests, listen } = yield* showWith(picking("acme/todo/box"));
+      yield* twoPanels(requests, container);
+      yield* listening(listen, "acme/todo/box");
+      const groups = container.querySelectorAll<HTMLElement>(
+        ".pico-space-dock:not([hidden]) .dv-groupview:not(.dv-edge-group)",
+      );
+      const box = { left: 516, top: 44, width: 500, height: 628 };
+      const [, right] = groups;
+      if (right === undefined) return yield* Effect.die("no right Panel");
+      right.getBoundingClientRect = () =>
+        ({ ...box, x: box.left, y: box.top, right: 1016, bottom: 672 }) as DOMRect;
+      yield* panelAsked(container, 1);
+      expect(asked[0]?.at).toStrictEqual(box);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("skips a handler that throws and answers with the others", () =>
+    Effect.gen(function* () {
+      asked.length = 0;
+      const { container, requests, listen } = yield* showWith(
+        picking("acme/todo/box", false, undefined, true),
+      );
+      yield* twoPanels(requests, container);
+      yield* listening(listen, "acme/todo/box");
+      yield* panelAsked(container, 0);
+      expect(entriesIn(container)).toStrictEqual([]);
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
@@ -218,18 +258,33 @@ describe("a request to open that names a Panel", () => {
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
-  it.effect("puts the tab in the Panel in use when its Panel is gone", () =>
-    Effect.gen(function* () {
-      asked.length = 0;
-      const { container, requests, listen } = yield* showWith(picking("acme/todo/box"));
-      yield* twoPanels(requests, container);
-      yield* listening(listen, "acme/todo/box");
-      const right = yield* panelAsked(container, 1);
-      const gone = PanelId.make(`${right}-gone`);
-      yield* Queue.offer(requests, item("3", "tab", gone));
-      yield* settled(() => shownIn(container).panels.flat().length === 3);
-      expect(shownIn(container).panels.flat()).toHaveLength(3);
-    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  it.effect(
+    "puts the tab in the Panel in use, not in a Panel of another Space, when its Panel is closed after its request",
+    () =>
+      Effect.gen(function* () {
+        asked.length = 0;
+        const { container, requests, listen } = yield* showWith(picking("acme/todo/box"));
+        yield* twoPanels(requests, container);
+        yield* listening(listen, "acme/todo/box");
+        const right = yield* panelAsked(container, 1);
+        container
+          .querySelectorAll<HTMLElement>(
+            ".pico-space-dock:not([hidden]) .dv-groupview:not(.dv-edge-group)",
+          )[1]
+          ?.querySelector<HTMLElement>('[aria-label="Close Panel"]')
+          ?.click();
+        yield* settled(() => shownIn(container).panels.length === 1);
+        yield* Queue.offer(requests, item("3", "space"));
+        yield* settled(() => shownIn(container).spaces.length === 2);
+        yield* idle;
+        yield* Queue.offer(requests, item("4", "tab", right));
+        yield* settled(() => shownIn(container).panels.flat().length === 2);
+        expect(shownIn(container).spaces).toStrictEqual(["Space 1", "Space 2 *"]);
+        expect(shownIn(container).panels.map((panel) => panel.length)).toStrictEqual([2]);
+        container.querySelectorAll<HTMLElement>(".pico-space-title")[0]?.click();
+        yield* settled(() => shownIn(container).spaces[0]?.endsWith("*") === true);
+        expect(shownIn(container).panels.map((panel) => panel.length)).toStrictEqual([1]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });
 
@@ -248,6 +303,29 @@ describe("an opener of the + menu run for a Panel", () => {
       expect([opener.plugin, opener.label]).toStrictEqual(["acme/todo", "New item"]);
       yield* opener.run(left);
       expect(shownIn(container).panels.map((panel) => panel.length)).toStrictEqual([2, 1]);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("opens its tab in the Panel in use when the Panel it is run for is closed", () =>
+    Effect.gen(function* () {
+      asked.length = 0;
+      const { container, requests, openers, listen } = yield* showWith(
+        picking("acme/todo/box", true),
+      );
+      yield* twoPanels(requests, container);
+      yield* listening(listen, "acme/todo/box");
+      const right = yield* panelAsked(container, 1);
+      container
+        .querySelectorAll<HTMLElement>(
+          ".pico-space-dock:not([hidden]) .dv-groupview:not(.dv-edge-group)",
+        )[1]
+        ?.querySelector<HTMLElement>('[aria-label="Close Panel"]')
+        ?.click();
+      yield* settled(() => shownIn(container).panels.length === 1);
+      const [opener] = yield* openers;
+      if (opener === undefined) return yield* Effect.die("nothing offered");
+      yield* opener.run(right);
+      expect(shownIn(container).panels.map((panel) => panel.length)).toStrictEqual([2]);
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

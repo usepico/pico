@@ -25,8 +25,6 @@ export const NewTab = bind(
   }),
 );
 
-// What a component listens with: requests(id) emits each new-tab request made while the NewTab hook names
-// id, to every stream of it that is running, and never emits where the shell has no + to ask from.
 export const NewTabRequests = Context.Reference<(id: string) => Stream.Stream<NewTabRequest>>(
   "pico/ui/NewTabRequests",
   { defaultValue: () => () => Stream.never },

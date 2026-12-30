@@ -2753,8 +2753,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts',
 [[mutant]]
 id = 'desktop presets: an opener run for a Panel opens its tab in the Panel in use'
 file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
-find = 'host.open(space, { ...tab, where: "tab", caller: null, into: panel })'
-replace = 'host.open(space, { ...tab, where: "tab", caller: null })'
+find = 'host.open(space, { ...tab, where: "tab", caller: null, focus: true, into: panel })'
+replace = 'host.open(space, { ...tab, where: "tab", caller: null, focus: true })'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "opens its tab in that Panel, as choosing it in that Panel's menu does" }
 
 [[mutant]]
@@ -2828,3 +2828,17 @@ file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
 find = 'where: "tab", caller: null, focus: true, into: panel }'
 replace = 'where: "tab", caller: null, into: panel }'
 catcher = { test = 'plugins/ui/desktop/src/new-tab-focus.large.test.ts', harness = 'vitest-large', title = "takes the typing from Mod+T and Enter on New session" }
+
+[[mutant]]
+id = 'desktop new tab: the request carries no box'
+file = 'plugins/ui/desktop/src/page/layout/presets/new-tab.ts'
+find = 'at: { left, top, width, height }'
+replace = 'at: { left: 0, top: 0, width: 0, height: 0 }'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "gives the box of the Panel that asked, as the window measures it" }
+
+[[mutant]]
+id = 'desktop presets: an opener run for a Panel that is gone does nothing'
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = ' ?? host.current();'
+replace = ';'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "opens its tab in the Panel in use when the Panel it is run for is closed" }

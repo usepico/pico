@@ -5,8 +5,6 @@ import { newTabIn, type Plugin } from "@usepico/ui-page/front-end";
 import { panelId } from "../open.ts";
 import type { Space } from "../space.ts";
 
-// What answers the + of a Panel: the components that listen for the id the NewTab hook names over the latest
-// list of plugins, when some listen at the click, and else the menu the caller gives.
 export const makeNewTab = (send: (id: string, request: NewTabRequest) => boolean) => {
   let named: string | null = null;
   return {

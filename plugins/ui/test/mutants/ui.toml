@@ -507,3 +507,10 @@ file = 'plugins/ui/src/tabs/panel.ts'
 find = 'Schema.String.pipe(Schema.brand("PanelId"))'
 replace = 'Schema.Number.pipe(Schema.brand("PanelId"))'
 catcher = { test = 'plugins/ui/src/client.test.ts', title = "issues Layout.open into the Panel the caller names, and leaves into out when none is given" }
+
+[[mutant]]
+id = 'ui client: a hook handler that throws fails the NewTab hook'
+file = 'plugins/ui/src/tabs/new-tab.ts'
+find = 'onFailure: "skip",'
+replace = 'onFailure: "fail",'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "skips a handler that throws and answers with the others" }

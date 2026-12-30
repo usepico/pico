@@ -7,8 +7,6 @@ import { NewTab, type NewTabRequest, NewTabRequests } from "@usepico/ui/client";
 import type { Plugin } from "../plugins.ts";
 import { idIn } from "./loaded.ts";
 
-// What the window asks with: send gives a request to every stream of requests(id) that is running, in the
-// order sent, and says whether there was one.
 export class NewTabListeners extends Context.Service<
   NewTabListeners,
   { readonly send: (id: string, request: NewTabRequest) => boolean }

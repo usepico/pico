@@ -2731,3 +2731,10 @@ file = 'plugins/ui/page/src/service/contributions/shell-openers.ts'
 find = 'SubscriptionRef.make<ReadonlyArray<UiPlugin.ReadyOpener>>([]),'
 replace = 'SubscriptionRef.make<ReadonlyArray<UiPlugin.ReadyOpener>>([{ plugin: "", label: "Ghost", run: () => Effect.void }]),'
 catcher = { test = 'plugins/ui/page/src/service/shell-openers.test.ts', title = "gives a plugin's layer the openers the shell hands on, as they are now and after each change" }
+
+[[mutant]]
+id = 'page front end: the shell hands the plugins none of its openers'
+file = 'plugins/ui/page/src/service/contributions/loaded.ts'
+find = 'SubscriptionRef.changes(yield* ShellOpeners),'
+replace = 'Stream.empty,'
+catcher = { test = 'plugins/ui/page/src/service/shell-openers.test.ts', title = "gives a plugin's layer the openers the shell hands on, as they are now and after each change" }

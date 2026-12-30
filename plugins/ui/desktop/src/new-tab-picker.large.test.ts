@@ -18,7 +18,9 @@ import { readFile, writeFile } from "@usepico/ui-page/testing";
 import { panel as pluginPanel, written } from "../test/user-plugins.ts";
 
 // A plugin of the user's that answers the + and Mod+T. Its component in the bar listens for the requests
-// with NewTabRequests, as a plugin's component would, and keeps each in globalThis.demo.asked.
+// with NewTabRequests, as a plugin's component would, and keeps each in globalThis.demo.asked. With demo.modal set
+// the component shows a modal dialog on a request, and a pick in it closes it and then opens a Note tab with
+// where "reveal" in the Panel that asked, or runs the opener New session for it.
 // demo.open and demo.run open a tab, or run an opener, for the Panel a test names.
 const uiOf = (hook: string) => `import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -28,7 +30,9 @@ import * as Feature from "effect/ui/Feature";
 import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
-import { Layout, NewTab, NewTabRequests, UiPlugin } from "@usepico/ui/client";
+import * as Command from "effect/ui/Command";
+import * as Component from "effect/ui/Component";
+import { Layout, NewTab, NewTabRequests, PanelId, UiPlugin } from "@usepico/ui/client";
 
 const demo: Record<string, any> = { asked: [], modal: false, listening: 0 };
 Reflect.set(globalThis, "demo", demo);
@@ -47,15 +51,77 @@ const PanelView = Html.component({
   view: (h) => h.section.attr("aria-label", "demo").children(h.p("demo works")),
 });
 
-const Message = UiSchema.TaggedEnum({ Asked: {} });
+class Note extends Feature.Service<Note>()("me/demo/note", { props: Schema.Struct({}) }) {}
+class Page extends Feature.Service<Page>()("me/demo/page", { props: Schema.Struct({}) }) {}
+
+const noteView = (name: string, props: typeof Note.props) => Html.component({
+  name,
+  props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) =>
+    h.section.children(h.input.attrs({ type: "text", "aria-label": "Note", "data-autofocus": "" })),
+});
+
+const NoteView = noteView("Note", Note.props);
+const PageView = noteView("Page", Page.props);
+
+const Message = UiSchema.TaggedEnum({
+  Asked: { panel: PanelId },
+  Picked: { what: Schema.String },
+  Closed: {},
+  Ran: { what: Schema.String, panel: PanelId },
+});
+
+class Go extends Command.Service<Go>()("me/demo/Go", {
+  args: { what: Schema.String, panel: PanelId },
+  success: Message,
+}) {}
+
+const go = Go.toLayer(
+  Effect.gen(function* () {
+    const { openers } = yield* UiPlugin.Loaded;
+    return ({ what, panel }) =>
+      Effect.as(
+        what === "session"
+          ? Effect.flatMap(Stream.runHead(openers), (head) =>
+              head._tag === "Some"
+                ? (head.value.find((each) => each.label === "New session")?.run(panel) ?? Effect.void)
+                : Effect.void,
+            )
+          : Effect.void,
+        Message.Ran({ what, panel }),
+      );
+  }),
+);
+
 const BoxView = Html.component({
   name: "Box",
   props: Box.props,
-  model: Schema.Struct({}),
+  model: Schema.Struct({
+    open: Schema.Boolean,
+    picked: Schema.NullOr(Schema.String),
+    panel: Schema.NullOr(PanelId),
+  }),
   message: Message,
 }).make({
-  init: () => ({}),
-  update: { Asked: ($) => $.model },
+  init: () => ({ open: false, picked: null, panel: null }),
+  update: {
+    Asked: ($, { panel }) => (demo.modal ? $.evolve({ open: () => true, panel: () => panel }) : $.model),
+    Picked: ($, { what }) => $.evolve({ open: () => false, picked: () => what }),
+    Closed: ($) => {
+      const { picked, panel } = $.model;
+      const next = $.evolve({ open: () => false, picked: () => null });
+      return picked === null || panel === null ? next : next.run(Go.make({ what: picked, panel }));
+    },
+    Ran: ($, { what, panel }) =>
+      what === "page"
+        ? $.run(Layout.make({ feature: "me/demo/page", props: {}, where: "reveal", into: panel }))
+        : $.model,
+  },
   subscriptions: () => [
     Subscription.make(
       "requests",
@@ -63,8 +129,8 @@ const BoxView = Html.component({
         Effect.gen(function* () {
           const requests = yield* NewTabRequests;
           const layout = yield* Layout;
-          const { openers } = yield* UiPlugin.Loaded;
           demo.open = (args: any) => Effect.runPromise(layout(args) as Effect.Effect<unknown>);
+          const { openers } = yield* UiPlugin.Loaded;
           demo.run = (label: string, panel: any) =>
             Effect.runPromise(
               Effect.flatMap(Stream.runHead(openers), (head) =>
@@ -75,31 +141,31 @@ const BoxView = Html.component({
             );
           demo.listening += 1;
           return requests("me/demo/box").pipe(
-            Stream.tap((request) =>
-              Effect.sync(() => {
-                demo.asked.push(request);
-                if (demo.modal && document.querySelector("dialog[open]") === null) {
-                  const dialog = document.createElement("dialog");
-                  dialog.dataset.command = "pico/ui/open-tab";
-                  dialog.textContent = "Pick something";
-                  document.body.append(dialog);
-                  dialog.showModal();
-                }
-              }),
-            ),
+            Stream.tap((request) => Effect.sync(() => void demo.asked.push(request))),
             Stream.ensuring(Effect.sync(() => void (demo.listening -= 1))),
-            Stream.map(() => Message.Asked()),
+            Stream.map(({ panel }) => Message.Asked({ panel })),
           );
         }),
       ),
     ),
   ],
-  view: (h) => h.div.attr("hidden", ""),
-});
+  view: (h, model) =>
+    h.div.children(
+      h.dialog
+        .modal(model.open)
+        .attr("data-command", "pico/ui/open-tab")
+        .on("close", Message.Closed())
+        .children(
+          h.input.attrs({ type: "text", "aria-label": "Pick" }),
+          h.button.attr("type", "button").on("click", Message.Picked({ what: "page" })).children("Page"),
+          h.button.attr("type", "button").on("click", Message.Picked({ what: "session" })).children("Session"),
+        ),
+    ),
+}).pipe(Component.provide(go));
 
-export default UiPlugin.define(UiPlugin.api("me/demo", { features: [Panel, Box] }), {
-  features: Layer.mergeAll(Panel.toLayer(PanelView), Box.toLayer(BoxView)),
-  tabs: [Panel],
+export default UiPlugin.define(UiPlugin.api("me/demo", { features: [Panel, Box, Note, Page] }), {
+  features: Layer.mergeAll(Panel.toLayer(PanelView), Box.toLayer(BoxView), Note.toLayer(NoteView), Page.toLayer(PageView)),
+  tabs: [Panel, Note, Page],
   bar: [Box],
   hooks: [NewTab.on("final", ${hook})],
 });
@@ -158,6 +224,40 @@ const listeners = ({ page }: Window) =>
 // Whether the focus is inside Panel n, on a tab's title or in its content.
 const focusInPanel = (window: Window, n: number) =>
   promise(() => panel(window, n).evaluate((group) => group.contains(document.activeElement)));
+
+// What has the focus now: its tag and label, whether it is the field a test marked as old, and the number of
+// the Panel that holds it.
+const active = ({ page }: Window) =>
+  promise(() =>
+    page.evaluate(() => {
+      const element = document.activeElement;
+      const groups = [
+        ...document.querySelectorAll(
+          ".pico-space-dock:not([hidden]) .dv-groupview:not(.dv-edge-group)",
+        ),
+      ];
+      return {
+        tag: element?.tagName ?? "none",
+        label: element?.getAttribute("aria-label") ?? null,
+        old: element instanceof HTMLElement && element.dataset.old === "1",
+        panel:
+          element === null || element.closest("dialog") !== null
+            ? -1
+            : groups.findIndex((group) => {
+                const box = group.getBoundingClientRect();
+                const at = element.getBoundingClientRect();
+                const x = at.x + at.width / 2;
+                const y = at.y + at.height / 2;
+                return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+              }),
+      };
+    }),
+  );
+
+const noteField = ({ page }: Window) => page.locator('input[aria-label="Note"]:visible').last();
+
+const dialogRow = ({ page }: Window, name: string) =>
+  promise(() => page.locator("dialog[open]").getByRole("button", { name }).click());
 
 const homeWith = (hook: string, more: Record<string, ReturnType<typeof pluginPanel>> = {}) =>
   Effect.gen(function* () {
@@ -313,6 +413,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const rows = [
           "New session",
           "me/demo/panel",
+          "me/demo/note",
+          "me/demo/page",
           "me/other/panel",
           "me/third/panel",
           "Automations",
@@ -348,11 +450,73 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const [, plain] = yield* rowsAt(window);
         expect(plain).not.toContain("me/demo/panel");
         expect([...(plain ?? [])].sort()).toStrictEqual(
-          [...rows.filter((row) => row !== "me/demo/panel"), "me/namer/panel"].sort(),
+          [...rows.filter((row) => !row.startsWith("me/demo/")), "me/namer/panel"].sort(),
         );
         expect(yield* asked(window)).toStrictEqual([]);
       }).pipe(Effect.scoped),
     420_000,
+  );
+
+  it.effect(
+    "leaves the focus in the new tab when a pick in the modal dialog opens a page with where reveal, and in the message field when it runs New session, from a field of the Panel in use",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* started(yield* homeWith('() => "me/demo/box"'));
+        yield* loadedDemo(window);
+        yield* settled(listeners(window), (n) => n === 1);
+        yield* demo(
+          window,
+          'await demo.open({ feature: "me/demo/note", props: {}, where: "tab" }); demo.modal = true;',
+        );
+        yield* settled(panels(window), (shown) => shown[0]?.length === 1);
+        yield* promise(async () => {
+          await noteField(window).click();
+          await noteField(window).evaluate((field) => void (field.dataset.old = "1"));
+          await window.page.keyboard.type("half a thought");
+        });
+        expect(yield* active(window)).toStrictEqual({
+          tag: "INPUT",
+          label: "Note",
+          old: true,
+          panel: 0,
+        });
+
+        yield* press(window, mod("t"));
+        yield* settled(asked(window), (all) => all.length === 1);
+        yield* promise(() => window.page.locator("dialog[open]").waitFor());
+        expect(yield* settled(active(window), (now) => now.label === "Pick")).toStrictEqual({
+          tag: "INPUT",
+          label: "Pick",
+          old: false,
+          panel: -1,
+        });
+
+        yield* dialogRow(window, "Page");
+        yield* settled(panels(window), (shown) => shown[0]?.length === 2);
+        yield* promise(() => window.page.waitForTimeout(500));
+        const [first, second] = (yield* panels(window))[0] ?? [];
+        expect([first?.endsWith("*"), second?.endsWith("*")]).toStrictEqual([false, true]);
+        const afterPage = yield* active(window);
+        expect(afterPage).toStrictEqual({ tag: "INPUT", label: "Note", old: false, panel: 0 });
+        expect(yield* promise(() => noteField(window).inputValue())).toBe("");
+
+        yield* promise(() => noteField(window).click());
+        yield* press(window, mod("t"));
+        yield* settled(asked(window), (all) => all.length === 2);
+        yield* promise(() => window.page.locator("dialog[open]").waitFor());
+        yield* dialogRow(window, "Session");
+        yield* settled(panels(window), (shown) => shown[0]?.length === 3);
+        yield* promise(() => window.page.waitForTimeout(500));
+        expect((yield* panels(window))[0]?.[2]).toBe("New session *");
+        const afterSession = yield* active(window);
+        expect(afterSession).toStrictEqual({
+          tag: "TEXTAREA",
+          label: "Message",
+          old: false,
+          panel: 0,
+        });
+      }).pipe(Effect.scoped),
+    240_000,
   );
 
   it.effect(

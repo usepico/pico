@@ -184,7 +184,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           // The tree keeps the order it drew while the pointer is over it, and the mark Unread goes
           // by itself a moment after the run ends.
           yield* promise(() => started(window).hover());
-          const newestFirst = calls.slice(0, at + 1).map((each) => `after ${each}`).reverse();
+          const newestFirst = calls
+            .slice(0, at + 1)
+            .map((each) => `after ${each}`)
+            .reverse();
           yield* settled(
             rowsOf(window),
             ([demo]) => JSON.stringify(demo) === JSON.stringify(["demo", ...newestFirst]),

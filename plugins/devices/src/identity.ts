@@ -1,23 +1,17 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
-import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import { generateNoiseKeyPair } from "@usepico/device-channel";
 import { Key } from "./offer-link.ts";
 
-// What makes this pico the one its phones paired with: a new one unpairs them all.
-const Identity = Schema.fromJsonString(
-  Schema.Struct({ publicKey: Key, secretKey: Key, routeSecret: Key }),
-);
+// What makes this pico the one its devices paired with: a new key pair unpairs them all.
+const Identity = Schema.fromJsonString(Schema.Struct({ publicKey: Key, secretKey: Key }));
 export type Identity = typeof Identity.Type;
 
 const write = Effect.fnUntraced(function* (file: string) {
   const fs = yield* FileSystem.FileSystem;
-  const identity: Identity = {
-    ...generateNoiseKeyPair(),
-    routeSecret: yield* SecureRandom.SecureRandom.use((random) => random.randomBytes(32)),
-  };
+  const identity: Identity = generateNoiseKeyPair();
   const text = yield* Effect.orDie(Schema.encodeEffect(Identity)(identity));
   // Always the same name, so a pico that died before the rename leaves one file, which this replaces.
   const temp = `${file}.new`;
@@ -38,7 +32,7 @@ const fileIn = (dir: string) => `${dir}/identity.json`;
 export const createIdentity = (dir: string): Effect.Effect<Identity, string> =>
   write(fileIn(dir)).pipe(
     Effect.mapError((error) => `cannot write ${fileIn(dir)}: ${error.reason._tag}`),
-    Effect.provide([BunFileSystem.layer, SecureRandom.layerWebCrypto]),
+    Effect.provide(BunFileSystem.layer),
   );
 
 // Answers undefined when there is none.
@@ -58,7 +52,7 @@ export const readIdentity = (dir: string): Effect.Effect<Identity | undefined, s
     return yield* Schema.decodeEffect(Identity)(text).pipe(
       Effect.mapError(
         () =>
-          `${file} is damaged; restore it, or delete it to start over with a new key, which unpairs every phone`,
+          `${file} is damaged; restore it, or delete it to start over with a new key, which unpairs every device`,
       ),
     );
   }).pipe(Effect.provide(BunFileSystem.layer));

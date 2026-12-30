@@ -5,9 +5,8 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import type * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import type { PairingOffer } from "@usepico/relay/api";
-import { ServerId } from "@usepico/relay-channel";
-import { pairThrough } from "@usepico/ui-page/front-end";
+import { type PairingOffer, Route } from "@usepico/devices/api";
+import { HostId, pairThrough } from "@usepico/ui-page/front-end";
 import type { Launch } from "@usepico/ui-page/launch";
 import type { PairProblem } from "../api.ts";
 import { launchFrom, type ReadHomeFile } from "./home-file.ts";
@@ -33,16 +32,17 @@ export interface Shell {
 }
 
 const Paired = Schema.TaggedStruct("Paired", {
-  relay: Schema.String,
-  serverId: ServerId,
-  serverKey: Schema.Uint8ArrayFromBase64Url,
+  hostId: HostId,
+  hostKey: Schema.Uint8ArrayFromBase64Url,
+  hostName: Schema.String,
+  routes: Schema.NonEmptyArray(Route),
   deviceId: Schema.String,
   token: Schema.String,
 });
 type Paired = typeof Paired.Type;
 
 // After pico has unpaired the phone, only which pico it was.
-const Unpaired = Schema.TaggedStruct("Unpaired", { serverId: ServerId });
+const Unpaired = Schema.TaggedStruct("Unpaired", { hostId: HostId });
 
 const Saved = Schema.fromJsonString(Schema.Union([Paired, Unpaired]));
 
@@ -117,7 +117,7 @@ export class WhichPico extends Context.Service<
           unpaired: Effect.gen(function* () {
             const now = yield* SubscriptionRef.get(pico);
             if (now._tag !== "Paired") return;
-            const next = { _tag: "Unpaired", serverId: now.serverId } as const;
+            const next = { _tag: "Unpaired", hostId: now.hostId } as const;
             yield* SubscriptionRef.set(pico, next);
             // A newer pairing is in the keychain already.
             if (replaced) return;

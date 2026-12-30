@@ -51,12 +51,22 @@ it.effect("connect and accept complete a handshake over a local websocket server
           connect({ url: host.url, hostKey: host.keyPair.publicKey, auth }),
           Effect.flatMap(Deferred.await(host.accepted), (accepted) => {
             assert.deepStrictEqual(accepted.auth, auth);
-            return accepted.admit({ _tag: "Paired", deviceId: "d1", token: "t1" });
+            return accepted.admit({
+              _tag: "Paired",
+              deviceId: "d1",
+              token: "t1",
+              hostName: "Harbor",
+            });
           }),
         ],
         { concurrency: 2 },
       );
-      assert.deepStrictEqual(connected.reply, { _tag: "Paired", deviceId: "d1", token: "t1" });
+      assert.deepStrictEqual(connected.reply, {
+        _tag: "Paired",
+        deviceId: "d1",
+        token: "t1",
+        hostName: "Harbor",
+      });
     }),
   ),
 );

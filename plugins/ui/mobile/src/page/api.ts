@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
 import * as Query from "effect/ui/Query";
-import { OfferLink } from "@usepico/relay/api";
+import { OfferLink } from "@usepico/devices/api";
 
 // The pico the app shows, or why it shows none.
 const PicoState = Schema.Union([

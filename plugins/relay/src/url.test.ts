@@ -4,7 +4,7 @@ import * as Formatter from "effect/Formatter";
 import * as Schema from "effect/Schema";
 import { tempDir } from "@usepico/kernel/testing";
 import { serve } from "@usepico/relay-service/local";
-import { RelayUrl } from "@usepico/relay/api";
+import { RelayUrl } from "@usepico/devices/api";
 import { boot, paired, pairClient } from "../test/pico.ts";
 import { recordingConnections } from "../test/outgoing.ts";
 import { ProbeApi } from "../test/probe.ts";
@@ -81,9 +81,7 @@ describe("the address setting", () => {
           Effect.gen(function* () {
             const pico = yield* boot(yield* tempDir, undefined);
             expect(pico.status).toStrictEqual({ _tag: "On" });
-            expect((yield* Effect.flip(pico.offer)).message).toBe(
-              "no relay is set: set pico/relay/url, the relay's address, in pico's settings, such as wss://relay.example",
-            );
+            expect((yield* Effect.flip(pico.offer)).message).toContain("set pico/relay/url");
             expect(yield* pico.devices).toStrictEqual([]);
             yield* settled;
           }),
@@ -144,7 +142,7 @@ describe("a saved address while pico runs", () => {
       yield* until(() => proxy.open("control").length === 1);
       yield* pico.setUrl(null);
       yield* until(() => proxy.open("control").length === 0);
-      expect((yield* Effect.flip(pico.offer)).message).toContain("no relay is set");
+      expect((yield* Effect.flip(pico.offer)).message).toContain("set pico/relay/url");
     }).pipe(Effect.scoped),
   );
 });

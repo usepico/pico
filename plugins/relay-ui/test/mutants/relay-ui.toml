@@ -243,7 +243,7 @@ catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'says pico is 
 
 [[mutant]]
 id = 'relay-ui: the page takes a pico it is still connecting to for a stopped one'
-file = 'plugins/relay-ui/src/ui/phones.ts'
+file = 'plugins/relay-ui/src/ui/lists.ts'
 find = '''
   Effect.delay("1 second"),
 '''
@@ -289,20 +289,20 @@ replace = ''
 catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'send one revoke while it is not answered, which goes on when the page closes' }
 
 [[mutant]]
-id = 'relay-ui: the page stays on Loading while pico/relay is off'
-file = 'plugins/relay-ui/src/ui/phones.ts'
+id = 'relay-ui: the page stays on Loading while pico fails its list'
+file = 'plugins/relay-ui/src/ui/lists.ts'
 find = 'Stream.catch((failed) => Stream.succeed(Message.FailedList({ reason: reasonOf(failed) }))),'
 replace = 'Stream.catch(() => Stream.empty),'
-catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'shows the lines for pico.toml and no button while pico/relay is off, and the phones once it is on' }
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'says why the list could not be read, with the lines for pico.toml, when pico fails it, and lists the phones once it works again' }
 
 [[mutant]]
-id = 'relay-ui: the page never looks again for pico/relay'
-file = 'plugins/relay-ui/src/ui/phones.ts'
+id = 'relay-ui: the page never looks again at a list that failed'
+file = 'plugins/relay-ui/src/ui/lists.ts'
 find = '''
   Stream.repeat(Schedule.spaced("2 seconds")),
 '''
 replace = ''
-catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'shows the lines for pico.toml and no button while pico/relay is off, and the phones once it is on' }
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'says why the list could not be read, with the lines for pico.toml, when pico fails it, and lists the phones once it works again' }
 
 [[mutant]]
 id = 'relay-ui: the lines for pico.toml leave out enabled'
@@ -351,24 +351,6 @@ replace = '? failed.reason :'
 catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'says pico is not connected when New code or Revoke is pressed while it is stopped' }
 
 [[mutant]]
-id = 'relay-ui: the page needs pico/relay on'
-file = 'plugins/relay-ui/src/index.ts'
-find = '''
-import { RelayUiApi } from "./api.ts";
-
-export const relayUi = Plugin.define(RelayUiApi, {
-  requires: [UiApi],
-'''
-replace = '''
-import { RelayUiApi } from "./api.ts";
-import { RelayApi } from "@usepico/relay/api";
-
-export const relayUi = Plugin.define(RelayUiApi, {
-  requires: [UiApi, RelayApi],
-'''
-catcher = { test = 'plugins/relay-ui/src/requires.test.ts', title = 'is on beside pico/ui also without pico/relay, and off without pico/ui' }
-
-[[mutant]]
 id = 'relay-ui: the page stays on without pico/ui'
 file = 'plugins/relay-ui/src/index.ts'
 find = 'requires: [UiApi],'
@@ -390,3 +372,17 @@ file = 'plugins/relay-ui/src/ui.ts'
 find = 'titles: [UiPlugin.title(Phones, "Phones")],'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/relay-ui.large.test.ts', harness = 'vitest-large', title = 'is offered in the + menu while pico/relay is off, offers a code without a reload once pico restarts with a relay, copies its link, drops it when pico restarts again, and asks for none when the window reloads' }
+
+[[mutant]]
+id = 'relay-ui: a list from pico/devices is shown while pico/relay is off'
+file = 'plugins/relay-ui/src/ui/lists.ts'
+find = 'status._tag === "On"'
+replace = 'status._tag !== undefined'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'shows the lines for pico.toml and no button while pico/relay is off, and the phones once it is on' }
+
+[[mutant]]
+id = 'relay-ui: the page has no message for a list it cannot show'
+file = 'plugins/relay-ui/src/ui/model.ts'
+find = 'FailedList: { reason: Schema.String },'
+replace = ''
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'shows the lines for pico.toml and no button while pico/relay is off, and the phones once it is on' }

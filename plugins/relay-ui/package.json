@@ -9,8 +9,9 @@
     "./ui": "./src/ui.ts"
   },
   "dependencies": {
+    "@usepico/daemon": "workspace:*",
+    "@usepico/devices": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
-    "@usepico/relay": "workspace:*",
     "@usepico/ui": "workspace:*",
     "effect": "catalog:",
     "lean-qr": "catalog:"

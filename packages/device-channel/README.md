@@ -2,7 +2,7 @@
 
 Joins a client and a pico daemon over any websocket with an end-to-end encrypted, compressed channel that whatever carries the websocket can forward but not read; a port of pico2's relay package, partly derived from Paseo (LICENSE).
 
-Owns: the client end (`connect`) and the host end (`accept`), the frames they authenticate with, the host id (`hostIdOf`, the SHA-256 of the host's public key as 64 lowercase hex characters, which the Noise prologue binds), and the errors of a failed connect.
+Owns: the client end (`connect`) and the host end (`accept`), the frames they authenticate with, the reply to a pairing, which carries the host's name, the host id (`hostIdOf`, the SHA-256 of the host's public key as 64 lowercase hex characters, which the Noise prologue binds), and the errors of a failed connect.
 
 Rules for other plugins:
 

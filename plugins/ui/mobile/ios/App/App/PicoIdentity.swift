@@ -10,7 +10,7 @@ enum Identity: Equatable {
 }
 
 // Which pico the app shows, by what the page chooses it from: the home file bun run mobile keeps, else the
-// pairing in the keychain, which names the pico by its server id also after the pico unpaired the phone.
+// pairing in the keychain, which names the pico by its host id also after the pico unpaired the phone.
 enum PicoIdentity {
     enum Read: Equatable {
         case absent
@@ -38,7 +38,7 @@ enum PicoIdentity {
             case .failed: return .unknown
             case .absent: return .none
             case .text(let text):
-                guard let id = object(text)?["serverId"] as? String else { return .unknown }
+                guard let id = object(text)?["hostId"] as? String else { return .unknown }
                 return .pico(hashed("pico:" + id))
             }
         }

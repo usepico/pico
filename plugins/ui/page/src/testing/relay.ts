@@ -3,12 +3,17 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { OfferLink, RelayApi } from "@usepico/relay/api";
+import { DevicesApi, OfferLink } from "@usepico/devices/api";
 import { serve } from "@usepico/relay-service/local";
 import { loopback } from "../service/loopback.ts";
 import { type Beside, makeDirectory, picoHome, startServer } from "./index.ts";
 
-// Not a string TypeScript follows: pico/relay needs Bun's WebSocket type, which this package's DOM types hide.
+// Not strings TypeScript follows: pico/relay and pico/devices need Bun's WebSocket type, which this package's DOM
+// types hide.
+const devicesEntry: string = "@usepico/devices";
+const devicesPlugin = Effect.promise(
+  () => import(devicesEntry) as Promise<{ readonly default: Beside["definition"] }>,
+);
 const relayEntry: string = "@usepico/relay";
 const relayPlugin = Effect.promise(
   () => import(relayEntry) as Promise<{ readonly default: Beside["definition"] }>,
@@ -49,9 +54,11 @@ export const picoBehind = (url: string) =>
   Effect.gen(function* () {
     const { home, serverDir } = yield* picoHome;
     yield* makeDirectory(`${home}/data/@usepico/relay`);
+    yield* makeDirectory(`${home}/data/@usepico/devices`);
     yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/relay/url": url });
     const start = startServer(home, serverDir, [
       { name: "@usepico/settings", definition: (yield* settingsPlugin).default },
+      { name: "@usepico/devices", definition: (yield* devicesPlugin).default },
       { name: "@usepico/relay", definition: (yield* relayPlugin).default },
     ]);
     let server = yield* start;
@@ -62,7 +69,7 @@ export const picoBehind = (url: string) =>
         if (outcome._tag === "Failure") return yield* Effect.die(outcome.message);
         return outcome.output;
       }).pipe(Effect.scoped, Effect.orDie);
-    const { offer, devices, revoke } = RelayApi.actions;
+    const { offer, devices, revoke } = DevicesApi.actions;
     return {
       offer: call(offer.name, {}).pipe(
         Effect.flatMap(Schema.decodeUnknownEffect(offer.output)),

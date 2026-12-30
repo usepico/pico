@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as Schema from "effect/Schema";
-import { OfferLink } from "@usepico/relay/api";
+import { OfferLink } from "@usepico/devices/api";
 import { ServerId } from "@usepico/relay-channel";
 
 const mobile = join(import.meta.dirname, "..");
@@ -35,10 +35,11 @@ describe.skipIf(process.platform !== "darwin")("the scanner's reader of QR codes
   afterAll(() => rm(dir, { recursive: true, force: true }));
 
   const link = Schema.encodeSync(OfferLink)({
-    relay: "wss://relay.example",
-    serverId: ServerId.make("i".repeat(43)),
-    serverKey: crypto.getRandomValues(new Uint8Array(32)),
+    hostKey: crypto.getRandomValues(new Uint8Array(32)),
     secret: "s".repeat(43),
+    routes: [
+      { _tag: "Relay", relay: "wss://relay.example", serverId: ServerId.make("i".repeat(43)) },
+    ],
   });
 
   it("answers the text of the code in a picture, a pairing link or any other, and none for a picture without a code", async () => {

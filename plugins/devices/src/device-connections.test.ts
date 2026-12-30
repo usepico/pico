@@ -4,7 +4,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Scope from "effect/Scope";
 import { holdingHashes } from "../test/hashes.ts";
-import { pair, paired, pairClient, rejection, resume, resumeClient } from "../test/pico.ts";
+import { booted, pairAndLeave, pairClient, rejection, resume, resumeClient } from "../test/pico.ts";
 import { ProbeApi } from "../test/probe.ts";
 import { settled, until } from "../test/time.ts";
 
@@ -21,12 +21,12 @@ const answer = (phone: Phone) =>
 
 // A pico that another phone is connected to as well, and a phone that is paired and not connected.
 const twoPhones = Effect.gen(function* () {
-  const { pico, proxy } = yield* paired;
-  const other = yield* pairClient(yield* pico.link, "other");
+  const { pico } = yield* booted;
+  const other = yield* pairClient(pico, yield* pico.link, "other");
   const link = yield* pico.link;
-  const { credential } = yield* Effect.scoped(pair(link));
-  yield* until(() => proxy.open("server").length === 1);
-  return { pico, proxy, other, link, credential };
+  const credential = yield* pairAndLeave(pico, link);
+  expect(yield* answer(other)).toBe("Success");
+  return { pico, other, link, credential };
 });
 
 // One more connection of the phone, which the test can close.
@@ -51,13 +51,13 @@ describe("a paired phone's admitted connections", { timeout: 20_000 }, () => {
     "are 8 at most, the oldest making room for the newest, and one that closes makes room for one, while another phone keeps working",
     () =>
       Effect.gen(function* () {
-        const { pico, proxy } = yield* paired;
-        const other = yield* pairClient(yield* pico.link, "other");
+        const { pico } = yield* booted;
+        const other = yield* pairClient(pico, yield* pico.link, "other");
         const link = yield* pico.link;
-        const first = yield* opened(pairClient(link));
+        const first = yield* opened(pairClient(pico, link));
         const all: Array<Omit<typeof first, "phone">> = [first];
         const openOne = Effect.gen(function* () {
-          all.push(yield* opened(resumeClient(link, first.phone.credential)));
+          all.push(yield* opened(resumeClient(pico, link, first.phone.credential)));
         });
         const working = Effect.gen(function* () {
           expect(yield* answer(other)).toBe("Success");
@@ -69,10 +69,8 @@ describe("a paired phone's admitted connections", { timeout: 20_000 }, () => {
           yield* openOne;
           const newest = Array.from({ length: count }, (_, at) => at).slice(-cap);
           expect(yield* working).toStrictEqual(newest);
-          yield* until(() => proxy.open("server").length === 1 + newest.length);
         }
         for (const at of [0, 1, 2, 3, 6, 9]) yield* all[at]?.close ?? Effect.void;
-        yield* until(() => proxy.open("server").length === 1 + 6);
         yield* openOne;
         yield* openOne;
         expect(yield* working).toStrictEqual([4, 5, 7, 8, 10, 11, 12, 13]);
@@ -83,13 +81,13 @@ describe("a paired phone's admitted connections", { timeout: 20_000 }, () => {
 
   it.effect("are 8 at most also when 24 are let in at the same moment", () =>
     Effect.gen(function* () {
-      const { pico, proxy, other, link, credential } = yield* twoPhones;
+      const { pico, other, link, credential } = yield* twoPhones;
       const gate = yield* holdingHashes;
       const phones: Array<Phone> = [];
       yield* Effect.forkChild(
         Effect.replicateEffect(
           Effect.gen(function* () {
-            const phone = yield* resumeClient(link, credential);
+            const phone = yield* resumeClient(pico, link, credential);
             phones.push(phone);
             return yield* phone.subscribe(feed.name, {});
           }).pipe(Effect.exit),
@@ -98,11 +96,9 @@ describe("a paired phone's admitted connections", { timeout: 20_000 }, () => {
         ),
       );
       yield* until(() => gate.held() === 24);
-      expect(proxy.open("server")).toHaveLength(1 + 24);
       yield* gate.open;
-      yield* until(() => proxy.open("server").length <= 1 + cap && pico.probe.feeding() === cap);
+      yield* until(() => pico.probe.feeding() === cap);
       yield* settled;
-      expect(proxy.open("server")).toHaveLength(1 + cap);
       expect(pico.probe.mostFeeding()).toBe(cap);
       const answers = yield* Effect.forEach(phones, answer);
       expect(answers.filter((tag) => tag === "Success")).toHaveLength(cap);
@@ -112,18 +108,21 @@ describe("a paired phone's admitted connections", { timeout: 20_000 }, () => {
 
   it.effect("lose no place to connections that show the phone's id with a wrong token", () =>
     Effect.gen(function* () {
-      const { link, credential } = yield* twoPhones;
+      const { pico, link, credential } = yield* twoPhones;
       const phones: Array<Phone> = [];
       for (let count = 1; count <= cap - 2; count++)
-        phones.push(yield* resumeClient(link, credential));
+        phones.push(yield* resumeClient(pico, link, credential));
       const gate = yield* holdingHashes;
       const wrong = { ...credential, token: "wrong" };
       const strangers = yield* Effect.forkChild(
-        Effect.replicateEffect(rejection(resume(link, wrong)), 4, { concurrency: "unbounded" }),
+        Effect.replicateEffect(rejection(resume(pico, link, wrong)), 4, {
+          concurrency: "unbounded",
+        }),
       );
       yield* until(() => gate.held() === 4);
       yield* gate.letNewThrough;
-      for (let count = 1; count <= 2; count++) phones.push(yield* resumeClient(link, credential));
+      for (let count = 1; count <= 2; count++)
+        phones.push(yield* resumeClient(pico, link, credential));
       const all = Array.from({ length: cap }, () => "Success");
       expect(yield* Effect.forEach(phones, answer)).toStrictEqual(all);
       yield* gate.open;

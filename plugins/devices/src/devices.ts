@@ -28,7 +28,7 @@ export interface Devices {
   readonly list: Effect.Effect<ReadonlyArray<Device>>;
   readonly watch: Stream.Stream<ReadonlyArray<Device>>;
   readonly revoke: (id: DeviceId) => Effect.Effect<void>;
-  // For before any phone can connect: it ends no connection.
+  // For before any device can connect: it ends no connection.
   readonly unpairAll: Effect.Effect<void>;
   // Until its scope closes, the fiber that ran this is interrupted when the device is revoked, or when
   // 8 newer connections of the device have proven their credential.
@@ -39,7 +39,8 @@ const rejected = (reason: RejectReason): Verdict => ({ _tag: "Rejected", reason 
 
 const encoder = new TextEncoder();
 
-export const openDevices = (dir: string) =>
+// hostName is read each time a device pairs, so that a rename of the computer reaches the next one.
+export const openDevices = (dir: string, hostName: Effect.Effect<string>) =>
   Effect.gen(function* () {
     const store = yield* openStore(dir);
     const random = yield* SecureRandom.SecureRandom;
@@ -89,7 +90,8 @@ export const openDevices = (dir: string) =>
         .insert({ id, name, pairedAt: now, lastSeenAt: now }, yield* hash(token))
         .pipe(Effect.andThen(changed), Effect.uninterruptible);
       yield* proven;
-      return { _tag: "Paired", deviceId: id, token } satisfies Verdict;
+      const host = yield* hostName;
+      return { _tag: "Paired", deviceId: id, token, hostName: host } satisfies Verdict;
     });
 
     const resume = Effect.fnUntraced(function* (id: string, token: string) {
@@ -111,14 +113,14 @@ export const openDevices = (dir: string) =>
       }),
       list: store.list,
       watch: Stream.mapEffect(SubscriptionRef.changes(changes), () => store.list),
-      // A phone may revoke itself: its connection's end interrupts this call, which must still
+      // A device may revoke itself: its connection's end interrupts this call, which must still
       // finish, and waits for no more than that connection to let go of its sockets.
       revoke: (id) =>
         Effect.uninterruptible(
           Effect.gen(function* () {
             const removed = yield* store.remove(id);
             yield* Fiber.interruptAll(live.get(id)?.keys() ?? []);
-            // The phone may have made the link, and is sent no other now that it is cut off.
+            // The device may have made the link, and is sent no other now that it is cut off.
             if (removed) offered = undefined;
             // Once the link is void, so that one made on seeing the new list stays valid.
             if (removed) yield* changed;

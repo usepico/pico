@@ -4,6 +4,7 @@ import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Action, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
+import { DevicesApi } from "@usepico/devices/api";
 import { ServerApi } from "@usepico/server/api";
 
 export const ProbeApi = Plugin.api("test/probe", {
@@ -39,29 +40,40 @@ const noiseOf = (bytes: number) => {
   return Buffer.from(random).toString("base64").slice(0, bytes);
 };
 
-// Actions for phones to call, and a gate that holds each ticket pico/relay asks for while it is shut.
+// Actions for phones to call, and gates that hold each ticket that pico/devices or pico/relay asks for while they are shut.
 export const makeProbe = Effect.gen(function* () {
   const published = yield* PubSub.unbounded<string>();
   const texts: Array<string> = [];
   const echoed: Array<string> = [];
   let feeding = 0;
   let mostFeeding = 0;
-  let gate:
-    | { readonly reached: Deferred.Deferred<void>; readonly opened: Deferred.Deferred<void> }
-    | undefined;
+  const gates = new Map<
+    string,
+    { readonly reached: Deferred.Deferred<void>; readonly opened: Deferred.Deferred<void> }
+  >();
+  const shutting = (action: string) =>
+    Effect.gen(function* () {
+      const made = { reached: yield* Deferred.make<void>(), opened: yield* Deferred.make<void>() };
+      gates.set(action, made);
+      return {
+        reached: Deferred.await(made.reached),
+        open: Deferred.succeed(made.opened, undefined),
+      };
+    });
   const definition = Plugin.define(ProbeApi, {
-    requires: [KernelApi, ServerApi],
+    requires: [KernelApi, ServerApi, DevicesApi],
     setup: () =>
       Effect.gen(function* () {
         yield* Hooks.on(
           KernelApi.hooks["action-call"],
           (value) =>
-            gate !== undefined && value.call.action === ServerApi.actions.ticket.name
-              ? Deferred.succeed(gate.reached, undefined).pipe(
-                  Effect.andThen(Deferred.await(gate.opened)),
-                  Effect.as(value),
-                )
-              : Effect.succeed(value),
+            Effect.gen(function* () {
+              const gate = gates.get(value.call.action);
+              if (gate === undefined) return value;
+              yield* Deferred.succeed(gate.reached, undefined);
+              yield* Deferred.await(gate.opened);
+              return value;
+            }),
           { stage: "extend" },
         );
         return {
@@ -106,13 +118,7 @@ export const makeProbe = Effect.gen(function* () {
     // The most feeds that were open at one time.
     mostFeeding: () => mostFeeding,
     publish: (text: string) => PubSub.publish(published, text),
-    shut: Effect.gen(function* () {
-      const made = { reached: yield* Deferred.make<void>(), opened: yield* Deferred.make<void>() };
-      gate = made;
-      return {
-        reached: Deferred.await(made.reached),
-        open: Deferred.succeed(made.opened, undefined),
-      };
-    }),
+    shut: Effect.suspend(() => shutting(ServerApi.actions.ticket.name)),
+    shutDevices: Effect.suspend(() => shutting(DevicesApi.actions.ticket.name)),
   };
 });

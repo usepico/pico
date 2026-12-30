@@ -10,7 +10,11 @@ export const RejectReason = Schema.Literals(["expired", "unknown", "revoked"]);
 export type RejectReason = typeof RejectReason.Type;
 
 const Admission = Schema.Union([
-  Schema.TaggedStruct("Paired", { deviceId: Schema.String, token: Schema.String }),
+  Schema.TaggedStruct("Paired", {
+    deviceId: Schema.String,
+    token: Schema.String,
+    hostName: Schema.String,
+  }),
   Schema.TaggedStruct("Accepted", {}),
 ]);
 export type Admission = typeof Admission.Type;

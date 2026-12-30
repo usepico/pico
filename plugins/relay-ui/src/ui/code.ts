@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import * as UiSchema from "effect/ui/UiSchema";
-import type { Device } from "@usepico/relay/api";
+import type { Device } from "@usepico/devices/api";
 import { Link } from "./commands.ts";
 
 export const CopyState = UiSchema.TaggedEnum({

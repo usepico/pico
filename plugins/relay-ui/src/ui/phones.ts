@@ -1,78 +1,25 @@
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Schedule from "effect/Schedule";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
 import * as Component from "effect/ui/Component";
 import * as Subscription from "effect/ui/Subscription";
-import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
-import { Device, DeviceId, RelayApi } from "@usepico/relay/api";
-import { Daemon } from "@usepico/ui/client";
+import { type Device, DeviceId } from "@usepico/devices/api";
 import { Phones } from "../api.ts";
 import { Code, CopyState, ended, expired, restarted, whyEnded } from "./code.ts";
-import { Copy, Link, Offer, reasonOf, Revoke } from "./commands.ts";
+import { Copy, Offer, Revoke } from "./commands.ts";
+import { lists, notConnected } from "./lists.ts";
+import { List, Message, Model } from "./model.ts";
 import styles from "./phones.module.css";
 import { qrCode } from "./qr-code.ts";
 import { settingsHelp } from "./settings-help.ts";
 
-const List = UiSchema.TaggedEnum({
-  Loading: {},
-  NotConnected: {},
-  Failed: { reason: Schema.String },
-  Listed: { phones: Schema.Array(Device) },
-});
-
-// A phone whose revoke was pressed: failed is null until pico answers.
-const Revoking = Schema.Struct({ id: DeviceId, failed: Schema.NullOr(Schema.String) });
-
-const Model = Schema.Struct({
-  list: List,
-  code: Code,
-  asking: Schema.NullOr(DeviceId),
-  revoking: Schema.Array(Revoking),
-});
-
-const Message = UiSchema.TaggedEnum({
-  Listed: { phones: Schema.Array(Device) },
-  NotConnected: {},
-  FailedList: { reason: Schema.String },
-  PressedNewCode: {},
-  Offered: { link: Link, expiresAt: Schema.Int },
-  FailedOffer: { offline: Schema.Boolean, reason: Schema.String },
-  Expired: { expiresAt: Schema.Int },
-  PressedCopy: {},
-  EndedCopy: { expiresAt: Schema.Int, copy: CopyState },
-  PressedRevoke: { id: DeviceId },
-  Cancelled: { id: DeviceId },
-  Confirmed: { id: DeviceId },
-  FailedRevoke: { id: DeviceId, reason: Schema.String },
-});
-
 const Cancel = Html.ref("Cancel", "button");
 const RevokeButton = Html.ref("Revoke", "button");
 const PhonesHeading = Html.ref("PhonesHeading", "h2");
-
-// A subscription that failed, as while pico/relay is off, starts again on no later connection.
-const lists = Stream.unwrap(
-  Daemon.useSync((daemon) => daemon.subscribe(RelayApi.actions.watch, {})),
-).pipe(
-  Stream.map((phones) => Message.Listed({ phones })),
-  Stream.catch((failed) => Stream.succeed(Message.FailedList({ reason: reasonOf(failed) }))),
-  Stream.repeat(Schedule.spaced("2 seconds")),
-);
-
-// A subscription sends nothing while pico is not connected, but a call says so.
-const notConnected = Daemon.use((daemon) => daemon.call(RelayApi.actions.devices, {})).pipe(
-  Effect.delay("1 second"),
-  Effect.match({ onSuccess: () => false, onFailure: ({ _tag }) => _tag === "Offline" }),
-  Effect.repeat({ until: (offline) => offline }),
-  Effect.as(Message.NotConnected()),
-  Stream.fromEffect,
-);
 
 // Looks at the clock each second, because a single long timer fires late once a Mac has slept.
 const expiryOf = (expiresAt: number) =>

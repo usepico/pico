@@ -360,6 +360,21 @@
         "happy-dom": "catalog:",
       },
     },
+    "plugins/devices": {
+      "name": "@usepico/devices",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@usepico/device-channel": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/server": "workspace:*",
+        "@usepico/sqlite": "workspace:*",
+        "@usepico/ulid": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+      },
+    },
     "plugins/edit-ui": {
       "name": "@usepico/edit-ui",
       "dependencies": {
@@ -752,25 +767,25 @@
       "name": "@usepico/relay",
       "dependencies": {
         "@effect/platform-bun": "catalog:",
-        "@usepico/device-channel": "workspace:*",
+        "@usepico/devices": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/relay-channel": "workspace:*",
-        "@usepico/server": "workspace:*",
         "@usepico/settings": "workspace:*",
-        "@usepico/sqlite": "workspace:*",
-        "@usepico/ulid": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@usepico/device-channel": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/relay-service": "workspace:*",
+        "@usepico/server": "workspace:*",
       },
     },
     "plugins/relay-ui": {
       "name": "@usepico/relay-ui",
       "dependencies": {
+        "@usepico/daemon": "workspace:*",
+        "@usepico/devices": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
-        "@usepico/relay": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
         "lean-qr": "catalog:",
@@ -1104,9 +1119,8 @@
         "@capacitor/core": "catalog:",
         "@capacitor/ios": "catalog:",
         "@usepico/daemon": "workspace:*",
+        "@usepico/devices": "workspace:*",
         "@usepico/page-build": "workspace:*",
-        "@usepico/relay": "workspace:*",
-        "@usepico/relay-channel": "workspace:*",
         "@usepico/server": "workspace:*",
         "@usepico/ui": "workspace:*",
         "@usepico/ui-page": "workspace:*",
@@ -1122,6 +1136,7 @@
         "@usepico/kernel": "workspace:*",
         "@usepico/markdown-ui": "workspace:*",
         "@usepico/models-ui": "workspace:*",
+        "@usepico/relay-channel": "workspace:*",
         "@usepico/relay-service": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "@usepico/workspaces": "workspace:*",
@@ -1137,6 +1152,7 @@
         "@effect/wa-sqlite": "catalog:",
         "@usepico/conversation-ui": "workspace:*",
         "@usepico/device-channel": "workspace:*",
+        "@usepico/devices": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/page-build": "workspace:*",
         "@usepico/relay-channel": "workspace:*",
@@ -2349,6 +2365,8 @@
     "@usepico/daemon": ["@usepico/daemon@workspace:packages/daemon"],
 
     "@usepico/device-channel": ["@usepico/device-channel@workspace:packages/device-channel"],
+
+    "@usepico/devices": ["@usepico/devices@workspace:plugins/devices"],
 
     "@usepico/edit-ui": ["@usepico/edit-ui@workspace:plugins/edit-ui"],
 

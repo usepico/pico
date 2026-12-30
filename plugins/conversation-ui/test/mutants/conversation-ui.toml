@@ -2542,3 +2542,10 @@ file = 'plugins/conversation-ui/src/ui/new-page/new-page.module.css'
 find = '0 12px 36px -8px var(--shadow)'
 replace = '0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent)'
 catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "gives every blurred shadow and every backdrop that the window's stylesheets declare a color that is black in the dark appearance" }
+
+[[mutant]]
+id = "conversation-ui: the new workspace dialog casts a shadow of the foreground color"
+file = 'plugins/conversation-ui/src/ui/new-workspace.module.css'
+find = '0 12px 36px -8px var(--shadow)'
+replace = '0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "gives every blurred shadow and every backdrop that the window's stylesheets declare a color that is black in the dark appearance" }

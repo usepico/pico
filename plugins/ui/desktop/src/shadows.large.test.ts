@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
-import { BuiltApp, pixelOf, type Window } from "../test/electron.ts";
+import { BuiltApp, pixelOf, shownOnLinux, type Window } from "../test/electron.ts";
 import { keysList, mod, press } from "../test/keys-home.ts";
 import {
   boxOf as panelBox,
@@ -39,7 +39,7 @@ const blurred = (target: Locator) =>
         .boxShadow.split(/,\s(?![^(]*\))/u)
         .filter((layer) => !layer.includes("inset"))
         .map((layer) => layer.split(/\s(?=-?\d+(?:\.\d+)?px)/u))
-        .filter(([, , blur]) => blur !== undefined && Number.parseFloat(blur) > 0)
+        .filter(([, , , blur]) => blur !== undefined && Number.parseFloat(blur) > 0)
         .map(([color]) => color),
     ),
   );
@@ -71,6 +71,7 @@ const start = (plugins: Parameters<typeof homeWithSessions>[0] = {}) =>
     const { home } = yield* homeWithSessions(plugins);
     const window = yield* launchWithBox(home.home, yield* tempDir);
     yield* promise(() => window.page.setViewportSize({ width: 1000, height: 700 }));
+    yield* shownOnLinux(window);
     yield* settled(panels(window), (shown) => shown.length === 1);
     return window;
   });
@@ -196,6 +197,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               }
             };
             for (const sheet of document.styleSheets) walk(sheet.cssRules);
+            const defined = new Set<string>(document.documentElement.style);
+            for (const rule of rules) for (const name of rule.style) defined.add(name);
             const probe = document.body.appendChild(document.createElement("i"));
             for (const rule of rules)
               for (const name of rule.style)
@@ -214,6 +217,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               return `rgba(${r}, ${g}, ${b}, ${a})`;
             };
             const computed = (property: "boxShadow" | "backgroundColor", value: string) => {
+              probe.style[property] = "";
               probe.style[property] = value;
               return getComputedStyle(probe)[property];
             };
@@ -221,8 +225,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             const backdrops: Array<string> = [];
             for (const { selectorText, style } of rules) {
               const shadow = style.getPropertyValue("box-shadow");
-              if (shadow !== "")
-                for (const layer of computed("boxShadow", shadow).split(/,\s(?![^(]*\))/u)) {
+              const drawn = shadow === "" || shadow === "none" ? "" : computed("boxShadow", shadow);
+              const typo = [...shadow.matchAll(/var\((--[\w-]+)/gu)].some(
+                ([, name]) => !defined.has(name ?? ""),
+              );
+              if (drawn === "none" && typo) shadows.push(`${selectorText}: unresolved ${shadow}`);
+              else if (drawn !== "" && drawn !== "none")
+                for (const layer of drawn.split(/,\s(?![^(]*\))/u)) {
                   const lengths = layer.match(/-?[\d.]+px/gu) ?? [];
                   if (!layer.includes("inset") && Number.parseFloat(lengths[2] ?? "0") > 0)
                     shadows.push(
@@ -231,22 +240,19 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                 }
               const background = style.getPropertyValue("background");
               if (selectorText.includes("backdrop") && background !== "")
-                backdrops.push(`${selectorText}: ${rgba(computed("backgroundColor", background))}`);
+                backdrops.push(`${selectorText}: ${computed("backgroundColor", background)}`);
             }
             probe.remove();
             return { shadows, backdrops };
           }),
         );
-        const channels = (line: string) =>
-          (/rgba?\(([^)]*)\)/u.exec(line)?.[1] ?? "").split(/[,\s/]+/u).map(Number);
-        const dark = (line: string) => {
-          const [r = 255, g = 255, b = 255, a = 255] = channels(line);
-          return a === 0 || Math.max(r, g, b) <= 40;
-        };
+        const black = (line: string) => /: rgba?\(0, 0, 0(?:, [\d.]+)?\)$/u.test(line);
         expect(shadows.length).toBeGreaterThan(15);
         expect(backdrops.length).toBeGreaterThan(3);
-        expect(shadows.filter((line) => !dark(line))).toStrictEqual([]);
-        expect(backdrops.filter((line) => !dark(line))).toStrictEqual([]);
+        expect({
+          shadows: shadows.filter((line) => !black(line)),
+          backdrops: backdrops.filter((line) => !line.endsWith(": rgba(0, 0, 0, 0.5)")),
+        }).toStrictEqual({ shadows: [], backdrops: [] });
       }).pipe(Effect.scoped),
     240_000,
   );

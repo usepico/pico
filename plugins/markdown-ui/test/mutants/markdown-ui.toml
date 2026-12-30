@@ -498,7 +498,7 @@ find = '''
             Effect.logWarning(`the destination ${path} of a reply stays a link`, cause),
           ),'''
 replace = '          embed(path),'
-catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = 'asks for nothing named by a destination with a scheme, in code or in no image syntax' }
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = "keeps the embeds of the other paths when one cannot be made" }
 
 [[mutant]]
 id = 'markdown-ui: a destination with a scheme is a path'

@@ -1217,6 +1217,16 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/csv-ui": {
+      "name": "@acme/csv-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/markdown-ui": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/db-skin-ui": {
       "name": "@acme/db-skin-ui",
       "dependencies": {
@@ -1686,6 +1696,8 @@
     "@acme/crashing-md-ui": ["@acme/crashing-md-ui@workspace:plugins/ui/test/fixtures/crashing-md-ui"],
 
     "@acme/crashing-row-ui": ["@acme/crashing-row-ui@workspace:plugins/ui/test/fixtures/crashing-row-ui"],
+
+    "@acme/csv-ui": ["@acme/csv-ui@workspace:plugins/ui/test/fixtures/csv-ui"],
 
     "@acme/db-skin-ui": ["@acme/db-skin-ui@workspace:plugins/ui/test/fixtures/db-skin-ui"],
 

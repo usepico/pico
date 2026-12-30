@@ -186,7 +186,7 @@ it.effect(
   "a notice on the phone's session page shows its first line, loads the rest when opened and not again, says it waits for pico when pico is stopped, and keeps what it loaded",
   () =>
     Effect.gen(function* () {
-      const { bar, pages, rows, toggle, asked, answering, online } = yield* phone;
+      const { bar, rows, toggle, asked, answering, online } = yield* phone;
       const opener = () =>
         [...bar.ownerDocument.querySelectorAll("button")].find(
           (each) => each.textContent === "Harbor",

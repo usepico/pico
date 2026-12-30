@@ -7,7 +7,6 @@ import { ActionName } from "@usepico/kernel-api";
 import { Composer } from "@usepico/composer-ui/api";
 import { ConversationUi, type Row, RowView } from "@usepico/conversation-ui/api";
 import { EntriesFailed, UiPlugin } from "@usepico/ui/client";
-import type { Element as DomElement } from "happy-dom";
 import {
   click,
   messageField,

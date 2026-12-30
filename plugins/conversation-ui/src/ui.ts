@@ -17,7 +17,7 @@ import { RowListView } from "./ui/row-list.ts";
 import { seen } from "./seen/ui.ts";
 import { rowViews } from "./ui/row-views.ts";
 import { conversationTitle } from "./ui/title.ts";
-import { toolViewList } from "./ui/tool-views.ts";
+import { toolViewList } from "./ui/tool/views.ts";
 import { workspaces } from "./ui/workspaces.ts";
 
 export default UiPlugin.define(ConversationUi, {

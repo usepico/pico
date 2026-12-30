@@ -6,13 +6,13 @@ import { ImageRef } from "@usepico/images/api";
 import { Image } from "@usepico/images-ui/api";
 import { toolRunName, ToolRunInput } from "@usepico/tools/api";
 import { icon, type IconName } from "@usepico/ui/client";
-import { Row, RowView, rowTypes, ToolContent, ToolLine, ToolView } from "../api.ts";
-import { textLine } from "./row-list.ts";
-import { missingText, readsContent } from "./steps-content.ts";
-import { argumentOf } from "./tool-argument.ts";
-import { ToolViewList } from "./tool-views.ts";
-import { ToggleMessage } from "./toggle.ts";
-import styles from "./row-views.module.css";
+import { RowView, rowTypes, ToolContent, ToolLine, ToolView } from "../../api.ts";
+import { textLine } from "../row-list.ts";
+import { missingText, readsContent } from "../steps-content.ts";
+import { argumentOf } from "./argument.ts";
+import { ToolViewList } from "./views.ts";
+import { ToggleMessage } from "../toggle.ts";
+import styles from "../row-views.module.css";
 
 const ToolCall = Schema.Struct({
   name: Schema.String,

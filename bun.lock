@@ -345,6 +345,20 @@
         "happy-dom": "catalog:",
       },
     },
+    "plugins/edit-ui": {
+      "name": "@usepico/edit-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/files-tools": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
     "plugins/fetch": {
       "name": "@usepico/fetch",
       "dependencies": {
@@ -2224,6 +2238,8 @@
     "@usepico/conversation-ui": ["@usepico/conversation-ui@workspace:plugins/conversation-ui"],
 
     "@usepico/daemon": ["@usepico/daemon@workspace:packages/daemon"],
+
+    "@usepico/edit-ui": ["@usepico/edit-ui@workspace:plugins/edit-ui"],
 
     "@usepico/fetch": ["@usepico/fetch@workspace:plugins/fetch"],
 

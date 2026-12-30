@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
-import { ConversationUi, ToolEntry } from "../api.ts";
+import { ConversationUi, ToolEntry } from "../../api.ts";
 
 export class ToolViewList extends Query.StreamService<ToolViewList>()(
   "pico/conversation-ui/Tools",
@@ -15,7 +15,7 @@ export class ToolViewList extends Query.StreamService<ToolViewList>()(
 
 // One entry for each tool: the later of two shows. The second part names each tool left with more
 // than one.
-export const winners = (entries: ReadonlyArray<ToolEntry>) => {
+const winners = (entries: ReadonlyArray<ToolEntry>) => {
   const all = new Map<string, Array<ToolEntry["type"]>>();
   for (const { tool, type } of entries) all.set(tool, [...(all.get(tool) ?? []), type]);
   const shown: Array<ToolEntry> = [];

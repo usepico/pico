@@ -116,7 +116,7 @@ const press = (button: DomElement | undefined) =>
   (button as unknown as { click: () => void }).click();
 
 const stepsButton = (element: DomElement) =>
-  [...element.querySelectorAll("button")].find((b) => /^Work/u.test(nameOf(b)));
+  [...element.querySelectorAll("button")].find((b) => nameOf(b).startsWith("Work"));
 
 const toolButtons = (element: DomElement) => [
   ...element.querySelectorAll('button[data-kind="tool"]'),

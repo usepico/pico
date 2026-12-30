@@ -15,7 +15,7 @@ import { modelSwitchView } from "./model-switch.ts";
 import { Notice } from "./notice/notice-row.ts";
 import { rowsOf, textLine } from "./row-list.ts";
 import { ToggleMessage } from "./toggle.ts";
-import { ToolCallView, ToolContentView } from "./tool-call.ts";
+import { ToolCallView, ToolContentView } from "./tool/call.ts";
 import styles from "./row-views.module.css";
 import { missingText, readsContent, StepsContent } from "./steps-content.ts";
 import { User } from "./user-row.ts";

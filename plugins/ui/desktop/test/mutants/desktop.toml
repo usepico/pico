@@ -2845,10 +2845,10 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts',
 
 [[mutant]]
 id = 'desktop new tab: a Panel made after a closed one is numbered as that one was'
-file = 'plugins/ui/desktop/src/page/layout/space.ts'
-find = 'groupIdGenerator: () => `g${(groups += 1)}`,'
+file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
+find = ', ...groupIds(dock.grid.root)'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "never names the Panel made after a closed one that had the same number, so that an old request opens in the Panel in use" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "never names the Panel made after a closed one, so that an old request opens in the Panel in use, for ids panel-3" }
 
 [[mutant]]
 id = 'desktop new tab: an opener opens its tab where its Panel was when it started'

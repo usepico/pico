@@ -296,35 +296,40 @@ describe("a request to open that names a Panel", () => {
 });
 
 const leaf = (id: string) => ({ type: "leaf", data: { views: [], id }, size: 50 });
-const restored = JSON.stringify({
-  current: "space-1",
-  spaces: [
-    {
-      id: "space-1",
-      title: "Space 1",
-      dock: {
-        grid: {
-          root: { type: "branch", data: [leaf("1"), leaf("2")], size: 100 },
-          width: 100,
-          height: 100,
-          orientation: "HORIZONTAL",
+const restoredWith = (first: string, second: string) =>
+  JSON.stringify({
+    current: "space-1",
+    spaces: [
+      {
+        id: "space-1",
+        title: "Space 1",
+        dock: {
+          grid: {
+            root: { type: "branch", data: [leaf(first), leaf(second)], size: 100 },
+            width: 100,
+            height: 100,
+            orientation: "HORIZONTAL",
+          },
+          panels: {},
+          activeGroup: first,
         },
-        panels: {},
-        activeGroup: "1",
+        recent: [],
       },
-      recent: [],
-    },
-  ],
-});
+    ],
+  });
 
 describe("a Panel id after the layout is restored", () => {
-  it.effect(
-    "never names the Panel made after a closed one that had the same number, so that an old request opens in the Panel in use",
-    () =>
+  it.effect.each([
+    ["1", "2"],
+    ["g1", "g2"],
+    ["panel-3", "panel-4"],
+  ] as const)(
+    "never names the Panel made after a closed one, so that an old request opens in the Panel in use, for ids %s",
+    ([first, second]) =>
       Effect.gen(function* () {
         asked.length = 0;
         yield* Effect.flatMap(KeyValueStore.KeyValueStore, (store) =>
-          store.set(layoutKey, restored),
+          store.set(layoutKey, restoredWith(first, second)),
         );
         const { container, requests, listen } = yield* showWith(picking("acme/todo/box"));
         yield* listening(listen, "acme/todo/box");

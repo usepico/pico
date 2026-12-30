@@ -225,10 +225,10 @@ const listeners = ({ page }: Window) =>
 const focusInPanel = (window: Window, n: number) =>
   promise(() => panel(window, n).evaluate((group) => group.contains(document.activeElement)));
 
-// What has the focus now: its tag and label, whether it is the field a test marked as old, and the number of
-// the Panel that holds it.
 type Focus = { tag: string; label: string | null; old: boolean; panel: number };
 
+// What has the focus now: its tag and label, whether it is the field a test marked as old, and the number of
+// the Panel that holds it.
 const active = ({ page }: Window) =>
   promise(() =>
     page.evaluate(() => {
@@ -274,15 +274,6 @@ const homeWith = (hook: string, more: Record<string, ReturnType<typeof pluginPan
     return home;
   });
 
-// PICO_CPU_THROTTLE=4 slows the page's CPU four times, to run these tests as a slow computer would.
-const throttled = ({ page }: Window) =>
-  promise(async () => {
-    const rate = Number(process.env.PICO_CPU_THROTTLE ?? "1");
-    if (rate <= 1) return;
-    const session = await page.context().newCDPSession(page);
-    await session.send("Emulation.setCPUThrottlingRate", { rate });
-  });
-
 // Waits until the focus is where `want` says, and checks that it stays there for half a second.
 const lands = (window: Window, want: (now: Focus) => boolean) =>
   Effect.gen(function* () {
@@ -297,7 +288,6 @@ const started = (home: Effect.Success<ReturnType<typeof homeWith>>) =>
     yield* startDaemon(home);
     const window = yield* launch(home.home, yield* tempDir);
     yield* settled(panels(window), (shown) => shown.length === 1);
-    yield* throttled(window);
     return window;
   });
 

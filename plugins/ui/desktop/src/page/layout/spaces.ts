@@ -152,6 +152,7 @@ export const showLayout = (
         sidebarMenu: sidebars.showMenu,
         marked: marks.has,
         changed: save,
+        newPanelId: () => ids.next("panel"),
         removed: (gone) => {
           dropClosedTabs();
           reopening.tabGone(id, gone);

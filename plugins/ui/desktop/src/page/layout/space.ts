@@ -83,9 +83,6 @@ export const reopenCommand = "pico/ui/reopen-closed";
 
 export const tabOf = (panel: IDockviewPanel) => decodeTab(panel.params);
 
-// Panels sit 8 px apart, which is the gap between the Panels and the sidebar too.
-let groups = 0;
-
 const theme: DockviewTheme = { ...themeLight, gap, dndPanelOverlay: "group" };
 
 const isPanel = (group: DockviewGroupPanel) => group.api.location.type === "grid";
@@ -145,6 +142,7 @@ export const makeSpace = ({
   marked,
   changed,
   removed,
+  newPanelId,
   saved,
 }: {
   // What an empty Panel shows.
@@ -159,6 +157,7 @@ export const makeSpace = ({
   readonly marked: (tab: string) => boolean;
   readonly changed: () => void;
   readonly removed: (gone: Gone | undefined) => void;
+  readonly newPanelId: () => string;
   readonly saved?: Omit<SavedSpace, "id"> | undefined;
 }): Space => {
   // Shown until the Spaces are shown, so that dockview lays it out at its real size.
@@ -178,7 +177,7 @@ export const makeSpace = ({
       theme,
       defaultRenderer: "always",
       closeEmptyGroups: false,
-      groupIdGenerator: () => `g${(groups += 1)}`,
+      groupIdGenerator: newPanelId,
       disableFloatingGroups: true,
       noPanelsOverlay: "emptyGroup",
       createWatermarkComponent: () => watermark(() => made),

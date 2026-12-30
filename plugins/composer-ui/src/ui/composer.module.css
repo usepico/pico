@@ -2,8 +2,7 @@
   --text2: color-mix(in oklab, var(--foreground) 72%, var(--muted-foreground));
   --hover: color-mix(in oklab, var(--foreground) 5%, transparent);
   --pop-shadow:
-    0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
-    0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent);
+    0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent), 0 12px 36px -8px var(--shadow);
   box-sizing: border-box;
   flex: none;
   width: 100%;
@@ -332,13 +331,5 @@
   .send,
   .secondary {
     transition: none;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  .root {
-    --pop-shadow:
-      0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
-      0 18px 48px -10px var(--sidebar);
   }
 }

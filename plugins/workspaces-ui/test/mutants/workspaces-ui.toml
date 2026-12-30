@@ -1749,3 +1749,24 @@ file = 'plugins/workspaces-ui/src/ui.ts'
 find = 'PaletteUi.hooks["new-tab"].on("extend", (all) => [...searchGroups, ...all])'
 replace = 'PaletteUi.hooks["new-tab"].on("extend", (all) => all)'
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = 'lists its Sessions and Workspaces groups of the new-tab hook of the search box before the others' }
+
+[[mutant]]
+id = "workspaces-ui: a menu of the session tree casts a shadow of the foreground color"
+file = 'plugins/workspaces-ui/src/ui/tree.module.css'
+find = '0 12px 36px -8px var(--shadow)'
+replace = '0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "turns the search box, the menu of the session tree and the menu of the window red when a theme plugin sets the shadow token" }
+
+[[mutant]]
+id = "workspaces-ui: a dialog darkens the window with the foreground color"
+file = 'plugins/workspaces-ui/src/ui/dialog.module.css'
+find = 'background: var(--overlay)'
+replace = 'background: color-mix(in oklab, var(--foreground) 25%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "gives every blurred shadow and every backdrop that the window's stylesheets declare a color that is black in the dark appearance" }
+
+[[mutant]]
+id = "workspaces-ui: the workspace dialog casts a shadow of the foreground color"
+file = 'plugins/workspaces-ui/src/ui/dialog.module.css'
+find = '0 12px 36px -8px var(--shadow)'
+replace = '0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "gives every blurred shadow and every backdrop that the window's stylesheets declare a color that is black in the dark appearance" }

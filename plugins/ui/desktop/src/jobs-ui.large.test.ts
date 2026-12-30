@@ -61,6 +61,13 @@ const startWith = (off: string) =>
     yield* settled(panels(window), (shown) => shown.length === 1);
     yield* openFromTree(window, s1);
     yield* resize(window, 1500, 900);
+    yield* promise(() =>
+      window.page
+        .locator(".dv-tab", { hasText: "Sessions" })
+        .getByRole("button", { name: /^Close/u })
+        .click(),
+    );
+    yield* settled(panels(window), (shown) => shown.length === 1 && shown[0]?.length === 1);
     const tray = window.page.locator('section[aria-label="Running jobs"]');
     return { home, daemon, script, project, window, tray, sent, arrived };
   });
@@ -188,7 +195,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const { home, daemon, script, project, window, tray } = yield* start;
         const field = window.page.locator("[data-message-field]").first();
-        const boxBefore = yield* promise(() => field.boundingBox());
+        const stable = promise(async () => {
+          let last = JSON.stringify(await field.boundingBox());
+          for (let same = 0; same < 4;) {
+            await window.page.waitForTimeout(250);
+            const now = JSON.stringify(await field.boundingBox());
+            same = now === last ? same + 1 : 0;
+            last = now;
+          }
+          return field.boundingBox();
+        });
+        const boxBefore = yield* stable;
         yield* Effect.forkChild(
           script("pico/shell/run", {
             command: 'i=0; while :; do i=$((i + 1)); echo "tick $i"; sleep 1; done',
@@ -213,7 +230,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => tray.getByRole("button", { name: "Stop" }).click());
         yield* promise(() => tray.waitFor({ state: "detached", timeout: 15_000 }));
         yield* Effect.sleep("500 millis");
-        expect(yield* promise(() => field.boundingBox())).toStrictEqual(boxBefore);
+        expect(yield* stable).toStrictEqual(boxBefore);
       }).pipe(Effect.scoped),
     300_000,
   );

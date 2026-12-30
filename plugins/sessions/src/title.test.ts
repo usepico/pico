@@ -5,7 +5,7 @@ import { Actions } from "@usepico/kernel-api";
 import type { JobId } from "@usepico/jobs/api";
 import { SessionsApi } from "@usepico/sessions/api";
 import { titles } from "@usepico/titles";
-import { TranscriptApi, SessionId } from "@usepico/transcript/api";
+import { SessionId } from "@usepico/transcript/api";
 import { warningsInto } from "@usepico/kernel/testing";
 import {
   answer,

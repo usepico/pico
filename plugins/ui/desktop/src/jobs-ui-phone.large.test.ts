@@ -1,7 +1,10 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { chromium } from "playwright";
+import electronPath from "electron";
+import { _electron } from "playwright";
+import { tempDir } from "@usepico/kernel/testing";
+import { ownedBy } from "../test/owner.ts";
 import { makeDirectory, readFile, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp } from "../test/electron.ts";
 import { promise } from "../test/layout-window.ts";
@@ -30,6 +33,24 @@ const methods = [
   "addListener",
 ];
 
+// Outside Electron, the electron package's main export is the path of its binary.
+const binary: unknown = electronPath;
+
+const binaryOf = () => {
+  if (typeof binary !== "string") throw new Error("the electron package names no binary");
+  return binary;
+};
+
+// A window as wide as a phone that shows nothing until the test loads the phone's page into it.
+const phoneMain = `const { app, BrowserWindow } = require("electron");
+app.whenReady().then(() => {
+  const win = new BrowserWindow({ width: 390, height: 844, useContentSize: true, show: false });
+  win.loadURL("about:blank");
+  if (process.platform === "linux") win.showInactive();
+});
+app.on("window-all-closed", () => app.quit());
+`;
+
 const idOf = (text: string): string => (JSON.parse(text) as { page?: string }).page ?? "";
 const homeFileOf = (serverDir: string, text: string): string =>
   JSON.stringify({ serverDir, serverJson: { _tag: "Read", text } });
@@ -56,25 +77,26 @@ const phone = (home: string) =>
     const id = idOf(yield* readFile(`${pages}/current.json`));
     const server = yield* serve(`${pages}/${id}/phone`);
     const serverDir = `${home}/data/@usepico/server`;
-    const browser = yield* Effect.acquireRelease(
-      Effect.promise(() => chromium.launch()),
-      (b) => Effect.promise(() => b.close()),
+    const dir = yield* tempDir;
+    yield* Effect.promise(() => Bun.write(`${dir}/main.cjs`, phoneMain));
+    const app = yield* Effect.acquireRelease(
+      Effect.promise(() =>
+        _electron.launch({
+          executablePath: binaryOf(),
+          args: [`${dir}/main.cjs`, `--user-data-dir=${dir}/data`],
+          env: { ...process.env, ...ownedBy(process.pid) },
+        }),
+      ),
+      (opened) => Effect.promise(() => opened.close()),
     );
-    const context = yield* Effect.promise(() =>
-      browser.newContext({
-        viewport: { width: 390, height: 844 },
-        deviceScaleFactor: 2,
-        hasTouch: true,
-        isMobile: true,
-      }),
-    );
+    const page = yield* Effect.promise(() => app.firstWindow());
     yield* Effect.promise(() =>
-      context.exposeFunction("readHomeText", async () =>
+      page.exposeFunction("readHomeText", async () =>
         homeFileOf(serverDir, await Bun.file(`${serverDir}/server.json`).text()),
       ),
     );
     yield* Effect.promise(() =>
-      context.addInitScript(
+      page.addInitScript(
         ({ names, shown }) => {
           const answers: Record<string, unknown> = {
             deviceName: { name: "iPhone" },
@@ -98,7 +120,6 @@ const phone = (home: string) =>
         { names: methods, shown: id },
       ),
     );
-    const page = yield* Effect.promise(() => context.newPage());
     const logs: Array<string> = [];
     page.on("console", (m) => logs.push(`${m.type()} ${m.text().slice(0, 300)}`));
     page.on("pageerror", (e) => logs.push(`pageerror ${String(e).slice(0, 300)}`));
@@ -160,7 +181,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const now = () => Number(process.hrtime.bigint() / 1_000_000n);
         const tray = page.locator('section[aria-label="Running jobs"]');
         const row = (name: string) => tray.getByRole("button", { name });
-        yield* promise(() => page.getByText("say: running").first().tap());
+        yield* promise(() => page.getByText("say: running").first().click());
         yield* promise(() => page.locator("[data-message-field]").first().waitFor());
         expect(yield* promise(() => tray.count())).toBe(0);
 
@@ -180,7 +201,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => tray.getByRole("button", { name: shellTitle }).count())).toBe(
           0,
         );
-        yield* promise(() => summary.tap());
+        yield* promise(() => summary.click());
         yield* promise(() => row(shellTitle).waitFor());
         yield* promise(() => row(quietTitle).waitFor());
         const names = yield* promise(() => tray.locator("button b").allInnerTexts());
@@ -198,7 +219,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* Effect.sleep("4 seconds");
         expect((yield* timeOf(shellTitle)) - first).toBeGreaterThanOrEqual(3);
 
-        yield* promise(() => row(shellTitle).tap());
+        yield* promise(() => row(shellTitle).click());
         yield* promise(() => tray.getByText("progress 100%").waitFor({ timeout: 10_000 }));
         expect(
           yield* promise(() => tray.locator("code, [aria-label='Command']").first().innerText()),
@@ -217,9 +238,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(Number.isFinite(last) && last >= 1).toBe(true);
         expect(age).toBeGreaterThanOrEqual(last);
 
-        yield* promise(() => row(quietTitle).tap());
+        yield* promise(() => row(quietTitle).click());
         yield* promise(() => tray.getByText("No output yet").waitFor({ timeout: 10_000 }));
-        yield* promise(() => tray.getByRole("button", { name: "Stop" }).last().tap());
+        yield* promise(() => tray.getByRole("button", { name: "Stop" }).last().click());
         yield* promise(() => row(quietTitle).waitFor({ state: "detached", timeout: 15_000 }));
         yield* promise(() =>
           page
@@ -236,7 +257,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         })) as { readonly session: string };
         yield* promise(() => row(childTitle).waitFor());
         const before = arrived.length;
-        yield* promise(() => row(childTitle).tap());
+        yield* promise(() => row(childTitle).click());
         yield* promise(() => page.locator(`section[aria-label="Session ${child}"]`).waitFor());
         yield* Effect.sleep("1500 millis");
         const hiddenFrom = arrived.length;
@@ -255,7 +276,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           );
         const [running, ...others] = yield* childJobs();
         expect([running?.state, others]).toStrictEqual(["running", []]);
-        yield* promise(() => page.getByRole("button", { name: "Back" }).first().tap());
+        yield* promise(() => page.getByRole("button", { name: "Back" }).first().click());
         yield* promise(() =>
           tray
             .getByText(/tick \d+/u)
@@ -287,7 +308,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             { timeout: 60_000 },
           );
         });
-        yield* promise(() => tray.getByRole("button", { name: "Stop" }).first().tap());
+        yield* promise(() => tray.getByRole("button", { name: "Stop" }).first().click());
         yield* promise(() => tray.waitFor({ state: "detached", timeout: 15_000 }));
       }).pipe(Effect.scoped),
     600_000,

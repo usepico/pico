@@ -29,6 +29,12 @@ export const makeList = (view: EditorView, pick: (row: Row) => void) => {
   list.className = c("list");
   list.hidden = true;
   doc.body.append(list);
+  // A listbox holds options and groups only, so the lines that say the list is loading or a group failed are
+  // aria-hidden there and a status beside it says them.
+  const status = doc.createElement("div");
+  status.setAttribute("role", "status");
+  status.className = c("status");
+  doc.body.append(status);
 
   let shown = false;
 
@@ -80,7 +86,7 @@ export const makeList = (view: EditorView, pick: (row: Row) => void) => {
   const lineOf = (text: string) => {
     const line = doc.createElement("p");
     line.className = c("line");
-    line.setAttribute("role", "status");
+    line.setAttribute("aria-hidden", "true");
     line.textContent = text;
     return line;
   };
@@ -91,7 +97,15 @@ export const makeList = (view: EditorView, pick: (row: Row) => void) => {
     const label = doc.createElement("span");
     label.className = c("label");
     label.setAttribute("dir", "auto");
-    label.textContent = row.label;
+    let cut = 0;
+    for (const [from, to] of row.marks ?? []) {
+      label.append(row.label.slice(cut, from));
+      const mark = doc.createElement("mark");
+      mark.textContent = row.label.slice(from, to);
+      label.append(mark);
+      cut = to;
+    }
+    label.append(row.label.slice(cut));
     option.append(label);
     if (row.detail !== undefined) {
       const detail = doc.createElement("span");
@@ -145,6 +159,15 @@ export const makeList = (view: EditorView, pick: (row: Row) => void) => {
     attributes(display);
     if (display._tag === "Stale") list.setAttribute("aria-hidden", "true");
     else list.removeAttribute("aria-hidden");
+    status.textContent =
+      display._tag === "Loading"
+        ? loadingText
+        : display._tag === "Live"
+          ? display.rows
+              .filter((row) => !isChoice(row))
+              .map((row) => row.label)
+              .join(". ")
+          : "";
     list.replaceChildren(
       ...(display._tag === "Hidden"
         ? []
@@ -168,6 +191,7 @@ export const makeList = (view: EditorView, pick: (row: Row) => void) => {
     win?.visualViewport?.removeEventListener("resize", placeAgain);
     win?.visualViewport?.removeEventListener("scroll", placeAgain);
     list.remove();
+    status.remove();
   };
 
   return { show, destroy };

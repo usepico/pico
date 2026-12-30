@@ -39,7 +39,11 @@ catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "does not
 id = 'composer-ui: Escape does not keep the list closed for that @'
 file = 'plugins/composer-ui/src/ui/field/popup.ts'
 find = '''
-      dismissed = { type: current.handler.type, from: current.opened.from };
+      dismissed = {
+        type: current.handler.type,
+        session: current.session,
+        pos: posAt(view.state.doc, current.opened.from),
+      };
 '''
 replace = ''
 catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "closes only the list on Escape, keeps it closed for that @ while typing on, and opens it for the next @" }
@@ -55,26 +59,26 @@ catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "replaces
 id = 'composer-ui: a popup that fails is warned about at each key'
 file = 'plugins/composer-ui/src/ui/field/popup.ts'
 find = '''
-    host.skipped.add(handler.type);
+    host.skipped.add(handler.service);
 '''
 replace = ''
-catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "skips a popup that throws, answers a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable" }
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "skips a popup that throws in open or in rows, answers a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable" }
 
 [[mutant]]
 id = 'composer-ui: a range outside the text is taken'
-file = 'plugins/composer-ui/src/ui/field/popup.ts'
+file = 'plugins/composer-ui/src/ui/field/popup-answers.ts'
 find = '''
   opened.to <= text.length &&
 '''
 replace = ''
-catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "skips a popup that throws, answers a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable" }
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "skips a popup that throws in open or in rows, answers a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable" }
 
 [[mutant]]
 id = 'composer-ui: malformed rows reach the list'
-file = 'plugins/composer-ui/src/ui/field/popup.ts'
+file = 'plugins/composer-ui/src/ui/field/popup-answers.ts'
 find = 'const rows = Option.getOrUndefined(decodeRows(answered));'
 replace = 'const rows = answered as ReadonlyArray<Row>;'
-catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "skips a popup that throws, answers a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable" }
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "skips a popup that throws in open or in rows, answers a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable" }
 
 [[mutant]]
 id = 'composer-ui: the rows of an earlier range can be chosen'
@@ -239,3 +243,132 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "keeps an edit right after a pick apart from the pick in the undo history" }
+
+[[mutant]]
+id = 'composer-ui: a text another view wrote leaves the list on the old range'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = '''
+        view.updateState(state);
+        popup?.refresh();
+'''
+replace = '''
+        view.updateState(state);
+'''
+catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "asks again for the range of a text that another view changed, and picks into that range" }
+
+[[mutant]]
+id = 'composer-ui: a change before the @ does not move its Escape'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = 'dismissed.pos = tr.mapping.map(dismissed.pos, 1);'
+replace = 'void 0;'
+catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "keeps the list closed for an @ after Escape, through a blur, a return of the caret and a change before it, until the @ is deleted" }
+
+[[mutant]]
+id = 'composer-ui: a blur ends the Escape of an @'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = '''
+    if (next === null) {
+      if (current !== null) close();'''
+replace = '''
+    if (next === null) {
+      dismissed = null;
+      if (current !== null) close();'''
+catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "keeps the list closed for an @ after Escape, through a blur, a return of the caret and a change before it, until the @ is deleted" }
+
+[[mutant]]
+id = 'composer-ui: a line of the list is read inside the listbox'
+file = 'plugins/composer-ui/src/ui/field/popup-list.ts'
+find = 'line.setAttribute("aria-hidden", "true");'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "tells a line that the list is loading or a group failed to a status beside the listbox" }
+
+[[mutant]]
+id = 'composer-ui: a status of the list is not told'
+file = 'plugins/composer-ui/src/ui/field/popup-list.ts'
+find = '.filter((row) => !isChoice(row))'
+replace = '.filter((row) => isChoice(row))'
+catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "tells a line that the list is loading or a group failed to a status beside the listbox" }
+
+[[mutant]]
+id = 'composer-ui: a popup that throws in rows is not skipped'
+file = 'plugins/composer-ui/src/key.ts'
+find = 'Stream.suspend(() => popup.rows(opened, session)).pipe(Stream.provideContext(context))'
+replace = 'popup.rows(opened, session).pipe(Stream.provideContext(context))'
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "skips a popup that throws in open or in rows, answers a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable" }
+
+[[mutant]]
+id = 'composer-ui: a popup another plugin lists is kept'
+file = 'plugins/composer-ui/src/api.ts'
+find = 'check: outsideOwnTypes("popup"),'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "skips a popup that another plugin lists, with a warning that names the plugin that listed it" }
+
+[[mutant]]
+id = 'composer-ui: a copy that covers no chip is taken over'
+file = 'plugins/composer-ui/src/ui/chip/chip.ts'
+find = 'if (chips.length === 0) return;'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "copies a selection that covers no chip as the browser does" }
+
+[[mutant]]
+id = 'composer-ui: a right click on a chip moves the caret'
+file = 'plugins/composer-ui/src/ui/field/pointing.ts'
+find = 'event.button === 0 &&'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/pointing.test.ts', title = "is not plain with another button or with Shift, Ctrl, Cmd or Alt held" }
+
+[[mutant]]
+id = 'composer-ui: a click with Shift on a chip moves the caret'
+file = 'plugins/composer-ui/src/ui/field/pointing.ts'
+find = '!event.shiftKey &&'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/pointing.test.ts', title = "is not plain with another button or with Shift, Ctrl, Cmd or Alt held" }
+
+[[mutant]]
+id = 'composer-ui: Cmd+Backspace deletes on every system'
+file = 'plugins/composer-ui/src/ui/field/keys.ts'
+find = 'if (event.metaKey && !onMac()) return 0;'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/chips.test.ts', title = "removes the whole chip with Delete before it, and the line up to it with Cmd+Backspace on a Mac only" }
+
+[[mutant]]
+id = 'composer-ui: a marker is shown as writeMention writes it'
+file = 'plugins/composer-ui/src/ui/field/text.ts'
+find = 'marker: line.slice(start, end)'
+replace = 'marker: line.slice(start, end).replace(/%2f/gu, "%2F").replace("a%41b", "aAb")'
+catcher = { test = 'plugins/composer-ui/src/text.test.ts', title = "shows a marker as it was written, also when writeMention would write it another way" }
+
+[[mutant]]
+id = 'composer-ui: marks beyond the label are taken'
+file = 'plugins/composer-ui/src/ui/field/popup-answers.ts'
+find = 'to <= label.length &&'
+replace = 'true &&'
+catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "skips a popup whose marks leave the label, overlap or run backwards" }
+
+[[mutant]]
+id = 'composer-ui: marks that overlap are taken'
+file = 'plugins/composer-ui/src/ui/field/popup-answers.ts'
+find = '(at === 0 || (marks[at - 1] as readonly [number, number])[1] <= from)'
+replace = 'true'
+catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "skips a popup whose marks leave the label, overlap or run backwards" }
+
+[[mutant]]
+id = 'composer-ui: marks are not drawn'
+file = 'plugins/composer-ui/src/ui/field/popup-list.ts'
+find = 'label.append(mark);'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "keeps the active row where it is when a later list adds rows before it, and draws the marks of a label" }
+
+[[mutant]]
+id = 'composer-ui: the active row moves when rows arrive'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = 'const kept = was === undefined ? -1 : rows.findIndex((row) => row.id === was && isChoice(row));'
+replace = 'const kept = -1;'
+catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "keeps the active row where it is when a later list adds rows before it, and draws the marks of a label" }
+
+[[mutant]]
+id = 'composer-ui: the highlight stays on a row that is no longer the first'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = 'mine.active = kept === -1 || !mine.moved ? rows.findIndex(isChoice) : kept;'
+replace = 'mine.active = kept === -1 ? rows.findIndex(isChoice) : kept;'
+catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "highlights the first row of the list while the user has not moved, also when rows come before it" }

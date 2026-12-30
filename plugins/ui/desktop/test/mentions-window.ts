@@ -1,4 +1,5 @@
 // A desktop window over a home whose sessions hold three skills, and what a test reads of its message field and its list.
+import { mkdir } from "node:fs/promises";
 import * as Effect from "effect/Effect";
 import { tempDir } from "@usepico/kernel/testing";
 import { writeMention } from "@usepico/mentions/api";
@@ -44,10 +45,22 @@ export const requestTextOf = (body: unknown) => {
 
 export const enabled = (name: string, on = true) => `[plugins."${name}"]\nenabled = ${on}\n`;
 
-export const opened = (extraToml = "", names: ReadonlyArray<string> = skillNames) =>
+// The workspace of the sessions has the folder work as its project: a test puts the files it wants found in it, and
+// the empty folder keeps the Files group out of the lists of the tests about skills.
+export const work = (dir: string) => `${dir}/work`;
+
+export const opened = (
+  extraToml = "",
+  names: ReadonlyArray<string> = skillNames,
+  files: ReadonlyArray<string> = [],
+) =>
   Effect.gen(function* () {
-    const { home, daemon } = yield* project(extraToml);
+    const { home, daemon } = yield* project(extraToml, (dir) => [work(dir)]);
     yield* withSkills(home.dir, names);
+    yield* Effect.promise(() => mkdir(work(home.dir), { recursive: true }));
+    yield* Effect.promise(() =>
+      Promise.all(files.map((file) => Bun.write(`${work(home.dir)}/${file}`, "text\n"))),
+    );
     const userData = yield* tempDir;
     const window = yield* openApp(yield* BuiltApp, {
       userData,
@@ -123,14 +136,8 @@ export const explained = <A, E, R>(
         ]),
       ),
       (lists) =>
-        Effect.andThen(
-          Effect.promise(() =>
-            Bun.write(
-              `/tmp/pico-scratch/mentions-ui/worker/fail-${Date.now()}.json`,
-              Bun.inspect({ expected, problems: problems.slice(-12), state: lists }),
-            ),
-          ),
-          Effect.die("see the fail file"),
+        Effect.die(
+          new Error(Bun.inspect({ expected, problems: problems.slice(-12), state: lists })),
         ),
     ),
   );
@@ -140,3 +147,57 @@ export const shown = (window: { readonly page: import("playwright").Page }, opti
 
 export const closed = (window: { readonly page: import("playwright").Page }) =>
   settled(listOf(window), (list) => list.text === null);
+
+// Delays each message between the window and pico by `oneWay` ms in each direction, and loads the page again so that
+// the delay holds from its first call. A call then takes 2 * oneWay more.
+export const slowPico = ({ page }: { readonly page: import("playwright").Page }, oneWay: number) =>
+  Effect.andThen(
+    promise(() =>
+      page.routeWebSocket(/.*/u, (client) => {
+        const server = client.connectToServer();
+        client.onMessage((message) => void setTimeout(() => server.send(message), oneWay));
+        server.onMessage((message) => void setTimeout(() => client.send(message), oneWay));
+        server.onClose(() => void client.close());
+      }),
+    ),
+    promise(() => page.reload()),
+  );
+
+// Starts recording what the list of @ shows each time it changes: [ms since the start, what it shows].
+export const recordList = ({ page }: { readonly page: import("playwright").Page }) =>
+  promise(() =>
+    page.evaluate(() => {
+      const w = window as unknown as { __list: Array<[number, string]> };
+      w.__list = [];
+      const start = performance.now();
+      const shownNow = () => {
+        const list = [
+          ...document.querySelectorAll('[role="listbox"][aria-label="Suggestions"]'),
+        ].find((one) => !(one as HTMLElement).hidden);
+        if (list === undefined) return "hidden";
+        const rows = [...list.querySelectorAll("div > span:first-child")].map(
+          (one) => one.textContent,
+        );
+        const live = list.querySelector('[role="option"]') !== null;
+        return `${live ? "live" : list.textContent?.startsWith("Loading") === true ? "loading" : "stale"}: ${rows.join(", ") || list.textContent}`;
+      };
+      let last = "";
+      new MutationObserver(() => {
+        const now = shownNow();
+        if (now !== last) {
+          last = now;
+          w.__list.push([Math.round(performance.now() - start), now]);
+        }
+      }).observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      });
+    }),
+  );
+
+export const recorded = ({ page }: { readonly page: import("playwright").Page }) =>
+  promise(() =>
+    page.evaluate(() => (window as unknown as { __list: Array<[number, string]> }).__list),
+  );

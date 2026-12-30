@@ -15,6 +15,7 @@ import { Change, ChangeDraft, drafts, SessionDraft } from "../ui/drafts.ts";
 
 export { default as composerUi } from "@usepico/composer-ui/ui";
 export { buttonOf, openRun } from "../ui/run.ts";
+export { isPlainClick } from "../ui/field/pointing.ts";
 export {
   docOf,
   lineOf,

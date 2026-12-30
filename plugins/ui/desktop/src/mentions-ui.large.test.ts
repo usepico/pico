@@ -191,8 +191,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shape("a ");
         yield* press("ControlOrMeta+z");
         yield* shape("a [kelp-notes] ");
-        yield* press("Meta+Backspace");
-        yield* shape("");
+        if (process.platform === "darwin") {
+          yield* press("Meta+Backspace");
+          yield* shape("");
+        }
         yield* clear;
 
         yield* type("a ");

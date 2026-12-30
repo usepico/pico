@@ -933,3 +933,86 @@ file = 'plugins/files-ui/src/ui/files.module.css'
 find = '0 8px 24px color-mix(in oklab, var(--shadow) 58%, transparent)'
 replace = '0 8px 24px color-mix(in oklab, var(--foreground) 14%, transparent)'
 catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "gives every blurred shadow and every backdrop that the window's stylesheets declare a color that is black in the dark appearance" }
+
+[[mutant]]
+id = 'files-ui: the marks of a name start in the path'
+file = 'plugins/files-ui/src/mentions.ts'
+find = 'Math.max(from, start) - start'
+replace = 'from - start'
+catcher = { test = 'plugins/files-ui/src/mentions.test.ts', title = "takes the ranges of the path that fall in the name, cut at its start, merged and in order" }
+
+[[mutant]]
+id = 'files-ui: marks are not merged'
+file = 'plugins/files-ui/src/mentions.ts'
+find = '''
+if (last !== undefined && clipped[0] <= last[1]) last[1] = Math.max(last[1], clipped[1]);
+    else marks.push(clipped);'''
+replace = 'marks.push(clipped);'
+catcher = { test = 'plugins/files-ui/src/mentions.test.ts', title = "takes the ranges of the path that fall in the name, cut at its start, merged and in order" }
+
+[[mutant]]
+id = 'files-ui: a folder is named by its slash'
+file = 'plugins/files-ui/src/mentions.ts'
+find = 'const rel = inside.endsWith("/") ? inside.slice(0, -1) : inside;'
+replace = 'const rel = inside;'
+catcher = { test = 'plugins/files-ui/src/mentions.test.ts', title = "names a folder by its name when the action puts a slash after it" }
+
+[[mutant]]
+id = 'files-ui: the folder is not named before the path'
+file = 'plugins/files-ui/src/mentions.ts'
+find = 'several ?'
+replace = 'false ?'
+catcher = { test = 'plugins/files-ui/src/mentions.test.ts', title = "asks each folder of the workspace, takes the first of each, then the second of each, names the folder before the path, and shows a path of two folders once" }
+
+[[mutant]]
+id = 'files-ui: a path of two folders shows twice'
+file = 'plugins/files-ui/src/mentions.ts'
+find = '!seen.has(item.id)'
+replace = 'true'
+catcher = { test = 'plugins/files-ui/src/mentions.test.ts', title = "deals the lists in turns and drops an id it has seen" }
+
+[[mutant]]
+id = 'files-ui: the folders are listed one after the other'
+file = 'plugins/files-ui/src/mentions.ts'
+find = '''
+for (let at = 0; lists.some((list) => at < list.length); at++)
+    for (const list of lists) {'''
+replace = '''
+for (const list of lists)
+    for (let at = 0; at < list.length; at++) {'''
+catcher = { test = 'plugins/files-ui/src/mentions.test.ts', title = "deals the lists in turns and drops an id it has seen" }
+
+[[mutant]]
+id = 'files-ui: every folder failing shows no line'
+file = 'plugins/files-ui/src/mentions.ts'
+find = 'lists.length === 0 && failed !== undefined'
+replace = 'false as boolean'
+catcher = { test = 'plugins/files-ui/src/mentions.test.ts', title = "costs a folder that fails its own rows, and fails with its message only when every folder failed" }
+
+[[mutant]]
+id = 'files-ui: a failed folder fails the group'
+file = 'plugins/files-ui/src/mentions.ts'
+find = 'lists.length === 0 && failed !== undefined'
+replace = 'failed !== undefined'
+catcher = { test = 'plugins/files-ui/src/mentions.test.ts', title = "costs a folder that fails its own rows, and fails with its message only when every folder failed" }
+
+[[mutant]]
+id = 'files-ui: the Files source is outside its plugin'
+file = 'plugins/files-ui/src/api.ts'
+find = '"pico/files-ui/files"'
+replace = '"pico/files/files"'
+catcher = { test = 'plugins/files-ui/src/mentions.test.ts', title = "lists the Files group after the Skills group of pico/skills-ui" }
+
+[[mutant]]
+id = 'files-ui: the Files group is not listed'
+file = 'plugins/files-ui/src/ui.ts'
+find = 'title: "Files"'
+replace = 'title: "Other"'
+catcher = { test = 'plugins/files-ui/src/mentions.test.ts', title = "lists the Files group after the Skills group of pico/skills-ui" }
+
+[[mutant]]
+id = 'files-ui: Files comes before Skills'
+file = 'plugins/files-ui/src/ui.ts'
+find = 'MentionsUi.hooks.sources.on("final",'
+replace = 'MentionsUi.hooks.sources.on("extend",'
+catcher = { test = 'plugins/files-ui/src/mentions.test.ts', title = "lists the Files group after the Skills group of pico/skills-ui" }

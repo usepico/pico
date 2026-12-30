@@ -15,16 +15,26 @@ interface Chip extends Boxed {
 }
 interface Tap {
   readonly timeStamp: number;
-  readonly touches: ArrayLike<{ readonly clientX: number }>;
+  readonly touches?: ArrayLike<{ readonly clientX: number }>;
 }
 interface Click {
+  readonly button: number;
+  readonly shiftKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+  readonly altKey: boolean;
   readonly timeStamp: number;
   readonly detail: number;
   readonly clientX: number;
   readonly clientY: number;
   readonly target: unknown;
-  readonly preventDefault: () => void;
 }
+
+// A click that only places the caret. With Shift ProseMirror extends the selection from the caret as it was, and with
+// another button or a modifier the browser has its own meaning for it.
+export const isPlainClick = (
+  event: Pick<Click, "button" | "shiftKey" | "ctrlKey" | "metaKey" | "altKey">,
+) => event.button === 0 && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey;
 
 // Where a click or a tap puts the caret, which a chip and iOS both need decided apart from the browser.
 export const makePointing = () => {
@@ -45,18 +55,23 @@ export const makePointing = () => {
   return {
     touchstart: (event: Tap) => {
       touchedAt = event.timeStamp;
-      touchedX = event.touches[0]?.clientX ?? 0;
+      touchedX = event.touches?.[0]?.clientX ?? 0;
       return false;
     },
-    // A click on a chip puts the caret beside it. iOS puts the caret of a tap inside a word at the end of the word,
-    // and ProseMirror leaves the tap to it. A textarea puts it at the start in the first fifth of the word, as
-    // measured on iOS 18.
+    // A plain click on a chip puts the caret beside it, and ProseMirror goes on with the click, so that a drag from
+    // the chip selects and a click with Shift extends the selection. iOS puts the caret of a tap inside a word at the
+    // end of the word, and ProseMirror leaves the tap to it. A textarea puts it at the start in the first fifth of the
+    // word, as measured on iOS 18.
     mousedown: (view: EditorView, event: Click) => {
       const chip = (event.target as Chip | null)?.closest("[data-mention]");
-      if (chip !== null && chip !== undefined && view.dom.contains(chip as never)) {
-        event.preventDefault();
+      if (
+        chip !== null &&
+        chip !== undefined &&
+        view.dom.contains(chip as never) &&
+        isPlainClick(event)
+      ) {
         caretNextTo(view, chip, event.clientX);
-        return true;
+        return false;
       }
       if (event.timeStamp - touchedAt > 300 || event.detail !== 1) return false;
       const at = view.posAtCoords({ left: event.clientX, top: event.clientY });

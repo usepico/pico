@@ -73,7 +73,7 @@ interface Copyable {
 }
 
 // A copy of text drawn by withChips gives the markers of the chips it covers, so that pasting it in a message
-// field gives the chips back. A selection that leaves the element is copied as the browser does.
+// field gives the chips back. A selection that leaves the element or covers no chip is copied as the browser does.
 export const CopiedChips = Mount.make("pico/composer-ui/CopiedChips", {}, (node: Copyable) =>
   Effect.acquireRelease(
     Effect.sync(() => {
@@ -83,8 +83,9 @@ export const CopiedChips = Mount.make("pico/composer-ui/CopiedChips", {}, (node:
         const range = selection.getRangeAt(0);
         if (!node.contains(range.commonAncestorContainer as never)) return;
         const copy = range.cloneContents();
-        for (const chip of copy.querySelectorAll("[data-marker]"))
-          chip.replaceWith(chip.getAttribute("data-marker") ?? "");
+        const chips = [...copy.querySelectorAll("[data-marker]")];
+        if (chips.length === 0) return;
+        for (const chip of chips) chip.replaceWith(chip.getAttribute("data-marker") ?? "");
         event.clipboardData?.setData("text/plain", copy.textContent ?? "");
         event.preventDefault();
       };

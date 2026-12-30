@@ -2,15 +2,14 @@ import * as Cause from "effect/Cause";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as Fiber from "effect/Fiber";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { closeHistory } from "prosemirror-history";
-import { Selection } from "prosemirror-state";
+import { Selection, type Transaction } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import type { SessionId } from "@usepico/transcript/api";
 import type { Opened, PopupService, Row } from "../../key.ts";
 import { type Display, isChoice, makeList } from "./popup-list.ts";
+import { isRange, rowsOf } from "./popup-answers.ts";
 import { offsetAt, posAt, sliceOf, textOf } from "./text.ts";
 
 export interface Handler {
@@ -21,20 +20,10 @@ export interface Handler {
 const staleFor = "200 millis";
 const keyWaitsFor = "1 second";
 
-const Rows = Schema.Array(
-  Schema.Struct({
-    id: Schema.String,
-    label: Schema.String,
-    detail: Schema.optionalKey(Schema.String),
-    group: Schema.optionalKey(Schema.String),
-    text: Schema.optionalKey(Schema.String),
-  }),
-);
-const decodeRows = Schema.decodeUnknownOption(Rows);
-
 interface Current {
   readonly handler: Handler;
   readonly opened: Opened;
+  readonly session: SessionId;
   // The rows the popup answered for `opened`, or the earlier range's while `answered` is false.
   rows: ReadonlyArray<Row>;
   answered: boolean;
@@ -42,6 +31,8 @@ interface Current {
   waited: boolean;
   // The index in `rows` of the row Enter takes, or -1 when no row can be chosen.
   active: number;
+  // The user moved the active row with Up or Down, so later rows keep it where it is instead of the first choice.
+  moved: boolean;
 }
 
 export interface Key {
@@ -59,21 +50,12 @@ const sameRange = (a: Opened, b: Opened) =>
 
 const pluginOf = (type: string) => type.slice(0, Math.max(0, type.lastIndexOf("/")));
 
-const isRange = (text: string, opened: Opened) =>
-  Number.isInteger(opened.from) &&
-  Number.isInteger(opened.to) &&
-  opened.from >= 0 &&
-  opened.from <= opened.to &&
-  opened.to <= text.length &&
-  typeof opened.query === "string" &&
-  typeof opened.next === "string";
-
 // The popup over the message field. It lives beside ProseMirror's view because a key must be decided in the task of
 // its keydown, from the text the field holds then and the rows that answered its range.
 export const makePopup = (host: {
   readonly view: EditorView;
   readonly handlers: () => ReadonlyArray<Handler>;
-  readonly skipped: Set<string>;
+  readonly skipped: WeakSet<PopupService>;
   readonly session: () => SessionId;
   readonly run: (effect: Effect.Effect<void>) => Fiber.Fiber<void>;
   readonly enter: () => void;
@@ -83,7 +65,11 @@ export const makePopup = (host: {
 
   let current: Current | null = null;
   let fiber: Fiber.Fiber<void> | null = null;
-  let dismissed: { readonly type: string; readonly from: number } | null = null;
+  let dismissed: {
+    readonly type: string;
+    readonly session: SessionId;
+    pos: number;
+  } | null = null;
   let pending: {
     readonly key: "Enter" | "Tab";
     readonly cancel: () => void;
@@ -129,8 +115,8 @@ export const makePopup = (host: {
   };
 
   const skip = (handler: Handler, why: string) => {
-    if (host.skipped.has(handler.type)) return;
-    host.skipped.add(handler.type);
+    if (host.skipped.has(handler.service)) return;
+    host.skipped.add(handler.service);
     const plugin = pluginOf(handler.type);
     host.run(
       Effect.logWarning(`${plugin}: ${handler.type} is skipped, ${why}`).pipe(
@@ -159,9 +145,12 @@ export const makePopup = (host: {
 
   const answer = (mine: Current, answered: unknown) => {
     if (current !== mine) return;
-    const rows = Option.getOrUndefined(decodeRows(answered));
+    const rows = rowsOf(answered);
     if (rows === undefined) {
-      skip(mine.handler, "its rows are not { id, label, detail?, group?, text? }");
+      skip(
+        mine.handler,
+        "its rows are not { id, label, detail?, group?, text?, marks? }, with marks inside the label, in order and apart",
+      );
       return;
     }
     const was = mine.rows[mine.active]?.id;
@@ -170,7 +159,7 @@ export const makePopup = (host: {
     stopWaiting?.();
     stopWaiting = null;
     const kept = was === undefined ? -1 : rows.findIndex((row) => row.id === was && isChoice(row));
-    mine.active = kept === -1 ? rows.findIndex(isChoice) : kept;
+    mine.active = kept === -1 || !mine.moved ? rows.findIndex(isChoice) : kept;
     const asked = pending?.key ?? null;
     cancelPending();
     draw();
@@ -206,7 +195,7 @@ export const makePopup = (host: {
   // The first popup in the list whose `open` answers a range, skipping one that throws or answers a bad range.
   const found = (text: string, caret: number) => {
     for (const handler of host.handlers()) {
-      if (host.skipped.has(handler.type)) continue;
+      if (host.skipped.has(handler.service)) continue;
       let opened: Opened | null = null;
       try {
         opened = handler.service.open({ text, caret });
@@ -234,29 +223,37 @@ export const makePopup = (host: {
     const caret = selection.empty && view.hasFocus() ? offsetAt(content, selection.head) : null;
     const next = caret === null ? null : found(textOf(content), caret);
     if (next === null) {
-      dismissed = null;
       if (current !== null) close();
       return;
     }
     if (
       dismissed !== null &&
       dismissed.type === next.handler.type &&
-      dismissed.from === next.opened.from
+      dismissed.session === host.session() &&
+      dismissed.pos === posAt(content, next.opened.from)
     ) {
       if (current !== null) close();
       return;
     }
-    dismissed = null;
     if (
       current !== null &&
       current.handler === next.handler &&
+      current.session === host.session() &&
       sameRange(current.opened, next.opened)
     ) {
       draw();
       return;
     }
     const earlier = current !== null && current.handler === next.handler ? current.rows : [];
-    start({ ...next, rows: earlier, answered: false, waited: false, active: -1 });
+    start({
+      ...next,
+      session: host.session(),
+      rows: earlier,
+      answered: false,
+      waited: false,
+      active: -1,
+      moved: false,
+    });
     draw();
   };
 
@@ -269,6 +266,7 @@ export const makePopup = (host: {
       if (rows[at] !== undefined && isChoice(rows[at] as Row)) break;
     }
     current.active = at;
+    current.moved = true;
     draw();
   };
 
@@ -279,7 +277,11 @@ export const makePopup = (host: {
     const plain = !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey;
     if (event.key === "Escape") {
       if (!shown) return false;
-      dismissed = { type: current.handler.type, from: current.opened.from };
+      dismissed = {
+        type: current.handler.type,
+        session: current.session,
+        pos: posAt(view.state.doc, current.opened.from),
+      };
       event.preventDefault();
       close();
       return true;
@@ -316,11 +318,17 @@ export const makePopup = (host: {
     return true;
   };
 
+  // Run before `refresh` for each change of the document: the range a user closed with Escape stays closed while
+  // its @ is in the text, wherever the changes around it move it.
+  const mapped = (tr: Transaction) => {
+    if (dismissed !== null && tr.docChanged) dismissed.pos = tr.mapping.map(dismissed.pos, 1);
+  };
+
   const destroy = () => {
     interrupt();
     cancelPending();
     list.destroy();
   };
 
-  return { refresh, key, destroy };
+  return { refresh, mapped, key, destroy };
 };

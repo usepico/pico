@@ -19,6 +19,7 @@ export interface Row {
   readonly detail?: string;
   readonly group?: string;
   readonly text?: string;
+  readonly marks?: ReadonlyArray<readonly [number, number]>;
 }
 
 export interface PopupImpl<R> {

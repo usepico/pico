@@ -11,8 +11,10 @@ export type Key = {
   readonly metaKey: boolean;
 };
 
-// Which way a key deletes: -1 backward, 1 forward, 0 not a deletion. Ctrl+H and Ctrl+D delete on a Mac only.
+// Which way a key deletes: -1 backward, 1 forward, 0 not a deletion. Ctrl+H, Ctrl+D and Cmd+Backspace delete on a Mac
+// only: the Meta key of Windows and Linux deletes nothing.
 const deletes = (event: Key) => {
+  if (event.metaKey && !onMac()) return 0;
   if (event.key === "Backspace") return -1;
   if (event.key === "Delete") return event.shiftKey || event.metaKey ? 0 : 1;
   if (!onMac() || !event.ctrlKey || event.altKey || event.metaKey) return 0;

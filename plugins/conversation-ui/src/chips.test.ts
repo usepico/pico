@@ -56,6 +56,20 @@ it.effect(
     }),
 );
 
+it.effect("copies a selection that covers no chip as the browser does", () =>
+  Effect.gen(function* () {
+    const bubble = yield* shown;
+    const inner = bubble?.firstElementChild;
+    const before = inner?.firstChild;
+    if (before == null) throw new Error("no text");
+    dom.getSelection().setBaseAndExtent(before, 0, before, 3);
+    const event = new dom.Event("copy", { bubbles: true, cancelable: true });
+    Object.assign(event, { clipboardData: { setData: () => undefined } });
+    inner?.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+  }),
+);
+
 it.effect("leaves a marker in a reply as text", () =>
   Effect.gen(function* () {
     const double = yield* daemonDouble;

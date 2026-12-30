@@ -3,14 +3,14 @@ id = 'mentions-ui: an @ after a letter opens the list'
 file = 'plugins/mentions-ui/src/trigger.ts'
 find = 'if (lead === "" || opening.test(lead))'
 replace = 'if (true as boolean)'
-catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "opens for an @ at a line start, after white space, opening punctuation and a Han, Hiragana, Katakana or Hangul character, and after a chip" }
+catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "opens for an @ at a line start, after white space, opening punctuation, a Han, Hiragana, Katakana or Hangul character, CJK punctuation and a chip" }
 
 [[mutant]]
 id = 'mentions-ui: an @ inside a chip opens the list'
 file = 'plugins/mentions-ui/src/trigger.ts'
 find = 'if (start < caret && caret < end) return null;'
 replace = ''
-catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "opens for an @ at a line start, after white space, opening punctuation and a Han, Hiragana, Katakana or Hangul character, and after a chip" }
+catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "opens for an @ at a line start, after white space, opening punctuation, a Han, Hiragana, Katakana or Hangul character, CJK punctuation and a chip" }
 
 [[mutant]]
 id = 'mentions-ui: the popup does not tell the character after the range'
@@ -103,3 +103,59 @@ file = 'plugins/mentions-ui/src/ui.ts'
 find = 'ComposerUi.hooks.popups.on("extend", (all) => [...all, { type: ActionName.make(popupType) }]),'
 replace = 'ComposerUi.hooks.popups.on("extend", (all) => all),'
 catcher = { test = 'plugins/ui/desktop/src/mentions-ui.large.test.ts', harness = 'vitest-large', title = "sends a skill picked with @ as its marker, and the model's request, the row and the draft show it" }
+
+[[mutant]]
+id = 'mentions-ui: an @ after full-width punctuation does not open the list'
+file = 'plugins/mentions-ui/src/trigger.ts'
+find = '\uFF0C\u3002\u3001\uFF1B\uFF1A\uFF01\uFF1F\u2026\u2014\uFF5E'
+replace = ''
+catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "opens for an @ at a line start, after white space, opening punctuation, a Han, Hiragana, Katakana or Hangul character, CJK punctuation and a chip" }
+
+[[mutant]]
+id = 'mentions-ui: a row has no marks'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = '...(item.marks === undefined || item.marks.length === 0 ? {} : { marks: item.marks }),'
+replace = ''
+catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "gives the marks of an item to its row, and none for an item without any" }
+
+[[mutant]]
+id = 'mentions-ui: marks beyond the label are taken'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = '(to as number) > label.length'
+replace = 'false as boolean'
+catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "treats an item whose marks leave the label, overlap or are not whole numbers as one of another shape" }
+
+[[mutant]]
+id = 'mentions-ui: marks that overlap are taken'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = '(from as number) < end ||'
+replace = ''
+catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "treats an item whose marks leave the label, overlap or are not whole numbers as one of another shape" }
+
+[[mutant]]
+id = 'mentions-ui: a group of another plugin is kept'
+file = 'plugins/mentions-ui/src/api.ts'
+find = 'check: outsideOwnTypes,'
+replace = ''
+catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "skips a handler that lists a group of another plugin's type or a type twice, with a warning that names its plugin" }
+
+[[mutant]]
+id = 'mentions-ui: where is asked at every letter'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'opening.session !== session ||'
+replace = 'true ||'
+catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "asks pico for where only once while the list stays open and for 5 seconds at most, and again after the list closed" }
+
+[[mutant]]
+id = 'mentions-ui: where is kept for ever'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'const whereLasts = 5000;'
+replace = 'const whereLasts = 1e12;'
+catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "asks pico for where only once while the list stays open and for 5 seconds at most, and again after the list closed" }
+
+[[mutant]]
+id = 'mentions-ui: where is kept after the list closed'
+file = 'plugins/mentions-ui/src/ui.ts'
+find = 'if (opened === null) forgetWhere();'
+replace = ''
+catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "asks pico for where only once while the list stays open and for 5 seconds at most, and again after the list closed" }

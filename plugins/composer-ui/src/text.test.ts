@@ -151,4 +151,12 @@ describe("the text of the message field", () => {
     const doc = docOf(`ab${mention("harbor")}cd`);
     expect(lineOf(doc.firstChild as never)).toBe("ab\uFFFCcd");
   });
+
+  it("shows a marker as it was written, also when writeMention would write it another way", () => {
+    for (const text of [
+      "a [@x](mention:acme/words/word?id=%2f) b",
+      "[@x](mention:acme/words/word?id=a%41b)",
+    ])
+      expect(textOf(docOf(text))).toBe(text);
+  });
 });

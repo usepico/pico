@@ -19,6 +19,7 @@ export interface Item {
   readonly id: string;
   readonly label: string;
   readonly detail?: string;
+  readonly marks?: ReadonlyArray<readonly [number, number]>;
 }
 
 export interface SourceImpl<R> {

@@ -3,11 +3,13 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Stream from "effect/Stream";
-import { MentionSource } from "@usepico/mentions-ui/api";
+import { MentionSource, MentionsUi } from "@usepico/mentions-ui/api";
 import { skillMention } from "@usepico/skills/api";
 import { SessionId } from "@usepico/transcript/api";
-import { Daemon } from "@usepico/ui/client";
+import { Daemon, UiPlugin } from "@usepico/ui/client";
 import skillsUi from "@usepico/skills-ui/ui";
 import { skillsSourceType } from "./api.ts";
 
@@ -67,12 +69,14 @@ describe("the skills source", () => {
             id: "/s/code-review/SKILL.md",
             label: "code-review",
             detail: "Reviews a change",
+            marks: [[5, 11]],
           },
           {
             type: skillMention,
             id: "/s/deploy/SKILL.md",
             label: "deploy",
             detail: "Ship it. Use after a code review",
+            marks: [],
           },
         ]);
         expect(asked[0]).toStrictEqual(["pico/skills/list", { session }]);
@@ -87,6 +91,27 @@ describe("the skills source", () => {
         Effect.fail({ _tag: "Failed", message: "skills broke" }),
       );
       expect(Exit.isFailure(failed) && String(failed.cause)).toContain("skills broke");
+    }),
+  );
+
+  it.effect("adds its source to the groups of pico/mentions-ui as Skills", () =>
+    Effect.gen(function* () {
+      const loaded = yield* SubscriptionRef.make<UiPlugin.Contributions>({
+        handlers: skillsUi.hooks.map((handler) => ({ ...handler, plugin: skillsUi.api.name })),
+        commands: [],
+        sidebars: [],
+        tabs: [],
+      });
+      const run = yield* MentionsUi.hooks.sources.runner.pipe(
+        Effect.provide(
+          Layer.succeed(UiPlugin.Loaded, {
+            changes: SubscriptionRef.changes(loaded),
+            openers: Stream.empty,
+          }),
+        ),
+      );
+      const first = yield* Stream.runHead(run(Stream.succeed([])));
+      expect(first).toStrictEqual(Option.some([{ type: skillsSourceType, title: "Skills" }]));
     }),
   );
 });

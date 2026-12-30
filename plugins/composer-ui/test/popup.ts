@@ -36,6 +36,8 @@ export const choice = (label: string, group?: string): Row => ({
 export interface Answer {
   readonly rows: ReadonlyArray<Row>;
   readonly after?: Duration.Input;
+  // A second list that replaces the first this long after it.
+  readonly later?: { readonly rows: ReadonlyArray<Row>; readonly after: Duration.Input };
 }
 
 // `answerOf` decides the answer to each range; `asked` records the ranges the composer asked about.
@@ -52,13 +54,19 @@ export const wordsPopup = (
       rows: (opened) => {
         asked.push(opened);
         const answer = answerOf(opened);
-        return answer === "never"
-          ? Stream.never
-          : Stream.fromEffect(
-              Effect.as(
-                answer.after === undefined ? Effect.void : Effect.sleep(answer.after),
-                answer.rows,
-              ),
+        if (answer === "never") return Stream.never;
+        const first = Stream.fromEffect(
+          Effect.as(
+            answer.after === undefined ? Effect.void : Effect.sleep(answer.after),
+            answer.rows,
+          ),
+        );
+        const { later } = answer;
+        return later === undefined
+          ? first
+          : Stream.concat(
+              first,
+              Stream.fromEffect(Effect.as(Effect.sleep(later.after), later.rows)),
             );
       },
     }),
@@ -70,7 +78,7 @@ export const wordsPopup = (
 export const a = sessionId(1);
 export const dom = globalThis as unknown as Window;
 
-export const window = (...popups: ReadonlyArray<ReturnType<typeof wordsPopup>["plugin"]>) =>
+export const window = (...popups: ReadonlyArray<UiPlugin.Defined>) =>
   Effect.gen(function* () {
     const daemon = yield* daemonDouble;
     const context = yield* Layer.build(memoryDrafts());

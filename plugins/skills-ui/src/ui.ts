@@ -24,7 +24,7 @@ const source = MentionSource(skillsSourceType).toLayer({
             label: name,
             detail: description,
           })),
-        ).map(({ type, id, label, detail }) => ({ type, id, label, detail }));
+        ).map(({ type, id, label, detail, marks }) => ({ type, id, label, detail, marks }));
       }),
     ),
 });

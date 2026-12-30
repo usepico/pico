@@ -1,6 +1,9 @@
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import type { Opened, Row } from "@usepico/composer-ui/api";
@@ -42,21 +45,40 @@ const warnOnce = (type: string, message: string) =>
     return warn(pluginOf(type), message);
   });
 
+const marksFit = (label: string, marks: unknown) => {
+  if (!Array.isArray(marks)) return false;
+  let end = 0;
+  for (const mark of marks as ReadonlyArray<unknown>) {
+    if (!Array.isArray(mark)) return false;
+    const [from, to] = mark as ReadonlyArray<unknown>;
+    if (!Number.isInteger(from) || !Number.isInteger(to)) return false;
+    if (
+      (from as number) < end ||
+      (from as number) >= (to as number) ||
+      (to as number) > label.length
+    )
+      return false;
+    end = to as number;
+  }
+  return true;
+};
+
 const checked = (items: ReadonlyArray<Item>) => {
   const seen = new Set<string>();
   const kept: Array<Item> = [];
   const repeated: Array<string> = [];
   for (const item of items) {
-    const { type, id, label, detail } = (item ?? {}) as Partial<Item>;
+    const { type, id, label, detail, marks } = (item ?? {}) as Partial<Item>;
     if (
       typeof type !== "string" ||
       type === "" ||
       typeof id !== "string" ||
       id === "" ||
       typeof label !== "string" ||
-      (detail !== undefined && typeof detail !== "string")
+      (detail !== undefined && typeof detail !== "string") ||
+      (marks !== undefined && !marksFit(label, marks))
     )
-      return { problem: "an item is not { type, id, label, detail? }" } as const;
+      return { problem: "an item is not { type, id, label, detail?, marks? }" } as const;
     const key = `${type}\u0000${id}`;
     if (seen.has(key)) repeated.push(id);
     else {
@@ -146,7 +168,7 @@ const answers = (
     return Stream.merge(main, watchdog, { haltStrategy: "left" });
   });
 
-const whereOf = (session: SessionId) =>
+const resolveWhere = (session: SessionId) =>
   Effect.gen(function* () {
     const daemon = yield* Daemon;
     const draft = yield* (yield* Drafts).of(session);
@@ -167,10 +189,55 @@ const whereOf = (session: SessionId) =>
     } satisfies Where;
   });
 
+const whereLasts = 5000;
+let opening: {
+  readonly daemon: Daemon["Service"];
+  readonly session: SessionId;
+  readonly at: number;
+  readonly found: Deferred.Deferred<Where, UiPlugin.CommandFailed>;
+} | null = null;
+
+// Where the list is open, for the whole time the list stays open: each letter typed asks for new rows, and a
+// daemon call for it each time would slow every letter by a round trip.
+export const forgetWhere = () => {
+  opening = null;
+};
+
+const whereOf = (session: SessionId): Effect.Effect<Where, UiPlugin.CommandFailed, Env> =>
+  Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    const context = yield* Effect.context<Env>();
+    const daemon = Context.get(context, Daemon);
+    if (
+      opening === null ||
+      opening.daemon !== daemon ||
+      opening.session !== session ||
+      now - opening.at > whereLasts
+    ) {
+      const found = yield* Deferred.make<Where, UiPlugin.CommandFailed>();
+      const mine = { daemon, session, at: now, found };
+      opening = mine;
+      // The call goes on when the letter that started it is replaced by the next, which asks the same.
+      yield* Effect.forkDetach(
+        Effect.exit(resolveWhere(session)).pipe(
+          Effect.tap((exit) =>
+            Effect.sync(() => {
+              if (Exit.isFailure(exit) && opening === mine) opening = null;
+            }),
+          ),
+          Effect.flatMap((exit) => Deferred.done(found, exit)),
+          Effect.provideContext(context),
+        ),
+      );
+    }
+    return yield* Deferred.await((opening as NonNullable<typeof opening>).found);
+  });
+
 const rowOf = (opened: Opened, title: string, item: Item): Row => ({
   id: `${item.type}?${item.id}`,
   label: item.label,
   ...(item.detail === undefined ? {} : { detail: item.detail }),
+  ...(item.marks === undefined || item.marks.length === 0 ? {} : { marks: item.marks }),
   group: title,
   text: `${writeMention({ label: item.label, type: item.type, id: item.id })}${closing.test(opened.next) ? "" : " "}`,
 });
@@ -182,12 +249,7 @@ export const rowsOf = (sources: ReadonlyArray<Source>, opened: Opened, session: 
   Stream.unwrap(
     Effect.gen(function* () {
       const context = yield* Effect.context<never>();
-      let found: Where | undefined;
-      const where = Effect.suspend(() =>
-        found === undefined
-          ? Effect.tap(whereOf(session), (now) => Effect.sync(() => void (found = now)))
-          : Effect.succeed(found),
-      );
+      const where = whereOf(session);
       const provided = sources.map((source) =>
         Context.getOption(context, MentionSource(source.type)),
       );

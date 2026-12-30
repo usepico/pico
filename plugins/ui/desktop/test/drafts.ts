@@ -18,14 +18,17 @@ const Input = Schema.Struct({
   images: Schema.optional(Schema.Array(Schema.Unknown)),
 });
 
-export const project = (extraToml = "") =>
+export const project = (
+  extraToml = "",
+  projectsOf: (dir: string) => ReadonlyArray<string> = (dir) => [dir],
+) =>
   Effect.gen(function* () {
     const home = yield* picoHomeWith(extraToml);
     const daemon = yield* startDaemon(home);
     const script = yield* scriptOn(home.home);
     const { id: workspace } = (yield* script("pico/workspaces/create", {
       name: "demo",
-      projects: [home.dir],
+      projects: projectsOf(home.dir),
     })) as { readonly id: string };
     for (const id of [a, b]) {
       yield* script("pico/loop/create", {

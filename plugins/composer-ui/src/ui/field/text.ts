@@ -1,7 +1,7 @@
 import { Schema, Slice } from "prosemirror-model";
 import type { Node } from "prosemirror-model";
 import { chipSpec } from "../chip/chip.ts";
-import { parseMentions, writeMention } from "@usepico/mentions/api";
+import { parseMentions } from "@usepico/mentions/api";
 
 const schema = new Schema({
   nodes: {
@@ -19,21 +19,21 @@ const schema = new Schema({
       inline: true,
       atom: true,
       selectable: false,
-      attrs: { label: {}, type: {}, id: {} },
+      attrs: { label: {}, marker: {} },
       toDOM: (node) => chipSpec(String(node.attrs.label)),
     },
   },
 });
 
-const markerOf = (node: Node) =>
-  writeMention({ label: node.attrs.label, type: node.attrs.type, id: node.attrs.id });
+// The marker as it was written, so that showing a text never changes it.
+const markerOf = (node: Node) => String(node.attrs.marker);
 
 const inlineOf = (line: string) => {
   const nodes: Array<Node> = [];
   let at = 0;
-  for (const { start, end, label, type, id } of parseMentions(line)) {
+  for (const { start, end, label } of parseMentions(line)) {
     if (start > at) nodes.push(schema.text(line.slice(at, start)));
-    nodes.push(schema.node("mention", { label, type, id }));
+    nodes.push(schema.node("mention", { label, marker: line.slice(start, end) }));
     at = end;
   }
   if (at < line.length) nodes.push(schema.text(line.slice(at)));

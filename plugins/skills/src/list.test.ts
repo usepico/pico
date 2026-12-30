@@ -67,6 +67,7 @@ describe("pico/skills/list", () => {
             const asked = yield* Actions.call(SkillsApi.actions.list, { session: draft });
             return {
               listed: listed.map(({ path }) => path),
+              described: listed.map(({ name, description }) => [name, description]),
               rendered: "system" in rendered ? rendered.system.flatMap(pathsIn) : [],
               asked: asked.map(({ name }) => name),
             };
@@ -76,6 +77,11 @@ describe("pico/skills/list", () => {
           `${dir}/on/brought/SKILL.md`,
           `${dir}/F/.agents/skills/home/SKILL.md`,
           `${cwd}/.agents/skills/near/SKILL.md`,
+        ]);
+        expect(result.described).toStrictEqual([
+          ["brought", "from a plugin"],
+          ["home", "in the home"],
+          ["near", "in the project"],
         ]);
         expect(result.rendered).toStrictEqual(result.listed);
         expect(result.asked).toStrictEqual(["brought", "hidden", "home"]);

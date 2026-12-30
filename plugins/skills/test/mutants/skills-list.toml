@@ -4,3 +4,26 @@ file = 'plugins/skills/src/index.ts'
 find = 'skillsOf(found?.cwd, plugins)'
 replace = 'skillsOf(undefined, plugins)'
 catcher = { test = 'plugins/skills/src/list.test.ts', title = "gives the paths that the system part of the session's request holds, with its project folder and without the skills of a plugin that is off for it" }
+
+[[mutant]]
+id = 'skills: the list leaves out the description'
+file = 'plugins/skills/src/api.ts'
+find = '''
+  description: Schema.String,
+  path: Schema.String,
+});'''
+replace = '''
+  path: Schema.String,
+});'''
+catcher = { test = 'plugins/skills/src/list.test.ts', title = "gives the paths that the system part of the session's request holds, with its project folder and without the skills of a plugin that is off for it" }
+
+[[mutant]]
+id = 'skills: a session pico lacks takes a working directory'
+file = 'plugins/skills/src/scan.ts'
+find = '''
+cwd === undefined
+    ? undefined'''
+replace = '''
+false as boolean
+    ? undefined'''
+catcher = { test = 'plugins/skills/src/list.test.ts', title = "gives the paths that the system part of the session's request holds, with its project folder and without the skills of a plugin that is off for it" }

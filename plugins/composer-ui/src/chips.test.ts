@@ -56,7 +56,7 @@ describe("a chip in the field of a message", () => {
   );
 
   it.effect(
-    "removes the whole chip with Delete before it, and the line up to it with Cmd+Backspace",
+    "removes the whole chip with Delete before it, and the line up to it with Cmd+Backspace on a Mac only",
     () =>
       Effect.gen(function* () {
         const forward = yield* withDraft(`a${harbor}x`);
@@ -64,10 +64,24 @@ describe("a chip in the field of a message", () => {
         expect(pressKey(forward.field, "Delete")).toBe(true);
         yield* settled(() => chips(forward.element).length === 0);
         expect((yield* forward.drafts.of(a)).text).toBe("ax");
-        const line = yield* withDraft(`abc ${harbor}`);
-        expect(pressKey(line.field, "Backspace", { metaKey: true })).toBe(true);
-        yield* settled(() => chips(line.element).length === 0);
-        expect((yield* line.drafts.of(a)).text).toBe("");
+        const platform = Object.getOwnPropertyDescriptor(navigator, "platform");
+        try {
+          for (const [system, taken] of [
+            ["MacIntel", true],
+            ["Linux x86_64", false],
+          ] as const) {
+            Object.defineProperty(navigator, "platform", { value: system, configurable: true });
+            const line = yield* withDraft(`abc ${harbor}`);
+            expect(pressKey(line.field, "Backspace", { metaKey: true }), system).toBe(taken);
+            if (taken) {
+              yield* settled(() => chips(line.element).length === 0);
+              expect((yield* line.drafts.of(a)).text).toBe("");
+            } else expect(chips(line.element)).toHaveLength(1);
+          }
+        } finally {
+          if (platform === undefined) Reflect.deleteProperty(navigator, "platform");
+          else Object.defineProperty(navigator, "platform", platform);
+        }
       }).pipe(Effect.scoped),
   );
 

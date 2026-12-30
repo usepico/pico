@@ -323,7 +323,7 @@ describe("the list a popup opens over the message field", () => {
   );
 
   it.effect(
-    "skips a popup that throws, answers a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable",
+    "skips a popup that throws in open or in rows, answers a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable",
     () =>
       Effect.gen(function* () {
         const warnings: Array<string> = [];
@@ -340,6 +340,9 @@ describe("the list a popup opens over the message field", () => {
             open: ({ caret }) => ({ from: caret, to: 0, query: "", next: "" }),
           }),
           wordsPopup("acme/rows-ui", () => ({ rows: [{ id: 1 } as never] })),
+          wordsPopup("acme/rows-throws-ui", () => {
+            throw new Error("boom");
+          }),
         ];
         const good = wordsPopup("acme/words-ui", () => rows("kelp"));
         const { show, daemon } = yield* window(
@@ -356,6 +359,7 @@ describe("the list a popup opens over the message field", () => {
         expect(warnings.map((line) => line.split(":")[0]).toSorted()).toStrictEqual([
           "acme/backwards-ui",
           "acme/outside-ui",
+          "acme/rows-throws-ui",
           "acme/rows-ui",
           "acme/throws-ui",
         ]);

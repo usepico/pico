@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
 import { ActionName } from "@usepico/kernel-api";
+import { MentionSource } from "@usepico/mentions-ui/api";
 import { UiHook, UiPlugin } from "@usepico/ui/client";
 import { FileDescription, FileViewProps, Line } from "./schemas.ts";
 
@@ -72,9 +73,12 @@ export class FilePage extends Feature.Service<FilePage>()("pico/files-ui/file-pa
   props: Schema.Struct({ path: Schema.String, line: Schema.optionalKey(Line) }),
 }) {}
 
+export const filesSourceType = "pico/files-ui/files";
+
 const base = UiPlugin.api("pico/files-ui", {
   features: [
     FilePage,
+    MentionSource(filesSourceType),
     FileView(viewerTypes.directory),
     FileView(viewerTypes.text),
     FileView(viewerTypes.image),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
+import { warningsInto } from "@usepico/kernel/testing";
 import { writeMention } from "@usepico/mentions/api";
 import { openMentions, sourceOf } from "../test/mentions.ts";
 
@@ -14,7 +15,7 @@ const marker = (label: string) => writeMention({ label, type: "acme/words/word",
 
 describe("the rows of the popup of pico/mentions-ui", () => {
   it.effect(
-    "opens for an @ at a line start, after white space, opening punctuation and a Han, Hiragana, Katakana or Hangul character, and after a chip",
+    "opens for an @ at a line start, after white space, opening punctuation, a Han, Hiragana, Katakana or Hangul character, CJK punctuation and a chip",
     () =>
       Effect.gen(function* () {
         const { popup } = yield* openMentions([]);
@@ -30,6 +31,12 @@ describe("the rows of the popup of pico/mentions-ui", () => {
           "\u3042@k",
           "\u30a2@k",
           "\ud55c@k",
+          "\u4f60\u597d\uff0c@k",
+          "\u770b\u8fd9\u91cc\uff1a@k",
+          "\u597d\u3002@k",
+          "\u597d\u2026@k",
+          "\u300c\u597d\u300d@k",
+          "\uff08\u597d\uff09@k",
           `${marker("harbor")}@k`,
         ])
           expect(range(text)?.query, text).toBe(text.endsWith("@k") ? "k" : "");
@@ -97,6 +104,65 @@ describe("the rows of the popup of pico/mentions-ui", () => {
               .map((row) => row.text),
             after,
           ).toStrictEqual([`${marker("kelp")}${space}`]);
+        }
+      }),
+  );
+
+  it.effect("gives the marks of an item to its row, and none for an item without any", () =>
+    Effect.gen(function* () {
+      const words = sourceOf("acme/a-words-ui/words", "Words", () =>
+        Stream.make([
+          {
+            ...item("harbor"),
+            marks: [
+              [0, 3],
+              [4, 5],
+            ] as const,
+          },
+          { ...item("kelp"), marks: [] },
+          item("tide"),
+        ]),
+      );
+      const { rowsFor } = yield* openMentions([words]);
+      const answered = yield* rowsFor("@");
+      expect(answered?.lists.at(-1)?.map((row) => row.marks)).toStrictEqual([
+        [
+          [0, 3],
+          [4, 5],
+        ],
+        undefined,
+        undefined,
+      ]);
+    }),
+  );
+
+  it.effect(
+    "treats an item whose marks leave the label, overlap or are not whole numbers as one of another shape",
+    () =>
+      Effect.gen(function* () {
+        for (const marks of [
+          [[0, 9]],
+          [
+            [0, 3],
+            [2, 4],
+          ],
+          [[2, 2]],
+          [[0.5, 2]],
+          [[-1, 2]],
+          "ab",
+        ]) {
+          const warnings: Array<string> = [];
+          const words = sourceOf("acme/a-words-ui/words", "Words", () =>
+            Stream.make([{ ...item("harbor"), marks: marks as never }]),
+          );
+          const { rowsFor } = yield* openMentions([words]).pipe(
+            Effect.provide(warningsInto(warnings)),
+          );
+          const answered = yield* rowsFor("@");
+          expect(
+            answered?.lists.at(-1)?.map((row) => [row.label, row.text]),
+            String(marks),
+          ).toStrictEqual([["Words could not be searched.", undefined]]);
         }
       }),
   );

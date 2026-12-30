@@ -201,6 +201,7 @@ export const MessageEditor = Mount.make(
                     latest = ++reported;
                     emit("typed", { session, text: after, n: latest });
                   }
+                  popup?.mapped(tr);
                   if (pointing.tapped(view, tr)) return;
                   popup?.refresh();
                 },
@@ -254,6 +255,11 @@ export const MessageEditor = Mount.make(
         }),
       );
 
+      const install = (state: EditorState) => {
+        view.updateState(state);
+        popup?.refresh();
+      };
+
       function reconcile() {
         if (view.composing) return;
         const { doc, selection } = view.state;
@@ -261,7 +267,7 @@ export const MessageEditor = Mount.make(
         if (shown.session !== session) {
           session = shown.session;
           latest = 0;
-          view.updateState(stateOf(shown.text));
+          install(stateOf(shown.text));
           return;
         }
         if (!takesDraft(latest, shown.seen, current, shown.text)) return;
@@ -269,7 +275,7 @@ export const MessageEditor = Mount.make(
           !view.hasFocus() || (selection.empty && selection.head === doc.content.size - 1);
         const next = docOf(shown.text);
         const at = (pos: number) => posAt(next, offsetIn(current, shown.text, offsetAt(doc, pos)));
-        view.updateState(
+        install(
           atEnd
             ? stateOf(shown.text)
             : stateOf(shown.text, at(selection.anchor), at(selection.head)),

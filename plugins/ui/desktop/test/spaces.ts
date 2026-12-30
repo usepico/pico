@@ -130,6 +130,7 @@ export const showWith = (
   Effect.gen(function* () {
     const requests = yield* Queue.unbounded<OpenRequest>();
     const shell = yield* SubscriptionRef.make<ReadonlyArray<UiPlugin.Ready>>([]);
+    const shellOpeners = yield* SubscriptionRef.make<ReadonlyArray<UiPlugin.ReadyOpener>>([]);
     const own = yield* Effect.context();
     const plugins = [yield* todo, yield* greeting];
     const scope = yield* Scope.make();
@@ -149,10 +150,7 @@ export const showWith = (
         }),
       ),
       Effect.provideService(ShellCommands, shell),
-      Effect.provideService(
-        ShellOpeners,
-        yield* SubscriptionRef.make<ReadonlyArray<UiPlugin.ReadyOpener>>([]),
-      ),
+      Effect.provideService(ShellOpeners, shellOpeners),
       Effect.provide(drafts),
       Scope.provide(scope),
     );
@@ -179,6 +177,8 @@ export const showWith = (
       told,
       run,
       runAsync,
+      // The openers the shell hands to the plugins, ready to run for a Panel.
+      openers: SubscriptionRef.get(shellOpeners),
       close: Scope.close(scope, Exit.void),
     };
   });

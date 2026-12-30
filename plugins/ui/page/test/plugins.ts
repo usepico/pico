@@ -17,6 +17,7 @@ import {
   OpenRequestsLive,
   ShellCommands,
   ShellCommandsLive,
+  ShellOpeners,
   ShellOpenersLive,
   type Listed,
   notLoaded,
@@ -132,12 +133,14 @@ export const uiModule = (
   openers: NonNullable<UiPlugin.Implementation<UiPlugin.Api>["openers"]> = Stream.empty,
   commands: ReadonlyArray<UiPlugin.Command<`${string}/${string}`>> = [],
   presets: ReadonlyArray<UiPlugin.Preset & { readonly id: `${string}/${string}` }> = [],
+  pickers: ReadonlyArray<UiPlugin.Picker<`${string}/${string}`>> = [],
 ) => ({
   default: UiPlugin.define(UiPlugin.api(plugin, {}), {
     features: features as Layer.Layer<never, never, UiPlugin.Services>,
     tabs,
     openers,
     commands,
+    pickers,
     presets,
   }),
 });
@@ -176,6 +179,8 @@ export const pluginsWith = (
       requests,
       // The commands the shell offers.
       shell: Context.get(context, ShellCommands),
+      // The openers the shell hands to the plugins.
+      openers: Context.get(context, ShellOpeners),
       // The first list of plugins the window publishes.
       first: plugins.pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
       // Waits for the first list of plugins that passes check.

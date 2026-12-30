@@ -2454,7 +2454,7 @@ catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = 'a plu
 
 [[mutant]]
 id = 'page presets: the first-open hook is read over no plugin'
-file = 'plugins/ui/page/src/service/contributions/presets.ts'
+file = 'plugins/ui/page/src/service/contributions/loaded.ts'
 find = 'Effect.provideContext(loadedFrom(Stream.succeed(plugins), Stream.succeed([]))),'
 replace = 'Effect.provideContext(loadedFrom(Stream.succeed([]), Stream.succeed([]))),'
 catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = "firstOpenIn gives the first-open hook's value over one list of plugins alone" }
@@ -2662,3 +2662,33 @@ file = 'plugins/ui/page/src/roots.ts'
 find = 'shown.get(id)?.element.toggleAttribute(arrivingAttribute, on),'
 replace = 'shown.get(id)?.element.toggleAttribute(arrivingAttribute, false),'
 catcher = { test = 'plugins/ui/desktop/src/history-ui.large.test.ts', harness = 'vitest-large', title = "does not count the end as seen when a place reveals a tab of another Space that stands at its end with an unread mark" }
+
+[[mutant]]
+id = 'page pickers: a picker runs after its plugin has left'
+file = 'plugins/ui/page/src/service/contributions/pickers.ts'
+find = 'held ? open(request) : Effect.void'
+replace = 'open(request)'
+catcher = { test = 'plugins/ui/page/src/service/pickers.test.ts', title = "running a picker hands it the request, and does nothing once its plugin has left" }
+
+[[mutant]]
+id = 'page pickers: any picker answers the id the hook names'
+file = 'plugins/ui/page/src/service/contributions/pickers.ts'
+find = '.find((each) => each.id === id)'
+replace = '.find(() => true)'
+catcher = { test = 'plugins/ui/page/src/service/pickers.test.ts', title = "a picker is found only while a loaded plugin offers the id the hook names" }
+
+[[mutant]]
+id = 'page pickers: a picker that dies ends the caller too'
+file = 'plugins/ui/page/src/service/contributions/pickers.ts'
+find = '''
+        Effect.catchDefect(() => Effect.void),
+'''
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/pickers.test.ts', title = "a loaded plugin's picker runs with the plugin's own services, which give the openers the shell hands on, and a picker that dies is warned about and ends quietly" }
+
+[[mutant]]
+id = 'page plugins: the openers the shell hands on do not reach the plugins'
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'SubscriptionRef.changes(yield* ShellOpeners),'
+replace = 'Stream.empty,'
+catcher = { test = 'plugins/ui/page/src/service/pickers.test.ts', title = "a loaded plugin's picker runs with the plugin's own services, which give the openers the shell hands on, and a picker that dies is warned about and ends quietly" }

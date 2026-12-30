@@ -769,7 +769,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "i
 [[mutant]]
 id = "desktop tabs: an opener gets the tabs of every Panel"
 file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
-find = '.filter(({ id }) => id === group)'
+find = '.filter(({ id }) => panelId(space.id, id) === panel)'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to an opener for its Panel alone, whose entry stands above the Features for as long as the plugin offers it and opens what it answers in that Panel" }
 
@@ -2153,8 +2153,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts',
 [[mutant]]
 id = 'desktop plugin lists: the first open never settles'
 file = 'plugins/ui/desktop/src/page/layout/plugin-lists.ts'
-find = 'presets.resolve(plugins),'
-replace = 'Effect.void,'
+find = 'Effect.andThen(newTab.offer(plugins), presets.resolve(plugins)),'
+replace = 'Effect.andThen(newTab.offer(plugins), Effect.void),'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = 'lays out the preset the hook names once its plugin has loaded, saves nothing before, and shows no tab or sidebar of its own beforehand' }
 
 [[mutant]]
@@ -2618,14 +2618,14 @@ catcher = { test = 'plugins/ui/desktop/src/recent-tabs.large.test.ts', harness =
 [[mutant]]
 id = "desktop reveal: the Space that holds the tab is not shown"
 file = 'plugins/ui/desktop/src/page/layout/opening.ts'
-find = 'if (request.where === "reveal") switchTo(space);'
+find = 'if (request.where === "reveal" || space !== current()) switchTo(space);'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "shows the Space and tab that already hold what a reveal asks for, and else opens it in the current Space as a tab" }
 
 [[mutant]]
 id = "desktop reveal: only the current Space is searched"
 file = 'plugins/ui/desktop/src/page/layout/open.ts'
-find = 'return here !== undefined && shows(here) ? here : (spaces.find(shows) ?? here);'
+find = 'return (here !== undefined && shows(here) ? here : spaces.find(shows)) ?? named() ?? here;'
 replace = 'return here;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "shows the Space and tab that already hold what a reveal asks for, and else opens it in the current Space as a tab" }
 
@@ -2692,3 +2692,88 @@ file = 'plugins/ui/desktop/scripts/package-app.ts'
 find = 'CFBundleName: "pico",'
 replace = 'CFBundleName: "Electron",'
 catcher = { test = 'plugins/ui/desktop/scripts/package-app.test.ts', title = "renamedPlist > names the app pico at the release's version, with an identifier of its own and the executable the package renames" }
+
+[[mutant]]
+id = 'desktop open: a Panel id leaves out its Space'
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = 'PanelId.make(`${space}/${panel}`)'
+replace = 'PanelId.make(panel)'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "is one Panel of the whole window, so the same number in two Spaces is two Panels" }
+
+[[mutant]]
+id = 'desktop open: a request opens in the current Space though it names a Panel of another'
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = '''
+    case "tab":
+      return named() ?? here;'''
+replace = '''
+    case "tab":
+      return here;'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "opens in its own Space, also when another Space is the current one" }
+
+[[mutant]]
+id = 'desktop open: a place that starts from the caller follows the Panel named'
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = '''
+    default:
+      return here;'''
+replace = '''
+    default:
+      return named() ?? here;'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "opens in the current Space when its Panel is gone, and ignores it for the places that start from the caller" }
+
+[[mutant]]
+id = 'desktop open: a reveal goes to the Space of the Panel named before the Space that shows the tab'
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = 'return (here !== undefined && shows(here) ? here : spaces.find(shows)) ?? named() ?? here;'
+replace = 'return named() ?? (here !== undefined && shows(here) ? here : spaces.find(shows)) ?? here;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "reveals the Space that shows the tab already, before the Space of the Panel named" }
+
+[[mutant]]
+id = 'desktop opening: a tab opened in another Space leaves the person on the current one'
+file = 'plugins/ui/desktop/src/page/layout/opening.ts'
+find = 'request.where === "reveal" || space !== current()'
+replace = 'request.where === "reveal"'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/new-tab.test.ts', title = "opens in the Panel of the Space the id names, and shows that Space" }
+
+[[mutant]]
+id = 'desktop opening: the Panel named is not looked up in its Space'
+file = 'plugins/ui/desktop/src/page/layout/opening.ts'
+find = 'into: localPanel({ id: space.id, panels }, request.into),'
+replace = 'into: request.into,'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/new-tab.test.ts', title = "puts the tab in that Panel, though another Panel was in use" }
+
+[[mutant]]
+id = 'desktop new tab: the menu never shows when no picker answers'
+file = 'plugins/ui/desktop/src/page/layout/new-tab.ts'
+find = 'if (picker === undefined) return menu();'
+replace = 'if (picker === undefined) return;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/new-tab.test.ts', title = "shows the menu while no hook names a picker, or one that no loaded plugin offers" }
+
+[[mutant]]
+id = 'desktop new tab: the picker is asked for the Panel by its number in the Space'
+file = 'plugins/ui/desktop/src/page/layout/new-tab.ts'
+find = 'panel: panelId(space.id, group.id)'
+replace = 'panel: group.id as never'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/new-tab.test.ts', title = "opens in the Panel of the Space the id names, and shows that Space" }
+
+[[mutant]]
+id = 'desktop plugin lists: the picker is not read from the list'
+file = 'plugins/ui/desktop/src/page/layout/plugin-lists.ts'
+find = 'Effect.andThen(newTab.offer(plugins), presets.resolve(plugins)),'
+replace = 'presets.resolve(plugins),'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/new-tab.test.ts', title = "asks the picker once for the Panel clicked, with no menu and no tab" }
+
+[[mutant]]
+id = 'desktop plugin lists: the openers are not handed on'
+file = 'plugins/ui/desktop/src/page/layout/plugin-lists.ts'
+find = 'SubscriptionRef.set(shellOpeners, presets.readyOpeners(offer.openers)),'
+replace = 'SubscriptionRef.set(shellOpeners, []),'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/new-tab.test.ts', title = "opens its tab in that Panel, as choosing it in that Panel's menu does" }
+
+[[mutant]]
+id = 'desktop presets: an opener run for a Panel opens its tab in the Panel in use'
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = 'host.open(space, { ...tab, where: "tab", caller: null, into: panel })'
+replace = 'host.open(space, { ...tab, where: "tab", caller: null })'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/new-tab.test.ts', title = "opens its tab in that Panel, as choosing it in that Panel's menu does" }

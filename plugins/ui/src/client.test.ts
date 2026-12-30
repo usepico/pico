@@ -5,7 +5,7 @@ import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import * as Client from "@usepico/ui/client";
 
-it("gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under", () => {
+it("gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under", () => {
   expect(Object.keys(Client).toSorted()).toStrictEqual([
     "Arrivals",
     "Daemon",
@@ -21,6 +21,8 @@ it("gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts 
     "Icons",
     "Layout",
     "Links",
+    "NewTab",
+    "PanelId",
     "Tabs",
     "Theme",
     "UiHook",
@@ -86,6 +88,20 @@ it("issues Layout.open from the open tab a command started from, and leaves from
     props: { id: "7" },
     where: "tab",
   });
+});
+
+it("issues Layout.open into the Panel the caller names, and leaves into out when none is given", () => {
+  class Counter extends Feature.Service<Counter>()("acme/count/item", {
+    props: Schema.Struct({ id: Schema.FiniteFromString }),
+  }) {}
+  const into = Client.PanelId.make("space-2/3");
+  expect(Client.Layout.open(Counter, { id: 7 }, { where: "reveal", into }).args).toStrictEqual({
+    feature: "acme/count/item",
+    props: { id: "7" },
+    where: "reveal",
+    into: "space-2/3",
+  });
+  expect(Client.Layout.open(Counter, { id: 7 }).args).not.toHaveProperty("into");
 });
 
 it("gives a tab no place to arrive at where the window gives none", () => {

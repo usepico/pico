@@ -16,9 +16,8 @@ export const makeNewTab = (
         named = id;
       }),
     ask: (space: Space, group: DockviewGroupPanel, menu: () => void) => {
-      const { left, top, width, height } = group.element.getBoundingClientRect();
       const panel = panelId(space.id, group.id);
-      const request = { panel, tabs: tabsOf(panel), at: { left, top, width, height } };
+      const request = { panel, tabs: tabsOf(panel) };
       if (named === null || !send(named, request)) menu();
     },
   };

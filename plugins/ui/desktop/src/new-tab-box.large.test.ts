@@ -15,6 +15,7 @@ import {
   resize,
   sessionRow,
   settled,
+  sidebarToggle,
   spaces,
   textIn,
 } from "../test/layout-window.ts";
@@ -28,6 +29,7 @@ import {
   intruder,
   launchWithTabBox,
   notesInNewTab,
+  placeOf,
   searchBox,
   tabBox,
   typeIn,
@@ -143,7 +145,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "opens the box over the Panel whose + was clicked, and a pick opens its tab there, a Settings page and a new session of a workspace, and leaves the Panel in use as it was",
+    "opens a pick of the box from the + of the right Panel in that Panel, a new session of a workspace and a Settings page, and leaves the Panel in use as it was",
     () =>
       Effect.gen(function* () {
         const { home } = yield* homeWithSessions();
@@ -175,13 +177,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (shown) => headings(shown).includes("Workspaces"),
           "20 seconds",
         );
-        const over = yield* promise(async () => ({
-          box: await box.boundingBox(),
-          panel: await panel(window, 1).boundingBox(),
-        }));
-        const centre = (rect: { x: number; width: number } | null) =>
-          (rect?.x ?? 0) + (rect?.width ?? 0) / 2;
-        expect(Math.abs(centre(over.box) - centre(over.panel))).toBeLessThanOrEqual(1);
         const workspaces = yield* groupsIn(box).pipe(
           Effect.map((shown) => shown.find(({ group }) => group === "Workspaces")),
         );
@@ -194,6 +189,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() => page.locator('section[aria-label="New session"]').count()),
         ).toBe(2);
 
+        yield* promise(() => panel(window, 0).getByRole("tab").first().click());
         yield* promise(() => plus(window, 1).click());
         yield* promise(() => box.waitFor());
         yield* typeIn(box, "settings");
@@ -352,8 +348,28 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { home } = yield* homeWithSessions();
         const window = yield* launchWithTabBox(home.home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* promise(() => panel(window, 0).getByRole("button", { name: "Open…" }).click());
+        yield* pickSidebar(window, "Sessions");
+        yield* press(window, mod("n"));
+        yield* promise(() => newPage(window).field.waitFor());
+        yield* promise(() =>
+          sessionRow(window, sessions.layout[0]).click({ modifiers: ["ControlOrMeta"] }),
+        );
+        yield* settled(panels(window), (shown) => shown.length === 2);
+        yield* promise(() =>
+          panel(window, 1)
+            .getByRole("button", { name: /^Close/u })
+            .first()
+            .click(),
+        );
+        yield* settled(panels(window), (shown) => shown[1]?.length === 0);
+        yield* promise(() => panel(window, 0).getByRole("tab").first().click());
+        const left = (yield* panels(window))[0];
+        const search = yield* placeOf(window, searchBox(window), () => press(window, mod("k")));
         const box = tabBox(window);
+        const openIt = () =>
+          promise(() => panel(window, 1).getByRole("button", { name: "Open…" }).click());
+        expect(yield* placeOf(window, box, openIt)).toStrictEqual(search);
+        yield* openIt();
         yield* promise(() => box.waitFor());
         yield* typeIn(box, "settings");
         yield* settled(
@@ -362,8 +378,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "20 seconds",
         );
         yield* press(window, "Enter");
-        yield* settled(panels(window), (shown) => shown[0]?.[0]?.startsWith("Settings") === true);
-        expect(yield* panels(window)).toStrictEqual([["Settings *"]]);
+        yield* settled(panels(window), (shown) => shown[1]?.[0]?.startsWith("Settings") === true);
+        expect(yield* panels(window)).toStrictEqual([left, ["Settings *"]]);
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -406,46 +422,53 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "keeps the whole box inside a window 640 wide over a Panel 360 wide, in the dark theme and with reduced motion",
+    "opens at the place of the Mod+K box, with its left, top and width, from Mod+T and the + of each Panel, with the sidebar shown or hidden and in a window 640 wide, and inside the window",
     () =>
       Effect.gen(function* () {
         const { home } = yield* homeWithSessions();
         const window = yield* launchWithTabBox(home.home, yield* tempDir);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* resize(window, 1500, 800);
         yield* pickSidebar(window, "Sessions");
+        yield* press(window, mod("n"));
+        yield* promise(() => newPage(window).field.waitFor());
+        yield* promise(() =>
+          sessionRow(window, sessions.layout[0]).click({ modifiers: ["ControlOrMeta"] }),
+        );
+        yield* settled(panels(window), (shown) => shown.length === 2);
+        yield* promise(() => panel(window, 0).getByRole("tab").first().click());
+
+        const around = (name: string) =>
+          Effect.gen(function* () {
+            const search = yield* placeOf(window, searchBox(window), () => press(window, mod("k")));
+            const entrances = {
+              "Mod+T": () => press(window, mod("t")),
+              "+ left": () => promise(() => plus(window, 0).click()),
+              "+ right": () => promise(() => plus(window, 1).click()),
+            };
+            for (const [entrance, open] of Object.entries(entrances)) {
+              const found = yield* placeOf(window, tabBox(window), open);
+              expect(found, `${name}, ${entrance}`).toStrictEqual(search);
+            }
+            const width = yield* promise(() => page.evaluate(() => globalThis.innerWidth));
+            expect(search.left).toBeGreaterThanOrEqual(0);
+            expect(search.left + search.width).toBeLessThanOrEqual(width);
+          });
+
+        yield* around("1500 wide, sidebar shown");
+        yield* promise(() => sidebarToggle(window).click());
+        yield* around("1500 wide, sidebar hidden");
         yield* resize(window, 640, 700);
         yield* settled(
           promise(() => page.evaluate(() => document.documentElement.clientWidth)),
           (wide) => wide === 640,
         );
-        const box = tabBox(window);
-        yield* settled(
-          promise(async () => Math.round((await panel(window, 0).boundingBox())?.width ?? 0)),
-          (width) => width === 360,
-          "20 seconds",
-        );
-        const edges = () =>
-          promise(async () => {
-            const at = await box.boundingBox();
-            return at === null ? null : [at.x, at.x + at.width];
-          });
-        for (const [scheme, motion] of [
-          ["light", "no-preference"],
-          ["dark", "reduce"],
-        ] as const) {
-          yield* promise(() => page.emulateMedia({ colorScheme: scheme, reducedMotion: motion }));
-          yield* promise(() => plus(window, 0).click());
-          yield* promise(() => box.waitFor());
-          yield* settled(fieldFocused(box), (focused) => focused, "20 seconds");
-          const [leftEdge, rightEdge] = (yield* edges()) ?? [Number.NaN, Number.NaN];
-          expect(leftEdge).toBeGreaterThanOrEqual(11.5);
-          expect(rightEdge).toBeLessThanOrEqual(628.5);
-          yield* press(window, "Escape");
-          yield* promise(() => box.waitFor({ state: "hidden" }));
-        }
+        yield* around("640 wide, sidebar hidden");
+        yield* promise(() => sidebarToggle(window).click());
+        yield* around("640 wide, sidebar shown");
       }).pipe(Effect.scoped),
-    240_000,
+    300_000,
   );
 
   it.effect(

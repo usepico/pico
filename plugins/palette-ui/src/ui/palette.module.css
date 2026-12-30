@@ -4,8 +4,7 @@
 
 .sheet {
   box-sizing: border-box;
-  --width: min(560px, calc(100vw - 24px));
-  width: var(--width);
+  width: min(560px, calc(100vw - 24px));
   max-height: min(70vh, 520px);
   margin: 12vh auto auto;
   padding: 6px;
@@ -17,12 +16,6 @@
     0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
     0 24px 60px -12px color-mix(in oklab, var(--foreground) 35%, transparent);
   overflow: hidden;
-}
-
-.over {
-  inset-inline: auto;
-  left: clamp(12px, calc(var(--over) - var(--width) / 2), calc(100vw - var(--width) - 12px));
-  margin: 12vh 0 auto;
 }
 
 .sheet[open] {

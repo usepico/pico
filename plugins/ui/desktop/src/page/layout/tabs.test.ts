@@ -422,6 +422,69 @@ describe("the focus after Layout.open", () => {
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
+  describe("when a card takes the place of the field the window put the focus in", () => {
+    const greeting = () => document.querySelector<HTMLElement>('[aria-label="Greeting"]');
+    const takePlace = (order: "removed first" | "focused first") => {
+      const answer = document.createElement("textarea");
+      answer.setAttribute("aria-label", "Answer");
+      answer.setAttribute("data-autofocus", "");
+      const question = document.createElement("h2");
+      question.tabIndex = -1;
+      question.setAttribute("aria-label", "Question");
+      greeting()?.parentElement?.append(answer, question);
+      if (order === "focused first") question.focus();
+      greeting()?.remove();
+      if (order === "removed first") question.focus();
+    };
+    const landed = Effect.gen(function* () {
+      yield* Effect.addFinalizer(() => Effect.sync(() => activation(false)));
+      const { requests } = yield* show;
+      activation(true);
+      elsewhere("button");
+      yield* Queue.offer(requests, { ...ada, where: "reuse", caller: null });
+      yield* settled(() => greeting() !== null);
+      yield* looked;
+      expect(focused()).toBe("Greeting");
+    });
+
+    for (const order of ["removed first", "focused first"] as const) {
+      it.effect(`ends in the answer field when the field is ${order}`, () =>
+        Effect.gen(function* () {
+          yield* landed;
+          takePlace(order);
+          yield* looked;
+          expect(focused()).toBe("Answer");
+        }).pipe(Effect.provide(deviceStore), Effect.scoped),
+      );
+
+      it.effect(`leaves the focus on the question when the person typed first, ${order}`, () =>
+        Effect.gen(function* () {
+          yield* landed;
+          document.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
+          takePlace(order);
+          yield* looked;
+          expect(focused()).toBe("Question");
+        }).pipe(Effect.provide(deviceStore), Effect.scoped),
+      );
+    }
+
+    it.effect("leaves the focus where the person moved it, and does not pull it back later", () =>
+      Effect.gen(function* () {
+        yield* landed;
+        const moved = elsewhere("textarea");
+        yield* looked;
+        expect(document.activeElement).toBe(moved);
+        takePlace("removed first");
+        yield* looked;
+        expect(focused()).toBe("Question");
+        expect(document.activeElement).not.toBe(moved);
+        moved.focus();
+        yield* looked;
+        expect(document.activeElement).toBe(moved);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+    );
+  });
+
   it.effect("goes to that field also when a slow computer takes five seconds to show it", () =>
     Effect.gen(function* () {
       yield* Effect.addFinalizer(() => Effect.sync(() => activation(false)));

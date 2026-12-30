@@ -753,6 +753,34 @@ replace = 'false'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to the field with data-autofocus of the tab the person opened, and stays where it is while the person types elsewhere, when the person did nothing, and once the person moved it" }
 
 [[mutant]]
+id = "desktop focus: a card that takes the place of the field the window landed in keeps the focus when the field is gone first"
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'if (!field.isConnected) end(true);'
+replace = 'if (!field.isConnected) end(false);'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "ends in the answer field when the field is removed first" }
+
+[[mutant]]
+id = "desktop focus: a card that takes the focus before its field is gone keeps it"
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'requestAnimationFrame(() => end(!field.isConnected))'
+replace = 'requestAnimationFrame(() => end(false))'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "ends in the answer field when the field is focused first" }
+
+[[mutant]]
+id = "desktop focus: a person who typed after the landing loses the focus to the answer field"
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = '["keydown", "pointerdown", "input"]'
+replace = '["pointerdown"]'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "leaves the focus on the question when the person typed first, removed first" }
+
+[[mutant]]
+id = "desktop focus: a person who moved the focus is pulled back when the field is replaced later"
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'end(!field.isConnected)'
+replace = 'end(true)'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "leaves the focus where the person moved it, and does not pull it back later" }
+
+[[mutant]]
 id = "desktop tabs: a tab that moves to another Space is told as closed"
 file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
 find = '''
@@ -2481,8 +2509,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "l
 [[mutant]]
 id = "desktop focus: the focus counts as landed before a frame has passed over it"
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = 'if (step() !== "retry") return;'
-replace = 'return;'
+find = 'const after = step();'
+replace = 'const after: Step = "landed";'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "keep the focus in the field of the tab they show when a frame queued before it takes the focus away once it has landed" }
 
 [[mutant]]

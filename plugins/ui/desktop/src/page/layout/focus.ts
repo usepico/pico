@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 
 const contentLoads = "10 seconds";
@@ -18,16 +19,60 @@ const untilLanded = (step: () => Step) =>
   Effect.gen(function* () {
     for (;;) {
       const now = step();
-      if (now === "stop") return;
+      if (now === "stop") return false;
       if (now === "landed") {
         yield* nextFrame;
-        if (step() !== "retry") return;
+        const after = step();
+        if (after !== "retry") return after === "landed";
       } else
         yield* nextFrame.pipe(
           Effect.timeoutOrElse({ duration: "20 millis", orElse: () => Effect.void }),
         );
     }
-  }).pipe(Effect.timeoutOption(contentLoads), Effect.asVoid);
+  }).pipe(
+    Effect.timeoutOption(contentLoads),
+    Effect.map((landed) => Option.getOrElse(landed, () => false)),
+  );
+
+// Waits for the field to be replaced, with no limit, and answers true when it was and nothing the person did
+// came first. Something else may take the focus a frame before the field is gone, as the ask card does.
+const untilLeft = (field: HTMLElement) =>
+  Effect.callback<boolean>((resume) => {
+    const listeners = new AbortController();
+    const end = (left: boolean) => {
+      if (listeners.signal.aborted) return;
+      listeners.abort();
+      resume(Effect.succeed(left));
+    };
+    const options = { capture: true, signal: listeners.signal };
+    for (const type of ["keydown", "pointerdown", "input"])
+      document.addEventListener(type, () => end(false), options);
+    document.addEventListener(
+      "focusin",
+      ({ target }) => {
+        if (target === field) return;
+        if (!field.isConnected) end(true);
+        else requestAnimationFrame(() => end(!field.isConnected));
+      },
+      options,
+    );
+    return Effect.sync(() => listeners.abort());
+  });
+
+const landAgain = (content: HTMLElement, landed: Element | null) =>
+  landed instanceof HTMLElement && content.contains(landed)
+    ? untilLeft(landed).pipe(
+        Effect.flatMap((left) =>
+          left
+            ? untilLanded(() => {
+                const field = content.querySelector<HTMLElement>("[data-autofocus]");
+                field?.focus();
+                return field === null || document.activeElement !== field ? "retry" : "landed";
+              })
+            : Effect.void,
+        ),
+      )
+    : Effect.void;
 
 // Where the focus is when a step finds it moved by something other than the person: on the page itself,
 // which is where it falls when the element that had it is hidden or removed. A tab's title is never hidden
@@ -51,7 +96,7 @@ export const focusOpened = (content: HTMLElement) =>
       if (field === null || document.activeElement !== field) return "retry";
       ours = field;
       return "landed";
-    });
+    }).pipe(Effect.flatMap((landed) => (landed ? landAgain(content, ours) : Effect.void)));
   });
 
 // Puts the focus where a click on a tab a shortcut has just shown would: on the tab's title, which a click
@@ -80,7 +125,7 @@ export const focusShown = (content: HTMLElement, title: () => HTMLElement | null
       if (target === null) return "landed";
       inField = inField || (field !== null && document.activeElement === field);
       return field !== null && document.activeElement === field ? "landed" : "retry";
-    });
+    }).pipe(Effect.flatMap((landed) => (landed ? landAgain(content, ours) : Effect.void)));
   });
 
 // The selection of a field as offsets into its text: a text field's own, or a contenteditable's, whose

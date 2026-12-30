@@ -100,6 +100,7 @@ describe("the web pictures of a reply", () => {
         const picture = Uint8Array.from(yield* drawn(quarters(40, 20), "jpeg"));
         const aborted = yield* Deferred.make<void>();
         const stopped = yield* Deferred.make<void>();
+        const html = { sent: 0 };
         const sent = { megabytes: 0 };
         const { at, seen } = yield* secureSite({
           "/good.jpg": good,
@@ -124,6 +125,7 @@ describe("the web pictures of a reply", () => {
             return new Response(
               new ReadableStream({
                 pull: (controller) => {
+                  html.sent++;
                   controller.enqueue(new TextEncoder().encode("<html>".repeat(1000)));
                 },
               }),
@@ -151,6 +153,7 @@ describe("the web pictures of a reply", () => {
         expect(result.content).toStrictEqual([{ type: "text", text: said }]);
         yield* Deferred.await(aborted);
         yield* Deferred.await(stopped);
+        expect(html.sent).toBeLessThan(1000);
         expect(sent.megabytes).toBeLessThan(40);
         expect(seen.filter(({ path }) => path === "/loop")).toHaveLength(6);
       }).pipe(Effect.scoped),

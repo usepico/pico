@@ -612,7 +612,7 @@ id = 'markdown-ui: pictures of files and of web addresses share their slots'
 file = 'plugins/markdown-ui/src/reply-embeds.ts'
 find = '{ concurrency: 2, discard: true },'
 replace = '{ concurrency: 1, discard: true },'
-catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = 'keeps a local embed when four web addresses never answer' }
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = 'keeps a web embed when four files never read' }
 
 [[mutant]]
 id = 'markdown-ui: replyEmbeds asks web for an address that already has an embed'

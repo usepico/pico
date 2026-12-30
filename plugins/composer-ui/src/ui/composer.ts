@@ -217,6 +217,7 @@ export const ComposerView = Html.component({
                   .class(styles.field)
                   .attrs({
                     role: "textbox",
+                    contenteditable: "plaintext-only",
                     "aria-multiline": "true",
                     "aria-label": "Message",
                     "aria-placeholder": "Message pico",

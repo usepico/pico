@@ -8,7 +8,16 @@ import { history, redo, undo } from "prosemirror-history";
 import { EditorState, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { SessionId } from "@usepico/transcript/api";
-import { docOf, offsetAt, offsetIn, posAt, sliceOf, takesDraft, textOf } from "./text.ts";
+import {
+  docOf,
+  offsetAt,
+  offsetIn,
+  posAt,
+  sliceOf,
+  snappedToWord,
+  takesDraft,
+  textOf,
+} from "./text.ts";
 
 // The element of the message field. The editor reports on it by events of its own, which the page's event
 // handlers answer in the task of the key that caused them.
@@ -176,21 +185,25 @@ export const MessageEditor = Mount.make(
                     touchedAt = event.timeStamp;
                     return false;
                   },
-                  // iOS puts the caret of a tap at the edge of the nearest word, ProseMirror leaves a tap to it,
-                  // and a textarea puts the caret where the finger is.
+                  // iOS puts the caret of a tap inside a word at the end of the word, and ProseMirror leaves the
+                  // tap to it. A textarea puts it at the start in the first fifth of the word, as measured on iOS 18.
                   mousedown: (editor, event) => {
                     if (event.timeStamp - touchedAt > 300 || event.detail !== 1) return false;
                     const at = editor.posAtCoords({ left: event.clientX, top: event.clientY });
-                    if (at !== null)
+                    if (at !== null) {
+                      const $at = editor.state.doc.resolve(at.pos);
+                      const snapped = snappedToWord($at.parent.textContent, $at.parentOffset);
                       editor.dispatch(
                         editor.state.tr.setSelection(
-                          TextSelection.near(editor.state.doc.resolve(at.pos)),
+                          TextSelection.near(editor.state.doc.resolve($at.start() + snapped)),
                         ),
                       );
+                    }
                     return false;
                   },
                   paste: (editor, event) => {
                     if (event.defaultPrevented) return true;
+                    if (editor.composing) return false;
                     const text = event.clipboardData?.getData("text/plain");
                     if (text === undefined) return false;
                     event.preventDefault();
@@ -204,23 +217,7 @@ export const MessageEditor = Mount.make(
                       );
                     return true;
                   },
-                  drop: (editor, event) => {
-                    if (editor.dragging) return false;
-                    const text = event.dataTransfer?.getData("text/plain") ?? "";
-                    if (text === "") return false;
-                    event.preventDefault();
-                    const at = editor.posAtCoords({ left: event.clientX, top: event.clientY });
-                    const tr = editor.state.tr;
-                    if (at !== null) tr.setSelection(TextSelection.near(tr.doc.resolve(at.pos)));
-                    editor.dispatch(
-                      tr
-                        .replaceSelection(sliceOf(text))
-                        .scrollIntoView()
-                        .setMeta("uiEvent", "drop"),
-                    );
-                    editor.focus();
-                    return true;
-                  },
+                  drop: () => true,
                   beforeinput: (_editor, event) => {
                     if (!event.inputType.startsWith("format")) return false;
                     event.preventDefault();
@@ -249,16 +246,19 @@ export const MessageEditor = Mount.make(
       // ProseMirror writes "true", which makes the accessibility tree call the field rich text.
       view.dom.setAttribute("contenteditable", "plaintext-only");
 
-      // A textarea gives a copy, a cut and a drag the text and nothing else, and ProseMirror adds its own HTML.
+      // The element takes the focus before it has any text, and the browser puts its caret at the start.
+      if (node.ownerDocument.activeElement === node) view.focus();
+
+      // A textarea gives a copy and a cut the text and nothing else, and ProseMirror adds its own HTML.
       // This listener comes after ProseMirror's, which the view added when it was made.
       const plain = (event: Event) => {
-        const { clipboardData, dataTransfer } = event as {
-          readonly clipboardData?: { readonly clearData: (format: string) => void } | null;
-          readonly dataTransfer?: { readonly clearData: (format: string) => void } | null;
-        };
-        (clipboardData ?? dataTransfer)?.clearData("text/html");
+        (
+          event as {
+            readonly clipboardData?: { readonly clearData: (format: string) => void } | null;
+          }
+        ).clipboardData?.clearData("text/html");
       };
-      const plainOf = ["copy", "cut", "dragstart"] as const;
+      const plainOf = ["copy", "cut"] as const;
       for (const type of plainOf) view.dom.addEventListener(type, plain);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {

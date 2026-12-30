@@ -1356,11 +1356,11 @@ replace = 'shown !== current'
 catcher = { test = 'plugins/composer-ui/src/text.test.ts', title = "does not take a draft text that differs from the field's only in how it breaks lines" }
 
 [[mutant]]
-id = 'composer-ui: a dropped text is left to the browser'
+id = 'composer-ui: a dropped text is left to the page'
 file = 'plugins/composer-ui/src/ui/field/editor.ts'
-find = 'const text = event.dataTransfer?.getData("text/plain") ?? "";'
-replace = 'const text = "";'
-catcher = { test = 'plugins/ui/desktop/src/message-editor.large.test.ts', harness = 'vitest-large', title = "takes pasted and dropped text as plain text with its line breaks, copies and cuts it so, attaches pasted image files with their text, and handles 5000 lines" }
+find = 'drop: () => true,'
+replace = 'drop: () => false,'
+catcher = { test = 'plugins/ui/desktop/src/message-editor.large.test.ts', harness = 'vitest-large', title = "takes pasted text as plain text with its line breaks, leaves a dropped text alone, copies and cuts it so," }
 
 [[mutant]]
 id = 'composer-ui: Escape is cancelled for the page'
@@ -1521,18 +1521,18 @@ replace = '/Mac/u'
 catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "undoes with Mod+Z, redoes with Mod+Shift+Z, and leaves to the page Mod+Y on iPhone" }
 
 [[mutant]]
-id = 'composer-ui: a copy, a cut and a drag give plain text only'
+id = 'composer-ui: a copy and a cut give plain text only'
 file = 'plugins/composer-ui/src/ui/field/editor.ts'
 find = 'for (const type of plainOf) view.dom.addEventListener(type, plain);'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/message-editor.large.test.ts', harness = 'vitest-large', title = "takes pasted and dropped text as plain text with its line breaks, copies and cuts it so, attaches pasted image files with their text, and handles 5000 lines" }
+catcher = { test = 'plugins/ui/desktop/src/message-editor.large.test.ts', harness = 'vitest-large', title = "takes pasted text as plain text with its line breaks, leaves a dropped text alone, copies and cuts it so, attaches pasted image files with their text, and handles 5000 lines" }
 
 [[mutant]]
 id = 'composer-ui: a tap puts the caret where the finger is'
 file = 'plugins/composer-ui/src/ui/field/editor.ts'
 find = 'if (event.timeStamp - touchedAt > 300 || event.detail !== 1) return false;'
 replace = 'return false;'
-catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "puts the caret of a tap where the finger is, as a textarea does, though the browser put it at the edge of a word" }
+catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "puts the caret of a tap inside a word at its start in the first fifth of the word and else at its end, as a textarea does on iOS" }
 
 [[mutant]]
 id = 'composer-ui: the field is plain text editing for the accessibility tree'
@@ -1540,3 +1540,45 @@ file = 'plugins/composer-ui/src/ui/field/editor.ts'
 find = 'view.dom.setAttribute("contenteditable", "plaintext-only");'
 replace = ''
 catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "is a multiline text box named Message that shows its placeholder while it is empty" }
+
+[[mutant]]
+id = 'composer-ui: a paste during a composition is put in the text'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (editor.composing) return false;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/message-editor.large.test.ts', harness = 'vitest-large', title = "leaves a paste during a composition to the browser, so that the composed text stays whole" }
+
+[[mutant]]
+id = 'composer-ui: the message field is not focusable before the editor is made'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'contenteditable: "plaintext-only",'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/ask.large.test.ts', harness = 'vitest-large', title = "puts the focus in the message field, with the draft kept, when the last answer is sent" }
+
+[[mutant]]
+id = 'composer-ui: a field that has the focus before the editor is made keeps its caret at the start'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (node.ownerDocument.activeElement === node) view.focus();'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/ask.large.test.ts', harness = 'vitest-large', title = "puts the focus in the message field, with the draft kept, when the last answer is sent" }
+
+[[mutant]]
+id = 'composer-ui: a tap inside a word stays inside it'
+file = 'plugins/composer-ui/src/ui/field/text.ts'
+find = 'return (offset - index) / segment.length < 0.2 ? index : end;'
+replace = 'return offset;'
+catcher = { test = 'plugins/composer-ui/src/text.test.ts', title = "puts a position in the first fifth of a word of letters at its start and the rest at its end, and leaves other positions" }
+
+[[mutant]]
+id = 'composer-ui: a tap in the first fifth of a word goes to its end'
+file = 'plugins/composer-ui/src/ui/field/text.ts'
+find = '(offset - index) / segment.length < 0.2 ? index : end'
+replace = 'end'
+catcher = { test = 'plugins/composer-ui/src/text.test.ts', title = "puts a position in the first fifth of a word of letters at its start and the rest at its end, and leaves other positions" }
+
+[[mutant]]
+id = 'composer-ui: a tap inside a word of ideographs goes to an edge of the word'
+file = 'plugins/composer-ui/src/ui/field/text.ts'
+find = '!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(segment)'
+replace = 'true'
+catcher = { test = 'plugins/composer-ui/src/text.test.ts', title = "puts a position in the first fifth of a word of letters at its start and the rest at its end, and leaves other positions" }

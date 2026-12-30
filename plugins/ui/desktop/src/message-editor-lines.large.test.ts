@@ -93,7 +93,36 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "moves a selection dragged inside the field once, and Escape in a composition is left to the page as for a textarea",
+    "keeps a text put in the field after the Enter of the same task, which the empty draft of the sent message does not replace",
+    () =>
+      Effect.gen(function* () {
+        const { window, field } = yield* opened;
+        const { page } = window;
+        yield* promise(() => field.click());
+        yield* promise(() =>
+          field.evaluate((element) => {
+            document.execCommand("insertText", false, "hello");
+            element.dispatchEvent(
+              new KeyboardEvent("keydown", {
+                key: "Enter",
+                code: "Enter",
+                keyCode: 13,
+                bubbles: true,
+                cancelable: true,
+              }),
+            );
+            document.execCommand("insertText", false, "x");
+          }),
+        );
+        yield* Effect.sleep("1 second");
+        expect(yield* settled(fieldValue(field), (text) => text === "hellox")).toBe("hellox");
+        expect(yield* promise(() => page.locator("[data-message-field]").count())).toBe(1);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "moves nothing when a selection is dragged inside the field, and Escape in a composition is left to the page as for a textarea",
     () =>
       Effect.gen(function* () {
         const { window, field } = yield* opened;
@@ -132,7 +161,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               return [...element.querySelectorAll("p")].map((line) => line.textContent).join("\n");
             }),
           ),
-        ).toBe("worldhello ");
+        ).toBe("hello world");
         yield* promise(async () => {
           await page.keyboard.press("ControlOrMeta+a");
           await page.keyboard.press("Backspace");
@@ -412,45 +441,45 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "puts the caret of a tap where the finger is, as a textarea does, though the browser put it at the edge of a word",
+    "puts the caret of a tap inside a word at its start in the first fifth of the word and else at its end, as a textarea does on iOS",
     () =>
       Effect.gen(function* () {
         const { window, field } = yield* opened;
         const { page } = window;
         yield* promise(async () => {
           await field.click();
-          await page.keyboard.insertText("hello world");
+          await page.keyboard.insertText("mountain");
         });
         yield* Effect.sleep("300 millis");
-        const tap = promise(() =>
-          field.evaluate((element) => {
-            const text = element.querySelector("p")?.firstChild as Text;
-            const at = (offset: number) => {
+        const tapAt = (offset: number) =>
+          promise(() =>
+            field.evaluate((element, where) => {
+              const text = element.querySelector("p")?.firstChild as Text;
               const range = document.createRange();
-              range.setStart(text, offset);
+              range.setStart(text, where);
               range.collapse(true);
               const box = range.getBoundingClientRect();
-              return { x: box.left, y: box.top + box.height / 2 };
-            };
-            // iOS has put the caret at the end of "hello" for a tap between "e" and "l".
-            getSelection()?.collapse(text, 5);
-            const { x, y } = at(2);
-            element.dispatchEvent(new Event("touchstart", { bubbles: true }));
-            element.dispatchEvent(
-              new MouseEvent("mousedown", {
-                bubbles: true,
-                cancelable: true,
-                detail: 1,
-                clientX: x,
-                clientY: y,
-              }),
-            );
-          }),
-        );
-        yield* tap;
+              // iOS has put the caret at the end of the word.
+              getSelection()?.collapse(text, text.length);
+              element.dispatchEvent(new Event("touchstart", { bubbles: true }));
+              element.dispatchEvent(
+                new MouseEvent("mousedown", {
+                  bubbles: true,
+                  cancelable: true,
+                  detail: 1,
+                  clientX: box.left,
+                  clientY: box.top + box.height / 2,
+                }),
+              );
+            }, offset),
+          );
+        yield* tapAt(1);
         yield* promise(() => page.keyboard.insertText("X"));
-        expect(yield* settled(fieldValue(field), (value) => value.includes("X"))).toBe(
-          "heXllo world",
+        expect(yield* settled(fieldValue(field), (value) => value.includes("X"))).toBe("Xmountain");
+        yield* tapAt(4);
+        yield* promise(() => page.keyboard.insertText("Y"));
+        expect(yield* settled(fieldValue(field), (value) => value.includes("Y"))).toBe(
+          "XmountainY",
         );
       }).pipe(Effect.scoped),
     180_000,

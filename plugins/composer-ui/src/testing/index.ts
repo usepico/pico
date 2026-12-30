@@ -15,7 +15,15 @@ import { Change, ChangeDraft, drafts, SessionDraft } from "../ui/drafts.ts";
 
 export { default as composerUi } from "@usepico/composer-ui/ui";
 export { buttonOf, openRun } from "../ui/run.ts";
-export { docOf, offsetAt, offsetIn, posAt, takesDraft, textOf } from "../ui/field/text.ts";
+export {
+  docOf,
+  offsetAt,
+  offsetIn,
+  posAt,
+  snappedToWord,
+  takesDraft,
+  textOf,
+} from "../ui/field/text.ts";
 
 // What the composers of a window change and show its drafts through. type and submit are the bodies of
 // the Commands that a key in the field and Enter run.

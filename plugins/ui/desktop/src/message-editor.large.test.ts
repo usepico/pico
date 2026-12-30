@@ -224,7 +224,38 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "takes pasted and dropped text as plain text with its line breaks, copies and cuts it so, attaches pasted image files with their text, and handles 5000 lines",
+    "leaves a paste during a composition to the browser, so that the composed text stays whole",
+    () =>
+      Effect.gen(function* () {
+        const { window, field } = yield* opened;
+        const { page } = window;
+        const cdp = yield* promise(() => page.context().newCDPSession(page));
+        yield* promise(() => field.click());
+        yield* promise(() =>
+          cdp.send("Input.imeSetComposition", { text: "ni", selectionStart: 2, selectionEnd: 2 }),
+        );
+        yield* promise(() =>
+          field.evaluate((element) => {
+            const transfer = new DataTransfer();
+            transfer.setData("text/plain", "X");
+            element.dispatchEvent(
+              new ClipboardEvent("paste", {
+                clipboardData: transfer,
+                bubbles: true,
+                cancelable: true,
+              }),
+            );
+          }),
+        );
+        yield* promise(() => cdp.send("Input.insertText", { text: "\u4f60" }));
+        yield* Effect.sleep("300 millis");
+        expect(yield* settled(fieldValue(field), (text) => text === "\u4f60")).toBe("\u4f60");
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "takes pasted text as plain text with its line breaks, leaves a dropped text alone, copies and cuts it so, attaches pasted image files with their text, and handles 5000 lines",
     () =>
       Effect.gen(function* () {
         const { window, field } = yield* opened;
@@ -295,6 +326,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* clear();
         expect(yield* value("")).toBe("");
         yield* dropText("dropped\nlines", "<p>html wins</p>");
+        yield* Effect.sleep("300 millis");
+        expect(yield* value("")).toBe("");
+        yield* clipboard({ plain: "dropped\nlines" });
         expect(yield* value("dropped\nlines")).toBe("dropped\nlines");
         expect(
           yield* promise(() => field.evaluate((element) => element.querySelector("b") === null)),

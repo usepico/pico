@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { docOf, offsetAt, offsetIn, posAt, takesDraft, textOf } from "@usepico/composer-ui/testing";
+import {
+  docOf,
+  offsetAt,
+  offsetIn,
+  posAt,
+  snappedToWord,
+  takesDraft,
+  textOf,
+} from "@usepico/composer-ui/testing";
 
 describe("the text of the message field", () => {
   it("keeps an end of the selection with the unchanged text before it, else after it, else at its offset", () => {
@@ -29,5 +37,17 @@ describe("the text of the message field", () => {
   it("does not take a draft text that differs from the field's only in how it breaks lines", () => {
     expect(takesDraft(1, 1, "a\nb", "a\r\nb")).toBe(false);
     expect(takesDraft(1, 1, "a\nb", "a\rb")).toBe(false);
+  });
+
+  it("puts a position in the first fifth of a word of letters at its start and the rest at its end, and leaves other positions", () => {
+    expect(snappedToWord("mountain", 1)).toBe(0);
+    expect(snappedToWord("mountain", 2)).toBe(8);
+    expect(snappedToWord("mountain", 7)).toBe(8);
+    expect(snappedToWord("hello world", 5)).toBe(5);
+    expect(snappedToWord("hello world", 6)).toBe(6);
+    expect(snappedToWord("hello world", 8)).toBe(11);
+    expect(snappedToWord("\u4f60hao", 1)).toBe(1);
+    expect(snappedToWord("\u4f60\u597d\u4e16\u754c", 1)).toBe(1);
+    expect(snappedToWord("", 0)).toBe(0);
   });
 });

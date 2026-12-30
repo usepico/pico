@@ -69,3 +69,22 @@ const normalized = (text: string) => text.replace(/\r\n?/gu, "\n");
 // while seen < latest, and is the truth once seen === latest.
 export const takesDraft = (latest: number, seen: number, current: string, shown: string) =>
   seen >= latest && normalized(shown) !== current;
+
+// Where iOS puts the caret of a tap that falls inside a word of letters: at the start of the word when the tap is
+// in its first fifth, else at its end. A word of ideographs has no such stop, the caret goes to the character
+// edge nearest the tap, as in a textarea.
+export const snappedToWord = (line: string, offset: number) => {
+  for (const { segment, index, isWordLike } of new Intl.Segmenter(undefined, {
+    granularity: "word",
+  }).segment(line)) {
+    const end = index + segment.length;
+    if (
+      isWordLike === true &&
+      index < offset &&
+      offset < end &&
+      !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(segment)
+    )
+      return (offset - index) / segment.length < 0.2 ? index : end;
+  }
+  return offset;
+};

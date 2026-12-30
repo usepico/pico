@@ -157,9 +157,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
             text.includes(`"${childTitle}" done (pico/sessions, job ${firstJob?.id}`),
           );
         expect(report).toContain("Reply to: also check the index");
-        yield* promise(() => field.fill("one more thing"));
+        yield* promise(() => field.fill("tool: sleep 20; echo again"));
         yield* promise(() => field.press("Enter"));
         yield* promise(() => row(childTitle).waitFor({ timeout: 20_000 }));
+        const again = (
+          (yield* script("pico/jobs/list", { session: s1 })) as {
+            readonly jobs: ReadonlyArray<{
+              readonly id: string;
+              readonly title: string;
+              readonly state: string;
+            }>;
+          }
+        ).jobs.filter(({ title, state }) => title === childTitle && state === "running");
+        expect(again).toHaveLength(1);
+        expect(again[0]?.id).not.toBe(firstJob?.id);
 
         expect(sent.filter((each) => each.includes("pico/shell/tail"))).toStrictEqual([]);
 

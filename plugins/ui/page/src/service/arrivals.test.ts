@@ -84,3 +84,27 @@ it.effect(
       expect(told.at(-1)).toBe("t1:false");
     }).pipe(Effect.scoped),
 );
+
+it.effect(
+  "tells from the moment a place is given to a tab that is not reading, and not after it drops",
+  () =>
+    Effect.gen(function* () {
+      const told: Array<string> = [];
+      const arrivals = makeArrivals((tab, on) => void told.push(`${tab}:${on}`));
+      arrivals.give("t1", { seq: 1 });
+      arrivals.give("t1", { seq: 2 });
+      expect(told).toStrictEqual(["t1:true"]);
+      arrivals.drop("t1");
+      expect(told.at(-1)).toBe("t1:false");
+
+      arrivals.give("t2", { seq: 3 });
+      const seen: Array<unknown> = [];
+      yield* Effect.forkScoped(
+        Stream.runForEach(arrivals.of("t2"), (at) => Effect.sync(() => void seen.push(at))),
+      );
+      yield* settle;
+      expect(seen).toStrictEqual([{ seq: 3 }]);
+      expect(told.at(-1)).toBe("t2:false");
+      expect(told.filter((each) => each === "t2:false")).toHaveLength(1);
+    }).pipe(Effect.scoped),
+);

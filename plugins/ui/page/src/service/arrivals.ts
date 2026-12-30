@@ -4,8 +4,8 @@ import * as Stream from "effect/Stream";
 
 // The places inside tabs that open requests named, until the tab's component takes them. A place for a tab
 // whose component is not reading yet waits for it, the newest alone, and goes once read. pending is told,
-// at once, when a tab has a place its component has not finished with, as that component's fiber runs
-// after whatever the window does next, such as showing the tab.
+// from the moment a place is given, while a tab has a place its component has not finished with, as that
+// component's fiber runs after whatever the window does next, such as showing the tab.
 export const makeArrivals = (pending: (tab: string, on: boolean) => void = () => {}) => {
   const waiting = new Map<string, { readonly at: unknown }>();
   const reading = new Map<string, (at: unknown) => void>();
@@ -19,20 +19,22 @@ export const makeArrivals = (pending: (tab: string, on: boolean) => void = () =>
   return {
     give: (tab: string, at: unknown) => {
       const read = reading.get(tab);
-      if (read === undefined) waiting.set(tab, { at });
-      else read(at);
+      if (read !== undefined) {
+        count(tab, 1);
+        read(at);
+      } else {
+        if (!waiting.has(tab)) count(tab, 1);
+        waiting.set(tab, { at });
+      }
     },
     drop: (tab: string) => {
-      waiting.delete(tab);
+      if (waiting.delete(tab)) count(tab, -1);
     },
     of: (tab: string): Stream.Stream<unknown> =>
       Stream.unwrap(
         Effect.gen(function* () {
           const queue = yield* Queue.unbounded<unknown>();
-          const read = (at: unknown) => {
-            count(tab, 1);
-            Queue.offerUnsafe(queue, at);
-          };
+          const read = (at: unknown) => void Queue.offerUnsafe(queue, at);
           yield* Effect.acquireRelease(
             Effect.sync(() => {
               reading.set(tab, read);

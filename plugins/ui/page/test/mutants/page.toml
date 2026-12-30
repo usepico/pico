@@ -2602,19 +2602,15 @@ catcher = { test = 'plugins/ui/page/src/service/arrivals.test.ts', title = "keep
 [[mutant]]
 id = "page arrivals: the first place for a tab that is not reading stays"
 file = 'plugins/ui/page/src/service/arrivals.ts'
-find = '''if (read === undefined) waiting.set(tab, { at });'''
-replace = '''if (read === undefined) {
-        if (!waiting.has(tab)) waiting.set(tab, { at });
-      }'''
+find = '''waiting.set(tab, { at });'''
+replace = '''if (!waiting.has(tab)) waiting.set(tab, { at });'''
 catcher = { test = 'plugins/ui/page/src/service/arrivals.test.ts', title = "keeps the newest place for a tab that is not reading yet and gives it once, to the first reader" }
 
 [[mutant]]
 id = "page arrivals: a closed tab keeps its place"
 file = 'plugins/ui/page/src/service/arrivals.ts'
-find = '''drop: (tab: string) => {
-      waiting.delete(tab);
-    },'''
-replace = '''drop: () => {},'''
+find = '''if (waiting.delete(tab)) count(tab, -1);'''
+replace = ''''''
 catcher = { test = 'plugins/ui/page/src/service/arrivals.test.ts', title = "forgets the place of a tab that closes before its component reads" }
 
 [[mutant]]
@@ -2628,8 +2624,8 @@ catcher = { test = 'plugins/ui/desktop/src/history-ui.large.test.ts', harness = 
 id = "page arrivals: a place on its way is not told"
 file = 'plugins/ui/page/src/service/arrivals.ts'
 find = '''count(tab, 1);
-            Queue.offerUnsafe(queue, at);'''
-replace = '''Queue.offerUnsafe(queue, at);'''
+        read(at);'''
+replace = '''read(at);'''
 catcher = { test = 'plugins/ui/page/src/service/arrivals.test.ts', title = "tells at once that a tab has a place its component has not finished with, until the component asks for the next or goes" }
 
 [[mutant]]
@@ -2645,6 +2641,20 @@ file = 'plugins/ui/page/src/service/arrivals.ts'
 find = 'count(tab, -(unhandled.get(tab) ?? 0));'
 replace = ''
 catcher = { test = 'plugins/ui/page/src/service/arrivals.test.ts', title = "tells at once that a tab has a place its component has not finished with, until the component asks for the next or goes" }
+
+[[mutant]]
+id = "page arrivals: a place given to a tab that is not reading is not told"
+file = 'plugins/ui/page/src/service/arrivals.ts'
+find = 'if (!waiting.has(tab)) count(tab, 1);'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/arrivals.test.ts', title = "tells from the moment a place is given to a tab that is not reading, and not after it drops" }
+
+[[mutant]]
+id = "page arrivals: a dropped place stays on its way"
+file = 'plugins/ui/page/src/service/arrivals.ts'
+find = 'if (waiting.delete(tab)) count(tab, -1);'
+replace = 'waiting.delete(tab);'
+catcher = { test = 'plugins/ui/page/src/service/arrivals.test.ts', title = "tells from the moment a place is given to a tab that is not reading, and not after it drops" }
 
 [[mutant]]
 id = "page roots: a tab's element does not say a place is on its way"

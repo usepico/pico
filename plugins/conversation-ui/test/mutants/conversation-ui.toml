@@ -2393,3 +2393,19 @@ file = 'plugins/conversation-ui/src/ui/footer/copy.ts'
 find = 'return $.evolve({ presses: press, outcome: { _tag: "Idle" } }).run('
 replace = 'return $.evolve({ presses: press }).run('
 catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "clears Copied while a second press waits for its write, then confirms for the full time from the second success" }
+
+[[mutant]]
+id = 'conversation-ui: a marked row of a replacing list is not shaded'
+file = 'plugins/conversation-ui/src/ui/conversation.module.css'
+find = '''.column [data-arrived] {
+  border-radius'''
+replace = '''.column .row[data-arrived] {
+  border-radius'''
+catcher = { test = 'plugins/conversation-ui/src/mark-style.test.ts', title = "shades a marked row of any list in the column, with reduced motion false" }
+
+[[mutant]]
+id = 'conversation-ui: a marked row keeps fading with reduced motion'
+file = 'plugins/conversation-ui/src/ui/conversation.module.css'
+find = '''    animation-name: arrived-steady;'''
+replace = '''    animation-name: arrived;'''
+catcher = { test = 'plugins/conversation-ui/src/mark-style.test.ts', title = "shades a marked row of any list in the column, with reduced motion true" }

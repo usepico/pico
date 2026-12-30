@@ -15,7 +15,7 @@ import {
   watchMarks,
 } from "../test/history-home.ts";
 import { mod, press } from "../test/keys-home.ts";
-import { newSpace, panels, promise, settled, spaces } from "../test/layout-window.ts";
+import { closeTab, newSpace, panels, promise, settled, spaces } from "../test/layout-window.ts";
 import { boxOf, launchWithBox, rowsOf, sessions } from "../test/palette-home.ts";
 import { FirstParty } from "../test/pico.ts";
 
@@ -362,6 +362,49 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             page.locator(`section[aria-label="Session ${unreadSession}"]`).count(),
           ),
         ).toBe(1);
+        yield* scrollToEnd(window, unreadSession);
+        yield* settled(
+          Effect.map(readThrough(script, unreadSession), (through) => through > before),
+          (moved) => moved,
+          "10 seconds",
+        );
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "does not count the end as seen when a place opens a session again whose rows the window still holds, after it went unread once more",
+    () =>
+      Effect.gen(function* () {
+        const { home, script } = yield* homeWithMessages;
+        const window = yield* launched(home.home, yield* tempDir);
+        const { page } = window;
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* emulateFocus(window, true);
+        yield* messagesFor(window, "mooring", 1);
+        yield* pickRow(window, "mooring");
+        yield* here(window, unreadSession, "mooring is free");
+        yield* scrollToEnd(window, unreadSession);
+        yield* settled(
+          standing(window, unreadSession, "mooring is free"),
+          (now) => now !== null && !now.visible && now.atEnd,
+        );
+        yield* closeTab(window, page.locator(`section[aria-label="Session ${unreadSession}"]`));
+        yield* settled(
+          promise(() => page.locator(`section[aria-label="Session ${unreadSession}"]`).count()),
+          (count) => count === 0,
+        );
+        yield* script("pico/transcript/write", {
+          session: unreadSession,
+          entries: endedRun("Berth 43 is taken too."),
+        } as never);
+        yield* Effect.sleep("1 second");
+        const before = yield* readThrough(script, unreadSession);
+        yield* messagesFor(window, "mooring", 1);
+        yield* pickRow(window, "mooring");
+        yield* here(window, unreadSession, "mooring is free");
+        yield* Effect.sleep("2 seconds");
+        expect(yield* readThrough(script, unreadSession)).toBe(before);
         yield* scrollToEnd(window, unreadSession);
         yield* settled(
           Effect.map(readThrough(script, unreadSession), (through) => through > before),

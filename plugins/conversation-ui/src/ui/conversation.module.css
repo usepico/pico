@@ -34,6 +34,36 @@
   padding: 28px max(24px, env(safe-area-inset-right)) 28px max(24px, env(safe-area-inset-left));
 }
 
+.column [data-arrived] {
+  border-radius: var(--radius);
+  animation: arrived 2.2s ease-out;
+}
+
+@keyframes arrived {
+  0%,
+  45% {
+    background-color: color-mix(in oklab, var(--primary) 13%, transparent);
+  }
+
+  100% {
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .column [data-arrived] {
+    animation-name: arrived-steady;
+    animation-timing-function: step-end;
+  }
+}
+
+@keyframes arrived-steady {
+  from,
+  to {
+    background-color: color-mix(in oklab, var(--primary) 13%, transparent);
+  }
+}
+
 .status {
   max-width: calc(720px + 48px);
   margin: 28px auto auto;

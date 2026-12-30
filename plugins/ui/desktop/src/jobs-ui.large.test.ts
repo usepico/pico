@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
-import { openFromTree, panels, promise, resize, settled, shownIn } from "../test/layout-window.ts";
+import { openFromTree, panels, promise, resize, settled } from "../test/layout-window.ts";
 import { asking, FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -151,7 +151,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "goes on with the newest lines of an open shell row when the link to pico drops and comes back",
     () =>
       Effect.gen(function* () {
-        const { home, daemon, script, project, window, tray } = yield* start;
+        const { home, daemon, script, project, tray } = yield* start;
         yield* Effect.forkChild(
           script("pico/shell/run", {
             command: 'i=0; while :; do i=$((i + 1)); echo "tick $i"; sleep 1; done',

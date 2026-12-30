@@ -470,7 +470,7 @@ id = 'palette-ui new tab: the New tab box lists the groups of Search'
 file = 'plugins/palette-ui/src/ui/box.ts'
 find = 'newTab ? model.newTabSources : model.searchSources'
 replace = 'model.searchSources'
-catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'opens on a request as New tab, with its marker, field and the key that closes it, and Mod+K opens the Search box with none of them' }
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "lists the openers of the + menu first, with a heading for assistive technology only" }
 
 [[mutant]]
 id = 'palette-ui new tab: the box is not centred over the Panel'
@@ -610,10 +610,11 @@ export class PaletteBox'''
 catcher = { test = 'plugins/palette-ui/src/api.test.ts', title = 'skips a handler that adds a type of another plugin, as the sources hook does' }
 
 [[mutant]]
-id = 'palette-ui new tab: a request carries no tabs'
+id = 'palette-ui new tab: the box sends no message for a request'
 file = 'plugins/palette-ui/src/ui/message.ts'
-find = 'Requested: { panel: PanelId, tabs: Tabs, at: Place },'
-replace = 'Requested: { panel: PanelId, tabs: Schema.Array(Schema.Never), at: Place },'
+find = '''  Requested: { panel: PanelId, tabs: Tabs, at: Place },
+'''
+replace = ''
 catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "asks each source for the Panel that asked and its tabs, and Search asks for none" }
 
 [[mutant]]

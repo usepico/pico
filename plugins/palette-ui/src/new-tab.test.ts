@@ -74,6 +74,7 @@ describe("the New tab box", () => {
         yield* run("pico/palette-ui/open");
         yield* settle;
         expect(dialog(element)?.getAttribute("aria-label")).toBe("New tab");
+        expect(isOpen(element)).toBe(true);
 
         key(element, "Escape");
         dialog(element)?.dispatchEvent(new dom.Event("cancel", { cancelable: true }) as never);
@@ -84,6 +85,11 @@ describe("the New tab box", () => {
         yield* settle;
         expect(dialog(element)?.getAttribute("aria-label")).toBe("Search");
         expect(dialog(element)?.getAttribute("data-command")).toBe("pico/palette-ui/open");
+        expect(shownIn(element).map(({ group }) => group)).toStrictEqual([
+          "Notes",
+          "Commands",
+          "Pages",
+        ]);
         expect(
           [...element.querySelectorAll("span")].filter((each) => each.textContent === "New tab"),
         ).toHaveLength(0);

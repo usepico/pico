@@ -8,7 +8,7 @@ import { ownedBy } from "../test/owner.ts";
 import { makeDirectory, readFile, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp } from "../test/electron.ts";
 import { promise } from "../test/layout-window.ts";
-import { endingCommands } from "../test/jobs.ts";
+import { EndedCommands, endingCommands } from "../test/jobs.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -154,7 +154,7 @@ interface Listed {
   }>;
 }
 
-layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
   excludeTestServices: true,
   timeout: "10 minutes",
 })("the tray on the phone's page", (it) => {

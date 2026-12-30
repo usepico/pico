@@ -13,7 +13,7 @@ import {
   resizedTo,
   settled,
 } from "../test/layout-window.ts";
-import { endingCommands } from "../test/jobs.ts";
+import { EndedCommands, endingCommands } from "../test/jobs.ts";
 import { asking, FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -76,7 +76,7 @@ const startWith = (off: string) =>
 
 const start = startWith("");
 
-layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
   excludeTestServices: true,
   timeout: "8 minutes",
 })("the jobs tray in the desktop window", (it) => {

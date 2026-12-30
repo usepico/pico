@@ -51,5 +51,9 @@ export const Message = UiSchema.TaggedEnum({
   },
   PointerMoved: {},
   NoticeEnded: {},
-  Ran: { opened: Schema.NullOr(Opened), problem: Schema.NullOr(Schema.String) },
+  Ran: {
+    opened: Schema.NullOr(Opened),
+    problem: Schema.NullOr(Schema.String),
+    into: Schema.NullOr(PanelId),
+  },
 });

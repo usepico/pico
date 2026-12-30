@@ -28,7 +28,6 @@ import {
   intruder,
   launchWithTabBox,
   notesInNewTab,
-  shoot,
   searchBox,
   tabBox,
   typeIn,
@@ -43,7 +42,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "opens on Mod+T over a message field, with New session first and no tab made, and a query shows its groups, and Mod+K shows the groups it did",
     () =>
       Effect.gen(function* () {
-        const { home, script, workspace } = yield* homeWithMessages;
+        const { home, script } = yield* homeWithMessages;
         yield* script("pico/workspaces/create", { name: "dune", projects: [`${home.dir}/dune`] });
         const window = yield* launchWithTabBox(home.home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
@@ -70,7 +69,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           true,
         );
         expect(yield* panels(window)).toStrictEqual(before);
-        yield* shoot(window, "ntb-1");
 
         yield* press(window, "Escape");
         yield* promise(() => box.waitFor({ state: "hidden" }));
@@ -83,6 +81,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* press(window, mod("t"));
         yield* promise(() => box.waitFor());
+        yield* promise(() => window.page.mouse.click(5, 300));
+        yield* Effect.sleep("400 millis");
+        expect(yield* promise(() => box.isVisible())).toBe(true);
         yield* press(window, mod("k"));
         yield* Effect.sleep("400 millis");
         expect(yield* promise(() => box.isVisible())).toBe(true);
@@ -107,7 +108,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "Automations",
           "Pages",
         ]);
-        yield* shoot(window, "ntb-2");
 
         yield* typeIn(box, "zzzz");
         yield* promise(() => box.getByText("No matching results.").waitFor());
@@ -138,8 +138,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "Messages",
         ]);
         expect(yield* promise(() => search.getByText("New tab", { exact: true }).count())).toBe(0);
-        yield* shoot(window, "ntb-k");
-        expect(workspace).toBeDefined();
       }).pipe(Effect.scoped),
     300_000,
   );
@@ -184,7 +182,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const centre = (rect: { x: number; width: number } | null) =>
           (rect?.x ?? 0) + (rect?.width ?? 0) / 2;
         expect(Math.abs(centre(over.box) - centre(over.panel))).toBeLessThanOrEqual(1);
-        yield* shoot(window, "ntb-right");
         const workspaces = yield* groupsIn(box).pipe(
           Effect.map((shown) => shown.find(({ group }) => group === "Workspaces")),
         );
@@ -323,7 +320,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* typeIn(box, "tide");
         yield* settled(detailOf("Check the tide tables"), (detail) => detail !== undefined);
         expect(yield* detailOf("Check the tide tables")).toBe("Go to open tab");
-        yield* shoot(window, "ntb-open");
         yield* press(window, "Enter");
         yield* promise(() => box.waitFor({ state: "hidden" }));
         yield* settled(panels(window), (shown) => shown[1]?.[0]?.endsWith("*") === true);
@@ -440,7 +436,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           const [leftEdge, rightEdge] = (yield* inside()) ?? [Number.NaN, Number.NaN];
           expect(leftEdge).toBeGreaterThanOrEqual(11.5);
           expect(rightEdge).toBeGreaterThanOrEqual(11.5);
-          yield* shoot(window, `ntb-narrow-${scheme}`);
           yield* press(window, "Escape");
           yield* promise(() => box.waitFor({ state: "hidden" }));
         }

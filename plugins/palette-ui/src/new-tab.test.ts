@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import type { Element as DomElement } from "happy-dom";
@@ -71,10 +72,6 @@ describe("the New tab box", () => {
           [...element.querySelectorAll("span")].filter((each) => each.textContent === "New tab"),
         ).toHaveLength(1);
         expect(shownIn(element).map(({ group }) => group)).toStrictEqual(["Notes", "Pages"]);
-        yield* run("pico/palette-ui/open");
-        yield* settle;
-        expect(dialog(element)?.getAttribute("aria-label")).toBe("New tab");
-        expect(isOpen(element)).toBe(true);
 
         key(element, "Escape");
         dialog(element)?.dispatchEvent(new dom.Event("cancel", { cancelable: true }) as never);
@@ -99,23 +96,49 @@ describe("the New tab box", () => {
       }),
   );
 
+  it.effect("closes on a second request, also from another Panel", () =>
+    Effect.gen(function* () {
+      const { element, request } = yield* show({ plugins: [heard([])] });
+      yield* request(left);
+      yield* settle;
+      yield* request(right);
+      yield* settle;
+      expect(isOpen(element)).toBe(false);
+    }),
+  );
+
   it.effect(
-    "closes on a second request, also from another Panel, and leaves the Search box open on a request",
+    "opens the tab of a row that is slow to run in the Panel that was asked, though the box has opened again for another Panel",
     () =>
       Effect.gen(function* () {
-        const { element, request, run } = yield* show({ plugins: [heard([])] });
-        yield* request(left);
-        yield* settle;
+        const release = yield* Deferred.make<void>();
+        const slow = sourceOf(
+          "acme/slow",
+          "slow",
+          "Slow",
+          {
+            search: () =>
+              Stream.make([
+                {
+                  id: "s",
+                  label: "Slow row",
+                  run: Effect.as(Deferred.await(release), { ...page, where: "tab" as const }),
+                },
+              ]),
+          },
+          undefined,
+          ["new-tab"],
+        );
+        const { element, request, opened } = yield* show({ plugins: [slow] });
         yield* request(right);
         yield* settle;
-        expect(isOpen(element)).toBe(false);
-
-        yield* run("pico/palette-ui/open");
+        key(element, "Enter");
         yield* settle;
         yield* request(left);
         yield* settle;
-        expect(isOpen(element)).toBe(true);
-        expect(dialog(element)?.getAttribute("aria-label")).toBe("Search");
+        yield* Deferred.succeed(release, undefined);
+        yield* settle;
+        expect(opened).toStrictEqual([{ ...page, where: "tab", into: "right" }]);
       }),
   );
 

@@ -64,14 +64,6 @@ export const launchWithTabBox = (home: string, userData: string) =>
     }),
   );
 
-// Saves a screenshot of the window when NEW_TAB_SHOTS names a folder, for the pictures of a PR.
-export const shoot = ({ page }: Window, name: string) => {
-  const shots = process.env["NEW_TAB_SHOTS"];
-  return shots === undefined
-    ? Effect.void
-    : promise(() => page.screenshot({ path: `${shots}/${name}.png` }));
-};
-
 // Every message field of the window with its text and whether it has the focus.
 export const fieldsOf = ({ page }: Window) =>
   promise(() =>

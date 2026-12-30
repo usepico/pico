@@ -3,8 +3,8 @@ select = ['plugins/palette-ui/**', '!plugins/palette-ui/test/mutants/**']
 [[mutant]]
 id = "palette-ui: a picked row does not run"
 file = 'plugins/palette-ui/src/ui/box.ts'
-find = 'Run.make({ seq: picked?.seq ?? 0, id: picked?.id ?? "" }),'
-replace = 'Run.make({ seq: 0, id: "" }),'
+find = 'seq: picked?.seq ?? 0,'
+replace = 'seq: 0,'
 catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "finds rows by the words typed, and runs the selected one after the box has closed" }
 
 [[mutant]]
@@ -222,8 +222,8 @@ catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "finds rows by 
 [[mutant]]
 id = "palette-ui: a failed item does not tell why"
 file = 'plugins/palette-ui/src/ui/run.ts'
-find = 'onFailure: ({ message }) => Message.Ran({ opened: null, problem: message }),'
-replace = 'onFailure: () => Message.Ran({ opened: null, problem: null }),'
+find = 'onFailure: ({ message }) => Message.Ran({ opened: null, problem: message, into }),'
+replace = 'onFailure: () => Message.Ran({ opened: null, problem: null, into }),'
 catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "opens a page where it is shown, and tells why a command could not act" }
 
 [[mutant]]
@@ -427,34 +427,9 @@ replace = '? "Search sessions and commands"'
 catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'opens on a request as New tab, with its marker, field and the key that closes it, and Mod+K opens the Search box with none of them' }
 
 [[mutant]]
-id = 'palette-ui new tab: Mod+K closes the New tab box'
-file = 'plugins/palette-ui/src/ui/box.ts'
-find = '? $.model.why._tag === "Search"'
-replace = '? true'
-catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'opens on a request as New tab, with its marker, field and the key that closes it, and Mod+K opens the Search box with none of them' }
-
-[[mutant]]
-id = 'palette-ui new tab: a request closes the Search box'
-file = 'plugins/palette-ui/src/ui/box.ts'
-find = '''? $.model.why._tag === "NewTab"
-            ? $.evolve({ open: () => false })'''
-replace = '''? true
-            ? $.evolve({ open: () => false })'''
-catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'closes on a second request, also from another Panel, and leaves the Search box open on a request' }
-
-[[mutant]]
-id = 'palette-ui new tab: a second request leaves the New tab box open'
-file = 'plugins/palette-ui/src/ui/box.ts'
-find = '''? $.model.why._tag === "NewTab"
-            ? $.evolve({ open: () => false })'''
-replace = '''? false
-            ? $.evolve({ open: () => false })'''
-catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'closes on a second request, also from another Panel, and leaves the Search box open on a request' }
-
-[[mutant]]
 id = 'palette-ui new tab: a pick does not name the Panel that asked'
 file = 'plugins/palette-ui/src/ui/box.ts'
-find = '{ ...opened, into: $.model.why.panel }'
+find = '{ ...opened, into }'
 replace = 'opened'
 catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'opens what a row picked in the Panel that asked, and what a row of Search picked in no Panel' }
 
@@ -623,3 +598,19 @@ file = 'plugins/palette-ui/src/ui/model.ts'
 find = 'picked: next.picked,'
 replace = ''
 catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "finds rows by the words typed, and runs the selected one after the box has closed" }
+
+[[mutant]]
+id = 'palette-ui new tab: a second request leaves the New tab box open'
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = '''      Requested: ($, { panel, tabs, at }) =>
+        $.model.open'''
+replace = '''      Requested: ($, { panel, tabs, at }) =>
+        false && $.model.open'''
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "closes on a second request, also from another Panel" }
+
+[[mutant]]
+id = 'palette-ui new tab: a run takes the Panel of the box open when it ends'
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = 'into: $.model.why._tag === "NewTab" ? $.model.why.panel : null,'
+replace = 'into: null,'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "opens the tab of a row that is slow to run in the Panel that was asked, though the box has opened again for another Panel" }

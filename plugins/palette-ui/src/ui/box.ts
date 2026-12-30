@@ -46,9 +46,7 @@ export const BoxView = Html.component({
         $.evolve({ searchSources: () => search, newTabSources: () => newTab }),
       Opened: ($) =>
         $.model.open
-          ? $.model.why._tag === "Search"
-            ? $.evolve({ open: () => false })
-            : $.model
+          ? $.evolve({ open: () => false })
           : $.evolve({
               ...fieldsOf(State.opened($.model)),
               why: () => ({ _tag: "Search" }),
@@ -56,9 +54,7 @@ export const BoxView = Html.component({
             }),
       Requested: ($, { panel, tabs, at }) =>
         $.model.open
-          ? $.model.why._tag === "NewTab"
-            ? $.evolve({ open: () => false })
-            : $.model
+          ? $.evolve({ open: () => false })
           : $.evolve({
               ...fieldsOf(State.opened($.model)),
               why: () => ({ _tag: "NewTab", panel, tabs, at }),
@@ -68,7 +64,11 @@ export const BoxView = Html.component({
       Closed: ($) => {
         const { picked } = $.model;
         return $.evolve({ open: () => false, picked: () => null }).run(
-          Run.make({ seq: picked?.seq ?? 0, id: picked?.id ?? "" }),
+          Run.make({
+            seq: picked?.seq ?? 0,
+            id: picked?.id ?? "",
+            into: $.model.why._tag === "NewTab" ? $.model.why.panel : null,
+          }),
         );
       },
       Typed: ($, { query }) => sync($, State.typed($.model, query)),
@@ -81,16 +81,12 @@ export const BoxView = Html.component({
         const next = State.picked($.model, type, id);
         return next === $.model ? $.model : $.evolve({ ...fieldsOf(next), open: false });
       },
-      Ran: ($, { opened, problem }) =>
+      Ran: ($, { opened, problem, into }) =>
         problem !== null
           ? $.evolve({ notice: () => problem, notices: (n) => n + 1 })
           : opened === null
             ? $.model
-            : $.run(
-                Layout.make(
-                  $.model.why._tag === "NewTab" ? { ...opened, into: $.model.why.panel } : opened,
-                ),
-              ),
+            : $.run(Layout.make(into === null ? opened : { ...opened, into })),
     },
     subscriptions: ({ model }) => {
       const { why } = model;

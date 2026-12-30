@@ -1,4 +1,5 @@
 // A command that a daemon started goes on after the daemon and its home are gone.
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -16,13 +17,38 @@ const supervisorsOf = (home: string) =>
     return text.split("\n").filter((line) => line.includes(`${home}/data/@usepico/shell/`));
   });
 
-const deleteSessions = (home: string) =>
+const deleteSessions = (home: string, problems: Array<string>) =>
   Effect.gen(function* () {
     const script = yield* scriptOn(home);
+    const noted = <A>(what: string, effect: Effect.Effect<A>) =>
+      Effect.tap(Effect.exit(effect), (exit) =>
+        exit._tag === "Failure"
+          ? Effect.sync(
+              () => void problems.push(`${what}: ${Cause.pretty(exit.cause).split("\n")[0]}`),
+            )
+          : Effect.void,
+      );
     const sessions = (yield* script("pico/transcript/list", {})) as ReadonlyArray<{
       readonly id: string;
     }>;
-    for (const { id } of sessions) yield* script("pico/loop/delete", { session: id });
+    for (const { id } of sessions) {
+      const listed = yield* noted("pico/jobs/list", script("pico/jobs/list", { session: id }));
+      const jobs =
+        listed._tag === "Success"
+          ? (
+              listed.value as {
+                readonly jobs: ReadonlyArray<{ readonly id: string; readonly state: string }>;
+              }
+            ).jobs
+          : [];
+      for (const job of jobs)
+        if (job.state === "running")
+          yield* noted(
+            "pico/jobs/cancel",
+            script("pico/jobs/cancel", { job: job.id, session: id }),
+          );
+      yield* noted("pico/loop/delete", script("pico/loop/delete", { session: id }));
+    }
   });
 
 const gone = (home: string, tries: number) =>
@@ -36,19 +62,25 @@ const gone = (home: string, tries: number) =>
 const ended = (home: Home) =>
   Effect.gen(function* () {
     if ((yield* supervisorsOf(home.home)).length === 0) return;
-    const asked = yield* Effect.timeoutOption(Effect.exit(deleteSessions(home.home)), "60 seconds");
+    const problems: Array<string> = [];
+    const asked = yield* Effect.timeoutOption(
+      Effect.exit(deleteSessions(home.home, problems)),
+      "60 seconds",
+    );
     if (Option.isSome(asked) && asked.value._tag === "Failure")
       yield* Effect.scoped(
         Effect.gen(function* () {
           yield* Effect.exit(startDaemon(home));
-          yield* Effect.exit(deleteSessions(home.home));
+          yield* Effect.exit(deleteSessions(home.home, problems));
           yield* gone(home.home, 1200);
         }),
       );
     else yield* gone(home.home, 1200);
     const left = yield* supervisorsOf(home.home);
     if (left.length > 0)
-      return yield* Effect.die(`commands of the test are still running: ${left.join("; ")}`);
+      return yield* Effect.die(
+        `commands of the test are still running: ${left.join("; ")}; asking pico failed in: ${problems.join("; ") || "nothing"}`,
+      );
   });
 
 const homes = new Set<Home>();

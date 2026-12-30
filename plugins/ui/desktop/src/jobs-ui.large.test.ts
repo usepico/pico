@@ -104,7 +104,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
           payload: { repo: "acme/shop", pr: 7 },
           session: s1,
         });
-        yield* promise(() => row(childTitle).waitFor({ timeout: 20_000 }));
+        yield* promise(() =>
+          row(childTitle)
+            .waitFor({ timeout: 20_000 })
+            .catch(async (error) => {
+              const shown = await page.locator("body").innerText();
+              throw new Error(`${String(error)}\nthe window shows:\n${shown}`);
+            }),
+        );
         yield* promise(() => row(automation).waitFor());
         const names = yield* promise(() => tray.locator("button b").allInnerTexts());
         expect(names).toStrictEqual([shellTitle, childTitle, automation]);

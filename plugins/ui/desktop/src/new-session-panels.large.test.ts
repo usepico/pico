@@ -7,6 +7,7 @@ import { BuiltApp, type Window } from "../test/electron.ts";
 import {
   contentOf,
   drag,
+  fieldValue,
   launch,
   openFromMenu,
   panels,
@@ -178,7 +179,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* modClick("a draft Draft");
         yield* settled(panels(window), ([, right]) => right?.[1] === "a draft *");
         yield* showsPanels(window, [["typed in a *"], [title, "a draft *", title]]);
-        expect(yield* promise(() => conversation(window, a).field.inputValue())).toBe("typed in a");
+        expect(yield* fieldValue(conversation(window, a).field)).toBe("typed in a");
 
         if (process.platform !== "darwin") return;
         const before = yield* rowsOf(window);
@@ -236,7 +237,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* tabTo(window, /^Undo$/u);
         yield* press(window, "Enter");
         yield* settled(focusedName(window), (name) => name === "Message");
-        expect(yield* promise(() => newPage(window).field.inputValue())).toBe("hello");
+        expect(yield* fieldValue(newPage(window).field)).toBe("hello");
         yield* settled(
           promise(() => page.getByRole("navigation").getByText("Draft discarded").count()),
           (count) => count === 0,

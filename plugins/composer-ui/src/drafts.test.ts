@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import {
   click,
+  fieldText,
   messageField,
   pressEnter,
   referenceOf,
@@ -87,14 +88,16 @@ describe("the draft of a session", () => {
         const { show } = yield* window;
         const first = yield* show(a);
         typeInto(first.field, "hello");
+        yield* idle;
         first.close();
         const other = yield* show(b);
         yield* idle;
-        expect(other.field.value).toBe("");
+        expect(fieldText(other.field)).toBe("");
         typeInto(other.field, "for b");
+        yield* idle;
         other.close();
-        expect((yield* show(a)).field.value).toBe("hello");
-        expect((yield* show(b)).field.value).toBe("for b");
+        expect(fieldText((yield* show(a)).field)).toBe("hello");
+        expect(fieldText((yield* show(b)).field)).toBe("for b");
       }).pipe(Effect.scoped),
   );
 
@@ -106,7 +109,7 @@ describe("the draft of a session", () => {
         const answerSend = yield* daemon.holdSendNext;
         yield* daemon.answerNext(offline);
         const { element, field, switchTo } = yield* show(a);
-        const shown = () => [messageField(element)?.value, attached(element), unsent(element)];
+        const shown = () => [fieldText(messageField(element)), attached(element), unsent(element)];
         typeInto(field, "hi");
         pressEnter(field, {});
         yield* settled(() => daemon.sent.length === 1);
@@ -124,6 +127,7 @@ describe("the draft of a session", () => {
         if (current === null) throw new Error("no message field");
         typeInto(current, "for b");
 
+        yield* idle;
         const failed = { lines: ["Sending failed: pico/server stopped", "hi"], images: [] };
         switchTo(a);
         yield* idle;
@@ -149,10 +153,11 @@ describe("the draft of a session", () => {
         );
         const first = yield* show(a);
         typeInto(first.field, "abc");
+        yield* idle;
         expect(yield* drafts.move(a, b)).toBe(b);
         first.close();
         const moved = yield* show(b);
-        expect(moved.field.value).toBe("abc");
+        expect(fieldText(moved.field)).toBe("abc");
         typeInto(moved.field, "abcd");
         yield* idle;
         expect((yield* drafts.of(b)).text).toBe("abcd");
@@ -164,9 +169,10 @@ describe("the draft of a session", () => {
       const { show } = yield* window;
       const first = yield* show(a);
       typeInto(first.field, "hello");
+      yield* idle;
       first.close();
       yield* idle;
-      expect((yield* show(a)).field.value).toBe("hello");
+      expect(fieldText((yield* show(a)).field)).toBe("hello");
     }).pipe(Effect.scoped),
   );
 
@@ -204,16 +210,17 @@ describe("the draft of a session", () => {
       pick(first.element, [fileOf("a.png")]);
       typeInto(first.field, "hello");
       pressEnter(first.field, {});
+      yield* idle;
       first.close();
       yield* settled(() => daemon.sent.length === 1);
       const during = yield* show(a);
-      expect([during.field.value, attached(during.element)]).toStrictEqual(["", []]);
+      expect([fieldText(during.field), attached(during.element)]).toStrictEqual(["", []]);
       during.close();
       yield* answerSend;
       yield* settled(() => live.size === 0);
       const { element, field } = yield* show(a);
       yield* idle;
-      expect([field.value, attached(element), unsent(element), live.size]).toStrictEqual([
+      expect([fieldText(field), attached(element), unsent(element), live.size]).toStrictEqual([
         "",
         [],
         [],
@@ -234,6 +241,7 @@ describe("the draft of a session", () => {
         pick(first.element, [fileOf("a.png")]);
         typeInto(first.field, "hi");
         pressEnter(first.field, {});
+        yield* idle;
         first.close();
         const other = yield* show(b);
         yield* settled(() => daemon.sent.length === 1);
@@ -349,8 +357,13 @@ describe("the draft of a session", () => {
         const [left, right] = [yield* show(a), yield* show(a)];
         typeInto(left.field, "hello");
         pick(right.element, [fileOf("a.png")]);
-        yield* settled(() => right.field.value === "hello" && attached(left.element).length === 1);
-        expect([right.field.value, attached(left.element)]).toStrictEqual(["hello", ["a.png"]]);
+        yield* settled(
+          () => fieldText(right.field) === "hello" && attached(left.element).length === 1,
+        );
+        expect([fieldText(right.field), attached(left.element)]).toStrictEqual([
+          "hello",
+          ["a.png"],
+        ]);
 
         const answerSend = yield* daemon.holdSendNext;
         yield* daemon.answerNext(offline);
@@ -364,7 +377,7 @@ describe("the draft of a session", () => {
           images: ["a.png"],
         };
         for (const { element, field } of [left, right])
-          expect([field.value, attached(element), unsent(element)]).toStrictEqual([
+          expect([fieldText(field), attached(element), unsent(element)]).toStrictEqual([
             "",
             [],
             [message],
@@ -411,8 +424,8 @@ describe("a draft the window's Drafts holds already", () => {
     Effect.gen(function* () {
       const { daemon, drafts, show } = yield* windowWith((draft) => ({ ...draft, text: "hello" }));
       const { element, field } = yield* show(a);
-      expect([field.value, attached(element)]).toStrictEqual(["hello", ["a.png"]]);
-      typeInto(field, `${field.value} you`);
+      expect([fieldText(field), attached(element)]).toStrictEqual(["hello", ["a.png"]]);
+      typeInto(field, `${fieldText(field)} you`);
       yield* idle;
       expect((yield* drafts.of(a)).text).toBe("hello you");
       pressEnter(field, {});
@@ -428,11 +441,11 @@ describe("a draft the window's Drafts holds already", () => {
       const { drafts, show } = yield* windowWith((draft) => draft);
       const { element, field } = yield* show(a);
       yield* drafts.update(a, (draft) => ({ ...draft, text: "from a template" }));
-      yield* settled(() => field.value !== "");
-      expect([field.value, attached(element)]).toStrictEqual(["from a template", ["a.png"]]);
+      yield* settled(() => fieldText(field) !== "");
+      expect([fieldText(field), attached(element)]).toStrictEqual(["from a template", ["a.png"]]);
       yield* drafts.update(a, (draft) => ({ ...draft, text: "", images: [] }));
-      yield* settled(() => field.value === "");
-      expect([field.value, attached(element)]).toStrictEqual(["", []]);
+      yield* settled(() => fieldText(field) === "");
+      expect([fieldText(field), attached(element)]).toStrictEqual(["", []]);
     }).pipe(Effect.scoped),
   );
 

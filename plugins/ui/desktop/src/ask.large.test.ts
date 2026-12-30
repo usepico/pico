@@ -123,6 +123,40 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
+    "puts the focus in the message field, with the draft kept, when the last answer is sent",
+    () =>
+      Effect.gen(function* () {
+        const { window, script } = yield* start("hello");
+        const { page } = window;
+        const card = page.locator("[data-ask-card]");
+        const field = page.locator("[data-message-field]");
+        yield* promise(() => field.click());
+        yield* promise(() => page.keyboard.type("draft"));
+        yield* script("pico/loop/send", {
+          session: s1,
+          id: "01KDVDNAZ9GMVY4WV0000000A2",
+          text: asking(three),
+        });
+        yield* promise(() => card.waitFor({ timeout: 20_000 }));
+        yield* promise(() => card.getByRole("radio", { name: /The cheap one/u }).check());
+        for (let n = 0; n < 3; n += 1)
+          yield* promise(() => card.getByRole("button", { name: "Next question" }).click());
+        yield* promise(() => card.getByRole("heading", { name: "Review your answers" }).waitFor());
+        yield* promise(() => card.getByRole("button", { name: "Send", exact: true }).click());
+        yield* promise(() => card.waitFor({ state: "detached", timeout: 20_000 }));
+        yield* settled(
+          promise(() =>
+            page.evaluate(() => document.activeElement?.hasAttribute("data-message-field")),
+          ),
+          (is) => is === true,
+        );
+        yield* promise(() => page.keyboard.type("X"));
+        expect(yield* promise(() => field.innerText())).toBe("draftX");
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
     "puts the focus where the person answers when a key or the sidebar shows the session, on the field of a question and on the heading of the review, and the next shortcut works",
     () =>
       Effect.gen(function* () {

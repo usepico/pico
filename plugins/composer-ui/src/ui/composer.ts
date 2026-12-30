@@ -3,7 +3,6 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Command from "effect/ui/Command";
 import * as Component from "effect/ui/Component";
 import * as Mount from "effect/ui/Mount";
-import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import * as FileDrop from "effect/ui/kit/FileDrop";
@@ -14,31 +13,23 @@ import { accept, PastedFiles } from "./attaching.ts";
 import styles from "./composer.module.css";
 import { Asking, AnswerShown, answered, nextAsk, notAsking, waitingIn } from "./asking.ts";
 import { asksForWorkspace, needsModel } from "./draft.ts";
+import { MessageEditor, MessageField } from "./field/editor.ts";
 import { icon } from "@usepico/ui/client";
 import { thumbnail } from "./device.ts";
-import { Change, ChangeDraft, changes, SessionDraft, RunStop, SessionRefusals } from "./drafts.ts";
+import {
+  Change,
+  ChangeDraft,
+  ComposerMessage,
+  RunStop,
+  SessionDraft,
+  SessionRefusals,
+} from "./drafts.ts";
 import { unsentMessages } from "./unsent.ts";
 import { Absent, ControlList, controlViews, PanelList } from "./panels.ts";
 import { buttonOf } from "./run.ts";
 import { StopClicks, StopRun, WatchLink, WatchRun } from "./stopping.ts";
 
-const ComposerMessage = UiSchema.TaggedEnum({
-  ...changes,
-  HeldEnter: {},
-  Answered: { outcome: Schema.Literals(["chosen", "withdrawn"]) },
-  ModelReported: { problem: Schema.NullOr(Schema.String) },
-  PanelTook: { type: Schema.String },
-  PanelGave: { type: Schema.String, focus: Schema.Boolean },
-  PanelFailed: { type: Schema.String },
-  RunChanged: {
-    watched: SessionId,
-    run: Schema.NullOr(Schema.Struct({ session: SessionId, run: Seq })),
-  },
-  LinkChanged: { away: Schema.Boolean },
-  StopClicked: { session: SessionId, run: Seq },
-});
-
-const Field = Html.ref("Field", "textarea");
+const Field = Html.ref("Field", "div");
 
 export const ComposerView = Html.component({
   name: "Composer",
@@ -52,6 +43,8 @@ export const ComposerView = Html.component({
     // The open run as the session's entries last said, and whether pico is away while the button is not Send.
     open: Schema.NullOr(Schema.Struct({ watched: SessionId, session: SessionId, run: Seq })),
     away: Schema.Boolean,
+    // The number of the last change of the message field whose text the draft holds.
+    seen: Schema.Finite,
   }),
   queries: {
     panels: { query: PanelList, args: () => ({}) },
@@ -74,6 +67,7 @@ export const ComposerView = Html.component({
     taking: [],
     open: null,
     away: false,
+    seen: 0,
   }),
   update: ($, message) => {
     if (message._tag === "ModelReported") return $.evolve({ modelProblem: message.problem });
@@ -88,6 +82,14 @@ export const ComposerView = Html.component({
         : given;
     }
     if (message._tag === "HeldEnter") return $.model;
+    if (message._tag === "Written") return $.evolve({ seen: Math.max($.model.seen, message.n) });
+    if (message._tag === "Typed")
+      return $.run(
+        ChangeDraft.make({
+          session: message.session,
+          change: Change.Typed({ text: message.text }),
+        }).pipe(Command.map(() => ComposerMessage.Written({ n: message.n }))),
+      );
     if (message._tag === "Answered") {
       const ended = $.evolve({ asking: answered($.model.asking) });
       return message.outcome === "chosen"
@@ -115,7 +117,7 @@ export const ComposerView = Html.component({
       ? changed.run(HtmlCommand.focus(Field, () => Component.noop))
       : changed;
   },
-  view: (h, { asking, modelProblem, taking, open, away }) => {
+  view: (h, { asking, modelProblem, taking, open, away, seen }) => {
     const { draft, refusals, stop } = h.reads;
     const listed = AsyncResult.getOrElse(h.queries.panels, () => []);
     const controls = AsyncResult.getOrElse(h.queries.controls, () => []);
@@ -209,29 +211,27 @@ export const ComposerView = Html.component({
                           ),
                       ),
                     ),
-                h.textarea
-                  .ref(Field)
+                MessageField(h)
+                  // Html.ref names only the tags of HTMLElementTagNameMap, and a custom element's node is an HTMLElement.
+                  .ref(Field as never)
                   .class(styles.field)
                   .attrs({
+                    role: "textbox",
+                    contenteditable: "plaintext-only",
+                    "aria-multiline": "true",
                     "aria-label": "Message",
-                    "data-message-field": "",
+                    "aria-placeholder": "Message pico",
                     "aria-describedby": noModel,
+                    "data-message-field": "",
                     "data-autofocus": "",
-                    placeholder: "Message pico",
-                    rows: "1",
                   })
-                  .value(draft.text)
-                  .on("input", ({ value }) => ComposerMessage.Typed({ text: value }))
-                  .on(
-                    "keydown",
-                    ({ key, shift, composing, repeat }) =>
-                      key === "Enter" && !shift && !composing
-                        ? repeat
-                          ? ComposerMessage.HeldEnter()
-                          : ComposerMessage.Submitted()
-                        : undefined,
-                    { preventDefault: true },
-                  ),
+                  .on("typed", ({ session, text, n }) =>
+                    ComposerMessage.Typed({ session, text, n }),
+                  )
+                  .on("entered", ({ held }) =>
+                    held ? ComposerMessage.HeldEnter() : ComposerMessage.Submitted(),
+                  )
+                  .onMount(MessageEditor({ session, text: draft.text, seen })),
                 h.div.class(styles.row).children(
                   h.label
                     .class(styles.attach)

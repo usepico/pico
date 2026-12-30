@@ -5,6 +5,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory, readFile, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
 import {
+  fieldValue,
   openFromMenu,
   panels,
   promise,
@@ -246,7 +247,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => field.fill("hello"));
         yield* promise(() => field.press("Enter"));
         yield* shownWithin(window, s1, replyTo("hello"), 5_000);
-        expect(yield* promise(() => field.inputValue())).toBe("");
+        expect(yield* fieldValue(field)).toBe("");
         // The rows between are the child's report and the reply to it.
         const shown = yield* rowsShown(window, s1);
         expect([...shown.slice(0, 2), ...shown.slice(-2)]).toStrictEqual([
@@ -532,9 +533,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shownWithin(window, s1, replyTo("after restart"), 5_000);
         expect(
           yield* promise(() =>
-            field.evaluate((element: HTMLTextAreaElement) => [
+            field.evaluate((element) => [
               element.dataset["before"],
-              element.value,
+              [...element.children].map((line) => line.textContent).join("\n"),
             ]),
           ),
         ).toStrictEqual(["restart", "half a thought"]);

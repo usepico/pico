@@ -106,6 +106,10 @@ const Hello = Html.component({
     h.div(
       h.p(`Hello ${h.props.name}`),
       h.input.attrs({ "aria-label": "Greeting", "data-autofocus": "" }),
+      h.props.times > 1 &&
+        h.div
+          .attrs({ "aria-label": "Notes", contenteditable: "true" })
+          .children(h.p("first line"), h.p("second line")),
     ),
 });
 

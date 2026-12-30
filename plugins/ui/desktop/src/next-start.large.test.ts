@@ -12,6 +12,7 @@ import { BuiltApp, type Window } from "../test/electron.ts";
 import type { Hooks } from "../test/layout-page.ts";
 import {
   click,
+  fieldValue,
   launch,
   newSpace,
   openFromMenu,
@@ -123,12 +124,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           Effect.all([spaces(window), panels(window)]),
           (shown) => JSON.stringify(shown) === JSON.stringify(before),
         );
-        expect(yield* promise(() => conversation(window, a).field.inputValue())).toBe(
-          "half a mess",
-        );
+        expect(yield* fieldValue(conversation(window, a).field)).toBe("half a mess");
         yield* click(sidebar(window), "a new one, half do Draft");
         yield* promise(() => newPage(window).field.waitFor());
-        expect(yield* promise(() => newPage(window).field.inputValue())).toBe("a new one, half do");
+        expect(yield* fieldValue(newPage(window).field)).toBe("a new one, half do");
         yield* settled(
           promise(() =>
             newPage(window).images.evaluateAll((images) =>
@@ -175,7 +174,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* promise(() =>
           field.evaluate((element) =>
             element.addEventListener("input", () =>
-              sessionStorage.setItem("typed", (element as HTMLTextAreaElement).value),
+              sessionStorage.setItem(
+                "typed",
+                [...element.children].map((line) => line.textContent).join("\n"),
+              ),
             ),
           ),
         );
@@ -192,9 +194,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           window.page.evaluate(() => sessionStorage.getItem("typed") ?? ""),
         );
         expect(typed.length).toBeGreaterThan(100);
-        expect(
-          (yield* promise(() => conversation(window, a).field.inputValue())).slice(0, typed.length),
-        ).toBe(typed);
+        expect((yield* fieldValue(conversation(window, a).field)).slice(0, typed.length)).toBe(
+          typed,
+        );
         expect(yield* page.loads).toBe(1);
 
         // The page waits up to 3 seconds for a write that hangs, and has not loaded later.ts yet.

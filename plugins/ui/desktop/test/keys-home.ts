@@ -152,14 +152,14 @@ export const openTab = (window: Window, entry: string) =>
     await window.page.getByRole("menuitem", { name: entry, exact: true }).click();
   });
 
-// What has the focus, by its tag and label.
+// What has the focus, by its tag, or by role=textbox for the message field, and its label.
 export const focused = ({ page }: Window) =>
   promise(() =>
     page.evaluate(() => {
       const active = document.activeElement;
       return active === null
         ? null
-        : `${active.tagName.toLowerCase()} ${active.getAttribute("aria-label") ?? ""}`.trim();
+        : `${active.getAttribute("role") === "textbox" ? "textbox" : active.tagName.toLowerCase()} ${active.getAttribute("aria-label") ?? ""}`.trim();
     }),
   );
 

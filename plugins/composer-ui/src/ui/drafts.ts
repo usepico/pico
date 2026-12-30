@@ -9,7 +9,7 @@ import * as Command from "effect/ui/Command";
 import * as UiAtom from "effect/ui/UiAtom";
 import * as UiSchema from "effect/ui/UiSchema";
 import { InputId } from "@usepico/loop/api";
-import { type Seq, SessionId } from "@usepico/transcript/api";
+import { Seq, SessionId } from "@usepico/transcript/api";
 import {
   type Draft,
   type DraftImage,
@@ -26,7 +26,7 @@ import { makeUpload } from "./uploads.ts";
 
 const Files = Schema.Array(Schema.instanceOf(File));
 
-export const changes = {
+const changes = {
   Typed: { text: Schema.String },
   Attached: { files: Files },
   Removed: { id: DraftImageId },
@@ -36,6 +36,25 @@ export const changes = {
 };
 
 export const Change = UiSchema.TaggedEnum(changes);
+
+export const ComposerMessage = UiSchema.TaggedEnum({
+  ...changes,
+  // A change of the text that an editor made while it showed `session`, with its number.
+  Typed: { session: SessionId, text: Schema.String, n: Schema.Finite },
+  Written: { n: Schema.Finite },
+  HeldEnter: {},
+  Answered: { outcome: Schema.Literals(["chosen", "withdrawn"]) },
+  ModelReported: { problem: Schema.NullOr(Schema.String) },
+  PanelTook: { type: Schema.String },
+  PanelGave: { type: Schema.String, focus: Schema.Boolean },
+  PanelFailed: { type: Schema.String },
+  RunChanged: {
+    watched: SessionId,
+    run: Schema.NullOr(Schema.Struct({ session: SessionId, run: Seq })),
+  },
+  LinkChanged: { away: Schema.Boolean },
+  StopClicked: { session: SessionId, run: Seq },
+});
 
 export class ChangeDraft extends Command.Service<ChangeDraft>()("pico/composer-ui/ChangeDraft", {
   args: { session: SessionId, change: Change },

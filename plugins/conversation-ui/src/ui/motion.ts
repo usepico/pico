@@ -4,7 +4,8 @@ import * as Stream from "effect/Stream";
 import * as Component from "effect/ui/Component";
 import * as Mount from "effect/ui/Mount";
 
-const field = (section: HTMLElement) => section.querySelector("textarea")?.closest("form") ?? null;
+const field = (section: HTMLElement) =>
+  section.querySelector("[data-message-field]")?.closest("form") ?? null;
 const topIn = (section: HTMLElement, form: HTMLElement) =>
   form.getBoundingClientRect().top - section.getBoundingClientRect().top;
 

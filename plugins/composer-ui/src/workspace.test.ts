@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { click, pressEnter, sessionId, settled } from "@usepico/composer-ui/testing";
+import { click, fieldText, pressEnter, sessionId, settled } from "@usepico/composer-ui/testing";
 import { InputId } from "@usepico/loop/api";
 import { type Draft, DraftMessageState } from "@usepico/ui/client";
 import { unsent } from "../test/composer.ts";
@@ -31,7 +31,10 @@ describe("a draft without a workspace", () => {
         pressEnter(field, {});
         yield* idle;
         expect([asked(), ask(), pico.calls]).toStrictEqual([1, 1, []]);
-        expect([field.value, (yield* pico.drafts.of(s)).messages]).toStrictEqual(["hello", []]);
+        expect([fieldText(field), (yield* pico.drafts.of(s)).messages]).toStrictEqual([
+          "hello",
+          [],
+        ]);
       }).pipe(Effect.scoped),
   );
 
@@ -112,7 +115,7 @@ describe("a draft without a workspace", () => {
       yield* idle;
       answer({ ask: ask(), outcome: "chosen" });
       yield* idle;
-      expect([pico.calls, field.value]).toStrictEqual([[], "hello"]);
+      expect([pico.calls, fieldText(field)]).toStrictEqual([[], "hello"]);
     }).pipe(Effect.scoped),
   );
 

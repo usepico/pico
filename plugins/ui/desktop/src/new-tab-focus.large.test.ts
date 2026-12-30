@@ -12,6 +12,7 @@ import {
   promise,
   sessionRow,
   settled,
+  fieldValue,
   sidebar,
   sidebarMenu,
 } from "../test/layout-window.ts";
@@ -22,12 +23,10 @@ const session = "01KDVDNA006WS0A7AS7VS1T4S2";
 const fieldsOf = ({ page }: Window) =>
   promise(() =>
     page.evaluate(() =>
-      [...document.querySelectorAll<HTMLTextAreaElement>('textarea[aria-label="Message"]')].map(
-        (field) => ({
-          text: field.value,
-          focused: document.activeElement === field,
-        }),
-      ),
+      [...document.querySelectorAll<HTMLElement>("[data-message-field]")].map((field) => ({
+        text: [...field.children].map((line) => line.textContent).join("\n"),
+        focused: document.activeElement === field,
+      })),
     ),
   );
 
@@ -40,16 +39,12 @@ const fieldIn = ({ page }: Window, n: number) =>
       if (group === undefined) return null;
       const box = group.getBoundingClientRect();
       return (
-        [...document.querySelectorAll<HTMLTextAreaElement>('textarea[aria-label="Message"]')].find(
-          (field) => {
-            const at = field.getBoundingClientRect();
-            const x = at.x + at.width / 2;
-            const y = at.y + at.height / 2;
-            return (
-              at.width > 0 && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
-            );
-          },
-        ) ?? null
+        [...document.querySelectorAll<HTMLElement>("[data-message-field]")].find((field) => {
+          const at = field.getBoundingClientRect();
+          const x = at.x + at.width / 2;
+          const y = at.y + at.height / 2;
+          return at.width > 0 && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+        }) ?? null
       );
     }, n);
     return handle.asElement() as NonNullable<ReturnType<typeof handle.asElement>>;
@@ -101,13 +96,13 @@ const typedInTheNewTab = (window: Window) =>
       { text: "found", focused: true },
     ]);
     yield* promise(() => panel(window, 0).getByRole("tab").first().click());
-    const first = window.page.locator('textarea[aria-label="Message"]').first();
+    const first = window.page.locator("[data-message-field]").first();
     yield* settled(
       promise(() => first.isVisible()),
       (visible) => visible,
       "20 seconds",
     );
-    expect(yield* promise(() => first.inputValue())).toBe("half a thought");
+    expect(yield* fieldValue(first)).toBe("half a thought");
   });
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
@@ -202,7 +197,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shown) => shown[1]?.length === 2, "20 seconds");
         yield* promise(() => window.page.waitForTimeout(1_000));
         yield* promise(() => window.page.keyboard.type("!"));
-        expect(yield* promise(() => field.inputValue())).toBe("!");
+        expect(
+          yield* promise(() =>
+            field.evaluate((element) =>
+              [...element.children].map((line) => line.textContent).join("\n"),
+            ),
+          ),
+        ).toBe("!");
         expect(
           yield* promise(() => field.evaluate((element) => element === document.activeElement)),
         ).toBe(true);

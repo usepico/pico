@@ -718,6 +718,20 @@ replace = 'from === undefined'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to the field with data-autofocus of the tab the person opened, and stays where it is while the person types elsewhere, when the person did nothing, and once the person moved it" }
 
 [[mutant]]
+id = "desktop focus: a field of lines is given no selection when a tab builds again"
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'else if (field.isContentEditable) {'
+replace = 'else if (false) {'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = "gives a field of lines the selection it had across the lines when the tab builds again" }
+
+[[mutant]]
+id = "desktop focus: the selection of a field of lines is not remembered when a tab builds again"
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'if (!field.isContentEditable || selection?.anchorNode == null || selection.focusNode == null)'
+replace = 'if (true || selection?.anchorNode == null || selection.focusNode == null)'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = "gives a field of lines the selection it had across the lines when the tab builds again" }
+
+[[mutant]]
 id = "desktop focus: a tab opened without the person takes it"
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
 find = '!navigator.userActivation.isActive || typing'
@@ -1229,11 +1243,9 @@ id = "desktop window: a tab that follows its draft loses the focus"
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
 find = '''
     field?.focus();
-    if (
-'''
+    if (field !== null'''
 replace = '''
-    if (
-'''
+    if (field !== null'''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = "keeps the focus in the field of the tab that had it" }
 
 [[mutant]]

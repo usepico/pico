@@ -16,7 +16,7 @@ import {
   showTree,
 } from "../test/drafts.ts";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
-import { click, promise, settled, statusOf } from "../test/layout-window.ts";
+import { click, fieldValue, promise, settled, statusOf } from "../test/layout-window.ts";
 import { FirstParty, startDaemon } from "../test/pico.ts";
 
 const Request = Schema.Struct({
@@ -60,16 +60,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         yield* attach(window, "shelf.png", png);
         const text = "why is the shelf in the second photo so crooked?";
-        expect(yield* promise(() => field.inputValue())).toBe(text);
+        expect(yield* fieldValue(field)).toBe(text);
 
         yield* close(window, a);
         yield* open(window, b);
         const other = conversation(window, b);
-        expect(yield* promise(() => other.field.inputValue())).toBe("");
+        expect(yield* fieldValue(other.field)).toBe("");
         expect(yield* promise(() => other.images.count())).toBe(0);
         yield* close(window, b);
         yield* open(window, a);
-        expect(yield* promise(() => field.inputValue())).toBe(text);
+        expect(yield* fieldValue(field)).toBe(text);
         const width = promise(() =>
           images.evaluate((image) => (image as HTMLImageElement).naturalWidth),
         );
@@ -89,7 +89,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(parts.flatMap(({ text }) => text ?? [])).toStrictEqual([text]);
         yield* close(window, a);
         yield* open(window, a);
-        expect(yield* promise(() => field.inputValue())).toBe("");
+        expect(yield* fieldValue(field)).toBe("");
         expect(yield* promise(() => images.count())).toBe(0);
       }).pipe(Effect.scoped),
     180_000,
@@ -107,19 +107,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const text = "why is the shelf crooked?";
         yield* promise(() =>
           field.evaluate(async (element, keys) => {
-            const area = element as HTMLTextAreaElement;
+            (element as HTMLElement).focus();
             const now = performance.now.bind(performance);
             let slow = 0;
             performance.now = () => now() + (slow += 3);
             for (const key of keys) {
-              area.setRangeText(key, area.selectionStart, area.selectionEnd, "end");
-              area.dispatchEvent(new InputEvent("input", { bubbles: true, data: key }));
+              document.execCommand("insertText", false, key);
               await Promise.resolve();
             }
             performance.now = now;
           }, text.split("")),
         );
-        expect(yield* promise(() => field.inputValue())).toBe(text);
+        expect(yield* fieldValue(field)).toBe(text);
       }).pipe(Effect.scoped),
     180_000,
   );

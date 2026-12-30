@@ -14,6 +14,7 @@ import * as Html from "effect/ui/html/Html";
 import { Composer, ComposerEvent, WorkspaceAnswer } from "@usepico/composer-ui/api";
 import {
   composerUi,
+  fieldText,
   messageField,
   type SendInput,
   sendDouble,
@@ -275,13 +276,13 @@ export const pick = (element: DomElement, files: ReadonlyArray<File>) => {
   input.dispatchEvent(new dom.Event("change", { bubbles: true }));
 };
 
-// Pastes into the message field, and answers whether the page cancelled the browser's own paste,
-// which would insert the text.
+// Pastes into the message field, and answers the text the field shows then.
 export const paste = (element: DomElement, files: ReadonlyArray<File>, text = "") => {
   const event = new dom.Event("paste", { bubbles: true, cancelable: true });
   Object.assign(event, { clipboardData: { files, getData: () => text } });
-  messageField(element)?.dispatchEvent(event);
-  return event.defaultPrevented;
+  const field = messageField(element);
+  field?.dispatchEvent(event);
+  return fieldText(field);
 };
 
 const imagesIn = (parent: DomElement | null) =>

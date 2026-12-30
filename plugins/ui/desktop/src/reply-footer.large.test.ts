@@ -183,7 +183,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(label).toMatch(/\d{4}/u);
         yield* keyboardFocus(window, first.getByRole("button", { name: "Copy" }));
         yield* settled(tooltipOf(time), (shown) => shown === "block");
-        yield* promise(() => window.page.locator("textarea").first().focus());
+        yield* promise(() => window.page.locator("[data-message-field]").first().focus());
         yield* settled(tooltipOf(time), (shown) => shown === "none");
 
         yield* touch(window);

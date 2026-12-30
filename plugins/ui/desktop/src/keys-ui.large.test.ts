@@ -96,7 +96,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.getByText("Open an automation to start it.").waitFor());
         expect(yield* startedOf(script, nightly)).toBe(2);
         yield* press(window, mod("l"));
-        yield* settled(focused(window), (now) => now === "textarea Message");
+        yield* settled(focused(window), (now) => now === "textbox Message");
 
         yield* press(window, mod("b"));
         yield* promise(() => sidebar(window).getByRole("button", { name: "release" }).click());
@@ -328,7 +328,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.waitForTimeout(300));
         expect(yield* focused(window)).toBe("button Toggle sidebar");
         yield* press(window, mod("Shift+l"));
-        yield* settled(focused(window), (now) => now === "textarea Message");
+        yield* settled(focused(window), (now) => now === "textbox Message");
 
         yield* press(window, mod("b"));
         yield* settled(pressed(window), (is) => is === "false");

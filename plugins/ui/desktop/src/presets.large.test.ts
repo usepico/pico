@@ -5,7 +5,15 @@ import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, quit, shownOnLinux, type Window } from "../test/electron.ts";
 import { kept } from "../test/drafts.ts";
 import { keysButton, mod, press } from "../test/keys-home.ts";
-import { launch, panels, promise, settled, showsPanels, spaces } from "../test/layout-window.ts";
+import {
+  launch,
+  panels,
+  promise,
+  settled,
+  showsPanels,
+  spaces,
+  textIn,
+} from "../test/layout-window.ts";
 import {
   boxes,
   dragSash,
@@ -30,13 +38,15 @@ const near = (width: number | undefined, expected: number) =>
 const typesInChat = (window: Window) =>
   Effect.gen(function* () {
     yield* settled(
-      promise(() => window.page.evaluate(() => document.activeElement?.tagName)),
-      (tag) => tag === "TEXTAREA",
+      promise(() =>
+        window.page.evaluate(() => document.activeElement?.hasAttribute("data-message-field")),
+      ),
+      (isField) => isField === true,
     );
     yield* promise(() => window.page.keyboard.type("hello"));
     expect(
       yield* promise(() =>
-        window.page.locator(".pico-space-dock:not([hidden]) textarea").first().inputValue(),
+        textIn(window.page.locator(".pico-space-dock:not([hidden]) [data-message-field]").first()),
       ),
     ).toBe("hello");
   });

@@ -6,6 +6,7 @@ import { BuiltApp, type Window } from "../test/electron.ts";
 import { homeWithAutomations, launchWithKeys, mod, plus, press } from "../test/keys-home.ts";
 import { newPage } from "../test/new-session.ts";
 import {
+  panel,
   panels,
   pickSidebar,
   promise,
@@ -89,18 +90,24 @@ const withHalfAThought = (second = false) =>
 
 const typedInTheNewTab = (window: Window) =>
   Effect.gen(function* () {
-    for (const key of "found") {
-      yield* promise(() => window.page.waitForTimeout(100));
-      yield* promise(() => window.page.keyboard.press(key));
-    }
     yield* settled(
-      Effect.map(fieldsOf(window), (fields) => fields.length),
-      (count) => count === 2,
+      fieldsOf(window),
+      (fields) => fields.length === 2 && fields[1]?.focused === true,
+      "20 seconds",
     );
+    yield* promise(() => window.page.keyboard.type("found"));
     expect(yield* fieldsOf(window)).toStrictEqual([
       { text: "half a thought", focused: false },
       { text: "found", focused: true },
     ]);
+    yield* promise(() => panel(window, 0).getByRole("tab").first().click());
+    const first = window.page.locator('textarea[aria-label="Message"]').first();
+    yield* settled(
+      promise(() => first.isVisible()),
+      (visible) => visible,
+      "20 seconds",
+    );
+    expect(yield* promise(() => first.inputValue())).toBe("half a thought");
   });
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
@@ -192,6 +199,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press(window, mod("n"));
         const field = yield* fieldIn(window, 0);
         yield* promise(() => field.click());
+        yield* settled(panels(window), (shown) => shown[1]?.length === 2, "20 seconds");
         yield* promise(() => window.page.waitForTimeout(1_000));
         yield* promise(() => window.page.keyboard.type("!"));
         expect(yield* promise(() => field.inputValue())).toBe("!");

@@ -15,9 +15,9 @@ it.effect("a FIFO a reply names as an image stays a link, though a PNG waits in 
     const fs = yield* Effect.provide(FileSystem.FileSystem, BunFileSystem.layer);
     const writer = yield* fs.open(`${dir}/pipe.png`, { flag: "r+" });
     yield* writer.writeAll(png);
-    const { images } = yield* withReplies(dir, (models) =>
+    const { embeds } = yield* withReplies(dir, (models) =>
       replied(models, dir, "![](pipe.png) ![](shot.png)"),
     );
-    expect(images?.map(({ path }) => path)).toStrictEqual(["shot.png"]);
+    expect(embeds?.map(({ path }) => path)).toStrictEqual(["shot.png"]);
   }).pipe(Effect.scoped),
 );

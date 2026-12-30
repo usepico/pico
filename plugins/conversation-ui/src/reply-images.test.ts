@@ -8,7 +8,11 @@ import { imagesUi } from "@usepico/images-ui/testing";
 import { markdownUi } from "@usepico/markdown-ui/testing";
 import { daemonDouble, imageOf, reply, said, show, withImages } from "../test/conversation.ts";
 
-const imageAt = (path: string, hash: string) => ({ path, ...imageOf(hash) });
+const imageAt = (path: string, hash: string) => ({
+  path,
+  type: "pico/images-ui/image",
+  data: imageOf(hash),
+});
 
 it.effect(
   "shows the images of a reply where its texts have them, each row from the reply's references, and an image the reply keeps no reference for as a link",

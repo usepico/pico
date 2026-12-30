@@ -1,15 +1,14 @@
 import { decodeHTMLStrict as decode } from "entities/decode";
-import { Marked, type MarkedToken, type Token, type Tokens } from "marked";
-import type { ImageRef } from "@usepico/images/api";
+import type { MarkedToken, Token, Tokens } from "marked";
 import { ActionName } from "@usepico/kernel-api";
-import { type Block, type BlockName, blockTypes, type Inline, type MarkdownImage } from "./api.ts";
+import { type Block, type BlockName, blockTypes, type Embed, type Inline } from "./api.ts";
+import { marked } from "./marked.ts";
 import { memo } from "./memo.ts";
+import { webHref } from "./web.ts";
 
-const marked = new Marked({ gfm: true, breaks: true });
+type Embeds = ReadonlyMap<string, Embed>;
 
-type Images = ReadonlyMap<string, ImageRef>;
-
-const noImages: Images = new Map();
+const noEmbeds: Embeds = new Map();
 
 const merge = (inlines: ReadonlyArray<Inline>): ReadonlyArray<Inline> =>
   inlines.reduce<Array<Inline>>((merged, inline) => {
@@ -20,8 +19,8 @@ const merge = (inlines: ReadonlyArray<Inline>): ReadonlyArray<Inline> =>
     return merged;
   }, []);
 
-const inlines = (tokens: ReadonlyArray<Token> | undefined, images: Images): ReadonlyArray<Inline> =>
-  merge((tokens ?? []).flatMap((token) => inline(token, images)));
+const inlines = (tokens: ReadonlyArray<Token> | undefined, embeds: Embeds): ReadonlyArray<Inline> =>
+  merge((tokens ?? []).flatMap((token) => inline(token, embeds)));
 
 const unlink = (inlines: ReadonlyArray<Inline>): ReadonlyArray<Inline> =>
   merge(
@@ -44,13 +43,13 @@ const linkTo = (href: string, children: ReadonlyArray<Inline>): ReadonlyArray<In
   { kind: "link", href: decode(href), children: unlink(children) },
 ];
 
-const inline = (token: Token, images: Images): ReadonlyArray<Inline> => {
+const inline = (token: Token, embeds: Embeds): ReadonlyArray<Inline> => {
   const known = token as MarkedToken;
   switch (known.type) {
     case "text":
       return known.tokens === undefined
         ? [{ kind: "text", text: decode(known.text) }]
-        : inlines(known.tokens, images);
+        : inlines(known.tokens, embeds);
     case "escape":
       return [{ kind: "text", text: decode(known.text) }];
     case "html":
@@ -60,18 +59,18 @@ const inline = (token: Token, images: Images): ReadonlyArray<Inline> => {
     case "strong":
     case "em":
     case "del":
-      return [{ kind: known.type, children: inlines(known.tokens, images) }];
+      return [{ kind: known.type, children: inlines(known.tokens, embeds) }];
     case "br":
       return [{ kind: "break" }];
     case "link":
-      return linkTo(known.href, inlines(known.tokens, images));
+      return linkTo(known.href, inlines(known.tokens, embeds));
     case "image": {
       const href = decode(known.href);
-      const alt = plain(inlines(known.tokens, noImages)) || known.href;
-      const image = images.get(href);
-      return image === undefined
+      const alt = plain(inlines(known.tokens, noEmbeds)) || known.href;
+      const embed = webHref(href) === undefined ? embeds.get(href) : undefined;
+      return embed === undefined
         ? linkTo(known.href, [{ kind: "text", text: alt }])
-        : [{ kind: "image", href, alt, image }];
+        : [{ kind: "embed", href, alt, type: embed.type, data: embed.data }];
     }
     case "checkbox":
       return [];
@@ -82,9 +81,9 @@ const inline = (token: Token, images: Images): ReadonlyArray<Inline> => {
 
 type Parsed = { readonly name: BlockName; readonly data: Block["data"] };
 
-const blocks = (tokens: ReadonlyArray<Token>, images: Images): ReadonlyArray<Block> =>
+const blocks = (tokens: ReadonlyArray<Token>, embeds: Embeds): ReadonlyArray<Block> =>
   tokens
-    .flatMap((token) => block(token, images))
+    .flatMap((token) => block(token, embeds))
     .map(({ name, data }, index) => ({
       key: String(index),
       type: ActionName.make(blockTypes[name]),
@@ -94,7 +93,7 @@ const blocks = (tokens: ReadonlyArray<Token>, images: Images): ReadonlyArray<Blo
 const paragraph = (children: ReadonlyArray<Inline>): ReadonlyArray<Parsed> =>
   children.length === 0 ? [] : [{ name: "paragraph", data: { children } }];
 
-const block = (token: Token, images: Images): ReadonlyArray<Parsed> => {
+const block = (token: Token, embeds: Embeds): ReadonlyArray<Parsed> => {
   const known = token as MarkedToken;
   switch (known.type) {
     case "space":
@@ -102,16 +101,16 @@ const block = (token: Token, images: Images): ReadonlyArray<Parsed> => {
     case "checkbox":
       return [];
     case "paragraph":
-      return paragraph(inlines(known.tokens, images));
+      return paragraph(inlines(known.tokens, embeds));
     case "text":
-      return paragraph(inline(known, images));
+      return paragraph(inline(known, embeds));
     case "heading":
       return [
         {
           name: "heading",
           data: {
             level: Math.min(Math.max(known.depth, 1), 6),
-            children: inlines(known.tokens, images),
+            children: inlines(known.tokens, embeds),
           },
         },
       ];
@@ -126,7 +125,7 @@ const block = (token: Token, images: Images): ReadonlyArray<Parsed> => {
         },
       ];
     case "blockquote":
-      return [{ name: "blockquote", data: { children: blocks(known.tokens, images) } }];
+      return [{ name: "blockquote", data: { children: blocks(known.tokens, embeds) } }];
     case "list":
       return [
         {
@@ -136,7 +135,7 @@ const block = (token: Token, images: Images): ReadonlyArray<Parsed> => {
             start: known.ordered ? (known.start === "" ? 1 : known.start) : null,
             items: known.items.map((item: Tokens.ListItem) => ({
               checked: item.task ? item.checked === true : null,
-              children: blocks(item.tokens, images),
+              children: blocks(item.tokens, embeds),
             })),
           },
         },
@@ -147,8 +146,8 @@ const block = (token: Token, images: Images): ReadonlyArray<Parsed> => {
           name: "table",
           data: {
             align: known.align,
-            header: known.header.map((cell) => inlines(cell.tokens, images)),
-            rows: known.rows.map((row) => row.map((cell) => inlines(cell.tokens, images))),
+            header: known.header.map((cell) => inlines(cell.tokens, embeds)),
+            rows: known.rows.map((row) => row.map((cell) => inlines(cell.tokens, embeds))),
           },
         },
       ];
@@ -161,11 +160,8 @@ const block = (token: Token, images: Images): ReadonlyArray<Parsed> => {
   }
 };
 
-export const parse = (
-  text: string,
-  images: ReadonlyArray<MarkdownImage> = [],
-): ReadonlyArray<Block> =>
-  blocks(marked.lexer(text), new Map(images.map(({ path, ...image }) => [path, image])));
+export const parse = (text: string, embeds: ReadonlyArray<Embed> = []): ReadonlyArray<Block> =>
+  blocks(marked.lexer(text), new Map(embeds.map((embed) => [embed.path, embed])));
 
 // A conversation shows the same texts on each update, so each is lexed once while it stays among the
 // last ones shown. A parsed text takes about 20 times its length in heap, so the texts kept also have

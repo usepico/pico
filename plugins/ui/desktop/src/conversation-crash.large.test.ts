@@ -304,7 +304,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           conversation.getByText(/^harbor notice /u).waitFor({ timeout: 10_000 }),
         );
         const data = yield* promise(() => conversation.getByText(/^harbor notice /u).textContent());
-        expect(data).toContain('"text":"tide table\\nhigh at nine"');
+        expect(data).toContain('"firstLine":"tide table"');
+        expect(data).not.toContain("high at nine");
         expect(yield* promise(() => lists.count())).toBe(1);
 
         yield* promise(() =>

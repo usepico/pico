@@ -68,7 +68,7 @@ const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 };
 export const reply = (
   at: number,
   content: ReadonlyArray<Schema.Json>,
-  images?: ReadonlyArray<Schema.Json>,
+  embeds?: ReadonlyArray<Schema.Json>,
 ) =>
   entry(
     s1,
@@ -80,7 +80,7 @@ export const reply = (
       stop: "end",
       usage,
       seen: 1,
-      ...(images !== undefined && { images }),
+      ...(embeds !== undefined && { embeds }),
     },
     null,
     at,

@@ -182,10 +182,8 @@ describe("pico/conversation-ui's init handler", () => {
     expect(rows[2]?.data).toMatchObject({ openedAt: 1000, closedAt: 2000 });
   });
 
-  it("gives each text of a reply the reply's images, from the outline as in full", () => {
-    const images = [
-      { path: "/a.png", session, hash: "a".repeat(64), mime: "image/png", width: 40, height: 20 },
-    ];
+  it("gives each text of a reply the reply's embeds, from the outline as in full", () => {
+    const embeds = [{ path: "/a.png", type: "acme/shot-ui/shot", data: { width: 40, height: 20 } }];
     const said = entry(2, 2000, "model-result", {
       _tag: "Reply",
       model,
@@ -197,7 +195,7 @@ describe("pico/conversation-ui's init handler", () => {
       stop: "end",
       usage,
       seen: 1,
-      images,
+      embeds,
     });
     for (const entries of [[said], [outlined(said)]])
       expect(
@@ -205,8 +203,8 @@ describe("pico/conversation-ui's init handler", () => {
           type === "pico/conversation-ui/assistant" ? [data] : [],
         ),
       ).toStrictEqual([
-        { text: "First", images, at: 2000, last: false },
-        { text: "![](/a.png)", images, at: 2000, last: false },
+        { text: "First", embeds, at: 2000, last: false },
+        { text: "![](/a.png)", embeds, at: 2000, last: false },
       ]);
   });
 

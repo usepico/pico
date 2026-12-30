@@ -177,12 +177,13 @@ export const shell = Plugin.define(ShellApi, {
             session === undefined
               ? Duration.sum(Duration.seconds(timeout), callMargin)
               : Duration.sum(Duration.sum(foregroundWait, jobCallTimeout), callMargin),
-          run: ({ command, timeout = defaultTimeout, cwd, session, call }) =>
+          run: ({ command, title, timeout = defaultTimeout, cwd, session, call }) =>
             Effect.gen(function* () {
               const id = JobId.make(yield* newUlid);
               const started = yield* Clock.currentTimeMillis;
               const meta = {
                 command,
+                ...(title === undefined ? {} : { title }),
                 cwd,
                 timeout,
                 session: session ?? null,

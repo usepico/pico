@@ -5,6 +5,8 @@ import { SessionId } from "@usepico/transcript/api";
 
 export { imageFormat, signatureLength } from "./format.ts";
 
+export const imageEmbedType = "pico/images-ui/image";
+
 export const sourceLimit = 20 * 1024 * 1024;
 
 const Mime = Schema.Literals(["image/png", "image/jpeg"]);

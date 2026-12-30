@@ -5,7 +5,7 @@ import { Action, Hook, Plugin, PluginName } from "@usepico/kernel-api";
 import { Message, ModelRef, Reply, Tool, ToolCallId, ToolName } from "@usepico/models/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
 import { readInputs, readRequests, readRuns, readTools } from "@usepico/stats/api";
-import { Answer, LoopEntry, ReplyImage, SessionModel } from "./entry.ts";
+import { Answer, LoopEntry, ReplyEmbed, SessionModel } from "./entry.ts";
 import { InputId } from "./input-id.ts";
 
 export {
@@ -16,7 +16,7 @@ export {
   LoopEntry,
   ModelResult,
   type OwnEntry,
-  ReplyImage,
+  ReplyEmbed,
   Resume,
   RunEnd,
   RunStart,
@@ -200,12 +200,12 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     reply: Hook.define({
       description:
-        "Runs for each reply of the model, once it is complete and before the loop writes it or runs its tool calls; a model error does not run it. Only handlers of the plugins that were on for the session in the reply's request run. The value is the session, its cwd as the request hook gets it, the reply's content, and images, which starts empty. A handler appends the images the reply's text shows, one item for each distinct path. The loop stores them with the reply for a client that shows it, sends them to no model, and ignores a change to content. Nobody sees the reply until every handler has answered, so a handler limits its own time and leaves out an image it could not finish. Interrupting or archiving the session interrupts the handler and writes the reply at once without images. When pico stops during the hook the reply is lost, and the resumed run asks the model again.",
+        "Runs for each reply of the model, once it is complete and before the loop writes it or runs its tool calls; a model error does not run it. Only handlers of the plugins that were on for the session in the reply's request run. The value is the session, its cwd as the request hook gets it, the reply's content, and embeds, which starts empty. An embed is content that stands where the reply's text has `![alt](path)`: path is that destination as the markdown gives it, type is the UI plugin's embed type, such as acme/csv-ui/table for acme/csv-ui, which draws it, and data is the JSON that plugin reads. A handler appends embeds for the destinations its text shows, one for each distinct path. An extend handler leaves an embed already there unchanged, also another plugin's, and adds none for that path; a filter handler may change or drop it. The loop stores the embeds with the reply, so they show the content as it was when the reply was written, sends them to no model, and ignores a change to content. A destination without an embed, one whose type no UI plugin draws, and a web address (http, https or mailto) shows as a link, so an embed for a web address is never drawn. Nobody sees the reply until every handler has answered, so a handler limits its own time and leaves out an embed it could not finish. Interrupting or archiving the session interrupts the handler and writes the reply at once without embeds. When pico stops during the hook the reply is lost, and the resumed run asks the model again.",
       value: Schema.Struct({
         session: SessionId,
         cwd: Schema.String,
         content: Reply.fields.content,
-        images: Schema.Array(ReplyImage),
+        embeds: Schema.Array(ReplyEmbed),
       }),
       onFailure: "skip",
     }),

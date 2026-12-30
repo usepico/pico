@@ -68,6 +68,15 @@ describe("titleIn", () => {
     ).toBe("Add a dark mode");
   });
 
+  it("passes over a notice the outline cut to its first line, which has no text", () => {
+    expect(
+      titleIn([
+        entry("input", { from: "pico/jobs", notice: true, firstLine: "Job 7 is done" }, 1),
+        said("Fix the login", 2),
+      ]),
+    ).toBe("Fix the login");
+  });
+
   it("is null when the input that decides cannot be read, even if a later one can", () => {
     expect(titleIn([entry("input", "not an input", 1), said("Fix the login", 2)])).toBeNull();
     expect(titleIn([said("  ", 1)])).toBeNull();

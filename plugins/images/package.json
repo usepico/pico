@@ -6,8 +6,6 @@
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
-    "./destinations": "./src/destinations.ts",
-    "./reply-images": "./src/reply-images.ts",
     "./testing": "./src/testing/index.ts"
   },
   "dependencies": {
@@ -15,14 +13,13 @@
     "@usepico/files-tools": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
+    "@usepico/markdown-ui": "workspace:*",
     "@usepico/transcript": "workspace:*",
-    "effect": "catalog:",
-    "entities": "catalog:",
-    "marked": "catalog:"
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@usepico/kernel": "workspace:*",
-    "@usepico/markdown-ui": "workspace:*",
-    "@usepico/models": "workspace:*"
+    "@usepico/models": "workspace:*",
+    "@usepico/ui": "workspace:*"
   }
 }

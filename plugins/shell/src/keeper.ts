@@ -139,7 +139,7 @@ export const keeper = (commands: Store) => {
           {
             id: command.id,
             session,
-            title: command.meta.command,
+            title: command.meta.title?.trim() || command.meta.command,
             cancel: ShellApi.actions.stop.name,
           },
           { timeout: jobCallTimeout },

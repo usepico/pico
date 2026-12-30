@@ -430,14 +430,14 @@ catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 
 
 [[mutant]]
 id = 'conversation-ui: a batch opened while pico/server is down does not say it waits'
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
+file = 'plugins/conversation-ui/src/ui/steps-content.ts'
 find = 'request?._tag === "Offline" &&'
 replace = 'false &&'
 catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'keeps the conversation and says once in a batch opened while pico/server is down that its content waits for it, then loads the content once it is back, and keeps what it had fetched' }
 
 [[mutant]]
 id = 'conversation-ui: a batch whose content could not be loaded does not say why'
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
+file = 'plugins/conversation-ui/src/ui/steps-content.ts'
 find = '`The content could not be loaded: ${request.message}`'
 replace = '"The content could not be loaded"'
 catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'says why the content of a batch could not be loaded, and Retry asks again' }
@@ -538,30 +538,30 @@ replace = 'out.push(row(rowTypes.modelSwitch, each.key, each.seqs, entry.data));
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'ends the steps at a switch during a run, gives the results after it to their calls in the steps before it, and opens new steps for the work after it' }
 
 [[mutant]]
-id = "conversation-ui: the outline leaves out a reply's images"
+id = "conversation-ui: the outline leaves out a reply's embeds"
 file = 'plugins/conversation-ui/src/outline.ts'
-find = '...(images !== undefined && { images })'
+find = '...(embeds !== undefined && { embeds })'
 replace = ''
-catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends the images of a reply that has some, still without its tool inputs' }
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends the embeds of a reply that has some, still without its tool inputs' }
 
 [[mutant]]
-id = 'conversation-ui: a reply with images is no longer read as outlined'
+id = 'conversation-ui: a reply with embeds is no longer read as outlined'
 file = 'plugins/conversation-ui/src/outline.ts'
 find = '''
-      images: Schema.optionalKey(Schema.Array(ReplyImage)),
+      embeds: Schema.optionalKey(Schema.Array(ReplyEmbed)),
 '''
 replace = ''
-catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives each text of a reply the reply's images, from the outline as in full" }
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives each text of a reply the reply's embeds, from the outline as in full" }
 
 [[mutant]]
-id = "conversation-ui: a reply's row has no images"
+id = "conversation-ui: a reply's row has no embeds"
 file = 'plugins/conversation-ui/src/rows.ts'
-find = 'text: part.text, ...pictures'
+find = 'text: part.text, ...embeds'
 replace = 'text: part.text'
-catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives each text of a reply the reply's images, from the outline as in full" }
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives each text of a reply the reply's embeds, from the outline as in full" }
 
 [[mutant]]
-id = "conversation-ui: a reply's images do not reach its markdown"
+id = "conversation-ui: a reply's embeds do not reach its markdown"
 file = 'plugins/conversation-ui/src/ui/row-views.ts'
 find = '        props: data,'
 replace = '        props: { text: data.text },'
@@ -1184,28 +1184,56 @@ id = 'conversation-ui: a tool call shows no argument'
 file = 'plugins/conversation-ui/src/ui/tool/call.ts'
 find = 'const argument = argumentOf(data.input);'
 replace = 'const argument = undefined;'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
 
 [[mutant]]
 id = 'conversation-ui: a tool call shows its path before its command'
 file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
-find = 'const preferred = ["command", "path", "url"] as const;'
-replace = 'const preferred = ["path", "command", "url"] as const;'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+find = 'const preferred = ["title", "command", "path", "url"] as const;'
+replace = 'const preferred = ["title", "path", "command", "url"] as const;'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+
+[[mutant]]
+id = 'conversation-ui: a tool call shows its command before its title'
+file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
+find = 'const preferred = ["title", "command", "path", "url"] as const;'
+replace = 'const preferred = ["command", "title", "path", "url"] as const;'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+
+[[mutant]]
+id = 'conversation-ui: a tool call shows a blank title'
+file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
+find = 'typeof value === "string" && value.trim() !== "" ? [value.trim()] : []'
+replace = 'typeof value === "string" ? [value.trim()] : []'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+
+[[mutant]]
+id = 'conversation-ui: a tool call shows a blank text when it has no title, command, path or url'
+file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
+find = 'texts(Object.keys(values))[0]'
+replace = 'Object.values(values).find((value): value is string => typeof value === "string")'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+
+[[mutant]]
+id = 'conversation-ui: a tool call shows its text with the line break before it'
+file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
+find = '[value.trim()] : []'
+replace = '[value] : []'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
 
 [[mutant]]
 id = 'conversation-ui: a tool call shows no url'
 file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
-find = 'const preferred = ["command", "path", "url"] as const;'
-replace = 'const preferred = ["command", "path"] as const;'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+find = 'const preferred = ["title", "command", "path", "url"] as const;'
+replace = 'const preferred = ["title", "command", "path"] as const;'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
 
 [[mutant]]
 id = 'conversation-ui: a tool call shows no argument when its input has no command, path or url'
 file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
-find = 'Object.values(values).find((value): value is string => typeof value === "string");'
-replace = 'undefined;'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+find = 'texts(Object.keys(values))[0]'
+replace = 'undefined'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
 
 [[mutant]]
 id = 'conversation-ui: a tool call shows its argument before its content is loaded'
@@ -1268,14 +1296,14 @@ id = 'conversation-ui: a tool argument shows every line of its text'
 file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
 find = 'const line = text.split(/\r?\n/u, 1)[0] ?? "";'
 replace = 'const line = text;'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
 
 [[mutant]]
 id = 'conversation-ui: a tool argument has no length limit'
 file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
 find = 'line.length > longest ? `${line.slice(0, longest)}…` : line'
 replace = 'line'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
 
 [[mutant]]
 id = 'conversation-ui: a tool named like an inherited property gets that property as its icon'
@@ -1643,44 +1671,44 @@ catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', ha
 [[mutant]]
 id = 'conversation-ui: a notice of one line has a button'
 file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
-find = '''if (rest === undefined)'''
+find = '''if (rest === undefined && "text" in data)'''
 replace = '''if (false)'''
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows a notice of one line, or of a first line and blank lines only, with no button, and a notice from another plugin like one from pico" }
+catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = "shows a notice of one line, or of a first line and blank lines only, with no button, and a notice from another plugin like one from pico" }
 
 [[mutant]]
 id = 'conversation-ui: a notice starts at its first blank line'
-file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
+file = 'plugins/conversation-ui/src/outline.ts'
 find = '''const start = lines.findIndex((line) => line.trim() !== "");'''
 replace = '''const start = 0;'''
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "starts at the first line that is not blank" }
+catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = "starts at the first line that is not blank" }
 
 [[mutant]]
 id = 'conversation-ui: an opened notice loses its trailing newlines'
-file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
+file = 'plugins/conversation-ui/src/outline.ts'
 find = '''rest: rest.trim() === "" ? undefined : rest'''
 replace = '''rest: rest.trim() === "" ? undefined : rest.trimEnd()'''
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the first line, opens and closes the rest exactly as sent, and tells a screen reader which" }
+catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = "shows the first line, opens and closes the rest exactly as sent, and tells a screen reader which" }
 
 [[mutant]]
 id = 'conversation-ui: a notice with only blank lines after its first opens an empty box'
-file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
+file = 'plugins/conversation-ui/src/outline.ts'
 find = '''rest.trim() === ""'''
 replace = '''rest === ""'''
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows a notice of one line, or of a first line and blank lines only, with no button, and a notice from another plugin like one from pico" }
+catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = "shows a notice of one line, or of a first line and blank lines only, with no button, and a notice from another plugin like one from pico" }
 
 [[mutant]]
 id = 'conversation-ui: a notice does not tell its state to a screen reader'
 file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
 find = '''model.open ? "true" : "false"'''
 replace = '''"false"'''
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the first line, opens and closes the rest exactly as sent, and tells a screen reader which" }
+catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = "shows the first line, opens and closes the rest exactly as sent, and tells a screen reader which" }
 
 [[mutant]]
 id = 'conversation-ui: an opened notice changes its text'
 file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
 find = '''h.pre.class(shared.block, styles.body).children(rest)'''
 replace = '''h.pre.class(shared.block, styles.body).children(rest.replace("\n\n", "\n"))'''
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the first line, opens and closes the rest exactly as sent, and tells a screen reader which" }
+catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = "shows the first line, opens and closes the rest exactly as sent, and tells a screen reader which" }
 
 [[mutant]]
 id = 'conversation-ui: no plugin draws a notice but a row of text'
@@ -1688,7 +1716,7 @@ file = 'plugins/conversation-ui/src/ui/row-views.ts'
 find = '''  RowView(rowTypes.notice).toLayer(Notice),
 '''
 replace = ''''''
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the first line, opens and closes the rest exactly as sent, and tells a screen reader which" }
+catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = "shows the first line, opens and closes the rest exactly as sent, and tells a screen reader which" }
 
 [[mutant]]
 id = 'conversation-ui: a first line of a notice that does not fit runs on without a cut'
@@ -1716,7 +1744,7 @@ id = 'conversation-ui: the bell is another icon'
 file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
 find = 'icon(h, "bell", shared.icon, styles.bell, styles.mark)'
 replace = 'icon(h, "check", shared.icon, styles.bell, styles.mark)'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows a notice of one line, or of a first line and blank lines only, with no button, and a notice from another plugin like one from pico" }
+catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = "shows a notice of one line, or of a first line and blank lines only, with no button, and a notice from another plugin like one from pico" }
 
 [[mutant]]
 id = 'conversation-ui: an assistant row gets no base'
@@ -2004,8 +2032,8 @@ catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrol
 [[mutant]]
 id = 'conversation-ui: an assistant row has a zero time'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = 'const data = { text: part.text, ...pictures, at };'
-replace = 'const data = { text: part.text, ...pictures, at: 0 };'
+find = 'const data = { text: part.text, ...embeds, at };'
+replace = 'const data = { text: part.text, ...embeds, at: 0 };'
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives each text the time of its own reply, and marks only the last text of a run that has ended" }
 
 [[mutant]]
@@ -2409,3 +2437,87 @@ file = 'plugins/conversation-ui/src/ui/conversation.module.css'
 find = '''    animation-name: arrived-steady;'''
 replace = '''    animation-name: arrived;'''
 catcher = { test = 'plugins/conversation-ui/src/mark-style.test.ts', title = "shades a marked row of any list in the column, with reduced motion true" }
+
+[[mutant]]
+id = 'conversation-ui: the outline sends the whole text of a notice with more after its first line'
+file = 'plugins/conversation-ui/src/outline.ts'
+find = 'first !== undefined && more !== undefined'
+replace = 'false'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends a notice with text after its first line as its sender and first line only, with its images, and every other input whole' }
+
+[[mutant]]
+id = 'conversation-ui: the outline cuts a notice of one line'
+file = 'plugins/conversation-ui/src/outline.ts'
+find = 'first !== undefined && more !== undefined'
+replace = 'first !== undefined'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends a notice with text after its first line as its sender and first line only, with its images, and every other input whole' }
+
+[[mutant]]
+id = "conversation-ui: the outline cuts a user's message that looks like a notice"
+file = 'plugins/conversation-ui/src/outline.ts'
+find = 'return notice === true && first'
+replace = 'return first'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends a notice with text after its first line as its sender and first line only, with its images, and every other input whole' }
+
+[[mutant]]
+id = 'conversation-ui: the outline of a notice has an empty first line'
+file = 'plugins/conversation-ui/src/outline.ts'
+find = 'firstLine: first }'
+replace = 'firstLine: "" }'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends a notice with text after its first line as its sender and first line only, with its images, and every other input whole' }
+
+[[mutant]]
+id = 'conversation-ui: the outline of a notice drops its images'
+file = 'plugins/conversation-ui/src/outline.ts'
+find = 'data: { ...rest, notice, firstLine: first }'
+replace = 'data: { from: rest.from, notice, firstLine: first }'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends a notice with text after its first line as its sender and first line only, with its images, and every other input whole' }
+
+[[mutant]]
+id = 'conversation-ui: a notice row cut by the outline has no first line'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = 'Struct.pick(entry.data, ["from", "firstLine"])'
+replace = 'Struct.pick(entry.data, ["from"])'
+catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = "is made from a notice the outline cut with the sending plugin and the first line only, and from a user's message that looks like one as a user row" }
+
+[[mutant]]
+id = 'conversation-ui: a notice row cut by the outline is read as one with its whole text'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = '? Struct.pick(entry.data, ["from", "firstLine"])'
+replace = '? Struct.pick(entry.data, ["from", "text"])'
+catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = "is made from a notice the outline cut with the sending plugin and the first line only, and from a user's message that looks like one as a user row" }
+
+[[mutant]]
+id = 'conversation-ui: an opened notice fetches nothing'
+file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
+find = 'props: { seqs: h.props.row.seqs },'
+replace = 'props: { seqs: [] },'
+catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = 'fetches the rest of a notice when it opens, says Loading… until then, shows the sender with it, and asks once however often it is opened' }
+
+[[mutant]]
+id = 'conversation-ui: an opened notice does not say it is loading'
+file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
+find = 'missingText({ loading: request?._tag === "Loading" })'
+replace = 'missingText(undefined)'
+catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = 'fetches the rest of a notice when it opens, says Loading… until then, shows the sender with it, and asks once however often it is opened' }
+
+[[mutant]]
+id = 'conversation-ui: a notice that could not be loaded has no Retry'
+file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
+find = 'contentProblem(h, request, retry),'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = 'says why a notice could not be loaded, and Retry asks again' }
+
+[[mutant]]
+id = 'conversation-ui: a notice opened while pico stops does not say it waits for pico'
+file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
+find = 'contentProblem(h, request, retry),'
+replace = 'contentProblem(h, request?._tag === "Offline" ? null : request, retry),'
+catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = 'keeps a notice that was opened when pico stops, says a notice never opened is not loaded until pico is back, and loads it then' }
+
+[[mutant]]
+id = 'conversation-ui: a notice of one line asks for content'
+file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
+find = 'if (rest === undefined && "text" in data)'
+replace = 'if (false)'
+catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = 'asks for nothing for notices of one line, however many are shown' }

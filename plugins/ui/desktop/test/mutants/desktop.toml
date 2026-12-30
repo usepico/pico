@@ -2788,8 +2788,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts',
 [[mutant]]
 id = 'desktop new tab: the request names the Panel by its number in the Space'
 file = 'plugins/ui/desktop/src/page/layout/presets/new-tab.ts'
-find = 'panel: panelId(space.id, group.id)'
-replace = 'panel: group.id as never'
+find = 'const panel = panelId(space.id, group.id);'
+replace = 'const panel = group.id as never;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "opens in the Panel of the Space the id names, and shows that Space" }
 
 [[mutant]]
@@ -2809,8 +2809,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts',
 [[mutant]]
 id = 'desktop presets: a click on the + never reaches a listener'
 file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
-find = 'makeNewTab(host.send)'
-replace = 'makeNewTab(() => false)'
+find = 'makeNewTab(host.send, (panel) => placeOf(panel)?.tabs ?? [])'
+replace = 'makeNewTab(() => false, (panel) => placeOf(panel)?.tabs ?? [])'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "gives the request once to the listener, with no menu and no tab" }
 
 [[mutant]]

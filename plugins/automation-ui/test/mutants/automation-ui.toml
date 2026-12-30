@@ -837,9 +837,9 @@ catcher = { test = 'plugins/automation-ui/src/palette.test.ts', title = "finds a
 [[mutant]]
 id = "automation-ui palette: its group is not listed"
 file = 'plugins/automation-ui/src/ui.ts'
-find = '{ type: ActionName.make(automationsType), title: "Automations" },'
-replace = ''
-catcher = { test = 'plugins/automation-ui/src/palette.test.ts', title = "lists its group of the search box before the others" }
+find = 'PaletteUi.hooks.sources.on("extend", (all) => [automationsGroup, ...all])'
+replace = 'PaletteUi.hooks.sources.on("extend", (all) => all)'
+catcher = { test = 'plugins/automation-ui/src/palette.test.ts', title = "lists its group of the sources hook of the search box before the others" }
 
 [[mutant]]
 id = "automation-ui palette: its group has another type"

@@ -38,8 +38,8 @@ catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "opens a page w
 [[mutant]]
 id = "palette-ui: an opened tab is not opened"
 file = 'plugins/palette-ui/src/ui/box.ts'
-find = ': $.run(Layout.make(opened)),'
-replace = ': $.model,'
+find = ': opened === null'
+replace = ': true'
 catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "opens a page where it is shown, and tells why a command could not act" }
 
 [[mutant]]
@@ -193,8 +193,8 @@ catcher = { test = 'plugins/palette-ui/src/match.test.ts', title = "marks the ra
 [[mutant]]
 id = "palette-ui: a source that throws as it is called breaks every group"
 file = 'plugins/palette-ui/src/key.ts'
-find = 'Stream.suspend(() => source.search(query)).pipe('
-replace = 'source.search(query).pipe('
+find = 'Stream.suspend(() => source.search(query, asker)).pipe('
+replace = 'source.search(query, asker).pipe('
 catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "has a group that says so or none, while every other group works, and a warning names its plugin" }
 
 [[mutant]]

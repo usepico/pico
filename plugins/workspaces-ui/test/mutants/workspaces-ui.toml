@@ -1125,8 +1125,8 @@ catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = 
 [[mutant]]
 id = "workspaces-ui palette: a new session ignores the workspace chosen"
 file = 'plugins/workspaces-ui/src/ui/palette.ts'
-find = 'open(panel, id)'
-replace = 'open(panel)'
+find = 'open(asker?.tabs ?? panel, id)'
+replace = 'open(asker?.tabs ?? panel)'
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "starts a new session in the workspace chosen, in the Panel in use" }
 
 [[mutant]]
